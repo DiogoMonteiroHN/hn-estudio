@@ -10,10 +10,16 @@ use crate::projecto::{
 /// Afinação do primeiro corte. Os valores por omissão são um ponto de partida, a ajustar com brutos reais do Davi.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Afinacao {
-    /// Silêncio a partir do qual se sugere tirar (ms).
+    /// Silêncio a partir do qual se sugere tirar (ms). Regra da casa: sai toda a pausa acima de 0,25 s.
     pub pausa_minima_ms: i64,
-    /// Respiração que fica de cada lado do corte (ms), para não cortar sílabas.
+    /// Respiração que fica de cada lado do corte (ms). Entre frases fica 2 × margem = 0,2 s de respiro.
     pub margem_ms: i64,
+    /// Corte mínimo que vale a pena (ms): tirar menos do que 2 imagens só acrescenta um salto sem ganhar tempo.
+    pub corte_minimo_ms: i64,
+    /// No fim do ficheiro, fica a última palavra inteira mais isto (ms), com a pessoa em cena.
+    pub fecho_ms: i64,
+    /// Pedaços que ficam com menos do que isto (ms) colam-se ao vizinho (não se corta à volta deles).
+    pub plano_minimo_ms: i64,
     /// Silêncio que separa frases (para procurar takes repetidos).
     pub separador_frases_ms: i64,
     /// Semelhança mínima (0–1) para dizer que uma frase é uma tentativa falhada da seguinte.
@@ -22,7 +28,23 @@ pub struct Afinacao {
 
 impl Default for Afinacao {
     fn default() -> Self {
-        Afinacao { pausa_minima_ms: 700, margem_ms: 150, separador_frases_ms: 500, semelhanca_take: 0.6 }
+        // Porquê estes números (21/12/2026, regras de edição da casa):
+        // - pausas > 0,25 s saem e o respiro entre frases fica ~0,2 s ⇒ margem de 100 ms de cada lado;
+        // - uma pausa de 0,25–0,28 s só perderia < 80 ms (menos de 2 imagens a 25/30 fps): não se corta, porque
+        //   um salto de imagem por 50 ms é pior do que a pausa — por isso `corte_minimo_ms` = 80;
+        // - fecho de 0,5 s depois da última palavra, para nunca comer a última sílaba e a pessoa ficar em cena;
+        // - planos de menos de 1 s colam-se ao vizinho.
+        // ⚠️ Margens a confirmar com brutos reais do Davi (o silencedetect pode marcar o fim de uma sílaba fraca
+        // como silêncio; a margem de 100 ms é o que a protege).
+        Afinacao {
+            pausa_minima_ms: 250,
+            margem_ms: 100,
+            corte_minimo_ms: 80,
+            fecho_ms: 500,
+            plano_minimo_ms: 1000,
+            separador_frases_ms: 500,
+            semelhanca_take: 0.6,
+        }
     }
 }
 
@@ -57,7 +79,7 @@ pub fn pausas(bruto_id: &str, duracao_ms: i64, palavras: &[Palavra], a: &Afinaca
     }
     let mut empurrar = |inicio: i64, fim: i64, onde: &str| {
         let (i, f) = (inicio, fim);
-        if f - i >= a.pausa_minima_ms {
+        if f - i >= a.corte_minimo_ms {
             let motivo = format!("pausa de {} {onde}", segundos(f - i));
             v.push(sugestao(TipoSugestao::Pausa, bruto_id, i, f, motivo));
         }
@@ -73,24 +95,24 @@ pub fn pausas(bruto_id: &str, duracao_ms: i64, palavras: &[Palavra], a: &Afinaca
     }
     let ultima = palavras.last().unwrap().fim_ms;
     if duracao_ms > 0 {
-        empurrar((ultima + a.margem_ms).min(duracao_ms), duracao_ms, "no fim");
+        empurrar((ultima + a.fecho_ms).min(duracao_ms), duracao_ms, "no fim");
     }
     v
 }
 
 /// Pausas a partir dos silêncios do SOM (preferido: os tempos das palavras do whisper são imprecisos).
-/// Fica `margem` de respiração de cada lado, menos no início e no fim do ficheiro.
+/// Fica `margem` de respiração de cada lado; no início corta-se até `margem` antes da fala; no fim fica `fecho`.
 pub fn pausas_do_som(bruto_id: &str, duracao_ms: i64, silencios: &[[i64; 2]], a: &Afinacao) -> Vec<Sugestao> {
     let mut v = Vec::new();
     for &[i, f] in silencios {
         let no_inicio = i <= 0;
         let no_fim = duracao_ms > 0 && f >= duracao_ms;
-        let ci = if no_inicio { 0 } else { i + a.margem_ms };
+        let ci = if no_inicio { 0 } else if no_fim { i + a.fecho_ms } else { i + a.margem_ms };
         let cf = if no_fim { duracao_ms } else { f - a.margem_ms };
-        if cf - ci < a.pausa_minima_ms - 2 * a.margem_ms || cf <= ci {
+        if cf - ci < a.corte_minimo_ms {
             continue;
         }
-        if f - i < a.pausa_minima_ms {
+        if f - i <= a.pausa_minima_ms {
             continue;
         }
         let onde = if no_inicio { "no início".to_string() } else if no_fim { "no fim".to_string() } else { format!("aos {}", relogio(i)) };
@@ -293,8 +315,31 @@ fn ordem(brutos: &[Bruto]) -> Vec<&Bruto> {
     v.into_iter().map(|(_, b)| b).collect()
 }
 
-/// Intervalos que ficam de `[0, duracao)` depois de tirar os cortes.
-pub fn intervalos_que_ficam(duracao_ms: i64, cortes: &[(i64, i64)]) -> Vec<(i64, i64)> {
+/// Intervalos que ficam de `[0, duracao)` depois de tirar os cortes. Um pedaço com menos de `plano_minimo_ms`
+/// cola-se ao vizinho mais próximo (o corte entre os dois é desfeito), para não haver planos-relâmpago.
+pub fn intervalos_que_ficam(duracao_ms: i64, cortes: &[(i64, i64)], plano_minimo_ms: i64) -> Vec<(i64, i64)> {
+    let mut fica = intervalos_brutos(duracao_ms, cortes);
+    loop {
+        if fica.len() < 2 {
+            break;
+        }
+        let Some(k) = fica.iter().position(|(i, f)| f - i < plano_minimo_ms) else { break };
+        // Vizinho com o corte mais pequeno pelo meio (o que menos muda o ritmo).
+        let esquerda = (k > 0).then(|| fica[k].0 - fica[k - 1].1);
+        let direita = (k + 1 < fica.len()).then(|| fica[k + 1].0 - fica[k].1);
+        let com = match (esquerda, direita) {
+            (Some(e), Some(d)) => if e <= d { k - 1 } else { k + 1 },
+            (Some(_), None) => k - 1,
+            _ => k + 1,
+        };
+        let (a, b) = (k.min(com), k.max(com));
+        fica[a] = (fica[a].0, fica[b].1);
+        fica.remove(b);
+    }
+    fica
+}
+
+fn intervalos_brutos(duracao_ms: i64, cortes: &[(i64, i64)]) -> Vec<(i64, i64)> {
     let mut cs: Vec<(i64, i64)> = cortes.iter().map(|&(i, f)| (i.max(0), f.min(duracao_ms))).filter(|(i, f)| f > i).collect();
     cs.sort();
     let mut fica = Vec::new();
@@ -315,7 +360,7 @@ pub fn intervalos_que_ficam(duracao_ms: i64, cortes: &[(i64, i64)]) -> Vec<(i64,
 
 /// Monta a faixa «Vídeo 1» com os brutos que têm transcrição, tirando os trechos das sugestões ACEITES.
 /// O som da voz vai com o vídeo de cada clip. As outras faixas ficam como estão.
-pub fn montar_linha_do_tempo(p: &Projecto) -> LinhaDoTempo {
+pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
     let mut ltd = p.linha_do_tempo.clone();
     if !ltd.faixas.iter().any(|f| f.tipo == TipoFaixa::Video) {
         ltd = LinhaDoTempo::default();
@@ -334,7 +379,7 @@ pub fn montar_linha_do_tempo(p: &Projecto) -> LinhaDoTempo {
             .filter(|s| s.bruto_id == b.id && s.estado == EstadoSugestao::Aceite)
             .map(|s| (s.inicio_ms, s.fim_ms))
             .collect();
-        for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &cortes) {
+        for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &cortes, a.plano_minimo_ms) {
             clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0 });
             posicao += f - i;
         }
@@ -385,21 +430,27 @@ mod testes {
         let a = Afinacao::default();
         let p = falar("O erro que |1500 estraga a unha.");
         let s = pausas("b", 6000, &p, &a);
-        // Início: 0 → 850 (1000 − 150) = 850 ms ≥ 700 → sugere.
-        assert_eq!(s[0].inicio_ms, 0);
-        assert_eq!(s[0].fim_ms, 850);
-        // Meio: entre «que» (fim 1940) e «estraga» (1000+3*320+1500=3460): corta 2090 → 3310.
-        assert_eq!((s[1].inicio_ms, s[1].fim_ms), (2090, 3310));
-        assert!(s[1].motivo.starts_with("pausa de 1,2 s"));
-        // Fim: última palavra acaba em 3460+2*320+300 = 4400 → corta 4550 → 6000.
-        assert_eq!((s[2].inicio_ms, s[2].fim_ms), (4550, 6000));
+        // Início: corta até 100 ms antes da 1.ª palavra (1000 − 100).
+        assert_eq!((s[0].inicio_ms, s[0].fim_ms), (0, 900));
+        // Meio: «que» acaba em 1940, «estraga» começa em 1000+3*320+1500 = 3460: ficam 100 ms de cada lado
+        // (respiro de 0,2 s) ⇒ corta 2040 → 3360.
+        assert_eq!((s[1].inicio_ms, s[1].fim_ms), (2040, 3360));
+        assert!(s[1].motivo.starts_with("pausa de 1,3 s"), "{}", s[1].motivo);
+        // Fim: a última palavra acaba em 4400; fica inteira mais 0,5 s ⇒ corta 4900 → 6000.
+        assert_eq!((s[2].inicio_ms, s[2].fim_ms), (4900, 6000));
         assert_eq!(s.len(), 3);
     }
 
     #[test]
-    fn pausa_curta_fica() {
-        let s = pausas("b", 0, &falar("um |300 dois"), &Afinacao::default());
+    fn pausa_ate_0_25_s_fica_e_acima_sai() {
+        // 180+20 = 200 ms entre palavras: fica.
+        let s = pausas("b", 0, &falar("um |180 dois"), &Afinacao::default());
         assert!(s.iter().all(|x| x.motivo.contains("início")));
+        // 300+20 = 320 ms: sai, ficando 0,2 s de respiro.
+        let s = pausas("b", 0, &falar("um |300 dois"), &Afinacao::default());
+        let meio: Vec<_> = s.iter().filter(|x| x.motivo.contains("aos")).collect();
+        assert_eq!(meio.len(), 1);
+        assert_eq!(meio[0].fim_ms - meio[0].inicio_ms, 120);
     }
 
     #[test]
@@ -407,8 +458,9 @@ mod testes {
         let a = Afinacao::default();
         let s = pausas_do_som("b", 10_000, &[[0, 1200], [3000, 3500], [5000, 6500], [9000, 10_000]], &a);
         let v: Vec<(i64, i64)> = s.iter().map(|x| (x.inicio_ms, x.fim_ms)).collect();
-        assert_eq!(v, vec![(0, 1050), (5150, 6350), (9150, 10_000)]);
-        assert!(s[1].motivo.contains("aos 0:05"));
+        // [3000,3500] (0,5 s) também sai: ficam 0,2 s. No fim ficam 0,5 s depois da fala.
+        assert_eq!(v, vec![(0, 1100), (3100, 3400), (5100, 6400), (9500, 10_000)]);
+        assert!(s[2].motivo.contains("aos 0:05"));
     }
 
     #[test]
@@ -419,8 +471,8 @@ mod testes {
         assert_eq!(fs.len(), 3);
         let s = takes_repetidos("b", &p, &a);
         assert_eq!(s.len(), 1);
-        assert_eq!(s[0].inicio_ms, fs[0].inicio_ms - 150);
-        assert_eq!(s[0].fim_ms, fs[1].inicio_ms - 150);
+        assert_eq!(s[0].inicio_ms, fs[0].inicio_ms - 100);
+        assert_eq!(s[0].fim_ms, fs[1].inicio_ms - 100);
         assert!(s[0].motivo.contains("fica o último"));
     }
 
@@ -432,7 +484,7 @@ mod testes {
         assert_eq!(s.len(), 1);
         assert!(s[0].motivo.contains("2 tentativas"));
         let fs = frases(&p, &a);
-        assert_eq!(s[0].fim_ms, fs[2].inicio_ms - 150);
+        assert_eq!(s[0].fim_ms, fs[2].inicio_ms - 100);
     }
 
     #[test]
@@ -457,9 +509,17 @@ mod testes {
 
     #[test]
     fn intervalos() {
-        assert_eq!(intervalos_que_ficam(10_000, &[(0, 1000), (4000, 5000), (4500, 6000)]), vec![(1000, 4000), (6000, 10_000)]);
-        assert_eq!(intervalos_que_ficam(1000, &[(0, 1000)]), vec![]);
-        assert_eq!(intervalos_que_ficam(1000, &[]), vec![(0, 1000)]);
+        assert_eq!(intervalos_que_ficam(10_000, &[(0, 1000), (4000, 5000), (4500, 6000)], 1000), vec![(1000, 4000), (6000, 10_000)]);
+        assert_eq!(intervalos_que_ficam(1000, &[(0, 1000)], 1000), vec![]);
+        assert_eq!(intervalos_que_ficam(1000, &[], 1000), vec![(0, 1000)]);
+    }
+
+    #[test]
+    fn planos_curtos_colam_ao_vizinho() {
+        // Fica (0,3000), (3500,4000) [0,5 s] e (6000,9000): o pedaço curto cola ao da esquerda (corte de 0,5 s < 2 s).
+        assert_eq!(intervalos_que_ficam(9000, &[(3000, 3500), (4000, 6000)], 1000), vec![(0, 4000), (6000, 9000)]);
+        // Sem limite, ficam três.
+        assert_eq!(intervalos_que_ficam(9000, &[(3000, 3500), (4000, 6000)], 0).len(), 3);
     }
 
     #[test]
@@ -474,7 +534,7 @@ mod testes {
         p.corte.sugestoes = sugerir(&p, &a);
         assert!(p.corte.sugestoes.iter().all(|s| s.estado == EstadoSugestao::Pendente));
         // Sem nada aceite, cada bruto entra inteiro, pela ordem da claquete (b1 antes de b2).
-        let l = montar_linha_do_tempo(&p);
+        let l = montar_linha_do_tempo(&p, &a);
         let v1 = &l.faixas[0].clips;
         assert_eq!(v1.len(), 2);
         assert_eq!(v1[0].bruto_id, "b1");
@@ -482,11 +542,11 @@ mod testes {
         // Aceitar a pausa do meio de b1 parte-o em dois.
         let meio = p.corte.sugestoes.iter().position(|s| s.bruto_id == "b1" && s.motivo.contains("aos")).unwrap();
         p.corte.sugestoes[meio].estado = EstadoSugestao::Aceite;
-        let l = montar_linha_do_tempo(&p);
+        let l = montar_linha_do_tempo(&p, &a);
         let v1 = &l.faixas[0].clips;
         assert_eq!(v1.len(), 3);
-        assert_eq!((v1[0].entrada_ms, v1[0].saida_ms), (0, 2090));
-        assert_eq!((v1[1].entrada_ms, v1[1].posicao_ms), (3310, 2090));
+        assert_eq!((v1[0].entrada_ms, v1[0].saida_ms), (0, 2040));
+        assert_eq!((v1[1].entrada_ms, v1[1].posicao_ms), (3360, 2040));
         // Sugerir outra vez não desfaz a decisão do Davi nem a duplica.
         let de_novo = sugerir(&p, &a);
         assert_eq!(de_novo.iter().filter(|s| s.estado == EstadoSugestao::Aceite).count(), 1);

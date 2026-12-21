@@ -247,7 +247,7 @@ pub fn corte_sugerir(projecto: Projecto) -> Vec<Sugestao> {
 /// Linha do tempo com as sugestões aceites.
 #[tauri::command]
 pub fn corte_montar(projecto: Projecto) -> LinhaDoTempo {
-    sugerir::montar_linha_do_tempo(&projecto)
+    sugerir::montar_linha_do_tempo(&projecto, &sugerir::Afinacao::default())
 }
 
 /// Pasta com a letra das legendas (Montserrat): no instalador em `legendas`, em desenvolvimento em `recursos/legendas`.
