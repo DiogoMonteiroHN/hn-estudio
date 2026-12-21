@@ -5,6 +5,7 @@ pub mod projecto;
 pub mod claquete;
 // F4 · capa
 pub mod capa;
+mod hub;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
 #[tauri::command]
@@ -17,6 +18,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
         .plugin(tauri_plugin_dialog::init()) // F1 · escolher brutos
+        .manage(hub::ClienteDoHub::default())
         .invoke_handler(tauri::generate_handler![
             versao_do_editor,
             // F1 · projecto
@@ -42,6 +44,18 @@ pub fn run() {
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,
+            // F3 · ligação ao Hub
+            hub::hub_entrar,
+            hub::hub_retomar_sessao,
+            hub::hub_sair,
+            hub::hub_quem_entrou,
+            hub::hub_fila,
+            hub::hub_estado_da_peca,
+            hub::hub_comecar_edicao,
+            hub::hub_parar_edicao,
+            hub::hub_entregar,
+            hub::hub_pasta_da_peca,
+            hub::hub_subir_para_a_peca,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao arrancar o HN Estúdio");

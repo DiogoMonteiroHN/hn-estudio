@@ -1,0 +1,369 @@
+//! Subir para a pasta da peça no Drive do Marketing, pelas funções do Hub.
+//!
+//! 🔴 O editor nunca guarda credenciais do Drive. Usa as funções que o Hub já tem
+//! (regra 15):
+//! - `google-drive-find-or-create-folder` — encontra ou cria uma pasta no Drive do marketing;
+//! - `google-drive-upload` — modo «streaming» (corpo cru + cabeçalhos `x-file-name`,
+//!   `x-folder-id`, `x-department-code`), feito para ficheiros grandes: o ficheiro passa do
+//!   editor para o Google sem ficar em memória no servidor.
+//!
+//! A pasta da peça é a de `marketing_creatives.drive_folder_id`. Se a peça ainda não tiver
+//! pasta, cria-se como o Hub a cria (`CreativeDetailDialog.handleCreateManualFolder`):
+//! `<raiz>/Criativos/<título> — <id[..6]>`, e grava-se na peça.
+//!
+//! O que sobe (plano, «Mudança do Diogo» de 21/12/2026): os brutos da linha do tempo
+//! (completos, comprimidos) para a subpasta `Brutos`; o ficheiro do projecto e o vídeo final
+//! na pasta da peça. O vídeo final passa a ser a arte da peça segundo a regra do Hub
+//! (`capaDoCriativo.ficheiroNovoPassaACapa`: vídeo troca vídeo).
+
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use tauri::Emitter;
+
+use super::cliente::{erro_da_funcao, ClienteDoHub};
+use super::config::{CHAVE_PUBLICA, DRIVE_DO_MARKETING, PASTA_DOS_BRUTOS, PASTA_DOS_CRIATIVOS, URL_DO_HUB};
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoDeFicheiro {
+    /// Um bruto da linha do tempo, comprimido — vai para `Brutos/`.
+    Bruto,
+    /// O ficheiro do projecto do editor.
+    Projecto,
+    /// O vídeo final (render).
+    Final,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct PastaDaPeca {
+    pub id: String,
+    pub url: Option<String>,
+    /// A pasta foi criada agora pelo editor (a peça não tinha).
+    pub criada_agora: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FicheiroNoDrive {
+    pub file_id: String,
+    pub file_name: Option<String>,
+    pub file_url: Option<String>,
+    pub mime_type: Option<String>,
+    #[serde(default, deserialize_with = "tamanho_flexivel")]
+    pub size: Option<u64>,
+}
+
+/// O Drive devolve o tamanho como texto (`"1234"`); aceita texto ou número.
+fn tamanho_flexivel<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    let v: Option<serde_json::Value> = Option::deserialize(d)?;
+    Ok(match v {
+        Some(serde_json::Value::String(s)) => s.parse().ok(),
+        Some(serde_json::Value::Number(n)) => n.as_u64(),
+        _ => None,
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ResultadoDaSubida {
+    pub ficheiro: FicheiroNoDrive,
+    pub pasta: PastaDaPeca,
+    /// O vídeo final passou a ser a arte da peça no Hub.
+    pub passou_a_arte_da_peca: bool,
+}
+
+/// Aviso de progresso enviado ao ecrã (evento `hub://subida`).
+#[derive(Clone, Debug, Serialize)]
+pub struct ProgressoDaSubida {
+    pub subida_id: String,
+    pub enviados: u64,
+    pub total: u64,
+}
+
+#[derive(Deserialize)]
+struct PastaDoDrive {
+    id: String,
+    #[serde(rename = "webViewLink")]
+    web_view_link: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PecaParaPasta {
+    title: Option<String>,
+    drive_folder_id: Option<String>,
+    drive_folder_url: Option<String>,
+    drive_file_id: Option<String>,
+    file_type: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Gravado {
+    #[allow(dead_code)]
+    id: String,
+}
+
+/// O nome da pasta de uma peça sem pasta — igual ao do Hub.
+pub fn nome_da_pasta(titulo: &str, peca_id: &str) -> String {
+    let curto: String = peca_id.chars().take(6).collect();
+    format!("{} — {}", titulo.trim(), curto)
+}
+
+/// O tipo do ficheiro pela extensão (o Drive e o Hub usam-no para a capa).
+pub fn tipo_mime(caminho: &Path) -> &'static str {
+    match caminho
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("mp4") | Some("m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mxf") => "application/mxf",
+        Some("mkv") => "video/x-matroska",
+        Some("webm") => "video/webm",
+        Some("wav") => "audio/wav",
+        Some("mp3") => "audio/mpeg",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("json") => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+fn tipo_da_capa(mime: Option<&str>) -> Option<&'static str> {
+    let t = mime.unwrap_or("").to_ascii_lowercase();
+    if t.starts_with("video") {
+        Some("video")
+    } else if t.starts_with("image") {
+        Some("imagem")
+    } else if t.contains("pdf") {
+        Some("pdf")
+    } else {
+        None
+    }
+}
+
+/// A regra do Hub (`ficheiroNovoPassaACapa`): passa a arte/capa quando a peça não tem, ou
+/// quando é do mesmo tipo da actual (vídeo troca vídeo).
+pub fn passa_a_arte(novo_mime: Option<&str>, arte_actual_id: Option<&str>, arte_actual_tipo: Option<&str>) -> bool {
+    let Some(novo) = tipo_da_capa(novo_mime) else { return false };
+    if arte_actual_id.map(|i| i.is_empty()).unwrap_or(true) {
+        return true;
+    }
+    tipo_da_capa(arte_actual_tipo) == Some(novo)
+}
+
+fn validar_id(peca_id: &str) -> Result<(), String> {
+    if peca_id.len() == 36 && peca_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        Ok(())
+    } else {
+        Err("Identificador de peça inválido.".into())
+    }
+}
+
+async fn ler_peca(hub: &ClienteDoHub, peca_id: &str) -> Result<PecaParaPasta, String> {
+    let linhas: Vec<PecaParaPasta> = hub
+        .ler_tabela(&format!(
+            "marketing_creatives?select=title,drive_folder_id,drive_folder_url,drive_file_id,file_type&id=eq.{peca_id}"
+        ))
+        .await?;
+    linhas
+        .into_iter()
+        .next()
+        .ok_or_else(|| "A peça não existe no Hub ou a tua conta não a pode ver.".to_string())
+}
+
+async fn encontrar_ou_criar(hub: &ClienteDoHub, nome: &str, pai: Option<&str>) -> Result<PastaDoDrive, String> {
+    let mut corpo = serde_json::json!({ "name": nome, "department_code": DRIVE_DO_MARKETING });
+    if let Some(p) = pai {
+        corpo["parentId"] = serde_json::Value::String(p.into());
+    }
+    hub.funcao("google-drive-find-or-create-folder", corpo).await
+}
+
+/// A pasta da peça no Drive; cria-a (e grava-a na peça) se ainda não existir.
+pub async fn garantir_pasta(hub: &ClienteDoHub, peca_id: &str) -> Result<PastaDaPeca, String> {
+    validar_id(peca_id)?;
+    let peca = ler_peca(hub, peca_id).await?;
+    if let Some(id) = peca.drive_folder_id.filter(|i| !i.is_empty()) {
+        return Ok(PastaDaPeca { id, url: peca.drive_folder_url, criada_agora: false });
+    }
+    let titulo = peca.title.unwrap_or_else(|| "Peça".into());
+    // Sem pai = a raiz do Drive do marketing (a própria função usa `root_folder_id`).
+    let criativos = encontrar_ou_criar(hub, PASTA_DOS_CRIATIVOS, None).await?;
+    let pasta = encontrar_ou_criar(hub, &nome_da_pasta(&titulo, peca_id), Some(&criativos.id)).await?;
+    // Só grava se a peça continuar sem pasta (outra pessoa pode tê-la criado entretanto no Hub).
+    let gravado: Result<Vec<Gravado>, String> = hub
+        .escrever(
+            reqwest::Method::PATCH,
+            &format!("marketing_creatives?id=eq.{peca_id}&drive_folder_id=is.null&select=id"),
+            serde_json::json!({ "drive_folder_id": pasta.id, "drive_folder_url": pasta.web_view_link }),
+        )
+        .await;
+    if gravado.is_err() {
+        // Ou a peça ganhou pasta entretanto (fica a dela), ou não se pôde gravar: lê de novo.
+        let outra = ler_peca(hub, peca_id).await?;
+        return match outra.drive_folder_id.filter(|i| !i.is_empty()) {
+            Some(id) => Ok(PastaDaPeca { id, url: outra.drive_folder_url, criada_agora: false }),
+            None => Err(gravado.err().unwrap_or_default()),
+        };
+    }
+    Ok(PastaDaPeca { id: pasta.id, url: pasta.web_view_link, criada_agora: true })
+}
+
+/// Sobe um ficheiro do computador para a pasta da peça.
+pub async fn subir(
+    hub: &ClienteDoHub,
+    app: Option<&tauri::AppHandle>,
+    subida_id: &str,
+    peca_id: &str,
+    caminho: &Path,
+    tipo: TipoDeFicheiro,
+    nome: Option<String>,
+) -> Result<ResultadoDaSubida, String> {
+    validar_id(peca_id)?;
+    let meta = tokio::fs::metadata(caminho)
+        .await
+        .map_err(|e| format!("Não consegui ler o ficheiro {}: {e}", caminho.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} não é um ficheiro.", caminho.display()));
+    }
+    let total = meta.len();
+    let nome = nome.unwrap_or_else(|| {
+        caminho.file_name().and_then(|n| n.to_str()).unwrap_or("ficheiro").to_string()
+    });
+    let mime = tipo_mime(caminho);
+
+    let pasta = garantir_pasta(hub, peca_id).await?;
+    let destino = match tipo {
+        TipoDeFicheiro::Bruto => encontrar_ou_criar(hub, PASTA_DOS_BRUTOS, Some(&pasta.id)).await?.id,
+        TipoDeFicheiro::Projecto | TipoDeFicheiro::Final => pasta.id.clone(),
+    };
+
+    let ficheiro = tokio::fs::File::open(caminho)
+        .await
+        .map_err(|e| format!("Não consegui abrir {}: {e}", caminho.display()))?;
+    let enviados = Arc::new(AtomicU64::new(0));
+    let ultimo_aviso = Arc::new(AtomicU64::new(0));
+    let app_c = app.cloned();
+    let id_c = subida_id.to_string();
+    let fluxo = tokio_util::io::ReaderStream::with_capacity(ficheiro, 1 << 20).map(move |pedaco| {
+        if let Ok(b) = &pedaco {
+            let feito = enviados.fetch_add(b.len() as u64, Ordering::Relaxed) + b.len() as u64;
+            // Um aviso a cada ~1% (e no fim), para não inundar o ecrã.
+            let passo = (total / 100).max(1 << 20);
+            if feito == total || feito - ultimo_aviso.load(Ordering::Relaxed) >= passo {
+                ultimo_aviso.store(feito, Ordering::Relaxed);
+                if let Some(a) = &app_c {
+                    let _ = a.emit(
+                        "hub://subida",
+                        ProgressoDaSubida { subida_id: id_c.clone(), enviados: feito, total },
+                    );
+                }
+            }
+        }
+        pedaco
+    });
+
+    let s = hub.sessao_valida().await?;
+    let resposta = hub
+        .http
+        .post(format!("{URL_DO_HUB}/functions/v1/google-drive-upload"))
+        .header("apikey", CHAVE_PUBLICA)
+        .bearer_auth(&s.token)
+        .header("x-file-name", urlencoding::encode(&nome).into_owned())
+        .header("x-file-type", mime)
+        .header("x-folder-id", &destino)
+        .header("x-department-code", DRIVE_DO_MARKETING)
+        .header(reqwest::header::CONTENT_TYPE, mime)
+        .header(reqwest::header::CONTENT_LENGTH, total)
+        .body(reqwest::Body::wrap_stream(fluxo))
+        .send()
+        .await
+        .map_err(|e| format!("A subida para o Drive falhou a meio: {e}"))?;
+    let estado = resposta.status().as_u16();
+    let texto = resposta.text().await.unwrap_or_default();
+    if !(200..300).contains(&estado) {
+        return Err(erro_da_funcao(estado, &texto));
+    }
+    let ficheiro: FicheiroNoDrive =
+        serde_json::from_str(&texto).map_err(|e| format!("Resposta do Drive inesperada: {e}"))?;
+    if ficheiro.size.map(|t| t != total).unwrap_or(false) {
+        return Err(format!(
+            "O Drive recebeu {} bytes de {total}. O ficheiro ficou incompleto — sobe outra vez.",
+            ficheiro.size.unwrap_or(0)
+        ));
+    }
+
+    let mut passou = false;
+    if tipo == TipoDeFicheiro::Final {
+        let peca = ler_peca(hub, peca_id).await?;
+        let tipo_novo = ficheiro.mime_type.as_deref().or(Some(mime));
+        if passa_a_arte(tipo_novo, peca.drive_file_id.as_deref(), peca.file_type.as_deref()) {
+            let _: Vec<Gravado> = hub
+                .escrever(
+                    reqwest::Method::PATCH,
+                    &format!("marketing_creatives?id=eq.{peca_id}&select=id"),
+                    serde_json::json!({
+                        "drive_file_id": ficheiro.file_id,
+                        "drive_file_url": ficheiro.file_url,
+                        "file_name": ficheiro.file_name.clone().unwrap_or(nome.clone()),
+                        "file_type": tipo_novo,
+                        "file_size": total,
+                        // A capa estável é a miniatura pelo id (capaDoCriativo.ts); a guardada fica vazia.
+                        "drive_thumbnail_url": serde_json::Value::Null,
+                    }),
+                )
+                .await?;
+            passou = true;
+        }
+    }
+    Ok(ResultadoDaSubida { ficheiro, pasta, passou_a_arte_da_peca: passou })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn nome_da_pasta_igual_ao_do_hub() {
+        assert_eq!(
+            nome_da_pasta(" Reel Gel PRO ", "912c5b94-1111-4000-8000-000000000000"),
+            "Reel Gel PRO — 912c5b"
+        );
+    }
+
+    #[test]
+    fn tipos_pela_extensao() {
+        assert_eq!(tipo_mime(Path::new("C:/x/Final.MP4")), "video/mp4");
+        assert_eq!(tipo_mime(Path::new("bruto.mov")), "video/quicktime");
+        assert_eq!(tipo_mime(Path::new("projecto.hnestudio")), "application/octet-stream");
+    }
+
+    #[test]
+    fn regra_da_arte_do_hub() {
+        // Sem arte: o vídeo passa a ser a arte.
+        assert!(passa_a_arte(Some("video/mp4"), None, None));
+        assert!(passa_a_arte(Some("video/mp4"), Some(""), None));
+        // Vídeo troca vídeo.
+        assert!(passa_a_arte(Some("video/mp4"), Some("x"), Some("video/quicktime")));
+        // Um vídeo não rouba a capa de imagem.
+        assert!(!passa_a_arte(Some("video/mp4"), Some("x"), Some("image/png")));
+        // Um ficheiro que não é imagem, vídeo nem PDF nunca é arte.
+        assert!(!passa_a_arte(Some("application/octet-stream"), None, None));
+    }
+
+    #[test]
+    fn le_a_resposta_do_upload() {
+        let corpo = r#"{"fileId":"abc","fileName":"v1.mp4","fileUrl":"https://drive/abc","thumbnailUrl":null,"mimeType":"video/mp4","size":"1234"}"#;
+        let f: FicheiroNoDrive = serde_json::from_str(corpo).unwrap();
+        assert_eq!(f.file_id, "abc");
+        assert_eq!(f.size, Some(1234));
+        let corpo = r#"{"fileId":"abc","fileName":"v1.mp4","fileUrl":null,"mimeType":"video/mp4"}"#;
+        let f: FicheiroNoDrive = serde_json::from_str(corpo).unwrap();
+        assert_eq!(f.size, None);
+    }
+}

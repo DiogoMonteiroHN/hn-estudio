@@ -21,12 +21,19 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 uuid = { version = "1", features = ["v4"] }
 # F2 — claquete QR e servidor do telemóvel na rede local
 axum = "0.7"
-tokio = { version = "1", features = ["net", "sync", "rt", "macros", "time"] }
+tokio = { version = "1", features = ["net", "sync", "rt", "macros", "time", "fs"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rqrr = "0.8"
 rand = "0.8"
 # F1 · escolher brutos
 tauri-plugin-dialog = "2"
+
+# F3 · ligação ao Hub (src/hub) — usa também o tokio e o chrono acima
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = "0.3"
+urlencoding = "2"
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
 
 # F1 · nome do disco dos brutos (Windows)
 [target.'cfg(windows)'.dependencies]
