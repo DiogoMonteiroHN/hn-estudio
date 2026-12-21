@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import "./hub.css";
 import {
+  escolherMarca,
   hub,
   maiorQueCabe,
   NOME_DO_ESTADO,
@@ -112,7 +113,30 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
           )}
           <dl>
             <dt>Marca</dt>
-            <dd>{peca.marca ?? "—"}</dd>
+            <dd>
+              {peca.marcas_possiveis.length > 1 && (!peca.marca || peca.marca_de_onde === "escolhida") ? (
+                <select
+                  aria-label="Marca desta peça"
+                  value={peca.marca ?? ""}
+                  onChange={(e) => {
+                    escolherMarca(peca.id, e.target.value);
+                    onMudou();
+                  }}
+                >
+                  <option value="" disabled>
+                    Sai em contas de marcas diferentes — escolhe
+                  </option>
+                  {peca.marcas_possiveis.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  {peca.marca ?? "—"}
+                  {peca.marca_de_onde === "contas" && <span className="mut"> · pelas contas onde sai</span>}
+                </>
+              )}
+            </dd>
             <dt>Para onde vai</dt>
             <dd>
               {peca.destino ?? "—"}

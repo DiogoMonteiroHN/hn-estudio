@@ -51,7 +51,12 @@ export type PecaNaFila = {
   briefing: string | null;
   roteiro: string | null;
   referencia: string | null;
+  /** Código da marca (`marketing_marcas.codigo`). */
   marca: string | null;
+  /** `peca` (gravada na peça), `contas` (das contas onde sai), `escolhida` (pelo Davi no editor) ou null. */
+  marca_de_onde: "peca" | "contas" | "escolhida" | null;
+  /** Contas de marcas diferentes: o Davi escolhe uma (fica só no editor). */
+  marcas_possiveis: string[];
   /** «Para onde vai» da peça no Hub (ex.: `redes_sociais`). */
   destino: string | null;
   redes: string[];
@@ -225,6 +230,35 @@ export function useEstadoDaLigacao(): "por_ligar" | "a_ligar" | "ligado" | "sem_
   return semFila ? "sem_rede" : "ligado";
 }
 
+// A marca escolhida pelo Davi quando as contas da peça são de marcas diferentes.
+// Fica só neste computador (não muda a peça no Hub).
+const CHAVE_DAS_MARCAS = "hn-estudio:marca-escolhida";
+
+function marcasEscolhidas(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_DAS_MARCAS) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function escolherMarca(pecaId: string, codigo: string) {
+  try {
+    localStorage.setItem(CHAVE_DAS_MARCAS, JSON.stringify({ ...marcasEscolhidas(), [pecaId]: codigo }));
+  } catch {
+    /* sem armazenamento: a escolha dura até fechar */
+  }
+}
+
+/** Aplica as escolhas do Davi às peças com várias marcas possíveis. */
+export function aplicarMarcasEscolhidas(pecas: PecaNaFila[]): PecaNaFila[] {
+  const escolhas = marcasEscolhidas();
+  return pecas.map((p) => {
+    const e = escolhas[p.id];
+    return !p.marca && e && p.marcas_possiveis.includes(e) ? { ...p, marca: e, marca_de_onde: "escolhida" } : p;
+  });
+}
+
 /** A fila de quem entrou, por prazo. Actualiza a cada 2 minutos (estado vindo do Hub). */
 export function useFilaDoHub(ligado: boolean) {
   const [pecas, setPecas] = useState<PecaNaFila[]>([]);
@@ -238,7 +272,7 @@ export function useFilaDoHub(ligado: boolean) {
     emCurso.current = true;
     setACarregar(true);
     try {
-      setPecas(await hub.fila());
+      setPecas(aplicarMarcasEscolhidas(await hub.fila()));
       setErro(null);
       if (semFila) {
         semFila = false;

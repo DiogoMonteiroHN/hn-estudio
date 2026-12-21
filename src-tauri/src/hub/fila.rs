@@ -109,7 +109,14 @@ pub struct PecaNaFila {
     pub briefing: Option<String>,
     pub roteiro: Option<String>,
     pub referencia: Option<String>,
+    /// Código da marca (`marketing_marcas.codigo`).
     pub marca: Option<String>,
+    /// De onde veio a marca: `peca` (gravada na peça), `contas` (a única marca das contas onde
+    /// a peça sai) ou nada (não se sabe).
+    pub marca_de_onde: Option<String>,
+    /// Quando as contas da peça são de marcas diferentes: as marcas possíveis. O editor pergunta
+    /// ao Davi qual usar — não se escolhe sozinho.
+    pub marcas_possiveis: Vec<String>,
     pub destino: Option<String>,
     pub redes: Vec<String>,
     pub website: Option<String>,
@@ -186,7 +193,9 @@ pub fn juntar(
                 briefing: p.briefing.clone().filter(|b| !b.trim().is_empty()),
                 roteiro: conteudo.and_then(|c| c.roteiro.clone()).filter(|r| !r.trim().is_empty()),
                 referencia: conteudo.and_then(|c| c.referencia.clone()).filter(|r| !r.trim().is_empty()),
-                marca: d.marca.clone(),
+                marca: d.marca.clone().filter(|m| !m.trim().is_empty()),
+                marca_de_onde: d.marca.as_deref().filter(|m| !m.trim().is_empty()).map(|_| "peca".to_string()),
+                marcas_possiveis: vec![],
                 destino: d.destino.clone(),
                 redes: d.destino_redes.clone().unwrap_or_default(),
                 website: d.destino_website.clone(),
@@ -204,6 +213,47 @@ pub fn juntar(
             }
         })
         .collect()
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ContaDaMarca {
+    pub codigo: String,
+    pub marca: Option<String>,
+}
+
+/// Peças sem marca gravada: a marca tira-se das contas onde a peça sai
+/// (`linha_editorial_contas.marca`). Uma só marca → essa. Várias → ficam em `marcas_possiveis`
+/// e a marca fica vazia (o Davi escolhe). Nenhuma → fica vazia.
+pub fn resolver_marcas(fila: &mut [PecaNaFila], contas: &[ContaDaMarca]) {
+    for p in fila.iter_mut().filter(|p| p.marca.is_none()) {
+        let mut marcas: Vec<String> = p
+            .contas
+            .iter()
+            .filter_map(|c| contas.iter().find(|x| &x.codigo == c))
+            .filter_map(|c| c.marca.clone().filter(|m| !m.trim().is_empty()))
+            .collect();
+        marcas.sort();
+        marcas.dedup();
+        match marcas.len() {
+            0 => {}
+            1 => {
+                p.marca = marcas.pop();
+                p.marca_de_onde = Some("contas".into());
+            }
+            _ => p.marcas_possiveis = marcas,
+        }
+    }
+}
+
+fn codigos_seguros(codigos: &[String]) -> String {
+    let mut v: Vec<String> = codigos
+        .iter()
+        .filter(|c| !c.is_empty() && c.chars().all(|x| x.is_ascii_alphanumeric() || x == '_' || x == '-'))
+        .cloned()
+        .collect();
+    v.sort();
+    v.dedup();
+    v.join(",")
 }
 
 fn lista_de_ids(ids: &[String]) -> String {
@@ -244,7 +294,20 @@ pub async fn ler_fila(hub: &ClienteDoHub) -> Result<Vec<PecaNaFila>, String> {
         hub.ler_tabela::<Vec<NotaDaPeca>>(&q_notas),
         cronometros_abertos(hub, &sessao.utilizador_id),
     )?;
-    Ok(juntar(pecas, detalhes, conteudos, notas, &cronometros))
+    let mut fila = juntar(pecas, detalhes, conteudos, notas, &cronometros);
+    let contas = codigos_seguros(
+        &fila.iter().filter(|p| p.marca.is_none()).flat_map(|p| p.contas.clone()).collect::<Vec<_>>(),
+    );
+    if !contas.is_empty() {
+        // Se não se conseguir ler as contas, a fila vem na mesma (só sem marca).
+        if let Ok(c) = hub
+            .ler_tabela::<Vec<ContaDaMarca>>(&format!("linha_editorial_contas?select=codigo,marca&codigo=in.({contas})"))
+            .await
+        {
+            resolver_marcas(&mut fila, &c);
+        }
+    }
+    Ok(fila)
 }
 
 #[cfg(test)]
@@ -332,6 +395,33 @@ mod testes {
         assert_eq!(fila[1].nota, None);
         assert!(!fila[1].e_video);
         assert_eq!(fila[1].pasta_do_drive_id, None);
+    }
+
+    #[test]
+    fn marca_pelas_contas() {
+        let mut fila = juntar(
+            vec![peca("a", "draft", "reels"), peca("b", "draft", "reels"), peca("c", "draft", "reels")],
+            vec![DetalheDaPeca { id: "c".into(), marca: Some("academy".into()), ..Default::default() }],
+            vec![],
+            vec![],
+            &[],
+        );
+        fila[0].contas = vec!["hn_pt".into(), "hn_tiktok".into()];
+        fila[1].contas = vec!["hn_pt".into(), "academy_group".into()];
+        let contas = vec![
+            ContaDaMarca { codigo: "hn_pt".into(), marca: Some("hit_nails".into()) },
+            ContaDaMarca { codigo: "hn_tiktok".into(), marca: Some("hit_nails".into()) },
+            ContaDaMarca { codigo: "academy_group".into(), marca: Some("academy".into()) },
+        ];
+        resolver_marcas(&mut fila, &contas);
+        assert_eq!(fila[0].marca.as_deref(), Some("hit_nails"));
+        assert_eq!(fila[0].marca_de_onde.as_deref(), Some("contas"));
+        assert_eq!(fila[1].marca, None);
+        assert_eq!(fila[1].marcas_possiveis, vec!["academy".to_string(), "hit_nails".to_string()]);
+        // A marca gravada na peça ganha sempre.
+        assert_eq!(fila[2].marca.as_deref(), Some("academy"));
+        assert_eq!(fila[2].marca_de_onde.as_deref(), Some("peca"));
+        assert_eq!(codigos_seguros(&["hn_pt".into(), "x),y".into(), "hn_pt".into()]), "hn_pt");
     }
 
     #[test]

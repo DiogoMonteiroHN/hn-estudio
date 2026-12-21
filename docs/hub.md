@@ -9,6 +9,7 @@ servidor (RLS e funções `security definer`). Nenhuma chave de serviço nem cre
 |---|---|
 | Entrar | Supabase Auth, e-mail e palavra-passe (o mesmo do ecrã de entrada do Hub). A chave de renovação fica no cofre do sistema (Gestor de Credenciais do Windows). |
 | A fila | `marketing_as_minhas_pecas()` (as peças em nome de quem entrou, por prazo) + `marketing_creatives` (marca, destino, redes, pasta) + `linha_editorial_conteudos.roteiro` + última `marketing_creative_comments` |
+| Marca da peça | `marketing_creatives.marca`; vazia → a marca das contas onde sai (`linha_editorial_contas.marca`). Contas de marcas diferentes → o Davi escolhe no editor (fica só no computador, não muda a peça). |
 | «Em edição» | o cronómetro da peça (`marketing_creative_time_entries`), o mesmo do botão ▶ do Hub — o Hub conta o tempo de edição |
 | «Para aprovar» | `marketing_entregar_a_minha_peca` (só a peça em nome de quem entrega, só de «por fazer» ou «alterações pedidas») |
 | «Aprovado» / «Alterações pedidas» e a nota | lidos da peça; a aprovação continua no Hub (`marketing_aprovar`, `marketing_pedir_ajuste`) |
