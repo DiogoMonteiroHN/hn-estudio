@@ -115,6 +115,7 @@ export function Interruptor({
 
 /** «hoje», «amanhã», «ontem» ou dd/mm, e a cor do aviso. */
 export function textoPrazo(prazo: string, hoje = new Date()): { texto: string; tom: "erro" | "aviso" | "normal" } {
+  if (!prazo) return { texto: "sem prazo", tom: "normal" };
   const [a, m, d] = prazo.split("-").map(Number);
   if (!a || !m || !d) return { texto: prazo, tom: "normal" };
   const alvo = Date.UTC(a, m - 1, d);

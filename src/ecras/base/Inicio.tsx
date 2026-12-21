@@ -24,7 +24,11 @@ export function Inicio({
   exemplo?: boolean;
 }) {
   const nav = useNavegacao();
-  const ordenada = [...fila].sort((a, b) => a.prazo.localeCompare(b.prazo));
+  // Por prazo; as peças sem prazo vão para o fim.
+  const ordenada = [...fila].sort((a, b) => {
+    if (!a.prazo || !b.prazo) return Number(!a.prazo) - Number(!b.prazo);
+    return a.prazo.localeCompare(b.prazo);
+  });
   const primeira = ordenada.find((p) => p.estado !== "aprovado" && p.estado !== "por_filmar");
 
   const faltaFilmar = ordenada.flatMap((p) => p.faltaFilmar.map((f) => ({ peca: p, ...f })));
@@ -100,6 +104,7 @@ export function Inicio({
           </Cartao>
 
           <Cartao titulo="Brutos importados">
+            {brutos.length === 0 && <div className="mut pequeno">Nenhum ainda.</div>}
             {brutos.map((b, i) => (
               <div key={i} className="linha-bruto pequeno">
                 <span className="ponto ok" />
