@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./claquete.css";
-import { hub } from "../inicio/hub"; // F3: a fila do Hub traz o roteiro de cada peça
+import { hub, prazoEmPalavras } from "../inicio/hub"; // F3: a fila do Hub traz o roteiro de cada peça
 import {
   Dados,
   FaltaFilmar,
@@ -28,6 +28,7 @@ export default function Claquete() {
   const [dados, setDados] = useState<Dados | null>(null);
   const [falta, setFalta] = useState<FaltaFilmar[]>([]);
   const [pecaId, setPecaId] = useState<string | null>(null);
+  const [verTudo, setVerTudo] = useState(false);
   const [tel, setTel] = useState<InfoTelemovel | null>(null);
   const [resultados, setResultados] = useState<ResultadoBruto[]>([]);
   const [aLer, setALer] = useState(0);
@@ -42,7 +43,8 @@ export default function Claquete() {
       ]);
       setDados(d);
       setFalta(f);
-      setPecaId((atual) => (atual && d.listas.some((l) => l.peca_id === atual) ? atual : d.listas[0]?.peca_id ?? null));
+      const visiveis = d.listas.filter((l) => !l.fora_da_fila);
+      setPecaId((atual) => (atual && visiveis.some((l) => l.peca_id === atual) ? atual : visiveis[0]?.peca_id ?? null));
       setErro(null);
     } catch (e) {
       setErro("Este ecrã só funciona dentro do HN Estúdio (" + erroEmTexto(e) + ").");
@@ -64,7 +66,7 @@ export default function Claquete() {
     setDoHub("a_ler");
     try {
       const fila = await hub.fila();
-      const pecas = fila.filter((p) => p.e_video).map((p) => ({ id: p.id, titulo: p.titulo, roteiro: p.roteiro }));
+      const pecas = fila.filter((p) => p.e_video).map((p) => ({ id: p.id, titulo: p.titulo, roteiro: p.roteiro, prazo: p.prazo }));
       await invoke<Dados>("claquete_juntar_pecas", { pecas });
       setDoHub("ok");
     } catch {
@@ -189,9 +191,9 @@ export default function Claquete() {
           <div className="mut">Claquete QR</div>
           <h1>Lista de planos</h1>
         </div>
-        {dados && dados.listas.length > 1 && (
+        {dados && dados.listas.filter((l) => !l.fora_da_fila).length > 1 && (
           <div className="cq-pecas" role="tablist" aria-label="Peça">
-            {dados.listas.map((l) => (
+            {dados.listas.filter((l) => !l.fora_da_fila).map((l) => (
               <button
                 key={l.peca_id}
                 role="tab"
@@ -342,15 +344,34 @@ export default function Claquete() {
               <span className="mut">{falta.length}</span>
             </div>
             {falta.length === 0 && <p className="mut">Todos os planos têm bruto.</p>}
-            {falta.slice(0, 8).map((f) => (
-              <div key={`${f.peca_id}|${f.cena}|${f.plano}`} className="cq-falta">
-                <div className="cq-falta-titulo">
-                  {f.peca_titulo} · cena {f.cena} · {f.descricao}
-                </div>
-                <div className="mut">{f.estado === "por filmar" ? "sem bruto · por filmar" : "gravado no telemóvel · bruto por importar"}</div>
-              </div>
-            ))}
-            {falta.length > 8 && <p className="mut">e mais {falta.length - 8}.</p>}
+            {falta.length > 0 && <p className="mut">De todas as peças da tua fila, prazo mais próximo primeiro.</p>}
+            {(verTudo ? falta : falta.slice(0, 8)).map((f) => {
+              const prazo = prazoEmPalavras(f.prazo);
+              const urgente = /hoje|atrasada/.test(prazo);
+              return (
+                <button
+                  key={`${f.peca_id}|${f.cena}|${f.plano}`}
+                  className={"cq-falta" + (f.peca_id === pecaId ? " atual" : "")}
+                  onClick={() => setPecaId(f.peca_id)}
+                  title="Abrir a lista de planos desta peça"
+                >
+                  <div className="cq-falta-topo">
+                    <span className="cq-falta-titulo">
+                      {f.peca_titulo} · cena {f.cena} · {f.descricao}
+                    </span>
+                    <span className={"cq-prazo" + (urgente ? " urgente" : "")}>{prazo}</span>
+                  </div>
+                  <div className="mut">
+                    {f.cena_titulo} · {f.estado === "por filmar" ? "por filmar" : "gravado no telemóvel · bruto por importar"}
+                  </div>
+                </button>
+              );
+            })}
+            {falta.length > 8 && (
+              <button className="cq-ligacao" onClick={() => setVerTudo((v) => !v)}>
+                {verTudo ? "Mostrar menos" : `Mostrar os ${falta.length}`}
+              </button>
+            )}
           </section>
         </div>
       </div>

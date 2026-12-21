@@ -139,7 +139,8 @@ async fn estado(State(n): State<Arc<Nucleo>>, h: HeaderMap) -> Response {
         return erro(StatusCode::UNAUTHORIZED, "Por emparelhar");
     }
     let d = n.dados.lock().unwrap();
-    Json(json!({ "listas": d.listas })).into_response()
+    let listas: Vec<_> = d.listas.iter().filter(|l| !l.fora_da_fila).collect();
+    Json(json!({ "listas": listas, "falta_filmar": d.falta_filmar() })).into_response()
 }
 
 async fn marcar_take(State(n): State<Arc<Nucleo>>, h: HeaderMap, Json(r): Json<RefClaquete>) -> Response {
@@ -292,7 +293,10 @@ mod testes {
     #[tokio::test]
     #[ignore]
     async fn servidor_para_ver() {
-        let nucleo = Arc::new(Nucleo::em_memoria(super::super::modelo::dados_de_exemplo()));
+        let mut dados = super::super::modelo::dados_de_exemplo();
+        dados.listas[0].prazo = Some("2026-12-28".into());
+        dados.listas[1].prazo = Some("2026-12-20".into()); // atrasada: aparece primeiro em «Falta filmar»
+        let nucleo = Arc::new(Nucleo::em_memoria(dados));
         let s = ligar(nucleo.clone()).await.unwrap();
         let codigo = nucleo.emparelhamento.lock().unwrap().codigo.clone();
         println!("http://127.0.0.1:{}/#codigo={codigo}", s.porta);

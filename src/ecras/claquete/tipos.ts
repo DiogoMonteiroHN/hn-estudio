@@ -34,6 +34,10 @@ export interface ListaDePlanos {
   cenas: Cena[];
   /** roteiro do Hub de onde saíram as cenas (null = exemplo ou mexida à mão) */
   roteiro_usado: string | null;
+  /** prazo da peça no Hub (AAAA-MM-DD) */
+  prazo: string | null;
+  /** a peça saiu da fila do Davi: a lista guarda-se mas não aparece */
+  fora_da_fila: boolean;
 }
 
 export interface BrutoPorArrumar {
@@ -54,6 +58,7 @@ export interface FaltaFilmar {
   plano: number;
   descricao: string;
   estado: "por filmar" | "gravado, bruto por importar";
+  prazo: string | null;
 }
 
 export interface InfoTelemovel {

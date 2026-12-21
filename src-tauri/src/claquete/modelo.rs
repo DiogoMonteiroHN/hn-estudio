@@ -40,6 +40,12 @@ pub struct ListaDePlanos {
     /// None = lista de exemplo ou feita à mão.
     #[serde(default)]
     pub roteiro_usado: Option<String>,
+    /// Prazo da peça no Hub (AAAA-MM-DD), da fila da F3. None = sem prazo ou exemplo.
+    #[serde(default)]
+    pub prazo: Option<String>,
+    /// A peça já não está na fila do Davi (entregue, aprovada…): a lista guarda-se mas não aparece.
+    #[serde(default)]
+    pub fora_da_fila: bool,
 }
 
 /// O que a fila do Hub (F3) dá de cada peça de vídeo.
@@ -48,6 +54,8 @@ pub struct PecaParaPlanos {
     pub id: String,
     pub titulo: String,
     pub roteiro: Option<String>,
+    #[serde(default)]
+    pub prazo: Option<String>,
 }
 
 /// Cenas a partir do roteiro do Hub, que é texto livre: **uma cena por parágrafo** (separados por
@@ -119,6 +127,8 @@ pub struct FaltaFilmar {
     pub descricao: String,
     /// «por filmar» (nenhum take) ou «gravado, bruto por importar».
     pub estado: String,
+    /// Prazo da peça (AAAA-MM-DD) ou None.
+    pub prazo: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -188,6 +198,8 @@ impl Dados {
             match self.listas.iter_mut().find(|l| l.peca_id == p.id) {
                 Some(l) => {
                     l.peca_titulo = p.titulo.clone();
+                    l.prazo = p.prazo.clone();
+                    l.fora_da_fila = false;
                     let veio_do_roteiro = l.roteiro_usado.is_some() || l.cenas.is_empty();
                     if veio_do_roteiro && !l.tem_takes() && roteiro.is_some() && l.roteiro_usado != roteiro {
                         l.cenas = cenas_do_roteiro(roteiro.as_deref().unwrap());
@@ -199,8 +211,20 @@ impl Dados {
                     peca_titulo: p.titulo.clone(),
                     cenas: roteiro.as_deref().map(cenas_do_roteiro).unwrap_or_default(),
                     roteiro_usado: roteiro,
+                    prazo: p.prazo.clone(),
+                    fora_da_fila: false,
                 }),
             }
+        }
+        if !pecas.is_empty() {
+            for l in self.listas.iter_mut() {
+                if !l.peca_id.starts_with("exemplo-") && !pecas.iter().any(|p| p.id == l.peca_id) {
+                    l.fora_da_fila = true;
+                }
+            }
+            // A ordem da fila (por prazo); as que saíram da fila vão para o fim.
+            let posicao = |id: &str| pecas.iter().position(|p| p.id == id).unwrap_or(usize::MAX);
+            self.listas.sort_by_key(|l| posicao(&l.peca_id));
         }
         self.listas != antes
     }
@@ -357,7 +381,7 @@ impl Dados {
     /// Planos sem nenhum bruto, por peça e cena. É a lista «Falta filmar» da fila do editor.
     pub fn falta_filmar(&self) -> Vec<FaltaFilmar> {
         let mut v = Vec::new();
-        for l in &self.listas {
+        for l in self.listas.iter().filter(|l| !l.fora_da_fila) {
             for c in &l.cenas {
                 for p in &c.planos {
                     if p.tem_bruto() {
@@ -376,10 +400,19 @@ impl Dados {
                         plano: p.numero,
                         descricao: p.descricao.clone(),
                         estado: estado.to_string(),
+                        prazo: l.prazo.clone(),
                     });
                 }
             }
         }
+        // Prazo mais próximo primeiro (AAAA-MM-DD ordena como texto); sem prazo no fim. A ordem dentro de
+        // cada peça (cena, plano) mantém-se — a ordenação é estável.
+        v.sort_by(|a, b| match (&a.prazo, &b.prazo) {
+            (Some(x), Some(y)) => x.cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        });
         v
     }
 }
@@ -414,6 +447,8 @@ pub fn dados_de_exemplo() -> Dados {
                     },
                 ],
                 roteiro_usado: None,
+                prazo: None,
+                fora_da_fila: false,
             },
             ListaDePlanos {
                 peca_id: "exemplo-2".into(),
@@ -427,6 +462,8 @@ pub fn dados_de_exemplo() -> Dados {
                     },
                 ],
                 roteiro_usado: None,
+                prazo: None,
+                fora_da_fila: false,
             },
         ],
         por_arrumar: vec![],
@@ -493,7 +530,7 @@ mod testes {
     #[test]
     fn juntar_pecas_nao_pisa_o_que_foi_filmado() {
         let mut d = dados_de_exemplo();
-        let p = |r: Option<&str>| PecaParaPlanos { id: "hub-1".into(), titulo: "Reel".into(), roteiro: r.map(Into::into) };
+        let p = |r: Option<&str>| PecaParaPlanos { id: "hub-1".into(), titulo: "Reel".into(), roteiro: r.map(Into::into), prazo: None };
         assert!(d.juntar_pecas(&[p(None)]));
         assert!(d.listas.iter().all(|l| !l.peca_id.starts_with("exemplo-")), "exemplos saem");
         assert!(d.lista("hub-1").unwrap().cenas.is_empty());
@@ -506,6 +543,29 @@ mod testes {
         d.marcar_gravado(&r, 1).unwrap();
         d.juntar_pecas(&[p(Some("Outro roteiro."))]);
         assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 2);
+    }
+
+    #[test]
+    fn falta_filmar_por_prazo_e_so_da_fila() {
+        let mut d = Dados::default();
+        let pc = |id: &str, prazo: Option<&str>| PecaParaPlanos {
+            id: id.into(),
+            titulo: id.into(),
+            roteiro: Some("Um.\n\nDois.".into()),
+            prazo: prazo.map(Into::into),
+        };
+        d.juntar_pecas(&[pc("tarde", Some("2026-12-30")), pc("sem", None), pc("cedo", Some("2026-12-22"))]);
+        let f = d.falta_filmar();
+        let ordem: Vec<(&str, u32)> = f.iter().map(|x| (x.peca_id.as_str(), x.cena)).collect();
+        assert_eq!(ordem, vec![("cedo", 1), ("cedo", 2), ("tarde", 1), ("tarde", 2), ("sem", 1), ("sem", 2)]);
+        assert_eq!(f[0].prazo.as_deref(), Some("2026-12-22"));
+        // «cedo» sai da fila (entregue): deixa de aparecer, mas a lista guarda-se
+        d.juntar_pecas(&[pc("tarde", Some("2026-12-30")), pc("sem", None)]);
+        assert!(d.falta_filmar().iter().all(|x| x.peca_id != "cedo"));
+        assert!(d.lista("cedo").unwrap().fora_da_fila);
+        // volta à fila (alterações pedidas): aparece outra vez
+        d.juntar_pecas(&[pc("cedo", Some("2026-12-22"))]);
+        assert!(!d.lista("cedo").unwrap().fora_da_fila);
     }
 
     #[test]

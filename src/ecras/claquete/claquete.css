@@ -45,7 +45,11 @@
 .cq .ponto.aviso { background: #a8580b; }
 .cq-por-arrumar { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .cq-por-arrumar select { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); }
-.cq-falta { padding: 10px 12px; border-radius: 6px; background: var(--bg, #f6f6f7); display: flex; flex-direction: column; gap: 3px; }
+.cq-falta { padding: 10px 12px; border-radius: 6px; background: var(--bg, #f6f6f7); display: flex; flex-direction: column; gap: 3px; border: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.cq-falta.atual { border-color: var(--border, #e4e4e7); }
+.cq-falta-topo { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+.cq-prazo { font-size: 12px; font-weight: 700; color: var(--mut, #71717a); white-space: nowrap; }
+.cq-prazo.urgente { color: #d14343; }
 .cq-falta-titulo { font-weight: 700; font-size: 13px; }
 .cq-falta .mut { font-size: 12px; }
 .cq-aviso { padding: 10px 12px; border-radius: 6px; background: var(--card, #fff); border: 1px solid var(--border, #e4e4e7); font-size: 13px; }
