@@ -209,34 +209,49 @@ pub fn semelhanca(a: &[String], b: &[String]) -> f64 {
     lcs(a, inicio_b) as f64 / a.len() as f64
 }
 
-/// Takes repetidos dentro de um bruto: uma frase cujo texto volta a ser dito logo a seguir é uma tentativa falhada;
-/// sugere-se tirar desde o início dela até ao início da repetição. Fica a última tentativa.
+/// Takes repetidos dentro de um bruto. Regra por omissão (a mesma que se pede ao Claude): **fica a última tentativa
+/// COMPLETA** de cada frase. Uma cadeia de frases seguidas que dizem a mesma coisa (uma é o começo da outra, nos dois
+/// sentidos) é uma série de tentativas; fica a última que tenha pelo menos 80% das palavras da mais longa, e saem as
+/// outras — as de antes e as incompletas de depois.
 pub fn takes_repetidos(bruto_id: &str, palavras: &[Palavra], a: &Afinacao) -> Vec<Sugestao> {
     let fs = frases(palavras, a);
+    let repete = |x: &Frase, y: &Frase| {
+        (x.palavras.len() >= 2 && semelhanca(&x.palavras, &y.palavras) >= a.semelhanca_take)
+            || (y.palavras.len() >= 2 && semelhanca(&y.palavras, &x.palavras) >= a.semelhanca_take)
+    };
+    let resumo = |f: &Frase| {
+        let r: String = f.texto.chars().take(40).collect();
+        format!("{r}{}", if f.texto.chars().count() > 40 { "…" } else { "" })
+    };
     let mut v = Vec::new();
     let mut i = 0;
     while i + 1 < fs.len() {
-        // Procura a última frase seguida que repete a frase i (ex.: três tentativas → tira as duas primeiras).
         let mut j = i;
-        while j + 1 < fs.len() && fs[j].palavras.len() >= 2 && semelhanca(&fs[j].palavras, &fs[j + 1].palavras) >= a.semelhanca_take {
+        while j + 1 < fs.len() && repete(&fs[j], &fs[j + 1]) {
             j += 1;
         }
-        if j > i {
-            let inicio = fs[i].inicio_ms - a.margem_ms;
-            let fim = fs[j].inicio_ms - a.margem_ms;
-            let tentativas = j - i;
-            let resumo: String = fs[i].texto.chars().take(40).collect();
-            let motivo = format!(
-                "take repetido: «{resumo}{}» volta a ser dito aos {}; fica o último{}",
-                if fs[i].texto.chars().count() > 40 { "…" } else { "" },
-                relogio(fs[j].inicio_ms),
-                if tentativas > 1 { format!(" ({tentativas} tentativas tiradas)") } else { String::new() },
-            );
-            v.push(sugestao(TipoSugestao::TakeRepetido, bruto_id, inicio.max(0), fim, motivo));
-            i = j;
-        } else {
+        if j == i {
             i += 1;
+            continue;
         }
+        let maior = fs[i..=j].iter().map(|f| f.palavras.len()).max().unwrap_or(0);
+        let k = (i..=j).rev().find(|&x| fs[x].palavras.len() * 10 >= maior * 8).unwrap_or(j);
+        if k > i {
+            let tiradas = k - i;
+            let motivo = format!(
+                "take repetido: «{}» volta a ser dito aos {}; fica a última tentativa completa{}",
+                resumo(&fs[i]),
+                relogio(fs[k].inicio_ms),
+                if tiradas > 1 { format!(" ({tiradas} tentativas tiradas)") } else { String::new() },
+            );
+            v.push(sugestao(TipoSugestao::TakeRepetido, bruto_id, (fs[i].inicio_ms - a.margem_ms).max(0), fs[k].inicio_ms - a.margem_ms, motivo));
+        }
+        if k < j {
+            let fim = fs.get(j + 1).map(|f| f.inicio_ms - a.margem_ms).unwrap_or(fs[j].fim_ms + a.margem_ms);
+            let motivo = format!("tentativa incompleta depois do take bom: «{}»; fica a de antes, completa", resumo(&fs[k + 1]));
+            v.push(sugestao(TipoSugestao::TakeRepetido, bruto_id, fs[k + 1].inicio_ms - a.margem_ms, fim, motivo));
+        }
+        i = j + 1;
     }
     v
 }
@@ -473,7 +488,7 @@ mod testes {
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].inicio_ms, fs[0].inicio_ms - 100);
         assert_eq!(s[0].fim_ms, fs[1].inicio_ms - 100);
-        assert!(s[0].motivo.contains("fica o último"));
+        assert!(s[0].motivo.contains("fica a última tentativa completa"));
     }
 
     #[test]
@@ -485,6 +500,19 @@ mod testes {
         assert!(s[0].motivo.contains("2 tentativas"));
         let fs = frases(&p, &a);
         assert_eq!(s[0].fim_ms, fs[2].inicio_ms - 100);
+    }
+
+    #[test]
+    fn ultima_tentativa_incompleta_nao_ganha() {
+        let a = Afinacao::default();
+        let p = falar("hoje vamos falar de gel |900 hoje vamos |900 Depois a lima.");
+        let fs = frases(&p, &a);
+        assert_eq!(fs.len(), 3);
+        let s = takes_repetidos("b", &p, &a);
+        // Fica a 1.ª (completa); sai a 2.ª (incompleta), até ao começo da frase seguinte.
+        assert_eq!(s.len(), 1);
+        assert_eq!((s[0].inicio_ms, s[0].fim_ms), (fs[1].inicio_ms - 100, fs[2].inicio_ms - 100));
+        assert!(s[0].motivo.contains("incompleta"));
     }
 
     #[test]

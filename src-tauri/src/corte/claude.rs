@@ -50,7 +50,7 @@ com marcas [pausa X s] onde houve silêncio. A pessoa fala para a câmara e muit
 \n\
 Devolve três coisas:\n\
 1. `takes`: cada tentativa falhada ou repetida que deve sair, como intervalo de índices [primeira, ultima], quando a mesma \
-ideia volta a ser dita logo a seguir. Fica a tentativa mais completa e fluente (normalmente a última). Inclui falsos \
+ideia volta a ser dita logo a seguir. Fica a ÚLTIMA tentativa COMPLETA de cada frase; uma tentativa incompleta depois dela também sai. Inclui falsos \
 começos («o erro que... o erro que estraga»). Não proponhas cortar frases que só se parecem: só repetições da mesma ideia. \
 O `motivo` diz o que se repete, em português de Portugal, numa frase curta.\n\
 2. `correccoes`: só palavras mal escritas ou nomes de produtos mal transcritos, em português de Portugal (ex.: «ação» \
