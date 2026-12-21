@@ -1,0 +1,393 @@
+// F1 · Primeiro corte: analisar os brutos, sugestões para aceitar/recusar, linha do tempo e exportar.
+// Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
+import { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { save } from "@tauri-apps/plugin-dialog";
+import { Botao } from "../base/componentes";
+import type { EstiloLegendas, Projecto, Sugestao } from "./projecto";
+import {
+  corteAnalisar,
+  corteExportar,
+  corteMontar,
+  duracao,
+  megabytes,
+  modeloDescarregar,
+  modelosEstado,
+  type EstadoModelo,
+  type NomeModelo,
+  type Progresso,
+  type Relatorio,
+} from "./api";
+
+type Alterar = (f: (p: Projecto) => Projecto) => void;
+
+function useProgresso<T = Progresso>(evento: string) {
+  const [p, setP] = useState<T | null>(null);
+  useEffect(() => {
+    const parar = listen<T>(evento, (e) => setP(e.payload));
+    return () => {
+      void parar.then((f) => f());
+    };
+  }, [evento]);
+  return [p, setP] as const;
+}
+
+function Barra({ fraccao }: { fraccao: number | null }) {
+  return (
+    <div className="corte-barra" role="progressbar" aria-valuenow={fraccao == null ? undefined : Math.round(fraccao * 100)}>
+      <div className={fraccao == null ? "indeterminada" : ""} style={{ width: fraccao == null ? "30%" : `${fraccao * 100}%` }} />
+    </div>
+  );
+}
+
+export function PrimeiroCorte({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+  return (
+    <>
+      <Analisar projecto={projecto} alterar={alterar} />
+      {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} alterar={alterar} />}
+      {projecto.corte.transcricoes.length > 0 && <Linha projecto={projecto} />}
+      {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} />}
+      {projecto.corte.transcricoes.length > 0 && <Exportar projecto={projecto} />}
+    </>
+  );
+}
+
+const MODELO: NomeModelo = "small";
+
+function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+  const [modelos, setModelos] = useState<EstadoModelo[] | null>(null);
+  const [aDescarregar, setADescarregar] = useState(false);
+  const [aAnalisar, setAAnalisar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [erros, setErros] = useState<[string, string][]>([]);
+  const [descarga] = useProgresso<{ bytes: number; total: number }>("modelo-progresso");
+  const [progresso, setProgresso] = useProgresso("corte-progresso");
+
+  const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
+  useEffect(() => {
+    void actualizar();
+  }, []);
+
+  const modelo = modelos?.find((m) => m.modelo === MODELO);
+  const porAnalisar = projecto.brutos.filter((b) => !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
+
+  const descarregar = async () => {
+    setErro(null);
+    setADescarregar(true);
+    try {
+      await modeloDescarregar(MODELO);
+      await actualizar();
+    } catch (e) {
+      setErro(String(e));
+    } finally {
+      setADescarregar(false);
+    }
+  };
+
+  const analisar = async () => {
+    setErro(null);
+    setErros([]);
+    setAAnalisar(true);
+    setProgresso({ etapa: "transcrever", texto: "A começar", fraccao: 0 });
+    try {
+      const r = await corteAnalisar(projecto, MODELO);
+      setErros(r.erros);
+      alterar((p) => ({ ...p, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } }));
+      // Linha do tempo inicial: tudo inteiro (nada aceite ainda), pela ordem da claquete.
+      const montada = await corteMontar({ ...projecto, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } });
+      alterar((p) => ({ ...p, linha_do_tempo: montada }));
+    } catch (e) {
+      setErro(String(e));
+    } finally {
+      setAAnalisar(false);
+      setProgresso(null);
+    }
+  };
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Primeiro corte automático</h2>
+          <div className="mut">
+            Ouve os brutos, encontra pausas e takes repetidos e sugere cortes. Tu aceitas ou recusas cada um.
+          </div>
+        </div>
+        {modelo && !modelo.presente ? (
+          <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
+            {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
+          </Botao>
+        ) : (
+          <Botao variante="principal" onClick={analisar} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
+            {aAnalisar
+              ? "A analisar…"
+              : porAnalisar.length === 0
+                ? projecto.brutos.length === 0 ? "Importa brutos primeiro" : "Tudo analisado"
+                : `Analisar ${porAnalisar.length} bruto${porAnalisar.length === 1 ? "" : "s"}`}
+          </Botao>
+        )}
+      </div>
+      {aDescarregar && descarga && (
+        <div className="corte-pilha-curta">
+          <Barra fraccao={descarga.bytes / descarga.total} />
+          <span className="mut">{megabytes(descarga.bytes)} de {megabytes(descarga.total)} · só da primeira vez</span>
+        </div>
+      )}
+      {aAnalisar && progresso && (
+        <div className="corte-pilha-curta">
+          <Barra fraccao={progresso.fraccao} />
+          <span className="mut">{progresso.texto}</span>
+        </div>
+      )}
+      {erro && <p className="corte-erro">{erro}</p>}
+      {erros.length > 0 && (
+        <div className="corte-erro">
+          {erros.map(([n, e]) => (
+            <div key={n}><strong>{n}</strong>: {e}</div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function intervalo(s: Sugestao) {
+  return `${duracao(s.inicio_ms)}–${duracao(s.fim_ms)}`;
+}
+
+function Sugestoes({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+  const [verDecididas, setVerDecididas] = useState(false);
+  const nomes = useMemo(() => Object.fromEntries(projecto.brutos.map((b) => [b.id, b.nome])), [projecto.brutos]);
+  const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente");
+  const decididas = projecto.corte.sugestoes.filter((s) => s.estado !== "pendente");
+  const poupado = projecto.corte.sugestoes
+    .filter((s) => s.estado === "aceite")
+    .reduce((t, s) => t + (s.fim_ms - s.inicio_ms), 0);
+
+  const decidir = async (ids: string[], estado: Sugestao["estado"]) => {
+    let novo: Projecto | null = null;
+    alterar((p) => {
+      novo = {
+        ...p,
+        corte: { ...p.corte, sugestoes: p.corte.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) },
+      };
+      return novo;
+    });
+    if (novo) {
+      try {
+        const linha = await corteMontar(novo);
+        alterar((p) => ({ ...p, linha_do_tempo: linha }));
+      } catch {
+        /* a linha do tempo volta a montar-se na próxima decisão */
+      }
+    }
+  };
+
+  const pausas = pendentes.filter((s) => s.tipo === "pausa");
+  const lista = verDecididas ? decididas : pendentes;
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Sugestões</h2>
+          <div className="mut">
+            {pendentes.length} por decidir · {decididas.length} decidida{decididas.length === 1 ? "" : "s"}
+            {poupado > 0 ? ` · tira ${duracao(poupado)}` : ""}
+          </div>
+        </div>
+        <div className="corte-linha">
+          {decididas.length > 0 && (
+            <Botao onClick={() => setVerDecididas(!verDecididas)}>{verDecididas ? "Ver por decidir" : "Ver decididas"}</Botao>
+          )}
+          {!verDecididas && pausas.length > 1 && (
+            <Botao onClick={() => decidir(pausas.map((s) => s.id), "aceite")}>Aceitar as {pausas.length} pausas</Botao>
+          )}
+        </div>
+      </div>
+      {lista.length === 0 && <p className="mut">{verDecididas ? "Nada decidido ainda." : "Tudo decidido."}</p>}
+      <ul className="corte-sugestoes">
+        {lista.map((s) => (
+          <li key={s.id} className={"corte-sugestao " + s.estado}>
+            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : "Take repetido"}</span>
+            <div className="corte-pilha-curta corte-cresce">
+              <div className="corte-nome">{s.motivo}</div>
+              <div className="mut mono">{nomes[s.bruto_id] ?? "?"} · {intervalo(s)}</div>
+            </div>
+            {s.estado === "pendente" ? (
+              <div className="corte-linha">
+                <Botao onClick={() => decidir([s.id], "aceite")}>Aceitar</Botao>
+                <Botao onClick={() => decidir([s.id], "recusada")}>Agora não</Botao>
+              </div>
+            ) : (
+              <div className="corte-linha">
+                <span className="mut">{s.estado === "aceite" ? "Aceite" : "Recusada"}</span>
+                <Botao variante="fantasma" onClick={() => decidir([s.id], "pendente")}>Desfazer</Botao>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const CORES_CLIPS = ["#E60F7D", "#7C5CFA", "#1F9D8B", "#F29131", "#2F7DE1", "#B0487F"];
+
+function Linha({ projecto }: { projecto: Projecto }) {
+  const v1 = projecto.linha_do_tempo.faixas.find((f) => f.tipo === "video");
+  const clips = v1?.clips ?? [];
+  const total = clips.reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0);
+  const indice = Object.fromEntries(projecto.brutos.map((b, i) => [b.id, i]));
+  const brutos = projecto.brutos.filter((b) => clips.some((c) => c.bruto_id === b.id));
+  const original = brutos.reduce((t, b) => t + b.media.duracao_ms, 0);
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Linha do tempo</h2>
+          <div className="mut">
+            {duracao(total)} de {duracao(original)} filmados · {clips.length} pedaço{clips.length === 1 ? "" : "s"}
+          </div>
+        </div>
+      </div>
+      <div className="corte-ltd" aria-label="Linha do tempo">
+        {clips.map((c) => {
+          const dur = (c.saida_ms - c.entrada_ms) / c.velocidade;
+          const cor = CORES_CLIPS[(indice[c.bruto_id] ?? 0) % CORES_CLIPS.length];
+          return (
+            <div
+              key={c.id}
+              className="corte-clip"
+              style={{ width: `${(dur / Math.max(total, 1)) * 100}%`, background: cor }}
+              title={`${projecto.brutos[indice[c.bruto_id]]?.nome} · ${duracao(c.entrada_ms)}–${duracao(c.saida_ms)}`}
+            />
+          );
+        })}
+      </div>
+      <div className="corte-linha">
+        {brutos.map((b) => (
+          <span key={b.id} className="corte-legenda-cor">
+            <span style={{ background: CORES_CLIPS[(indice[b.id] ?? 0) % CORES_CLIPS.length] }} />
+            {b.nome}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+  const e = projecto.legendas.estilo;
+  const mudar = (parte: Partial<EstiloLegendas>) =>
+    alterar((p) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...parte } } }));
+  return (
+    <section className="cartao corte-pilha">
+      <div>
+        <h2>Legendas</h2>
+        <div className="mut">Queimadas no vídeo, palavra a palavra. Saem da transcrição dos pedaços que ficam.</div>
+      </div>
+      <div className="corte-linha corte-legendas-campos">
+        <label className="corte-campo">
+          <span>Letra</span>
+          <input value={e.letra} onChange={(x) => mudar({ letra: x.target.value })} />
+        </label>
+        <label className="corte-campo">
+          <span>Tamanho</span>
+          <input type="number" min={24} max={160} value={e.tamanho_px} onChange={(x) => mudar({ tamanho_px: Number(x.target.value) || 64 })} />
+        </label>
+        <label className="corte-campo">
+          <span>Cor</span>
+          <input type="color" value={e.cor} onChange={(x) => mudar({ cor: x.target.value.toUpperCase() })} />
+        </label>
+        <label className="corte-campo">
+          <span>Palavra dita</span>
+          <input type="color" value={e.cor_destaque} onChange={(x) => mudar({ cor_destaque: x.target.value.toUpperCase() })} />
+        </label>
+        <label className="corte-campo">
+          <span>Contorno</span>
+          <input type="color" value={e.cor_contorno} onChange={(x) => mudar({ cor_contorno: x.target.value.toUpperCase() })} />
+        </label>
+        <label className="corte-campo">
+          <span>Palavras por linha</span>
+          <input type="number" min={1} max={8} value={e.max_palavras} onChange={(x) => mudar({ max_palavras: Number(x.target.value) || 4 })} />
+        </label>
+        <label className="corte-campo corte-caixa">
+          <input type="checkbox" checked={e.maiusculas} onChange={(x) => mudar({ maiusculas: x.target.checked })} />
+          <span>Maiúsculas</span>
+        </label>
+      </div>
+      <div className="corte-amostra" style={{ fontFamily: e.letra }}>
+        {["o", "erro", "que", "estraga"].slice(0, e.max_palavras).map((w, i) => (
+          <span
+            key={w}
+            style={{
+              color: i === 1 ? e.cor_destaque : e.cor,
+              WebkitTextStroke: `2px ${e.cor_contorno}`,
+              paintOrder: "stroke",
+              fontSize: Math.round(e.tamanho_px / 2.4),
+            }}
+          >
+            {e.maiusculas ? w.toUpperCase() : w}{" "}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Exportar({ projecto }: { projecto: Projecto }) {
+  const [aExportar, setAExportar] = useState(false);
+  const [progresso, setProgresso] = useProgresso("corte-progresso");
+  const [relatorio, setRelatorio] = useState<Relatorio | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const d = projecto.destino;
+
+  const exportar = async () => {
+    const nome = (projecto.peca.titulo || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim();
+    const saida = await save({ defaultPath: `${nome} · ${d.nome}.mp4`, filters: [{ name: "Vídeo MP4", extensions: ["mp4"] }] });
+    if (!saida) return;
+    setErro(null);
+    setRelatorio(null);
+    setAExportar(true);
+    setProgresso(null);
+    try {
+      setRelatorio(await corteExportar(projecto, saida));
+    } catch (e) {
+      setErro(String(e));
+    } finally {
+      setAExportar(false);
+    }
+  };
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Exportar</h2>
+          <div className="mut">
+            {d.largura}×{d.altura} · {d.codec_video.toUpperCase()} · {String(d.volume_lufs).replace("-", "−")} LUFS · S-Log3 passa a Rec.709 ·
+            render neste computador
+          </div>
+        </div>
+        <Botao variante="principal" onClick={exportar} disabled={aExportar}>
+          {aExportar ? "A exportar…" : "Exportar"}
+        </Botao>
+      </div>
+      {aExportar && (
+        <div className="corte-pilha-curta">
+          <Barra fraccao={progresso?.etapa === "exportar" ? progresso.fraccao : null} />
+          <span className="mut">{progresso?.texto ?? "A preparar"}</span>
+        </div>
+      )}
+      {erro && <p className="corte-erro">{erro}</p>}
+      {relatorio && (
+        <p className="corte-ok">
+          Feito: {relatorio.ficheiro} · {duracao(relatorio.duracao_ms)} · {relatorio.legendas} legendas · volume{" "}
+          {relatorio.volume_original_lufs != null ? `${relatorio.volume_original_lufs.toFixed(1).replace(".", ",").replace("-", "−")} → ` : ""}
+          {String(relatorio.volume_alvo_lufs).replace("-", "−")} LUFS · {relatorio.codificador}
+        </p>
+      )}
+    </section>
+  );
+}

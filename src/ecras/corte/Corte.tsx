@@ -1,5 +1,5 @@
 // F1 · Ecrã «Corte»: projecto da peça (grava sozinho) e brutos importados do computador.
-// As sugestões de corte, a linha do tempo e a exportação entram nas peças seguintes.
+// Primeiro corte (sugestões, linha do tempo, legendas, exportar) em PrimeiroCorte.tsx.
 import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -22,6 +22,7 @@ import {
   type EstadoFerramentas,
 } from "./api";
 import { Botao } from "../base/componentes";
+import { PrimeiroCorte } from "./PrimeiroCorte";
 import "./corte.css";
 
 const CHAVE_ULTIMO = "hn-estudio.corte.ultimo-projecto";
@@ -85,6 +86,7 @@ export default function Corte() {
     <div className="ecra corte">
       <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} />
       <Brutos projecto={projecto} alterar={alterar} />
+      <PrimeiroCorte projecto={projecto} alterar={alterar} />
       <Ferramentas />
     </div>
   );
@@ -247,7 +249,7 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
               : `${projecto.brutos.length} importado${projecto.brutos.length === 1 ? "" : "s"}`}
           </div>
         </div>
-        <Botao variante="principal" onClick={importar} disabled={aImportar > 0}>
+        <Botao variante={projecto.brutos.length === 0 ? "principal" : "secundario"} onClick={importar} disabled={aImportar > 0}>
           {aImportar > 0 ? `A ler ${aImportar}…` : "Importar brutos"}
         </Botao>
       </div>
