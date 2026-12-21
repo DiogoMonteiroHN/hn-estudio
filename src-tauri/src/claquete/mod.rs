@@ -21,7 +21,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use codigo_qr::RefClaquete;
-use modelo::{Dados, FaltaFilmar};
+use modelo::{Dados, FaltaFilmar, PecaParaPlanos};
 
 /// Nome do evento que o ecrã ouve para se actualizar (o telemóvel marcou um take, um bruto foi arrumado…).
 pub const EVENTO: &str = "claquete-mudou";
@@ -322,6 +322,66 @@ pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaque
     }
     n.mudou();
     Ok(Some(r))
+}
+
+/// Junta as peças de vídeo da fila do Hub (`hub_fila` da F3): lista nova a partir do roteiro.
+#[tauri::command]
+pub fn claquete_juntar_pecas(app: AppHandle, estado: State<'_, EstadoClaquete>, pecas: Vec<PecaParaPlanos>) -> Dados {
+    let n = estado.nucleo(&app);
+    let mudou = n.dados.lock().unwrap().juntar_pecas(&pecas);
+    if mudou {
+        n.mudou();
+    }
+    let d = n.dados.lock().unwrap().clone();
+    d
+}
+
+fn editar<T>(app: &AppHandle, estado: &EstadoClaquete, f: impl FnOnce(&mut Dados) -> Result<T, modelo::ErroEditar>) -> Result<T, String> {
+    let n = estado.nucleo(app);
+    let r = f(&mut n.dados.lock().unwrap()).map_err(|e| e.to_string())?;
+    n.mudou();
+    Ok(r)
+}
+
+#[tauri::command]
+pub fn claquete_adicionar_cena(app: AppHandle, estado: State<'_, EstadoClaquete>, peca_id: String, titulo: String) -> Result<u32, String> {
+    editar(&app, &estado, |d| d.adicionar_cena(&peca_id, &titulo))
+}
+
+#[tauri::command]
+pub fn claquete_adicionar_plano(
+    app: AppHandle,
+    estado: State<'_, EstadoClaquete>,
+    peca_id: String,
+    cena: u32,
+    descricao: String,
+) -> Result<u32, String> {
+    editar(&app, &estado, |d| d.adicionar_plano(&peca_id, cena, &descricao))
+}
+
+/// Muda o título da cena (`plano` nulo) ou a descrição do plano.
+#[tauri::command]
+pub fn claquete_mudar_texto(
+    app: AppHandle,
+    estado: State<'_, EstadoClaquete>,
+    peca_id: String,
+    cena: u32,
+    plano: Option<u32>,
+    texto: String,
+) -> Result<(), String> {
+    editar(&app, &estado, |d| d.mudar_texto(&peca_id, cena, plano, &texto))
+}
+
+/// Apaga a cena (`plano` nulo) ou o plano, só se não tiver takes.
+#[tauri::command]
+pub fn claquete_remover(
+    app: AppHandle,
+    estado: State<'_, EstadoClaquete>,
+    peca_id: String,
+    cena: u32,
+    plano: Option<u32>,
+) -> Result<(), String> {
+    editar(&app, &estado, |d| d.remover(&peca_id, cena, plano))
 }
 
 /// Arrumar à mão um bruto sem QR (ou com QR ilegível).

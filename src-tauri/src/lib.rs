@@ -37,6 +37,11 @@ pub fn run() {
             claquete::claquete_telemovel_desligar,
             claquete::claquete_ler_brutos,
             claquete::claquete_arrumar_a_mao,
+            claquete::claquete_juntar_pecas,
+            claquete::claquete_adicionar_cena,
+            claquete::claquete_adicionar_plano,
+            claquete::claquete_mudar_texto,
+            claquete::claquete_remover,
             // F1 · primeiro corte
             corte::comandos::brutos_importar,
             corte::comandos::ferramentas_estado,

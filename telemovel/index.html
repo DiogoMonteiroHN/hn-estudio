@@ -194,7 +194,12 @@ async function desenhar() {
   const e = planoEscolhido();
   $("btGravei").disabled = !e;
   $("btDesfazer").hidden = !ultimo;
-  if (!e) return;
+  if (!e) {
+    $("ref").textContent = "Sem planos";
+    $("planoDesc").textContent = "Esta peça ainda não tem planos: acrescenta-os no computador, em «Planos».";
+    $("qr").replaceChildren(); qrDe = "";
+    return;
+  }
   const take = proximoTake(e.p);
   $("ref").textContent = `Cena ${e.c.numero} · plano ${e.p.numero} · take ${take}`;
   $("planoDesc").textContent = e.p.descricao;

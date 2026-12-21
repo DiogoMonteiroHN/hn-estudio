@@ -32,6 +32,8 @@ export interface ListaDePlanos {
   peca_id: string;
   peca_titulo: string;
   cenas: Cena[];
+  /** roteiro do Hub de onde saíram as cenas (null = exemplo ou mexida à mão) */
+  roteiro_usado: string | null;
 }
 
 export interface BrutoPorArrumar {

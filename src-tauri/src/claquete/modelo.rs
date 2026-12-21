@@ -36,6 +36,63 @@ pub struct ListaDePlanos {
     pub peca_id: String,
     pub peca_titulo: String,
     pub cenas: Vec<Cena>,
+    /// O roteiro do Hub de onde saíram as cenas (para refazer se mudar e ainda nada foi filmado).
+    /// None = lista de exemplo ou feita à mão.
+    #[serde(default)]
+    pub roteiro_usado: Option<String>,
+}
+
+/// O que a fila do Hub (F3) dá de cada peça de vídeo.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PecaParaPlanos {
+    pub id: String,
+    pub titulo: String,
+    pub roteiro: Option<String>,
+}
+
+/// Cenas a partir do roteiro do Hub, que é texto livre: **uma cena por parágrafo** (separados por
+/// linha em branco), com um plano que leva o texto do parágrafo. Proposta provisória da F3/mãe
+/// (21/12/2026) — o Hub não tem roteiro por cenas. Roteiro vazio = lista vazia (o Davi acrescenta à mão).
+pub fn cenas_do_roteiro(roteiro: &str) -> Vec<Cena> {
+    let texto = roteiro.replace("\r\n", "\n").replace('\r', "\n");
+    let mut paragrafos: Vec<String> = Vec::new();
+    let mut atual: Vec<&str> = Vec::new();
+    for linha in texto.lines() {
+        if linha.trim().is_empty() {
+            if !atual.is_empty() {
+                paragrafos.push(atual.join(" "));
+                atual.clear();
+            }
+        } else {
+            atual.push(linha.trim());
+        }
+    }
+    if !atual.is_empty() {
+        paragrafos.push(atual.join(" "));
+    }
+    paragrafos
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let primeira = texto_curto(p.split(['.', '!', '?', ':']).next().unwrap_or(p), 48);
+            Cena {
+                numero: i as u32 + 1,
+                titulo: primeira,
+                planos: vec![Plano { numero: 1, descricao: texto_curto(p, 140), takes: vec![] }],
+            }
+        })
+        .collect()
+}
+
+/// Corta numa palavra e acaba em «…» se passar do máximo de caracteres.
+fn texto_curto(t: &str, max: usize) -> String {
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= max {
+        return t;
+    }
+    let cortado: String = t.chars().take(max).collect();
+    let ate = cortado.rfind(' ').filter(|&i| i > max / 2).unwrap_or(cortado.len());
+    format!("{}…", cortado[..ate].trim_end_matches([',', ';', ' ']))
 }
 
 /// Um bruto importado em que não se encontrou QR: fica à espera de ser arrumado à mão.
@@ -92,7 +149,137 @@ impl Plano {
     }
 }
 
+impl ListaDePlanos {
+    fn tem_takes(&self) -> bool {
+        self.cenas.iter().any(|c| c.planos.iter().any(|p| !p.takes.is_empty()))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ErroEditar {
+    NaoExiste,
+    TemTakes,
+    TextoVazio,
+}
+
+impl std::fmt::Display for ErroEditar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ErroEditar::NaoExiste => "essa cena ou plano já não existe",
+            ErroEditar::TemTakes => "já tem takes gravados: não se apaga (o QR filmado aponta para ela)",
+            ErroEditar::TextoVazio => "escreve o texto",
+        })
+    }
+}
+
 impl Dados {
+    /// Junta as peças de vídeo da fila do Hub. Peça nova → lista a partir do roteiro.
+    /// Peça que já existe: actualiza o título; refaz as cenas só se o roteiro mudou, a lista veio do
+    /// roteiro e ainda não há nenhum take (nunca se perde o que o Davi filmou ou escreveu à mão).
+    /// Os exemplos inventados saem quando chega a primeira peça verdadeira, se não tiverem takes.
+    /// Devolve se mudou alguma coisa.
+    pub fn juntar_pecas(&mut self, pecas: &[PecaParaPlanos]) -> bool {
+        let antes = self.listas.clone();
+        if !pecas.is_empty() {
+            self.listas.retain(|l| !(l.peca_id.starts_with("exemplo-") && !l.tem_takes()));
+        }
+        for p in pecas {
+            let roteiro = p.roteiro.clone().filter(|r| !r.trim().is_empty());
+            match self.listas.iter_mut().find(|l| l.peca_id == p.id) {
+                Some(l) => {
+                    l.peca_titulo = p.titulo.clone();
+                    let veio_do_roteiro = l.roteiro_usado.is_some() || l.cenas.is_empty();
+                    if veio_do_roteiro && !l.tem_takes() && roteiro.is_some() && l.roteiro_usado != roteiro {
+                        l.cenas = cenas_do_roteiro(roteiro.as_deref().unwrap());
+                        l.roteiro_usado = roteiro;
+                    }
+                }
+                None => self.listas.push(ListaDePlanos {
+                    peca_id: p.id.clone(),
+                    peca_titulo: p.titulo.clone(),
+                    cenas: roteiro.as_deref().map(cenas_do_roteiro).unwrap_or_default(),
+                    roteiro_usado: roteiro,
+                }),
+            }
+        }
+        self.listas != antes
+    }
+
+    fn lista_mut(&mut self, peca_id: &str) -> Result<&mut ListaDePlanos, ErroEditar> {
+        self.listas.iter_mut().find(|l| l.peca_id == peca_id).ok_or(ErroEditar::NaoExiste)
+    }
+
+    /// Cena nova no fim, com um plano. Não se renumera nada: uma cena com takes nunca se apaga,
+    /// por isso um QR já filmado aponta sempre para a mesma cena.
+    pub fn adicionar_cena(&mut self, peca_id: &str, titulo: &str) -> Result<u32, ErroEditar> {
+        let titulo = titulo.trim();
+        if titulo.is_empty() {
+            return Err(ErroEditar::TextoVazio);
+        }
+        let l = self.lista_mut(peca_id)?;
+        let numero = l.cenas.iter().map(|c| c.numero).max().unwrap_or(0) + 1;
+        l.cenas.push(Cena {
+            numero,
+            titulo: titulo.to_string(),
+            planos: vec![Plano { numero: 1, descricao: "Plano geral".into(), takes: vec![] }],
+        });
+        l.roteiro_usado = None; // mexida à mão: o roteiro já não a refaz
+        Ok(numero)
+    }
+
+    pub fn adicionar_plano(&mut self, peca_id: &str, cena: u32, descricao: &str) -> Result<u32, ErroEditar> {
+        let descricao = descricao.trim();
+        if descricao.is_empty() {
+            return Err(ErroEditar::TextoVazio);
+        }
+        let l = self.lista_mut(peca_id)?;
+        l.roteiro_usado = None;
+        let c = l.cenas.iter_mut().find(|c| c.numero == cena).ok_or(ErroEditar::NaoExiste)?;
+        let numero = c.planos.iter().map(|p| p.numero).max().unwrap_or(0) + 1;
+        c.planos.push(Plano { numero, descricao: descricao.to_string(), takes: vec![] });
+        Ok(numero)
+    }
+
+    /// Muda o título da cena (plano = None) ou a descrição de um plano.
+    pub fn mudar_texto(&mut self, peca_id: &str, cena: u32, plano: Option<u32>, texto: &str) -> Result<(), ErroEditar> {
+        let texto = texto.trim();
+        if texto.is_empty() {
+            return Err(ErroEditar::TextoVazio);
+        }
+        let l = self.lista_mut(peca_id)?;
+        l.roteiro_usado = None;
+        let c = l.cenas.iter_mut().find(|c| c.numero == cena).ok_or(ErroEditar::NaoExiste)?;
+        match plano {
+            None => c.titulo = texto.to_string(),
+            Some(n) => c.planos.iter_mut().find(|p| p.numero == n).ok_or(ErroEditar::NaoExiste)?.descricao = texto.to_string(),
+        }
+        Ok(())
+    }
+
+    /// Apaga a cena (plano = None) ou um plano — só se não tiver nenhum take.
+    pub fn remover(&mut self, peca_id: &str, cena: u32, plano: Option<u32>) -> Result<(), ErroEditar> {
+        let l = self.lista_mut(peca_id)?;
+        let ci = l.cenas.iter().position(|c| c.numero == cena).ok_or(ErroEditar::NaoExiste)?;
+        match plano {
+            None => {
+                if l.cenas[ci].planos.iter().any(|p| !p.takes.is_empty()) {
+                    return Err(ErroEditar::TemTakes);
+                }
+                l.cenas.remove(ci);
+            }
+            Some(n) => {
+                let c = &mut l.cenas[ci];
+                let pi = c.planos.iter().position(|p| p.numero == n).ok_or(ErroEditar::NaoExiste)?;
+                if !c.planos[pi].takes.is_empty() {
+                    return Err(ErroEditar::TemTakes);
+                }
+                c.planos.remove(pi);
+            }
+        }
+        l.roteiro_usado = None;
+        Ok(())
+    }
+
     #[allow(dead_code)] // para a F1 ler a lista da peça aberta
     pub fn lista(&self, peca_id: &str) -> Option<&ListaDePlanos> {
         self.listas.iter().find(|l| l.peca_id == peca_id)
@@ -226,6 +413,7 @@ pub fn dados_de_exemplo() -> Dados {
                         planos: vec![plano(1, "Fala para a câmara")],
                     },
                 ],
+                roteiro_usado: None,
             },
             ListaDePlanos {
                 peca_id: "exemplo-2".into(),
@@ -238,6 +426,7 @@ pub fn dados_de_exemplo() -> Dados {
                         planos: vec![plano(1, "Pincelada lenta"), plano(2, "Mão inteira à luz da janela")],
                     },
                 ],
+                roteiro_usado: None,
             },
         ],
         por_arrumar: vec![],
@@ -285,6 +474,56 @@ mod testes {
         x.peca_id = "outra".into();
         assert_eq!(d.arrumar_bruto(&x, "a"), Err(ErroArrumar::PecaDesconhecida("outra".into())));
         assert_eq!(d.arrumar_bruto(&r(9, 1, 1), "a"), Err(ErroArrumar::PlanoDesconhecido { cena: 9, plano: 1 }));
+    }
+
+    #[test]
+    fn roteiro_uma_cena_por_paragrafo() {
+        let r = "Gancho: mostra o erro mais comum.\nCom a mão em grande plano.\r\n\r\n  \nExplica porque acontece.\n\n\n";
+        let c = cenas_do_roteiro(r);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].titulo, "Gancho");
+        assert_eq!(c[0].planos[0].descricao, "Gancho: mostra o erro mais comum. Com a mão em grande plano.");
+        assert_eq!(c[1].numero, 2);
+        assert!(cenas_do_roteiro("  \n\n ").is_empty());
+        let longo = "palavra ".repeat(60);
+        let d = &cenas_do_roteiro(&longo)[0].planos[0].descricao;
+        assert!(d.ends_with('…') && d.chars().count() <= 141);
+    }
+
+    #[test]
+    fn juntar_pecas_nao_pisa_o_que_foi_filmado() {
+        let mut d = dados_de_exemplo();
+        let p = |r: Option<&str>| PecaParaPlanos { id: "hub-1".into(), titulo: "Reel".into(), roteiro: r.map(Into::into) };
+        assert!(d.juntar_pecas(&[p(None)]));
+        assert!(d.listas.iter().all(|l| !l.peca_id.starts_with("exemplo-")), "exemplos saem");
+        assert!(d.lista("hub-1").unwrap().cenas.is_empty());
+        // o roteiro chega depois: refaz
+        assert!(d.juntar_pecas(&[p(Some("A.\n\nB."))]));
+        assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 2);
+        assert!(!d.juntar_pecas(&[p(Some("A.\n\nB."))]), "igual: não muda");
+        // filmou-se: o roteiro novo já não mexe
+        let r = RefClaquete { peca_id: "hub-1".into(), cena: 1, plano: 1, take: 1 };
+        d.marcar_gravado(&r, 1).unwrap();
+        d.juntar_pecas(&[p(Some("Outro roteiro."))]);
+        assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 2);
+    }
+
+    #[test]
+    fn editar_a_mao() {
+        let mut d = dados_de_exemplo();
+        let n = d.adicionar_cena("exemplo-1", "Extra").unwrap();
+        assert_eq!(n, 5);
+        assert_eq!(d.adicionar_plano("exemplo-1", n, "De lado").unwrap(), 2);
+        assert_eq!(d.adicionar_cena("exemplo-1", "  "), Err(ErroEditar::TextoVazio));
+        d.mudar_texto("exemplo-1", n, Some(2), "De lado, devagar").unwrap();
+        d.marcar_gravado(&r(5, 2, 1), 1).unwrap();
+        assert_eq!(d.remover("exemplo-1", 5, Some(2)), Err(ErroEditar::TemTakes));
+        assert_eq!(d.remover("exemplo-1", 5, None), Err(ErroEditar::TemTakes));
+        d.remover("exemplo-1", 5, Some(1)).unwrap();
+        // números não se reaproveitam
+        d.desmarcar(&r(5, 2, 1)).unwrap();
+        d.remover("exemplo-1", 5, None).unwrap();
+        assert_eq!(d.adicionar_cena("exemplo-1", "Outra").unwrap(), 5);
     }
 
     #[test]

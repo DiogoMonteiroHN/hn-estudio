@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./claquete.css";
+import { hub } from "../inicio/hub"; // F3: a fila do Hub traz o roteiro de cada peça
 import {
   Dados,
   FaltaFilmar,
@@ -55,6 +56,26 @@ export default function Claquete() {
       /* fora da aplicação */
     }
   }, []);
+
+  // As peças de vídeo da fila do Hub entram na lista (uma cena por parágrafo do roteiro).
+  // Sem sessão no Hub fica o que já havia (ou os exemplos).
+  const [doHub, setDoHub] = useState<"a_ler" | "ok" | "sem_hub">("a_ler");
+  const juntarDoHub = useCallback(async () => {
+    setDoHub("a_ler");
+    try {
+      const fila = await hub.fila();
+      const pecas = fila.filter((p) => p.e_video).map((p) => ({ id: p.id, titulo: p.titulo, roteiro: p.roteiro }));
+      await invoke<Dados>("claquete_juntar_pecas", { pecas });
+      setDoHub("ok");
+    } catch {
+      setDoHub("sem_hub");
+    }
+    carregar();
+  }, [carregar]);
+
+  useEffect(() => {
+    juntarDoHub();
+  }, [juntarDoHub]);
 
   useEffect(() => {
     carregar();
@@ -189,9 +210,23 @@ export default function Claquete() {
 
       <div className="cq-grelha">
         <section className="card cq-lista">
-          {lista ? <ListaDaPeca lista={lista} onQr={verQr} /> : <p className="mut">Sem lista de planos.</p>}
+          {lista ? (
+            <ListaDaPeca lista={lista} onQr={verQr} onMudou={carregar} onErro={setErro} />
+          ) : (
+            <p className="mut">Nenhuma peça de vídeo na fila.</p>
+          )}
           <p className="mut cq-nota">
-            Dados de exemplo, inventados. A lista verdadeira vem do roteiro da peça no Hub (ligação da F3).
+            {doHub === "a_ler"
+              ? "A ler a fila do Hub…"
+              : doHub === "sem_hub"
+                ? "Sem ligação ao Hub: entra no Início para ver as tuas peças. "
+                : "As cenas saem do roteiro da peça no Hub, uma por parágrafo; acrescenta ou corrige à mão. "}
+            {lista?.peca_id.startsWith("exemplo-") && "Esta peça é um exemplo inventado. "}
+            {doHub !== "a_ler" && (
+              <button className="cq-ligacao" onClick={juntarDoHub}>
+                Ler outra vez do Hub
+              </button>
+            )}
           </p>
         </section>
 
@@ -321,7 +356,42 @@ export default function Claquete() {
   );
 }
 
-function ListaDaPeca({ lista, onQr }: { lista: ListaDePlanos; onQr: (r: RefClaquete) => void }) {
+type Edicao = { onMudou: () => void; onErro: (e: string | null) => void };
+
+/** Chama um comando de edição da lista; mostra o erro em cima se falhar. */
+async function editar(ed: Edicao, comando: string, args: Record<string, unknown>) {
+  try {
+    await invoke(comando, args);
+    ed.onErro(null);
+    ed.onMudou();
+    return true;
+  } catch (e) {
+    ed.onErro(erroEmTexto(e));
+    return false;
+  }
+}
+
+/** Campo de texto que aparece no lugar do botão; Enter grava, Esc cancela. */
+function CampoNovo({ rotulo, inicial = "", onGravar, onFechar }: { rotulo: string; inicial?: string; onGravar: (t: string) => Promise<boolean>; onFechar: () => void }) {
+  const [t, setT] = useState(inicial);
+  return (
+    <form
+      className="cq-campo"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await onGravar(t)) onFechar();
+      }}
+    >
+      <input autoFocus value={t} onChange={(e) => setT(e.target.value)} aria-label={rotulo} placeholder={rotulo} onKeyDown={(e) => e.key === "Escape" && onFechar()} />
+      <button type="submit" className="cq-mini">Gravar</button>
+      <button type="button" className="cq-mini" onClick={onFechar}>Cancelar</button>
+    </form>
+  );
+}
+
+function ListaDaPeca({ lista, onQr, ...ed }: { lista: ListaDePlanos; onQr: (r: RefClaquete) => void } & Edicao) {
+  const [aEditar, setAEditar] = useState<string | null>(null); // "cena-nova" | "titulo-2" | "plano-novo-2" | "plano-2-1"
+  const peca_id = lista.peca_id;
   const planos = lista.cenas.flatMap((c) => c.planos);
   const comBruto = planos.filter((p) => p.takes.some((t) => t.bruto)).length;
   return (
@@ -335,23 +405,88 @@ function ListaDaPeca({ lista, onQr }: { lista: ListaDePlanos; onQr: (r: RefClaqu
       <div className="cq-barra">
         <div style={{ width: planos.length ? `${(100 * comBruto) / planos.length}%` : 0 }} />
       </div>
-      {lista.cenas.map((c) => (
-        <div key={c.numero} className="cq-cena">
-          <div className="cq-cena-titulo">
-            {c.numero} · {c.titulo}
+      {lista.cenas.length === 0 && (
+        <p className="mut">Esta peça não tem roteiro no Hub (ou está vazio). Acrescenta as cenas à mão.</p>
+      )}
+      {lista.cenas.map((c) => {
+        const semTakes = c.planos.every((p) => p.takes.length === 0);
+        return (
+          <div key={c.numero} className="cq-cena">
+            {aEditar === `titulo-${c.numero}` ? (
+              <CampoNovo
+                rotulo="Título da cena"
+                inicial={c.titulo}
+                onGravar={(texto) => editar(ed, "claquete_mudar_texto", { pecaId: peca_id, cena: c.numero, plano: null, texto })}
+                onFechar={() => setAEditar(null)}
+              />
+            ) : (
+              <div className="cq-cena-titulo">
+                <span>
+                  {c.numero} · {c.titulo}
+                </span>
+                <button className="cq-ligacao" onClick={() => setAEditar(`titulo-${c.numero}`)}>mudar</button>
+                {semTakes && (
+                  <button className="cq-ligacao" onClick={() => editar(ed, "claquete_remover", { pecaId: peca_id, cena: c.numero, plano: null })}>
+                    apagar cena
+                  </button>
+                )}
+              </div>
+            )}
+            {c.planos.map((p) =>
+              aEditar === `plano-${c.numero}-${p.numero}` ? (
+                <CampoNovo
+                  key={p.numero}
+                  rotulo="O que se filma neste plano"
+                  inicial={p.descricao}
+                  onGravar={(texto) => editar(ed, "claquete_mudar_texto", { pecaId: peca_id, cena: c.numero, plano: p.numero, texto })}
+                  onFechar={() => setAEditar(null)}
+                />
+              ) : (
+                <LinhaDoPlano
+                  key={p.numero}
+                  plano={p}
+                  onQr={() => onQr({ peca_id, cena: c.numero, plano: p.numero, take: proximoTake(p) })}
+                  onMudar={() => setAEditar(`plano-${c.numero}-${p.numero}`)}
+                  onApagar={
+                    p.takes.length === 0 && c.planos.length > 1
+                      ? () => editar(ed, "claquete_remover", { pecaId: peca_id, cena: c.numero, plano: p.numero })
+                      : undefined
+                  }
+                />
+              ),
+            )}
+            {aEditar === `plano-novo-${c.numero}` ? (
+              <CampoNovo
+                rotulo="O que se filma neste plano"
+                onGravar={(descricao) => editar(ed, "claquete_adicionar_plano", { pecaId: peca_id, cena: c.numero, descricao })}
+                onFechar={() => setAEditar(null)}
+              />
+            ) : (
+              <button className="cq-ligacao cq-mais" onClick={() => setAEditar(`plano-novo-${c.numero}`)}>
+                + plano
+              </button>
+            )}
           </div>
-          {c.planos.map((p) => (
-            <LinhaDoPlano key={p.numero} plano={p} onQr={() => onQr({ peca_id: lista.peca_id, cena: c.numero, plano: p.numero, take: proximoTake(p) })} />
-          ))}
-        </div>
-      ))}
+        );
+      })}
+      {aEditar === "cena-nova" ? (
+        <CampoNovo
+          rotulo="Título da cena nova"
+          onGravar={(titulo) => editar(ed, "claquete_adicionar_cena", { pecaId: peca_id, titulo })}
+          onFechar={() => setAEditar(null)}
+        />
+      ) : (
+        <button className="cq-secundario" onClick={() => setAEditar("cena-nova")}>
+          Acrescentar cena
+        </button>
+      )}
     </>
   );
 }
 
 const proximoTake = (p: Plano) => p.takes.reduce((m, t) => Math.max(m, t.numero), 0) + 1;
 
-function LinhaDoPlano({ plano, onQr }: { plano: Plano; onQr: () => void }) {
+function LinhaDoPlano({ plano, onQr, onMudar, onApagar }: { plano: Plano; onQr: () => void; onMudar: () => void; onApagar?: () => void }) {
   const temBruto = plano.takes.some((t) => t.bruto);
   const gravado = plano.takes.length > 0;
   return (
@@ -370,6 +505,10 @@ function LinhaDoPlano({ plano, onQr }: { plano: Plano; onQr: () => void }) {
           </span>
         ))}
       </span>
+      <button className="cq-ligacao" onClick={onMudar}>mudar</button>
+      {onApagar && (
+        <button className="cq-ligacao" onClick={onApagar}>apagar</button>
+      )}
       <button className="cq-mini" onClick={onQr} title="Mostrar a claquete do próximo take neste ecrã">
         QR
       </button>
