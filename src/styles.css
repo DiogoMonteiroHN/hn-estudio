@@ -32,3 +32,5 @@ body { margin: 0; }
 .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--mut); }
 .ponto.ok { background: var(--ok); }
 h1 { margin: 0; font-size: 20px; }
+.espaco { width: 64px; padding: 10px 0; border: 0; border-radius: 6px; background: none; color: var(--mut); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.espaco.ativo { background: var(--bg); color: var(--fg); }

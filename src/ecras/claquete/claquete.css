@@ -1,0 +1,55 @@
+/* F2 · ecrã «Lista de planos». Usa as cores do tema (styles.css / F4); valores de recurso = tema claro. */
+.cq { display: flex; flex-direction: column; gap: 16px; min-width: 0; flex: 1; }
+.cq h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.cq h3 { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
+.cq p { margin: 0; }
+.cq-topo { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.cq-pecas { margin-left: auto; display: flex; gap: 4px; padding: 3px; border-radius: 8px; background: var(--card, #fff); border: 1px solid var(--border, #e4e4e7); }
+.cq-pecas button { border: 0; background: none; color: var(--mut, #71717a); font: inherit; font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 6px; cursor: pointer; }
+.cq-pecas button.ativo { background: var(--bg, #f6f6f7); color: var(--fg, #17171c); }
+.cq-grelha { display: flex; gap: 16px; align-items: flex-start; }
+.cq-lista { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cq-coluna { width: 420px; flex: none; display: flex; flex-direction: column; gap: 16px; }
+.cq-bloco { display: flex; flex-direction: column; gap: 10px; }
+.cq-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.cq-nota { margin-top: 6px !important; font-size: 12px; }
+.cq-barra { height: 6px; border-radius: 3px; background: var(--bg, #f6f6f7); }
+.cq-barra > div { height: 100%; border-radius: 3px; background: var(--ok, #0f7a5c); transition: width .2s; }
+.cq-cena { display: flex; flex-direction: column; }
+.cq-cena-titulo { font-size: 12px; font-weight: 700; color: var(--mut, #71717a); margin: 8px 0 2px; }
+.cq-plano { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border, #e4e4e7); }
+.cq-cena .cq-plano:last-child { border-bottom: 0; }
+.cq-caixa { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1.5px solid var(--border, #e4e4e7); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.cq-caixa.ok { background: var(--ok, #0f7a5c); border-color: var(--ok, #0f7a5c); color: #fff; }
+.cq-caixa.meio { border-color: var(--ok, #0f7a5c); color: var(--ok, #0f7a5c); }
+.cq-plano-desc { font-weight: 600; font-size: 13px; min-width: 180px; }
+.cq-takes { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.cq-take { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: var(--bg, #f6f6f7); color: var(--mut, #71717a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.cq-take.ok { color: var(--fg, #17171c); }
+.cq-mini { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.cq-principal { height: 40px; border: 0; border-radius: 6px; background: var(--brand, #e60f7d); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.cq-secundario { height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; align-self: flex-start; }
+.cq-emparelhar { display: flex; gap: 14px; align-items: center; }
+.cq-qr { width: 150px; height: 150px; flex: none; background: #fff; border-radius: 6px; padding: 4px; box-sizing: border-box; }
+.cq-qr svg { width: 100%; height: 100%; display: block; }
+.cq-qr.grande { width: min(60vh, 420px); height: min(60vh, 420px); }
+.cq-emparelhar-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cq-mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; font-weight: 600; word-break: break-all; }
+.cq-codigo { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 28px; font-weight: 700; letter-spacing: .15em; }
+.cq-largar { border-style: dashed; transition: border-color .15s, background .15s; }
+.cq-largar.por-cima { border-color: var(--brand, #e60f7d); }
+.cq-resultado { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.cq-nome { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; display: inline-block; vertical-align: bottom; }
+.cq-resultado .mut { margin-left: auto; text-align: right; font-size: 12px; }
+.cq .ponto.erro { background: #d14343; }
+.cq .ponto.aviso { background: #a8580b; }
+.cq-por-arrumar { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.cq-por-arrumar select { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); }
+.cq-falta { padding: 10px 12px; border-radius: 6px; background: var(--bg, #f6f6f7); display: flex; flex-direction: column; gap: 3px; }
+.cq-falta-titulo { font-weight: 700; font-size: 13px; }
+.cq-falta .mut { font-size: 12px; }
+.cq-aviso { padding: 10px 12px; border-radius: 6px; background: var(--card, #fff); border: 1px solid var(--border, #e4e4e7); font-size: 13px; }
+.cq-aviso.erro { color: #d14343; }
+.cq-fundo { position: fixed; inset: 0; background: rgba(23, 23, 28, .6); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.cq-janela { background: var(--card, #fff); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: center; max-width: 480px; }
+.cq-ref { font-weight: 700; font-size: 20px; }
