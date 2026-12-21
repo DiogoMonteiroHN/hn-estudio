@@ -30,7 +30,10 @@ export interface Destino {
   video: string;
   audio: string;
   volume: string;
+  /** Faixa de duração para planear (ex.: «7 a 60 s»). */
   duracaoMaxima: string;
+  /** Formatos de saída quando há mais de um (anúncio Meta: 9:16 e 4:5). */
+  formatos?: { largura: number; altura: number; proporcao: string }[];
   zonasSeguras: string;
 }
 

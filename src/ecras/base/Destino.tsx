@@ -6,13 +6,13 @@ import type { Destino as TipoDestino } from "./tipos";
 type Linha = { titulo: string; valor: (d: TipoDestino) => string };
 
 const LINHAS: Linha[] = [
-  { titulo: "Medidas", valor: (d) => `${d.largura}×${d.altura}` },
+  { titulo: "Medidas", valor: (d) => (d.formatos ?? [d]).map((f) => `${f.largura}×${f.altura}`).join(" e ") },
   { titulo: "Proporção", valor: (d) => d.proporcao },
   { titulo: "Imagens por segundo", valor: (d) => d.imagensPorSegundo },
   { titulo: "Vídeo", valor: (d) => d.video },
   { titulo: "Áudio", valor: (d) => d.audio },
   { titulo: "Volume", valor: (d) => d.volume },
-  { titulo: "Duração máxima", valor: (d) => d.duracaoMaxima },
+  { titulo: "Duração (para planear)", valor: (d) => d.duracaoMaxima },
   { titulo: "Zonas seguras", valor: (d) => d.zonasSeguras },
 ];
 
@@ -44,7 +44,7 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
     .map((id) => destinos.find((d) => d.id === id))
     .filter((d): d is TipoDestino => Boolean(d));
   const desconhecidos = peca.destinos.filter((id) => !destinos.some((d) => d.id === id));
-  const formatos = new Set(escolhidos.map((d) => `${d.largura}×${d.altura}`));
+  const formatos = new Set(escolhidos.flatMap((d) => (d.formatos ?? [d]).map((f) => `${f.largura}×${f.altura}`)));
   const umSoCorte = formatos.size <= 1;
   const primeiro = escolhidos[0];
 
@@ -108,7 +108,7 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
                     ? escolhidos.length > 1
                       ? `Os ${escolhidos.length} destinos partilham o mesmo formato: um só corte.`
                       : "Um destino, um corte."
-                    : "Destinos com formatos diferentes: cada formato sai do mesmo corte, reenquadrado."}
+                    : `Sai em ${formatos.size} formatos (${[...formatos].join(", ")}): cada um do mesmo corte, reenquadrado.`}
                 </div>
               </div>
             </div>
@@ -139,7 +139,8 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
           </div>
           <div className="nota-rodape">
             A tabela dos destinos vive no Hub: quando uma rede muda as regras, muda-se lá uma vez e todos os cortes
-            passam a sair certos. Até à ligação, estes valores são de exemplo.
+            passam a sair certos. As durações são para planear: as redes mudam-nas, e o editor avisa (sem impedir)
+            quando o vídeo sai da faixa.
           </div>
         </Cartao>
       </div>

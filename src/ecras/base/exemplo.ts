@@ -2,6 +2,7 @@
 // Servem só até a F3 ligar a fila, os destinos e as notas ao Hub.
 
 import type { BrutoImportado, Destino, PecaNaFila } from "./tipos";
+import { PREDEFINICOES, textoDuracao } from "./destinos";
 
 function diaMais(dias: number): string {
   const d = new Date();
@@ -11,42 +12,28 @@ function diaMais(dias: number): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-const vertical = {
-  largura: 1080,
-  altura: 1920,
-  proporcao: "9:16",
-  imagensPorSegundo: "as da filmagem",
-  video: "H.264 · débito alto",
-  audio: "AAC estéreo 48 kHz",
-  volume: "−14 LUFS",
-};
-
-/** Exemplo da tabela de destinos. A verdadeira vive no Hub; valores por confirmar nos guias das redes. */
-export const DESTINOS_EXEMPLO: Destino[] = [
-  { id: "reels", nome: "Instagram Reels", ...vertical, duracaoMaxima: "3 min", zonasSeguras: "topo, fundo e lado direito" },
-  { id: "tiktok", nome: "TikTok", ...vertical, duracaoMaxima: "[a confirmar]", zonasSeguras: "fundo e lado direito" },
-  { id: "shorts", nome: "YouTube Shorts", ...vertical, duracaoMaxima: "3 min", zonasSeguras: "fundo" },
-  { id: "stories", nome: "Instagram Stories", ...vertical, duracaoMaxima: "60 s por story", zonasSeguras: "topo e fundo" },
-  {
-    id: "feed",
-    nome: "Feed Instagram / Facebook",
-    ...vertical,
-    altura: 1350,
-    proporcao: "4:5",
-    duracaoMaxima: "[a confirmar]",
-    zonasSeguras: "—",
-  },
-  {
-    id: "youtube",
-    nome: "YouTube",
-    ...vertical,
-    largura: 1920,
-    altura: 1080,
-    proporcao: "16:9",
-    duracaoMaxima: "—",
-    zonasSeguras: "—",
-  },
-];
+/**
+ * Tabela de destinos montada a partir das predefinições da casa (destinos.ts). A verdadeira vive no Hub;
+ * as durações são para planear (as redes mudam-nas).
+ */
+export const DESTINOS_EXEMPLO: Destino[] = PREDEFINICOES.map((p) => {
+  const f = p.formatos[0];
+  const vertical = f.proporcao === "9:16";
+  return {
+    id: p.id,
+    nome: p.nome,
+    largura: f.largura,
+    altura: f.altura,
+    proporcao: p.formatos.map((x) => x.proporcao).join(" e "),
+    formatos: p.formatos,
+    imagensPorSegundo: "as da filmagem",
+    video: "H.264 · débito alto",
+    audio: "AAC estéreo 48 kHz",
+    volume: "−14 LUFS",
+    duracaoMaxima: textoDuracao(p),
+    zonasSeguras: vertical ? "topo (⅐), fundo (⅕) e direita (botões)" : "—",
+  };
+});
 
 export const FILA_EXEMPLO: PecaNaFila[] = [
   {
