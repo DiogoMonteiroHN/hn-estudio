@@ -17,6 +17,10 @@ fn versao_do_editor() -> String {
 pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
+        .setup(|app| {
+            claquete::arrancar(app.handle()); // F2: volta a ligar o telemóvel se estava ligado
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init()) // F1 · escolher brutos
         .manage(hub::ClienteDoHub::default())
         .invoke_handler(tauri::generate_handler![
@@ -35,6 +39,7 @@ pub fn run() {
             claquete::claquete_telemovel_info,
             claquete::claquete_telemovel_ligar,
             claquete::claquete_telemovel_desligar,
+            claquete::claquete_telemovel_esquecer,
             claquete::claquete_ler_brutos,
             claquete::claquete_arrumar_a_mao,
             claquete::claquete_juntar_pecas,

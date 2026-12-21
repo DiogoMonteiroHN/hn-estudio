@@ -137,7 +137,7 @@ export default function Claquete() {
 
   const lista = dados?.listas.find((l) => l.peca_id === pecaId) ?? null;
 
-  async function telemovel(acao: "ligar" | "desligar") {
+  async function telemovel(acao: "ligar" | "desligar" | "esquecer") {
     try {
       setTel(await invoke<InfoTelemovel>(`claquete_telemovel_${acao}`));
       setErro(null);
@@ -250,6 +250,8 @@ export default function Claquete() {
                 <p className="mut">
                   O telemóvel mostra a lista de planos e a claquete QR. Funciona só na mesma rede Wi-Fi que este
                   computador; nada vai para a internet.
+                  {tel && tel.emparelhados > 0 &&
+                    ` ${tel.emparelhados === 1 ? "1 telemóvel continua emparelhado" : `${tel.emparelhados} telemóveis continuam emparelhados`}: ao ligar, entra sem código.`}
                 </p>
                 <button className="cq-principal" onClick={() => telemovel("ligar")}>
                   Ligar o telemóvel
@@ -269,9 +271,24 @@ export default function Claquete() {
                   </div>
                 </div>
                 {tel.aviso && <div className="cq-aviso">{tel.aviso}</div>}
-                <button className="cq-secundario" onClick={() => telemovel("desligar")}>
-                  Desligar o telemóvel
-                </button>
+                <p className="mut">
+                  Fica ligado quando fechas e voltas a abrir o editor. Sem rede, o telemóvel guarda os takes e
+                  envia-os quando a ligação voltar.
+                </p>
+                <div className="cq-botoes">
+                  <button className="cq-secundario" onClick={() => telemovel("desligar")}>
+                    Desligar o telemóvel
+                  </button>
+                  {tel.emparelhados > 0 && (
+                    <button
+                      className="cq-secundario"
+                      title="Os telemóveis emparelhados deixam de entrar e o código muda (ex.: telemóvel perdido)"
+                      onClick={() => telemovel("esquecer")}
+                    >
+                      Esquecer telemóveis
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </section>

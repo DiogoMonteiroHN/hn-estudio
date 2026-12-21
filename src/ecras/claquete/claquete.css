@@ -58,3 +58,4 @@
 .cq-mais { align-self: flex-start; margin: 4px 0 2px 30px; }
 .cq-campo { display: flex; gap: 6px; align-items: center; padding: 6px 0; }
 .cq-campo input { flex: 1; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); }
+.cq-botoes { display: flex; gap: 8px; flex-wrap: wrap; }

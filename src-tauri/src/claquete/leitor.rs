@@ -15,24 +15,13 @@ pub const SEGUNDOS_A_PROCURAR: u32 = 8;
 const FOTOGRAMAS_POR_SEGUNDO: u32 = 4;
 const LARGURA_MAXIMA: u32 = 1280;
 
-/// Onde está o ffmpeg: `HN_FFMPEG`, ao lado do executável do editor, ou no PATH.
-/// ⚠️ A F1 também precisa do ffmpeg; quando ela decidir como o instala, isto passa a usar o mesmo sítio.
+/// Onde está o ffmpeg: `HN_FFMPEG` (para testes) ou o mesmo sítio que a F1 usa
+/// (`corte::ferramentas`: ao lado do editor, o que o instalador lá põe; senão o PATH).
 pub fn localizar_ffmpeg() -> PathBuf {
-    if let Ok(p) = std::env::var("HN_FFMPEG") {
-        if !p.is_empty() {
-            return PathBuf::from(p);
-        }
+    match std::env::var("HN_FFMPEG") {
+        Ok(p) if !p.is_empty() => PathBuf::from(p),
+        _ => crate::corte::ferramentas::caminho("ffmpeg"),
     }
-    let nome = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(pasta) = exe.parent() {
-            let junto = pasta.join(nome);
-            if junto.exists() {
-                return junto;
-            }
-        }
-    }
-    PathBuf::from(nome)
 }
 
 fn comando(ffmpeg: &Path) -> Command {
@@ -48,10 +37,23 @@ fn comando(ffmpeg: &Path) -> Command {
 }
 
 /// Lê o QR de um bruto. `Ok(None)` = não há claquete nos primeiros segundos.
+///
+/// 1.ª passagem: 4 fotogramas/s reduzidos a 1280 px (rápida). Se nada e o bruto for maior do que isso,
+/// 2.ª passagem: 2 fotogramas/s até 3840 px — um QR pequeno num 4K fica com quadrados de 2 px depois de
+/// reduzido e só se lê na resolução original. Só corre nos brutos sem QR à 1.ª.
 pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path) -> Result<Option<RefClaquete>, String> {
-    let filtro = format!(
-        "fps={FOTOGRAMAS_POR_SEGUNDO},scale='min({LARGURA_MAXIMA},iw)':-2,format=gray"
-    );
+    let (r, maior_largura) = passagem(ffmpeg, bruto, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA)?;
+    if r.is_some() || maior_largura < LARGURA_MAXIMA as usize {
+        return Ok(r);
+    }
+    Ok(passagem(ffmpeg, bruto, 2, LARGURA_SEGUNDA_PASSAGEM)?.0)
+}
+
+const LARGURA_SEGUNDA_PASSAGEM: u32 = 3840;
+
+/// Uma leitura dos primeiros segundos. Devolve o QR (se houver) e a largura dos fotogramas lidos.
+fn passagem(ffmpeg: &Path, bruto: &Path, fps: u32, largura_max: u32) -> Result<(Option<RefClaquete>, usize), String> {
+    let filtro = format!("fps={fps},scale='min({largura_max},iw)':-2,format=gray");
     let mut filho = comando(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-t"])
         .arg(SEGUNDOS_A_PROCURAR.to_string())
@@ -65,10 +67,12 @@ pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path) -> Result<Option<RefClaquete
         .map_err(|e| format!("não consegui abrir o ffmpeg ({}): {e}", ffmpeg.display()))?;
 
     let mut saida = BufReader::new(filho.stdout.take().expect("stdout com pipe"));
-    let mut achado = None;
+    let mut largura = 0usize;
     let mut algum_fotograma = false;
+    let mut achado = None;
     while let Some((l, a, pixeis)) = ler_pgm(&mut saida)? {
         algum_fotograma = true;
+        largura = largura.max(l);
         if let Some(r) = procurar_qr(l, a, pixeis) {
             achado = Some(r);
             break;
@@ -77,7 +81,7 @@ pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path) -> Result<Option<RefClaquete
     if achado.is_some() {
         let _ = filho.kill();
         let _ = filho.wait();
-        return Ok(achado);
+        return Ok((achado, largura));
     }
     let mut erro = String::new();
     if let Some(mut e) = filho.stderr.take() {
@@ -88,7 +92,7 @@ pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path) -> Result<Option<RefClaquete
         let erro = erro.lines().last().unwrap_or("").trim().to_string();
         return Err(format!("o ffmpeg não conseguiu ler o ficheiro: {erro}"));
     }
-    Ok(None)
+    Ok((None, largura))
 }
 
 /// Lê um PGM binário (P5) do tubo. `Ok(None)` no fim do tubo.
@@ -162,21 +166,77 @@ fn esticar_contraste(pixeis: &mut [u8]) {
 }
 
 /// Procura um QR do HN Estúdio num fotograma a cinzento.
-pub fn procurar_qr(largura: usize, altura: usize, mut pixeis: Vec<u8>) -> Option<RefClaquete> {
-    for tentativa in 0..2 {
-        if tentativa == 1 {
-            esticar_contraste(&mut pixeis);
-        }
-        let mut img = rqrr::PreparedImage::prepare_from_greyscale(largura, altura, |x, y| pixeis[y * largura + x]);
-        for grelha in img.detect_grids() {
-            if let Ok((_, texto)) = grelha.decode() {
-                if let Some(r) = RefClaquete::ler(&texto) {
-                    return Some(r);
-                }
-            }
+pub fn procurar_qr(largura: usize, altura: usize, pixeis: Vec<u8>) -> Option<RefClaquete> {
+    // 1. como veio; 2. contraste esticado (log lavado, pouca luz); 3. + suavizado 3×3 (grão);
+    // 4. ampliado 2× (QR pequeno: quadrados com 2–3 px não chegam ao detector).
+    let mut img = pixeis;
+    if let Some(r) = ler_grelhas(largura, altura, &img) {
+        return Some(r);
+    }
+    esticar_contraste(&mut img);
+    if let Some(r) = ler_grelhas(largura, altura, &img) {
+        return Some(r);
+    }
+    let suave = suavizar(largura, altura, &img);
+    if let Some(r) = ler_grelhas(largura, altura, &suave) {
+        return Some(r);
+    }
+    if largura * altura <= 1600 * 1200 {
+        let (l2, a2, maior) = ampliar_2x(largura, altura, &img);
+        if let Some(r) = ler_grelhas(l2, a2, &maior) {
+            return Some(r);
         }
     }
     None
+}
+
+fn ler_grelhas(largura: usize, altura: usize, pixeis: &[u8]) -> Option<RefClaquete> {
+    let mut img = rqrr::PreparedImage::prepare_from_greyscale(largura, altura, |x, y| pixeis[y * largura + x]);
+    img.detect_grids()
+        .into_iter()
+        .filter_map(|g| g.decode().ok())
+        .find_map(|(_, texto)| RefClaquete::ler(&texto))
+}
+
+/// Média 3×3 (tira o grão do ISO alto sem apagar quadrados de 3 px ou mais).
+fn suavizar(l: usize, a: usize, px: &[u8]) -> Vec<u8> {
+    let mut out = px.to_vec();
+    if l < 3 || a < 3 {
+        return out;
+    }
+    for y in 1..a - 1 {
+        for x in 1..l - 1 {
+            let mut soma = 0u32;
+            for dy in 0..3 {
+                let linha = (y + dy - 1) * l + x - 1;
+                soma += px[linha] as u32 + px[linha + 1] as u32 + px[linha + 2] as u32;
+            }
+            out[y * l + x] = (soma / 9) as u8;
+        }
+    }
+    out
+}
+
+/// Ampliação bilinear 2×.
+fn ampliar_2x(l: usize, a: usize, px: &[u8]) -> (usize, usize, Vec<u8>) {
+    let (l2, a2) = (l * 2, a * 2);
+    let mut out = vec![0u8; l2 * a2];
+    for y in 0..a2 {
+        let fy = ((y as f32 + 0.5) / 2.0 - 0.5).max(0.0);
+        let y0 = (fy as usize).min(a - 1);
+        let y1 = (y0 + 1).min(a - 1);
+        let wy = fy - y0 as f32;
+        for x in 0..l2 {
+            let fx = ((x as f32 + 0.5) / 2.0 - 0.5).max(0.0);
+            let x0 = (fx as usize).min(l - 1);
+            let x1 = (x0 + 1).min(l - 1);
+            let wx = fx - x0 as f32;
+            let p = |xx: usize, yy: usize| px[yy * l + xx] as f32;
+            let v = p(x0, y0) * (1.0 - wx) * (1.0 - wy) + p(x1, y0) * wx * (1.0 - wy) + p(x0, y1) * (1.0 - wx) * wy + p(x1, y1) * wx * wy;
+            out[y * l2 + x] = v.round() as u8;
+        }
+    }
+    (l2, a2, out)
 }
 
 #[cfg(test)]
@@ -219,6 +279,88 @@ mod testes {
             let (l, a, px) = fotograma_com_qr(&r.texto(), lavado);
             assert_eq!(procurar_qr(l, a, px), Some(r.clone()), "lavado={lavado}");
         }
+    }
+
+    /// Fotograma «difícil»: QR rodado `graus`, com `modulo` px por quadrado, preto/branco dados,
+    /// ruído (±`ruido`) e desfocado (caixa 3×3) se pedido. Amostragem inversa da rotação.
+    fn fotograma_dificil(texto: &str, graus: f32, modulo: f32, escuro: u8, claro: u8, ruido: i32, desfocar: bool) -> (usize, usize, Vec<u8>) {
+        let qr = QrCode::new(texto.as_bytes()).unwrap();
+        let n = qr.width() as i32;
+        let cores = qr.to_colors();
+        let (l, a) = (960usize, 720usize);
+        let (cx, cy) = (l as f32 / 2.0, a as f32 / 2.0);
+        let (sen, cos) = graus.to_radians().sin_cos();
+        let lado = (n + 8) as f32 * modulo; // com margem branca de 4 módulos
+        let fundo = ((escuro as u16 + claro as u16) / 2) as u8;
+        let mut semente = 12345u32;
+        let mut px = vec![0u8; l * a];
+        for y in 0..a {
+            for x in 0..l {
+                let (dx, dy) = (x as f32 - cx, y as f32 - cy);
+                let (u, v) = (dx * cos + dy * sen + lado / 2.0, -dx * sen + dy * cos + lado / 2.0);
+                let mut val = if u < 0.0 || v < 0.0 || u >= lado || v >= lado {
+                    fundo
+                } else {
+                    let (mx, my) = ((u / modulo) as i32 - 4, (v / modulo) as i32 - 4);
+                    if mx >= 0 && my >= 0 && mx < n && my < n && cores[(my * n + mx) as usize] == qrcode::Color::Dark { escuro } else { claro }
+                } as i32;
+                if ruido > 0 {
+                    semente = semente.wrapping_mul(1103515245).wrapping_add(12345);
+                    val += (semente >> 16) as i32 % (2 * ruido + 1) - ruido;
+                }
+                px[y * l + x] = val.clamp(0, 255) as u8;
+            }
+        }
+        if desfocar {
+            let orig = px.clone();
+            for y in 1..a - 1 {
+                for x in 1..l - 1 {
+                    let mut soma = 0u32;
+                    for dy in 0..3 {
+                        for dx in 0..3 {
+                            soma += orig[(y + dy - 1) * l + x + dx - 1] as u32;
+                        }
+                    }
+                    px[y * l + x] = (soma / 9) as u8;
+                }
+            }
+        }
+        (l, a, px)
+    }
+
+    #[test]
+    fn le_qr_dificeis() {
+        let r = RefClaquete { peca_id: "6f1c0a2e-1111-4222-8333-944455556666".into(), cena: 12, plano: 3, take: 27 };
+        let t = r.texto();
+        let casos: [(&str, f32, f32, u8, u8, i32, bool); 7] = [
+            ("inclinado 25°", 25.0, 6.0, 0, 255, 0, false),
+            ("inclinado 45°", 45.0, 6.0, 0, 255, 0, false),
+            ("pouca luz", 10.0, 6.0, 8, 40, 3, false),
+            ("log lavado e com grão", 0.0, 6.0, 95, 160, 12, false),
+            ("pequeno (3 px por quadrado)", 0.0, 3.0, 0, 255, 0, false),
+            ("desfocado", 15.0, 6.0, 0, 255, 0, true),
+            ("pouca luz, inclinado e desfocado", 20.0, 5.0, 10, 55, 4, true),
+        ];
+        let mut falhas = vec![];
+        for (nome, g, m, e, c, ru, d) in casos {
+            let (l, a, px) = fotograma_dificil(&t, g, m, e, c, ru, d);
+            if procurar_qr(l, a, px) != Some(r.clone()) {
+                falhas.push(nome);
+            }
+        }
+        assert!(falhas.is_empty(), "não leu: {falhas:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn limites_explorar() {
+        let r = RefClaquete { peca_id: "6f1c0a2e-1111-4222-8333-944455556666".into(), cena: 12, plano: 3, take: 27 };
+        let t = r.texto();
+        for m in [1.5f32, 2.0, 2.5] { let (l,a,px)=fotograma_dificil(&t,0.0,m,0,255,0,false); println!("modulo {m}: {}", procurar_qr(l,a,px).is_some()); }
+        for (e,c) in [(20u8,30u8),(20,40),(100,125),(100,140)] { let (l,a,px)=fotograma_dificil(&t,0.0,6.0,e,c,3,false); println!("contraste {e}-{c}: {}", procurar_qr(l,a,px).is_some()); }
+        for g in [60.0f32, 80.0] { let (l,a,px)=fotograma_dificil(&t,g,6.0,0,255,0,false); println!("{g}°: {}", procurar_qr(l,a,px).is_some()); }
+        for m in [3.0f32,4.0] { let (l,a,px)=fotograma_dificil(&t,0.0,m,0,255,0,true); println!("desfocado modulo {m}: {}", procurar_qr(l,a,px).is_some()); }
+        for ru in [25, 40] { let (l,a,px)=fotograma_dificil(&t,0.0,5.0,60,140,ru,false); println!("grão {ru}: {}", procurar_qr(l,a,px).is_some()); }
     }
 
     #[test]
@@ -266,6 +408,37 @@ mod testes {
             .unwrap();
         assert!(estado.success());
         assert_eq!(ler_qr_do_bruto(&ffmpeg, &video).unwrap(), Some(r));
+
+        // QR pequeno num 4K: quadrados de 5 px no original, ~1,7 px depois de reduzido a 1280 (só a 2.ª passagem lê).
+        let pequeno = RefClaquete { peca_id: "exemplo-1".into(), cena: 1, plano: 2, take: 9 };
+        let qrp = QrCode::new(pequeno.texto().as_bytes()).unwrap();
+        let n = qrp.width();
+        let cores = qrp.to_colors();
+        let (mod4k, lado) = (5usize, (n + 8) * 5);
+        let mut f = format!("P5\n{lado} {lado}\n255\n").into_bytes();
+        for y in 0..lado {
+            for x in 0..lado {
+                let (mx, my) = ((x / mod4k) as isize - 4, (y / mod4k) as isize - 4);
+                let escuro = mx >= 0 && my >= 0 && (mx as usize) < n && (my as usize) < n && cores[my as usize * n + mx as usize] == qrcode::Color::Dark;
+                f.push(if escuro { 20 } else { 200 });
+            }
+        }
+        let pgm4k = pasta.join("qr4k.pgm");
+        std::fs::write(&pgm4k, f).unwrap();
+        let video4k = pasta.join("bruto4k.mp4");
+        let estado = Command::new(&ffmpeg)
+            .args(["-y", "-loglevel", "error", "-loop", "1", "-t", "2", "-r", "25", "-i"])
+            .arg(&pgm4k)
+            .args(["-vf", "pad=3840:2160:1700:900:gray,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18"])
+            .arg(&video4k)
+            .status()
+            .unwrap();
+        assert!(estado.success());
+        let (primeira, largura) = passagem(&ffmpeg, &video4k, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA).unwrap();
+        assert_eq!((primeira, largura), (None, 1280), "este caso tem de precisar da 2.ª passagem");
+        let inicio = std::time::Instant::now();
+        assert_eq!(ler_qr_do_bruto(&ffmpeg, &video4k).unwrap(), Some(pequeno));
+        eprintln!("4K: lido em {:?}", inicio.elapsed());
 
         let sem = pasta.join("sem.mp4");
         Command::new(&ffmpeg)

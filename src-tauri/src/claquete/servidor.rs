@@ -124,6 +124,9 @@ struct PedidoEmparelhar {
 
 async fn emparelhar(State(n): State<Arc<Nucleo>>, Json(p): Json<PedidoEmparelhar>) -> Response {
     let resultado = n.emparelhamento.lock().unwrap().tentar(&p.codigo);
+    if resultado.is_some() {
+        n.guardar_telemovel();
+    }
     n.avisar("emparelhamento");
     match resultado {
         Some(senha) => Json(json!({ "senha": senha })).into_response(),

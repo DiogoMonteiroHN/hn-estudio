@@ -77,6 +77,7 @@ input.codigo{font-size:28px;letter-spacing:.3em;text-align:center;font-weight:70
     </div>
   </div>
   <div id="mensagem" class="aviso" hidden></div>
+  <div id="porEnviar" class="aviso" hidden></div>
   <div class="cartao">
     <h2>Lista de planos</h2>
     <div id="lista"></div>
@@ -102,6 +103,16 @@ let escolhido = null; // {cena, plano}
 let ultimo = null;    // último take marcado aqui, para «Desfazer»
 let qrDe = "";
 
+// Sem rede: os takes marcados ficam aqui e seguem quando a ligação voltar (o servidor ignora repetidos).
+const CHAVE_FILA = "hn-estudio-fila";
+const CHAVE_QR = "hn-estudio-qr";
+function lerGuardado(chave, omissao) { try { return JSON.parse(localStorage.getItem(chave)) || omissao; } catch (e) { return omissao; } }
+function guardar(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {} }
+let fila = lerGuardado(CHAVE_FILA, []);
+// QR dos próximos takes, guardados enquanto há rede para a claquete funcionar sem ela.
+let qrs = lerGuardado(CHAVE_QR, {});
+const chaveQr = (r) => `${r.peca_id}|${r.cena}|${r.plano}|${r.take}`;
+
 function guardarSenha(s) {
   senha = s;
   try { s ? localStorage.setItem(CHAVE, s) : localStorage.removeItem(CHAVE); } catch (e) {}
@@ -109,7 +120,10 @@ function guardarSenha(s) {
 
 async function api(caminho, opcoes = {}) {
   const cab = Object.assign({ "x-hn-senha": senha || "" }, opcoes.corpo ? { "Content-Type": "application/json" } : {});
-  const r = await fetch(caminho, { method: opcoes.metodo || "GET", headers: cab, body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined });
+  let r;
+  try {
+    r = await fetch(caminho, { method: opcoes.metodo || "GET", headers: cab, body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined, signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
+  } catch (e) { throw new Error("sem rede"); }
   if (r.status === 401) { guardarSenha(null); mostrar("emparelhar"); throw new Error("por emparelhar"); }
   const tipo = r.headers.get("content-type") || "";
   const dados = tipo.includes("json") ? await r.json() : await r.text();
@@ -214,15 +228,63 @@ async function desenhar() {
   const take = proximoTake(e.p);
   $("ref").textContent = `Cena ${e.c.numero} · plano ${e.p.numero} · take ${take}`;
   $("planoDesc").textContent = e.p.descricao;
-  const chave = `${l.peca_id}|${e.c.numero}|${e.p.numero}|${take}`;
+  const ref = { peca_id: l.peca_id, cena: e.c.numero, plano: e.p.numero, take };
+  const chave = chaveQr(ref);
   if (chave !== qrDe) {
     qrDe = chave;
-    const q = new URLSearchParams({ peca_id: l.peca_id, cena: e.c.numero, plano: e.p.numero, take });
-    try {
-      const svg = await api("/api/qr?" + q);
-      if (qrDe === chave) $("qr").innerHTML = svg; // SVG feito pelo próprio editor
-    } catch (err) { qrDe = ""; }
+    const svg = await obterQr(ref);
+    if (qrDe !== chave) return;
+    if (svg) $("qr").innerHTML = svg; // SVG feito pelo próprio editor
+    else { $("qr").textContent = "Sem rede: QR por carregar"; qrDe = ""; }
   }
+}
+
+async function obterQr(ref) {
+  const chave = chaveQr(ref);
+  if (qrs[chave]) return qrs[chave];
+  try {
+    const svg = await api("/api/qr?" + new URLSearchParams(ref));
+    qrs[chave] = svg;
+    const chaves = Object.keys(qrs);
+    if (chaves.length > 150) chaves.slice(0, chaves.length - 150).forEach((k) => delete qrs[k]);
+    guardar(CHAVE_QR, qrs);
+    return svg;
+  } catch (e) { return null; }
+}
+
+// Guarda os QR dos próximos 3 takes de cada plano da peça aberta.
+let aGuardarQrs = false;
+async function guardarQrsDaPeca() {
+  const l = lista(); if (!l || aGuardarQrs) return;
+  aGuardarQrs = true;
+  try {
+    for (const c of l.cenas) for (const p of c.planos) for (let i = 0; i < 3; i++) {
+      const r = { peca_id: l.peca_id, cena: c.numero, plano: p.numero, take: proximoTake(p) + i };
+      if (!qrs[chaveQr(r)] && !(await obterQr(r))) return;
+    }
+  } finally { aGuardarQrs = false; }
+}
+
+// Junta à lista os takes que ainda estão na fila (para o número do take seguinte estar certo).
+function aplicarFila() {
+  for (const r of fila) {
+    const p = listas.find((l) => l.peca_id === r.peca_id)?.cenas.find((c) => c.numero === r.cena)?.planos.find((p) => p.numero === r.plano);
+    if (p && !p.takes.some((t) => t.numero === r.take)) p.takes.push({ numero: r.take, gravado_em: 0, bruto: null });
+  }
+}
+
+async function enviarFila() {
+  while (fila.length) {
+    try { await api("/api/take", { metodo: "POST", corpo: fila[0] }); }
+    catch (e) { if (e.message === "sem rede" || e.message === "por emparelhar") return; /* plano apagado no PC: descarta */ }
+    fila.shift(); guardar(CHAVE_FILA, fila);
+  }
+}
+
+function mostrarFila() {
+  const n = fila.length;
+  $("porEnviar").hidden = !n;
+  $("porEnviar").textContent = n === 1 ? "1 take guardado no telemóvel, segue quando a ligação voltar." : `${n} takes guardados no telemóvel, seguem quando a ligação voltar.`;
 }
 
 function aviso(texto, tipo) {
@@ -245,14 +307,20 @@ async function acrescentar(caminho, pergunta, corpo) {
 
 async function actualizar() {
   try {
+    await enviarFila();
     const d = await api("/api/estado");
     listas = d.listas || [];
+    guardar("hn-estudio-listas", listas);
+    aplicarFila();
     mostrar("filmar");
     await desenhar();
     if ($("mensagem").textContent.startsWith("Sem ligação")) aviso("");
+    guardarQrsDaPeca();
   } catch (e) {
-    if (e.message !== "por emparelhar") aviso("Sem ligação ao computador. O HN Estúdio está aberto e na mesma rede?", "erro");
-  }
+    if (e.message === "por emparelhar") return;
+    aviso("Sem ligação ao computador. Podes continuar a filmar: os takes ficam guardados aqui. (O HN Estúdio está aberto e na mesma rede?)", "erro");
+    if (!listas.length) { listas = lerGuardado("hn-estudio-listas", []); aplicarFila(); if (listas.length) { mostrar("filmar"); await desenhar(); } }
+  } finally { mostrarFila(); }
 }
 
 $("btEmparelhar").onclick = () => emparelhar($("codigo").value);
@@ -267,7 +335,14 @@ $("btGravei").onclick = async () => {
     await api("/api/take", { metodo: "POST", corpo: ref });
     ultimo = ref;
     aviso(`Take ${ref.take} da cena ${ref.cena}, plano ${ref.plano}: gravado.`, "ok");
-  } catch (err) { if (err.message !== "por emparelhar") aviso(err.message, "erro"); }
+  } catch (err) {
+    if (err.message === "sem rede") {
+      fila.push(ref); guardar(CHAVE_FILA, fila); aplicarFila(); ultimo = null;
+      aviso(`Take ${ref.take} guardado no telemóvel (sem ligação).`, "ok");
+      mostrarFila(); $("btGravei").disabled = false; await desenhar(); return;
+    }
+    if (err.message !== "por emparelhar") aviso(err.message, "erro");
+  }
   await actualizar();
 };
 
@@ -285,6 +360,8 @@ $("btDesfazer").onclick = async () => {
 const doEcra = new URLSearchParams(location.hash.slice(1)).get("codigo");
 if (doEcra) { history.replaceState(null, "", location.pathname); emparelhar(doEcra); }
 else if (senha) actualizar(); else mostrar("emparelhar");
+window.addEventListener("online", () => senha && actualizar());
+document.addEventListener("visibilitychange", () => { if (!document.hidden && senha) actualizar(); });
 setInterval(() => { if (senha && !document.hidden) actualizar(); }, 5000);
 </script>
 </body>

@@ -32,15 +32,41 @@ pub fn agora() -> u64 {
 }
 
 /// Código de 6 algarismos mostrado no PC, e as senhas dos telemóveis já emparelhados.
+/// As senhas e «ligado» guardam-se em `telemovel.json`: fechar e abrir o editor não obriga a emparelhar
+/// outra vez, e o servidor volta a ligar-se sozinho se estava ligado. O código muda a cada arranque.
 pub struct Emparelhamento {
     pub codigo: String,
     senhas: HashSet<String>,
     falhas: u32,
+    /// O Davi deixou o telemóvel ligado (volta a ligar ao abrir o editor).
+    pub quer_ligado: bool,
+}
+
+#[derive(Serialize, serde::Deserialize, Default)]
+struct TelemovelGuardado {
+    senhas: Vec<String>,
+    ligado: bool,
 }
 
 impl Emparelhamento {
     pub fn novo() -> Self {
-        Emparelhamento { codigo: novo_codigo(), senhas: HashSet::new(), falhas: 0 }
+        Emparelhamento { codigo: novo_codigo(), senhas: HashSet::new(), falhas: 0, quer_ligado: false }
+    }
+    fn de_ficheiro(f: &Path) -> Self {
+        let g: TelemovelGuardado =
+            std::fs::read_to_string(f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        Emparelhamento { codigo: novo_codigo(), senhas: g.senhas.into_iter().collect(), falhas: 0, quer_ligado: g.ligado }
+    }
+    fn para_ficheiro(&self) -> String {
+        let mut senhas: Vec<String> = self.senhas.iter().cloned().collect();
+        senhas.sort();
+        serde_json::to_string_pretty(&TelemovelGuardado { senhas, ligado: self.quer_ligado }).unwrap_or_default()
+    }
+    /// Os telemóveis emparelhados deixam de entrar (têm de voltar a pôr o código).
+    pub fn esquecer(&mut self) {
+        self.senhas.clear();
+        self.codigo = novo_codigo();
+        self.falhas = 0;
     }
     pub fn tentar(&mut self, codigo: &str) -> Option<String> {
         if codigo.trim() == self.codigo {
@@ -76,13 +102,20 @@ pub struct Nucleo {
     pub dados: Mutex<Dados>,
     ficheiro: Option<PathBuf>,
     pub emparelhamento: Mutex<Emparelhamento>,
+    ficheiro_telemovel: Option<PathBuf>,
     aviso: Option<Aviso>,
 }
 
 impl Nucleo {
     #[cfg(test)]
     pub fn em_memoria(dados: Dados) -> Self {
-        Nucleo { dados: Mutex::new(dados), ficheiro: None, emparelhamento: Mutex::new(Emparelhamento::novo()), aviso: None }
+        Nucleo {
+            dados: Mutex::new(dados),
+            ficheiro: None,
+            emparelhamento: Mutex::new(Emparelhamento::novo()),
+            ficheiro_telemovel: None,
+            aviso: None,
+        }
     }
 
     /// Lê `claquete.json` da pasta de dados do editor; se não existir, começa com os dados de exemplo.
@@ -97,10 +130,12 @@ impl Nucleo {
                 modelo::dados_de_exemplo()
             }),
         };
+        let ficheiro_telemovel = ficheiro.with_file_name("telemovel.json");
         Nucleo {
             dados: Mutex::new(dados),
+            emparelhamento: Mutex::new(Emparelhamento::de_ficheiro(&ficheiro_telemovel)),
+            ficheiro_telemovel: Some(ficheiro_telemovel),
             ficheiro: Some(ficheiro),
-            emparelhamento: Mutex::new(Emparelhamento::novo()),
             aviso: Some(aviso),
         }
     }
@@ -120,6 +155,16 @@ impl Nucleo {
             }
         }
         self.avisar("dados");
+    }
+
+    /// Guarda as senhas dos telemóveis e se o servidor está ligado. Chamar depois de mudar `emparelhamento`.
+    pub fn guardar_telemovel(&self) {
+        if let Some(f) = &self.ficheiro_telemovel {
+            let texto = self.emparelhamento.lock().unwrap().para_ficheiro();
+            if let Err(e) = guardar(f, &texto) {
+                eprintln!("claquete: não consegui guardar {}: {e}", f.display());
+            }
+        }
     }
 }
 
@@ -234,16 +279,24 @@ pub async fn claquete_telemovel_info(app: AppHandle, estado: State<'_, EstadoCla
     Ok(info(&n, s.as_ref().map(|s| s.porta)))
 }
 
-#[tauri::command]
-pub async fn claquete_telemovel_ligar(app: AppHandle, estado: State<'_, EstadoClaquete>) -> Result<InfoTelemovel, String> {
-    let n = estado.nucleo(&app);
+async fn ligar_servidor(n: &Arc<Nucleo>, estado: &EstadoClaquete) -> Result<Option<u16>, String> {
     let mut s = estado.servidor.lock().await;
     if s.is_none() {
         *s = Some(servidor::ligar(n.clone()).await?);
     }
-    Ok(info(&n, s.as_ref().map(|s| s.porta)))
+    Ok(s.as_ref().map(|s| s.porta))
 }
 
+#[tauri::command]
+pub async fn claquete_telemovel_ligar(app: AppHandle, estado: State<'_, EstadoClaquete>) -> Result<InfoTelemovel, String> {
+    let n = estado.nucleo(&app);
+    let porta = ligar_servidor(&n, &estado).await?;
+    n.emparelhamento.lock().unwrap().quer_ligado = true;
+    n.guardar_telemovel();
+    Ok(info(&n, porta))
+}
+
+/// Desliga o servidor. Os telemóveis continuam emparelhados (para os pôr fora: «Esquecer telemóveis»).
 #[tauri::command]
 pub async fn claquete_telemovel_desligar(app: AppHandle, estado: State<'_, EstadoClaquete>) -> Result<InfoTelemovel, String> {
     let n = estado.nucleo(&app);
@@ -251,9 +304,35 @@ pub async fn claquete_telemovel_desligar(app: AppHandle, estado: State<'_, Estad
     if let Some(ligado) = s.take() {
         ligado.desligar();
     }
-    // Código novo: quem viu o antigo já não entra.
-    *n.emparelhamento.lock().unwrap() = Emparelhamento::novo();
+    n.emparelhamento.lock().unwrap().quer_ligado = false;
+    n.guardar_telemovel();
     Ok(info(&n, None))
+}
+
+/// Põe fora todos os telemóveis emparelhados e muda o código (ex.: telemóvel perdido).
+#[tauri::command]
+pub async fn claquete_telemovel_esquecer(app: AppHandle, estado: State<'_, EstadoClaquete>) -> Result<InfoTelemovel, String> {
+    let n = estado.nucleo(&app);
+    n.emparelhamento.lock().unwrap().esquecer();
+    n.guardar_telemovel();
+    let s = estado.servidor.lock().await;
+    Ok(info(&n, s.as_ref().map(|s| s.porta)))
+}
+
+/// Ao abrir o editor: se o telemóvel estava ligado quando se fechou, volta a ligar.
+pub fn arrancar(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let estado = app.state::<EstadoClaquete>();
+        let n = estado.nucleo(&app);
+        let quer = n.emparelhamento.lock().unwrap().quer_ligado;
+        if quer {
+            if let Err(e) = ligar_servidor(&n, &estado).await {
+                eprintln!("claquete: não consegui voltar a ligar o telemóvel: {e}");
+            }
+            n.avisar("emparelhamento");
+        }
+    });
 }
 
 /// Lê o QR de cada bruto e arruma-o. Os que não têm QR ficam «por arrumar».
@@ -313,10 +392,14 @@ impl From<&RefClaquete> for crate::projecto::Claquete {
 pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaquete>, String> {
     let estado = app.state::<EstadoClaquete>();
     let n = estado.nucleo(app);
+    let c = caminho.to_string_lossy();
     let Some(r) = leitor::ler_qr_do_bruto(&leitor::localizar_ffmpeg(), caminho)? else {
+        // Entrou no projecto sem claquete: fica em «Por arrumar» no ecrã «Planos».
+        let m = format!("sem claquete nos primeiros {} s", leitor::SEGUNDOS_A_PROCURAR);
+        n.dados.lock().unwrap().juntar_por_arrumar(&c, &m);
+        n.mudou();
         return Ok(None);
     };
-    let c = caminho.to_string_lossy();
     if let Err(e) = n.dados.lock().unwrap().arrumar_bruto(&r, &c) {
         n.dados.lock().unwrap().juntar_por_arrumar(&c, &e.to_string());
     }
@@ -419,6 +502,29 @@ mod testes {
         assert!(e.senha_valida(&senha));
         assert!(!e.senha_valida(""));
         assert!(!e.senha_valida("outra"));
+    }
+
+    #[test]
+    fn telemovel_fica_emparelhado_depois_de_fechar() {
+        let pasta = std::env::temp_dir().join(format!("hn-telemovel-{}", std::process::id()));
+        let f = pasta.join("claquete.json");
+        let n = Nucleo::do_ficheiro(f.clone(), Box::new(|_| {}));
+        let codigo = n.emparelhamento.lock().unwrap().codigo.clone();
+        let senha = n.emparelhamento.lock().unwrap().tentar(&codigo).unwrap();
+        n.emparelhamento.lock().unwrap().quer_ligado = true;
+        n.guardar_telemovel();
+        let n2 = Nucleo::do_ficheiro(f.clone(), Box::new(|_| {}));
+        {
+            let e = n2.emparelhamento.lock().unwrap();
+            assert!(e.senha_valida(&senha));
+            assert!(e.quer_ligado);
+            assert_ne!(e.codigo, "", "código novo a cada arranque");
+        }
+        n2.emparelhamento.lock().unwrap().esquecer();
+        n2.guardar_telemovel();
+        let n3 = Nucleo::do_ficheiro(f, Box::new(|_| {}));
+        assert!(!n3.emparelhamento.lock().unwrap().senha_valida(&senha));
+        let _ = std::fs::remove_dir_all(pasta);
     }
 
     #[test]
