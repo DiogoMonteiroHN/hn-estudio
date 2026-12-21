@@ -18,10 +18,25 @@ const ESTADO: Record<EstadoNoEditor, EstadoPeca> = {
   desconhecido: "por_filmar",
 };
 
-/** As redes da peça no Hub → os destinos do ecrã «Para onde vai» (ids de DESTINOS_EXEMPLO). */
-export function destinosDaPeca(p: Pick<PecaNaFila, "tipo_codigo" | "redes">): string[] {
+/**
+ * Códigos do Hub que querem dizer «anúncio Meta» (id `meta` em `base/destinos.ts`).
+ * ⚠️ Medido a 21/12/2026: o Hub ainda não tem nenhum (marketing_destinos: redes_sociais, website,
+ * email_marketing, fotografia, videos, impressos, branding, outros; redes: instagram, facebook, tiktok,
+ * youtube, linkedin, pinterest). A conversão fica pronta para quando o Hub o tiver.
+ */
+const CODIGOS_DE_ANUNCIO_META = new Set(["meta", "anuncio_meta", "anuncio", "anuncios", "meta_ads", "trafego_pago"]);
+
+/** O destino e as redes da peça no Hub → os destinos do ecrã «Para onde vai» (ids de base/destinos.ts). */
+export function destinosDaPeca(p: Pick<PecaNaFila, "tipo_codigo" | "redes" | "destino">): string[] {
   const vertical = p.tipo_codigo === "stories" ? "stories" : "reels";
-  const ids = p.redes.map((r) => (r === "tiktok" ? "tiktok" : r === "youtube" ? "shorts" : vertical));
+  const ids = p.redes.map((r) => {
+    const c = r.toLowerCase();
+    if (CODIGOS_DE_ANUNCIO_META.has(c)) return "meta";
+    if (c === "tiktok") return "tiktok";
+    if (c === "youtube") return "shorts";
+    return vertical;
+  });
+  if (p.destino && CODIGOS_DE_ANUNCIO_META.has(p.destino.toLowerCase())) ids.push("meta");
   return [...new Set(ids)];
 }
 
