@@ -248,7 +248,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
     std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
     let blocos = if p.legendas.blocos.is_empty() {
-        legendas::blocos(&legendas::palavras_na_linha_do_tempo(p), &p.legendas.estilo)
+        legendas::blocos(&legendas::palavras_na_linha_do_tempo(p), &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
     } else {
         p.legendas.blocos.clone()
     };
@@ -385,7 +385,7 @@ mod testes {
                            audio: Some(crate::projecto::AudioInfo { canais: 1, taxa_hz: 48000, codec: None }), ..Default::default() },
             claquete: None,
         });
-        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None, silencios_ms: vec![],
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None, silencios_ms: vec![], claude: None,
             palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });
         p.linha_do_tempo.faixas[0].clips = vec![
             Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0 },

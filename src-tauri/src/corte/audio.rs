@@ -7,12 +7,14 @@ use std::path::Path;
 
 use super::ferramentas;
 
-/// Extrai o som do bruto para WAV mono 16 kHz (o que o whisper quer).
+/// Extrai o som do bruto, mono 16 kHz: WAV para o whisper, FLAC (sem perdas, ~metade do tamanho) para o Scribe —
+/// escolhido pela extensão do ficheiro de saída.
 pub fn extrair_voz(bruto: &Path, wav: &Path) -> Result<(), String> {
+    let codec = if wav.extension().and_then(|e| e.to_str()) == Some("flac") { "flac" } else { "pcm_s16le" };
     let saida = ferramentas::comando("ffmpeg")
         .args(["-v", "error", "-y", "-i"])
         .arg(bruto)
-        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", codec])
         .arg(wav)
         .output()
         .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;

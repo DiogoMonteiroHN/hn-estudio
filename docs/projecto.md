@@ -65,7 +65,8 @@ Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
 - `transcricoes[]`: `bruto_id`, `motor` (ex.: `whisper.cpp ggml-small`), `lingua`, `palavras[]` com `texto`,
   `inicio_ms`, `fim_ms`, `confianca` — tempos **no bruto** — e `silencios_ms` (lista de `[início, fim]` do som,
   pelo `silencedetect` do ffmpeg; as pausas sugeridas saem daqui porque os tempos por palavra do whisper.cpp são
-  imprecisos).
+  imprecisos), e `claude` (`null`, ou `modelo`, `takes[]` com `inicio_ms`/`fim_ms`/`motivo`, `inicios_legenda_ms[]`,
+  `correccoes` — o que o Claude propôs sobre o texto; as correcções já estão aplicadas em `palavras`, tempos intactos).
 - `sugestoes[]`: `id`, `tipo` (`pausa` ou `take_repetido`), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
   tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). **Nada é cortado sem o Davi
   aceitar.**

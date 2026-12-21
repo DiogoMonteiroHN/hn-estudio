@@ -102,6 +102,12 @@ export interface Corte {
     lingua: string | null;
     palavras: Palavra[];
     silencios_ms: [number, number][];
+    claude: {
+      modelo: string;
+      takes: { inicio_ms: number; fim_ms: number; motivo: string }[];
+      inicios_legenda_ms: number[];
+      correccoes: number;
+    } | null;
   }[];
   sugestoes: Sugestao[];
 }

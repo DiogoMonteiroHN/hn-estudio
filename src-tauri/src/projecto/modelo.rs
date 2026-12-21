@@ -283,6 +283,32 @@ pub struct Transcricao {
     /// Silêncios do som do bruto `[início, fim]` em ms (ffmpeg `silencedetect`). As pausas sugeridas saem daqui.
     #[serde(default)]
     pub silencios_ms: Vec<[i64; 2]>,
+    /// O que o Claude propôs sobre esta transcrição (takes, legendas). `null` se não correu (sem chave, recusa…):
+    /// então os takes vêm das regras locais.
+    #[serde(default)]
+    pub claude: Option<AnaliseClaude>,
+}
+
+/// Análise do Claude sobre a transcrição (nunca sobre o áudio). Os tempos são os do Scribe, no bruto.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct AnaliseClaude {
+    pub modelo: String,
+    /// Trechos propostos para cortar (tentativas falhadas/repetidas).
+    #[serde(default)]
+    pub takes: Vec<TrechoProposto>,
+    /// Início (no bruto) de cada legenda proposta.
+    #[serde(default)]
+    pub inicios_legenda_ms: Vec<i64>,
+    /// Quantas palavras foram corrigidas (já aplicadas em `palavras`; tempos intactos).
+    #[serde(default)]
+    pub correccoes: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TrechoProposto {
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub motivo: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

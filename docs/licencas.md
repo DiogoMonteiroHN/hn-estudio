@@ -33,3 +33,6 @@
 ## Montserrat (letra das legendas queimadas) — SIL Open Font License 1.1
 - `Montserrat_700Bold.ttf` e `Montserrat_800ExtraBold.ttf` (do pacote npm `@expo-google-fonts/montserrat` 0.4.2),
   em `src-tauri/recursos/legendas/` com o `OFL.txt`; vão para `legendas\` na instalação.
+
+## SDK da Anthropic para Rust (`anthropic`) — MIT
+- Crate oficial `anthropic` 0.3, para o Claude ler a transcrição.

@@ -26,8 +26,25 @@ pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
     v
 }
 
-/// Agrupa em blocos de até `max_palavras`, partindo em pontuação final ou silêncio > 400 ms.
-pub fn blocos(palavras: &[Palavra], estilo: &EstiloLegendas) -> Vec<BlocoLegenda> {
+/// Inícios de legenda propostos pelo Claude, levados para o tempo da linha do tempo.
+pub fn quebras_na_linha_do_tempo(p: &Projecto) -> std::collections::HashSet<i64> {
+    let mut v = std::collections::HashSet::new();
+    let Some(v1) = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video) else { return v };
+    for c in &v1.clips {
+        let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == c.bruto_id) else { continue };
+        let Some(cl) = &t.claude else { continue };
+        for &ms in &cl.inicios_legenda_ms {
+            if ms >= c.entrada_ms && ms < c.saida_ms {
+                v.insert(c.posicao_ms + ((ms - c.entrada_ms) as f64 / c.velocidade).round() as i64);
+            }
+        }
+    }
+    v
+}
+
+/// Agrupa em blocos de até `max_palavras`, partindo em pontuação final ou silêncio > 400 ms — ou, quando o Claude
+/// propôs onde começa cada legenda (`quebras`, tempos na linha do tempo), aí (com `max_palavras` como tecto).
+pub fn blocos(palavras: &[Palavra], estilo: &EstiloLegendas, quebras: &std::collections::HashSet<i64>) -> Vec<BlocoLegenda> {
     let max = estilo.max_palavras.max(1) as usize;
     let mut v: Vec<BlocoLegenda> = Vec::new();
     let mut actual: Vec<Palavra> = Vec::new();
@@ -46,7 +63,8 @@ pub fn blocos(palavras: &[Palavra], estilo: &EstiloLegendas) -> Vec<BlocoLegenda
         if let Some(u) = actual.last() {
             let pausa = w.inicio_ms - u.fim_ms > 400;
             let fim_frase = u.texto.ends_with(['.', '?', '!', '…']);
-            if actual.len() >= max || pausa || fim_frase {
+            let partir = if quebras.is_empty() { pausa || fim_frase } else { quebras.contains(&w.inicio_ms) || pausa };
+            if actual.len() >= max || partir {
                 fechar(&mut actual, &mut v);
             }
         }
@@ -140,6 +158,15 @@ mod testes {
     }
 
     #[test]
+    fn quebras_do_claude_mandam() {
+        let e = EstiloLegendas { max_palavras: 5, ..Default::default() };
+        let p = vec![w("o", 0, 100), w("erro", 120, 300), w("que", 320, 400), w("estraga.", 420, 700), w("a", 720, 760)];
+        let q: std::collections::HashSet<i64> = [320].into_iter().collect();
+        let textos: Vec<String> = blocos(&p, &e, &q).into_iter().map(|b| b.texto).collect();
+        assert_eq!(textos, vec!["o erro", "que estraga. a"]);
+    }
+
+    #[test]
     fn cores_em_ass() {
         assert_eq!(cor_ass("#E60F7D"), "&H007D0FE6");
         assert_eq!(cor_ass("lixo"), "&H00FFFFFF");
@@ -151,7 +178,7 @@ mod testes {
         let e = EstiloLegendas { max_palavras: 3, ..Default::default() };
         let p = vec![w("O", 0, 100), w("erro", 120, 300), w("que", 320, 400), w("estraga", 420, 700), w("a", 720, 760),
                      w("unha.", 780, 1000), w("Primeiro", 2000, 2300)];
-        let b = blocos(&p, &e);
+        let b = blocos(&p, &e, &Default::default());
         let textos: Vec<&str> = b.iter().map(|x| x.texto.as_str()).collect();
         assert_eq!(textos, vec!["O erro que", "estraga a unha.", "Primeiro"]);
         // O primeiro fica até o segundo começar; o segundo ganha 500 ms.
@@ -162,7 +189,7 @@ mod testes {
     #[test]
     fn ass_destaca_a_palavra_dita() {
         let e = EstiloLegendas::default();
-        let b = blocos(&[w("olá", 0, 300), w("Davi", 320, 600)], &e);
+        let b = blocos(&[w("olá", 0, 300), w("Davi", 320, 600)], &e, &Default::default());
         let s = ass(&b, &e, 1080, 1920);
         assert!(s.contains("Style: Marca,Montserrat,64,&H00FFFFFF"));
         assert!(s.contains("{\\c&H007D0FE6\\fscx112\\fscy112}OLÁ{\\r} DAVI"));
@@ -179,7 +206,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None,
         });
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None,
-            palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![] });
+            palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![], claude: None });
         p.linha_do_tempo.faixas[0].clips = vec![
             Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0 },
             Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 5500, saida_ms: 7000, posicao_ms: 1500, velocidade: 1.0 },

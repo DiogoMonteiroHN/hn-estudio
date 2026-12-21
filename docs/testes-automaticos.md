@@ -1,0 +1,13 @@
+# Ganchos para os testes automáticos (F1 · Corte)
+
+Só para os testes no Windows do GitHub (F4: tauri-driver + WebdriverIO). Lidos no arranque da aplicação; **se a
+variável não existir, o editor abre as janelas do Windows como sempre**.
+
+| Variável | Efeito |
+|---|---|
+| `HN_TESTE_IMPORTAR=<caminho de um vídeo>` | «Importar brutos» importa esse ficheiro sem abrir a janela de escolher |
+| `HN_TESTE_EXPORTAR=<pasta>` | «Exportar» grava `<pasta>/<título da peça>.mp4` sem abrir a janela de gravar |
+| `HN_FFMPEG`, `HN_FFPROBE`, `HN_WHISPER_CLI` | caminho das ferramentas (por omissão: ao lado do `.exe`, depois o PATH) |
+
+A análise precisa de uma transcrição: num teste sem chaves, escolher o whisper (Definições da transcrição) e ter o
+modelo descarregado, ou testar só importar → exportar com a linha do tempo montada.

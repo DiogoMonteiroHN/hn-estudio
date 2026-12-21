@@ -53,8 +53,8 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 
 // ───────────────────────── Análise, montagem e exportação ─────────────────────────
 
-use super::{audio, exportar, modelos, sugerir, whisper};
-use crate::projecto::{LinhaDoTempo, Projecto, Sugestao, Transcricao};
+use super::{audio, chaves, claude, exportar, modelos, scribe, sugerir, whisper};
+use crate::projecto::{AnaliseClaude, LinhaDoTempo, Projecto, Sugestao, Transcricao, TrechoProposto};
 use tauri::{Emitter, Manager};
 
 #[derive(Serialize, Clone)]
@@ -102,59 +102,140 @@ pub struct Analise {
     pub sugestoes: Vec<Sugestao>,
     /// Brutos que não se conseguiram analisar, com o motivo.
     pub erros: Vec<(String, String)>,
+    /// Coisas que correram pior do que o previsto mas não pararam a análise (ex.: o Claude recusou).
+    pub avisos: Vec<String>,
 }
 
-/// Transcreve (whisper.cpp local) e procura silêncios nos brutos ainda sem transcrição; depois sugere os cortes.
-/// Devolve só `corte.transcricoes` e `corte.sugestoes`: o ecrã junta-os ao projecto (que pode ter mudado entretanto).
+#[derive(Debug, Clone, Copy, Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Motor {
+    /// ElevenLabs Scribe (padrão, decisão do Diogo a 21/12/2026). O áudio sai para o ElevenLabs.
+    Scribe,
+    /// whisper.cpp local, sem rede.
+    Whisper,
+}
+
+/// Transcreve os brutos ainda sem transcrição (Scribe ou whisper), encontra os silêncios e, se houver chave da
+/// Anthropic, pede ao Claude takes, correcções e legendas sobre o texto. Depois sugere os cortes.
+/// Devolve só `corte.transcricoes` e `corte.sugestoes` (o ecrã junta-os ao projecto) e os avisos.
 #[tauri::command]
-pub async fn corte_analisar(app: tauri::AppHandle, projecto: Projecto, modelo: modelos::Modelo) -> Result<Analise, String> {
+pub async fn corte_analisar(
+    app: tauri::AppHandle,
+    projecto: Projecto,
+    motor: Motor,
+    modelo: modelos::Modelo,
+) -> Result<Analise, String> {
+    let chave_scribe = match motor {
+        Motor::Scribe => Some(chaves::ler(chaves::Servico::Elevenlabs).ok_or(
+            "Falta a chave do ElevenLabs: guarda-a nas definições do Corte, ou escolhe o whisper local (sem rede).",
+        )?),
+        Motor::Whisper => None,
+    };
     let caminho_modelo = modelos::caminho(&app, modelo)?;
-    if !modelos::presente(&caminho_modelo, modelo) {
-        return Err("o modelo de transcrição ainda não foi descarregado".into());
+    if motor == Motor::Whisper && !modelos::presente(&caminho_modelo, modelo) {
+        return Err("o modelo do whisper ainda não foi descarregado".into());
     }
+    let chave_claude = chaves::ler(chaves::Servico::Anthropic);
     let tmp = pasta_temporaria(&app, "analise")?;
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut p = projecto;
-        let mut erros = Vec::new();
-        let por_fazer: Vec<_> = p.brutos.iter().filter(|b| !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id)).cloned().collect();
-        let n = por_fazer.len().max(1) as f64;
-        let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-        for (i, b) in por_fazer.iter().enumerate() {
-            let base = i as f64 / n;
-            avisar(&app2, "transcrever", format!("A ouvir {} ({} de {})", b.nome, i + 1, por_fazer.len()), Some(base));
-            let wav = tmp.join(format!("{}.wav", b.id));
-            let r = (|| -> Result<Transcricao, String> {
-                let original = std::path::PathBuf::from(&b.original.caminho);
-                let fonte = if original.is_file() {
-                    original
-                } else {
-                    b.comprimido.as_ref().and_then(|c| c.caminho.clone()).map(Into::into).ok_or("o original não está acessível")?
-                };
-                audio::extrair_voz(&fonte, &wav)?;
-                let silencios = audio::silencios(&wav, b.media.duracao_ms, sugerir::Afinacao::default().pausa_minima_ms)?;
-                let (palavras, lingua) = whisper::transcrever(&caminho_modelo, &wav, linhas)?;
-                Ok(Transcricao {
-                    bruto_id: b.id.clone(),
-                    motor: format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")),
-                    lingua,
-                    palavras,
-                    silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
-                })
-            })();
-            let _ = std::fs::remove_file(&wav);
-            match r {
-                Ok(t) => p.corte.transcricoes.push(t),
-                Err(e) => erros.push((b.nome.clone(), e)),
+    let mut p = projecto;
+    let mut erros: Vec<(String, String)> = Vec::new();
+    let mut avisos: Vec<String> = Vec::new();
+    if chave_claude.is_none() {
+        avisos.push("Sem chave da Anthropic: os takes repetidos vêm das regras automáticas e não há correcção de ortografia.".into());
+    }
+    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id)).cloned().collect();
+    let n = por_fazer.len().max(1) as f64;
+    let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+    for (i, b) in por_fazer.iter().enumerate() {
+        let base = i as f64 / n;
+        avisar(&app, "transcrever", format!("A ouvir {} ({} de {})", b.nome, i + 1, por_fazer.len()), Some(base));
+        let audio_path = tmp.join(format!("{}.{}", b.id, if motor == Motor::Scribe { "flac" } else { "wav" }));
+        let r: Result<Transcricao, String> = async {
+            let original = std::path::PathBuf::from(&b.original.caminho);
+            let fonte = if original.is_file() {
+                original
+            } else {
+                b.comprimido.as_ref().and_then(|c| c.caminho.clone()).map(Into::into).ok_or("o original não está acessível")?
+            };
+            let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
+            let silencios = tauri::async_runtime::spawn_blocking(move || {
+                audio::extrair_voz(&fonte, &a2)?;
+                audio::silencios(&a2, dur, sugerir::Afinacao::default().pausa_minima_ms)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            let (palavras, lingua, nome_motor) = match &chave_scribe {
+                Some(chave) => {
+                    let (p, l) = scribe::transcrever(chave, &audio_path).await?;
+                    (p, l, "ElevenLabs Scribe v1".to_string())
+                }
+                None => {
+                    let (m, a2) = (caminho_modelo.clone(), audio_path.clone());
+                    let (p, l) = tauri::async_runtime::spawn_blocking(move || whisper::transcrever(&m, &a2, linhas))
+                        .await
+                        .map_err(|e| e.to_string())??;
+                    (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
+                }
+            };
+            let mut t = Transcricao {
+                bruto_id: b.id.clone(),
+                motor: nome_motor,
+                lingua,
+                palavras,
+                silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
+                claude: None,
+            };
+            if let Some(chave) = &chave_claude {
+                avisar(&app, "claude", format!("O Claude a ler o texto de {}", b.nome), Some(base + 0.5 / n));
+                match claude::analisar(chave, &b.nome, &t.palavras).await {
+                    Ok(resp) => {
+                        let ap = claude::aplicar(&b.id, &t.palavras, &resp, 50);
+                        t.palavras = ap.palavras_corrigidas;
+                        t.claude = Some(AnaliseClaude {
+                            modelo: claude::MODELO.into(),
+                            takes: ap.sugestoes.iter().map(|s| TrechoProposto { inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo.clone() }).collect(),
+                            inicios_legenda_ms: ap.inicios_de_legenda_ms,
+                            correccoes: ap.correccoes,
+                        });
+                    }
+                    Err(e) => avisos.push(format!("{}: {e}", b.nome)),
+                }
             }
+            Ok(t)
         }
-        let _ = std::fs::remove_dir_all(&tmp);
-        avisar(&app2, "sugerir", "A procurar pausas e takes repetidos".into(), Some(1.0));
-        let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
-        Analise { transcricoes: p.corte.transcricoes, sugestoes, erros }
-    })
-    .await
-    .map_err(|e| e.to_string())
+        .await;
+        let _ = std::fs::remove_file(&audio_path);
+        match r {
+            Ok(t) => p.corte.transcricoes.push(t),
+            Err(e) => erros.push((b.nome.clone(), e)),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    avisar(&app, "sugerir", "A procurar pausas e takes repetidos".into(), Some(1.0));
+    let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+    Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos })
+}
+
+#[derive(Serialize)]
+pub struct EstadoChaves {
+    pub elevenlabs: bool,
+    pub anthropic: bool,
+}
+
+/// Que chaves estão guardadas (nunca o valor).
+#[tauri::command]
+pub fn chaves_estado() -> EstadoChaves {
+    EstadoChaves { elevenlabs: chaves::existe(chaves::Servico::Elevenlabs), anthropic: chaves::existe(chaves::Servico::Anthropic) }
+}
+
+#[tauri::command]
+pub fn chave_guardar(servico: chaves::Servico, valor: String) -> Result<(), String> {
+    chaves::guardar(servico, &valor)
+}
+
+#[tauri::command]
+pub fn chave_apagar(servico: chaves::Servico) -> Result<(), String> {
+    chaves::apagar(servico)
 }
 
 /// Volta a sugerir (sem transcrever), mantendo o que o Davi já aceitou ou recusou.
@@ -198,4 +279,20 @@ pub async fn corte_exportar(app: tauri::AppHandle, projecto: Projecto, saida: St
 #[tauri::command]
 pub fn corte_verificar(projecto: Projecto) -> Vec<String> {
     exportar::verificar(&projecto)
+}
+
+#[derive(Serialize)]
+pub struct GanchosDeTeste {
+    /// `HN_TESTE_IMPORTAR`: ficheiro a importar sem abrir a janela de escolher.
+    pub importar: Option<String>,
+    /// `HN_TESTE_EXPORTAR`: pasta para onde exportar sem a janela de gravar.
+    pub exportar: Option<String>,
+}
+
+/// Ganchos só para os testes automáticos (F4, tauri-driver no Windows do GitHub). Só existem se a variável estiver
+/// definida no arranque; no uso normal ficam `null` e o ecrã abre as janelas do Windows como sempre.
+#[tauri::command]
+pub fn teste_ganchos() -> GanchosDeTeste {
+    let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
+    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR") }
 }

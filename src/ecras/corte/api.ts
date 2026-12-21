@@ -57,6 +57,7 @@ export interface Analise {
   transcricoes: Projecto["corte"]["transcricoes"];
   sugestoes: Sugestao[];
   erros: [string, string][];
+  avisos: string[];
 }
 export interface Relatorio {
   ficheiro: string;
@@ -70,8 +71,20 @@ export interface Progresso { etapa: string; texto: string; fraccao: number | nul
 
 export const modelosEstado = () => invoke<EstadoModelo[]>("modelos_estado");
 export const modeloDescarregar = (modelo: NomeModelo) => invoke<void>("modelo_descarregar", { modelo });
-export const corteAnalisar = (projecto: Projecto, modelo: NomeModelo) =>
-  invoke<Analise>("corte_analisar", { projecto, modelo });
+export type Motor = "scribe" | "whisper";
+export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeModelo) =>
+  invoke<Analise>("corte_analisar", { projecto, motor, modelo });
+
+export type Servico = "elevenlabs" | "anthropic";
+export const chavesEstado = () => invoke<Record<Servico, boolean>>("chaves_estado");
+export const chaveGuardar = (servico: Servico, valor: string) => invoke<void>("chave_guardar", { servico, valor });
+export const chaveApagar = (servico: Servico) => invoke<void>("chave_apagar", { servico });
+
+export interface GanchosDeTeste { importar: string | null; exportar: string | null }
+let ganchos: Promise<GanchosDeTeste> | null = null;
+/** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR); null no uso normal. */
+export const testeGanchos = () =>
+  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null })));
 export const corteSugerir = (projecto: Projecto) => invoke<Sugestao[]>("corte_sugerir", { projecto });
 export const corteMontar = (projecto: Projecto) => invoke<LinhaDoTempo>("corte_montar", { projecto });
 export const corteExportar = (projecto: Projecto, saida: string) =>

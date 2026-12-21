@@ -27,3 +27,27 @@ Exemplo (referência «eu gostaria de ter de ter uma conta conjunta»):
 - Os **takes repetidos** precisam de ver a repetição: o whisper limpa-a, o Scribe mantém-na.
 - Custo do Scribe: ⚠️ preço por confirmar no plano do ElevenLabs do Diogo (não verificado). Volume medido na
   memória: ~10 reels/mês.
+
+## Decisão do Diogo (21/12/2026): ElevenLabs Scribe + Claude
+- **O Scribe faz o texto e os tempos** (padrão). O whisper.cpp fica no editor como alternativa sem rede, escolhida
+  em «Definições da transcrição» no ecrã Corte.
+- **O Claude (`claude-opus-5-5`, SDK oficial `anthropic` para Rust) lê só a transcrição**, nunca o áudio (a API do
+  Claude não recebe som). Numa chamada por bruto, com saída estruturada: marca takes repetidos/falhados e propõe o
+  que cortar (o Davi aceita ou recusa), corrige ortografia pt-PT e nomes de produtos **sem mexer nos tempos** (só
+  devolve índices de palavras) e parte o texto em legendas curtas. Se recusar ou falhar, ficam as regras locais e o
+  ecrã diz porquê. Usa o fallback do lado do servidor (`fallbacks: "default"`).
+- **Chaves:** guardadas pelo Diogo no ecrã (Definições da transcrição) e gravadas no **Gestor de Credenciais do
+  Windows** (serviço «HN Estúdio · Corte»). Nunca no código, nos testes, nos registos nem no ficheiro do projecto; o
+  ecrã só sabe se existem. Sem chave do ElevenLabs, o editor diz que falta e oferece o whisper; sem chave da
+  Anthropic, os takes vêm das regras locais.
+
+## 🔒 Privacidade
+- Com o Scribe, **o som da voz de cada bruto sai do computador para o ElevenLabs** (FLAC mono 16 kHz, só o som —
+  o vídeo não sai). Com o whisper, nada sai do computador.
+- Com o Claude, **o texto da transcrição vai para a Anthropic** (o som não).
+- ⚠️ Não verifiquei as condições de retenção de dados de nenhum dos dois para a conta da empresa.
+
+## 💶 Preço
+- **Scribe: por verificar** no plano do ElevenLabs do Diogo (não consultei o preço; não está aqui inventado).
+- **Claude Opus 5.5:** 4 $ por milhão de tokens de entrada e 20 $ por milhão de saída (tabela da Anthropic). Uma
+  transcrição de 1 minuto são umas centenas de palavras; o custo por bruto está por medir com brutos reais.

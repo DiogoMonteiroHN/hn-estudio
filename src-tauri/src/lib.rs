@@ -58,6 +58,10 @@ pub fn run() {
             corte::comandos::corte_montar,
             corte::comandos::corte_exportar,
             corte::comandos::corte_verificar,
+            corte::comandos::chaves_estado,
+            corte::comandos::chave_guardar,
+            corte::comandos::chave_apagar,
+            corte::comandos::teste_ganchos,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,

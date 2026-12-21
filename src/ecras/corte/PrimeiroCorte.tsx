@@ -6,6 +6,9 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
 import type { EstiloLegendas, Projecto, Sugestao } from "./projecto";
 import {
+  chaveApagar,
+  chaveGuardar,
+  chavesEstado,
   corteAnalisar,
   corteExportar,
   corteMontar,
@@ -15,9 +18,12 @@ import {
   modeloDescarregar,
   modelosEstado,
   type EstadoModelo,
+  type Motor,
   type NomeModelo,
+  type Servico,
   type Progresso,
   type Relatorio,
+  testeGanchos,
 } from "./api";
 
 type Alterar = (f: (p: Projecto) => Projecto) => void;
@@ -54,6 +60,78 @@ export function PrimeiroCorte({ projecto, alterar }: { projecto: Projecto; alter
 }
 
 const MODELO: NomeModelo = "small";
+const CHAVE_MOTOR = "hn-estudio.corte.motor";
+
+function lerMotor(): Motor {
+  try {
+    return localStorage.getItem(CHAVE_MOTOR) === "whisper" ? "whisper" : "scribe";
+  } catch {
+    return "scribe";
+  }
+}
+
+/** Definições da transcrição: motor e chaves (guardadas no cofre do Windows; o ecrã nunca as lê de volta). */
+function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void; chaves: Record<Servico, boolean> | null; actualizar: () => void }) {
+  const [valores, setValores] = useState<Record<Servico, string>>({ elevenlabs: "", anthropic: "" });
+  const [erro, setErro] = useState<string | null>(null);
+  const guardar = async (s: Servico) => {
+    setErro(null);
+    try {
+      await chaveGuardar(s, valores[s]);
+      setValores((v) => ({ ...v, [s]: "" }));
+      props.actualizar();
+    } catch (e) {
+      setErro(String(e));
+    }
+  };
+  const apagar = async (s: Servico) => {
+    setErro(null);
+    try {
+      await chaveApagar(s);
+      props.actualizar();
+    } catch (e) {
+      setErro(String(e));
+    }
+  };
+  const linha = (s: Servico, nome: string, para: string) => (
+    <div className="corte-linha corte-chave" key={s}>
+      <span className="corte-chave-nome">{nome}</span>
+      <span className="mut">{para}</span>
+      {props.chaves?.[s] ? (
+        <>
+          <span className="corte-estado"><span className="ponto ok" />Guardada no cofre do Windows</span>
+          <Botao variante="fantasma" onClick={() => apagar(s)}>Apagar</Botao>
+        </>
+      ) : (
+        <>
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder="Cola aqui a chave"
+            value={valores[s]}
+            onChange={(e) => setValores((v) => ({ ...v, [s]: e.target.value }))}
+            aria-label={`Chave ${nome}`}
+          />
+          <Botao onClick={() => guardar(s)} disabled={valores[s].trim().length < 10}>Guardar</Botao>
+        </>
+      )}
+    </div>
+  );
+  return (
+    <details className="corte-definicoes">
+      <summary>Definições da transcrição</summary>
+      <div className="corte-pilha">
+        <div className="corte-linha">
+          <label className="corte-caixa"><input type="radio" checked={props.motor === "scribe"} onChange={() => props.mudarMotor("scribe")} /> ElevenLabs Scribe (recomendado — o som da voz vai para o ElevenLabs)</label>
+          <label className="corte-caixa"><input type="radio" checked={props.motor === "whisper"} onChange={() => props.mudarMotor("whisper")} /> whisper neste computador (sem rede, mais lento, apaga repetições)</label>
+        </div>
+        {linha("elevenlabs", "ElevenLabs", "transcrição com tempos")}
+        {linha("anthropic", "Anthropic", "o Claude lê o texto: takes, ortografia, legendas")}
+        {erro && <p className="corte-erro">{erro}</p>}
+      </div>
+    </details>
+  );
+}
 
 function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
   const [modelos, setModelos] = useState<EstadoModelo[] | null>(null);
@@ -63,11 +141,24 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   const [erros, setErros] = useState<[string, string][]>([]);
   const [descarga] = useProgresso<{ bytes: number; total: number }>("modelo-progresso");
   const [progresso, setProgresso] = useProgresso("corte-progresso");
+  const [motor, setMotor] = useState<Motor>(lerMotor);
+  const [chaves, setChaves] = useState<Record<Servico, boolean> | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
 
   const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
+  const actualizarChaves = () => chavesEstado().then(setChaves).catch(() => setChaves(null));
   useEffect(() => {
     void actualizar();
+    void actualizarChaves();
   }, []);
+  const mudarMotor = (m: Motor) => {
+    setMotor(m);
+    try {
+      localStorage.setItem(CHAVE_MOTOR, m);
+    } catch {
+      /* fica só nesta sessão */
+    }
+  };
 
   const modelo = modelos?.find((m) => m.modelo === MODELO);
   const porAnalisar = projecto.brutos.filter((b) => !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
@@ -88,11 +179,13 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   const analisar = async () => {
     setErro(null);
     setErros([]);
+    setAvisos([]);
     setAAnalisar(true);
     setProgresso({ etapa: "transcrever", texto: "A começar", fraccao: 0 });
     try {
-      const r = await corteAnalisar(projecto, MODELO);
+      const r = await corteAnalisar(projecto, motor, MODELO);
       setErros(r.erros);
+      setAvisos(r.avisos);
       alterar((p) => ({ ...p, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } }));
       // Linha do tempo inicial: tudo inteiro (nada aceite ainda), pela ordem da claquete.
       const montada = await corteMontar({ ...projecto, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } });
@@ -111,10 +204,12 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
         <div>
           <h2>Primeiro corte automático</h2>
           <div className="mut">
-            Ouve os brutos, encontra pausas e takes repetidos e sugere cortes. Tu aceitas ou recusas cada um.
+            Transcreve os brutos, encontra pausas e takes repetidos (o Claude lê o texto) e sugere cortes. Tu aceitas ou recusas cada um.
           </div>
         </div>
-        {modelo && !modelo.presente ? (
+        {motor === "scribe" && chaves && !chaves.elevenlabs ? (
+          <span className="mut">Falta a chave do ElevenLabs (definições abaixo) — ou escolhe o whisper</span>
+        ) : motor === "whisper" && modelo && !modelo.presente ? (
           <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
             {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
           </Botao>
@@ -141,6 +236,10 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
         </div>
       )}
       {erro && <p className="corte-erro">{erro}</p>}
+      {avisos.map((a) => (
+        <p key={a} className="corte-aviso">{a}</p>
+      ))}
+      <Definicoes motor={motor} mudarMotor={mudarMotor} chaves={chaves} actualizar={actualizarChaves} />
       {erros.length > 0 && (
         <div className="corte-erro">
           {erros.map(([n, e]) => (
@@ -357,7 +456,10 @@ function Exportar({ projecto }: { projecto: Projecto }) {
       return;
     }
     const nome = (projecto.peca.titulo || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim();
-    const saida = await save({ defaultPath: `${nome} · ${d.nome}.mp4`, filters: [{ name: "Vídeo MP4", extensions: ["mp4"] }] });
+    const pasta = (await testeGanchos()).exportar; // só nos testes automáticos
+    const saida = pasta
+      ? `${pasta.replace(/[\\/]+$/, "")}/${nome}.mp4`
+      : await save({ defaultPath: `${nome} · ${d.nome}.mp4`, filters: [{ name: "Vídeo MP4", extensions: ["mp4"] }] });
     if (!saida) return;
     setErro(null);
     setRelatorio(null);

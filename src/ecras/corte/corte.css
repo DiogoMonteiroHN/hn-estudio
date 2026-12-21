@@ -47,3 +47,9 @@
 .corte-caixa { flex-direction: row !important; align-items: center; gap: 6px !important; }
 .corte-amostra { background: var(--palco); border-radius: var(--raio-p); padding: 24px; text-align: center; font-weight: 800; }
 .corte-ok { margin: 0; font-size: 13px; color: var(--ok); }
+.corte-definicoes { border-top: 1px solid var(--border); padding-top: 8px; font-size: 13px; }
+.corte-definicoes summary { cursor: pointer; font-weight: 600; color: var(--mut); padding: 4px 0; }
+.corte-definicoes[open] summary { margin-bottom: 8px; }
+.corte-chave { gap: 10px; }
+.corte-chave-nome { font-weight: 600; min-width: 90px; }
+.corte-chave input[type="password"] { min-width: 260px; }

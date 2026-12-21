@@ -1,0 +1,115 @@
+//! Transcrição com o ElevenLabs Scribe (decisão do Diogo, 21/12/2026): tempos por palavra certos e as repetições
+//! mantidas, que é o que deixa encontrar takes falhados. ⚠️ O áudio da voz SAI do computador para o ElevenLabs.
+//! A chave vem do cofre (`chaves.rs`); nunca aparece em mensagens de erro nem em registos.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::projecto::Palavra;
+
+const URL: &str = "https://api.elevenlabs.io/v1/speech-to-text";
+
+#[derive(Deserialize)]
+struct Resposta {
+    #[serde(default)]
+    language_code: Option<String>,
+    #[serde(default)]
+    words: Vec<PalavraScribe>,
+}
+
+#[derive(Deserialize)]
+struct PalavraScribe {
+    text: String,
+    #[serde(default)]
+    start: Option<f64>,
+    #[serde(default)]
+    end: Option<f64>,
+    #[serde(rename = "type", default)]
+    tipo: Option<String>,
+    #[serde(default)]
+    logprob: Option<f64>,
+}
+
+/// Palavras e língua a partir do JSON do Scribe (só os elementos `type: "word"`; espaços e sons ficam de fora).
+pub fn interpretar(json: &str) -> Result<(Vec<Palavra>, Option<String>), String> {
+    let r: Resposta = serde_json::from_str(json).map_err(|e| format!("resposta do ElevenLabs ilegível: {e}"))?;
+    let palavras = r
+        .words
+        .into_iter()
+        .filter(|w| w.tipo.as_deref().unwrap_or("word") == "word" && !w.text.trim().is_empty())
+        .filter_map(|w| {
+            let (i, f) = (w.start?, w.end?);
+            Some(Palavra {
+                texto: w.text.trim().to_string(),
+                inicio_ms: (i * 1000.0).round() as i64,
+                fim_ms: (f * 1000.0).round() as i64,
+                confianca: w.logprob.map(|p| p.exp() as f32),
+            })
+        })
+        .collect();
+    Ok((palavras, r.language_code))
+}
+
+/// Envia o áudio (FLAC mono 16 kHz, feito pelo ffmpeg) e devolve as palavras.
+pub async fn transcrever(chave: &str, audio: &Path) -> Result<(Vec<Palavra>, Option<String>), String> {
+    let bytes = tokio::fs::read(audio).await.map_err(|e| format!("não consegui ler o som extraído: {e}"))?;
+    let ficheiro = reqwest::multipart::Part::bytes(bytes)
+        .file_name("voz.flac")
+        .mime_str("audio/flac")
+        .map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .text("model_id", "scribe_v1")
+        .text("language_code", "por")
+        .text("timestamps_granularity", "word")
+        .text("tag_audio_events", "false")
+        .part("file", ficheiro);
+    let resposta = reqwest::Client::new()
+        .post(URL)
+        .header("xi-api-key", chave)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| format!("não consegui falar com o ElevenLabs (sem rede?): {}", e.without_url()))?;
+    let estado = resposta.status();
+    let texto = resposta.text().await.map_err(|e| e.without_url().to_string())?;
+    match estado.as_u16() {
+        200 => interpretar(&texto),
+        401 | 403 => Err("o ElevenLabs recusou a chave: confirma-a nas definições do Corte".into()),
+        429 => Err("o ElevenLabs pede para esperar (limite de pedidos ou créditos): tenta daqui a pouco".into()),
+        _ => Err(format!("o ElevenLabs respondeu {estado}")),
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Ao vivo: só corre com `HN_TESTE_SCRIBE=<ficheiro.flac>` e uma chave posta por fora (nunca no código).
+    #[test]
+    #[ignore]
+    fn scribe_ao_vivo() {
+        let Ok(f) = std::env::var("HN_TESTE_SCRIBE") else { return };
+        let chave = std::env::var("HN_TESTE_SCRIBE_CHAVE").unwrap_or_else(|_| "posta-pelo-proxy".into());
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (p, l) = rt.block_on(transcrever(&chave, std::path::Path::new(&f))).unwrap();
+        eprintln!("{l:?}: {}", p.iter().map(|w| format!("{}@{}", w.texto, w.inicio_ms)).collect::<Vec<_>>().join(" "));
+        assert!(p.len() > 3);
+    }
+
+    #[test]
+    fn le_a_resposta_do_scribe() {
+        // Forma real, vista a 21/12/2026 (teste em docs/transcricao-medicao.md).
+        let json = r#"{"language_code":"por","text":"Gostaria de ter um-- de ter","words":[
+          {"text":"Gostaria","start":2.28,"end":2.8,"type":"word","logprob":-0.1},
+          {"text":" ","start":2.8,"end":2.84,"type":"spacing"},
+          {"text":"um--","start":3.18,"end":3.26,"type":"word","logprob":0.0},
+          {"text":"(risos)","start":3.3,"end":3.4,"type":"audio_event"}]}"#;
+        let (p, l) = interpretar(json).unwrap();
+        assert_eq!(l.as_deref(), Some("por"));
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].inicio_ms, p[0].fim_ms), (2280, 2800));
+        assert_eq!(p[1].texto, "um--");
+        assert!((p[1].confianca.unwrap() - 1.0).abs() < 1e-6);
+    }
+}

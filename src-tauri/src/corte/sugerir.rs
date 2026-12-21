@@ -251,7 +251,13 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
     let mut novas = takes_entre_brutos(&p.brutos);
     for t in &p.corte.transcricoes {
         let Some(b) = p.brutos.iter().find(|b| b.id == t.bruto_id) else { continue };
-        novas.extend(takes_repetidos(&b.id, &t.palavras, a));
+        match &t.claude {
+            // O Claude leu a transcrição: os takes são os dele.
+            Some(c) => novas.extend(c.takes.iter().map(|x| {
+                sugestao(TipoSugestao::TakeRepetido, &b.id, x.inicio_ms, x.fim_ms, x.motivo.clone())
+            })),
+            None => novas.extend(takes_repetidos(&b.id, &t.palavras, a)),
+        }
         if t.silencios_ms.is_empty() {
             novas.extend(pausas(&b.id, b.media.duracao_ms, &t.palavras, a));
         } else {
@@ -461,8 +467,8 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos = vec![bruto("b2", 6000, Some(("2", 1))), bruto("b1", 6000, Some(("1", 1)))];
         p.corte.transcricoes = vec![
-            Transcricao { bruto_id: "b1".into(), motor: "t".into(), lingua: None, palavras: falar("O erro que |1500 estraga a unha."), silencios_ms: vec![] },
-            Transcricao { bruto_id: "b2".into(), motor: "t".into(), lingua: None, palavras: falar("Primeiro a lima."), silencios_ms: vec![] },
+            Transcricao { bruto_id: "b1".into(), motor: "t".into(), lingua: None, palavras: falar("O erro que |1500 estraga a unha."), silencios_ms: vec![], claude: None },
+            Transcricao { bruto_id: "b2".into(), motor: "t".into(), lingua: None, palavras: falar("Primeiro a lima."), silencios_ms: vec![], claude: None },
         ];
         let a = Afinacao::default();
         p.corte.sugestoes = sugerir(&p, &a);

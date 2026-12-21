@@ -19,6 +19,7 @@ import {
   ficheirosExistem,
   fps,
   nomeDaCurva,
+  testeGanchos,
   type EstadoFerramentas,
 } from "./api";
 import { Botao } from "../base/componentes";
@@ -211,7 +212,8 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
   }, [caminhos]);
 
   const importar = async () => {
-    const escolha = await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
+    const gancho = (await testeGanchos()).importar; // só nos testes automáticos
+    const escolha = gancho ? [gancho] : await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
     if (!escolha) return;
     const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
     if (lista.length === 0) return;
