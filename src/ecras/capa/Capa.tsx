@@ -19,6 +19,8 @@ import {
   useMarcaDaPeca,
   type LogoDaMarca,
 } from "./marca";
+import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
+import { CENTRO_4_5, dentro, type Rect } from "../base/zonaSegura";
 import "./capa.css";
 
 const N_MINIATURAS = 12;
@@ -116,6 +118,8 @@ export function Capa() {
   const [enquadrar, setEnquadrar] = useState(0.5);
   const [estado, setEstado] = useState<Estado>({ tipo: "parado" });
   const [letraPronta, setLetraPronta] = useState(0);
+  const [verGuia, setVerGuia] = useState(false);
+  const [rectTitulo, setRectTitulo] = useState<Rect | null>(null);
 
   // Marca da peça (Hub → Marketing → Marcas, pela F3). Sem ela: logo em texto e rosa Hit Nails.
   const estadoMarca = useMarcaDaPeca(peca?.marca);
@@ -173,7 +177,7 @@ export function Capa() {
     const capa = capaRef.current;
     const ctx = capa?.getContext("2d");
     if (!capa || !ctx) return;
-    desenharCapa(ctx, {
+    const { titulo: r } = desenharCapa(ctx, {
       fotograma: fonteActual(),
       antes,
       titulo,
@@ -184,6 +188,7 @@ export function Capa() {
       logo: logoId === "" ? "" : (logoImagem ?? logoTexto),
       corDestaque,
     });
+    setRectTitulo(r);
     const g = grelhaRef.current?.getContext("2d");
     if (g) desenharRecorteGrelha(g, capa);
   }, [fonteActual, antes, titulo, modelo, melhorar, semFundoTitulo, enquadrar, logoId, logoImagem, logoTexto, corDestaque]);
@@ -364,6 +369,7 @@ export function Capa() {
           <div className="capa-quadro">
             <canvas ref={capaRef} width={LARGURA} height={ALTURA} className="capa-canvas" role="img" aria-label="Pré-visualização da capa" />
             <div className="capa-zona-grelha" aria-hidden="true" />
+            {verGuia && <GuiaZonaSegura com4x5 />}
             {!fonte && <div className="capa-vazia">Escolhe o vídeo ou carrega uma imagem</div>}
           </div>
           <span className="capa-palco-nota">tracejado: o que aparece na grelha do perfil</span>
@@ -371,14 +377,14 @@ export function Capa() {
 
         <Cartao titulo="Na grelha do perfil" className="capa-grelha">
           <div className="capa-grelha-mosaico">
-            <canvas ref={grelhaRef} width={216} height={288} className="capa-grelha-esta" role="img" aria-label="A capa na grelha do perfil" />
+            <canvas ref={grelhaRef} width={216} height={270} className="capa-grelha-esta" role="img" aria-label="A capa na grelha do perfil" />
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="capa-grelha-outra" aria-hidden="true" />
             ))}
           </div>
           <div className="mut pequeno">
-            As outras publicações da conta aparecem quando o editor estiver ligado ao Hub. Recorte 3:4 da grelha a
-            confirmar na rede.
+            Corte 4:5 do perfil (1080×1350 ao centro): o título tem de se ler aqui. As outras publicações da conta
+            aparecem quando o editor estiver ligado ao Hub.
           </div>
         </Cartao>
 
@@ -431,6 +437,17 @@ export function Capa() {
           )}
           <Interruptor ligado={melhorar} onMudar={setMelhorar} titulo="Melhorar o fotograma" detalhe="nitidez e luz, só na capa" />
           <Interruptor ligado={semFundoTitulo} onMudar={setSemFundoTitulo} titulo="Tirar o fundo do título" />
+          <Interruptor
+            ligado={verGuia}
+            onMudar={setVerGuia}
+            titulo="Guia da zona segura"
+            detalhe="onde a rede põe botões e texto; rosto e unha no terço do meio"
+          />
+          {rectTitulo && !dentro(rectTitulo, CENTRO_4_5) && (
+            <div className="capa-aviso" role="status">
+              O título sai do corte 4:5 do perfil e fica cortado na grelha. Encurta-o ou usa «Título ao centro».
+            </div>
+          )}
           <div className="mut pequeno forte">Cor do destaque</div>
           <div className="capa-cores" role="radiogroup" aria-label="Cor do destaque">
             {cores.slice(0, 8).map((c) => (
@@ -498,6 +515,7 @@ export function Capa() {
               Carregar outra imagem
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={escolherImagem} hidden />
             </label>
+            <div className="mut pequeno">No Instagram a capa não se muda depois de publicar: confirma-a antes.</div>
             <Botao variante="principal" grande disabled={!podeGuardar} onClick={usarComoCapa}>
               {estado.tipo === "a_guardar" ? "A guardar…" : "Usar como capa"}
             </Botao>

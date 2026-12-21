@@ -32,7 +32,7 @@
 .capa-quadro { position: relative; height: 100%; max-height: 640px; aspect-ratio: 9 / 16; }
 .capa-canvas { display: block; width: 100%; height: 100%; border-radius: var(--raio-p); }
 .capa-zona-grelha {
-  position: absolute; left: 0; right: 0; top: 12.5%; height: 75%;
+  position: absolute; left: 0; right: 0; top: 14.84%; height: 70.31%; /* 4:5 ao centro: 285 e 1350 de 1920 */
   border-top: 2px dashed rgba(255, 255, 255, 0.8); border-bottom: 2px dashed rgba(255, 255, 255, 0.8);
   pointer-events: none;
 }
@@ -43,8 +43,8 @@
 
 .capa-grelha { width: 240px; flex: none; gap: 10px; padding: 14px; }
 .capa-grelha-mosaico { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-.capa-grelha-esta { width: 100%; aspect-ratio: 3 / 4; height: auto; border-radius: 3px; outline: 2px solid var(--pri); }
-.capa-grelha-outra { aspect-ratio: 3 / 4; border-radius: 3px; background: var(--lane); }
+.capa-grelha-esta { width: 100%; aspect-ratio: 4 / 5; height: auto; border-radius: 3px; outline: 2px solid var(--pri); }
+.capa-grelha-outra { aspect-ratio: 4 / 5; border-radius: 3px; background: var(--lane); }
 
 .capa-texto { width: 320px; flex: none; gap: 10px; padding: 14px; overflow: auto; }
 .capa-texto > * { flex-shrink: 0; }
@@ -74,3 +74,4 @@
 .capa-cor { width: 28px; height: 28px; border-radius: var(--raio-p); border: 1px solid var(--border); padding: 0; }
 .capa-cor.escolhida { outline: 2px solid var(--fg); outline-offset: 2px; }
 .capa-campo-rotulo { display: flex; flex-direction: column; gap: 6px; }
+.capa-aviso { padding: 8px 10px; border-radius: var(--raio-p); border: 1px solid var(--warn); color: var(--warn); font-size: 12px; }

@@ -8,10 +8,10 @@ export const LARGURA = 1080;
 export const ALTURA = 1920;
 
 /**
- * Parte da capa que aparece na grelha do perfil: 3:4 ao centro (1080×1440).
- * ⚠️ Recorte por confirmar na rede (o plano diz «a confirmar»).
+ * Parte da capa que aparece na grelha do perfil: 4:5 ao centro (1080×1350) — regra de formato da casa
+ * (Diogo, 21/12/2026). É o mesmo rectângulo de CENTRO_4_5 da zona segura.
  */
-export const GRELHA = { y: (ALTURA - 1440) / 2, altura: 1440 } as const;
+export const GRELHA = { y: (ALTURA - 1350) / 2, altura: 1350 } as const;
 
 export type Modelo = "centro" | "cima" | "antesDepois" | "soLogo";
 
@@ -153,9 +153,15 @@ function etiqueta(ctx: CanvasRenderingContext2D, texto: string, x: number, y: nu
   ctx.restore();
 }
 
-function desenharTitulo(ctx: CanvasRenderingContext2D, op: OpcoesCapa, centroY: number | null, topoY: number | null) {
+/** Desenha o título e devolve o rectângulo que ocupa (para os avisos da zona segura). */
+function desenharTitulo(
+  ctx: CanvasRenderingContext2D,
+  op: OpcoesCapa,
+  centroY: number | null,
+  topoY: number | null,
+): { x: number; y: number; largura: number; altura: number } | null {
   const palavras = partirTitulo(op.titulo);
-  if (palavras.length === 0) return;
+  if (palavras.length === 0) return null;
   const margem = 90;
   const larguraMax = LARGURA - margem * 2;
   let tamanho = 118;
@@ -176,11 +182,13 @@ function desenharTitulo(ctx: CanvasRenderingContext2D, op: OpcoesCapa, centroY: 
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   const espaco = ctx.measureText(" ").width;
+  let maisLarga = 0;
 
   linhas.forEach((linha, i) => {
     const pad = op.semFundoTitulo ? 0 : padDestaque();
     const larguras = linha.map((p) => ctx.measureText(p.texto).width + (p.destaque ? pad * 2 : 0));
     const total = larguras.reduce((s, l) => s + l, 0) + espaco * (linha.length - 1);
+    maisLarga = Math.max(maisLarga, total);
     let x = (LARGURA - total) / 2;
     const yMeio = y0 + alturaLinha * i + alturaLinha / 2;
     linha.forEach((p, j) => {
@@ -206,6 +214,7 @@ function desenharTitulo(ctx: CanvasRenderingContext2D, op: OpcoesCapa, centroY: 
     });
   });
   ctx.restore();
+  return { x: (LARGURA - maisLarga) / 2, y: y0, largura: maisLarga, altura: alturaBloco };
 }
 
 /** Medidas para caber em l×a sem deformar. */
@@ -215,8 +224,12 @@ export function encaixar(f: { largura: number; altura: number }, l: number, a: n
   return { l: f.largura * e, a: f.altura * e };
 }
 
-/** Desenha a capa inteira em `ctx` (que deve ter 1080×1920). */
-export function desenharCapa(ctx: CanvasRenderingContext2D, op: OpcoesCapa) {
+/** Desenha a capa inteira em `ctx` (que deve ter 1080×1920). Devolve onde ficou o título. */
+export function desenharCapa(
+  ctx: CanvasRenderingContext2D,
+  op: OpcoesCapa,
+): { titulo: { x: number; y: number; largura: number; altura: number } | null } {
+  let titulo: { x: number; y: number; largura: number; altura: number } | null = null;
   ctx.save();
   ctx.clearRect(0, 0, LARGURA, ALTURA);
   ctx.fillStyle = "#26262C";
@@ -230,11 +243,11 @@ export function desenharCapa(ctx: CanvasRenderingContext2D, op: OpcoesCapa) {
     ctx.fillRect(0, meio - 4, LARGURA, 8);
     etiqueta(ctx, op.antes ? "ANTES" : "ANTES · por marcar", 63, GRELHA.y + 40, 40);
     etiqueta(ctx, "DEPOIS", 63, meio + 40, 40);
-    desenharTitulo(ctx, op, meio, null);
+    titulo = desenharTitulo(ctx, op, meio, null);
   } else {
     if (op.fotograma) desenharFonte(ctx, op.fotograma, 0, 0, LARGURA, ALTURA, op);
-    if (op.modelo === "centro") desenharTitulo(ctx, op, GRELHA.y + GRELHA.altura / 2, null);
-    if (op.modelo === "cima") desenharTitulo(ctx, op, null, GRELHA.y + 90);
+    if (op.modelo === "centro") titulo = desenharTitulo(ctx, op, GRELHA.y + GRELHA.altura / 2, null);
+    if (op.modelo === "cima") titulo = desenharTitulo(ctx, op, null, GRELHA.y + 90);
   }
 
   if (typeof op.logo === "string") {
@@ -249,6 +262,7 @@ export function desenharCapa(ctx: CanvasRenderingContext2D, op: OpcoesCapa) {
     ctx.drawImage(op.logo.imagem, x, y, r.l, r.a);
   }
   ctx.restore();
+  return { titulo };
 }
 
 /** Copia o recorte da grelha (3:4) da capa para um canvas pequeno. */
