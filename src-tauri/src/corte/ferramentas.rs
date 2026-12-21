@@ -16,8 +16,16 @@ fn nome_exe(base: &str) -> String {
     }
 }
 
-/// Caminho de uma ferramenta (`ffmpeg` ou `ffprobe`): primeiro ao lado do editor, depois o PATH.
+/// Caminho de uma ferramenta (`ffmpeg`, `ffprobe`, `whisper-cli`). A mesma régua da F2
+/// (`claquete::leitor::localizar_ffmpeg`): variável `HN_FFMPEG` / `HN_FFPROBE` / `HN_WHISPER_CLI`, depois ao lado do
+/// editor (ou na subpasta com o nome da ferramenta, caso do `whisper\`), depois o PATH.
 pub fn caminho(base: &str) -> PathBuf {
+    let var = format!("HN_{}", base.to_ascii_uppercase().replace('-', "_"));
+    if let Ok(v) = std::env::var(&var) {
+        if !v.is_empty() {
+            return PathBuf::from(v);
+        }
+    }
     let nome = nome_exe(base);
     if let Ok(exe) = std::env::current_exe() {
         if let Some(pasta) = exe.parent() {

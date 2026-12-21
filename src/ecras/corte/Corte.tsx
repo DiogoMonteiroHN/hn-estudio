@@ -73,6 +73,12 @@ export default function Corte() {
     }
   };
 
+  // Ao voltar ao Corte, reabre do disco o último projecto: outro ecrã (Capa, F4) pode tê-lo gravado entretanto.
+  useEffect(() => {
+    const u = lerUltimo();
+    if (u) void abrirCaminho(u);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Um projecto novo grava logo, para ficar no disco desde o primeiro segundo.
   useEffect(() => {
     if (projecto && projecto.revisao === 0) alterar((p) => p);
@@ -84,7 +90,7 @@ export default function Corte() {
 
   return (
     <div className="ecra corte">
-      <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} />
+      <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} reabrir={() => abrirCaminho(caminho)} />
       <Brutos projecto={projecto} alterar={alterar} />
       <PrimeiroCorte projecto={projecto} alterar={alterar} />
       <Ferramentas />
@@ -149,6 +155,7 @@ function Cabecalho(props: {
   estado: EstadoGravacao;
   caminho: string;
   alterar: (f: (p: Projecto) => Projecto) => void;
+  reabrir?: () => void;
 }) {
   const { projecto: p, estado } = props;
   const [agora, setAgora] = useState(Date.now());
@@ -177,7 +184,14 @@ function Cabecalho(props: {
         <span className={"ponto" + (estado.tipo === "gravado" ? " ok" : estado.tipo === "erro" ? " erro" : "")} />
         {textoGravacao(estado, agora)}
       </div>
-      {estado.tipo === "erro" && <p className="corte-erro corte-largo">{estado.mensagem}</p>}
+      {estado.tipo === "erro" && (
+        <p className="corte-erro corte-largo">
+          {estado.mensagem}
+          {estado.mensagem.includes("mais recente") && props.reabrir && (
+            <> <Botao onClick={props.reabrir}>Reabrir o do disco</Botao></>
+          )}
+        </p>
+      )}
     </section>
   );
 }

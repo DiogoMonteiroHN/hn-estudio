@@ -201,8 +201,15 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
     const t = setInterval(() => {
       if (sujo.current && !aGravar.current) void gravarAgora();
     }, 1500);
-    return () => clearInterval(t);
-  }, [gravarAgora]);
+    return () => {
+      clearInterval(t);
+      // Ao sair do ecrã (ex.: para a Capa), grava o que ficou por gravar — senão perdia-se.
+      if (sujo.current && caminho && ultimo.current) {
+        sujo.current = false;
+        void projectoGravar(caminho, ultimo.current).catch(() => undefined);
+      }
+    };
+  }, [gravarAgora, caminho]);
 
   const alterar = useCallback((f: (p: Projecto) => Projecto) => {
     if (!ultimo.current) return;
