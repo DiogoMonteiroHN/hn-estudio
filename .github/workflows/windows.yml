@@ -63,6 +63,10 @@ jobs:
           "MSEDGEDRIVER=$($driver.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           $ffmpeg = Get-ChildItem ../src-tauri/binaries -Filter 'ffmpeg-*.exe' | Select-Object -First 1
           if ($ffmpeg) { "FFMPEG=$($ffmpeg.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+      - name: Testes · ecrã de 1920×1080 (o runner arranca a 1024×768)
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "resolução não mudou: $_" }
       - name: Testes · percorrer os ecrãs (claro e escuro)
         working-directory: e2e
         env:

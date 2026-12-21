@@ -212,6 +212,10 @@ async function main() {
         });
         // Fundo vazio da capa é #26262C; com o fotograma tem de ser outra cor.
         if (pixel[0] === 0x26 && pixel[1] === 0x26 && pixel[2] === 0x2c) throw new Error("o fotograma não chegou ao canvas");
+        await browser.execute(() => {
+          (document.activeElement)?.blur?.();
+        }).catch(() => undefined);
+        await browser.execute(() => document.querySelector("main.area")?.scrollTo(0, 0));
         await browser.saveScreenshot(path.join(CAPTURAS, "claro-90-capa-com-video.png"));
         const novos = await erros();
         if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
