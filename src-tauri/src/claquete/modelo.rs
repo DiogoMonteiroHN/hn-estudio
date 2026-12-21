@@ -142,6 +142,19 @@ fn texto_curto(t: &str, max: usize) -> String {
 pub struct BrutoPorArrumar {
     pub caminho: String,
     pub motivo: String,
+    /// O nome do ficheiro segue o padrão `AAAAMMDD_rubrica_peça_take` (None se não seguir).
+    #[serde(default)]
+    pub nome: Option<super::nome::NomeDoBruto>,
+    /// Peça e take propostos pelo nome, quando a peça do nome corresponde a uma (e só uma) peça da fila.
+    #[serde(default)]
+    pub proposta: Option<Proposta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Proposta {
+    pub peca_id: String,
+    pub peca_titulo: String,
+    pub take: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -273,6 +286,7 @@ impl Dados {
             let posicao = |id: &str| pecas.iter().position(|p| p.id == id).unwrap_or(usize::MAX);
             self.listas.sort_by_key(|l| posicao(&l.peca_id));
         }
+        self.actualizar_propostas();
         self.listas != antes
     }
 
@@ -432,7 +446,29 @@ impl Dados {
         if let Some(b) = self.por_arrumar.iter_mut().find(|b| b.caminho == caminho) {
             b.motivo = motivo.to_string();
         } else {
-            self.por_arrumar.push(BrutoPorArrumar { caminho: caminho.to_string(), motivo: motivo.to_string() });
+            self.por_arrumar.push(BrutoPorArrumar {
+                caminho: caminho.to_string(),
+                motivo: motivo.to_string(),
+                nome: None,
+                proposta: None,
+            });
+        }
+        self.actualizar_propostas();
+    }
+
+    /// Lê o nome de cada bruto por arrumar e propõe peça e take (as peças da fila mudam, por isso refaz-se).
+    pub fn actualizar_propostas(&mut self) {
+        let listas = &self.listas;
+        for b in self.por_arrumar.iter_mut() {
+            b.nome = super::nome::ler_nome(&b.caminho);
+            b.proposta = b.nome.as_ref().and_then(|n| {
+                let mut iguais = listas.iter().filter(|l| !l.fora_da_fila && super::nome::corresponde(&n.peca, &l.peca_titulo));
+                let l = iguais.next()?;
+                if iguais.next().is_some() {
+                    return None; // mais do que uma peça: não se adivinha
+                }
+                Some(Proposta { peca_id: l.peca_id.clone(), peca_titulo: l.peca_titulo.clone(), take: n.take })
+            });
         }
     }
 
@@ -658,6 +694,18 @@ mod testes {
         let l = d.lista("x").unwrap();
         assert_eq!(l.cenas.len(), 2);
         assert_eq!((l.cenas[1].numero, l.cenas[1].planos.len()), (5, 5));
+    }
+
+    #[test]
+    fn propoe_peca_e_take_pelo_nome() {
+        let mut d = dados_de_exemplo(); // «Story de exemplo · Cor nova», «Reel de exemplo · Unhas de gel»
+        d.juntar_por_arrumar("E:\\b\\20270105_NaMao_CorNova_T3.MP4", "sem claquete");
+        d.juntar_por_arrumar("E:\\b\\20270105_NaMao_Exemplo_T1.MP4", "sem claquete");
+        d.juntar_por_arrumar("E:\\b\\C0042.MP4", "sem claquete");
+        let p = &d.por_arrumar;
+        assert_eq!(p[0].proposta, Some(Proposta { peca_id: "exemplo-2".into(), peca_titulo: "Story de exemplo · Cor nova".into(), take: 3 }));
+        assert!(p[1].nome.is_some() && p[1].proposta.is_none(), "duas peças com «exemplo»: não adivinha");
+        assert!(p[2].nome.is_none() && p[2].proposta.is_none());
     }
 
     #[test]

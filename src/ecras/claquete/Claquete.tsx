@@ -17,6 +17,7 @@ import {
   ResultadoBruto,
   nomeDoFicheiro,
   TITULO_APOIO,
+  BrutoPorArrumar,
   Trecho,
   trechoEmTexto,
 } from "./tipos";
@@ -159,13 +160,16 @@ export default function Claquete() {
     }
   }
 
-  async function arrumarAMao(caminho: string, valor: string) {
+  async function arrumarAMao(b: BrutoPorArrumar, valor: string) {
     if (!valor) return;
+    const caminho = b.caminho;
     const [peca_id, cena, plano] = valor.split("|");
     const l = dados?.listas.find((x) => x.peca_id === peca_id);
     const p = l?.cenas.find((c) => c.numero === +cena)?.planos.find((x) => x.numero === +plano);
     if (!p) return;
-    const take = p.takes.reduce((m, t) => Math.max(m, t.numero), 0) + 1;
+    // O take do nome do ficheiro, se o plano escolhido é da peça proposta; senão o take seguinte.
+    const take =
+      b.proposta && b.proposta.peca_id === peca_id ? b.proposta.take : p.takes.reduce((m, t) => Math.max(m, t.numero), 0) + 1;
     try {
       await invoke("claquete_arrumar_a_mao", { caminho, claquete: { peca_id, cena: +cena, plano: +plano, take } });
       carregar();
@@ -330,9 +334,27 @@ export default function Claquete() {
                       </span>{" "}
                       <span className="mut">· {b.motivo}</span>
                     </div>
-                    <select defaultValue="" onChange={(e) => arrumarAMao(b.caminho, e.target.value)} aria-label="Plano deste bruto">
+                    {b.proposta ? (
+                      <div className="cq-proposta">
+                        Pelo nome do ficheiro: <b>{b.proposta.peca_titulo}</b> · take {b.proposta.take}. Escolhe o plano.
+                      </div>
+                    ) : (
+                      b.nome && (
+                        <div className="mut">
+                          Pelo nome: peça «{b.nome.peca}», take {b.nome.take} — nenhuma peça da fila (ou mais do que uma)
+                          corresponde.
+                        </div>
+                      )
+                    )}
+                    <select defaultValue="" onChange={(e) => arrumarAMao(b, e.target.value)} aria-label="Plano deste bruto">
                       <option value="">Escolher o plano…</option>
-                      {opcoesDePlano.map((o) => (
+                      {(b.proposta
+                        ? [
+                            ...opcoesDePlano.filter((o) => o.valor.startsWith(b.proposta!.peca_id + "|")),
+                            ...opcoesDePlano.filter((o) => !o.valor.startsWith(b.proposta!.peca_id + "|")),
+                          ]
+                        : opcoesDePlano
+                      ).map((o) => (
                         <option key={o.valor} value={o.valor}>
                           {o.texto}
                         </option>

@@ -10,6 +10,7 @@
 pub mod codigo_qr;
 pub mod leitor;
 pub mod modelo;
+pub mod nome;
 pub mod ruido;
 pub mod servidor;
 
@@ -372,8 +373,14 @@ pub async fn claquete_ler_brutos(
                 }
                 Ok(None) => {
                     let m = format!("sem claquete nos primeiros {} s", leitor::SEGUNDOS_A_PROCURAR);
-                    n.dados.lock().unwrap().juntar_por_arrumar(&caminho, &m);
-                    ResultadoBruto { caminho, estado: "sem_qr".into(), claquete: None, mensagem: m, amostra_ruido: amostra }
+                    let mut d = n.dados.lock().unwrap();
+                    d.juntar_por_arrumar(&caminho, &m);
+                    let mensagem = match d.por_arrumar.iter().find(|b| b.caminho == caminho).and_then(|b| b.proposta.as_ref()) {
+                        Some(p) => format!("{m}; pelo nome: {} · take {} (escolhe o plano)", p.peca_titulo, p.take),
+                        None => m,
+                    };
+                    drop(d);
+                    ResultadoBruto { caminho, estado: "sem_qr".into(), claquete: None, mensagem, amostra_ruido: amostra }
                 }
                 Err(e) => ResultadoBruto { caminho, estado: "erro".into(), claquete: None, mensagem: e, amostra_ruido: amostra },
             };

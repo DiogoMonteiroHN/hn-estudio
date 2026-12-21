@@ -48,6 +48,10 @@ export const TITULO_APOIO = "Planos de apoio";
 export interface BrutoPorArrumar {
   caminho: string;
   motivo: string;
+  /** o nome segue `AAAAMMDD_rubrica_peça_take` */
+  nome: { data: string; rubrica: string; peca: string; take: number } | null;
+  /** peça e take propostos pelo nome (uma só peça da fila corresponde) */
+  proposta: { peca_id: string; peca_titulo: string; take: number } | null;
 }
 
 export interface Dados {

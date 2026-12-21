@@ -63,3 +63,4 @@
 .cq-campo { display: flex; gap: 6px; align-items: center; padding: 6px 0; }
 .cq-campo input { flex: 1; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border, #e4e4e7); background: var(--card, #fff); color: var(--fg, #17171c); }
 .cq-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.cq-proposta { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--bg, #f6f6f7); }
