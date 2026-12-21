@@ -49,6 +49,7 @@ input.codigo{font-size:28px;letter-spacing:.3em;text-align:center;font-weight:70
 .falta .o-que{flex:1;font-weight:600}
 .falta .prazo{font-size:12px;font-weight:700;color:var(--mut);white-space:nowrap}
 .falta .prazo.urgente{color:var(--erro)}
+.lembretes{display:flex;flex-direction:column;gap:6px;padding:10px 14px;font-size:13px;font-weight:600}
 .aviso.ok{background:var(--okSoft);color:var(--ok);font-weight:600}
 [hidden]{display:none!important}
 </style>
@@ -80,6 +81,11 @@ input.codigo{font-size:28px;letter-spacing:.3em;text-align:center;font-weight:70
       <span class="mut" id="planoDesc"></span>
       <span class="mut">Mostra à câmara 1 s antes de gravar.</span>
     </div>
+  </div>
+  <div class="cartao lembretes" aria-label="Lembretes">
+    <div>🎙 No início de cada bloco: 5 s de silêncio da sala.</div>
+    <div>🔁 Cada frase 2 a 3 vezes, com 2 s de pausa antes e depois.</div>
+    <div>↩ Enganaste-te? Repete a frase inteira.</div>
   </div>
   <div id="mensagem" class="aviso" hidden></div>
   <div id="porEnviar" class="aviso" hidden></div>
