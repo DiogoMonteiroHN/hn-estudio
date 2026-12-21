@@ -41,5 +41,6 @@ export function paraOInicio(p: PecaNaFila): PecaDoInicio {
     destinos: destinosDaPeca(p),
     notas: p.nota ? [{ texto: p.nota.replace(/^Ajuste pedido:\s*/, "") }] : [],
     faltaFilmar: [],
+    marca: p.marca,
   };
 }

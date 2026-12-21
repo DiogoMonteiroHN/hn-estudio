@@ -6,7 +6,7 @@
 //!
 //! Comandos para o ecrã (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`,
 //! `hub_quem_entrou`, `hub_fila`, `hub_estado_da_peca`, `hub_comecar_edicao`,
-//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`.
+//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marca`, `hub_marca_ficheiro`.
 //! Evento: `hub://subida` (progresso de uma subida).
 
 pub mod cliente;
@@ -14,6 +14,7 @@ pub mod config;
 pub mod drive;
 pub mod estado;
 pub mod fila;
+pub mod marca;
 pub mod sessao;
 pub mod teste;
 
@@ -147,4 +148,16 @@ pub async fn hub_testar_subida(
     tamanhos_mb: Vec<u64>,
 ) -> Result<Vec<teste::ResultadoDoTeste>, String> {
     teste::testar_subida(&hub, Some(&app), &subida_id, &tamanhos_mb).await
+}
+
+/// A marca (Marketing → Marcas do Hub): nome, cores e logotipos.
+#[tauri::command]
+pub async fn hub_marca(hub: tauri::State<'_, ClienteDoHub>, codigo: String) -> Result<marca::MarcaDoHub, String> {
+    marca::ler_marca(&hub, &codigo).await
+}
+
+/// Os bytes de um ficheiro da marca (ex.: um logotipo), para o ecrã o desenhar.
+#[tauri::command]
+pub async fn hub_marca_ficheiro(hub: tauri::State<'_, ClienteDoHub>, id: String) -> Result<tauri::ipc::Response, String> {
+    marca::ler_ficheiro_da_marca(&hub, &id).await.map(tauri::ipc::Response::new)
 }
