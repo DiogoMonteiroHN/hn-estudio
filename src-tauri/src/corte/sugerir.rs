@@ -78,6 +78,27 @@ pub fn pausas(bruto_id: &str, duracao_ms: i64, palavras: &[Palavra], a: &Afinaca
     v
 }
 
+/// Pausas a partir dos silêncios do SOM (preferido: os tempos das palavras do whisper são imprecisos).
+/// Fica `margem` de respiração de cada lado, menos no início e no fim do ficheiro.
+pub fn pausas_do_som(bruto_id: &str, duracao_ms: i64, silencios: &[[i64; 2]], a: &Afinacao) -> Vec<Sugestao> {
+    let mut v = Vec::new();
+    for &[i, f] in silencios {
+        let no_inicio = i <= 0;
+        let no_fim = duracao_ms > 0 && f >= duracao_ms;
+        let ci = if no_inicio { 0 } else { i + a.margem_ms };
+        let cf = if no_fim { duracao_ms } else { f - a.margem_ms };
+        if cf - ci < a.pausa_minima_ms - 2 * a.margem_ms || cf <= ci {
+            continue;
+        }
+        if f - i < a.pausa_minima_ms {
+            continue;
+        }
+        let onde = if no_inicio { "no início".to_string() } else if no_fim { "no fim".to_string() } else { format!("aos {}", relogio(i)) };
+        v.push(sugestao(TipoSugestao::Pausa, bruto_id, ci, cf, format!("pausa de {} {onde}", segundos(f - i))));
+    }
+    v
+}
+
 /// Uma frase: palavras seguidas sem silêncio grande no meio.
 #[derive(Debug, Clone)]
 pub struct Frase {
@@ -231,7 +252,11 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
     for t in &p.corte.transcricoes {
         let Some(b) = p.brutos.iter().find(|b| b.id == t.bruto_id) else { continue };
         novas.extend(takes_repetidos(&b.id, &t.palavras, a));
-        novas.extend(pausas(&b.id, b.media.duracao_ms, &t.palavras, a));
+        if t.silencios_ms.is_empty() {
+            novas.extend(pausas(&b.id, b.media.duracao_ms, &t.palavras, a));
+        } else {
+            novas.extend(pausas_do_som(&b.id, b.media.duracao_ms, &t.silencios_ms, a));
+        }
     }
     for n in novas {
         if !ja_decidida(&n, &v) {
@@ -372,6 +397,15 @@ mod testes {
     }
 
     #[test]
+    fn pausas_pelo_som() {
+        let a = Afinacao::default();
+        let s = pausas_do_som("b", 10_000, &[[0, 1200], [3000, 3500], [5000, 6500], [9000, 10_000]], &a);
+        let v: Vec<(i64, i64)> = s.iter().map(|x| (x.inicio_ms, x.fim_ms)).collect();
+        assert_eq!(v, vec![(0, 1050), (5150, 6350), (9150, 10_000)]);
+        assert!(s[1].motivo.contains("aos 0:05"));
+    }
+
+    #[test]
     fn take_falhado_e_repetido() {
         let a = Afinacao::default();
         let p = falar("O erro que estraga, |900 o erro que estraga a unha é a lima. |800 Primeiro a lima.");
@@ -427,8 +461,8 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos = vec![bruto("b2", 6000, Some(("2", 1))), bruto("b1", 6000, Some(("1", 1)))];
         p.corte.transcricoes = vec![
-            Transcricao { bruto_id: "b1".into(), motor: "t".into(), lingua: None, palavras: falar("O erro que |1500 estraga a unha.") },
-            Transcricao { bruto_id: "b2".into(), motor: "t".into(), lingua: None, palavras: falar("Primeiro a lima.") },
+            Transcricao { bruto_id: "b1".into(), motor: "t".into(), lingua: None, palavras: falar("O erro que |1500 estraga a unha."), silencios_ms: vec![] },
+            Transcricao { bruto_id: "b2".into(), motor: "t".into(), lingua: None, palavras: falar("Primeiro a lima."), silencios_ms: vec![] },
         ];
         let a = Afinacao::default();
         p.corte.sugestoes = sugerir(&p, &a);

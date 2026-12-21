@@ -96,7 +96,13 @@ export interface Palavra {
 }
 
 export interface Corte {
-  transcricoes: { bruto_id: string; motor: string; lingua: string | null; palavras: Palavra[] }[];
+  transcricoes: {
+    bruto_id: string;
+    motor: string;
+    lingua: string | null;
+    palavras: Palavra[];
+    silencios_ms: [number, number][];
+  }[];
   sugestoes: Sugestao[];
 }
 

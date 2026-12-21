@@ -280,6 +280,9 @@ pub struct Transcricao {
     pub lingua: Option<String>,
     #[serde(default)]
     pub palavras: Vec<Palavra>,
+    /// Silêncios do som do bruto `[início, fim]` em ms (ffmpeg `silencedetect`). As pausas sugeridas saem daqui.
+    #[serde(default)]
+    pub silencios_ms: Vec<[i64; 2]>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
