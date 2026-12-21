@@ -85,6 +85,7 @@ pub struct Aplicado {
     /// Tempos (no bruto) das palavras que começam uma legenda.
     pub inicios_de_legenda_ms: Vec<i64>,
     pub correccoes: usize,
+    pub alteracoes: Vec<crate::projecto::Alteracao>,
 }
 
 /// Converte a resposta em sugestões e correcções. Cortar as palavras [a, b] = do início de `a` (menos `margem`) até
@@ -98,6 +99,11 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
         if i < n && !novo.is_empty() && !novo.contains(char::is_whitespace) && novo != palavras[i].texto {
             out.palavras_corrigidas[i].texto = novo.to_string(); // os tempos ficam os do Scribe
             out.correccoes += 1;
+            out.alteracoes.push(crate::projecto::Alteracao {
+                inicio_ms: palavras[i].inicio_ms,
+                antes: palavras[i].texto.clone(),
+                depois: novo.to_string(),
+            });
         }
     }
     let mut takes: Vec<&TakeProposto> = r.takes.iter().filter(|t| t.primeira <= t.ultima && (t.ultima as usize) < n).collect();

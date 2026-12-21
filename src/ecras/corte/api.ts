@@ -94,3 +94,12 @@ export function megabytes(b: number): string {
   return b >= 1e9 ? `${(b / 1e9).toFixed(1).replace(".", ",")} GB` : `${Math.round(b / 1e6)} MB`;
 }
 export const corteVerificar = (projecto: Projecto) => invoke<string[]>("corte_verificar", { projecto });
+
+export interface Alteracao { inicio_ms: number; antes: string; depois: string }
+export interface VerificacaoLegendas {
+  blocos: Projecto["legendas"]["blocos"];
+  diferencas: string[];
+  alteracoes: [string, Alteracao][];
+}
+export const corteLegendasVerificar = (projecto: Projecto) =>
+  invoke<VerificacaoLegendas>("corte_legendas_verificar", { projecto });

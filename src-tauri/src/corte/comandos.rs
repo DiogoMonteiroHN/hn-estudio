@@ -196,6 +196,7 @@ pub async fn corte_analisar(
                             takes: ap.sugestoes.iter().map(|s| TrechoProposto { inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo.clone() }).collect(),
                             inicios_legenda_ms: ap.inicios_de_legenda_ms,
                             correccoes: ap.correccoes,
+                            alteracoes: ap.alteracoes,
                         });
                     }
                     Err(e) => avisos.push(format!("{}: {e}", b.nome)),
@@ -295,4 +296,34 @@ pub struct GanchosDeTeste {
 pub fn teste_ganchos() -> GanchosDeTeste {
     let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
     GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR") }
+}
+
+#[derive(Serialize)]
+pub struct VerificacaoLegendas {
+    /// Legendas que vão sair (feitas do corte actual — refazem-se sempre que o corte muda).
+    pub blocos: Vec<crate::projecto::BlocoLegenda>,
+    /// Diferenças entre as legendas e o que é dito (vazio = tudo dito está legendado e nada foi acrescentado).
+    pub diferencas: Vec<String>,
+    /// Correcções do Claude ao que o Scribe ouviu, para o Davi ver: (bruto, alteração).
+    pub alteracoes: Vec<(String, crate::projecto::Alteracao)>,
+}
+
+/// Legendas tal como sairão na exportação, verificadas palavra a palavra contra a transcrição.
+#[tauri::command]
+pub fn corte_legendas_verificar(projecto: Projecto) -> VerificacaoLegendas {
+    let p = &projecto;
+    let palavras = super::legendas::palavras_na_linha_do_tempo(p);
+    let blocos = super::legendas::blocos(&palavras, &p.legendas.estilo, &super::legendas::quebras_na_linha_do_tempo(p));
+    let diferencas = super::legendas::verificar(&palavras, &blocos);
+    let alteracoes = p
+        .corte
+        .transcricoes
+        .iter()
+        .filter_map(|t| {
+            let nome = p.brutos.iter().find(|b| b.id == t.bruto_id)?.nome.clone();
+            Some(t.claude.as_ref()?.alteracoes.iter().map(move |a| (nome.clone(), a.clone())))
+        })
+        .flatten()
+        .collect();
+    VerificacaoLegendas { blocos, diferencas, alteracoes }
 }

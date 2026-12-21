@@ -11,6 +11,7 @@ import {
   chavesEstado,
   corteAnalisar,
   corteExportar,
+  corteLegendasVerificar,
   corteMontar,
   corteVerificar,
   duracao,
@@ -23,6 +24,7 @@ import {
   type Servico,
   type Progresso,
   type Relatorio,
+  type VerificacaoLegendas,
   testeGanchos,
 } from "./api";
 
@@ -381,12 +383,58 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   const e = projecto.legendas.estilo;
   const mudar = (parte: Partial<EstiloLegendas>) =>
     alterar((p) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...parte } } }));
+  const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente").length;
+  const [verif, setVerif] = useState<VerificacaoLegendas | null>(null);
+  // Refeitas sempre que o corte (linha do tempo) ou o estilo mudam — nunca ficam presas a um corte antigo.
+  useEffect(() => {
+    if (pendentes > 0) {
+      setVerif(null);
+      return;
+    }
+    corteLegendasVerificar(projecto).then(setVerif).catch(() => setVerif(null));
+  }, [pendentes, projecto.linha_do_tempo, projecto.legendas.estilo, projecto.corte.transcricoes]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="cartao corte-pilha">
       <div>
         <h2>Legendas</h2>
-        <div className="mut">Queimadas no vídeo, palavra a palavra. Saem da transcrição dos pedaços que ficam.</div>
+        <div className="mut">
+          Queimadas no vídeo, 2 a 4 palavras de cada vez, a aparecer com a fala. Fazem-se do corte decidido e
+          refazem-se sozinhas se o corte mudar.
+        </div>
       </div>
+      {pendentes > 0 ? (
+        <p className="corte-aviso">
+          Primeiro o corte: há {pendentes} sugest{pendentes === 1 ? "ão" : "ões"} por decidir. As legendas e a
+          exportação esperam pelo corte decidido.
+        </p>
+      ) : verif ? (
+        <div className="corte-pilha-curta">
+          {verif.diferencas.length === 0 ? (
+            <p className="corte-ok">
+              Verificado palavra a palavra: {verif.blocos.length} legendas, tudo o que é dito está legendado e nada foi
+              acrescentado.
+            </p>
+          ) : (
+            <div className="corte-erro">
+              {verif.diferencas.map((d) => (
+                <div key={d}>{d}</div>
+              ))}
+            </div>
+          )}
+          {verif.alteracoes.length > 0 && (
+            <details>
+              <summary className="mut">O Claude corrigiu {verif.alteracoes.length} palavra{verif.alteracoes.length === 1 ? "" : "s"} do que foi ouvido — ver</summary>
+              <ul className="corte-alteracoes">
+                {verif.alteracoes.map(([nome, a]) => (
+                  <li key={`${nome}-${a.inicio_ms}`} className="mono">
+                    {nome} · {duracao(a.inicio_ms)} · «{a.antes}» → «{a.depois}»
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      ) : null}
       <div className="corte-linha corte-legendas-campos">
         <label className="corte-campo">
           <span>Letra</span>

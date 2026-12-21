@@ -107,6 +107,7 @@ export interface Corte {
       takes: { inicio_ms: number; fim_ms: number; motivo: string }[];
       inicios_legenda_ms: number[];
       correccoes: number;
+      alteracoes: { inicio_ms: number; antes: string; depois: string }[];
     } | null;
   }[];
   sugestoes: Sugestao[];

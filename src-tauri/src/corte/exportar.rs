@@ -187,6 +187,14 @@ fn medida_do_loudnorm(stderr: &str) -> Option<Medida> {
 /// tempo a medir o volume.
 pub fn verificar(p: &Projecto) -> Vec<String> {
     let mut v = Vec::new();
+    // Ordem do trabalho: primeiro o corte (que o Davi decide), depois as legendas e a exportação.
+    let pendentes = p.corte.sugestoes.iter().filter(|s| s.estado == crate::projecto::EstadoSugestao::Pendente).count();
+    if pendentes > 0 {
+        v.push(format!(
+            "Há {pendentes} sugest{} de corte por decidir: aceita ou recusa primeiro — as legendas fazem-se do corte decidido.",
+            if pendentes == 1 { "ão" } else { "ões" }
+        ));
+    }
     let clips = clips_de_video(p);
     if clips.is_empty() {
         v.push("A linha do tempo está vazia: analisa os brutos e aceita as sugestões (ou monta a linha do tempo).".into());

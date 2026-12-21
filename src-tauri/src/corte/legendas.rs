@@ -71,12 +71,72 @@ pub fn blocos(palavras: &[Palavra], estilo: &EstiloLegendas, quebras: &std::coll
         actual.push(w.clone());
     }
     fechar(&mut actual, &mut v);
+    // Regra da casa: blocos de 2 a 4 palavras. Uma palavra sozinha junta-se ao bloco vizinho (o anterior se a fala
+    // é seguida, senão o seguinte), desde que não passe do máximo.
+    let mut i = 0;
+    while i < v.len() {
+        if v[i].palavras.len() == 1 && v.len() > 1 {
+            let pode_antes = i > 0 && v[i - 1].palavras.len() < max && v[i].inicio_ms - v[i - 1].fim_ms <= 400;
+            let pode_depois = i + 1 < v.len() && v[i + 1].palavras.len() < max && v[i + 1].inicio_ms - v[i].fim_ms <= 400;
+            if pode_antes || pode_depois {
+                let (a, b) = if pode_antes { (i - 1, i) } else { (i, i + 1) };
+                let segundo = v.remove(b);
+                let primeiro = &mut v[a];
+                primeiro.fim_ms = segundo.fim_ms;
+                primeiro.texto = format!("{} {}", primeiro.texto, segundo.texto);
+                primeiro.palavras.extend(segundo.palavras);
+                i = a;
+                continue;
+            }
+        }
+        i += 1;
+    }
     // Cada bloco fica no ecrã até ao seguinte começar (no máximo +500 ms), para não piscar.
     for i in 0..v.len() {
         let limite = v.get(i + 1).map(|n| n.inicio_ms).unwrap_or(i64::MAX);
         v[i].fim_ms = (v[i].fim_ms + 500).min(limite).max(v[i].fim_ms.min(limite));
     }
     v
+}
+
+/// Verificação palavra a palavra das legendas contra a transcrição (na linha do tempo): nada acrescentado, nenhuma
+/// palavra dita sem legenda, e cada palavra dentro do tempo do bloco dela. Devolve as diferenças em frases (vazio = ok).
+pub fn verificar(palavras: &[Palavra], blocos: &[BlocoLegenda]) -> Vec<String> {
+    let mut d = Vec::new();
+    let nas_legendas: Vec<&Palavra> = blocos.iter().flat_map(|b| b.palavras.iter()).collect();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < palavras.len() || j < nas_legendas.len() {
+        match (palavras.get(i), nas_legendas.get(j)) {
+            (Some(a), Some(b)) if a.texto == b.texto && a.inicio_ms == b.inicio_ms => {
+                i += 1;
+                j += 1;
+            }
+            (Some(a), Some(b)) if b.inicio_ms > a.inicio_ms => {
+                d.push(format!("aos {}: «{}» é dita e não tem legenda", relogio(a.inicio_ms), a.texto));
+                i += 1;
+            }
+            (Some(a), None) => {
+                d.push(format!("aos {}: «{}» é dita e não tem legenda", relogio(a.inicio_ms), a.texto));
+                i += 1;
+            }
+            (_, Some(b)) => {
+                d.push(format!("aos {}: a legenda tem «{}», que não está na transcrição", relogio(b.inicio_ms), b.texto));
+                j += 1;
+            }
+            (None, None) => break,
+        }
+    }
+    for b in blocos {
+        if let Some(w) = b.palavras.iter().find(|w| w.inicio_ms < b.inicio_ms || w.inicio_ms > b.fim_ms) {
+            d.push(format!("aos {}: «{}» aparece fora do tempo da legenda", relogio(w.inicio_ms), w.texto));
+        }
+    }
+    d
+}
+
+fn relogio(ms: i64) -> String {
+    let s = ms.max(0) / 1000;
+    format!("{}:{:02}", s / 60, s % 60)
 }
 
 /// «#E60F7D» → «&H007D0FE6» (ASS: alfa, azul, verde, vermelho).
@@ -155,6 +215,29 @@ mod testes {
 
     fn w(t: &str, i: i64, f: i64) -> Palavra {
         Palavra { texto: t.into(), inicio_ms: i, fim_ms: f, confianca: None }
+    }
+
+    #[test]
+    fn palavra_sozinha_junta_se_ao_vizinho_e_verificacao_passa() {
+        let e = EstiloLegendas::default();
+        // Depois do corte as pausas ficam em ~0,2 s: «Olá.» (fim de frase) junta-se ao bloco seguinte.
+        let p = vec![w("Olá.", 0, 300), w("Hoje", 500, 700), w("vamos", 720, 900), w("limar", 920, 1200)];
+        let b = blocos(&p, &e, &Default::default());
+        let textos: Vec<&str> = b.iter().map(|x| x.texto.as_str()).collect();
+        assert_eq!(textos, vec!["Olá. Hoje vamos limar"]);
+        assert!(verificar(&p, &b).is_empty());
+    }
+
+    #[test]
+    fn verificacao_apanha_buracos_e_palavras_a_mais() {
+        let e = EstiloLegendas::default();
+        let p = vec![w("o", 0, 100), w("erro", 120, 300), w("que", 320, 400)];
+        let mut b = blocos(&p, &e, &Default::default());
+        b[0].palavras.remove(1); // «erro» sem legenda
+        b[0].palavras.push(w("extra", 380, 400));
+        let d = verificar(&p, &b);
+        assert!(d.iter().any(|x| x.contains("«erro» é dita e não tem legenda")), "{d:?}");
+        assert!(d.iter().any(|x| x.contains("«extra»")), "{d:?}");
     }
 
     #[test]

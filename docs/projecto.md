@@ -66,14 +66,14 @@ Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
   `inicio_ms`, `fim_ms`, `confianca` — tempos **no bruto** — e `silencios_ms` (lista de `[início, fim]` do som,
   pelo `silencedetect` do ffmpeg; as pausas sugeridas saem daqui porque os tempos por palavra do whisper.cpp são
   imprecisos), e `claude` (`null`, ou `modelo`, `takes[]` com `inicio_ms`/`fim_ms`/`motivo`, `inicios_legenda_ms[]`,
-  `correccoes` — o que o Claude propôs sobre o texto; as correcções já estão aplicadas em `palavras`, tempos intactos).
+  `correccoes`, `alteracoes[]` com `inicio_ms`/`antes`/`depois` — o que o Claude propôs sobre o texto; as correcções já estão aplicadas em `palavras`, tempos intactos).
 - `sugestoes[]`: `id`, `tipo` (`pausa` ou `take_repetido`), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
   tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). **Nada é cortado sem o Davi
   aceitar.**
 
 ### `legendas`
 - `estilo`: `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
-  `cor_contorno` (#17171C), `margem_fundo_pct` (22), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por
+  `cor_contorno` (#17171C), `margem_fundo_pct` (25), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por
   omissão da marca Hit Nails; configuráveis.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 

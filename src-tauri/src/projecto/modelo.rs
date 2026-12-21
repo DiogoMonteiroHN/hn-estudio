@@ -302,6 +302,16 @@ pub struct AnaliseClaude {
     /// Quantas palavras foram corrigidas (já aplicadas em `palavras`; tempos intactos).
     #[serde(default)]
     pub correccoes: usize,
+    /// Cada correcção, para mostrar ao Davi: onde (ms no bruto), o que o Scribe ouviu e o que ficou.
+    #[serde(default)]
+    pub alteracoes: Vec<Alteracao>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Alteracao {
+    pub inicio_ms: i64,
+    pub antes: String,
+    pub depois: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -384,7 +394,9 @@ impl Default for EstiloLegendas {
             cor: "#FFFFFF".into(),
             cor_destaque: "#E60F7D".into(),
             cor_contorno: "#17171C".into(),
-            margem_fundo_pct: 22.0,
+            // Abaixo do rosto e acima da zona dos botões e do texto das redes (~20% de baixo num Reel).
+            // ⚠️ Zona dos botões não medida nos guias oficiais; afinável por peça.
+            margem_fundo_pct: 25.0,
             max_palavras: 4,
             maiusculas: true,
         }

@@ -64,6 +64,7 @@ pub fn run() {
             corte::comandos::chave_guardar,
             corte::comandos::chave_apagar,
             corte::comandos::teste_ganchos,
+            corte::comandos::corte_legendas_verificar,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,
