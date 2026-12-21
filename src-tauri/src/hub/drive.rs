@@ -36,6 +36,9 @@ pub enum TipoDeFicheiro {
     Projecto,
     /// O vídeo final (render).
     Final,
+    /// A capa escolhida no editor (imagem). Vai para a pasta da peça ao lado do vídeo, mas
+    /// NUNCA passa a ser a arte da peça: num reels, o que sai para as redes é o vídeo.
+    Capa,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -320,7 +323,7 @@ pub async fn subir(
     let pasta = garantir_pasta(hub, peca_id).await?;
     let destino = match tipo {
         TipoDeFicheiro::Bruto => encontrar_ou_criar(hub, PASTA_DOS_BRUTOS, Some(&pasta.id)).await?.id,
-        TipoDeFicheiro::Projecto | TipoDeFicheiro::Final => pasta.id.clone(),
+        TipoDeFicheiro::Projecto | TipoDeFicheiro::Final | TipoDeFicheiro::Capa => pasta.id.clone(),
     };
 
     let ficheiro = enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime).await?;
@@ -361,6 +364,12 @@ mod testes {
             nome_da_pasta(" Reel Gel PRO ", "912c5b94-1111-4000-8000-000000000000"),
             "Reel Gel PRO — 912c5b"
         );
+    }
+
+    #[test]
+    fn a_capa_le_se_como_tipo() {
+        let t: TipoDeFicheiro = serde_json::from_str("\"capa\"").unwrap();
+        assert_eq!(t, TipoDeFicheiro::Capa);
     }
 
     #[test]

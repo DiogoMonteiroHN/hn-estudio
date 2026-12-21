@@ -10,11 +10,13 @@ servidor (RLS e funções `security definer`). Nenhuma chave de serviço nem cre
 | Entrar | Supabase Auth, e-mail e palavra-passe (o mesmo do ecrã de entrada do Hub). A chave de renovação fica no cofre do sistema (Gestor de Credenciais do Windows). |
 | A fila | `marketing_as_minhas_pecas()` (as peças em nome de quem entrou, por prazo) + `marketing_creatives` (marca, destino, redes, pasta) + `linha_editorial_conteudos.roteiro` + última `marketing_creative_comments` |
 | Marca da peça | `marketing_creatives.marca`; vazia → a marca das contas onde sai (`linha_editorial_contas.marca`). Contas de marcas diferentes → o Davi escolhe no editor (fica só no computador, não muda a peça). |
+| Texto da publicação e hashtags | `linha_editorial_publicacoes.legenda` (uma por conta, ligada à peça pelo conteúdo do calendário), só das contas que quem entrou pode ver. O Hub não guarda hashtags à parte: o editor tira-as do texto. Só leitura. |
+| Tempo de edição | soma do cronómetro da peça (`marketing_creative_time_entries`, todas as pessoas, com o que está a correr). É o mesmo que o relatório de tempo do Hub mostra — não se escreve nada à parte. |
 | «Em edição» | o cronómetro da peça (`marketing_creative_time_entries`), o mesmo do botão ▶ do Hub — o Hub conta o tempo de edição |
 | «Para aprovar» | `marketing_entregar_a_minha_peca` (só a peça em nome de quem entrega, só de «por fazer» ou «alterações pedidas») |
 | «Aprovado» / «Alterações pedidas» e a nota | lidos da peça; a aprovação continua no Hub (`marketing_aprovar`, `marketing_pedir_ajuste`) |
 | Pasta da peça no Drive | `drive_folder_id`; sem pasta, cria-a como o Hub (`Criativos/<título> — <id[..6]>`) com `google-drive-find-or-create-folder` e grava-a na peça |
-| Subir ficheiros | `google-drive-upload` em modo streaming. Brutos → `Brutos/`; projecto e vídeo final → pasta da peça. O vídeo final passa a ser o vídeo da peça pela regra do Hub (vídeo troca vídeo) |
+| Subir ficheiros | `google-drive-upload` em modo streaming. Brutos → `Brutos/`; projecto, vídeo final e capa → pasta da peça. O vídeo final passa a ser o vídeo da peça pela regra do Hub (vídeo troca vídeo) |
 
 Comandos (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`, `hub_quem_entrou`, `hub_fila`,
 `hub_estado_da_peca`, `hub_comecar_edicao`, `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`,
@@ -42,3 +44,14 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   que falhar. Nenhuma credencial do Drive passa para o editor (o endereço só serve para aquele ficheiro). Sem limite
   de tempo do Hub e sem gastar a função em ficheiros grandes.
 - As notas de «alterações pedidas» são só texto: o Hub não guarda o tempo do vídeo a que se referem.
+
+## O que falta no Hub (não construído — decisão do Diogo)
+- **A capa de um reels não chega às redes.** No Hub, a «capa» de uma peça é o próprio ficheiro da arte
+  (`marketing_creatives.drive_file_id`); num reels é o vídeo. O envio para as redes (`zernio-programar`,
+  `zernio-publicar`, que escolhem os ficheiros em `_shared/arteDaPeca.ts` → `escolherArte`) manda só o vídeo, sem
+  imagem de capa. O editor já sobe a capa escolhida para a pasta da peça (tipo `capa`, nunca passa a arte), mas
+  para ela sair com o reels faltava: (1) um campo na peça a dizer qual é o ficheiro da capa (hoje não há — seria
+  coluna nova em `marketing_creatives`, e a regra é não criar sem o Diogo) e (2) o `escolherArte` / o envio ao Zernio
+  mandarem-na. **Não verificado** se a API do Zernio aceita uma capa à parte para reels.
+- **Editar o texto da publicação a partir do editor:** o editor só lê. Escrever pede `linha_editorial_pode_escrever()`
+  (a mesma régua do calendário do Hub) e o Davi tem-na (marketing can_edit, medido a 21/12/2026). Não se fez porque o texto se escreve no calendário do Hub; se o Diogo quiser editar no editor, é só escrever na mesma tabela, sem nada novo no Hub.

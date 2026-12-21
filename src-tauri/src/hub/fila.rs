@@ -131,6 +131,12 @@ pub struct PecaNaFila {
     /// A última nota da peça quando há alterações pedidas (texto; o Hub não guarda o tempo
     /// do vídeo a que a nota se refere).
     pub nota: Option<String>,
+    /// O texto de cada publicação da peça (uma por conta), do calendário do Hub
+    /// (`linha_editorial_publicacoes.legenda`). As hashtags vêm dentro do texto.
+    pub textos_da_publicacao: Vec<TextoDaPublicacao>,
+    /// Tempo de edição contado pelo cronómetro da peça no Hub (todas as pessoas), em segundos,
+    /// incluindo o que está a correr agora.
+    pub tempo_de_edicao_segundos: i64,
     pub pasta_do_drive_id: Option<String>,
     pub pasta_do_drive_url: Option<String>,
 }
@@ -207,12 +213,99 @@ pub fn juntar(
                 estado: EstadoNoEditor::de(&status, aberto),
                 estado_no_hub: status,
                 nota,
+                textos_da_publicacao: vec![],
+                tempo_de_edicao_segundos: 0,
                 pasta_do_drive_id: d.drive_folder_id.clone(),
                 pasta_do_drive_url: d.drive_folder_url.clone(),
                 id: p.id,
             }
         })
         .collect()
+}
+
+/// O texto de uma publicação da peça numa conta.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct TextoDaPublicacao {
+    pub conta: String,
+    pub legenda: Option<String>,
+    pub hashtags: Vec<String>,
+    /// HH:MM:SS
+    pub hora: Option<String>,
+    pub redes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConteudoComId {
+    pub id: String,
+    pub criativo_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct PublicacaoDoHub {
+    pub conteudo_id: String,
+    pub conta: String,
+    pub legenda: Option<String>,
+    pub hora: Option<String>,
+    pub redes: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TempoDaPeca {
+    pub creative_id: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub duration_seconds: Option<i64>,
+}
+
+/// As hashtags de um texto (`#palavra`), sem repetir, pela ordem em que aparecem.
+pub fn hashtags(texto: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for parte in texto.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+        let Some(resto) = parte.strip_prefix('#') else { continue };
+        let palavra: String = resto.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        if !palavra.is_empty() {
+            let h = format!("#{palavra}");
+            if !v.iter().any(|x| x.eq_ignore_ascii_case(&h)) {
+                v.push(h);
+            }
+        }
+    }
+    v
+}
+
+/// Junta os textos das publicações e o tempo de edição a cada peça da fila.
+pub fn juntar_publicacoes_e_tempo(
+    fila: &mut [PecaNaFila],
+    conteudos: &[ConteudoComId],
+    publicacoes: &[PublicacaoDoHub],
+    tempos: &[TempoDaPeca],
+    agora: chrono::DateTime<chrono::Utc>,
+) {
+    for p in fila.iter_mut() {
+        let ids: Vec<&str> = conteudos.iter().filter(|c| c.criativo_id == p.id).map(|c| c.id.as_str()).collect();
+        let mut textos: Vec<TextoDaPublicacao> = publicacoes
+            .iter()
+            .filter(|x| ids.contains(&x.conteudo_id.as_str()))
+            .map(|x| TextoDaPublicacao {
+                conta: x.conta.clone(),
+                hashtags: x.legenda.as_deref().map(hashtags).unwrap_or_default(),
+                legenda: x.legenda.clone().filter(|l| !l.trim().is_empty()),
+                hora: x.hora.clone(),
+                redes: x.redes.clone().unwrap_or_default(),
+            })
+            .collect();
+        textos.sort_by(|a, b| a.conta.cmp(&b.conta));
+        p.textos_da_publicacao = textos;
+        p.tempo_de_edicao_segundos = tempos
+            .iter()
+            .filter(|t| t.creative_id == p.id)
+            .map(|t| match (&t.ended_at, t.duration_seconds) {
+                (Some(_), Some(d)) => d.max(0),
+                (None, _) => super::estado::duracao(&t.started_at, agora).unwrap_or(0),
+                (Some(_), None) => 0,
+            })
+            .sum();
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -288,13 +381,31 @@ pub async fn ler_fila(hub: &ClienteDoHub) -> Result<Vec<PecaNaFila>, String> {
     let q_notas = format!(
         "marketing_creative_comments?select=creative_id,body,created_at&creative_id=in.({ids})&order=created_at.desc"
     );
-    let (detalhes, conteudos, notas, cronometros) = tokio::try_join!(
+    let q_conteudos_ids = format!("linha_editorial_conteudos?select=id,criativo_id&criativo_id=in.({ids})&arquivado_em=is.null");
+    let q_tempos = format!(
+        "marketing_creative_time_entries?select=creative_id,started_at,ended_at,duration_seconds&creative_id=in.({ids})"
+    );
+    let (detalhes, conteudos, notas, cronometros, conteudos_ids, tempos) = tokio::try_join!(
         hub.ler_tabela::<Vec<DetalheDaPeca>>(&q_detalhes),
         hub.ler_tabela::<Vec<ConteudoDaPeca>>(&q_conteudos),
         hub.ler_tabela::<Vec<NotaDaPeca>>(&q_notas),
         cronometros_abertos(hub, &sessao.utilizador_id),
+        hub.ler_tabela::<Vec<ConteudoComId>>(&q_conteudos_ids),
+        hub.ler_tabela::<Vec<TempoDaPeca>>(&q_tempos),
     )?;
     let mut fila = juntar(pecas, detalhes, conteudos, notas, &cronometros);
+    // Os textos só das contas que quem entrou pode ver (regra do Hub); se falhar, a fila vem na mesma.
+    let publicacoes = if conteudos_ids.is_empty() {
+        vec![]
+    } else {
+        let cids = lista_de_ids(&conteudos_ids.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
+        hub.ler_tabela::<Vec<PublicacaoDoHub>>(&format!(
+            "linha_editorial_publicacoes?select=conteudo_id,conta,legenda,hora,redes&conteudo_id=in.({cids})"
+        ))
+        .await
+        .unwrap_or_default()
+    };
+    juntar_publicacoes_e_tempo(&mut fila, &conteudos_ids, &publicacoes, &tempos, chrono::Utc::now());
     let contas = codigos_seguros(
         &fila.iter().filter(|p| p.marca.is_none()).flat_map(|p| p.contas.clone()).collect::<Vec<_>>(),
     );
@@ -422,6 +533,39 @@ mod testes {
         assert_eq!(fila[2].marca.as_deref(), Some("academy"));
         assert_eq!(fila[2].marca_de_onde.as_deref(), Some("peca"));
         assert_eq!(codigos_seguros(&["hn_pt".into(), "x),y".into(), "hn_pt".into()]), "hn_pt");
+    }
+
+    #[test]
+    fn hashtags_do_texto() {
+        assert_eq!(
+            hashtags("Unhas perfeitas ✨ #gel #Gel, #formação_pro\n#123 # vazio #gel"),
+            vec!["#gel".to_string(), "#formação_pro".to_string(), "#123".to_string()]
+        );
+        assert!(hashtags("sem nada").is_empty());
+    }
+
+    #[test]
+    fn publicacoes_e_tempo() {
+        let mut fila = juntar(vec![peca("a", "draft", "reels")], vec![], vec![], vec![], &[]);
+        let conteudos = vec![ConteudoComId { id: "c1".into(), criativo_id: "a".into() }];
+        let pubs = vec![
+            PublicacaoDoHub { conteudo_id: "c1".into(), conta: "hn_pt".into(), legenda: Some("Olá #hn".into()), hora: Some("18:00:00".into()), redes: Some(vec!["instagram".into()]) },
+            PublicacaoDoHub { conteudo_id: "c1".into(), conta: "hn_es".into(), legenda: Some("  ".into()), hora: None, redes: None },
+            PublicacaoDoHub { conteudo_id: "outro".into(), conta: "x".into(), legenda: None, hora: None, redes: None },
+        ];
+        let agora = chrono::DateTime::parse_from_rfc3339("2026-12-21T10:10:00Z").unwrap().with_timezone(&chrono::Utc);
+        let tempos = vec![
+            TempoDaPeca { creative_id: "a".into(), started_at: "2026-12-21T09:00:00Z".into(), ended_at: Some("x".into()), duration_seconds: Some(1200) },
+            TempoDaPeca { creative_id: "a".into(), started_at: "2026-12-21T10:00:00Z".into(), ended_at: None, duration_seconds: None },
+            TempoDaPeca { creative_id: "b".into(), started_at: "2026-12-21T10:00:00Z".into(), ended_at: None, duration_seconds: None },
+        ];
+        juntar_publicacoes_e_tempo(&mut fila, &conteudos, &pubs, &tempos, agora);
+        let t = &fila[0].textos_da_publicacao;
+        assert_eq!(t.len(), 2);
+        assert_eq!(t[0].conta, "hn_es");
+        assert_eq!(t[0].legenda, None);
+        assert_eq!(t[1].hashtags, vec!["#hn".to_string()]);
+        assert_eq!(fila[0].tempo_de_edicao_segundos, 1200 + 600);
     }
 
     #[test]

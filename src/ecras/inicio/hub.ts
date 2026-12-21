@@ -71,8 +71,22 @@ export type PecaNaFila = {
   estado: EstadoNoEditor;
   /** Última nota quando há alterações pedidas. Só texto: o Hub não guarda o tempo do vídeo. */
   nota: string | null;
+  /** Texto de cada publicação (uma por conta), do calendário do Hub. Hashtags dentro do texto. */
+  textos_da_publicacao: TextoDaPublicacao[];
+  /** Tempo de edição contado pelo cronómetro da peça no Hub, em segundos. */
+  tempo_de_edicao_segundos: number;
   pasta_do_drive_id: string | null;
   pasta_do_drive_url: string | null;
+};
+
+export type TextoDaPublicacao = {
+  /** Código da conta (ex.: `hn_pt`). */
+  conta: string;
+  legenda: string | null;
+  hashtags: string[];
+  /** HH:MM:SS */
+  hora: string | null;
+  redes: string[];
 };
 
 export type EstadoDaPeca = {
@@ -86,7 +100,8 @@ export type EstadoDaPeca = {
 
 export type PastaDaPeca = { id: string; url: string | null; criada_agora: boolean };
 
-export type TipoDeFicheiro = "bruto" | "projecto" | "final";
+/** `capa`: imagem da capa, vai para a pasta da peça mas nunca passa a ser a arte (num reels sai o vídeo). */
+export type TipoDeFicheiro = "bruto" | "projecto" | "final" | "capa";
 
 export type ResultadoDaSubida = {
   ficheiro: {
@@ -305,6 +320,13 @@ export function useFilaDoHub(ligado: boolean) {
   }, [ligado, recarregar]);
 
   return { pecas, aCarregar, erro, lidaEm, recarregar };
+}
+
+/** «2 h 40 min», «12 min», «0 min». */
+export function textoDoTempo(segundos: number): string {
+  const m = Math.round(Math.max(0, segundos) / 60);
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h} h ${m % 60} min` : `${m} min`;
 }
 
 /** Prazo em palavras: «hoje», «amanhã», «atrasada 2 dias», «23/12». */

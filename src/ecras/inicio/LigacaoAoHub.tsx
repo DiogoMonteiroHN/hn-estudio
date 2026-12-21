@@ -11,6 +11,7 @@ import {
   NOME_DO_ESTADO,
   ouvirSubidas,
   prazoEmPalavras,
+  textoDoTempo,
   type PecaNaFila,
   type QuemEntrou,
   type ResultadoDoTeste,
@@ -151,6 +152,10 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
                 "ainda sem pasta (cria-se ao subir o primeiro ficheiro)"
               )}
             </dd>
+            <dt>Tempo de edição</dt>
+            <dd>
+              {textoDoTempo(peca.tempo_de_edicao_segundos)} <span className="mut">· contado pelo cronómetro da peça no Hub</span>
+            </dd>
             {peca.pedida_por && (
               <>
                 <dt>Pedida por</dt>
@@ -164,6 +169,23 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
               <p className="hub-texto">{peca.briefing}</p>
             </div>
           )}
+          <div>
+            <b>Texto da publicação</b>
+            {peca.textos_da_publicacao.length === 0 && (
+              <p className="hub-texto mut">Sem publicações no calendário do Hub para esta peça.</p>
+            )}
+            {peca.textos_da_publicacao.map((t) => (
+              <div key={t.conta} className="hub-publicacao">
+                <div className="mut">
+                  {t.conta}
+                  {t.redes.length > 0 && ` · ${t.redes.join(", ")}`}
+                  {t.hora && ` · ${t.hora.slice(0, 5)}`}
+                </div>
+                <p className="hub-texto">{t.legenda ?? "(sem texto ainda)"}</p>
+                {t.hashtags.length > 0 && <p className="hub-hashtags">{t.hashtags.join(" ")}</p>}
+              </div>
+            ))}
+          </div>
           <div>
             <b>Roteiro</b>
             <p className="hub-texto">{peca.roteiro ?? "Sem roteiro no calendário do Hub."}</p>
@@ -214,6 +236,7 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
               </button>
               <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDeFicheiro)}>
                 <option value="final">Vídeo final</option>
+                <option value="capa">Capa (imagem)</option>
                 <option value="projecto">Ficheiro do projecto</option>
                 <option value="bruto">Bruto comprimido</option>
               </select>
