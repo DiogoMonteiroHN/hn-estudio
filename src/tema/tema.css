@@ -35,7 +35,7 @@
   --input: #ffffff;
   --border: #e4e4e7;
   --fg: #17171c;
-  --mut: #71717a;
+  --mut: #68686f; /* 4,5:1 também sobre os cinzentos (era #71717a, 4,4:1 sobre --chip) */
   --pri: #e60f7d;
   --pri-fg: #ffffff;
   --pri-soft: #f1f1f3;
@@ -46,7 +46,8 @@
   --ok: #0f7a5c;
   --ok-soft: #e6f6f0;
   --warn: #a8580b;
-  --erro: #d14343;
+  --erro: #c53030; /* 4,5:1 sobre --chip */
+  --border-campo: #8a8a93; /* contorno dos campos: 3:1 (WCAG 1.4.11) */
   --palco: #0e0e11;
 
   --raio: 8px;
@@ -78,6 +79,7 @@
   --ok-soft: rgba(34, 191, 144, 0.14);
   --warn: #f29131;
   --erro: #f06a6a;
+  --border-campo: #71717a;
   color-scheme: dark;
 }
 
@@ -104,6 +106,18 @@ textarea {
 }
 button {
   cursor: pointer;
+}
+/* Campos de escrever: contorno que se vê (3:1). :where() não ganha a quem definir o seu. */
+:where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  border-color: var(--border-campo);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
 }
 button:disabled {
   cursor: default;

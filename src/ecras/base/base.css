@@ -19,7 +19,7 @@
 }
 .barra-item:hover { color: var(--fg); }
 .barra-item.activo { background: var(--nav-act); color: var(--nav-act-fg); }
-.barra-breve { font-size: 9px; font-weight: 500; color: var(--mut); }
+.barra-breve { font-size: 10px; font-weight: 500; color: var(--mut); }
 .barra-tema {
   margin-top: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
   background: var(--card); color: var(--mut); display: flex; align-items: center; justify-content: center;
@@ -54,6 +54,7 @@
   border: 1px solid var(--border); background: var(--card); color: var(--fg); white-space: nowrap;
 }
 .botao:hover:not(:disabled) { border-color: var(--mut); }
+.campo { border-color: var(--border-campo); }
 .botao:disabled { opacity: 0.5; }
 .botao-principal { border: 0; background: var(--brand); color: #fff; font-weight: 700; }
 .botao-principal:hover:not(:disabled) { filter: brightness(1.06); }
