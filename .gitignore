@@ -12,3 +12,6 @@ src-tauri/gen/
 *.wav
 # ffmpeg/ffprobe descarregados no Actions (scripts/ffmpeg-windows.ps1)
 src-tauri/binaries/
+e2e/capturas/
+e2e/msedgedriver.exe
+e2e/video-teste.webm

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { aplicarTema, temaInicial, type NomeTema } from "./tema/tokens";
 import { Moldura, type ItemBarra } from "./ecras/base/Moldura";
 import { ContextoNavegacao, type Navegacao } from "./ecras/base/navegacao";
@@ -13,6 +13,9 @@ import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
 import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
+import { exporNavegacao, recolherErros } from "./ecras/base/teste";
+
+recolherErros(); // testes e2e: erros da consola desde o arranque
 
 // ─────────────────────────────────────────────────────────────────────────────
 // REGISTO DOS ECRÃS — cada frente regista aqui o seu, numa linha.
@@ -85,6 +88,9 @@ export default function App() {
     aplicarTema(t);
     setTema(t);
   }, []);
+
+  // Testes e2e: navegar e mudar o tema sem cliques (ver src/ecras/base/teste.ts).
+  useEffect(() => exporNavegacao((e) => ir(e), mudarTema, () => ecra), [ir, mudarTema, ecra]);
 
   const nav = useMemo<Navegacao>(
     () => ({ ecra, peca, ir, tema, mudarTema, ligacaoHub }),

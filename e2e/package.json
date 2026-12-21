@@ -1,0 +1,12 @@
+{
+  "name": "hn-estudio-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Testes ponta a ponta do HN Estúdio no Windows (tauri-driver + msedgedriver + WebdriverIO). Ver LEIA-ME.md.",
+  "scripts": {
+    "testes": "node testes.mjs"
+  },
+  "dependencies": {
+    "webdriverio": "9.33.1"
+  }
+}
