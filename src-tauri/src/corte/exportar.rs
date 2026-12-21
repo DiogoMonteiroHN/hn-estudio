@@ -1,0 +1,358 @@
+//! Exportar a linha do tempo para o ficheiro do destino (fase 1: 1080×1920, H.264, AAC, −14 LUFS) no próprio
+//! computador, com o ffmpeg que vem no instalador.
+//!
+//! O que entra no filtro, por clip da faixa «Vídeo 1»: cortar (trim), S-Log3 → Rec.709 (LUT gerada em `cor.rs`)
+//! quando o bruto é log, encher o quadro do destino (escalar e recortar ao centro), imagens por segundo do destino.
+//! Depois: juntar (concat), queimar as legendas (ASS, `legendas.rs`) e o volume em DUAS passagens (`loudnorm`:
+//! a primeira mede, a segunda aplica linear) para chegar a −14 LUFS e −1 dBTP.
+//!
+//! Codificador H.264: a build LGPL não traz o libx264, por isso usa-se o primeiro que funcionar de
+//! `libx264` (só em desenvolvimento), `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD), `h264_mf` (Windows).
+
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+use super::{cor, ferramentas, legendas};
+use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Relatorio {
+    pub ficheiro: String,
+    pub duracao_ms: i64,
+    pub codificador: String,
+    /// Volume integrado medido ANTES de normalizar (LUFS).
+    pub volume_original_lufs: Option<f64>,
+    pub volume_alvo_lufs: f64,
+    pub legendas: usize,
+}
+
+/// Bruto a usar: o original se estiver acessível; senão a cópia comprimida.
+fn ficheiro_do_bruto(b: &Bruto) -> Result<PathBuf, String> {
+    let original = PathBuf::from(&b.original.caminho);
+    if original.is_file() {
+        return Ok(original);
+    }
+    if let Some(c) = b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()) {
+        let c = PathBuf::from(c);
+        if c.is_file() {
+            return Ok(c);
+        }
+    }
+    Err(format!(
+        "não encontro o bruto {} ({}){}",
+        b.nome,
+        b.original.caminho,
+        b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
+    ))
+}
+
+fn clips_de_video(p: &Projecto) -> Vec<Clip> {
+    let mut v: Vec<Clip> = p
+        .linha_do_tempo
+        .faixas
+        .iter()
+        .filter(|f| f.tipo == TipoFaixa::Video && !f.mudo)
+        .take(1)
+        .flat_map(|f| f.clips.clone())
+        .collect();
+    v.sort_by_key(|c| c.posicao_ms);
+    v
+}
+
+fn seg(ms: i64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
+}
+
+/// `atempo` só aceita 0,5–2: encadeia vários para outras velocidades.
+fn atempo(vel: f64) -> String {
+    let mut v = vel;
+    let mut partes = Vec::new();
+    while v > 2.0 {
+        partes.push("atempo=2.0".to_string());
+        v /= 2.0;
+    }
+    while v < 0.5 {
+        partes.push("atempo=0.5".to_string());
+        v /= 0.5;
+    }
+    partes.push(format!("atempo={v:.6}"));
+    partes.join(",")
+}
+
+/// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume).
+pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_bruto: &dyn Fn(&str) -> bool, com_video: bool, com_legendas: bool, audio_final: &str) -> String {
+    let d = &p.destino;
+    let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
+    let mut g = Vec::new();
+    let mut juntar = String::new();
+    for (i, c) in clips.iter().enumerate() {
+        let k = entradas.iter().position(|e| e == &c.bruto_id).unwrap();
+        let b = p.brutos.iter().find(|b| b.id == c.bruto_id).unwrap();
+        let (ini, fim) = (seg(c.entrada_ms), seg(c.saida_ms));
+        let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
+        if com_video {
+            let mut f = format!("[{k}:v]trim=start={ini}:end={fim},setpts=(PTS-STARTPTS)/{vel}");
+            if b.media.cor.curva.as_deref() == Some("s-log3") {
+                let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
+                f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
+            }
+            f.push_str(&format!(
+                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,fps={fps},format=yuv420p[v{i}]",
+                w = d.largura,
+                h = d.altura
+            ));
+            g.push(f);
+            juntar.push_str(&format!("[v{i}]"));
+        }
+        let dur = seg(((c.saida_ms - c.entrada_ms) as f64 / vel).round() as i64);
+        if com_audio_por_bruto(&b.id) {
+            let mut f = format!("[{k}:a]atrim=start={ini}:end={fim},asetpts=PTS-STARTPTS");
+            if (vel - 1.0).abs() > 1e-6 {
+                f.push(',');
+                f.push_str(&atempo(vel));
+            }
+            f.push_str(&format!(",aformat=sample_rates=48000:channel_layouts=stereo[a{i}]"));
+            g.push(f);
+        } else {
+            g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur}[a{i}]"));
+        }
+        juntar.push_str(&format!("[a{i}]"));
+    }
+    let n = clips.len();
+    if com_video {
+        g.push(format!("{juntar}concat=n={n}:v=1:a=1[vc][ac]"));
+        if com_legendas {
+            g.push("[vc]ass=filename=legendas.ass:fontsdir=fontes[vout]".to_string());
+        } else {
+            g.push("[vc]null[vout]".to_string());
+        }
+    } else {
+        g.push(format!("{juntar}concat=n={n}:v=0:a=1[ac]"));
+    }
+    g.push(format!("[ac]{audio_final}[aout]"));
+    g.join(";")
+}
+
+/// Primeiro codificador H.264 que funciona neste computador (guardado para as próximas exportações).
+pub fn codificador() -> &'static str {
+    static ESCOLHIDO: OnceLock<&'static str> = OnceLock::new();
+    ESCOLHIDO.get_or_init(|| {
+        for c in ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"] {
+            let ok = ferramentas::comando("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:d=0.2", "-c:v", c, "-f", "null", "-"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok {
+                return c;
+            }
+        }
+        "h264_mf"
+    })
+}
+
+fn args_codificador(c: &str) -> Vec<String> {
+    let v: &[&str] = match c {
+        "libx264" => &["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high"],
+        "h264_nvenc" => &["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", "19", "-b:v", "12M", "-maxrate", "16M", "-bufsize", "24M", "-profile:v", "high"],
+        "h264_qsv" => &["-c:v", "h264_qsv", "-preset", "slow", "-global_quality", "20", "-b:v", "12M", "-maxrate", "16M"],
+        "h264_amf" => &["-c:v", "h264_amf", "-quality", "quality", "-rc", "vbr_peak", "-b:v", "12M", "-maxrate", "16M"],
+        _ => &["-c:v", "h264_mf", "-b:v", "12M", "-rate_control", "quality", "-quality", "90"],
+    };
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[derive(Deserialize)]
+struct Medida {
+    input_i: String,
+    input_tp: String,
+    input_lra: String,
+    input_thresh: String,
+    target_offset: String,
+}
+
+fn medida_do_loudnorm(stderr: &str) -> Option<Medida> {
+    let i = stderr.rfind('{')?;
+    let f = stderr[i..].find('}')? + i + 1;
+    serde_json::from_str(&stderr[i..f]).ok()
+}
+
+/// Exporta. `progresso` recebe 0–1 durante a segunda passagem.
+pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+    let clips = clips_de_video(p);
+    if clips.is_empty() {
+        return Err("a linha do tempo está vazia: aceita as sugestões ou monta a linha do tempo primeiro".into());
+    }
+    let d = &p.destino;
+    let duracao_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
+
+    std::fs::create_dir_all(pasta_tmp).map_err(|e| e.to_string())?;
+    // Entradas: um -i por bruto usado.
+    let mut entradas: Vec<String> = Vec::new();
+    let mut ficheiros: Vec<PathBuf> = Vec::new();
+    for c in &clips {
+        if !entradas.contains(&c.bruto_id) {
+            let b = p.brutos.iter().find(|b| b.id == c.bruto_id).ok_or("clip sem bruto")?;
+            ficheiros.push(ficheiro_do_bruto(b)?);
+            entradas.push(c.bruto_id.clone());
+        }
+    }
+    let com_som = |id: &str| p.brutos.iter().find(|b| b.id == id).map(|b| b.media.audio.is_some()).unwrap_or(false);
+
+    // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
+    std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
+    std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
+    let blocos = if p.legendas.blocos.is_empty() {
+        legendas::blocos(&legendas::palavras_na_linha_do_tempo(p), &p.legendas.estilo)
+    } else {
+        p.legendas.blocos.clone()
+    };
+    std::fs::write(pasta_tmp.join("legendas.ass"), legendas::ass(&blocos, &p.legendas.estilo, d.largura, d.altura)).map_err(|e| e.to_string())?;
+    let pasta_fontes = pasta_tmp.join("fontes");
+    std::fs::create_dir_all(&pasta_fontes).map_err(|e| e.to_string())?;
+    if let Some(f) = fontes {
+        if let Ok(lista) = std::fs::read_dir(f) {
+            for e in lista.flatten() {
+                let _ = std::fs::copy(e.path(), pasta_fontes.join(e.file_name()));
+            }
+        }
+    }
+
+    let entradas_args = |cmd: &mut std::process::Command| {
+        for f in &ficheiros {
+            cmd.arg("-i").arg(f);
+        }
+    };
+
+    // 1.ª passagem: medir o volume.
+    let alvo = format!("I={:.1}:TP={:.1}:LRA=11", d.volume_lufs, d.pico_real_dbtp);
+    let g1 = grafo(p, &clips, &entradas, &com_som, false, false, &format!("loudnorm={alvo}:print_format=json"));
+    let mut c1 = ferramentas::comando("ffmpeg");
+    c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
+    entradas_args(&mut c1);
+    c1.args(["-filter_complex", &g1, "-map", "[aout]", "-f", "null", "-"]);
+    let r1 = c1.output().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    let stderr1 = String::from_utf8_lossy(&r1.stderr);
+    if !r1.status.success() {
+        return Err(format!("a medição do volume falhou: {}", stderr1.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
+    }
+    let medida = medida_do_loudnorm(&stderr1);
+    let audio_final = match &medida {
+        Some(m) if m.input_i.parse::<f64>().map(|v| v.is_finite()).unwrap_or(false) => format!(
+            "loudnorm={alvo}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000",
+            m.input_i, m.input_tp, m.input_lra, m.input_thresh, m.target_offset
+        ),
+        // Silêncio total (ou medida ilegível): não mexe no volume.
+        _ => "anull".to_string(),
+    };
+
+    // 2.ª passagem: tudo.
+    let cod = codificador();
+    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &audio_final);
+    let mut c2 = ferramentas::comando("ffmpeg");
+    c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
+    entradas_args(&mut c2);
+    c2.args(["-filter_complex", &g2, "-map", "[vout]", "-map", "[aout]"]);
+    c2.args(args_codificador(cod));
+    c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
+    c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
+    c2.arg(saida);
+    c2.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut filho = c2.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    let stderr = filho.stderr.take().unwrap();
+    let leitor_erros = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut BufReader::new(stderr), &mut s);
+        s
+    });
+    if let Some(out) = filho.stdout.take() {
+        for linha in BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+                progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
+            }
+        }
+    }
+    let estado = filho.wait().map_err(|e| e.to_string())?;
+    let erros = leitor_erros.join().unwrap_or_default();
+    if !estado.success() {
+        return Err(format!("a exportação falhou ({cod}): {}", erros.lines().rev().take(4).collect::<Vec<_>>().join(" / ")));
+    }
+    progresso(1.0);
+    Ok(Relatorio {
+        ficheiro: saida.to_string_lossy().into_owned(),
+        duracao_ms,
+        codificador: cod.to_string(),
+        volume_original_lufs: medida.and_then(|m| m.input_i.parse().ok()),
+        volume_alvo_lufs: d.volume_lufs,
+        legendas: blocos.len(),
+    })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::projecto::{novo, Cor, Media, Original, Palavra, Transcricao};
+    use std::process::Command;
+
+    #[test]
+    fn atempo_encadeia() {
+        assert_eq!(atempo(0.25), "atempo=0.5,atempo=0.500000");
+        assert_eq!(atempo(1.5), "atempo=1.500000");
+    }
+
+    /// Exportação de ponta a ponta com o ffmpeg do PATH: um bruto «log» 4K horizontal com som → 1080×1920, −14 LUFS.
+    #[test]
+    fn exporta_de_ponta_a_ponta() {
+        let pasta = std::env::temp_dir().join(format!("hn-exportar-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let bruto = pasta.join("C0001.MP4");
+        let ok = Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25", "-f", "lavfi", "-i",
+                   "sine=frequency=300:sample_rate=48000,volume=0.05", "-t", "4", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-shortest"])
+            .arg(&bruto)
+            .status();
+        if !matches!(ok, Ok(s) if s.success()) {
+            eprintln!("ffmpeg com libx264 indisponível: teste ignorado");
+            return;
+        }
+        let mut p = novo("teste", None);
+        p.brutos.push(Bruto {
+            id: "b".into(), nome: "C0001.MP4".into(),
+            original: Original { caminho: bruto.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            comprimido: None,
+            media: Media { duracao_ms: 4000, largura: Some(1280), altura: Some(720),
+                           cor: Cor { curva: Some("s-log3".into()), gamut: Some("s-gamut3.cine".into()), fonte: None },
+                           audio: Some(crate::projecto::AudioInfo { canais: 1, taxa_hz: 48000, codec: None }), ..Default::default() },
+            claquete: None,
+        });
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None, silencios_ms: vec![],
+            palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });
+        p.linha_do_tempo.faixas[0].clips = vec![
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0 },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0 },
+        ];
+        let saida = pasta.join("final.mp4");
+        let r = exportar(&p, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
+        assert_eq!(r.legendas, 1);
+        let media = super::super::sondar::sondar(&saida).unwrap();
+        assert_eq!((media.largura, media.altura), (Some(1080), Some(1920)));
+        assert!((media.duracao_ms - 2000).abs() < 150, "duração {}", media.duracao_ms);
+        // Volume final medido de novo: −14 ± 1 LUFS.
+        let m = Command::new("ffmpeg").args(["-hide_banner", "-nostats", "-i"]).arg(&saida)
+            .args(["-af", "ebur128", "-f", "null", "-"]).output().unwrap();
+        let t = String::from_utf8_lossy(&m.stderr);
+        let i: f64 = t.rsplit("I:").next().unwrap().split_whitespace().next().unwrap().parse().unwrap();
+        assert!((i + 14.0).abs() < 1.0, "volume final {i} LUFS");
+        if std::env::var("HN_MANTER").is_ok() {
+            eprintln!("ficou em {}", pasta.display());
+        } else {
+            std::fs::remove_dir_all(pasta).unwrap();
+        }
+    }
+}

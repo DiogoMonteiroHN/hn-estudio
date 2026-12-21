@@ -46,6 +46,12 @@ pub fn run() {
             corte::comandos::brutos_importar,
             corte::comandos::ferramentas_estado,
             corte::comandos::ficheiros_existem,
+            corte::comandos::modelos_estado,
+            corte::comandos::modelo_descarregar,
+            corte::comandos::corte_analisar,
+            corte::comandos::corte_sugerir,
+            corte::comandos::corte_montar,
+            corte::comandos::corte_exportar,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,
