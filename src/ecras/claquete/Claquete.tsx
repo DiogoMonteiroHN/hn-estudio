@@ -17,6 +17,8 @@ import {
   ResultadoBruto,
   nomeDoFicheiro,
   TITULO_APOIO,
+  Trecho,
+  trechoEmTexto,
 } from "./tipos";
 
 const EXTENSOES_VIDEO = /\.(mp4|mov|mxf|m4v|avi|mkv|mts|m2ts)$/i;
@@ -214,7 +216,7 @@ export default function Claquete() {
       <div className="cq-grelha">
         <section className="card cq-lista">
           {lista ? (
-            <ListaDaPeca lista={lista} onQr={verQr} onMudou={carregar} onErro={setErro} />
+            <ListaDaPeca lista={lista} amostras={dados?.amostras_de_ruido ?? {}} onQr={verQr} onMudou={carregar} onErro={setErro} />
           ) : (
             <p className="mut">Nenhuma peça de vídeo na fila.</p>
           )}
@@ -311,7 +313,10 @@ export default function Claquete() {
                 <span className="cq-nome" title={r.caminho}>
                   {nomeDoFicheiro(r.caminho)}
                 </span>
-                <span className="mut">{r.mensagem}</span>
+                <span className="mut">
+                  {r.mensagem}
+                  {r.amostra_ruido && ` · silêncio da sala ${trechoEmTexto(r.amostra_ruido)}`}
+                </span>
               </div>
             ))}
             {(dados?.por_arrumar.length ?? 0) > 0 && (
@@ -428,7 +433,12 @@ function CampoNovo({ rotulo, inicial = "", onGravar, onFechar }: { rotulo: strin
   );
 }
 
-function ListaDaPeca({ lista, onQr, ...ed }: { lista: ListaDePlanos; onQr: (r: RefClaquete) => void } & Edicao) {
+function ListaDaPeca({
+  lista,
+  amostras,
+  onQr,
+  ...ed
+}: { lista: ListaDePlanos; amostras: Record<string, Trecho>; onQr: (r: RefClaquete) => void } & Edicao) {
   const [aEditar, setAEditar] = useState<string | null>(null); // "cena-nova" | "titulo-2" | "plano-novo-2" | "plano-2-1"
   const peca_id = lista.peca_id;
   const planos = lista.cenas.flatMap((c) => c.planos);
@@ -485,6 +495,7 @@ function ListaDaPeca({ lista, onQr, ...ed }: { lista: ListaDePlanos; onQr: (r: R
                 />
               ) : (
                 <LinhaDoPlano
+                  amostras={amostras}
                   key={p.numero}
                   plano={p}
                   onQr={() => onQr({ peca_id, cena: c.numero, plano: p.numero, take: proximoTake(p) })}
@@ -528,7 +539,19 @@ function ListaDaPeca({ lista, onQr, ...ed }: { lista: ListaDePlanos; onQr: (r: R
 
 const proximoTake = (p: Plano) => p.takes.reduce((m, t) => Math.max(m, t.numero), 0) + 1;
 
-function LinhaDoPlano({ plano, onQr, onMudar, onApagar }: { plano: Plano; onQr: () => void; onMudar: () => void; onApagar?: () => void }) {
+function LinhaDoPlano({
+  plano,
+  amostras,
+  onQr,
+  onMudar,
+  onApagar,
+}: {
+  plano: Plano;
+  amostras: Record<string, Trecho>;
+  onQr: () => void;
+  onMudar: () => void;
+  onApagar?: () => void;
+}) {
   const temBruto = plano.takes.some((t) => t.bruto);
   const gravado = plano.takes.length > 0;
   return (
@@ -541,7 +564,16 @@ function LinhaDoPlano({ plano, onQr, onMudar, onApagar }: { plano: Plano; onQr: 
       </span>
       <span className="cq-takes">
         {plano.takes.map((t) => (
-          <span key={t.numero} className={"cq-take" + (t.bruto ? " ok" : "")} title={t.bruto ?? "gravado no telemóvel, bruto por importar"}>
+          <span
+            key={t.numero}
+            className={"cq-take" + (t.bruto ? " ok" : "")}
+            title={
+              t.bruto
+                ? t.bruto + (amostras[t.bruto] ? ` · silêncio da sala ${trechoEmTexto(amostras[t.bruto])} (amostra de ruído)` : "")
+                : "gravado no telemóvel, bruto por importar"
+            }
+          >
+            {t.bruto && amostras[t.bruto] && "🎙 "}
             T{t.numero}
             {t.bruto ? ` · ${nomeDoFicheiro(t.bruto)}` : ""}
           </span>

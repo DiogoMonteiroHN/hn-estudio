@@ -149,6 +149,9 @@ pub struct Dados {
     pub listas: Vec<ListaDePlanos>,
     #[serde(default)]
     pub por_arrumar: Vec<BrutoPorArrumar>,
+    /// Brutos que começam com silêncio da sala: caminho → trecho (amostra de ruído para o áudio).
+    #[serde(default)]
+    pub amostras_de_ruido: std::collections::BTreeMap<String, super::ruido::Trecho>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -414,6 +417,17 @@ impl Dados {
         Ok(())
     }
 
+    pub fn guardar_amostra(&mut self, caminho: &str, amostra: Option<super::ruido::Trecho>) {
+        match amostra {
+            Some(t) => {
+                self.amostras_de_ruido.insert(caminho.to_string(), t);
+            }
+            None => {
+                self.amostras_de_ruido.remove(caminho);
+            }
+        }
+    }
+
     pub fn juntar_por_arrumar(&mut self, caminho: &str, motivo: &str) {
         if let Some(b) = self.por_arrumar.iter_mut().find(|b| b.caminho == caminho) {
             b.motivo = motivo.to_string();
@@ -513,6 +527,7 @@ pub fn dados_de_exemplo() -> Dados {
             },
         ],
         por_arrumar: vec![],
+        amostras_de_ruido: Default::default(),
     }
 }
 

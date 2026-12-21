@@ -53,7 +53,18 @@ export interface BrutoPorArrumar {
 export interface Dados {
   listas: ListaDePlanos[];
   por_arrumar: BrutoPorArrumar[];
+  /** brutos que começam com silêncio da sala → trecho (amostra de ruído) */
+  amostras_de_ruido: Record<string, Trecho>;
 }
+
+export interface Trecho {
+  inicio_ms: number;
+  fim_ms: number;
+}
+
+/** «0,0–5,5 s» */
+export const trechoEmTexto = (t: Trecho) =>
+  `${(t.inicio_ms / 1000).toFixed(1).replace(".", ",")}–${(t.fim_ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 export interface FaltaFilmar {
   peca_id: string;
@@ -80,6 +91,7 @@ export interface ResultadoBruto {
   estado: "arrumado" | "sem_qr" | "erro";
   claquete: RefClaquete | null;
   mensagem: string;
+  amostra_ruido: Trecho | null;
 }
 
 export const nomeDoFicheiro = (caminho: string) => caminho.split(/[\\/]/).pop() ?? caminho;

@@ -10,6 +10,7 @@
 pub mod codigo_qr;
 pub mod leitor;
 pub mod modelo;
+pub mod ruido;
 pub mod servidor;
 
 use std::collections::HashSet;
@@ -221,6 +222,8 @@ pub struct ResultadoBruto {
     pub estado: String,
     pub claquete: Option<RefClaquete>,
     pub mensagem: String,
+    /// Silêncio da sala no início do bruto (amostra de ruído para o áudio).
+    pub amostra_ruido: Option<ruido::Trecho>,
 }
 
 fn info(n: &Nucleo, porta: Option<u16>) -> InfoTelemovel {
@@ -347,6 +350,8 @@ pub async fn claquete_ler_brutos(
         let ffmpeg = leitor::localizar_ffmpeg();
         let mut v = Vec::new();
         for caminho in caminhos {
+            let amostra = ruido::amostra_de_ruido(Path::new(&caminho));
+            n.dados.lock().unwrap().guardar_amostra(&caminho, amostra);
             let r = match leitor::ler_qr_do_bruto(&ffmpeg, Path::new(&caminho)) {
                 Ok(Some(claquete)) => {
                     let res = n.dados.lock().unwrap().arrumar_bruto(&claquete, &caminho);
@@ -356,20 +361,21 @@ pub async fn claquete_ler_brutos(
                             caminho,
                             estado: "arrumado".into(),
                             claquete: Some(claquete),
+                            amostra_ruido: amostra,
                         },
                         Err(e) => {
                             let m = e.to_string();
                             n.dados.lock().unwrap().juntar_por_arrumar(&caminho, &m);
-                            ResultadoBruto { caminho, estado: "erro".into(), claquete: Some(claquete), mensagem: m }
+                            ResultadoBruto { caminho, estado: "erro".into(), claquete: Some(claquete), mensagem: m, amostra_ruido: amostra }
                         }
                     }
                 }
                 Ok(None) => {
                     let m = format!("sem claquete nos primeiros {} s", leitor::SEGUNDOS_A_PROCURAR);
                     n.dados.lock().unwrap().juntar_por_arrumar(&caminho, &m);
-                    ResultadoBruto { caminho, estado: "sem_qr".into(), claquete: None, mensagem: m }
+                    ResultadoBruto { caminho, estado: "sem_qr".into(), claquete: None, mensagem: m, amostra_ruido: amostra }
                 }
-                Err(e) => ResultadoBruto { caminho, estado: "erro".into(), claquete: None, mensagem: e },
+                Err(e) => ResultadoBruto { caminho, estado: "erro".into(), claquete: None, mensagem: e, amostra_ruido: amostra },
             };
             v.push(r);
         }
@@ -393,6 +399,8 @@ pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaque
     let estado = app.state::<EstadoClaquete>();
     let n = estado.nucleo(app);
     let c = caminho.to_string_lossy();
+    let amostra = ruido::amostra_de_ruido(caminho);
+    n.dados.lock().unwrap().guardar_amostra(&c, amostra);
     let Some(r) = leitor::ler_qr_do_bruto(&leitor::localizar_ffmpeg(), caminho)? else {
         // Entrou no projecto sem claquete: fica em «Por arrumar» no ecrã «Planos».
         let m = format!("sem claquete nos primeiros {} s", leitor::SEGUNDOS_A_PROCURAR);
@@ -405,6 +413,13 @@ pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaque
     }
     n.mudou();
     Ok(Some(r))
+}
+
+/// Para a F1: a amostra de ruído (silêncio da sala no início) que `ler_e_arrumar` encontrou neste bruto.
+pub fn amostra_de_ruido_guardada(app: &AppHandle, caminho: &Path) -> Option<ruido::Trecho> {
+    let n = app.state::<EstadoClaquete>().nucleo(app);
+    let d = n.dados.lock().unwrap();
+    d.amostras_de_ruido.get(caminho.to_string_lossy().as_ref()).copied()
 }
 
 /// Junta as peças de vídeo da fila do Hub (`hub_fila` da F3): lista nova a partir do roteiro.
