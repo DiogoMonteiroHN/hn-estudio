@@ -35,3 +35,45 @@ jobs:
           name: hn-estudio-windows
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+      # ── F4 · Testes ponta a ponta com capturas de cada ecrã (e2e/LEIA-ME.md) ──
+      # Corre o hn-estudio.exe acabado de compilar com o tauri-driver + msedgedriver (da versão do
+      # WebView2 da máquina) e WebdriverIO. Testes que falham põem a corrida vermelha; as capturas
+      # sobem sempre, à parte do instalador.
+      - name: Testes · ferramentas em cache (tauri-driver, msedgedriver-tool)
+        id: cache-e2e
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/tauri-driver.exe
+            ~/.cargo/bin/msedgedriver-tool.exe
+          key: e2e-ferramentas-${{ runner.os }}-v1
+      - name: Testes · instalar tauri-driver e msedgedriver-tool
+        if: steps.cache-e2e.outputs.cache-hit != 'true'
+        run: |
+          cargo install tauri-driver --locked
+          cargo install --git https://github.com/chippers/msedgedriver-tool --locked
+      - name: Testes · msedgedriver da versão do WebView2
+        shell: pwsh
+        working-directory: e2e
+        run: |
+          msedgedriver-tool.exe
+          $driver = Get-ChildItem -Recurse -Filter msedgedriver.exe | Select-Object -First 1
+          if (-not $driver) { throw "o msedgedriver-tool não descarregou o msedgedriver.exe" }
+          "MSEDGEDRIVER=$($driver.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $ffmpeg = Get-ChildItem ../src-tauri/binaries -Filter 'ffmpeg-*.exe' | Select-Object -First 1
+          if ($ffmpeg) { "FFMPEG=$($ffmpeg.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+      - name: Testes · percorrer os ecrãs (claro e escuro)
+        working-directory: e2e
+        env:
+          HN_APP: ${{ github.workspace }}\src-tauri\target\release\hn-estudio.exe
+        run: |
+          npm ci --no-audit --no-fund
+          node testes.mjs
+      - name: Testes · subir as capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-ecras
+          path: e2e/capturas/
+          if-no-files-found: warn
