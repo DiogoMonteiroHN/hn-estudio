@@ -67,7 +67,13 @@ jobs:
         shell: pwsh
         run: |
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "resolução não mudou: $_" }
-      - name: Testes · percorrer os ecrãs (claro e escuro)
+      - name: Testes · modelo de voz do whisper em cache (466 MB, para o teste do corte)
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Roaming/com.hnhitnails.estudio/modelos
+          key: e2e-whisper-small-v1
+      - name: Testes · percorrer os ecrãs (claro e escuro) e importar → corte → exportar
+        timeout-minutes: 15
         working-directory: e2e
         env:
           HN_APP: ${{ github.workspace }}\src-tauri\target\release\hn-estudio.exe

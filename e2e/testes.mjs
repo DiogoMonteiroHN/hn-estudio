@@ -97,9 +97,161 @@ async function diagnosticar() {
   passar("diagnóstico", linhas.join(" · "));
 }
 
+/**
+ * Vídeo para o primeiro corte: 9 s, tom com pausas (1,5 s de som, 1,5 s de silêncio) para o editor
+ * ter pausas a sugerir. Gerado aqui, nunca um bruto real (o repositório é público).
+ */
+function gerarVideoDoCorte() {
+  const ffmpeg = process.env.FFMPEG;
+  if (!ffmpeg || !existsSync(ffmpeg)) return null;
+  const saida = path.join(aqui, "bruto-teste.webm");
+  const r = spawnSync(
+    ffmpeg,
+    ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=25:duration=9",
+      "-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,3),1.5),0.4*sin(2*PI*440*t),0)':s=48000:d=9",
+      "-c:v", "libvpx-vp9", "-b:v", "1M", "-deadline", "realtime", "-c:a", "libopus", "-shortest", saida],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) {
+    console.warn("bruto de teste não gerado:", r.stderr || r.error);
+    return null;
+  }
+  return saida;
+}
+
+/** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
+function medidas(ficheiro) {
+  const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
+  if (!existsSync(ffprobe)) return null;
+  const r = spawnSync(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+    "-of", "csv=p=0", ficheiro], { encoding: "utf8" });
+  const [l, a] = (r.stdout ?? "").trim().split(",").map(Number);
+  return l && a ? { l, a } : null;
+}
+
+const clicarBotao = (browser, texto) =>
+  browser.execute((t) => {
+    const b = [...document.querySelectorAll("main button")].find((x) => (x.textContent ?? "").trim().startsWith(t));
+    if (!b) return "não existe";
+    if (b.disabled) return "desactivado";
+    b.click(); // o React pode desactivar o botão logo no clique: o estado lê-se antes
+    return "ok";
+  }, texto);
+
+const textoDoEcra = (browser) => browser.execute(() => document.querySelector("main")?.innerText ?? "");
+
+async function esperarTexto(browser, texto, timeout, msg) {
+  await browser.waitUntil(async () => (await textoDoEcra(browser)).includes(texto), { timeout, interval: 1000, timeoutMsg: msg });
+}
+
+async function testarCorte(browser, erros, pastaExportar) {
+  const passo = async (nome, fn) => {
+    try {
+      await fn();
+      const novos = await erros();
+      if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+      passar(`corte · ${nome}`);
+      return true;
+    } catch (err) {
+      falhar(`corte · ${nome}`, err.message);
+      try {
+        await browser.saveScreenshot(path.join(CAPTURAS, `FALHOU-corte-${nome.replace(/\W+/g, "-")}.png`));
+      } catch {
+        /* sem captura */
+      }
+      return false;
+    }
+  };
+  const foto = (n) => browser.saveScreenshot(path.join(CAPTURAS, `claro-${n}.png`));
+
+  await browser.execute(() => {
+    window.__hnTeste.tema("claro");
+    localStorage.setItem("hn-estudio.corte.motor", "whisper"); // sem chaves: whisper neste computador
+  });
+  await browser.execute(() => window.__hnTeste.ir("inicio"));
+  await browser.pause(300);
+
+  if (!(await passo("novo projecto", async () => {
+    await browser.execute(() => window.__hnTeste.ir("corte"));
+    const campo = await browser.$("main input");
+    await campo.waitForExist({ timeout: 10_000 });
+    await campo.setValue("Teste automatico");
+    if ((await clicarBotao(browser, "Novo projecto")) !== "ok") throw new Error("botão «Novo projecto» indisponível");
+    await esperarTexto(browser, "Importar brutos", 15_000, "o projecto não abriu");
+  }))) return;
+
+  if (!(await passo("importar", async () => {
+    if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
+    await esperarTexto(browser, "1 importado", 60_000, "o bruto não foi importado");
+    // O vídeo gerado não diz a curva de cor: escolhe-se Rec.709, como o Davi faria.
+    const lista = await browser.$('select[aria-label^="Curva de cor"]');
+    await lista.selectByAttribute("value", "rec709");
+    await browser.pause(500);
+    await foto("91-corte-importado");
+  }))) return;
+
+  if (!(await passo("analisar (whisper)", async () => {
+    const t = await textoDoEcra(browser);
+    if (t.includes("Descarregar o modelo de voz")) {
+      await clicarBotao(browser, "Descarregar o modelo de voz");
+      await browser.waitUntil(
+        async () => {
+          const agora = await textoDoEcra(browser);
+          return !agora.includes("Descarregar o modelo de voz") && !agora.includes("A descarregar");
+        },
+        { timeout: 300_000, interval: 2000, timeoutMsg: "o modelo de voz não descarregou em 5 min" },
+      );
+      const erroDescarga = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
+      if (erroDescarga) throw new Error(`a descarga do modelo deu erro: ${erroDescarga}`);
+    }
+    if ((await clicarBotao(browser, "Analisar")) !== "ok") throw new Error("botão «Analisar» indisponível");
+    // Espera que a análise acabe (o botão deixa de dizer «A analisar»), bem ou mal.
+    await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("A analisar"), {
+      timeout: 300_000, interval: 2000, timeoutMsg: "a análise não acabou em 5 min",
+    });
+    const temExportar = await browser.execute(() =>
+      [...document.querySelectorAll("main h2")].some((h) => h.textContent === "Exportar"),
+    );
+    if (!temExportar) {
+      const erroDaApp = await browser.execute(() =>
+        [...document.querySelectorAll("main .corte-erro, main .corte-aviso")].map((e) => e.textContent).join(" · "),
+      );
+      throw new Error(`a análise acabou sem a secção Exportar: ${erroDaApp || "sem mensagem"}`);
+    }
+    await browser.pause(800);
+    await foto("92-corte-analisado");
+  }))) return;
+
+  await passo("exportar 1080×1920", async () => {
+    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
+    await browser.waitUntil(async () => {
+      const t = await textoDoEcra(browser);
+      const comErro = await browser.execute(() => Boolean(document.querySelector(".corte-erro")));
+      return t.includes("Feito:") || comErro;
+    }, { timeout: 300_000, interval: 2000, timeoutMsg: "a exportação não acabou em 5 min" });
+    const erro = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
+    if (erro) throw new Error(`a exportação deu erro: ${erro}`);
+    await foto("93-corte-exportado");
+    const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
+    if (!existsSync(mp4)) throw new Error(`não encontrei ${mp4}`);
+    const m = medidas(mp4);
+    if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
+    if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
+  });
+}
+
 async function main() {
   mkdirSync(CAPTURAS, { recursive: true });
   if (!existsSync(APP)) throw new Error(`não encontrei a app em ${APP}`);
+
+  // Ganchos da F1 (docs/testes-automaticos.md): importar e exportar sem as janelas do Windows.
+  const brutoDoCorte = gerarVideoDoCorte();
+  const pastaExportar = path.join(aqui, "exportado");
+  mkdirSync(pastaExportar, { recursive: true });
+  if (brutoDoCorte) {
+    process.env.HN_TESTE_IMPORTAR = brutoDoCorte;
+    process.env.HN_TESTE_EXPORTAR = pastaExportar;
+  }
 
   const argsDriver = ["--port", String(PORTA)];
   if (process.env.MSEDGEDRIVER) argsDriver.push("--native-driver", process.env.MSEDGEDRIVER);
@@ -223,6 +375,13 @@ async function main() {
       } catch (err) {
         falhar("capa com vídeo", err.message);
       }
+    }
+
+    // Importar → primeiro corte (whisper, sem chaves) → exportar: o MP4 tem de sair 1080×1920.
+    if (!brutoDoCorte) {
+      passar("corte ponta a ponta", "saltado: sem ffmpeg para gerar o bruto de teste");
+    } else {
+      await testarCorte(browser, erros, pastaExportar);
     }
   } catch (err) {
     falhar("sessão", err.message);

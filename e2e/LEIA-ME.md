@@ -30,5 +30,4 @@ Uma linha em `ECRAS` no `testes.mjs`: `id`, `barra` (texto do botão na barra la
 e, se quiser, `tambem` (outro texto que tem de aparecer).
 
 ## Por fazer
-- Importar → primeiro corte → exportar (verificar que o MP4 sai 1080×1920): precisa de um gancho da F1 que importe
-  um ficheiro sem a janela nativa (ex.: `HN_TESTE_IMPORTAR=<caminho>`).
+- (feito) Importar → primeiro corte (whisper, sem chaves) → exportar, com os ganchos da F1

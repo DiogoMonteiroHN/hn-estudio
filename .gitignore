@@ -15,3 +15,5 @@ src-tauri/binaries/
 e2e/capturas/
 e2e/msedgedriver.exe
 e2e/video-teste.webm
+e2e/bruto-teste.webm
+e2e/exportado/
