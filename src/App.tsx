@@ -11,6 +11,7 @@ import { Botao } from "./ecras/base/componentes";
 import { useNavegacao } from "./ecras/base/navegacao";
 import { Capa } from "./ecras/capa/Capa";
 import Claquete from "./ecras/claquete/Claquete"; // F2
+import Corte from "./ecras/corte/Corte"; // F1
 
 // ─────────────────────────────────────────────────────────────────────────────
 // REGISTO DOS ECRÃS — cada frente regista aqui o seu, numa linha.
@@ -31,7 +32,7 @@ interface Espaco {
 const ESPACOS: Espaco[] = [
   { id: "inicio", nome: "Início", icone: "inicio", ecra: Inicio },
   { id: "planos", nome: "Planos", icone: "planos", ecra: Planos }, // F2
-  { id: "corte", nome: "Corte", icone: "corte" },
+  { id: "corte", nome: "Corte", icone: "corte", ecra: Corte }, // F1
   { id: "cor", nome: "Cor", icone: "cor" },
   { id: "motion", nome: "Motion", icone: "motion" },
   { id: "audio", nome: "Áudio", icone: "audio" },

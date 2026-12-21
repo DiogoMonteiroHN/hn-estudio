@@ -160,6 +160,13 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
   useEffect(() => {
     setProjecto(inicial);
     ultimo.current = inicial;
+    // Um projecto aberto do disco já está gravado; um novo (revisão 0) ainda não.
+    if (inicial && inicial.revisao > 0) {
+      const em = new Date(inicial.gravado_em);
+      setEstado({ tipo: "gravado", em: isNaN(em.getTime()) ? new Date() : em });
+    } else {
+      setEstado({ tipo: "por_gravar" });
+    }
   }, [inicial]);
 
   const gravarAgora = useCallback(async () => {

@@ -1,0 +1,347 @@
+// F1 · Ecrã «Corte»: projecto da peça (grava sozinho) e brutos importados do computador.
+// As sugestões de corte, a linha do tempo e a exportação entram nas peças seguintes.
+import { useEffect, useMemo, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  projectoAbrir,
+  projectoCaminhoPorOmissao,
+  projectoNovo,
+  useProjecto,
+  type Bruto,
+  type EstadoGravacao,
+  type Projecto,
+} from "./projecto";
+import {
+  brutosImportar,
+  duracao,
+  EXTENSOES_VIDEO,
+  ferramentasEstado,
+  ficheirosExistem,
+  fps,
+  nomeDaCurva,
+  type EstadoFerramentas,
+} from "./api";
+import { Botao } from "../base/componentes";
+import "./corte.css";
+
+const CHAVE_ULTIMO = "hn-estudio.corte.ultimo-projecto";
+
+function lerUltimo(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_ULTIMO);
+  } catch {
+    return null;
+  }
+}
+function guardarUltimo(caminho: string) {
+  try {
+    localStorage.setItem(CHAVE_ULTIMO, caminho);
+  } catch {
+    /* sem armazenamento: só não se lembra do último */
+  }
+}
+
+export default function Corte() {
+  const [caminho, setCaminho] = useState<string | null>(null);
+  const [inicial, setInicial] = useState<Projecto | null>(null);
+  const { projecto, alterar, estado } = useProjecto(caminho, inicial);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const abrirCaminho = async (c: string) => {
+    setErro(null);
+    try {
+      const p = await projectoAbrir(c);
+      setCaminho(c);
+      setInicial(p);
+      guardarUltimo(c);
+    } catch (e) {
+      setErro(String(e));
+    }
+  };
+
+  const criar = async (titulo: string) => {
+    setErro(null);
+    try {
+      const p = await projectoNovo(titulo || "Peça sem título");
+      const c = await projectoCaminhoPorOmissao(p.id);
+      setCaminho(c);
+      setInicial(p);
+      guardarUltimo(c);
+    } catch (e) {
+      setErro(String(e));
+    }
+  };
+
+  // Um projecto novo grava logo, para ficar no disco desde o primeiro segundo.
+  useEffect(() => {
+    if (projecto && projecto.revisao === 0) alterar((p) => p);
+  }, [projecto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!projecto || !caminho) {
+    return <SemProjecto erro={erro} criar={criar} abrir={abrirCaminho} />;
+  }
+
+  return (
+    <div className="ecra corte">
+      <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} />
+      <Brutos projecto={projecto} alterar={alterar} />
+      <Ferramentas />
+    </div>
+  );
+}
+
+function SemProjecto(props: { erro: string | null; criar: (t: string) => void; abrir: (c: string) => void }) {
+  const [titulo, setTitulo] = useState("");
+  const ultimo = lerUltimo();
+  const escolher = async () => {
+    const c = await open({ multiple: false, filters: [{ name: "Projecto do HN Estúdio", extensions: ["hnestudio"] }] });
+    if (typeof c === "string") props.abrir(c);
+  };
+  return (
+    <div className="ecra corte">
+      <div>
+        <div className="mut">Corte</div>
+        <h1>Começar uma peça</h1>
+      </div>
+      <section className="cartao corte-pilha">
+        <label className="corte-campo">
+          <span>Título da peça</span>
+          <input
+            value={titulo}
+            onChange={(e) => setTitulo(e.target.value)}
+            placeholder="Ex.: Reel · o erro que estraga a unha"
+            onKeyDown={(e) => e.key === "Enter" && props.criar(titulo)}
+          />
+        </label>
+        <div className="corte-linha">
+          <Botao variante="principal" onClick={() => props.criar(titulo)}>Novo projecto</Botao>
+          <Botao onClick={escolher}>Abrir projecto…</Botao>
+          {ultimo && (
+            <Botao onClick={() => props.abrir(ultimo)} title={ultimo}>Abrir o último</Botao>
+          )}
+        </div>
+        <p className="mut">
+          O projecto grava sozinho em Documentos › HN Estúdio › Projectos. Quando a ligação ao Hub estiver pronta, abre-se a
+          partir da peça.
+        </p>
+        {props.erro && <p className="corte-erro">{props.erro}</p>}
+      </section>
+    </div>
+  );
+}
+
+function textoGravacao(estado: EstadoGravacao, agora: number): string {
+  switch (estado.tipo) {
+    case "a_gravar": return "A gravar…";
+    case "por_gravar": return "Por gravar";
+    case "erro": return "Não gravou";
+    case "gravado": {
+      const s = Math.max(0, Math.round((agora - estado.em.getTime()) / 1000));
+      return s < 60 ? `Guardado há ${s} s` : `Guardado há ${Math.round(s / 60)} min`;
+    }
+  }
+}
+
+function Cabecalho(props: {
+  projecto: Projecto;
+  estado: EstadoGravacao;
+  caminho: string;
+  alterar: (f: (p: Projecto) => Projecto) => void;
+}) {
+  const { projecto: p, estado } = props;
+  const [agora, setAgora] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const d = p.destino;
+  return (
+    <section className="cartao corte-cabecalho">
+      <div className="corte-pilha-curta">
+        <input
+          className="corte-titulo"
+          value={p.peca.titulo}
+          onChange={(e) => {
+            const titulo = e.target.value;
+            props.alterar((x) => ({ ...x, peca: { ...x.peca, titulo } }));
+          }}
+          aria-label="Título da peça"
+        />
+        <div className="mut">
+          {d.nome} · {d.largura}×{d.altura} · {d.codec_video.toUpperCase()} · {String(d.volume_lufs).replace("-", "−")} LUFS
+        </div>
+      </div>
+      <div className="corte-estado" title={estado.tipo === "erro" ? estado.mensagem : props.caminho}>
+        <span className={"ponto" + (estado.tipo === "gravado" ? " ok" : estado.tipo === "erro" ? " erro" : "")} />
+        {textoGravacao(estado, agora)}
+      </div>
+      {estado.tipo === "erro" && <p className="corte-erro corte-largo">{estado.mensagem}</p>}
+    </section>
+  );
+}
+
+function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Projecto) => void }) {
+  const { projecto, alterar } = props;
+  const [aImportar, setAImportar] = useState(0);
+  const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
+  const [existem, setExistem] = useState<Record<string, boolean>>({});
+
+  const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
+  useEffect(() => {
+    if (caminhos.length === 0) return;
+    ficheirosExistem(caminhos)
+      .then((r) => setExistem(Object.fromEntries(caminhos.map((c, i) => [c, r[i]]))))
+      .catch(() => undefined);
+  }, [caminhos]);
+
+  const importar = async () => {
+    const escolha = await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
+    if (!escolha) return;
+    const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
+    if (lista.length === 0) return;
+    setAImportar(lista.length);
+    setErros([]);
+    try {
+      const r = await brutosImportar(lista);
+      const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
+      setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
+      if (novos.length) alterar((p) => ({ ...p, brutos: [...p.brutos, ...novos] }));
+    } catch (e) {
+      setErros([{ caminho: "", erro: String(e) }]);
+    } finally {
+      setAImportar(0);
+    }
+  };
+
+  const mudarCurva = (id: string, curva: string) =>
+    alterar((p) => ({
+      ...p,
+      brutos: p.brutos.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              media: {
+                ...b.media,
+                cor: {
+                  curva: curva || null,
+                  gamut: curva === "s-log3" ? "s-gamut3.cine" : curva === "rec709" ? "rec709" : null,
+                  fonte: "manual",
+                },
+              },
+            }
+          : b,
+      ),
+    }));
+
+  const emFalta = projecto.brutos.filter((b) => existem[b.original.caminho] === false);
+  const discos = [...new Set(emFalta.map((b) => b.original.disco).filter(Boolean))];
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Brutos</h2>
+          <div className="mut">
+            {projecto.brutos.length === 0
+              ? "Ainda nenhum. Os originais ficam onde estão (disco externo); o editor só guarda o caminho."
+              : `${projecto.brutos.length} importado${projecto.brutos.length === 1 ? "" : "s"}`}
+          </div>
+        </div>
+        <Botao variante="principal" onClick={importar} disabled={aImportar > 0}>
+          {aImportar > 0 ? `A ler ${aImportar}…` : "Importar brutos"}
+        </Botao>
+      </div>
+
+      {emFalta.length > 0 && (
+        <p className="corte-aviso">
+          {emFalta.length} bruto{emFalta.length === 1 ? "" : "s"} não está{emFalta.length === 1 ? "" : "ão"} acessível
+          {emFalta.length === 1 ? "" : "is"}
+          {discos.length > 0 ? ` — liga o disco ${discos.join(", ")}.` : " — o disco onde estavam não está ligado?"}
+        </p>
+      )}
+
+      {projecto.brutos.length > 0 && (
+        <ul className="corte-brutos">
+          {projecto.brutos.map((b) => (
+            <LinhaBruto key={b.id} b={b} emFalta={existem[b.original.caminho] === false} mudarCurva={mudarCurva} />
+          ))}
+        </ul>
+      )}
+
+      {erros.length > 0 && (
+        <div className="corte-erro">
+          {erros.map((e, i) => (
+            <div key={i}>
+              <strong>{e.caminho.split(/[\\/]/).pop()}</strong>: {e.erro}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LinhaBruto(props: { b: Bruto; emFalta: boolean; mudarCurva: (id: string, curva: string) => void }) {
+  const { b } = props;
+  const m = b.media;
+  const detalhes = [
+    m.largura && m.altura ? `${m.largura}×${m.altura}` : null,
+    fps(b),
+    m.bits ? `${m.bits} bits` : null,
+    m.codec_video?.toUpperCase(),
+    m.audio ? `som ${m.audio.canais === 1 ? "mono" : m.audio.canais === 2 ? "estéreo" : `${m.audio.canais} canais`}` : "sem som",
+  ].filter(Boolean);
+  const curva = m.cor.curva;
+  const q = b.claquete;
+  return (
+    <li className={"corte-bruto" + (props.emFalta ? " em-falta" : "")}>
+      <div className="corte-duracao mono">{duracao(m.duracao_ms)}</div>
+      <div className="corte-pilha-curta corte-cresce">
+        <div className="corte-nome">
+          {b.nome}
+          {q && (q.cena || q.take) && (
+            <span className="mut"> · Cena {q.cena ?? "?"}{q.plano ? ` · plano ${q.plano}` : ""}{q.take ? ` · take ${q.take}` : ""} · QR</span>
+          )}
+        </div>
+        <div className="mut">
+          {detalhes.join(" · ")}
+          {b.original.disco ? ` · disco ${b.original.disco}` : ""}
+        </div>
+      </div>
+      <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={
+        m.cor.fonte === "xml-sony" ? "Lido do XML da Sony ao lado do ficheiro"
+          : m.cor.fonte === "xml-sony-embutido" ? "Lido do XML da Sony dentro do ficheiro"
+          : m.cor.fonte === "ffprobe" ? "Lido das etiquetas do ficheiro"
+          : m.cor.fonte === "manual" ? "Escolhido à mão" : "O ficheiro não diz: escolhe à mão"
+      }>
+        <select value={curva ?? ""} onChange={(e) => props.mudarCurva(b.id, e.target.value)} aria-label={`Curva de cor de ${b.nome}`}>
+          <option value="">{nomeDaCurva(null)}</option>
+          <option value="s-log3">S-Log3</option>
+          <option value="rec709">Rec.709</option>
+          <option value="hlg">HLG</option>
+          {curva && !["s-log3", "rec709", "hlg"].includes(curva) && <option value={curva}>{nomeDaCurva(curva)}</option>}
+        </select>
+      </label>
+    </li>
+  );
+}
+
+function Ferramentas() {
+  const [estado, setEstado] = useState<EstadoFerramentas | null>(null);
+  useEffect(() => {
+    ferramentasEstado().then(setEstado).catch(() => setEstado(null));
+  }, []);
+  if (!estado) return null;
+  const linha = (nome: string, r: EstadoFerramentas["ffmpeg"]) =>
+    "Ok" in r ? (
+      <span className="corte-estado"><span className="ponto ok" />{nome} pronto <span className="mut">({r.Ok.split(" Copyright")[0]})</span></span>
+    ) : (
+      <span className="corte-estado"><span className="ponto erro" />{nome}: {r.Err}</span>
+    );
+  return (
+    <div className="corte-linha corte-rodape">
+      {linha("ffmpeg", estado.ffmpeg)}
+      {linha("ffprobe", estado.ffprobe)}
+    </div>
+  );
+}

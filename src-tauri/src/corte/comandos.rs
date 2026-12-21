@@ -5,11 +5,27 @@ use serde::Serialize;
 use super::{ferramentas, importar};
 
 /// Importa os ficheiros escolhidos. Corre fora da linha do ecrã (o ffprobe pode demorar em discos lentos).
+/// Também lê a claquete QR de cada bruto (F2) e escreve cena/plano/take em `bruto.claquete`.
 #[tauri::command]
-pub async fn brutos_importar(caminhos: Vec<String>) -> Result<Vec<importar::Importado>, String> {
-    tauri::async_runtime::spawn_blocking(move || importar::importar(&caminhos))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn brutos_importar(app: tauri::AppHandle, caminhos: Vec<String>) -> Result<Vec<importar::Importado>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut r = importar::importar(&caminhos);
+        for i in r.iter_mut() {
+            if let Some(b) = i.bruto.as_mut() {
+                // Sem QR ou erro a ler: o bruto entra na mesma, sem claquete (arruma-se à mão no ecrã da F2).
+                if let Ok(Some(q)) = crate::claquete::ler_e_arrumar(&app, std::path::Path::new(&i.caminho)) {
+                    b.claquete = Some(crate::projecto::Claquete {
+                        cena: Some(q.cena.to_string()),
+                        take: Some(q.take),
+                        plano: Some(q.plano.to_string()),
+                    });
+                }
+            }
+        }
+        r
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
