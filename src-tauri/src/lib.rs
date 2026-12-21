@@ -3,8 +3,9 @@ pub mod corte;
 pub mod projecto;
 // F2 · lista de planos e claquete QR
 pub mod claquete;
-// F4 · capa
+// F4 · capa e janela principal
 pub mod capa;
+pub mod janela;
 mod hub;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
@@ -18,6 +19,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
         .setup(|app| {
+            janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             claquete::arrancar(app.handle()); // F2: volta a ligar o telemóvel se estava ligado
             Ok(())
         })

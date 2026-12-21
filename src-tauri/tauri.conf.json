@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "HN Estúdio", "width": 1440, "height": 900, "minWidth": 1100, "minHeight": 700 }
+      { "label": "main", "create": false, "title": "HN Estúdio", "width": 1440, "height": 900, "minWidth": 1100, "minHeight": 700 }
     ],
     "security": { "csp": null }
   },
