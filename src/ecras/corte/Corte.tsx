@@ -23,6 +23,8 @@ import {
   type EstadoFerramentas,
 } from "./api";
 import { Botao } from "../base/componentes";
+import { useNavegacao } from "../base/navegacao";
+import type { PecaNaFila } from "../base/tipos";
 import { PrimeiroCorte } from "./PrimeiroCorte";
 import "./corte.css";
 
@@ -35,6 +37,25 @@ function lerUltimo(): string | null {
     return null;
   }
 }
+/** Projecto de cada peça do Hub já aberta neste computador (id da peça → caminho do .hnestudio). */
+const CHAVE_PECAS = "hn-estudio.corte.projectos-das-pecas";
+function projectoDaPeca(id: string): string | null {
+  try {
+    return (JSON.parse(localStorage.getItem(CHAVE_PECAS) ?? "{}") as Record<string, string>)[id] ?? null;
+  } catch {
+    return null;
+  }
+}
+function lembrarProjectoDaPeca(id: string, caminho: string) {
+  try {
+    const m = JSON.parse(localStorage.getItem(CHAVE_PECAS) ?? "{}") as Record<string, string>;
+    m[id] = caminho;
+    localStorage.setItem(CHAVE_PECAS, JSON.stringify(m));
+  } catch {
+    /* sem armazenamento: abre-se pelo «Abrir projecto…» */
+  }
+}
+
 function guardarUltimo(caminho: string) {
   try {
     localStorage.setItem(CHAVE_ULTIMO, caminho);
@@ -48,6 +69,7 @@ export default function Corte() {
   const [inicial, setInicial] = useState<Projecto | null>(null);
   const { projecto, alterar, estado } = useProjecto(caminho, inicial);
   const [erro, setErro] = useState<string | null>(null);
+  const nav = useNavegacao();
 
   const abrirCaminho = async (c: string) => {
     setErro(null);
@@ -61,11 +83,13 @@ export default function Corte() {
     }
   };
 
-  const criar = async (titulo: string) => {
+  const criar = async (titulo: string, peca?: PecaNaFila | null) => {
     setErro(null);
     try {
-      const p = await projectoNovo(titulo || "Peça sem título");
+      const novo = await projectoNovo(titulo || "Peça sem título");
+      const p = peca ? { ...novo, peca: { ...novo.peca, id_hub: peca.id, marca: peca.marca ?? null } } : novo;
       const c = await projectoCaminhoPorOmissao(p.id);
+      if (peca) lembrarProjectoDaPeca(peca.id, c);
       setCaminho(c);
       setInicial(p);
       guardarUltimo(c);
@@ -74,11 +98,19 @@ export default function Corte() {
     }
   };
 
-  // Ao voltar ao Corte, reabre do disco o último projecto: outro ecrã (Capa, F4) pode tê-lo gravado entretanto.
+  // Ao entrar no Corte: a peça escolhida na fila abre o projecto dela (o da F3, ou o que já se criou neste
+  // computador); uma peça sem projecto começa um com o título e o id da peça. Sem peça, reabre o último.
+  // Abre-se sempre do disco: outro ecrã (Capa, F4) pode ter gravado entretanto.
   useEffect(() => {
-    const u = lerUltimo();
-    if (u) void abrirCaminho(u);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const peca = nav.peca;
+    const doPeca = peca ? peca.projecto ?? projectoDaPeca(peca.id) : null;
+    if (doPeca) void abrirCaminho(doPeca);
+    else if (peca) void criar(peca.titulo, peca);
+    else {
+      const u = lerUltimo();
+      if (u) void abrirCaminho(u);
+    }
+  }, [nav.peca?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Um projecto novo grava logo, para ficar no disco desde o primeiro segundo.
   useEffect(() => {
@@ -130,8 +162,8 @@ function SemProjecto(props: { erro: string | null; criar: (t: string) => void; a
           )}
         </div>
         <p className="mut">
-          O projecto grava sozinho em Documentos › HN Estúdio › Projectos. Quando a ligação ao Hub estiver pronta, abre-se a
-          partir da peça.
+          O projecto grava sozinho em Documentos › HN Estúdio › Projectos. Para trabalhar numa peça do Hub, escolhe-a na
+          fila do Início: o Corte abre o projecto dela (ou começa um, ligado à peça).
         </p>
         {props.erro && <p className="corte-erro">{props.erro}</p>}
       </section>
