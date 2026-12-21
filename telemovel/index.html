@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E60F7D">
+<title>HN Estúdio · filmar</title>
+<!-- Vista do telemóvel do Davi, servida pelo editor na rede local (F2). Sem nada da internet. -->
+<style>
+:root{--bg:#F6F6F7;--card:#FFFFFF;--lane:#F4F4F5;--border:#E4E4E7;--fg:#17171C;--mut:#71717A;--pri:#B30B61;--brand:#E60F7D;--ok:#0F7A5C;--okSoft:#E6F6F0;--erro:#C02626}
+@media (prefers-color-scheme: dark){:root{--bg:#17171C;--card:#1E1E24;--lane:#26262C;--border:#2E2E35;--fg:#FAFAFA;--mut:#A1A1AA;--pri:#F48BAE;--ok:#22BF90;--okSoft:rgba(34,191,144,.14);--erro:#F87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Montserrat,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;-webkit-tap-highlight-color:transparent}
+main{max-width:480px;margin:0 auto;padding:20px 16px calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.mut{color:var(--mut);font-size:12px}
+h1{margin:2px 0 0;font-size:18px;font-weight:700}
+h2{margin:0;font-size:15px;font-weight:700}
+.cartao{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+.barra{height:6px;border-radius:3px;background:var(--lane)}
+.barra>div{height:100%;border-radius:3px;background:var(--ok);transition:width .2s}
+.claquete{display:flex;gap:14px;align-items:center}
+.qr{width:min(48vw,210px);height:min(48vw,210px);flex:none;background:#fff;border-radius:6px;padding:4px}
+.qr svg{width:100%;height:100%;display:block}
+.etiqueta{font-size:11px;font-weight:700;color:var(--pri);letter-spacing:.04em}
+.ref{font-weight:700;font-size:16px;line-height:1.3}
+.cena{margin-top:10px}
+.cena:first-of-type{margin-top:4px}
+.cena>div:first-child{font-size:12px;font-weight:700;color:var(--mut)}
+.plano{display:flex;align-items:center;gap:10px;width:100%;padding:10px 8px;margin:2px -8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.plano.escolhido{background:var(--lane);outline:1.5px solid var(--fg)}
+.caixa{width:22px;height:22px;flex:none;border-radius:6px;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.feito .caixa{background:var(--ok);border-color:var(--ok);color:#fff}
+.feito .desc{color:var(--mut)}
+.desc{flex:1;font-weight:600}
+.takes{font-size:12px;color:var(--mut);white-space:nowrap}
+.rodape{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--border)}
+.rodape>div{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+button.principal{height:52px;width:100%;border:0;border-radius:6px;background:var(--brand);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+button.principal:disabled{opacity:.5}
+button.ligeiro{background:none;border:0;color:var(--mut);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:4px}
+select,input{font:inherit;font-size:16px;color:var(--fg);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:10px 12px;width:100%}
+input.codigo{font-size:28px;letter-spacing:.3em;text-align:center;font-weight:700}
+.aviso{padding:10px 12px;border-radius:6px;background:var(--lane);font-size:13px}
+.aviso.erro{color:var(--erro)}
+.aviso.ok{background:var(--okSoft);color:var(--ok);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="emparelhar" hidden>
+  <div><div class="mut">HN Estúdio no telemóvel</div><h1>Emparelhar com o computador</h1></div>
+  <div class="cartao" style="display:flex;flex-direction:column;gap:12px">
+    <p style="margin:0">Escreve o código de 6 algarismos que aparece no ecrã do HN Estúdio, em «Lista de planos» → «Telemóvel».</p>
+    <input id="codigo" class="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Código de emparelhamento">
+    <button class="principal" id="btEmparelhar">Emparelhar</button>
+    <div id="erroEmparelhar" class="aviso erro" hidden></div>
+  </div>
+</main>
+
+<main id="filmar" hidden>
+  <div>
+    <div class="mut">HN Estúdio no telemóvel · filmar</div>
+    <h1 id="titulo"></h1>
+    <div class="mut" id="progressoTexto" style="margin-top:4px"></div>
+  </div>
+  <select id="peca" aria-label="Peça" hidden></select>
+  <div class="barra"><div id="progresso" style="width:0"></div></div>
+  <div class="cartao claquete" id="claquete">
+    <div class="qr" id="qr" role="img" aria-label="Código QR da claquete"></div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span class="etiqueta">CLAQUETE</span>
+      <span class="ref" id="ref"></span>
+      <span class="mut" id="planoDesc"></span>
+      <span class="mut">Mostra à câmara 1 s antes de gravar.</span>
+    </div>
+  </div>
+  <div id="mensagem" class="aviso" hidden></div>
+  <div class="cartao">
+    <h2>Lista de planos</h2>
+    <div id="lista"></div>
+  </div>
+</main>
+
+<div class="rodape" id="rodape" hidden>
+  <div>
+    <button class="principal" id="btGravei">Gravei este take</button>
+    <button class="ligeiro" id="btDesfazer" hidden>Desfazer o último take</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CHAVE = "hn-estudio-senha";
+let senha = null;
+try { senha = localStorage.getItem(CHAVE); } catch (e) {}
+let listas = [];
+let pecaId = null;
+let escolhido = null; // {cena, plano}
+let ultimo = null;    // último take marcado aqui, para «Desfazer»
+let qrDe = "";
+
+function guardarSenha(s) {
+  senha = s;
+  try { s ? localStorage.setItem(CHAVE, s) : localStorage.removeItem(CHAVE); } catch (e) {}
+}
+
+async function api(caminho, opcoes = {}) {
+  const cab = Object.assign({ "x-hn-senha": senha || "" }, opcoes.corpo ? { "Content-Type": "application/json" } : {});
+  const r = await fetch(caminho, { method: opcoes.metodo || "GET", headers: cab, body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined });
+  if (r.status === 401) { guardarSenha(null); mostrar("emparelhar"); throw new Error("por emparelhar"); }
+  const tipo = r.headers.get("content-type") || "";
+  const dados = tipo.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((dados && dados.erro) || ("Erro " + r.status));
+  return dados;
+}
+
+function mostrar(qual) {
+  $("emparelhar").hidden = qual !== "emparelhar";
+  $("filmar").hidden = qual !== "filmar";
+  $("rodape").hidden = qual !== "filmar";
+  if (qual === "emparelhar") setTimeout(() => $("codigo").focus(), 50);
+}
+
+async function emparelhar(codigo) {
+  $("erroEmparelhar").hidden = true;
+  try {
+    const r = await fetch("/api/emparelhar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigo: String(codigo).trim() }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro || "Não deu.");
+    guardarSenha(d.senha);
+    mostrar("filmar");
+    await actualizar();
+  } catch (e) {
+    $("erroEmparelhar").textContent = e.message === "Failed to fetch" ? "Sem ligação ao computador. Estás na mesma rede Wi-Fi?" : e.message;
+    $("erroEmparelhar").hidden = false;
+    mostrar("emparelhar");
+  }
+}
+
+const lista = () => listas.find((l) => l.peca_id === pecaId);
+const gravado = (p) => p.takes.some((t) => t.gravado_em != null || t.bruto != null);
+const proximoTake = (p) => p.takes.reduce((m, t) => Math.max(m, t.numero), 0) + 1;
+function planoEscolhido() {
+  const l = lista(); if (!l || !escolhido) return null;
+  const c = l.cenas.find((c) => c.numero === escolhido.cena);
+  return c && c.planos.find((p) => p.numero === escolhido.plano) ? { c, p: c.planos.find((p) => p.numero === escolhido.plano) } : null;
+}
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+async function desenhar() {
+  const sel = $("peca");
+  sel.hidden = listas.length < 2;
+  sel.replaceChildren(...listas.map((l) => { const o = el("option", null, l.peca_titulo); o.value = l.peca_id; return o; }));
+  if (!lista()) pecaId = listas.length ? listas[0].peca_id : null;
+  sel.value = pecaId || "";
+  const l = lista();
+  if (!l) { $("titulo").textContent = "Sem peças para filmar"; return; }
+  $("titulo").textContent = l.peca_titulo;
+
+  const planos = l.cenas.flatMap((c) => c.planos.map((p) => ({ c, p })));
+  const feitos = planos.filter((x) => gravado(x.p)).length;
+  $("progressoTexto").textContent = `${feitos} de ${planos.length} planos filmados`;
+  $("progresso").style.width = planos.length ? (100 * feitos / planos.length) + "%" : "0";
+
+  if (!planoEscolhido()) {
+    const prox = planos.find((x) => !gravado(x.p)) || planos[0];
+    escolhido = prox ? { cena: prox.c.numero, plano: prox.p.numero } : null;
+  }
+
+  const caixa = $("lista");
+  caixa.replaceChildren();
+  for (const c of l.cenas) {
+    const bloco = el("div", "cena");
+    bloco.append(el("div", null, `${c.numero} · ${c.titulo}`));
+    for (const p of c.planos) {
+      const b = el("button", "plano" + (gravado(p) ? " feito" : "") + (escolhido && escolhido.cena === c.numero && escolhido.plano === p.numero ? " escolhido" : ""));
+      b.type = "button";
+      b.append(el("span", "caixa", gravado(p) ? "✓" : ""), el("span", "desc", `${p.numero}. ${p.descricao}`));
+      const n = p.takes.length;
+      if (n) b.append(el("span", "takes", n === 1 ? "1 take" : `${n} takes`));
+      b.onclick = () => { escolhido = { cena: c.numero, plano: p.numero }; ultimo = null; desenhar(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+      bloco.append(b);
+    }
+    caixa.append(bloco);
+  }
+
+  const e = planoEscolhido();
+  $("btGravei").disabled = !e;
+  $("btDesfazer").hidden = !ultimo;
+  if (!e) return;
+  const take = proximoTake(e.p);
+  $("ref").textContent = `Cena ${e.c.numero} · plano ${e.p.numero} · take ${take}`;
+  $("planoDesc").textContent = e.p.descricao;
+  const chave = `${l.peca_id}|${e.c.numero}|${e.p.numero}|${take}`;
+  if (chave !== qrDe) {
+    qrDe = chave;
+    const q = new URLSearchParams({ peca_id: l.peca_id, cena: e.c.numero, plano: e.p.numero, take });
+    try {
+      const svg = await api("/api/qr?" + q);
+      if (qrDe === chave) $("qr").innerHTML = svg; // SVG feito pelo próprio editor
+    } catch (err) { qrDe = ""; }
+  }
+}
+
+function aviso(texto, tipo) {
+  const m = $("mensagem");
+  m.textContent = texto; m.className = "aviso " + (tipo || ""); m.hidden = !texto;
+  clearTimeout(aviso.t);
+  if (texto && tipo === "ok") aviso.t = setTimeout(() => (m.hidden = true), 2500);
+}
+
+async function actualizar() {
+  try {
+    const d = await api("/api/estado");
+    listas = d.listas || [];
+    mostrar("filmar");
+    await desenhar();
+    if ($("mensagem").textContent.startsWith("Sem ligação")) aviso("");
+  } catch (e) {
+    if (e.message !== "por emparelhar") aviso("Sem ligação ao computador. O HN Estúdio está aberto e na mesma rede?", "erro");
+  }
+}
+
+$("btEmparelhar").onclick = () => emparelhar($("codigo").value);
+$("codigo").addEventListener("keydown", (e) => { if (e.key === "Enter") emparelhar($("codigo").value); });
+$("peca").onchange = (e) => { pecaId = e.target.value; escolhido = null; ultimo = null; desenhar(); };
+
+$("btGravei").onclick = async () => {
+  const e = planoEscolhido(); if (!e) return;
+  const ref = { peca_id: pecaId, cena: e.c.numero, plano: e.p.numero, take: proximoTake(e.p) };
+  $("btGravei").disabled = true;
+  try {
+    await api("/api/take", { metodo: "POST", corpo: ref });
+    ultimo = ref;
+    aviso(`Take ${ref.take} da cena ${ref.cena}, plano ${ref.plano}: gravado.`, "ok");
+  } catch (err) { if (err.message !== "por emparelhar") aviso(err.message, "erro"); }
+  await actualizar();
+};
+
+$("btDesfazer").onclick = async () => {
+  if (!ultimo) return;
+  try {
+    await api("/api/desfazer", { metodo: "POST", corpo: ultimo });
+    aviso(`Take ${ultimo.take} desfeito.`, "ok");
+    ultimo = null;
+  } catch (err) { if (err.message !== "por emparelhar") aviso(err.message, "erro"); }
+  await actualizar();
+};
+
+// QR do ecrã do PC: http://<pc>:<porta>/#codigo=123456 → emparelha logo.
+const doEcra = new URLSearchParams(location.hash.slice(1)).get("codigo");
+if (doEcra) { history.replaceState(null, "", location.pathname); emparelhar(doEcra); }
+else if (senha) actualizar(); else mostrar("emparelhar");
+setInterval(() => { if (senha && !document.hidden) actualizar(); }, 5000);
+</script>
+</body>
+</html>
