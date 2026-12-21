@@ -7,7 +7,7 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 
 use super::config::{CHAVE_PUBLICA, URL_DO_HUB};
-use super::sessao::{self, Sessao};
+use super::sessao::{self, FalhaDeSessao, Sessao};
 
 pub struct ClienteDoHub {
     pub http: reqwest::Client,
@@ -31,6 +31,28 @@ struct ErroDoPostgrest {
     message: Option<String>,
 }
 
+/// Quando o pedido nem chegou a ter resposta (sem internet, DNS, o Hub não responde).
+pub fn sem_resposta(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        "O Hub demorou demasiado a responder. Verifica a internet e tenta outra vez.".into()
+    } else if e.is_connect() {
+        "Sem ligação ao Hub. Verifica se o computador tem internet; o editor tenta outra vez sozinho.".into()
+    } else if e.is_body() || e.is_request() {
+        "A ligação ao Hub caiu a meio. Tenta outra vez.".into()
+    } else {
+        "Sem ligação ao Hub. Tenta outra vez daqui a pouco.".into()
+    }
+}
+
+/// O Hub respondeu com erro do servidor (5xx): está em baixo, a reiniciar ou sobrecarregado.
+pub fn hub_em_baixo(estado: u16) -> String {
+    match estado {
+        502..=504 => format!("O Hub não está a responder (erro {estado}). Pode estar a reiniciar — tenta daqui a um minuto."),
+        546 => "O Hub cortou o pedido por demorar demasiado (erro 546).".into(),
+        _ => format!("O Hub teve um erro interno (erro {estado}). Tenta daqui a um minuto; se continuar, avisa o Diogo."),
+    }
+}
+
 /// Traduz um erro da API do Hub. As funções do Hub já escrevem a razão em português
 /// (`raise exception '...'`); essa frase passa tal e qual.
 pub fn explicar_erro(estado: u16, corpo: &str) -> String {
@@ -43,6 +65,7 @@ pub fn explicar_erro(estado: u16, corpo: &str) -> String {
         }
         (_, "42501") if !mensagem.is_empty() && !mensagem.contains("permission denied") => mensagem,
         (403, _) | (_, "42501") => "A tua conta do Hub não tem permissão para isto.".into(),
+        (e, _) if e >= 500 && mensagem.is_empty() => hub_em_baixo(e),
         _ if !mensagem.is_empty() => mensagem,
         _ => format!("O Hub respondeu com erro {estado}."),
     }
@@ -72,11 +95,14 @@ impl ClienteDoHub {
                 *guarda = Some(nova.clone());
                 Ok(nova)
             }
-            Err(e) => {
+            // O Hub recusou a renovação: a sessão acabou mesmo (ex.: palavra-passe mudada).
+            Err(FalhaDeSessao::Recusada(m)) => {
                 *guarda = None;
                 sessao::apagar_renovacao();
-                Err(e)
+                Err(m)
             }
+            // Sem rede: a sessão fica; o próximo pedido tenta renovar outra vez.
+            Err(FalhaDeSessao::SemRede(m)) => Err(m),
         }
     }
 
@@ -98,13 +124,20 @@ impl ClienteDoHub {
     }
 
     /// `GET /rest/v1/<caminho>` — lê uma tabela ou vista, com as regras do Hub.
+    /// Uma leitura que falha sem resposta tenta mais uma vez (ler não muda nada no Hub).
     pub async fn ler_tabela<T: DeserializeOwned>(&self, caminho: &str) -> Result<T, String> {
         let s = self.sessao_valida().await?;
-        let r = self
-            .pedido(reqwest::Method::GET, &format!("/rest/v1/{caminho}"), &s.token)
-            .send()
-            .await
-            .map_err(|e| format!("Sem ligação ao Hub: {e}"))?;
+        let url = format!("/rest/v1/{caminho}");
+        let r = match self.pedido(reqwest::Method::GET, &url, &s.token).send().await {
+            Ok(r) => r,
+            Err(_) => {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                self.pedido(reqwest::Method::GET, &url, &s.token)
+                    .send()
+                    .await
+                    .map_err(|e| sem_resposta(&e))?
+            }
+        };
         Self::ler(r).await
     }
 
@@ -116,7 +149,7 @@ impl ClienteDoHub {
             .json(&args)
             .send()
             .await
-            .map_err(|e| format!("Sem ligação ao Hub: {e}"))?;
+            .map_err(|e| sem_resposta(&e))?;
         Self::ler(r).await
     }
 
@@ -135,7 +168,7 @@ impl ClienteDoHub {
             .json(&corpo)
             .send()
             .await
-            .map_err(|e| format!("Sem ligação ao Hub: {e}"))?;
+            .map_err(|e| sem_resposta(&e))?;
         let linhas: Vec<T> = Self::ler(r).await?;
         if linhas.is_empty() {
             return Err("O Hub não gravou nada (a peça não existe ou a tua conta não a pode mudar).".into());
@@ -151,7 +184,7 @@ impl ClienteDoHub {
             .json(&corpo)
             .send()
             .await
-            .map_err(|e| format!("Sem ligação ao Hub: {e}"))?;
+            .map_err(|e| sem_resposta(&e))?;
         let estado = r.status().as_u16();
         let texto = r.text().await.unwrap_or_default();
         if !(200..300).contains(&estado) {
@@ -171,7 +204,9 @@ pub fn erro_da_funcao(estado: u16, corpo: &str) -> String {
         (_, Some(m)) if m.contains("not connected") || m.contains("not configured") => {
             "O Drive do Marketing não está ligado no Hub.".into()
         }
+        (e, Some(m)) if e >= 500 && (m.is_empty() || m == "Unknown error") => hub_em_baixo(e),
         (_, Some(m)) => m,
+        (e, None) if e >= 500 => hub_em_baixo(e),
         (e, None) => format!("O Hub respondeu com erro {e}."),
     }
 }
@@ -199,7 +234,9 @@ mod testes {
             explicar_erro(401, r#"{"code":"PGRST301","message":"JWT expired"}"#),
             "A sessão do Hub expirou. Entra outra vez."
         );
-        assert_eq!(explicar_erro(502, "<html>"), "O Hub respondeu com erro 502.");
+        assert!(explicar_erro(502, "<html>").contains("não está a responder (erro 502)"));
+        assert!(erro_da_funcao(546, "").contains("demorar demasiado"));
+        assert!(erro_da_funcao(500, r#"{"error":"Unknown error"}"#).contains("erro interno"));
     }
 
     #[test]

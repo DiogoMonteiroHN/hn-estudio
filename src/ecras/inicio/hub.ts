@@ -95,6 +95,15 @@ export type ResultadoDaSubida = {
   passou_a_arte_da_peca: boolean;
 };
 
+export type ResultadoDoTeste = {
+  tamanho_mb: number;
+  ok: boolean;
+  segundos: number;
+  mb_por_segundo: number | null;
+  erro: string | null;
+  foi_para_o_lixo: boolean;
+};
+
 export type ProgressoDaSubida = { subida_id: string; enviados: number; total: number };
 
 // ---- Comandos ----
@@ -117,7 +126,14 @@ export const hub = {
     tipo: TipoDeFicheiro;
     nome?: string;
   }) => invoke<ResultadoDaSubida>("hub_subir_para_a_peca", a),
+  testarSubida: (subidaId: string, tamanhosMb: number[]) =>
+    invoke<ResultadoDoTeste[]>("hub_testar_subida", { subidaId, tamanhosMb }),
 };
+
+/** O maior ficheiro que deve caber num pedido ao Hub, à velocidade medida (20% de folga). */
+export function maiorQueCabe(mbPorSegundo: number, limiteSegundos: number): number {
+  return Math.max(0, Math.floor(mbPorSegundo * limiteSegundos * 0.8));
+}
 
 /** Ouve o progresso das subidas. Devolve a função para deixar de ouvir. */
 export function ouvirSubidas(fn: (p: ProgressoDaSubida) => void): Promise<() => void> {
@@ -131,8 +147,14 @@ function mensagem(e: unknown): string {
 // ---- Hooks ----
 
 // A sessão é UMA para o editor todo (todos os ecrãs mostram a mesma ligação).
-type EstadoDaSessao = { quem: QuemEntrou | null; aVerificar: boolean; erro: string | null };
-let estadoDaSessao: EstadoDaSessao = { quem: null, aVerificar: true, erro: null };
+type EstadoDaSessao = {
+  quem: QuemEntrou | null;
+  aVerificar: boolean;
+  erro: string | null;
+  /** Ao abrir não houve rede: a sessão guardada continua e tenta-se outra vez sozinho. */
+  semRede: boolean;
+};
+let estadoDaSessao: EstadoDaSessao = { quem: null, aVerificar: true, erro: null, semRede: false };
 let semFila = false; // a última leitura da fila falhou (rede ou Hub)
 const ouvintes = new Set<() => void>();
 let retomada: Promise<void> | null = null;
@@ -146,8 +168,15 @@ function retomarUmaVez() {
   if (!retomada) {
     retomada = hub
       .retomarSessao()
-      .then((quem) => mudarSessao({ quem, aVerificar: false }))
-      .catch((e) => mudarSessao({ erro: mensagem(e), aVerificar: false }));
+      .then((quem) => mudarSessao({ quem, aVerificar: false, erro: null, semRede: false }))
+      .catch((e) => {
+        // Sem rede ao abrir: a sessão continua guardada; tenta outra vez daqui a 30 s.
+        mudarSessao({ erro: mensagem(e), aVerificar: false, semRede: true });
+        setTimeout(() => {
+          retomada = null;
+          if (!estadoDaSessao.quem) retomarUmaVez();
+        }, 30_000);
+      });
   }
 }
 
@@ -166,12 +195,12 @@ function useLojaDaSessao(): EstadoDaSessao {
 
 /** A sessão do Hub: retoma sozinha ao abrir o editor (chave no cofre do sistema), entra e sai. */
 export function useSessaoDoHub() {
-  const { quem, aVerificar, erro } = useLojaDaSessao();
+  const { quem, aVerificar, erro, semRede } = useLojaDaSessao();
 
   const entrar = useCallback(async (email: string, palavraPasse: string) => {
     mudarSessao({ erro: null });
     try {
-      mudarSessao({ quem: await hub.entrar(email, palavraPasse) });
+      mudarSessao({ quem: await hub.entrar(email, palavraPasse), semRede: false });
       return true;
     } catch (e) {
       mudarSessao({ erro: mensagem(e) });
@@ -185,14 +214,14 @@ export function useSessaoDoHub() {
     mudarSessao({ quem: null });
   }, []);
 
-  return { quem, aVerificar, erro, entrar, sair };
+  return { quem, aVerificar, erro, semRede, entrar, sair };
 }
 
 /** O estado da ligação para o cabeçalho de todos os ecrãs (`LigacaoHub` da base). */
 export function useEstadoDaLigacao(): "por_ligar" | "a_ligar" | "ligado" | "sem_rede" {
-  const { quem, aVerificar } = useLojaDaSessao();
+  const { quem, aVerificar, semRede } = useLojaDaSessao();
   if (aVerificar) return "a_ligar";
-  if (!quem) return "por_ligar";
+  if (!quem) return semRede ? "sem_rede" : "por_ligar";
   return semFila ? "sem_rede" : "ligado";
 }
 

@@ -58,6 +58,28 @@ struct ErroDoAuth {
     error: Option<String>,
 }
 
+/// Porque falhou entrar ou renovar. Só uma recusa do Hub faz esquecer a sessão guardada;
+/// sem rede, a chave fica no cofre e o editor tenta outra vez mais tarde.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FalhaDeSessao {
+    Recusada(String),
+    SemRede(String),
+}
+
+impl std::fmt::Display for FalhaDeSessao {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FalhaDeSessao::Recusada(m) | FalhaDeSessao::SemRede(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<FalhaDeSessao> for String {
+    fn from(f: FalhaDeSessao) -> String {
+        f.to_string()
+    }
+}
+
 pub fn agora() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -113,26 +135,35 @@ async fn pedir_token(
     http: &reqwest::Client,
     tipo: &str,
     corpo: serde_json::Value,
-) -> Result<Sessao, String> {
+) -> Result<Sessao, FalhaDeSessao> {
     let resposta = http
         .post(format!("{URL_DO_HUB}/auth/v1/token?grant_type={tipo}"))
         .header("apikey", CHAVE_PUBLICA)
+        .timeout(std::time::Duration::from_secs(30))
         .json(&corpo)
         .send()
         .await
-        .map_err(|e| format!("Sem ligação ao Hub: {e}"))?;
+        .map_err(|e| FalhaDeSessao::SemRede(super::cliente::sem_resposta(&e)))?;
     let estado = resposta.status().as_u16();
     let texto = resposta.text().await.unwrap_or_default();
-    if !(200..300).contains(&estado) {
-        return Err(explicar_recusa(estado, &texto));
+    if estado >= 500 || estado == 429 {
+        // O Hub está em baixo ou ocupado: não é motivo para esquecer a sessão.
+        return Err(FalhaDeSessao::SemRede(if estado == 429 {
+            explicar_recusa(estado, &texto)
+        } else {
+            super::cliente::hub_em_baixo(estado)
+        }));
     }
-    ler_resposta_do_token(&texto, agora())
+    if !(200..300).contains(&estado) {
+        return Err(FalhaDeSessao::Recusada(explicar_recusa(estado, &texto)));
+    }
+    ler_resposta_do_token(&texto, agora()).map_err(FalhaDeSessao::SemRede)
 }
 
-pub async fn entrar(http: &reqwest::Client, email: &str, palavra_passe: &str) -> Result<Sessao, String> {
+pub async fn entrar(http: &reqwest::Client, email: &str, palavra_passe: &str) -> Result<Sessao, FalhaDeSessao> {
     let email = email.trim();
     if email.is_empty() || palavra_passe.is_empty() {
-        return Err("Escreve o e-mail e a palavra-passe da conta do Hub.".into());
+        return Err(FalhaDeSessao::Recusada("Escreve o e-mail e a palavra-passe da conta do Hub.".into()));
     }
     pedir_token(
         http,
@@ -142,7 +173,7 @@ pub async fn entrar(http: &reqwest::Client, email: &str, palavra_passe: &str) ->
     .await
 }
 
-pub async fn renovar(http: &reqwest::Client, renovacao: &str) -> Result<Sessao, String> {
+pub async fn renovar(http: &reqwest::Client, renovacao: &str) -> Result<Sessao, FalhaDeSessao> {
     pedir_token(
         http,
         "refresh_token",

@@ -6,7 +6,7 @@
 //!
 //! Comandos para o ecrã (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`,
 //! `hub_quem_entrou`, `hub_fila`, `hub_estado_da_peca`, `hub_comecar_edicao`,
-//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`.
+//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`.
 //! Evento: `hub://subida` (progresso de uma subida).
 
 pub mod cliente;
@@ -15,6 +15,7 @@ pub mod drive;
 pub mod estado;
 pub mod fila;
 pub mod sessao;
+pub mod teste;
 
 use std::path::PathBuf;
 
@@ -49,13 +50,14 @@ pub async fn hub_entrar(
     email: String,
     palavra_passe: String,
 ) -> Result<QuemEntrou, String> {
-    let s = sessao::entrar(&hub.http, &email, &palavra_passe).await?;
+    let s = sessao::entrar(&hub.http, &email, &palavra_passe).await.map_err(String::from)?;
     hub.guardar_sessao(s).await;
     quem(&hub).await
 }
 
 /// Ao abrir o editor: volta a entrar com a chave guardada no cofre do sistema, se houver.
-/// Devolve `None` quando é preciso entrar outra vez.
+/// Devolve `None` quando é preciso entrar outra vez. Sem rede devolve erro e a chave fica
+/// guardada (o ecrã tenta outra vez sozinho).
 #[tauri::command]
 pub async fn hub_retomar_sessao(hub: tauri::State<'_, ClienteDoHub>) -> Result<Option<QuemEntrou>, String> {
     if hub.sessao_valida().await.is_ok() {
@@ -67,10 +69,11 @@ pub async fn hub_retomar_sessao(hub: tauri::State<'_, ClienteDoHub>) -> Result<O
             hub.guardar_sessao(s).await;
             quem(&hub).await.map(Some)
         }
-        Err(_) => {
+        Err(sessao::FalhaDeSessao::Recusada(_)) => {
             sessao::apagar_renovacao();
             Ok(None)
         }
+        Err(sessao::FalhaDeSessao::SemRede(m)) => Err(m),
     }
 }
 
@@ -132,4 +135,16 @@ pub async fn hub_subir_para_a_peca(
     // Aceita o caminho como o Windows o copia («Copiar como caminho» põe aspas).
     let caminho = PathBuf::from(caminho.trim().trim_matches('"'));
     drive::subir(&hub, Some(&app), &subida_id, &peca_id, &caminho, tipo, nome).await
+}
+
+/// Mede a subida para o Drive com ficheiros de teste (ver `teste.rs`). Progresso pelo evento
+/// `hub://subida` com o `subida_id` dado.
+#[tauri::command]
+pub async fn hub_testar_subida(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    subida_id: String,
+    tamanhos_mb: Vec<u64>,
+) -> Result<Vec<teste::ResultadoDoTeste>, String> {
+    teste::testar_subida(&hub, Some(&app), &subida_id, &tamanhos_mb).await
 }

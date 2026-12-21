@@ -17,11 +17,27 @@ servidor (RLS e funções `security definer`). Nenhuma chave de serviço nem cre
 
 Comandos (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`, `hub_quem_entrou`, `hub_fila`,
 `hub_estado_da_peca`, `hub_comecar_edicao`, `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`,
-`hub_subir_para_a_peca`. Evento `hub://subida` com o progresso.
+`hub_subir_para_a_peca`, `hub_testar_subida`. Evento `hub://subida` com o progresso.
 
 Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`.
 
-## Limites conhecidos (não verificados com ficheiros reais)
+## Sessão e falhas de rede
+- A sessão renova-se sozinha antes de expirar. Só se esquece quando o Hub **recusa** a renovação (ex.: palavra-passe
+  mudada). Sem rede, ou com o Hub em baixo (5xx), a chave fica no cofre e o editor tenta outra vez: ao abrir, de 30 em
+  30 s; com a sessão aberta, no pedido seguinte.
+- Leituras que caem sem resposta tentam mais uma vez ao fim de 2 s. Escritas nunca se repetem sozinhas.
+- Mensagens: sem internet, Hub lento, Hub em baixo (502–504), erro interno (5xx), corte por tempo (546).
+
+## Limite das subidas (por medir — botão «Testar a subida» no cartão «No Hub»)
+- Cada pedido a uma função do servidor do Hub tem tempo máximo (documentação do Supabase, «Edge Functions → Limits»:
+  **150 s** no plano gratuito, **400 s** nos pagos; e 2 s de processador por pedido). O Hub é do Lovable Cloud e não
+  se sabe que plano tem. O tamanho que cabe = velocidade de subida × esse tempo. Exemplo: 20 Mbit/s ≈ 2,5 MB/s →
+  ~300 MB (150 s) ou ~800 MB (400 s), com 20% de folga.
+- «Testar a subida» sobe ficheiros de teste gerados (10, 100, 300, 600, 1000 MB, bytes sem significado) para
+  `HN Estúdio — testes de subida/` no Drive do Marketing, manda cada um para o lixo e mostra tempo e velocidade.
+- **Se não aguentar (proposta, nada construído — seria a 1.ª coisa nova no Hub, decisão do Diogo):** uma função do
+  Hub que só abre a sessão de subida do Google (o mesmo passo 1 da `google-drive-upload`, com o token que já lá
+  está) e devolve o endereço; o editor envia o ficheiro directo ao Google por partes de 8–64 MB, retomando a parte
+  que falhar. Nenhuma credencial do Drive passa para o editor (o endereço só serve para aquele ficheiro). Sem limite
+  de tempo do Hub e sem gastar a função em ficheiros grandes.
 - As notas de «alterações pedidas» são só texto: o Hub não guarda o tempo do vídeo a que se referem.
-- Ficheiros muito grandes passam por uma função do servidor do Hub, que tem tempo máximo por pedido. Não se mediu
-  até que tamanho a subida aguenta.

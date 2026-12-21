@@ -214,6 +214,86 @@ pub async fn garantir_pasta(hub: &ClienteDoHub, peca_id: &str) -> Result<PastaDa
     Ok(PastaDaPeca { id: pasta.id, url: pasta.web_view_link, criada_agora: true })
 }
 
+/// Envia um ficheiro do disco para uma pasta do Drive do marketing pela `google-drive-upload`
+/// (modo streaming), com avisos de progresso. Confere o tamanho que o Drive recebeu.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn enviar_ficheiro(
+    hub: &ClienteDoHub,
+    app: Option<&tauri::AppHandle>,
+    subida_id: &str,
+    caminho: &Path,
+    total: u64,
+    destino: &str,
+    nome: &str,
+    mime: &str,
+) -> Result<FicheiroNoDrive, String> {
+    let aberto = tokio::fs::File::open(caminho)
+        .await
+        .map_err(|e| format!("Não consegui abrir {}: {e}", caminho.display()))?;
+    let enviados = Arc::new(AtomicU64::new(0));
+    let ultimo_aviso = Arc::new(AtomicU64::new(0));
+    let app_c = app.cloned();
+    let id_c = subida_id.to_string();
+    let fluxo = tokio_util::io::ReaderStream::with_capacity(aberto, 1 << 20).map(move |pedaco| {
+        if let Ok(b) = &pedaco {
+            let feito = enviados.fetch_add(b.len() as u64, Ordering::Relaxed) + b.len() as u64;
+            // Um aviso a cada ~1% (e no fim), para não inundar o ecrã.
+            let passo = (total / 100).max(1 << 20);
+            if feito == total || feito - ultimo_aviso.load(Ordering::Relaxed) >= passo {
+                ultimo_aviso.store(feito, Ordering::Relaxed);
+                if let Some(a) = &app_c {
+                    let _ = a.emit(
+                        "hub://subida",
+                        ProgressoDaSubida { subida_id: id_c.clone(), enviados: feito, total },
+                    );
+                }
+            }
+        }
+        pedaco
+    });
+
+    let s = hub.sessao_valida().await?;
+    let resposta = hub
+        .http
+        .post(format!("{URL_DO_HUB}/functions/v1/google-drive-upload"))
+        .header("apikey", CHAVE_PUBLICA)
+        .bearer_auth(&s.token)
+        .header("x-file-name", urlencoding::encode(nome).into_owned())
+        .header("x-file-type", mime)
+        .header("x-folder-id", destino)
+        .header("x-department-code", DRIVE_DO_MARKETING)
+        .header(reqwest::header::CONTENT_TYPE, mime)
+        .header(reqwest::header::CONTENT_LENGTH, total)
+        .body(reqwest::Body::wrap_stream(fluxo))
+        .send()
+        .await
+        .map_err(|e| subida_cortada(&e, total))?;
+    let estado = resposta.status().as_u16();
+    let texto = resposta.text().await.unwrap_or_default();
+    if !(200..300).contains(&estado) {
+        return Err(erro_da_funcao(estado, &texto));
+    }
+    let ficheiro: FicheiroNoDrive =
+        serde_json::from_str(&texto).map_err(|e| format!("Resposta do Drive inesperada: {e}"))?;
+    if ficheiro.size.map(|t| t != total).unwrap_or(false) {
+        return Err(format!(
+            "O Drive recebeu {} bytes de {total}. O ficheiro ficou incompleto — sobe outra vez.",
+            ficheiro.size.unwrap_or(0)
+        ));
+    }
+    Ok(ficheiro)
+}
+
+/// Uma subida que caiu sem resposta: quase sempre é o limite de tempo da função do Hub
+/// (150 s ou 400 s por pedido, conforme o plano) ou a internet a falhar.
+fn subida_cortada(e: &reqwest::Error, total: u64) -> String {
+    format!(
+        "A subida de {} MB foi cortada a meio ({}). Se acontecer sempre com ficheiros grandes, é o limite de tempo do Hub por pedido — corre «Testar a subida» e avisa o Diogo.",
+        total / 1_048_576,
+        super::cliente::sem_resposta(e).trim_end_matches('.')
+    )
+}
+
 /// Sobe um ficheiro do computador para a pasta da peça.
 pub async fn subir(
     hub: &ClienteDoHub,
@@ -243,60 +323,7 @@ pub async fn subir(
         TipoDeFicheiro::Projecto | TipoDeFicheiro::Final => pasta.id.clone(),
     };
 
-    let ficheiro = tokio::fs::File::open(caminho)
-        .await
-        .map_err(|e| format!("Não consegui abrir {}: {e}", caminho.display()))?;
-    let enviados = Arc::new(AtomicU64::new(0));
-    let ultimo_aviso = Arc::new(AtomicU64::new(0));
-    let app_c = app.cloned();
-    let id_c = subida_id.to_string();
-    let fluxo = tokio_util::io::ReaderStream::with_capacity(ficheiro, 1 << 20).map(move |pedaco| {
-        if let Ok(b) = &pedaco {
-            let feito = enviados.fetch_add(b.len() as u64, Ordering::Relaxed) + b.len() as u64;
-            // Um aviso a cada ~1% (e no fim), para não inundar o ecrã.
-            let passo = (total / 100).max(1 << 20);
-            if feito == total || feito - ultimo_aviso.load(Ordering::Relaxed) >= passo {
-                ultimo_aviso.store(feito, Ordering::Relaxed);
-                if let Some(a) = &app_c {
-                    let _ = a.emit(
-                        "hub://subida",
-                        ProgressoDaSubida { subida_id: id_c.clone(), enviados: feito, total },
-                    );
-                }
-            }
-        }
-        pedaco
-    });
-
-    let s = hub.sessao_valida().await?;
-    let resposta = hub
-        .http
-        .post(format!("{URL_DO_HUB}/functions/v1/google-drive-upload"))
-        .header("apikey", CHAVE_PUBLICA)
-        .bearer_auth(&s.token)
-        .header("x-file-name", urlencoding::encode(&nome).into_owned())
-        .header("x-file-type", mime)
-        .header("x-folder-id", &destino)
-        .header("x-department-code", DRIVE_DO_MARKETING)
-        .header(reqwest::header::CONTENT_TYPE, mime)
-        .header(reqwest::header::CONTENT_LENGTH, total)
-        .body(reqwest::Body::wrap_stream(fluxo))
-        .send()
-        .await
-        .map_err(|e| format!("A subida para o Drive falhou a meio: {e}"))?;
-    let estado = resposta.status().as_u16();
-    let texto = resposta.text().await.unwrap_or_default();
-    if !(200..300).contains(&estado) {
-        return Err(erro_da_funcao(estado, &texto));
-    }
-    let ficheiro: FicheiroNoDrive =
-        serde_json::from_str(&texto).map_err(|e| format!("Resposta do Drive inesperada: {e}"))?;
-    if ficheiro.size.map(|t| t != total).unwrap_or(false) {
-        return Err(format!(
-            "O Drive recebeu {} bytes de {total}. O ficheiro ficou incompleto — sobe outra vez.",
-            ficheiro.size.unwrap_or(0)
-        ));
-    }
+    let ficheiro = enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime).await?;
 
     let mut passou = false;
     if tipo == TipoDeFicheiro::Final {

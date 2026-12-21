@@ -19,6 +19,8 @@ export default function InicioComHub() {
         <Cabecalho titulo="A tua fila de hoje" estadoHub={nav.ligacaoHub} />
         {sessao.aVerificar ? (
           <p className="mut">A ligar ao Hub…</p>
+        ) : sessao.semRede ? (
+          <p className="hub-erro" role="alert">{sessao.erro} A tentar outra vez de 30 em 30 s.</p>
         ) : (
           <Entrar onEntrar={sessao.entrar} erro={sessao.erro} />
         )}

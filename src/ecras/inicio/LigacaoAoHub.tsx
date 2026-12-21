@@ -6,11 +6,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import "./hub.css";
 import {
   hub,
+  maiorQueCabe,
   NOME_DO_ESTADO,
   ouvirSubidas,
   prazoEmPalavras,
   type PecaNaFila,
   type QuemEntrou,
+  type ResultadoDoTeste,
   type ProgressoDaSubida,
   type TipoDeFicheiro,
 } from "./hub";
@@ -230,6 +232,90 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
   );
 }
 
+const TAMANHOS_DE_TESTE = [10, 100, 300, 600, 1000];
+
+/** «Testar a subida»: mede até que tamanho a subida para o Drive aguenta (ver teste.rs). */
+function TestarSubida() {
+  const [aCorrer, setACorrer] = useState(false);
+  const [resultados, setResultados] = useState<ResultadoDoTeste[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [progresso, setProgresso] = useState<ProgressoDaSubida | null>(null);
+  const [subidaId] = useState(() => `teste-${Math.random().toString(36).slice(2)}`);
+
+  useEffect(() => {
+    let parar: (() => void) | undefined;
+    ouvirSubidas((p) => p.subida_id === subidaId && setProgresso(p)).then((f) => (parar = f));
+    return () => parar?.();
+  }, [subidaId]);
+
+  const rapido = resultados?.filter((r) => r.ok && r.mb_por_segundo).slice(-1)[0]?.mb_por_segundo ?? null;
+  return (
+    <div className="hub-subir">
+      <b>Testar a subida para o Drive</b>
+      <p className="mut">
+        Sobe ficheiros de teste de {TAMANHOS_DE_TESTE.join(", ")} MB (sem dados nenhuns) para a pasta «HN Estúdio —
+        testes de subida» do Drive do Marketing e manda-os para o lixo a seguir. Pára no primeiro que falhar. Pode
+        demorar vários minutos e gasta internet.
+      </p>
+      <div className="hub-accoes">
+        <button
+          className="hub-botao"
+          disabled={aCorrer}
+          onClick={async () => {
+            setACorrer(true);
+            setErro(null);
+            setResultados(null);
+            try {
+              setResultados(await hub.testarSubida(subidaId, TAMANHOS_DE_TESTE));
+            } catch (e) {
+              setErro(typeof e === "string" ? e : String(e));
+            } finally {
+              setACorrer(false);
+              setProgresso(null);
+            }
+          }}
+        >
+          {aCorrer ? "A testar…" : "Testar a subida"}
+        </button>
+      </div>
+      {aCorrer && progresso && progresso.total > 0 && (
+        <div className="hub-progresso" aria-label="Progresso do teste">
+          <span style={{ width: `${Math.round((progresso.enviados / progresso.total) * 100)}%` }} />
+          <em>
+            {Math.round(progresso.enviados / 1048576)} de {Math.round(progresso.total / 1048576)} MB
+          </em>
+        </div>
+      )}
+      {resultados && (
+        <table className="hub-tabela">
+          <thead>
+            <tr><th>Tamanho</th><th>Resultado</th><th>Tempo</th><th>Velocidade</th></tr>
+          </thead>
+          <tbody>
+            {resultados.map((r) => (
+              <tr key={r.tamanho_mb}>
+                <td>{r.tamanho_mb} MB</td>
+                <td>
+                  {r.ok ? (r.foi_para_o_lixo ? "subiu (já no lixo)" : "subiu (apagar à mão do Drive)") : r.erro ?? "falhou"}
+                </td>
+                <td>{r.segundos} s</td>
+                <td>{r.mb_por_segundo ? `${r.mb_por_segundo} MB/s` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rapido && (
+        <p className="mut">
+          A esta velocidade, cabem num pedido até cerca de {maiorQueCabe(rapido, 150)} MB se o Hub tiver o limite de
+          150 s, ou {maiorQueCabe(rapido, 400)} MB com o de 400 s. Copia esta tabela para o Diogo.
+        </p>
+      )}
+      {erro && <p className="hub-erro" role="alert">{erro}</p>}
+    </div>
+  );
+}
+
 /** O cartão «No Hub»: as peças da fila com as acções sobre o Hub e o Drive. */
 export function PecasNoHub({
   quem,
@@ -269,6 +355,7 @@ export function PecasNoHub({
         As tuas peças no Marketing do Hub, por prazo. A aprovação continua no Hub
         {fila.lidaEm ? ` · lida às ${fila.lidaEm.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}.
       </p>
+      <TestarSubida />
     </section>
   );
 }

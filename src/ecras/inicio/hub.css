@@ -49,3 +49,6 @@
 /* O Início da F4 e o cartão «No Hub» um a seguir ao outro, sem o Início ocupar o ecrã todo. */
 .hub-inicio .ecra { min-height: 0; }
 .hub-inicio > .ecra + .ecra { padding-top: 0; }
+.hub-tabela { border-collapse: collapse; font-size: 12px; }
+.hub-tabela th, .hub-tabela td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); }
+.hub-tabela th { color: var(--mut); font-weight: 600; }
