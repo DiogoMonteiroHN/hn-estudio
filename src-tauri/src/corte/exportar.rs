@@ -183,12 +183,51 @@ fn medida_do_loudnorm(stderr: &str) -> Option<Medida> {
     serde_json::from_str(&stderr[i..f]).ok()
 }
 
-/// Exporta. `progresso` recebe 0–1 durante a segunda passagem.
-pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+/// Problemas que impedem exportar, em frases para o Davi (vazio = pode exportar). Verifica-se antes de gastar
+/// tempo a medir o volume.
+pub fn verificar(p: &Projecto) -> Vec<String> {
+    let mut v = Vec::new();
     let clips = clips_de_video(p);
     if clips.is_empty() {
-        return Err("a linha do tempo está vazia: aceita as sugestões ou monta a linha do tempo primeiro".into());
+        v.push("A linha do tempo está vazia: analisa os brutos e aceita as sugestões (ou monta a linha do tempo).".into());
     }
+    let mut vistos = std::collections::HashSet::new();
+    for c in &clips {
+        if !vistos.insert(c.bruto_id.clone()) {
+            continue;
+        }
+        match p.brutos.iter().find(|b| b.id == c.bruto_id) {
+            None => v.push(format!("Há um pedaço da linha do tempo de um bruto que já não está no projecto ({}).", c.bruto_id)),
+            Some(b) => {
+                if let Err(e) = ficheiro_do_bruto(b) {
+                    v.push(format!("{}{}", e[..1].to_uppercase(), &e[1..]));
+                }
+                if b.media.cor.curva.is_none() {
+                    v.push(format!("{}: a cor está «por saber» — escolhe S-Log3 ou Rec.709 na lista dos brutos.", b.nome));
+                }
+            }
+        }
+    }
+    let d = &p.destino;
+    if d.largura == 0 || d.altura == 0 || d.largura % 2 == 1 || d.altura % 2 == 1 {
+        v.push(format!("O destino tem medidas inválidas ({}×{}).", d.largura, d.altura));
+    }
+    v
+}
+
+/// Exporta a partir do FICHEIRO do projecto (o que um computador de render faz: abre o .hnestudio e renderiza).
+pub fn exportar_ficheiro(projecto: &Path, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+    let p = crate::projecto::abrir(projecto).map_err(|e| e.to_string())?;
+    exportar(&p, saida, pasta_tmp, fontes, progresso)
+}
+
+/// Exporta. `progresso` recebe 0–1 durante a segunda passagem.
+pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+    let problemas = verificar(p);
+    if !problemas.is_empty() {
+        return Err(problemas.join(" "));
+    }
+    let clips = clips_de_video(p);
     let d = &p.destino;
     let duracao_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
 
@@ -301,6 +340,21 @@ mod testes {
     use std::process::Command;
 
     #[test]
+    fn verificar_explica_o_que_falta() {
+        let mut p = novo("x", None);
+        assert!(verificar(&p)[0].contains("linha do tempo está vazia"));
+        p.brutos.push(Bruto {
+            id: "b".into(), nome: "C0009.MP4".into(),
+            original: Original { caminho: "/nao/existe/C0009.MP4".into(), disco: Some("DAVI".into()), tamanho_bytes: 0, modificado_em: None },
+            comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
+        });
+        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 });
+        let v = verificar(&p);
+        assert!(v.iter().any(|m| m.starts_with("Não encontro o bruto C0009.MP4") && m.contains("liga o disco DAVI")), "{v:?}");
+        assert!(v.iter().any(|m| m.contains("cor está «por saber»")), "{v:?}");
+    }
+
+    #[test]
     fn atempo_encadeia() {
         assert_eq!(atempo(0.25), "atempo=0.5,atempo=0.500000");
         assert_eq!(atempo(1.5), "atempo=1.500000");
@@ -338,7 +392,10 @@ mod testes {
             Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0 },
         ];
         let saida = pasta.join("final.mp4");
-        let r = exportar(&p, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
+        // Render a partir do ficheiro do projecto, como faria um computador de render.
+        let proj = pasta.join("teste.hnestudio");
+        crate::projecto::gravar(&proj, &p).unwrap();
+        let r = exportar_ficheiro(&proj, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
         assert_eq!(r.legendas, 1);
         let media = super::super::sondar::sondar(&saida).unwrap();
         assert_eq!((media.largura, media.altura), (Some(1080), Some(1920)));

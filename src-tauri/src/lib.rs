@@ -57,6 +57,7 @@ pub fn run() {
             corte::comandos::corte_sugerir,
             corte::comandos::corte_montar,
             corte::comandos::corte_exportar,
+            corte::comandos::corte_verificar,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,

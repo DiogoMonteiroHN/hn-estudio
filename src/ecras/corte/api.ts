@@ -80,3 +80,4 @@ export const corteExportar = (projecto: Projecto, saida: string) =>
 export function megabytes(b: number): string {
   return b >= 1e9 ? `${(b / 1e9).toFixed(1).replace(".", ",")} GB` : `${Math.round(b / 1e6)} MB`;
 }
+export const corteVerificar = (projecto: Projecto) => invoke<string[]>("corte_verificar", { projecto });

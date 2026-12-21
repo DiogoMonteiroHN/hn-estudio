@@ -193,3 +193,9 @@ pub async fn corte_exportar(app: tauri::AppHandle, projecto: Projecto, saida: St
     .map_err(|e| e.to_string())?;
     r
 }
+
+/// O que impede exportar, em frases (vazio = pode exportar). O ecrã mostra-o antes de pedir onde guardar.
+#[tauri::command]
+pub fn corte_verificar(projecto: Projecto) -> Vec<String> {
+    exportar::verificar(&projecto)
+}

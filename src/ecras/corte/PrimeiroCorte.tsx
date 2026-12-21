@@ -9,6 +9,7 @@ import {
   corteAnalisar,
   corteExportar,
   corteMontar,
+  corteVerificar,
   duracao,
   megabytes,
   modeloDescarregar,
@@ -344,6 +345,17 @@ function Exportar({ projecto }: { projecto: Projecto }) {
   const d = projecto.destino;
 
   const exportar = async () => {
+    setErro(null);
+    try {
+      const problemas = await corteVerificar(projecto);
+      if (problemas.length) {
+        setErro(problemas.join(" "));
+        return;
+      }
+    } catch (e) {
+      setErro(String(e));
+      return;
+    }
     const nome = (projecto.peca.titulo || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim();
     const saida = await save({ defaultPath: `${nome} · ${d.nome}.mp4`, filters: [{ name: "Vídeo MP4", extensions: ["mp4"] }] });
     if (!saida) return;
