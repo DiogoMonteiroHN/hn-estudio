@@ -2,6 +2,7 @@
 // por isso o que se vê é exactamente o PNG que sai.
 
 import { letra, marca } from "../../tema/tokens";
+import { letraSobre } from "./marca";
 
 export const LARGURA = 1080;
 export const ALTURA = 1920;
@@ -39,8 +40,10 @@ export interface OpcoesCapa {
   semFundoTitulo: boolean;
   /** 0 = encostado à esquerda/cima, 0.5 = ao centro, 1 = direita/baixo (quando a imagem não é 9:16). */
   enquadrar: number;
-  /** Texto do logo, provisório até as Marcas do Hub darem o logo verdadeiro. */
-  logo: string;
+  /** Logo da marca (imagem vinda do Hub) ou, sem ela, o nome em texto. Vazio = sem logo. */
+  logo: Fonte | string;
+  /** Cor da caixa por trás da palavra destacada (da marca). A letra escolhe-se pelo contraste. */
+  corDestaque: string;
 }
 
 export interface Palavra {
@@ -183,23 +186,33 @@ function desenharTitulo(ctx: CanvasRenderingContext2D, op: OpcoesCapa, centroY: 
     linha.forEach((p, j) => {
       if (p.destaque && !op.semFundoTitulo) {
         ctx.save();
-        ctx.fillStyle = marca.rosa;
+        ctx.fillStyle = op.corDestaque;
         caixaRedonda(ctx, x, yMeio - tamanho * 0.56, larguras[j], tamanho * 1.08, tamanho * 0.22);
         ctx.fill();
         ctx.restore();
       }
       ctx.save();
-      ctx.fillStyle = marca.branco;
-      // Sombra só no texto, para se ler sobre qualquer fotograma.
-      ctx.shadowColor = "rgba(0,0,0,0.45)";
-      ctx.shadowBlur = tamanho * 0.3;
-      ctx.shadowOffsetY = tamanho * 0.06;
+      const naCaixa = p.destaque && !op.semFundoTitulo;
+      ctx.fillStyle = naCaixa ? letraSobre(op.corDestaque) : marca.branco;
+      // Sombra só no texto solto, para se ler sobre qualquer fotograma.
+      if (!naCaixa) {
+        ctx.shadowColor = "rgba(0,0,0,0.45)";
+        ctx.shadowBlur = tamanho * 0.3;
+        ctx.shadowOffsetY = tamanho * 0.06;
+      }
       ctx.fillText(p.texto, x + (p.destaque ? pad : 0), yMeio + tamanho * 0.04);
       ctx.restore();
       x += larguras[j] + espaco;
     });
   });
   ctx.restore();
+}
+
+/** Medidas para caber em l×a sem deformar. */
+export function encaixar(f: { largura: number; altura: number }, l: number, a: number): { l: number; a: number } {
+  if (f.largura <= 0 || f.altura <= 0) return { l: 0, a: 0 };
+  const e = Math.min(l / f.largura, a / f.altura);
+  return { l: f.largura * e, a: f.altura * e };
 }
 
 /** Desenha a capa inteira em `ctx` (que deve ter 1080×1920). */
@@ -224,9 +237,16 @@ export function desenharCapa(ctx: CanvasRenderingContext2D, op: OpcoesCapa) {
     if (op.modelo === "cima") desenharTitulo(ctx, op, null, GRELHA.y + 90);
   }
 
-  if (op.logo) {
-    if (op.modelo === "soLogo") etiqueta(ctx, op.logo, LARGURA / 2, ALTURA / 2 - 60, 72, true);
-    else etiqueta(ctx, op.logo, 63, 63, 45);
+  if (typeof op.logo === "string") {
+    if (op.logo) {
+      if (op.modelo === "soLogo") etiqueta(ctx, op.logo, LARGURA / 2, ALTURA / 2 - 60, 72, true);
+      else etiqueta(ctx, op.logo, 63, 63, 45);
+    }
+  } else {
+    const r = op.modelo === "soLogo" ? encaixar(op.logo, 640, 360) : encaixar(op.logo, 300, 110);
+    const x = op.modelo === "soLogo" ? (LARGURA - r.l) / 2 : 63;
+    const y = op.modelo === "soLogo" ? (ALTURA - r.a) / 2 : 63;
+    ctx.drawImage(op.logo.imagem, x, y, r.l, r.a);
   }
   ctx.restore();
 }

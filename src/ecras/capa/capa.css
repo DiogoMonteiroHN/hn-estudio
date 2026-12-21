@@ -47,8 +47,10 @@
 .capa-grelha-outra { aspect-ratio: 3 / 4; border-radius: 3px; background: var(--lane); }
 
 .capa-texto { width: 320px; flex: none; gap: 10px; padding: 14px; overflow: auto; }
+.capa-texto > * { flex-shrink: 0; }
+.capa-texto .campo { min-height: 38px; }
 .campo {
-  height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--raio-p);
+  height: 38px; padding: 0 12px; border: 1px solid var(--border-campo); border-radius: var(--raio-p);
   background: var(--input); color: var(--fg); font-size: 13px;
 }
 .capa-modelos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -67,3 +69,8 @@
   .capa-baixo { flex-wrap: wrap; }
   .capa-palco { flex-basis: 100%; min-height: 520px; }
 }
+
+.capa-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.capa-cor { width: 28px; height: 28px; border-radius: var(--raio-p); border: 1px solid var(--border); padding: 0; }
+.capa-cor.escolhida { outline: 2px solid var(--fg); outline-offset: 2px; }
+.capa-campo-rotulo { display: flex; flex-direction: column; gap: 6px; }

@@ -12,6 +12,13 @@ import {
   type Modelo,
 } from "./desenho";
 import { abrirPasta, guardarCapa, type CapaGuardada } from "./guardar";
+import {
+  carregarLogo,
+  coresDeDestaque,
+  logosDesenhaveis,
+  useMarcaDaPeca,
+  type LogoDaMarca,
+} from "./marca";
 import "./capa.css";
 
 const N_MINIATURAS = 12;
@@ -110,6 +117,40 @@ export function Capa() {
   const [estado, setEstado] = useState<Estado>({ tipo: "parado" });
   const [letraPronta, setLetraPronta] = useState(0);
 
+  // Marca da peça (Hub → Marketing → Marcas, pela F3). Sem ela: logo em texto e rosa Hit Nails.
+  const estadoMarca = useMarcaDaPeca(peca?.marca);
+  const marcaLida = estadoMarca.tipo === "lida" ? estadoMarca.marca : null;
+  const cores = coresDeDestaque(marcaLida);
+  const logos = marcaLida ? logosDesenhaveis(marcaLida) : [];
+  const [corDestaque, setCorDestaque] = useState(cores[0].hex);
+  const [logoId, setLogoId] = useState<string | null>(null);
+  const [logoImagem, setLogoImagem] = useState<Fonte | null>(null);
+  const [erroLogo, setErroLogo] = useState<string | null>(null);
+
+  // Ao chegar a marca: primeira cor principal e primeiro logo.
+  useEffect(() => {
+    if (!marcaLida) return;
+    setCorDestaque(coresDeDestaque(marcaLida)[0].hex);
+    setLogoId(logosDesenhaveis(marcaLida)[0]?.id ?? null);
+  }, [marcaLida]);
+
+  useEffect(() => {
+    const logo: LogoDaMarca | undefined = logos.find((l) => l.id === logoId);
+    setLogoImagem(null);
+    setErroLogo(null);
+    if (!logo) return;
+    let vivo = true;
+    carregarLogo(logo)
+      .then((img) => vivo && setLogoImagem({ imagem: img, largura: img.naturalWidth, altura: img.naturalHeight }))
+      .catch((e) => vivo && setErroLogo(`O logo não abriu (${String(e)}); fica o nome em texto.`));
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logoId, marcaLida]);
+
+  const logoTexto = (marcaLida?.nome ?? LOGO_PROVISORIO).toLocaleUpperCase("pt-PT");
+
   // O canvas só desenha com a Montserrat depois de a letra carregar.
   useEffect(() => {
     let vivo = true;
@@ -140,11 +181,12 @@ export function Capa() {
       melhorar,
       semFundoTitulo,
       enquadrar,
-      logo: LOGO_PROVISORIO,
+      logo: logoId === "" ? "" : (logoImagem ?? logoTexto),
+      corDestaque,
     });
     const g = grelhaRef.current?.getContext("2d");
     if (g) desenharRecorteGrelha(g, capa);
-  }, [fonteActual, antes, titulo, modelo, melhorar, semFundoTitulo, enquadrar]);
+  }, [fonteActual, antes, titulo, modelo, melhorar, semFundoTitulo, enquadrar, logoId, logoImagem, logoTexto, corDestaque]);
 
   useEffect(() => {
     redesenhar();
@@ -320,7 +362,7 @@ export function Capa() {
         <div className="capa-palco">
           <span className="capa-palco-rotulo">Capa 9:16 · 1080×1920</span>
           <div className="capa-quadro">
-            <canvas ref={capaRef} width={LARGURA} height={ALTURA} className="capa-canvas" aria-label="Capa" />
+            <canvas ref={capaRef} width={LARGURA} height={ALTURA} className="capa-canvas" role="img" aria-label="Pré-visualização da capa" />
             <div className="capa-zona-grelha" aria-hidden="true" />
             {!fonte && <div className="capa-vazia">Escolhe o vídeo ou carrega uma imagem</div>}
           </div>
@@ -329,7 +371,7 @@ export function Capa() {
 
         <Cartao titulo="Na grelha do perfil" className="capa-grelha">
           <div className="capa-grelha-mosaico">
-            <canvas ref={grelhaRef} width={216} height={288} className="capa-grelha-esta" aria-label="A capa na grelha" />
+            <canvas ref={grelhaRef} width={216} height={288} className="capa-grelha-esta" role="img" aria-label="A capa na grelha do perfil" />
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="capa-grelha-outra" aria-hidden="true" />
             ))}
@@ -348,7 +390,7 @@ export function Capa() {
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
           />
-          <div className="mut pequeno">Põe *entre asteriscos* a palavra a destacar a rosa.</div>
+          <div className="mut pequeno">Põe *entre asteriscos* a palavra a destacar.</div>
           <div className="mut pequeno forte">Modelo da marca</div>
           <div className="capa-modelos" role="radiogroup" aria-label="Modelo da marca">
             {MODELOS.map((m) => (
@@ -389,7 +431,49 @@ export function Capa() {
           )}
           <Interruptor ligado={melhorar} onMudar={setMelhorar} titulo="Melhorar o fotograma" detalhe="nitidez e luz, só na capa" />
           <Interruptor ligado={semFundoTitulo} onMudar={setSemFundoTitulo} titulo="Tirar o fundo do título" />
-          <div className="mut pequeno">Logo provisório em texto, até o editor ler as Marcas do Hub.</div>
+          <div className="mut pequeno forte">Cor do destaque</div>
+          <div className="capa-cores" role="radiogroup" aria-label="Cor do destaque">
+            {cores.slice(0, 8).map((c) => (
+              <button
+                key={c.hex}
+                type="button"
+                role="radio"
+                aria-checked={corDestaque === c.hex}
+                aria-label={`${c.nome} (${c.hex})`}
+                title={`${c.nome} · ${c.hex}`}
+                className={`capa-cor ${corDestaque === c.hex ? "escolhida" : ""}`}
+                style={{ background: c.hex }}
+                onClick={() => setCorDestaque(c.hex)}
+              />
+            ))}
+          </div>
+          <label className="capa-campo-rotulo">
+            <span className="mut pequeno forte">Logo</span>
+            <select
+              className="campo"
+              value={logoId ?? "__texto"}
+              onChange={(e) => setLogoId(e.target.value)}
+            >
+              {logos.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nome}
+                  {l.uso ? ` · ${l.uso}` : ""}
+                </option>
+              ))}
+              <option value="__texto">Nome em texto ({logoTexto})</option>
+              <option value="">Sem logo</option>
+            </select>
+          </label>
+          {erroLogo && <div className="pequeno tom-aviso">{erroLogo}</div>}
+          <div className="mut pequeno">
+            {estadoMarca.tipo === "lida"
+              ? `Marca ${estadoMarca.marca.nome}, do Hub (Marketing → Marcas).`
+              : estadoMarca.tipo === "a_ler"
+                ? "A ler a marca do Hub…"
+                : estadoMarca.tipo === "sem_marca"
+                  ? "A peça não tem marca: logo em texto e rosa Hit Nails."
+                  : "Marca do Hub indisponível: logo em texto e rosa Hit Nails."}
+          </div>
 
           <div className="capa-accoes">
             {estado.tipo === "guardada" && (

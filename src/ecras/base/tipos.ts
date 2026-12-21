@@ -59,6 +59,8 @@ export interface PecaNaFila {
   destinos: string[];
   notas: NotaPorResolver[];
   faltaFilmar: CenaEmFalta[];
+  /** Código da marca da peça no Hub (`marketing_marcas.codigo`), para a capa e as legendas. */
+  marca?: string | null;
   /** Ficheiro `.hnestudio` do projecto da peça, quando já existe (formato da F1, docs/projecto.md). */
   projecto?: string;
 }
