@@ -1,9 +1,13 @@
 {
   "bundle": {
-    "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"],
+    "externalBin": [
+      "binaries/ffmpeg",
+      "binaries/ffprobe"
+    ],
     "resources": {
       "binaries/ffmpeg-LICENSE.txt": "licencas/ffmpeg-LICENSE.txt",
-      "binaries/ffmpeg-VERSAO.txt": "licencas/ffmpeg-VERSAO.txt"
+      "binaries/ffmpeg-VERSAO.txt": "licencas/ffmpeg-VERSAO.txt",
+      "binaries/whisper/*": "whisper/"
     }
   }
 }

@@ -20,3 +20,16 @@
 
 ## Outras
 - Tauri, React e as bibliotecas Rust/npm: MIT ou Apache-2.0 (listadas no `Cargo.lock` e `package-lock.json`).
+
+## whisper.cpp (whisper-cli.exe e DLLs) — MIT
+- **O quê:** a transcrição local, na pasta `whisper\` da instalação (o exe com as DLLs ao lado).
+- **De onde:** o `whisper-bin-x64.zip` da release mais recente de
+  [ggml-org/whisper.cpp](https://github.com/ggml-org/whisper.cpp), descarregado no Actions por
+  `scripts/whisper-windows.ps1`; versão em `whisper\whisper-VERSAO.txt`.
+- **Modelos** (`ggml-small.bin` 466 MB, `ggml-medium.bin` 1,5 GB): MIT (pesos do Whisper da OpenAI, convertidos
+  pelo projecto whisper.cpp), descarregados na primeira vez de `huggingface.co/ggerganov/whisper.cpp` para a pasta de
+  dados da aplicação. Não vão no instalador.
+
+## Montserrat (letra das legendas queimadas) — SIL Open Font License 1.1
+- `Montserrat_700Bold.ttf` e `Montserrat_800ExtraBold.ttf` (do pacote npm `@expo-google-fonts/montserrat` 0.4.2),
+  em `src-tauri/recursos/legendas/` com o `OFL.txt`; vão para `legendas\` na instalação.

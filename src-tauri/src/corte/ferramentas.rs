@@ -21,9 +21,11 @@ pub fn caminho(base: &str) -> PathBuf {
     let nome = nome_exe(base);
     if let Ok(exe) = std::env::current_exe() {
         if let Some(pasta) = exe.parent() {
-            let ao_lado = pasta.join(&nome);
-            if ao_lado.is_file() {
-                return ao_lado;
+            // ffmpeg/ffprobe ficam ao lado do exe; o whisper-cli fica em `whisper\` com as DLLs dele.
+            for p in [pasta.join(&nome), pasta.join(base.split('-').next().unwrap_or(base)).join(&nome)] {
+                if p.is_file() {
+                    return p;
+                }
             }
         }
     }

@@ -24,6 +24,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ffmpeg-windows.ps1
+      - name: whisper.cpp para o instalador (F1)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/whisper-windows.ps1
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
         with:
