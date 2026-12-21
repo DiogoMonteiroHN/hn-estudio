@@ -4,3 +4,4 @@ pub mod comandos;
 pub mod ferramentas;
 pub mod importar;
 pub mod sondar;
+pub mod sugerir;
