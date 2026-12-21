@@ -11,7 +11,8 @@
 //!
 //! ⚠️ As matrizes vêm do documento da Sony citado acima (valores transcritos; a confirmar contra o PDF original
 //! quando houver um bruto real do Davi para comparar com a LUT oficial da Sony «s709»/«LC-709»).
-//! É a conversão técnica — o «look» da marca vem depois, na cor.
+//! É a conversão técnica e NADA mais: nenhum filtro de estilo por omissão, porque a cor da unha tem de ser a real
+//! (regra de edição; ver docs/regras-de-edicao.md). Qualquer «look» é uma escolha explícita, mais tarde, na Cor.
 
 use std::fmt::Write as _;
 

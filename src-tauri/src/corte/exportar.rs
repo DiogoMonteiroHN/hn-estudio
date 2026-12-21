@@ -1,3 +1,6 @@
+//! Regras (docs/regras-de-edicao.md): MP4 H.264, imagens por segundo do destino (Reels: 30), AAC 48 kHz,
+//! −14 LUFS. Ainda não há música: quando houver, a voz fica sempre por cima (a música baixa debaixo da voz).
+//!
 //! Exportar a linha do tempo para o ficheiro do destino (fase 1: 1080×1920, H.264, AAC, −14 LUFS) no próprio
 //! computador, com o ffmpeg que vem no instalador.
 //!
