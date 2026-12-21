@@ -93,6 +93,8 @@ pub fn rotas(nucleo: Arc<Nucleo>) -> Router {
         .route("/api/take", post(marcar_take))
         .route("/api/desfazer", post(desfazer_take))
         .route("/api/qr", get(qr))
+        .route("/api/cena", post(nova_cena))
+        .route("/api/plano", post(novo_plano))
         .layer(middleware::from_fn(so_rede_local))
         .with_state(nucleo)
 }
@@ -166,6 +168,48 @@ async fn desfazer_take(State(n): State<Arc<Nucleo>>, h: HeaderMap, Json(r): Json
     }
 }
 
+#[derive(Deserialize)]
+struct PedidoCena {
+    peca_id: String,
+    titulo: String,
+}
+
+#[derive(Deserialize)]
+struct PedidoPlano {
+    peca_id: String,
+    cena: u32,
+    descricao: String,
+}
+
+/// O Davi também cria cenas e planos no telemóvel (decisão do Diogo, 21/12: as cenas vivem só no editor).
+async fn nova_cena(State(n): State<Arc<Nucleo>>, h: HeaderMap, Json(p): Json<PedidoCena>) -> Response {
+    if !autorizado(&n, &h) {
+        return erro(StatusCode::UNAUTHORIZED, "Por emparelhar");
+    }
+    let r = n.dados.lock().unwrap().adicionar_cena(&p.peca_id, &p.titulo);
+    match r {
+        Ok(numero) => {
+            n.mudou();
+            Json(json!({ "cena": numero })).into_response()
+        }
+        Err(e) => erro(StatusCode::BAD_REQUEST, &e.to_string()),
+    }
+}
+
+async fn novo_plano(State(n): State<Arc<Nucleo>>, h: HeaderMap, Json(p): Json<PedidoPlano>) -> Response {
+    if !autorizado(&n, &h) {
+        return erro(StatusCode::UNAUTHORIZED, "Por emparelhar");
+    }
+    let r = n.dados.lock().unwrap().adicionar_plano(&p.peca_id, p.cena, &p.descricao);
+    match r {
+        Ok(numero) => {
+            n.mudou();
+            Json(json!({ "plano": numero })).into_response()
+        }
+        Err(e) => erro(StatusCode::BAD_REQUEST, &e.to_string()),
+    }
+}
+
 async fn qr(State(n): State<Arc<Nucleo>>, h: HeaderMap, Query(r): Query<RefClaquete>) -> Response {
     if !autorizado(&n, &h) {
         return erro(StatusCode::UNAUTHORIZED, "Por emparelhar");
@@ -228,6 +272,15 @@ mod testes {
         let (st, _) = http("POST", &format!("{base}/api/desfazer"), Some(&senha), Some(take)).await;
         assert_eq!(st, 200);
         assert!(nucleo.dados.lock().unwrap().listas[0].cenas[0].planos[1].takes.is_empty());
+
+        let (st, c) = http("POST", &format!("{base}/api/cena"), Some(&senha), Some(r#"{"peca_id":"exemplo-1","titulo":"Extra"}"#)).await;
+        assert_eq!((st, c.as_str()), (200, r#"{"cena":5}"#));
+        let (st, _) =
+            http("POST", &format!("{base}/api/plano"), Some(&senha), Some(r#"{"peca_id":"exemplo-1","cena":5,"descricao":"De lado"}"#)).await;
+        assert_eq!(st, 200);
+        assert_eq!(nucleo.dados.lock().unwrap().listas[0].cenas[4].planos.len(), 2);
+        let (st, _) = http("POST", &format!("{base}/api/cena"), None, Some(r#"{"peca_id":"exemplo-1","titulo":"X"}"#)).await;
+        assert_eq!(st, 401);
         s.desligar();
     }
 

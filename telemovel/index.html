@@ -42,6 +42,8 @@ select,input{font:inherit;font-size:16px;color:var(--fg);background:var(--card);
 input.codigo{font-size:28px;letter-spacing:.3em;text-align:center;font-weight:700}
 .aviso{padding:10px 12px;border-radius:6px;background:var(--lane);font-size:13px}
 .aviso.erro{color:var(--erro)}
+.acrescentar{background:none;border:0;color:var(--mut);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;padding:8px 0 4px 32px;cursor:pointer}
+.acrescentar.cena{padding-left:0;margin-top:10px;color:var(--fg)}
 .aviso.ok{background:var(--okSoft);color:var(--ok);font-weight:600}
 [hidden]{display:none!important}
 </style>
@@ -188,15 +190,24 @@ async function desenhar() {
       b.onclick = () => { escolhido = { cena: c.numero, plano: p.numero }; ultimo = null; desenhar(); window.scrollTo({ top: 0, behavior: "smooth" }); };
       bloco.append(b);
     }
+    const mais = el("button", "acrescentar", "+ plano");
+    mais.type = "button";
+    mais.onclick = () => acrescentar("/api/plano", "O que se filma neste plano?", (t) => ({ peca_id: l.peca_id, cena: c.numero, descricao: t }));
+    bloco.append(mais);
     caixa.append(bloco);
   }
+  if (!l.cenas.length) caixa.append(el("p", "mut", "Esta peça não tem roteiro no Hub. Cria as cenas aqui ou no computador."));
+  const novaCena = el("button", "acrescentar cena", "+ Acrescentar cena");
+  novaCena.type = "button";
+  novaCena.onclick = () => acrescentar("/api/cena", "Título da cena nova?", (t) => ({ peca_id: l.peca_id, titulo: t }));
+  caixa.append(novaCena);
 
   const e = planoEscolhido();
   $("btGravei").disabled = !e;
   $("btDesfazer").hidden = !ultimo;
   if (!e) {
     $("ref").textContent = "Sem planos";
-    $("planoDesc").textContent = "Esta peça ainda não tem planos: acrescenta-os no computador, em «Planos».";
+    $("planoDesc").textContent = "Esta peça ainda não tem planos: acrescenta-os em baixo.";
     $("qr").replaceChildren(); qrDe = "";
     return;
   }
@@ -219,6 +230,17 @@ function aviso(texto, tipo) {
   m.textContent = texto; m.className = "aviso " + (tipo || ""); m.hidden = !texto;
   clearTimeout(aviso.t);
   if (texto && tipo === "ok") aviso.t = setTimeout(() => (m.hidden = true), 2500);
+}
+
+async function acrescentar(caminho, pergunta, corpo) {
+  const t = (window.prompt(pergunta) || "").trim();
+  if (!t) return;
+  try {
+    const r = await api(caminho, { metodo: "POST", corpo: corpo(t) });
+    if (r && r.cena) { escolhido = { cena: r.cena, plano: 1 }; }
+    aviso("Acrescentado.", "ok");
+  } catch (err) { if (err.message !== "por emparelhar") aviso(err.message, "erro"); }
+  await actualizar();
 }
 
 async function actualizar() {
