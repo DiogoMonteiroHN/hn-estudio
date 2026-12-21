@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
+import { useNavegacao } from "../base/navegacao";
+import { avisosDaZonaSegura, type ElementoNoEcra } from "../base/zonaSegura";
+import { avisoDeDuracao } from "../base/destinos";
 import type { EstiloLegendas, Projecto, Sugestao } from "./projecto";
 import {
   chaveApagar,
@@ -484,21 +487,59 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   );
 }
 
+/**
+ * Onde cada legenda fica no quadro 1080×1920 (estimativa: largura pelo nº de letras em maiúsculas carregadas,
+ * limitada às margens de 12%; base a `margem_fundo_pct` do fundo — igual ao ficheiro ASS da exportação).
+ */
+function retangulosDasLegendas(blocos: Projecto["legendas"]["blocos"], p: Projecto): ElementoNoEcra[] {
+  const e = p.legendas.estilo;
+  const ex = 1080 / Math.max(p.destino.largura, 1);
+  const ey = 1920 / Math.max(p.destino.altura, 1);
+  const larguraUtil = p.destino.largura * (1 - 2 * 0.12);
+  return blocos.map((b) => {
+    const larguraTexto = b.texto.length * e.tamanho_px * 0.62;
+    const linhas = Math.max(1, Math.ceil(larguraTexto / larguraUtil));
+    const largura = Math.min(larguraTexto, larguraUtil);
+    const altura = linhas * e.tamanho_px * 1.25;
+    const base = p.destino.altura * (1 - e.margem_fundo_pct / 100);
+    return {
+      oQue: "a legenda",
+      inicioMs: b.inicio_ms,
+      rect: { x: ((p.destino.largura - largura) / 2) * ex, y: (base - altura) * ey, largura: largura * ex, altura: altura * ey },
+    };
+  });
+}
+
 function Exportar({ projecto }: { projecto: Projecto }) {
   const [aExportar, setAExportar] = useState(false);
   const [progresso, setProgresso] = useProgresso("corte-progresso");
   const [relatorio, setRelatorio] = useState<Relatorio | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const nav = useNavegacao();
   const d = projecto.destino;
 
   const exportar = async () => {
     setErro(null);
+    setAvisos([]);
     try {
       const problemas = await corteVerificar(projecto);
       if (problemas.length) {
         setErro(problemas.join(" "));
         return;
       }
+      // Avisos que não impedem (F4): legendas nas zonas das redes e duração do destino.
+      const v = await corteLegendasVerificar(projecto);
+      const vaiTambemParaOFeed = (nav.peca?.destinos ?? []).some((x) => /feed|4x5|4:5/i.test(x));
+      const duracaoMs = projecto.linha_do_tempo.faixas
+        .filter((f) => f.tipo === "video")
+        .flatMap((f) => f.clips)
+        .reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0);
+      const lista = [
+        ...avisosDaZonaSegura(retangulosDasLegendas(v.blocos, projecto), vaiTambemParaOFeed),
+        avisoDeDuracao(d.codigo, duracaoMs / 1000),
+      ].filter((x): x is string => Boolean(x));
+      setAvisos([...new Set(lista)].slice(0, 8));
     } catch (e) {
       setErro(String(e));
       return;
@@ -543,6 +584,9 @@ function Exportar({ projecto }: { projecto: Projecto }) {
         </div>
       )}
       {erro && <p className="corte-erro">{erro}</p>}
+      {avisos.map((a) => (
+        <p key={a} className="corte-aviso">{a}</p>
+      ))}
       {relatorio && (
         <p className="corte-ok">
           Feito: {relatorio.ficheiro} · {duracao(relatorio.duracao_ms)} · {relatorio.legendas} legendas · volume{" "}

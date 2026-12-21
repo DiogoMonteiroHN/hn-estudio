@@ -172,7 +172,8 @@ pub fn ass(blocos: &[BlocoLegenda], estilo: &EstiloLegendas, largura: u32, altur
         tam = estilo.tamanho_px,
         cor = cor_ass(&estilo.cor),
         cont = cor_ass(&estilo.cor_contorno),
-        mh = (largura as f64 * 0.08).round() as i64,
+        // 12% de cada lado: fora da coluna dos botões das redes (≈ 11% da largura à direita, F4 zonaSegura.ts).
+        mh = (largura as f64 * 0.12).round() as i64,
     );
     let destaque = cor_ass(&estilo.cor_destaque);
     let texto_de = |w: &Palavra| {
