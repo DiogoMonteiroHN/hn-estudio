@@ -1,0 +1,259 @@
+// F3 · Dados do Hub para o Início (e para quem precisar da peça: Corte, Entregar, Capa).
+//
+// Tudo passa pela parte Rust (`src-tauri/src/hub`): a sessão fica lá e no cofre do sistema,
+// nunca no ecrã. O ecrã só chama os comandos abaixo.
+//
+// O que cada coisa é no Hub (nada novo foi criado no Hub — regra 15):
+// - fila            = `marketing_as_minhas_pecas()` + marca/destino/pasta + roteiro + última nota
+// - «em edição»     = o cronómetro da peça no Hub aberto (o mesmo do botão ▶ do cartão)
+// - «para aprovar»  = `marketing_entregar_a_minha_peca` (a aprovação continua no Hub)
+// - Drive da peça   = `google-drive-find-or-create-folder` + `google-drive-upload` do Hub
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type QuemEntrou = {
+  utilizador_id: string;
+  email: string;
+  nome: string | null;
+};
+
+export type EstadoNoEditor =
+  | "por_fazer"
+  | "em_edicao"
+  | "para_aprovar"
+  | "alteracoes_pedidas"
+  | "aprovado"
+  | "publicado"
+  | "rejeitado"
+  | "cancelado"
+  | "desconhecido";
+
+export const NOME_DO_ESTADO: Record<EstadoNoEditor, string> = {
+  por_fazer: "Por fazer",
+  em_edicao: "Em edição",
+  para_aprovar: "Para aprovar",
+  alteracoes_pedidas: "Alterações pedidas",
+  aprovado: "Aprovado",
+  publicado: "Publicado",
+  rejeitado: "Rejeitado",
+  cancelado: "Cancelado",
+  desconhecido: "Estado desconhecido",
+};
+
+export type PecaNaFila = {
+  id: string;
+  titulo: string;
+  tipo: string | null;
+  tipo_codigo: string | null;
+  /** Reels, stories ou vídeo — as peças que se editam no HN Estúdio. */
+  e_video: boolean;
+  briefing: string | null;
+  roteiro: string | null;
+  referencia: string | null;
+  marca: string | null;
+  /** «Para onde vai» da peça no Hub (ex.: `redes_sociais`). */
+  destino: string | null;
+  redes: string[];
+  website: string | null;
+  contas: string[];
+  /** AAAA-MM-DD */
+  prazo: string | null;
+  prazo_nota: string | null;
+  pedida_por: string | null;
+  lancamento: string | null;
+  estado_no_hub: string;
+  estado: EstadoNoEditor;
+  /** Última nota quando há alterações pedidas. Só texto: o Hub não guarda o tempo do vídeo. */
+  nota: string | null;
+  pasta_do_drive_id: string | null;
+  pasta_do_drive_url: string | null;
+};
+
+export type EstadoDaPeca = {
+  peca_id: string;
+  estado_no_hub: string;
+  estado: EstadoNoEditor;
+  nota: string | null;
+  nota_em: string | null;
+  em_edicao_desde: string | null;
+};
+
+export type PastaDaPeca = { id: string; url: string | null; criada_agora: boolean };
+
+export type TipoDeFicheiro = "bruto" | "projecto" | "final";
+
+export type ResultadoDaSubida = {
+  ficheiro: {
+    fileId: string;
+    fileName: string | null;
+    fileUrl: string | null;
+    mimeType: string | null;
+    size: number | null;
+  };
+  pasta: PastaDaPeca;
+  passou_a_arte_da_peca: boolean;
+};
+
+export type ProgressoDaSubida = { subida_id: string; enviados: number; total: number };
+
+// ---- Comandos ----
+export const hub = {
+  entrar: (email: string, palavraPasse: string) =>
+    invoke<QuemEntrou>("hub_entrar", { email, palavraPasse }),
+  retomarSessao: () => invoke<QuemEntrou | null>("hub_retomar_sessao"),
+  sair: () => invoke<void>("hub_sair"),
+  quemEntrou: () => invoke<QuemEntrou>("hub_quem_entrou"),
+  fila: () => invoke<PecaNaFila[]>("hub_fila"),
+  estadoDaPeca: (pecaId: string) => invoke<EstadoDaPeca>("hub_estado_da_peca", { pecaId }),
+  comecarEdicao: (pecaId: string) => invoke<EstadoDaPeca>("hub_comecar_edicao", { pecaId }),
+  pararEdicao: (pecaId: string) => invoke<EstadoDaPeca>("hub_parar_edicao", { pecaId }),
+  entregar: (pecaId: string) => invoke<EstadoDaPeca>("hub_entregar", { pecaId }),
+  pastaDaPeca: (pecaId: string) => invoke<PastaDaPeca>("hub_pasta_da_peca", { pecaId }),
+  subirParaAPeca: (a: {
+    subidaId: string;
+    pecaId: string;
+    caminho: string;
+    tipo: TipoDeFicheiro;
+    nome?: string;
+  }) => invoke<ResultadoDaSubida>("hub_subir_para_a_peca", a),
+};
+
+/** Ouve o progresso das subidas. Devolve a função para deixar de ouvir. */
+export function ouvirSubidas(fn: (p: ProgressoDaSubida) => void): Promise<() => void> {
+  return listen<ProgressoDaSubida>("hub://subida", (e) => fn(e.payload));
+}
+
+function mensagem(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : "Erro desconhecido.";
+}
+
+// ---- Hooks ----
+
+// A sessão é UMA para o editor todo (todos os ecrãs mostram a mesma ligação).
+type EstadoDaSessao = { quem: QuemEntrou | null; aVerificar: boolean; erro: string | null };
+let estadoDaSessao: EstadoDaSessao = { quem: null, aVerificar: true, erro: null };
+let semFila = false; // a última leitura da fila falhou (rede ou Hub)
+const ouvintes = new Set<() => void>();
+let retomada: Promise<void> | null = null;
+
+function mudarSessao(m: Partial<EstadoDaSessao>) {
+  estadoDaSessao = { ...estadoDaSessao, ...m };
+  ouvintes.forEach((f) => f());
+}
+
+function retomarUmaVez() {
+  if (!retomada) {
+    retomada = hub
+      .retomarSessao()
+      .then((quem) => mudarSessao({ quem, aVerificar: false }))
+      .catch((e) => mudarSessao({ erro: mensagem(e), aVerificar: false }));
+  }
+}
+
+function useLojaDaSessao(): EstadoDaSessao {
+  const [, forcar] = useState(0);
+  useEffect(() => {
+    const f = () => forcar((n) => n + 1);
+    ouvintes.add(f);
+    retomarUmaVez();
+    return () => {
+      ouvintes.delete(f);
+    };
+  }, []);
+  return estadoDaSessao;
+}
+
+/** A sessão do Hub: retoma sozinha ao abrir o editor (chave no cofre do sistema), entra e sai. */
+export function useSessaoDoHub() {
+  const { quem, aVerificar, erro } = useLojaDaSessao();
+
+  const entrar = useCallback(async (email: string, palavraPasse: string) => {
+    mudarSessao({ erro: null });
+    try {
+      mudarSessao({ quem: await hub.entrar(email, palavraPasse) });
+      return true;
+    } catch (e) {
+      mudarSessao({ erro: mensagem(e) });
+      return false;
+    }
+  }, []);
+
+  const sair = useCallback(async () => {
+    await hub.sair().catch(() => undefined);
+    semFila = false;
+    mudarSessao({ quem: null });
+  }, []);
+
+  return { quem, aVerificar, erro, entrar, sair };
+}
+
+/** O estado da ligação para o cabeçalho de todos os ecrãs (`LigacaoHub` da base). */
+export function useEstadoDaLigacao(): "por_ligar" | "a_ligar" | "ligado" | "sem_rede" {
+  const { quem, aVerificar } = useLojaDaSessao();
+  if (aVerificar) return "a_ligar";
+  if (!quem) return "por_ligar";
+  return semFila ? "sem_rede" : "ligado";
+}
+
+/** A fila de quem entrou, por prazo. Actualiza a cada 2 minutos (estado vindo do Hub). */
+export function useFilaDoHub(ligado: boolean) {
+  const [pecas, setPecas] = useState<PecaNaFila[]>([]);
+  const [aCarregar, setACarregar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [lidaEm, setLidaEm] = useState<Date | null>(null);
+  const emCurso = useRef(false);
+
+  const recarregar = useCallback(async () => {
+    if (!ligado || emCurso.current) return;
+    emCurso.current = true;
+    setACarregar(true);
+    try {
+      setPecas(await hub.fila());
+      setErro(null);
+      if (semFila) {
+        semFila = false;
+        mudarSessao({});
+      }
+      setLidaEm(new Date());
+    } catch (e) {
+      const m = mensagem(e);
+      setErro(m);
+      if (m.includes("expirou")) {
+        mudarSessao({ quem: null, erro: m });
+      } else if (!semFila) {
+        semFila = true;
+        mudarSessao({});
+      }
+    } finally {
+      emCurso.current = false;
+      setACarregar(false);
+    }
+  }, [ligado]);
+
+  useEffect(() => {
+    if (!ligado) {
+      setPecas([]);
+      return;
+    }
+    recarregar();
+    const t = setInterval(recarregar, 120_000);
+    return () => clearInterval(t);
+  }, [ligado, recarregar]);
+
+  return { pecas, aCarregar, erro, lidaEm, recarregar };
+}
+
+/** Prazo em palavras: «hoje», «amanhã», «atrasada 2 dias», «23/12». */
+export function prazoEmPalavras(prazo: string | null, hoje = new Date()): string {
+  if (!prazo) return "sem prazo";
+  const [a, m, d] = prazo.split("-").map(Number);
+  if (!a || !m || !d) return prazo;
+  const alvo = Date.UTC(a, m - 1, d);
+  const h = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const dias = Math.round((alvo - h) / 86_400_000);
+  if (dias === 0) return "hoje";
+  if (dias === 1) return "amanhã";
+  if (dias < 0) return dias === -1 ? "atrasada 1 dia" : `atrasada ${-dias} dias`;
+  return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}

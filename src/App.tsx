@@ -5,13 +5,14 @@ import { ContextoNavegacao, type Navegacao } from "./ecras/base/navegacao";
 import type { LigacaoHub, PecaNaFila } from "./ecras/base/tipos";
 import type { NomeIcone } from "./ecras/base/Icone";
 import { EmBreve } from "./ecras/base/EmBreve";
-import { Inicio } from "./ecras/base/Inicio";
 import { Destino } from "./ecras/base/Destino";
 import { Botao } from "./ecras/base/componentes";
 import { useNavegacao } from "./ecras/base/navegacao";
 import { Capa } from "./ecras/capa/Capa";
 import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
+import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
+import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
 
 // ─────────────────────────────────────────────────────────────────────────────
 // REGISTO DOS ECRÃS — cada frente regista aqui o seu, numa linha.
@@ -30,7 +31,7 @@ interface Espaco {
 }
 
 const ESPACOS: Espaco[] = [
-  { id: "inicio", nome: "Início", icone: "inicio", ecra: Inicio },
+  { id: "inicio", nome: "Início", icone: "inicio", ecra: InicioComHub }, // F3: o Início da F4 com a fila do Hub
   { id: "planos", nome: "Planos", icone: "planos", ecra: Planos }, // F2
   { id: "corte", nome: "Corte", icone: "corte", ecra: Corte }, // F1
   { id: "cor", nome: "Cor", icone: "cor" },
@@ -73,7 +74,7 @@ export default function App() {
     aplicarTema(t);
     return t;
   });
-  const [ligacaoHub] = useState<LigacaoHub>("por_ligar");
+  const ligacaoHub: LigacaoHub = useEstadoDaLigacao(); // F3
 
   const ir = useCallback((destino: string, novaPeca?: PecaNaFila | null) => {
     setEcra(destino);

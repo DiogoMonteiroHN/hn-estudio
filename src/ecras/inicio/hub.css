@@ -1,0 +1,51 @@
+/* F3 · entrar no Hub e cartão «No Hub» (provisório; o aspecto do Início é da F4). */
+.hub-entrar { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+.hub-entrar h2, .hub-fila h2 { margin: 0; font-size: 15px; }
+.hub-entrar label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.hub-entrar input, .hub-subir input, .hub-subir select {
+  height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--fg); font: inherit; font-size: 13px;
+}
+.hub-botao {
+  height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--card); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.hub-botao.principal { background: var(--brand); border-color: var(--brand); color: #fff; }
+.hub-botao:disabled { opacity: .6; cursor: default; }
+.hub-erro { color: var(--erro); font-size: 13px; margin: 0; }
+.hub-ok { color: var(--ok); font-size: 13px; margin: 0; font-weight: 600; }
+.hub-fila { display: flex; flex-direction: column; gap: 12px; }
+.hub-fila header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hub-espaco { flex: 1; }
+.hub-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hub-peca { border: 1px solid var(--border); border-radius: 6px; }
+.hub-peca.aberta { border-color: var(--fg); }
+.hub-linha {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: none;
+  border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 44px;
+}
+.hub-titulo { flex: 1; min-width: 0; font-size: 14px; }
+.hub-chip { padding: 4px 10px; border-radius: 4px; background: var(--bg); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.hub-chip.estado-alteracoes_pedidas { color: var(--warn); }
+.hub-chip.estado-em_edicao { color: var(--brand); }
+.hub-chip.estado-para_aprovar, .hub-chip.estado-aprovado { color: var(--ok); }
+.hub-prazo { width: 110px; text-align: right; font-size: 12px; font-weight: 700; color: var(--mut); }
+.hub-prazo.urgente { color: var(--erro); }
+.hub-detalhe { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+.hub-detalhe dl { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 0; }
+.hub-detalhe dt { color: var(--mut); }
+.hub-detalhe dd { margin: 0; }
+.hub-detalhe a { color: var(--brand); }
+.hub-texto { white-space: pre-wrap; margin: 4px 0 0; line-height: 1.5; }
+.hub-nota { padding: 10px 12px; border-radius: 6px; background: var(--bg); }
+.hub-nota p { margin: 4px 0 0; white-space: pre-wrap; }
+.hub-accoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.hub-subir { display: flex; flex-direction: column; gap: 6px; }
+.hub-subir-linha { display: flex; gap: 8px; flex-wrap: wrap; }
+.hub-subir-linha input { flex: 1; min-width: 240px; }
+.hub-progresso { position: relative; height: 22px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.hub-progresso span { position: absolute; inset: 0 auto 0 0; background: var(--brand); opacity: .35; }
+.hub-progresso em { position: relative; font-style: normal; font-size: 12px; padding: 0 8px; line-height: 22px; }
+/* O Início da F4 e o cartão «No Hub» um a seguir ao outro, sem o Início ocupar o ecrã todo. */
+.hub-inicio .ecra { min-height: 0; }
+.hub-inicio > .ecra + .ecra { padding-top: 0; }
