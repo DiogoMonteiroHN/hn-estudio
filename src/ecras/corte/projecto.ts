@@ -52,6 +52,8 @@ export interface Bruto {
   } | null;
   media: Media;
   claquete: { cena: string | null; take: number | null; plano: string | null } | null;
+  /** Silêncio da sala no início do bruto (amostra de ruído, F2), em ms do bruto. */
+  ruido_da_sala: { inicio_ms: number; fim_ms: number } | null;
 }
 
 export interface Media {

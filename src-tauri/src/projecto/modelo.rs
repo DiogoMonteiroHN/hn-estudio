@@ -111,6 +111,17 @@ pub struct Bruto {
     /// Cena e take lidos da claquete QR (F2). `null` se não houver.
     #[serde(default)]
     pub claquete: Option<Claquete>,
+    /// Silêncio da sala no início do bruto (≥ 4,5 s sem fala logo no primeiro segundo), em ms do bruto — amostra de
+    /// ruído para limpar o som mais tarde. Detectado pela F2; `null` se não houver.
+    #[serde(default)]
+    pub ruido_da_sala: Option<Trecho>,
+}
+
+/// Um trecho de um bruto, em ms.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Trecho {
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
 }
 
 /// Onde está o original (disco externo do Davi).

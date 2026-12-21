@@ -287,6 +287,7 @@ mod testes {
             id: "b".into(), nome: "b".into(),
             original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
             comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None,
+        ruido_da_sala: None,
         });
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None,
             palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![], claude: None });

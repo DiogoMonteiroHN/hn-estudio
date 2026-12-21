@@ -437,6 +437,7 @@ mod testes {
             comprimido: None,
             media: Media { duracao_ms: dur, ..Default::default() },
             claquete: q.map(|(c, t)| Claquete { cena: Some(c.into()), take: Some(t), plano: Some("1".into()) }),
+            ruido_da_sala: None,
         }
     }
 

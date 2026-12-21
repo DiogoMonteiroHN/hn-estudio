@@ -55,6 +55,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `media` | o que o ffprobe leu: `duracao_ms`, `largura`, `altura`, `fps_num`/`fps_den`, `codec_video`, `bits`, `rotacao`, `audio` (`canais`, `taxa_hz`, `codec`) |
 | `media.cor` | `curva` (`s-log3`, `rec709`, `hlg`… ou null), `gamut` (`s-gamut3.cine`…), `fonte` (`xml-sony`, `xml-sony-embutido`, `ffprobe`, `manual`) |
 | `claquete` | null, ou `cena`, `take`, `plano` lidos do QR (F2 escreve aqui) |
+| `ruido_da_sala` | null, ou `inicio_ms`, `fim_ms`: silêncio da sala no início do bruto (≥ 4,5 s sem fala), amostra de ruído detectada pela F2 e escrita na importação |
 
 ### `linha_do_tempo.faixas[].clips[]`
 `id`, `bruto_id`, `entrada_ms` e `saida_ms` (no bruto; saída exclusiva), `posicao_ms` (na linha do tempo),

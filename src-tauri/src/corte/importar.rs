@@ -42,6 +42,7 @@ pub fn importar_um(caminho: &Path) -> Result<Bruto, String> {
         comprimido: None,
         media,
         claquete: None,
+    ruido_da_sala: None,
     })
 }
 

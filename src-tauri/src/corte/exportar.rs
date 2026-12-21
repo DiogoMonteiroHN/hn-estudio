@@ -358,6 +358,7 @@ mod testes {
             id: "b".into(), nome: "C0009.MP4".into(),
             original: Original { caminho: "/nao/existe/C0009.MP4".into(), disco: Some("DAVI".into()), tamanho_bytes: 0, modificado_em: None },
             comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
+        ruido_da_sala: None,
         });
         p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 });
         let v = verificar(&p);
@@ -395,6 +396,7 @@ mod testes {
                            cor: Cor { curva: Some("s-log3".into()), gamut: Some("s-gamut3.cine".into()), fonte: None },
                            audio: Some(crate::projecto::AudioInfo { canais: 1, taxa_hz: 48000, codec: None }), ..Default::default() },
             claquete: None,
+        ruido_da_sala: None,
         });
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None, silencios_ms: vec![], claude: None,
             palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });

@@ -179,6 +179,7 @@ mod testes {
             comprimido: None,
             media: Media { duracao_ms: 10_000, ..Default::default() },
             claquete: None,
+        ruido_da_sala: None,
         }
     }
 

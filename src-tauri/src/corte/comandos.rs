@@ -20,6 +20,10 @@ pub async fn brutos_importar(app: tauri::AppHandle, caminhos: Vec<String>) -> Re
                         plano: Some(q.plano.to_string()),
                     });
                 }
+                // Silêncio da sala no início do bruto (F2): amostra de ruído para limpar o som mais tarde.
+                if let Some(r) = crate::claquete::amostra_de_ruido_guardada(&app, std::path::Path::new(&i.caminho)) {
+                    b.ruido_da_sala = Some(crate::projecto::Trecho { inicio_ms: r.inicio_ms, fim_ms: r.fim_ms });
+                }
             }
         }
         r
