@@ -66,6 +66,37 @@ function gerarVideo() {
   return saida;
 }
 
+/**
+ * Sem sessão: a app arranca sozinha? Abre-a com a porta de depuração do WebView2 pedida pela variável
+ * de ambiente (o mesmo que o msedgedriver faz) e vê se morre e se a porta abre.
+ */
+async function diagnosticar() {
+  if (process.platform !== "win32") return;
+  const linhas = [];
+  const app = spawn(APP, [], {
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let saida = "";
+  app.stdout.on("data", (d) => (saida += d));
+  app.stderr.on("data", (d) => (saida += d));
+  let fimCodigo = null;
+  app.on("exit", (c) => (fimCodigo = c));
+  let portaAbriu = false;
+  try {
+    await esperarPorta(9333, 20_000);
+    portaAbriu = true;
+  } catch {
+    /* não abriu */
+  }
+  linhas.push(`app viva depois de 20 s: ${fimCodigo === null ? "sim" : `não (saiu com ${fimCodigo})`}`);
+  linhas.push(`porta de depuração do WebView2 abriu: ${portaAbriu ? "sim" : "não"}`);
+  if (saida.trim()) linhas.push(`saída da app: ${saida.trim().slice(0, 2000)}`);
+  app.kill();
+  for (const l of linhas) console.log(`[diagnóstico] ${l}`);
+  passar("diagnóstico", linhas.join(" · "));
+}
+
 async function main() {
   mkdirSync(CAPTURAS, { recursive: true });
   if (!existsSync(APP)) throw new Error(`não encontrei a app em ${APP}`);
@@ -191,6 +222,7 @@ async function main() {
     }
   } catch (err) {
     falhar("sessão", err.message);
+    if (!browser) await diagnosticar();
   } finally {
     try {
       await browser?.deleteSession();
