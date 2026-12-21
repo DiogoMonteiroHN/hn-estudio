@@ -1,0 +1,69 @@
+/* Ecrã Capa (maquete CapaV2). */
+
+.capa { height: 100%; min-height: 680px; }
+.capa-fita { flex: none; gap: 10px; padding: 14px; }
+.capa-fita-topo { display: flex; align-items: center; gap: 10px; }
+.capa-fita-topo h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.capa-escolher { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; }
+.capa-escolher.centro { margin-left: 0; }
+.capa-tempo { font-size: 12px; font-weight: 700; color: var(--pri-text); min-width: 40px; text-align: right; }
+
+.capa-miniaturas { display: flex; gap: 6px; }
+.capa-miniatura {
+  flex: 1; height: 96px; border-radius: var(--raio-p); border: 0; padding: 0;
+  background: var(--lane) center / cover no-repeat;
+}
+.capa-miniatura.vazia { background: var(--lane); }
+.capa-miniatura.escolhida { outline: 3px solid var(--pri); outline-offset: 2px; }
+.capa-arrastar { width: 100%; accent-color: var(--brand); }
+.capa-video-escondido { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.capa-baixo { flex: 1; display: flex; gap: 16px; min-height: 0; }
+
+.capa-palco {
+  flex: 1; min-width: 0; border-radius: var(--raio); background: var(--palco); position: relative;
+  display: flex; align-items: center; justify-content: center; padding: 40px 16px; box-sizing: border-box;
+}
+.capa-palco-rotulo {
+  position: absolute; left: 14px; top: 12px; padding: 4px 10px; border-radius: var(--raio-chip);
+  background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 11px; font-weight: 600;
+}
+.capa-palco-nota { position: absolute; right: 14px; bottom: 12px; color: rgba(255, 255, 255, 0.75); font-size: 11px; }
+.capa-quadro { position: relative; height: 100%; max-height: 640px; aspect-ratio: 9 / 16; }
+.capa-canvas { display: block; width: 100%; height: 100%; border-radius: var(--raio-p); }
+.capa-zona-grelha {
+  position: absolute; left: 0; right: 0; top: 12.5%; height: 75%;
+  border-top: 2px dashed rgba(255, 255, 255, 0.8); border-bottom: 2px dashed rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+.capa-vazia {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 16px; color: rgba(255, 255, 255, 0.75); font-size: 12px;
+}
+
+.capa-grelha { width: 240px; flex: none; gap: 10px; padding: 14px; }
+.capa-grelha-mosaico { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.capa-grelha-esta { width: 100%; aspect-ratio: 3 / 4; height: auto; border-radius: 3px; outline: 2px solid var(--pri); }
+.capa-grelha-outra { aspect-ratio: 3 / 4; border-radius: 3px; background: var(--lane); }
+
+.capa-texto { width: 320px; flex: none; gap: 10px; padding: 14px; overflow: auto; }
+.campo {
+  height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--raio-p);
+  background: var(--input); color: var(--fg); font-size: 13px;
+}
+.capa-modelos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.capa-modelo {
+  height: 54px; border-radius: var(--raio-p); border: 1px solid var(--border); background: var(--card);
+  color: var(--fg); font-weight: 700; font-size: 12px;
+}
+.capa-modelo.escolhido { border: 1.5px solid var(--fg); }
+.capa-enquadrar { display: flex; align-items: center; gap: 10px; }
+.capa-enquadrar input { flex: 1; accent-color: var(--brand); }
+.capa-accoes { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.capa-guardada { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--raio-p); background: var(--ok-soft); }
+.capa-caminho { word-break: break-all; }
+
+@media (max-width: 1240px) {
+  .capa-baixo { flex-wrap: wrap; }
+  .capa-palco { flex-basis: 100%; min-height: 520px; }
+}

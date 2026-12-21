@@ -1,0 +1,239 @@
+// Desenho da capa em canvas, sempre a 1080×1920. O ecrã mostra o mesmo canvas reduzido,
+// por isso o que se vê é exactamente o PNG que sai.
+
+import { letra, marca } from "../../tema/tokens";
+
+export const LARGURA = 1080;
+export const ALTURA = 1920;
+
+/**
+ * Parte da capa que aparece na grelha do perfil: 3:4 ao centro (1080×1440).
+ * ⚠️ Recorte por confirmar na rede (o plano diz «a confirmar»).
+ */
+export const GRELHA = { y: (ALTURA - 1440) / 2, altura: 1440 } as const;
+
+export type Modelo = "centro" | "cima" | "antesDepois" | "soLogo";
+
+export const MODELOS: { id: Modelo; nome: string }[] = [
+  { id: "centro", nome: "Título ao centro" },
+  { id: "cima", nome: "Título em cima" },
+  { id: "antesDepois", nome: "Antes / depois" },
+  { id: "soLogo", nome: "Só logo" },
+];
+
+export interface Fonte {
+  imagem: CanvasImageSource;
+  largura: number;
+  altura: number;
+}
+
+export interface OpcoesCapa {
+  fotograma: Fonte | null;
+  /** Só no modelo antes/depois. */
+  antes: Fonte | null;
+  titulo: string;
+  modelo: Modelo;
+  /** Nitidez e luz, só na capa (filtro leve, não mexe no vídeo). */
+  melhorar: boolean;
+  /** Sem a caixa rosa por trás da palavra destacada. */
+  semFundoTitulo: boolean;
+  /** 0 = encostado à esquerda/cima, 0.5 = ao centro, 1 = direita/baixo (quando a imagem não é 9:16). */
+  enquadrar: number;
+  /** Texto do logo, provisório até as Marcas do Hub darem o logo verdadeiro. */
+  logo: string;
+}
+
+export interface Palavra {
+  texto: string;
+  destaque: boolean;
+}
+
+/** «O erro que *estraga* a unha» → palavras, com destaque nas que estão entre asteriscos. */
+export function partirTitulo(titulo: string): Palavra[] {
+  const palavras: Palavra[] = [];
+  let dentro = false;
+  for (const bocado of titulo.split(/(\*)/)) {
+    if (bocado === "*") {
+      dentro = !dentro;
+      continue;
+    }
+    for (const p of bocado.split(/\s+/)) {
+      if (p) palavras.push({ texto: p.toLocaleUpperCase("pt-PT"), destaque: dentro });
+    }
+  }
+  return palavras;
+}
+
+/** Quebra gulosa em linhas que cabem em `larguraMax`. Uma palavra sozinha maior que a linha fica numa linha. */
+export function quebrarLinhas(
+  palavras: Palavra[],
+  medir: (texto: string) => number,
+  larguraMax: number,
+  folgaDestaque = 0,
+): Palavra[][] {
+  const linhas: Palavra[][] = [];
+  let actual: Palavra[] = [];
+  const largura = (ps: Palavra[]) =>
+    medir(ps.map((p) => p.texto).join(" ")) + ps.filter((p) => p.destaque).length * folgaDestaque;
+  for (const p of palavras) {
+    const tentativa = [...actual, p];
+    if (actual.length > 0 && largura(tentativa) > larguraMax) {
+      linhas.push(actual);
+      actual = [p];
+    } else {
+      actual = tentativa;
+    }
+  }
+  if (actual.length) linhas.push(actual);
+  return linhas;
+}
+
+/** Retângulo de «cobrir» (como object-fit: cover) com o ponto de enquadramento. */
+export function cobrir(
+  fonteL: number,
+  fonteA: number,
+  destL: number,
+  destA: number,
+  enquadrar: number,
+): { x: number; y: number; l: number; a: number } {
+  const escala = Math.max(destL / fonteL, destA / fonteA);
+  const l = fonteL * escala;
+  const a = fonteA * escala;
+  const e = Math.min(1, Math.max(0, enquadrar));
+  return { x: (destL - l) * e, y: (destA - a) * e, l, a };
+}
+
+function caixaRedonda(ctx: CanvasRenderingContext2D, x: number, y: number, l: number, a: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + l, y, x + l, y + a, r);
+  ctx.arcTo(x + l, y + a, x, y + a, r);
+  ctx.arcTo(x, y + a, x, y, r);
+  ctx.arcTo(x, y, x + l, y, r);
+  ctx.closePath();
+}
+
+function desenharFonte(
+  ctx: CanvasRenderingContext2D,
+  fonte: Fonte,
+  x: number,
+  y: number,
+  l: number,
+  a: number,
+  op: OpcoesCapa,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, l, a);
+  ctx.clip();
+  const c = cobrir(fonte.largura, fonte.altura, l, a, op.enquadrar);
+  if (op.melhorar) ctx.filter = "contrast(1.08) saturate(1.08) brightness(1.03)";
+  ctx.drawImage(fonte.imagem, x + c.x, y + c.y, c.l, c.a);
+  ctx.restore();
+}
+
+function etiqueta(ctx: CanvasRenderingContext2D, texto: string, x: number, y: number, tamanho: number, centrar = false) {
+  ctx.save();
+  ctx.font = `700 ${tamanho}px ${letra}`;
+  const padX = tamanho * 0.8;
+  const padY = tamanho * 0.3;
+  const l = ctx.measureText(texto).width + padX * 2;
+  const a = tamanho + padY * 2;
+  const x0 = centrar ? x - l / 2 : x;
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  caixaRedonda(ctx, x0, y, l, a, tamanho * 0.5);
+  ctx.fill();
+  ctx.fillStyle = marca.tinta;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(texto, x0 + padX, y + a / 2 + tamanho * 0.04);
+  ctx.restore();
+}
+
+function desenharTitulo(ctx: CanvasRenderingContext2D, op: OpcoesCapa, centroY: number | null, topoY: number | null) {
+  const palavras = partirTitulo(op.titulo);
+  if (palavras.length === 0) return;
+  const margem = 90;
+  const larguraMax = LARGURA - margem * 2;
+  let tamanho = 118;
+  let linhas: Palavra[][] = [];
+  const padDestaque = () => tamanho * 0.3;
+  for (; tamanho >= 64; tamanho -= 6) {
+    ctx.font = `800 ${tamanho}px ${letra}`;
+    linhas = quebrarLinhas(palavras, (t) => ctx.measureText(t).width, larguraMax, op.semFundoTitulo ? 0 : padDestaque() * 2);
+    const maisLarga = Math.max(...linhas.map((l) => ctx.measureText(l.map((p) => p.texto).join(" ")).width));
+    if (linhas.length <= 4 && maisLarga <= larguraMax) break;
+  }
+  const alturaLinha = tamanho * 1.12;
+  const alturaBloco = alturaLinha * linhas.length;
+  const y0 = topoY ?? (centroY ?? ALTURA / 2) - alturaBloco / 2;
+
+  ctx.save();
+  ctx.font = `800 ${tamanho}px ${letra}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const espaco = ctx.measureText(" ").width;
+
+  linhas.forEach((linha, i) => {
+    const pad = op.semFundoTitulo ? 0 : padDestaque();
+    const larguras = linha.map((p) => ctx.measureText(p.texto).width + (p.destaque ? pad * 2 : 0));
+    const total = larguras.reduce((s, l) => s + l, 0) + espaco * (linha.length - 1);
+    let x = (LARGURA - total) / 2;
+    const yMeio = y0 + alturaLinha * i + alturaLinha / 2;
+    linha.forEach((p, j) => {
+      if (p.destaque && !op.semFundoTitulo) {
+        ctx.save();
+        ctx.fillStyle = marca.rosa;
+        caixaRedonda(ctx, x, yMeio - tamanho * 0.56, larguras[j], tamanho * 1.08, tamanho * 0.22);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.fillStyle = marca.branco;
+      // Sombra só no texto, para se ler sobre qualquer fotograma.
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = tamanho * 0.3;
+      ctx.shadowOffsetY = tamanho * 0.06;
+      ctx.fillText(p.texto, x + (p.destaque ? pad : 0), yMeio + tamanho * 0.04);
+      ctx.restore();
+      x += larguras[j] + espaco;
+    });
+  });
+  ctx.restore();
+}
+
+/** Desenha a capa inteira em `ctx` (que deve ter 1080×1920). */
+export function desenharCapa(ctx: CanvasRenderingContext2D, op: OpcoesCapa) {
+  ctx.save();
+  ctx.clearRect(0, 0, LARGURA, ALTURA);
+  ctx.fillStyle = "#26262C";
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
+
+  if (op.modelo === "antesDepois") {
+    const meio = ALTURA / 2;
+    if (op.antes) desenharFonte(ctx, op.antes, 0, 0, LARGURA, meio, op);
+    if (op.fotograma) desenharFonte(ctx, op.fotograma, 0, meio, LARGURA, meio, op);
+    ctx.fillStyle = marca.branco;
+    ctx.fillRect(0, meio - 4, LARGURA, 8);
+    etiqueta(ctx, op.antes ? "ANTES" : "ANTES · por marcar", 63, GRELHA.y + 40, 40);
+    etiqueta(ctx, "DEPOIS", 63, meio + 40, 40);
+    desenharTitulo(ctx, op, meio, null);
+  } else {
+    if (op.fotograma) desenharFonte(ctx, op.fotograma, 0, 0, LARGURA, ALTURA, op);
+    if (op.modelo === "centro") desenharTitulo(ctx, op, GRELHA.y + GRELHA.altura / 2, null);
+    if (op.modelo === "cima") desenharTitulo(ctx, op, null, GRELHA.y + 90);
+  }
+
+  if (op.logo) {
+    if (op.modelo === "soLogo") etiqueta(ctx, op.logo, LARGURA / 2, ALTURA / 2 - 60, 72, true);
+    else etiqueta(ctx, op.logo, 63, 63, 45);
+  }
+  ctx.restore();
+}
+
+/** Copia o recorte da grelha (3:4) da capa para um canvas pequeno. */
+export function desenharRecorteGrelha(destino: CanvasRenderingContext2D, capa: HTMLCanvasElement) {
+  const { width, height } = destino.canvas;
+  destino.clearRect(0, 0, width, height);
+  destino.drawImage(capa, 0, GRELHA.y, LARGURA, GRELHA.altura, 0, 0, width, height);
+}

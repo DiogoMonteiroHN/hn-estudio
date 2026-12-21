@@ -3,6 +3,8 @@ pub mod corte;
 pub mod projecto;
 // F2 · lista de planos e claquete QR
 pub mod claquete;
+// F4 · capa
+pub mod capa;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
 #[tauri::command]
@@ -37,6 +39,9 @@ pub fn run() {
             corte::comandos::brutos_importar,
             corte::comandos::ferramentas_estado,
             corte::comandos::ficheiros_existem,
+            // F4 · capa
+            capa::capa_guardar,
+            capa::capa_abrir_pasta,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao arrancar o HN Estúdio");
