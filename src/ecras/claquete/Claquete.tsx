@@ -16,6 +16,7 @@ import {
   RefClaquete,
   ResultadoBruto,
   nomeDoFicheiro,
+  TITULO_APOIO,
 } from "./tipos";
 
 const EXTENSOES_VIDEO = /\.(mp4|mov|mxf|m4v|avi|mkv|mts|m2ts)$/i;
@@ -443,8 +444,11 @@ function ListaDaPeca({ lista, onQr, ...ed }: { lista: ListaDePlanos; onQr: (r: R
       <div className="cq-barra">
         <div style={{ width: planos.length ? `${(100 * comBruto) / planos.length}%` : 0 }} />
       </div>
-      {lista.cenas.length === 0 && (
-        <p className="mut">Esta peça não tem roteiro no Hub (ou está vazio). Acrescenta as cenas à mão.</p>
+      {lista.cenas.every((c) => c.titulo === TITULO_APOIO) && (
+        <p className="mut">
+          Esta peça não tem roteiro no Hub (ou está vazio). Acrescenta as cenas à mão
+          {lista.cenas.length > 0 && "; os planos de apoio já cá estão"}.
+        </p>
       )}
       {lista.cenas.map((c) => {
         const semTakes = c.planos.every((p) => p.takes.length === 0);

@@ -46,6 +46,40 @@ pub struct ListaDePlanos {
     /// A peça já não está na fila do Davi (entregue, aprovada…): a lista guarda-se mas não aparece.
     #[serde(default)]
     pub fora_da_fila: bool,
+    /// Já se acrescentaram os planos de apoio (uma vez por peça; se o Davi os apagar, não voltam).
+    #[serde(default)]
+    pub apoio_acrescentado: bool,
+}
+
+/// Título da cena dos planos de apoio.
+pub const TITULO_APOIO: &str = "Planos de apoio";
+
+/// Os planos de apoio que cada peça leva por omissão (regra de gravação da casa): curtos, de 3 a 5 s.
+const PLANOS_DE_APOIO: [&str; 5] = [
+    "Produto fechado (3–5 s)",
+    "Produto a abrir (3–5 s)",
+    "Pincel a carregar (3–5 s)",
+    "Mão a aplicar (3–5 s)",
+    "Resultado à luz (3–5 s)",
+];
+
+fn cena_de_apoio(numero: u32) -> Cena {
+    Cena {
+        numero,
+        titulo: TITULO_APOIO.to_string(),
+        planos: PLANOS_DE_APOIO
+            .iter()
+            .enumerate()
+            .map(|(i, d)| Plano { numero: i as u32 + 1, descricao: d.to_string(), takes: vec![] })
+            .collect(),
+    }
+}
+
+/// Cenas do roteiro (se houver) e, no fim, a cena dos planos de apoio.
+fn cenas_novas(roteiro: Option<&str>) -> Vec<Cena> {
+    let mut c = roteiro.map(cenas_do_roteiro).unwrap_or_default();
+    c.push(cena_de_apoio(c.len() as u32 + 1));
+    c
 }
 
 /// O que a fila do Hub (F3) dá de cada peça de vídeo.
@@ -200,19 +234,29 @@ impl Dados {
                     l.peca_titulo = p.titulo.clone();
                     l.prazo = p.prazo.clone();
                     l.fora_da_fila = false;
-                    let veio_do_roteiro = l.roteiro_usado.is_some() || l.cenas.is_empty();
+                    // Ainda não mexida à mão: veio do roteiro, ou só tem os planos de apoio por omissão.
+                    let veio_do_roteiro =
+                        l.roteiro_usado.is_some() || l.cenas.iter().all(|c| c.titulo == TITULO_APOIO);
                     if veio_do_roteiro && !l.tem_takes() && roteiro.is_some() && l.roteiro_usado != roteiro {
-                        l.cenas = cenas_do_roteiro(roteiro.as_deref().unwrap());
+                        l.cenas = cenas_novas(roteiro.as_deref());
                         l.roteiro_usado = roteiro;
+                        l.apoio_acrescentado = true;
+                    }
+                    // Listas de antes dos planos de apoio: acrescentam-se uma vez, no fim.
+                    if !l.apoio_acrescentado {
+                        let n = l.cenas.iter().map(|c| c.numero).max().unwrap_or(0) + 1;
+                        l.cenas.push(cena_de_apoio(n));
+                        l.apoio_acrescentado = true;
                     }
                 }
                 None => self.listas.push(ListaDePlanos {
                     peca_id: p.id.clone(),
                     peca_titulo: p.titulo.clone(),
-                    cenas: roteiro.as_deref().map(cenas_do_roteiro).unwrap_or_default(),
+                    cenas: cenas_novas(roteiro.as_deref()),
                     roteiro_usado: roteiro,
                     prazo: p.prazo.clone(),
                     fora_da_fila: false,
+                    apoio_acrescentado: true,
                 }),
             }
         }
@@ -449,6 +493,7 @@ pub fn dados_de_exemplo() -> Dados {
                 roteiro_usado: None,
                 prazo: None,
                 fora_da_fila: false,
+                apoio_acrescentado: false,
             },
             ListaDePlanos {
                 peca_id: "exemplo-2".into(),
@@ -464,6 +509,7 @@ pub fn dados_de_exemplo() -> Dados {
                 roteiro_usado: None,
                 prazo: None,
                 fora_da_fila: false,
+                apoio_acrescentado: false,
             },
         ],
         por_arrumar: vec![],
@@ -533,16 +579,26 @@ mod testes {
         let p = |r: Option<&str>| PecaParaPlanos { id: "hub-1".into(), titulo: "Reel".into(), roteiro: r.map(Into::into), prazo: None };
         assert!(d.juntar_pecas(&[p(None)]));
         assert!(d.listas.iter().all(|l| !l.peca_id.starts_with("exemplo-")), "exemplos saem");
-        assert!(d.lista("hub-1").unwrap().cenas.is_empty());
-        // o roteiro chega depois: refaz
+        // sem roteiro: só os planos de apoio
+        let l = d.lista("hub-1").unwrap();
+        assert_eq!(l.cenas.len(), 1);
+        assert_eq!(l.cenas[0].titulo, TITULO_APOIO);
+        assert_eq!(l.cenas[0].planos.len(), 5);
+        // o roteiro chega depois: refaz, com os planos de apoio no fim
         assert!(d.juntar_pecas(&[p(Some("A.\n\nB."))]));
-        assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 2);
+        let l = d.lista("hub-1").unwrap();
+        assert_eq!(l.cenas.len(), 3);
+        assert_eq!((l.cenas[2].numero, l.cenas[2].titulo.as_str()), (3, TITULO_APOIO));
         assert!(!d.juntar_pecas(&[p(Some("A.\n\nB."))]), "igual: não muda");
         // filmou-se: o roteiro novo já não mexe
         let r = RefClaquete { peca_id: "hub-1".into(), cena: 1, plano: 1, take: 1 };
         d.marcar_gravado(&r, 1).unwrap();
         d.juntar_pecas(&[p(Some("Outro roteiro."))]);
-        assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 2);
+        assert_eq!(d.lista("hub-1").unwrap().cenas.len(), 3);
+        // apagados à mão, os planos de apoio não voltam
+        d.remover("hub-1", 3, None).unwrap();
+        d.juntar_pecas(&[p(Some("Outro roteiro."))]);
+        assert!(d.lista("hub-1").unwrap().cenas.iter().all(|c| c.titulo != TITULO_APOIO));
     }
 
     #[test]
@@ -556,8 +612,9 @@ mod testes {
         };
         d.juntar_pecas(&[pc("tarde", Some("2026-12-30")), pc("sem", None), pc("cedo", Some("2026-12-22"))]);
         let f = d.falta_filmar();
-        let ordem: Vec<(&str, u32)> = f.iter().map(|x| (x.peca_id.as_str(), x.cena)).collect();
+        let ordem: Vec<(&str, u32)> = f.iter().filter(|x| x.cena < 3).map(|x| (x.peca_id.as_str(), x.cena)).collect();
         assert_eq!(ordem, vec![("cedo", 1), ("cedo", 2), ("tarde", 1), ("tarde", 2), ("sem", 1), ("sem", 2)]);
+        assert_eq!(f.len(), 3 * (2 + 5), "cada peça: 2 cenas do roteiro + 5 planos de apoio");
         assert_eq!(f[0].prazo.as_deref(), Some("2026-12-22"));
         // «cedo» sai da fila (entregue): deixa de aparecer, mas a lista guarda-se
         d.juntar_pecas(&[pc("tarde", Some("2026-12-30")), pc("sem", None)]);
@@ -566,6 +623,26 @@ mod testes {
         // volta à fila (alterações pedidas): aparece outra vez
         d.juntar_pecas(&[pc("cedo", Some("2026-12-22"))]);
         assert!(!d.lista("cedo").unwrap().fora_da_fila);
+    }
+
+    #[test]
+    fn listas_antigas_recebem_os_planos_de_apoio_uma_vez() {
+        let mut d = Dados::default();
+        let pc = PecaParaPlanos { id: "x".into(), titulo: "x".into(), roteiro: None, prazo: None };
+        d.listas.push(ListaDePlanos {
+            peca_id: "x".into(),
+            peca_titulo: "x".into(),
+            cenas: vec![Cena { numero: 4, titulo: "Feita à mão".into(), planos: vec![] }],
+            roteiro_usado: None,
+            prazo: None,
+            fora_da_fila: false,
+            apoio_acrescentado: false,
+        });
+        d.juntar_pecas(&[pc.clone()]);
+        d.juntar_pecas(&[pc]);
+        let l = d.lista("x").unwrap();
+        assert_eq!(l.cenas.len(), 2);
+        assert_eq!((l.cenas[1].numero, l.cenas[1].planos.len()), (5, 5));
     }
 
     #[test]

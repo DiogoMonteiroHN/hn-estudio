@@ -38,7 +38,12 @@ export interface ListaDePlanos {
   prazo: string | null;
   /** a peça saiu da fila do Davi: a lista guarda-se mas não aparece */
   fora_da_fila: boolean;
+  /** os 5 planos de apoio por omissão já foram acrescentados (apagados, não voltam) */
+  apoio_acrescentado: boolean;
 }
+
+/** Título da cena com os planos de apoio por omissão (igual a modelo.rs). */
+export const TITULO_APOIO = "Planos de apoio";
 
 export interface BrutoPorArrumar {
   caminho: string;

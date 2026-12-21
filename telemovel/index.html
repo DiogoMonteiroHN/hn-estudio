@@ -224,7 +224,7 @@ async function desenhar() {
     bloco.append(mais);
     caixa.append(bloco);
   }
-  if (!l.cenas.length) caixa.append(el("p", "mut", "Esta peça não tem roteiro no Hub. Cria as cenas aqui ou no computador."));
+  if (l.cenas.every((c) => c.titulo === "Planos de apoio")) caixa.append(el("p", "mut", "Esta peça não tem roteiro no Hub. Cria as cenas aqui ou no computador."));
   const novaCena = el("button", "acrescentar cena", "+ Acrescentar cena");
   novaCena.type = "button";
   novaCena.onclick = () => acrescentar("/api/cena", "Título da cena nova?", (t) => ({ peca_id: l.peca_id, titulo: t }));
