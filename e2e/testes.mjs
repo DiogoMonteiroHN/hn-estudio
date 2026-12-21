@@ -222,6 +222,38 @@ async function testarCorte(browser, erros, pastaExportar) {
     await foto("92-corte-analisado");
   }))) return;
 
+  // Regra de edição: primeiro o corte. Exportar com sugestões por decidir tem de ser recusado com um aviso;
+  // depois decidem-se (a primeira recusada, as outras aceites) e só então se exporta.
+  if (!(await passo("exportar com sugestões por decidir é recusado", async () => {
+    const pendentes = await browser.execute(() =>
+      [...document.querySelectorAll("main button")].filter((b) => (b.textContent ?? "").trim() === "Agora não").length,
+    );
+    if (pendentes === 0) throw new Error("a análise não deixou sugestões por decidir: o teste do aviso não se pode fazer");
+    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
+    await browser.waitUntil(async () => Boolean(await browser.execute(() => document.querySelector(".corte-erro"))), {
+      timeout: 15_000, interval: 500, timeoutMsg: "exportar com sugestões por decidir não mostrou aviso",
+    });
+    const aviso = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
+    if (!aviso.includes("por decidir")) throw new Error(`aviso inesperado: ${aviso}`);
+    if (existsSync(path.join(pastaExportar, "Teste automatico.mp4"))) throw new Error("exportou apesar das sugestões por decidir");
+    // Decidir: recusar a primeira, aceitar as restantes (uma de cada vez: o ecrã volta a desenhar-se).
+    let primeira = true;
+    for (let i = 0; i < 200; i++) {
+      const r = await browser.execute((recusar) => {
+        const botoes = [...document.querySelectorAll("main button")];
+        const alvo = botoes.find((b) => (b.textContent ?? "").trim() === (recusar ? "Agora não" : "Aceitar"));
+        if (!alvo) return "acabou";
+        alvo.click();
+        return "ok";
+      }, primeira);
+      if (r === "acabou") break;
+      primeira = false;
+      await browser.pause(300);
+    }
+    await esperarTexto(browser, "0 por decidir", 15_000, "ficaram sugestões por decidir");
+    await foto("925-corte-decidido");
+  }))) return;
+
   await passo("exportar 1080×1920", async () => {
     if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
     await browser.waitUntil(async () => {
