@@ -5,16 +5,20 @@ $ErrorActionPreference = 'Stop'
 $repo = 'ggml-org/whisper.cpp'
 $tmp = Join-Path $env:RUNNER_TEMP 'whisper'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-$tag = gh release view --repo $repo --json tagName --jq '.tagName'
-$nomes = @(gh release view $tag --repo $repo --json assets --jq '.assets[].name')
-Write-Host "Ficheiros da release ${tag}:"; $nomes | ForEach-Object { Write-Host " - $_" }
-# Build só de CPU para Windows x64 (sem CUDA/BLAS/Vulkan, que pedem drivers ou DLLs extra).
-$preferidos = @('whisper-bin-x64.zip', 'whisper-cpu-bin-x64.zip')
-$nome = $preferidos | Where-Object { $nomes -contains $_ } | Select-Object -First 1
-if (-not $nome) {
-  $nome = $nomes | Where-Object { $_ -match 'bin-x64\.zip$' -and $_ -notmatch 'cublas|cuda|blas|vulkan|openvino|arm|win32' } | Select-Object -First 1
+# A release mais recente pode ainda não ter os binários (a v1.9.6 saiu sem ficheiros): procura-se, das 15 mais
+# recentes, a primeira que tenha o zip de CPU para Windows x64 (sem CUDA/BLAS/Vulkan, que pedem drivers ou DLLs extra).
+$releases = gh api "repos/$repo/releases?per_page=15" | ConvertFrom-Json
+$tag = $null; $nome = $null
+foreach ($r in $releases) {
+  $nomes = @($r.assets | ForEach-Object { $_.name })
+  $nome = @('whisper-bin-x64.zip', 'whisper-cpu-bin-x64.zip') | Where-Object { $nomes -contains $_ } | Select-Object -First 1
+  if (-not $nome) {
+    $nome = $nomes | Where-Object { $_ -match 'bin-x64\.zip$' -and $_ -notmatch 'cublas|cuda|blas|vulkan|openvino|arm|win32' } | Select-Object -First 1
+  }
+  if ($nome) { $tag = $r.tag_name; break }
+  Write-Host "Release $($r.tag_name) sem zip para Windows x64 ($($nomes.Count) ficheiros); a ver a anterior"
 }
-if (-not $nome) { throw "Não encontrei um zip do whisper-cli para Windows x64 em $repo $tag" }
+if (-not $nome) { throw "Não encontrei um zip do whisper-cli para Windows x64 nas últimas releases de $repo" }
 Write-Host "whisper.cpp escolhido: $tag / $nome"
 gh release download $tag --repo $repo --pattern $nome --dir $tmp --clobber
 if (-not (Test-Path (Join-Path $tmp $nome))) { throw "A descarga de $nome falhou" }
