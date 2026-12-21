@@ -1,0 +1,54 @@
+//! Onde estão o ffmpeg e o ffprobe, e como os chamar.
+//!
+//! No Windows vão dentro do instalador como «sidecar» do Tauri (`externalBin` em `tauri.windows.conf.json`): o
+//! instalador põe `ffmpeg.exe` e `ffprobe.exe` ao lado de `hn-estudio.exe`. Builds LGPL (BtbN/FFmpeg-Builds),
+//! ver `docs/licencas.md`. Em desenvolvimento (Linux/Mac) usa-se o que estiver no PATH.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+/// Nome do executável no sistema actual.
+fn nome_exe(base: &str) -> String {
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        base.to_string()
+    }
+}
+
+/// Caminho de uma ferramenta (`ffmpeg` ou `ffprobe`): primeiro ao lado do editor, depois o PATH.
+pub fn caminho(base: &str) -> PathBuf {
+    let nome = nome_exe(base);
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(pasta) = exe.parent() {
+            let ao_lado = pasta.join(&nome);
+            if ao_lado.is_file() {
+                return ao_lado;
+            }
+        }
+    }
+    PathBuf::from(nome)
+}
+
+/// Comando pronto a correr, sem abrir janela de consola no Windows.
+pub fn comando(base: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(caminho(base));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
+/// Versão do ffmpeg/ffprobe encontrado (primeira linha de `-version`), ou o erro.
+pub fn versao(base: &str) -> Result<String, String> {
+    let saida = comando(base)
+        .arg("-version")
+        .output()
+        .map_err(|e| format!("não encontrei o {base} ({}): {e}", caminho(base).display()))?;
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    Ok(texto.lines().next().unwrap_or("").to_string())
+}

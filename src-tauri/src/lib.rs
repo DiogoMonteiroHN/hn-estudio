@@ -1,4 +1,5 @@
 // F1 · projecto e primeiro corte
+pub mod corte;
 pub mod projecto;
 // F2 · lista de planos e claquete QR
 pub mod claquete;
@@ -13,6 +14,7 @@ fn versao_do_editor() -> String {
 pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
+        .plugin(tauri_plugin_dialog::init()) // F1 · escolher brutos
         .invoke_handler(tauri::generate_handler![
             versao_do_editor,
             // F1 · projecto
@@ -31,6 +33,10 @@ pub fn run() {
             claquete::claquete_telemovel_desligar,
             claquete::claquete_ler_brutos,
             claquete::claquete_arrumar_a_mao,
+            // F1 · primeiro corte
+            corte::comandos::brutos_importar,
+            corte::comandos::ferramentas_estado,
+            corte::comandos::ficheiros_existem,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao arrancar o HN Estúdio");

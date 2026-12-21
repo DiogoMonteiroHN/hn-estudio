@@ -10,3 +10,5 @@ src-tauri/gen/
 *.mov
 *.mxf
 *.wav
+# ffmpeg/ffprobe descarregados no Actions (scripts/ffmpeg-windows.ps1)
+src-tauri/binaries/
