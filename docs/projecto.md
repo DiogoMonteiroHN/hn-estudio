@@ -1,0 +1,117 @@
+# Formato do projecto do HN Estúdio — versão 1
+
+Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (Rust, a fonte) e
+`src/ecras/corte/projecto.ts` (tipos do ecrã). **Quem mudar o formato muda os dois e este documento no mesmo commit.**
+
+## O ficheiro
+- Um ficheiro JSON por peça, extensão **`.hnestudio`**, em UTF-8.
+- Sítio por omissão: `Documentos/HN Estúdio/Projectos/<id>.hnestudio` (comando `projecto_caminho_por_omissao`).
+  A cópia na pasta da peça no Drive é da F3 (ligação ao Hub).
+- **Grava sozinho:** o ecrã usa `useProjecto` (em `projecto.ts`), que grava até 1,5 s depois de cada alteração.
+- **Gravação atómica** (`projecto::gravar`): escreve `<ficheiro>.tmp`, força a escrita no disco, copia o ficheiro
+  actual para `<ficheiro>.anterior` e só então troca. Se o computador desligar a meio, fica sempre um ficheiro bom.
+- **`revisao`** sobe 1 a cada gravação. Se o ficheiro no disco tiver uma revisão **maior** do que a do projecto aberto
+  (outra cópia gravou entretanto, ex.: sincronização do Drive), a gravação é **recusada** com «o projecto no disco é
+  mais recente» — nunca se pisa trabalho mais novo.
+
+## Regras
+- **Tempos em milissegundos inteiros** (campos `_ms`). Nada de segundos com vírgula.
+- O que não se sabe é `null`, nunca um valor inventado.
+- `formato` é sempre `"hn-estudio-projecto"`; um JSON sem isto é recusado.
+- `versao` é a do formato (hoje **1**). Um ficheiro com versão maior é recusado («actualiza o HN Estúdio»).
+  Campos **novos** entram com valor por omissão e **sem** subir a versão; só se sobe quando um campo muda de
+  significado, com a migração escrita em `projecto::de_json`.
+- Ao abrir e ao gravar o projecto é validado: ids de brutos e clips únicos, cada clip e sugestão aponta para um bruto
+  do projecto, `saida_ms > entrada_ms`, `velocidade > 0`.
+- O projecto **não guarda dados do Hub que lá vivem** (marca, tabela dos destinos, aprovação): só o id e a cópia do
+  destino usado para o render (para o render ser reprodutível).
+
+## Campos
+
+| Campo | Tipo | O que é |
+|---|---|---|
+| `formato` | texto | `"hn-estudio-projecto"` |
+| `versao` | número | versão do formato (1) |
+| `id` | texto | UUID v4 do projecto |
+| `criado_em`, `gravado_em` | texto | RFC 3339 UTC |
+| `revisao` | número | sobe a cada gravação |
+| `peca` | objecto | `id_hub` (id da peça no Hub ou null), `titulo`, `marca`, `drive_pasta_id` |
+| `destino` | objecto | `codigo`, `nome`, `largura`, `altura`, `fps`, `codec_video`, `volume_lufs`, `pico_real_dbtp` (por omissão −1). Por omissão: Reels 1080×1920, 30 fps, h264, −14 LUFS |
+| `brutos[]` | lista | ficheiros filmados (abaixo) |
+| `linha_do_tempo.faixas[]` | lista | `id`, `tipo` (`video`/`audio`), `nome`, `mudo`, `clips[]` |
+| `corte` | objecto | `transcricoes[]` e `sugestoes[]` (abaixo) |
+| `legendas` | objecto | `estilo` e `blocos[]` (abaixo) |
+| `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
+
+### `brutos[]`
+| Campo | O que é |
+|---|---|
+| `id` | id do bruto no projecto |
+| `nome` | nome do ficheiro original (`C0012.MP4`) |
+| `original.caminho` | caminho absoluto onde foi importado (disco externo do Davi) |
+| `original.disco` | etiqueta do disco, para avisar «liga o disco X» (null se não se souber) |
+| `original.tamanho_bytes`, `original.modificado_em` | para reconhecer o mesmo ficheiro se mudar de caminho |
+| `comprimido` | null, ou `caminho` local, `drive_id`, `largura`, `altura` da cópia comprimida que sobe ao Drive (só os brutos da linha do tempo, completos) |
+| `media` | o que o ffprobe leu: `duracao_ms`, `largura`, `altura`, `fps_num`/`fps_den`, `codec_video`, `bits`, `rotacao`, `audio` (`canais`, `taxa_hz`, `codec`) |
+| `media.cor` | `curva` (`s-log3`, `rec709`, `hlg`… ou null), `gamut` (`s-gamut3.cine`…), `fonte` (`xml-sony`, `xml-sony-embutido`, `ffprobe`, `manual`) |
+| `claquete` | null, ou `cena`, `take`, `plano` lidos do QR (F2 escreve aqui) |
+
+### `linha_do_tempo.faixas[].clips[]`
+`id`, `bruto_id`, `entrada_ms` e `saida_ms` (no bruto; saída exclusiva), `posicao_ms` (na linha do tempo),
+`velocidade` (1 = normal, 0,5 = câmara lenta a 50%). Duração na linha do tempo = (saída − entrada) / velocidade.
+Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
+
+### `corte`
+- `transcricoes[]`: `bruto_id`, `motor` (ex.: `whisper.cpp ggml-small`), `lingua`, `palavras[]` com `texto`,
+  `inicio_ms`, `fim_ms`, `confianca` — tempos **no bruto**.
+- `sugestoes[]`: `id`, `tipo` (`pausa` ou `take_repetido`), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
+  tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). **Nada é cortado sem o Davi
+  aceitar.**
+
+### `legendas`
+- `estilo`: `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
+  `cor_contorno` (#17171C), `margem_fundo_pct` (22), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por
+  omissão da marca Hit Nails; configuráveis.
+- `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
+
+## Exemplo mínimo
+```json
+{
+  "formato": "hn-estudio-projecto",
+  "versao": 1,
+  "id": "6f1c…",
+  "criado_em": "2026-12-21T17:00:00.000Z",
+  "gravado_em": "2026-12-21T17:05:00.000Z",
+  "revisao": 12,
+  "peca": { "id_hub": null, "titulo": "Reel de exemplo", "marca": null, "drive_pasta_id": null },
+  "destino": { "codigo": "reels", "nome": "Instagram Reels", "largura": 1080, "altura": 1920, "fps": 30,
+               "codec_video": "h264", "volume_lufs": -14, "pico_real_dbtp": -1 },
+  "brutos": [{ "id": "b1", "nome": "C0001.MP4",
+               "original": { "caminho": "E:/brutos/C0001.MP4", "disco": "EXTERNO", "tamanho_bytes": 1, "modificado_em": null },
+               "comprimido": null,
+               "media": { "duracao_ms": 48000, "largura": 3840, "altura": 2160, "fps_num": 25, "fps_den": 1,
+                          "codec_video": "h264", "bits": 10, "rotacao": 0,
+                          "cor": { "curva": "s-log3", "gamut": "s-gamut3.cine", "fonte": "xml-sony" },
+                          "audio": { "canais": 2, "taxa_hz": 48000, "codec": "pcm_s16be" } },
+               "claquete": null }],
+  "linha_do_tempo": { "faixas": [
+    { "id": "v1", "tipo": "video", "nome": "Vídeo 1", "mudo": false,
+      "clips": [{ "id": "c1", "bruto_id": "b1", "entrada_ms": 1200, "saida_ms": 9800, "posicao_ms": 0, "velocidade": 1 }] },
+    { "id": "a1", "tipo": "audio", "nome": "Voz", "mudo": false, "clips": [] }] },
+  "corte": { "transcricoes": [], "sugestoes": [] },
+  "legendas": { "estilo": { "letra": "Montserrat", "tamanho_px": 64, "cor": "#FFFFFF", "cor_destaque": "#E60F7D",
+                            "cor_contorno": "#17171C", "margem_fundo_pct": 22, "max_palavras": 4, "maiusculas": true },
+                "blocos": [] },
+  "capa": null
+}
+```
+
+## Comandos (Tauri)
+| Comando | Argumentos | Devolve |
+|---|---|---|
+| `projecto_novo` | `titulo`, `destino` (opcional) | projecto novo, não gravado |
+| `projecto_abrir` | `caminho` | projecto (validado e migrado) |
+| `projecto_gravar` | `caminho`, `projecto` | projecto gravado (revisão nova) — ou erro de conflito |
+| `projecto_caminho_por_omissao` | `id` | caminho em Documentos |
+
+Em Rust, os outros módulos usam `crate::projecto::{abrir, gravar, Projecto, …}` directamente.

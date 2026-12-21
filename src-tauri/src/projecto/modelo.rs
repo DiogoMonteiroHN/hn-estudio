@@ -1,0 +1,386 @@
+//! O formato do projecto do HN Estúdio (versão 1). Documentado em `docs/projecto.md`.
+//!
+//! Regras do formato:
+//! - Tempos em **milissegundos inteiros** (`_ms`): sem erros de vírgula flutuante a somar cortes.
+//! - Tudo o que não se conhece fica `null` (nunca um valor inventado).
+//! - Campos novos acrescentam-se com `#[serde(default)]` e sem subir a versão; só se sobe a versão quando um
+//!   campo muda de significado, e então escreve-se a migração em `migracao.rs`.
+
+use serde::{Deserialize, Serialize};
+
+/// Identifica o ficheiro (para não abrir um JSON qualquer como projecto).
+pub const FORMATO: &str = "hn-estudio-projecto";
+/// Versão actual do formato.
+pub const VERSAO: u32 = 1;
+/// Extensão do ficheiro do projecto.
+pub const EXTENSAO: &str = "hnestudio";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Projecto {
+    pub formato: String,
+    pub versao: u32,
+    /// Identificador do projecto (UUID v4), estável para sempre.
+    pub id: String,
+    /// Data e hora (RFC 3339, UTC) de criação.
+    pub criado_em: String,
+    /// Data e hora (RFC 3339, UTC) da última gravação. Escrito por `gravar`.
+    pub gravado_em: String,
+    /// Sobe 1 a cada gravação: serve para saber qual de duas cópias é a mais recente.
+    #[serde(default)]
+    pub revisao: u64,
+    pub peca: Peca,
+    pub destino: Destino,
+    #[serde(default)]
+    pub brutos: Vec<Bruto>,
+    #[serde(default)]
+    pub linha_do_tempo: LinhaDoTempo,
+    #[serde(default)]
+    pub corte: Corte,
+    #[serde(default)]
+    pub legendas: Legendas,
+    #[serde(default)]
+    pub capa: Option<Capa>,
+}
+
+/// A peça do Hub a que o projecto pertence. Lida do Hub (F3); o editor não a refaz.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Peca {
+    /// `id` da peça no Hub. `null` enquanto o projecto não estiver ligado a uma peça.
+    #[serde(default)]
+    pub id_hub: Option<String>,
+    #[serde(default)]
+    pub titulo: String,
+    /// Marca (do Marketing → Marcas do Hub). Só o nome/id; a marca não se copia.
+    #[serde(default)]
+    pub marca: Option<String>,
+    /// Pasta da peça no Drive (`drive_folder_id` da peça no Hub).
+    #[serde(default)]
+    pub drive_pasta_id: Option<String>,
+}
+
+/// Para onde vai o vídeo. Vem fechado da peça do Hub; a tabela dos destinos vive no Hub.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Destino {
+    /// Código do destino no Hub (ex.: `reels`).
+    pub codigo: String,
+    pub nome: String,
+    pub largura: u32,
+    pub altura: u32,
+    /// Imagens por segundo do ficheiro final.
+    pub fps: f64,
+    /// `h264` na fase 1.
+    pub codec_video: String,
+    /// Volume integrado alvo (LUFS). Reels: −14.
+    pub volume_lufs: f64,
+    /// Pico real máximo (dBTP).
+    #[serde(default = "pico_real_por_omissao")]
+    pub pico_real_dbtp: f64,
+}
+
+fn pico_real_por_omissao() -> f64 {
+    -1.0
+}
+
+impl Destino {
+    /// Destino por omissão até a peça do Hub dizer outro: Reels 1080×1920, H.264, −14 LUFS.
+    pub fn reels() -> Self {
+        Destino {
+            codigo: "reels".into(),
+            nome: "Instagram Reels".into(),
+            largura: 1080,
+            altura: 1920,
+            fps: 30.0,
+            codec_video: "h264".into(),
+            volume_lufs: -14.0,
+            pico_real_dbtp: -1.0,
+        }
+    }
+}
+
+/// Um ficheiro filmado, importado do computador.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Bruto {
+    pub id: String,
+    /// Nome do ficheiro original (ex.: `C0012.MP4`).
+    pub nome: String,
+    pub original: Original,
+    /// Cópia comprimida que sobe para o Drive (só os brutos que estão na linha do tempo).
+    #[serde(default)]
+    pub comprimido: Option<Comprimido>,
+    pub media: Media,
+    /// Cena e take lidos da claquete QR (F2). `null` se não houver.
+    #[serde(default)]
+    pub claquete: Option<Claquete>,
+}
+
+/// Onde está o original (disco externo do Davi).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Original {
+    /// Caminho absoluto no computador onde foi importado.
+    pub caminho: String,
+    /// Nome do disco (etiqueta do volume), para avisar «liga o disco X» ao reabrir. `null` se não se souber.
+    #[serde(default)]
+    pub disco: Option<String>,
+    pub tamanho_bytes: u64,
+    /// Data de modificação do ficheiro (RFC 3339), para reconhecer o mesmo ficheiro noutro caminho.
+    #[serde(default)]
+    pub modificado_em: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Comprimido {
+    /// Caminho local da cópia comprimida, se já existir.
+    #[serde(default)]
+    pub caminho: Option<String>,
+    /// Ficheiro no Drive (id), quando já subiu.
+    #[serde(default)]
+    pub drive_id: Option<String>,
+    #[serde(default)]
+    pub largura: Option<u32>,
+    #[serde(default)]
+    pub altura: Option<u32>,
+}
+
+/// O que o ffprobe leu do ficheiro.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Media {
+    pub duracao_ms: i64,
+    #[serde(default)]
+    pub largura: Option<u32>,
+    #[serde(default)]
+    pub altura: Option<u32>,
+    /// Imagens por segundo como fracção (ex.: 30000/1001).
+    #[serde(default)]
+    pub fps_num: Option<u32>,
+    #[serde(default)]
+    pub fps_den: Option<u32>,
+    #[serde(default)]
+    pub codec_video: Option<String>,
+    /// Bits por componente (8, 10…).
+    #[serde(default)]
+    pub bits: Option<u32>,
+    /// Rotação em graus pedida pelo ficheiro (telemóveis).
+    #[serde(default)]
+    pub rotacao: i32,
+    #[serde(default)]
+    pub cor: Cor,
+    #[serde(default)]
+    pub audio: Option<AudioInfo>,
+}
+
+/// Curva e espaço de cor do bruto.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Cor {
+    /// `s-log3`, `rec709`, `hlg`… ou `null` se não se souber.
+    #[serde(default)]
+    pub curva: Option<String>,
+    /// `s-gamut3.cine`, `s-gamut3`, `rec709`… ou `null`.
+    #[serde(default)]
+    pub gamut: Option<String>,
+    /// De onde veio a informação: `xml-sony` (ficheiro M01.XML ao lado), `xml-sony-embutido` (dentro do MP4),
+    /// `ffprobe` (etiquetas do ficheiro), `manual` (escolhido pelo Davi).
+    #[serde(default)]
+    pub fonte: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct AudioInfo {
+    pub canais: u32,
+    pub taxa_hz: u32,
+    #[serde(default)]
+    pub codec: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Claquete {
+    #[serde(default)]
+    pub cena: Option<String>,
+    #[serde(default)]
+    pub take: Option<u32>,
+    /// Plano (ex.: «B»).
+    #[serde(default)]
+    pub plano: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LinhaDoTempo {
+    pub faixas: Vec<Faixa>,
+}
+
+impl Default for LinhaDoTempo {
+    fn default() -> Self {
+        LinhaDoTempo {
+            faixas: vec![
+                Faixa { id: "v1".into(), tipo: TipoFaixa::Video, nome: "Vídeo 1".into(), clips: vec![], mudo: false },
+                Faixa { id: "a1".into(), tipo: TipoFaixa::Audio, nome: "Voz".into(), clips: vec![], mudo: false },
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TipoFaixa {
+    Video,
+    Audio,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Faixa {
+    pub id: String,
+    pub tipo: TipoFaixa,
+    pub nome: String,
+    #[serde(default)]
+    pub clips: Vec<Clip>,
+    #[serde(default)]
+    pub mudo: bool,
+}
+
+/// Um pedaço de um bruto colocado na linha do tempo.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Clip {
+    pub id: String,
+    pub bruto_id: String,
+    /// Ponto de entrada no bruto.
+    pub entrada_ms: i64,
+    /// Ponto de saída no bruto (exclusivo).
+    pub saida_ms: i64,
+    /// Onde começa na linha do tempo.
+    pub posicao_ms: i64,
+    #[serde(default = "um")]
+    pub velocidade: f64,
+}
+
+fn um() -> f64 {
+    1.0
+}
+
+impl Clip {
+    /// Duração na linha do tempo, já com a velocidade.
+    pub fn duracao_ms(&self) -> i64 {
+        ((self.saida_ms - self.entrada_ms) as f64 / self.velocidade).round() as i64
+    }
+}
+
+/// Resultado da análise automática: transcrição e sugestões de corte. O Davi aceita ou recusa cada uma.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Corte {
+    #[serde(default)]
+    pub transcricoes: Vec<Transcricao>,
+    #[serde(default)]
+    pub sugestoes: Vec<Sugestao>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Transcricao {
+    pub bruto_id: String,
+    /// Motor usado (ex.: `whisper.cpp ggml-small`).
+    pub motor: String,
+    #[serde(default)]
+    pub lingua: Option<String>,
+    #[serde(default)]
+    pub palavras: Vec<Palavra>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Palavra {
+    pub texto: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    #[serde(default)]
+    pub confianca: Option<f32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoSugestao {
+    /// Silêncio a tirar.
+    Pausa,
+    /// Take repetido ou falhado a tirar (fica o melhor).
+    TakeRepetido,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoSugestao {
+    Pendente,
+    Aceite,
+    Recusada,
+}
+
+/// «Tirar de `inicio_ms` a `fim_ms` deste bruto», com o motivo. Nada é cortado sem o Davi aceitar.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Sugestao {
+    pub id: String,
+    pub tipo: TipoSugestao,
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    /// Explicação para o ecrã (ex.: «pausa de 1,4 s»).
+    pub motivo: String,
+    pub estado: EstadoSugestao,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Legendas {
+    #[serde(default)]
+    pub estilo: EstiloLegendas,
+    #[serde(default)]
+    pub blocos: Vec<BlocoLegenda>,
+}
+
+/// Estilo das legendas queimadas. Letra e cores configuráveis; os valores por omissão são os da marca Hit Nails.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct EstiloLegendas {
+    pub letra: String,
+    pub tamanho_px: u32,
+    /// Cor do texto (#RRGGBB).
+    pub cor: String,
+    /// Cor da palavra a ser dita (animação palavra a palavra).
+    pub cor_destaque: String,
+    /// Cor do contorno.
+    pub cor_contorno: String,
+    /// Distância do fundo do vídeo, em percentagem da altura (fora da zona dos botões das redes).
+    pub margem_fundo_pct: f64,
+    /// Palavras por linha, no máximo.
+    pub max_palavras: u32,
+    pub maiusculas: bool,
+}
+
+impl Default for EstiloLegendas {
+    fn default() -> Self {
+        EstiloLegendas {
+            letra: "Montserrat".into(),
+            tamanho_px: 64,
+            cor: "#FFFFFF".into(),
+            cor_destaque: "#E60F7D".into(),
+            cor_contorno: "#17171C".into(),
+            margem_fundo_pct: 22.0,
+            max_palavras: 4,
+            maiusculas: true,
+        }
+    }
+}
+
+/// Um bloco de legenda, em tempo da LINHA DO TEMPO (não do bruto).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct BlocoLegenda {
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub texto: String,
+    #[serde(default)]
+    pub palavras: Vec<Palavra>,
+}
+
+/// A capa (F4 escreve aqui).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Capa {
+    /// Fotograma escolhido, em tempo da linha do tempo. `null` se a capa for uma imagem carregada.
+    #[serde(default)]
+    pub tempo_ms: Option<i64>,
+    /// Caminho local da imagem final da capa.
+    #[serde(default)]
+    pub imagem: Option<String>,
+    #[serde(default)]
+    pub titulo: Option<String>,
+}
