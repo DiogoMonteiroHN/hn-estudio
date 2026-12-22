@@ -10,6 +10,7 @@ pub mod guardado;
 pub mod ligacao;
 pub mod medir;
 pub mod montar;
+pub mod movimentos;
 pub mod objectivo;
 pub mod ordem;
 pub mod passagens;

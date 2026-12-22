@@ -6,7 +6,7 @@ fn bruto(id: &str) -> Bruto {
         id: id.into(), nome: format!("{id}.MP4"),
         original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
         comprimido: None, claquete: None, ruido_da_sala: None,
-        media: Media { duracao_ms: 60_000, largura: Some(1920), altura: Some(1080), ..Default::default() },
+        media: Media { duracao_ms: 60_000, largura: Some(3840), altura: Some(2160), ..Default::default() },
     }
 }
 fn plano(b: &str, i: i64, f: i64, papel: &str) -> PlanoVisto {
@@ -51,7 +51,7 @@ fn quer(corte: u32, qual: &str) -> Escolhida {
     Escolhida { corte, qual: qual.into(), porque: "muda o sítio".into() }
 }
 fn faz(p: &Projecto, passagens: Vec<Escolhida>, faltas: Vec<Pedida>) -> Projecto {
-    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas })
+    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas, movimentos: vec![] })
 }
 fn sairam(p: &Projecto) -> Vec<(String, String)> {
     p.imagem.transicoes.iter().map(|t| (t.clip_id.clone(), t.codigo.clone())).collect()
@@ -194,7 +194,7 @@ fn o_movimento_so_vai_onde_a_imagem_ja_anda() {
     m.cortes[1].anda = Some(None);
     let t = texto(&p, &m);
     assert!(t.contains("anda para baixo") && t.contains("a imagem está parada"));
-    let q = aplicar(&p, &m, &Resposta { passagens: vec![quer(1, "movimento"), quer(2, "movimento"), quer(3, "movimento")], faltas: vec![] });
+    let q = aplicar(&p, &m, &Resposta { passagens: vec![quer(1, "movimento"), quer(2, "movimento"), quer(3, "movimento")], faltas: vec![], movimentos: vec![] });
     assert_eq!(q.imagem.transicoes.iter().map(|t| (t.clip_id.as_str(), t.direcao)).collect::<Vec<_>>(), [("1", 90.0), ("3", 180.0)]);
 }
 
@@ -216,4 +216,95 @@ fn a_que_ele_tirou_em_efeitos_nao_volta() {
 fn um_projecto_sem_isto_grava_se_como_antes() {
     let v = serde_json::to_value(Decisao::default()).unwrap();
     assert!(["trocas", "antes", "passagem", "falta"].iter().all(|k| v.get(k).is_none()));
+}
+
+// ── A câmara que se mexe (`movimentos.rs`) ──
+
+use crate::ia::movimentos::{Pedido as Mexer, Quanto};
+
+fn mexer(plano: u32, tipo: &str, palavra: &str) -> Mexer {
+    Mexer { plano, tipo: tipo.into(), quanto: Quanto::Normal, palavra: palavra.into(), porque: "vê-se melhor a cutícula".into() }
+}
+fn mexe(p: &Projecto, passagens: Vec<Escolhida>, movimentos: Vec<Mexer>) -> Projecto {
+    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas: vec![], movimentos })
+}
+fn mexem(p: &Projecto) -> Vec<(String, String)> {
+    p.imagem.clips.iter().filter_map(|x| Some((x.clip_id.clone(), x.movimento.as_ref()?.tipo.clone()))).collect()
+}
+fn par(a: &str, b: &str) -> (String, String) {
+    (a.into(), b.into())
+}
+
+#[test]
+fn so_se_mexe_o_que_aguenta() {
+    // 0 comprido; 1 curto demais; 2 é o quadro; 3 atravessa dois planos vistos.
+    let mut p = video("tecnica", &[("a", 5000, 9000), ("b", 5000, 6200), ("c", 5000, 9000), ("d", 18_000, 22_000)]);
+    p.ia.planos.iter_mut().find(|x| x.id == "c0").unwrap().papel = "quadro".into();
+    let m = material(&p, &a());
+    assert_eq!(m.planos.iter().map(|x| x.clip_id.as_str()).collect::<Vec<_>>(), ["0"]);
+    let t = texto(&p, &m);
+    assert!(t.contains("aguenta: aproximar, recuar\n"), "sem caminho não se acompanha, e o golpe não é deste objectivo: {t}");
+    let q = mexe(&p, vec![], vec![mexer(1, "acompanhar", ""), mexer(1, "golpe", "x"), mexer(7, "aproximar", ""), mexer(1, "aproximar", "")]);
+    assert_eq!(mexem(&q), [par("0", "aproximar")]);
+    let x = q.imagem.clips[0].movimento.as_ref().unwrap();
+    assert_eq!((x.inicio_ms, x.fim_ms, x.quanto, x.foco, x.por.as_str()), (0, 4000, 1.14, [0.5, 0.5], "ia"));
+    assert_eq!((q.ia.decisoes[0].area.as_str(), q.ia.decisoes[0].fez.as_str()), ("movimento", "Vê-se melhor a cutícula."));
+    crate::projecto::validar(&q).unwrap();
+}
+
+#[test]
+fn nao_se_aproxima_mais_do_que_o_bruto_aguenta() {
+    let mut p = video("tecnica", &[("a", 5000, 9000)]);
+    // Deitado em Full HD, a encher um vídeo ao alto: já está ampliado, e não se propõe nada.
+    p.brutos[0].media = Media { largura: Some(1920), altura: Some(1080), ..p.brutos[0].media.clone() };
+    assert!(material(&p, &a()).planos.is_empty());
+    // Ao alto em Full HD: até 1,15.
+    p.brutos[0].media = Media { largura: Some(1080), altura: Some(1920), ..p.brutos[0].media.clone() };
+    let q = mexe(&p, vec![], vec![Mexer { quanto: Quanto::Muito, ..mexer(1, "aproximar", "") }]);
+    assert_eq!(q.imagem.clips[0].movimento.as_ref().unwrap().quanto, 1.15);
+}
+
+#[test]
+fn o_golpe_cai_na_palavra() {
+    let mut p = video("humor", &[("a", 5000, 9000), ("b", 5000, 9000)]);
+    p.corte.transcricoes = vec![fala("a", &[(5400, "e ela partiu a unha.")]), fala("b", &[(8000, "outra vez.")])];
+    let q = mexe(&p, vec![], vec![mexer(1, "golpe", "Partiu"), mexer(2, "golpe", "vez")]);
+    let x = q.imagem.clips[0].movimento.as_ref().unwrap();
+    assert_eq!((x.inicio_ms, x.fim_ms), (1200, 1500), "«partiu» começa aos 6,2 s do bruto");
+    assert_eq!(mexem(&q).len(), 1, "«vez» acaba com o plano: não há tempo de se ver");
+    assert!(mexem(&mexe(&p, vec![], vec![mexer(1, "golpe", "pincel")])).is_empty(), "uma palavra que ninguém disse");
+}
+
+#[test]
+fn nunca_ao_pe_de_uma_transicao_nem_de_mais() {
+    let v: Vec<(&str, i64, i64)> = (0..8).map(|i| (["a", "b", "c", "d"][i as usize % 4], 5000 + i / 4 * 20_000, 9000 + i / 4 * 20_000)).collect();
+    let p = video("tecnica", &v);
+    let q = mexe(&p, vec![quer(2, "foco")], (1..=8).map(|n| mexer(n, "aproximar", "")).collect());
+    assert_eq!(sairam(&q), [par("2", "foco")]);
+    // 32 s de técnica: três. O 1 e o 2 têm a transição numa ponta.
+    assert_eq!(mexem(&q), [par("0", "aproximar"), par("3", "aproximar"), par("4", "aproximar")]);
+    let mut t = p.clone();
+    t.objectivo.codigo = "testemunho".into();
+    let q = mexe(&t, vec![], (1..=8).map(|n| mexer(n, "aproximar", "")).collect());
+    assert_eq!(q.imagem.clips.iter().filter_map(|x| x.movimento.as_ref()).map(|x| x.quanto).collect::<Vec<_>>(), [1.06]);
+}
+
+#[test]
+fn os_movimentos_do_davi_ficam_e_os_da_ia_refazem_se() {
+    let p = video("tecnica", &[("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000)]);
+    let q = mexe(&p, vec![], vec![mexer(1, "aproximar", "")]);
+    assert_eq!(mexem(&mexe(&q, vec![], vec![mexer(2, "recuar", "")])), [par("1", "recuar")]);
+    // Tirou-o por fora: a IA não volta a mexer nesse plano.
+    let mut t = q.clone();
+    t.imagem.clips[0].movimento = None;
+    let r = mexe(&t, vec![], vec![mexer(1, "recuar", "")]);
+    assert_eq!((mexem(&r), material(&t, &a()).planos.len()), (vec![par("1", "recuar")], 2), "o número 1 já é o plano seguinte");
+    assert!(r.ia.decisoes.iter().any(|d| d.estado == "desfeita"));
+    // Trancou-o, ou mudou-o: fica.
+    let mut t = q.clone();
+    t.ia.decisoes[0].trancada = true;
+    assert_eq!(mexem(&mexe(&t, vec![], vec![])), mexem(&q));
+    let mut t = q.clone();
+    t.imagem.clips[0].movimento.as_mut().unwrap().por = "davi".into();
+    assert_eq!(mexem(&mexe(&t, vec![], vec![])), mexem(&q));
 }

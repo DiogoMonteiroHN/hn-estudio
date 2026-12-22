@@ -73,7 +73,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", grupo: "passos", Componente: VerBrutos }, // olhos
   { onde: "ia-fez", primeiro: ["responder", "decidir", "rever", "analisar"], Componente: EscolhasDaIa }, // olhos
   { onde: "ia-fez", grupo: "propostas", Componente: CamarasDaIa }, // olhos: só com várias câmaras
-  // olhos: `PassagensDaIa` (../ia/EntrePlanos) entra aqui quando os passos das transições passarem no Windows.
+  // olhos: `PassagensDaIa` (../ia/EntrePlanos) entra aqui quando a corrida do Windows com d5240d2 passar.
   { onde: "ia-fez", grupo: "propostas", Componente: TresVersoes }, // olhos
   { onde: "ia-fez", Componente: CompararVersoes }, // o sítio de as comparar: só se vê quando se pede
   { onde: "ia-fez", primeiro: "decidir", grupo: "passos", Componente: SugestoesDoCorte },
