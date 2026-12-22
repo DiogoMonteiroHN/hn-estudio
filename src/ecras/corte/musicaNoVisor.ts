@@ -46,8 +46,18 @@ export function seguirOVisor(a: HTMLAudioElement, alvo: number): () => void {
     a.playbackRate = salta ? 1 : velocidadeDaMusica(falta);
   }
   if (a.paused) a.play().catch(() => undefined); // interrompido por uma pausa, ou ainda sem gesto: o visor segue
-  const parado = setTimeout(() => a.pause(), RELOGIO_PARADO_MS);
-  return () => clearTimeout(parado);
+  // O relógio só anda quando o ecrã desenha. Num computador lento passa-se mais tempo do que isto entre duas imagens sem o vídeo
+  // ter parado: só se desenhar duas vezes sem o relógio andar é que está mesmo à espera. Senão a música parava e recomeçava.
+  let imagem = 0;
+  const parado = setTimeout(() => {
+    imagem = requestAnimationFrame(() => {
+      imagem = requestAnimationFrame(() => a.pause());
+    });
+  }, RELOGIO_PARADO_MS);
+  return () => {
+    clearTimeout(parado);
+    cancelAnimationFrame(imagem);
+  };
 }
 
 /** 1 em plena fala, 0 longe dela. */

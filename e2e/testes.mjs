@@ -59,7 +59,7 @@ function previstos() {
   }
   for (const f of ["testes.mjs", "envato.mjs"]) {
     const codigo = readFileSync(path.join(aqui, f), "utf8");
-    nomes.push(...[...codigo.matchAll(/\bpasso\("([^"]+)"/g)].map((m) => `corte · ${m[1]}`), ...[...codigo.matchAll(/const nome = "([^"]+)"/g)].map((m) => m[1]));
+    nomes.push(...[...codigo.matchAll(/\bpasso\("([^"]+)"/g)].map((m) => `corte · ${m[1]}`), ...[...codigo.matchAll(/const nome\s=\s"([^"]+)"/g)].map((m) => m[1]));
   }
   return [...new Set(nomes)];
 }
@@ -742,6 +742,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("94-musica-no-visor");
     console.log(`[música] ${JSON.stringify(m)}`);
     if (m.paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${m.paradas} de ${m.imagens} imagens`);
+    if (m.paragens > 3) throw new Error(`a música parou e recomeçou ${m.paragens} vezes com o vídeo a tocar`);
     // A seguir a um corte, uma imagem pode apanhar a música ainda a acertar-se.
     if (m.meio > 100 || m.longe > m.imagens / 10) throw new Error(`a música não acompanha o vídeo: a meio ${m.meio} ms, e longe em ${m.longe} de ${m.imagens} imagens`);
     if (!(m.volume > 0)) throw new Error("a música estava sem volume");
@@ -1277,6 +1278,7 @@ async function testarRitmo(browser, passo, foto, pastaExportar) {
     const m = await musicaContraOVideo(browser);
     console.log(`[ritmo] desvio da música no visor: mediana ${m.meio} ms, pior ${m.pior} ms (${m.imagens} imagens, ${m.porSegundo} por segundo)`);
     if (m.paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${m.paradas} de ${m.imagens} imagens`);
+    if (m.paragens > 3) throw new Error(`a música parou e recomeçou ${m.paragens} vezes com o vídeo a tocar`);
     if (!(m.meio <= 60)) throw new Error(`a música anda a ${m.meio} ms do vídeo`);
   });
 
@@ -1513,6 +1515,9 @@ async function musicaContraOVideo(browser) {
   await browser.execute(() => {
     const p = document.querySelector(".visor-palco");
     const log = (window.__hnMusica = []);
+    // As paragens contam-se pelos acontecimentos: entre duas imagens, num visor lento, não se viam. Num corte pode haver uma, de um instante.
+    window.__hnParagens = 0;
+    p.querySelector("audio.visor-musica")?.addEventListener("pause", () => p.dataset.aTocar === "true" && window.__hnParagens++);
     const ver = () => {
       const [a, v] = [p.querySelector("audio.visor-musica"), p.querySelector("video.activo")];
       if (a && v && p.dataset.aTocar === "true" && !v.paused && !v.seeking) {
@@ -1527,9 +1532,9 @@ async function musicaContraOVideo(browser) {
     const d = document.querySelector(".visor-palco").dataset;
     return window.__hnMusica.length > 0 && d.aTocar === "false" && d.t === d.total;
   }), { timeout: 60_000, interval: 300, timeoutMsg: "o visor não tocou até ao fim" });
-  const { log, clips } = await browser.executeAsync((feito) => {
+  const { log, clips, paragens } = await browser.executeAsync((feito) => {
     window.__TAURI_INTERNALS__.invoke("projecto_abrir", { caminho: localStorage.getItem("hn-estudio.corte.ultimo-projecto") })
-      .then((p) => feito({ log: window.__hnMusica.splice(0), clips: p.linha_do_tempo.faixas.find((f) => f.tipo === "video").clips }), (e) => feito({ log: [], clips: [], falhou: String(e) }));
+      .then((p) => feito({ log: window.__hnMusica.splice(0), paragens: window.__hnParagens, clips: p.linha_do_tempo.faixas.find((f) => f.tipo === "video").clips }), (e) => feito({ log: [], clips: [], falhou: String(e) }));
   });
   // Onde vai o vídeo, na linha do tempo. O primeiro segundo é o arranque; na passagem de um plano ao outro o número ainda é o do anterior.
   const v = log.flatMap((x) => {
@@ -1541,7 +1546,7 @@ async function musicaContraOVideo(browser) {
   if (v.length < 5 || v.at(-1).t - v[0].t < 3000) throw new Error(`não se viu o vídeo a tocar com a música: ${v.length} imagens de ${log.length}, ${clips.length} planos`);
   const desvios = v.map((x) => x.desvio).sort((x, y) => x - y);
   return {
-    imagens: v.length, porSegundo: Math.round((1000 * (v.length - 1)) / (v.at(-1).agora - v[0].agora)), paradas: v.filter((x) => x.parada).length,
+    imagens: v.length, porSegundo: Math.round((1000 * (v.length - 1)) / (v.at(-1).agora - v[0].agora)), paradas: v.filter((x) => x.parada).length, paragens,
     meio: Math.round(desvios[desvios.length >> 1]), pior: Math.round(desvios.at(-1)), longe: desvios.filter((d) => d > 350).length, volume: Math.max(...v.map((x) => x.volume)),
   };
 }
