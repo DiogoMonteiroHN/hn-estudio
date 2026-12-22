@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
-import { chavesEstado, duracao } from "../corte/api";
+import { duracao } from "../corte/api";
 import { alterarProjecto, type Bruto, type PlanoVisto, type Projecto } from "../corte/projecto";
 import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { iaCancelar, iaEstado, iaImagem, iaPreparar, iaVer, type EstadoDoBruto, type ProgressoDaIa } from "./api";
+import { useDisponivel } from "./disponivel";
 import { comPlanos, dolares, notas, passouDoDito, porJuntar } from "./planos";
 import "./ia.css";
 
@@ -92,7 +93,7 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;
   const t = useTrabalho(id);
   const [estados, setEstados] = useState<EstadoDoBruto[] | null>(null);
-  const [temChave, setTemChave] = useState<boolean | null>(null);
+  const disponivel = useDisponivel();
   const [andamento, setAndamento] = useState<ProgressoDaIa | null>(null);
   const actual = useRef(projecto);
   actual.current = projecto;
@@ -109,7 +110,6 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
     if (t.aVer || brutos.length === 0) return;
     let vivo = true;
     const ler = () => {
-      void chavesEstado().then((c) => vivo && setTemChave(c.anthropic)).catch(() => undefined);
       void iaEstado(actual.current)
         .then(async (e) => {
           if (!vivo) return;
@@ -128,13 +128,6 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
     };
   }, [chaveDosBrutos, ouvidos, t.aVer, caminho, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A chave guarda-se noutro cartão desta mesma janela: enquanto faltar, vai-se vendo se já lá está.
-  useEffect(() => {
-    if (temChave !== false) return;
-    const i = setInterval(() => void chavesEstado().then((c) => setTemChave(c.anthropic)).catch(() => undefined), 3000);
-    return () => clearInterval(i);
-  }, [temChave]);
-
   if (brutos.length === 0) return null;
   const planos = projecto.ia.planos.filter((x) => brutos.some((b) => b.id === x.bruto_id));
   const falta = (estados ?? []).filter((e) => e.por_ver > 0);
@@ -147,11 +140,9 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
     <section className="cartao corte-pilha" aria-label="O que a IA viu">
       <div className="corte-pilha-curta">
         <h2>O que a IA viu</h2>
-        <span className="mut pequeno">
-          {falta.length === 0 && planos.length > 0
-            ? `${planos.length} planos em ${brutos.length === 1 ? "1 bruto" : `${brutos.length} brutos`}. Carrega num para o ver.`
-            : "Olha para uns fotogramas de cada plano (vão para a Anthropic) e diz o que lá está, o que ficou desfocado e que marcas se leem."}
-        </span>
+        {falta.length === 0 && planos.length > 0 && (
+          <span className="mut pequeno">{planos.length} planos em {brutos.length === 1 ? "1 bruto" : `${brutos.length} brutos`}. Carrega num para o ver.</span>
+        )}
       </div>
 
       {t.aVer ? (
@@ -169,19 +160,26 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
         </div>
       ) : falta.length > 0 ? (
         <>
-          <p className="pequeno">
-            {t.confirmar !== null
-              ? `Os vídeos têm mais planos do que parecia: vai custar cerca de ${dolares(custo)}.`
-              : `Ver ${falta.length === 1 ? "1 bruto" : `${falta.length} brutos`} custa ${palpite ? "à volta de" : "cerca de"} ${dolares(custo)}. Cada bruto só se paga uma vez.`}
-          </p>
-          {porOuvir && <p className="mut pequeno">Se fizeres antes o primeiro corte, a IA também sabe o que se diz em cada plano.</p>}
-          {temChave === false ? (
-            <p className="corte-aviso">Falta a chave da Anthropic. Guarda-a em «Definições da transcrição», no primeiro corte. Sem ela, montas à mão como sempre.</p>
+          {disponivel?.ia ? (
+            <p className="pequeno">A IA ainda não vê os vídeos. {disponivel.ia}</p>
           ) : (
-            <div>
-              <Botao onClick={() => void verTudo(projecto, caminho, custo)}>{t.confirmar !== null ? "Continuar" : "Ver com a IA"}</Botao>
+            <div className="corte-linha corte-entre">
+              <span className="pequeno">
+                {t.confirmar !== null
+                  ? `Há mais planos do que parecia: custa cerca de ${dolares(custo)}.`
+                  : `${falta.length === 1 ? "1 bruto" : `${falta.length} brutos`} por ver, ${palpite ? "à volta de" : "cerca de"} ${dolares(custo)}.`}
+              </span>
+              <Botao disabled={!disponivel} title="Manda uns fotogramas de cada plano à Anthropic" onClick={() => void verTudo(projecto, caminho, custo)}>{t.confirmar !== null ? "Continuar" : "Ver com a IA"}</Botao>
             </div>
           )}
+          <details className="corte-definicoes">
+            <summary>Ver mais</summary>
+            <div className="corte-pilha">
+              <p className="mut pequeno">A IA olha para uns fotogramas de cada plano e diz o que lá está, o que ficou desfocado e que marcas se leem. Essas imagens vão para a Anthropic.</p>
+              <p className="mut pequeno">Cada bruto só se paga uma vez, mesmo que o uses noutra peça. Sem isto, montas à mão como sempre.</p>
+              {porOuvir && <p className="mut pequeno">Se fizeres antes o primeiro corte, a IA também sabe o que se diz em cada plano.</p>}
+            </div>
+          </details>
         </>
       ) : null}
 

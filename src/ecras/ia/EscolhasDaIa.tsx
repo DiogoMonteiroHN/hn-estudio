@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { predefinicao } from "../base/destinos";
 import { Botao } from "../base/componentes";
-import { chavesEstado } from "../corte/api";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { Decisao, Projecto } from "../corte/projecto";
@@ -10,6 +9,7 @@ import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
+import { useDisponivel } from "./disponivel";
 import { dolares } from "./planos";
 import "./ia.css";
 
@@ -63,7 +63,8 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
     },
     () => estados.get(id) ?? NADA,
   );
-  const [temChave, setTemChave] = useState<boolean | null>(null);
+  const disponivel = useDisponivel();
+  const temIa = disponivel === null ? null : disponivel.ia === null;
   const [custo, setCusto] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const actual = useRef(projecto);
@@ -75,7 +76,6 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
   useEffect(() => {
     if (ouvidos === 0 || m.aMontar) return;
     let vivo = true;
-    void chavesEstado().then((c) => vivo && setTemChave(c.anthropic)).catch(() => undefined);
     void iaMontarCusto(actual.current).then((c) => vivo && setCusto(c)).catch(() => undefined);
     return () => {
       vivo = false;
@@ -130,13 +130,13 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
       ) : (
         <div className="corte-pilha-curta">
           <div>
-            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temChave === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temChave === true).catch(() => undefined)}>
-              {escolhas.length > 0 ? "Montar outra vez" : temChave === false ? "Montar com as regras do corte" : "Montar com a IA"}
+            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>
+              {escolhas.length > 0 ? "Montar outra vez" : temIa === false ? "Montar com as regras do corte" : "Montar com a IA"}
             </Botao>
           </div>
           <span className="mut pequeno">
-            {temChave === false
-              ? "Sem a chave da Anthropic, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
+            {temIa === false
+              ? "Sem a IA, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
               : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}${escolhas.length > 0 ? "O que desfizeste, trancaste ou respondeste fica como está." : vistos === 0 ? "Vê antes os brutos com a IA, para ela escolher também pela imagem." : ""}`}
           </span>
         </div>

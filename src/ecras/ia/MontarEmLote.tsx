@@ -1,8 +1,8 @@
 // Hoje · «Deixar a montar»: escolhem-se as peças, vê-se quanto custa, e o editor monta-as uma a uma.
 import { useEffect, useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
-import { chavesEstado } from "../corte/api";
 import { custoDaPeca, montarLote, pararLote, pecasPorMontar, useLote, type EstadoNaFila, type Peca } from "./lote";
+import { useDisponivel } from "./disponivel";
 import { dolares } from "./planos";
 import "./ia.css";
 
@@ -20,12 +20,11 @@ export function MontarEmLote() {
   const { fila, aCorrer, aParar } = useLote();
   const [pecas, setPecas] = useState<(Peca & { dito: number | null })[]>([]);
   const [fora, setFora] = useState<Set<string>>(new Set());
-  const [temChave, setTemChave] = useState(false);
+  const temIa = useDisponivel()?.ia === null;
 
   useEffect(() => {
     if (aCorrer) return;
     let vivo = true;
-    void chavesEstado().then((c) => vivo && setTemChave(c.anthropic)).catch(() => undefined);
     void pecasPorMontar().then(async (v) => {
       if (!vivo) return;
       setPecas(v.map((x) => ({ ...x, dito: null })));
@@ -93,15 +92,15 @@ export function MontarEmLote() {
           </ul>
           <div className="corte-linha corte-entre">
             <span className="mut pequeno">
-              {temChave
+              {temIa
                 ? contado
                   ? `Custa à volta de ${dolares(total)}, mais a transcrição do que ainda não se ouviu.`
                   : "A fazer as contas…"
-                : "Sem a chave da Anthropic, monta só com as regras do corte."}
+                : "Sem a IA, monta só com as regras do corte."}
             </span>
             <Botao
               variante="principal"
-              disabled={escolhidas.length === 0 || (temChave && !contado)}
+              disabled={escolhidas.length === 0 || (temIa && !contado)}
               onClick={() => void montarLote(escolhidas.map((x) => ({ ...x, dito: x.dito ?? 0 })))}
             >
               Montar {escolhidas.length === 1 ? "1 peça" : `${escolhidas.length} peças`}

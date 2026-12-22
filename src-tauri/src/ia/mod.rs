@@ -3,6 +3,7 @@
 pub mod comandos;
 pub mod custo;
 pub mod guardado;
+pub mod ligacao;
 pub mod medir;
 pub mod montar;
 pub mod ordem;

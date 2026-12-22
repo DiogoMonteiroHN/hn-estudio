@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
 import { semEstesCortes } from "../ia/decisoes"; // olhos
+import { perguntar, useDisponivel } from "../ia/disponivel"; // olhos
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
 import type { Edicao } from "./edicaoDoProjecto";
 import { EditarLegendas } from "./EditarLegendas";
@@ -251,9 +252,13 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   const [motor, setMotor] = useState<Motor>(lerMotor);
   const [chaves, setChaves] = useState<Record<Servico, boolean> | null>(null);
   const [confirmar, setConfirmar] = useState(false);
+  const disponivel = useDisponivel(); // pelo Hub ou, em teste, com a chave local
 
   const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
-  const actualizarChaves = () => chavesEstado().then(setChaves).catch(() => setChaves(null));
+  const actualizarChaves = () => {
+    perguntar();
+    return chavesEstado().then(setChaves).catch(() => setChaves(null));
+  };
   useEffect(() => {
     void actualizar();
     void actualizarChaves();
@@ -272,7 +277,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
 
   const tudoFeito = projecto.brutos.length > 0 && porAnalisar.length === 0 && !aAnalisar;
   const semClaude = projecto.corte.transcricoes.filter((t) => !t.claude && t.palavras.length > 0).length;
-  const motorPronto = motor === "scribe" ? Boolean(chaves?.elevenlabs) : Boolean(modelo?.presente);
+  const motorPronto = motor === "scribe" ? disponivel?.ouvir === null : Boolean(modelo?.presente);
 
   const descarregar = async () => {
     setErro(null);
@@ -308,7 +313,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
     <>
       {!aAnalisar && projecto.corte.transcricoes.length > 0 && (
         <div className="corte-linha">
-          {semClaude > 0 && chaves?.anthropic && (
+          {semClaude > 0 && disponivel?.ia === null && (
             <Botao onClick={() => analisar("claude")} title="O Claude lê as transcrições que já existem; não se volta a transcrever">
               Pedir ao Claude ({semClaude})
             </Botao>
@@ -381,8 +386,8 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
             A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um.
           </div>
         </div>
-        {motor === "scribe" && chaves && !chaves.elevenlabs ? (
-          <span className="mut">Falta a chave do ElevenLabs (definições abaixo) — ou escolhe o whisper</span>
+        {motor === "scribe" && disponivel?.ouvir ? (
+          <span className="mut">{disponivel.ouvir} Ou escolhe o whisper, no mesmo sítio.</span>
         ) : motor === "whisper" && modelo && !modelo.presente ? (
           <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
             {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}

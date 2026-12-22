@@ -118,6 +118,7 @@ pub fn run() {
             ritmo::receitas::receita_apagar, // ritmo
             ritmo::receitas::receita_aplicar, // ritmo
             // olhos · ver os brutos
+            ia::ligacao::ia_disponivel,
             ia::comandos::ia_estado,
             ia::comandos::ia_preparar,
             ia::comandos::ia_conferir,

@@ -1,13 +1,13 @@
 // «Pedir mudanças»: o Davi escreve o que quer, a IA muda e responde. Cada pedido é um só passo do «Desfazer».
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
 import { Botao } from "../base/componentes";
-import { chavesEstado } from "../corte/api";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
 import type { Clip, Projecto } from "../corte/projecto";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { NoMontar } from "../montar/contexto";
 import { iaPedir, iaPedirCusto, iaTirarPlano, type Troca } from "./api";
 import { comPedido, pedidoSimples } from "./decisoes";
+import { useDisponivel } from "./disponivel";
 import { dolares } from "./planos";
 import "./ia.css";
 
@@ -65,7 +65,7 @@ export function PedirMudancas({ projecto, edicao, clip }: NoMontar) {
     () => conversas.get(id) ?? VAZIA,
   );
   const [texto, setTexto] = useState("");
-  const [temChave, setTemChave] = useState<boolean | null>(null);
+  const semIa = useDisponivel()?.ia ?? null;
   const [custo, setCusto] = useState<number | null>(null);
   const fim = useRef<HTMLLIElement>(null);
   const actual = useRef(projecto);
@@ -80,7 +80,6 @@ export function PedirMudancas({ projecto, edicao, clip }: NoMontar) {
   useEffect(() => {
     if (!ha || aFazer) return;
     let vivo = true;
-    void chavesEstado().then((c) => vivo && setTemChave(c.anthropic)).catch(() => undefined);
     void iaPedirCusto(actual.current).then((c) => vivo && setCusto(c)).catch(() => undefined);
     return () => {
       vivo = false;
@@ -126,7 +125,7 @@ export function PedirMudancas({ projecto, edicao, clip }: NoMontar) {
       </ul>
       {falas.length === 0 && (
         <div className="corte-linha">
-          {IDEIAS.map((x) => <Botao key={x} disabled={temChave === false && !pedidoSimples(x)} onClick={() => enviar(x)}>{x}</Botao>)}
+          {IDEIAS.map((x) => <Botao key={x} disabled={semIa !== null && !pedidoSimples(x)} onClick={() => enviar(x)}>{x}</Botao>)}
         </div>
       )}
       <form
@@ -147,8 +146,8 @@ export function PedirMudancas({ projecto, edicao, clip }: NoMontar) {
         />
         <div className="corte-linha corte-entre">
           <span className="mut pequeno">
-            {temChave === false
-              ? "Sem a chave da Anthropic só percebo «tira este plano» e «desfaz»."
+            {semIa !== null
+              ? `Por agora só percebo «tira este plano» e «desfaz». ${semIa}`
               : custo !== null && `Cada pedido custa cerca de ${dolares(custo)}.`}
           </span>
           <Botao type="submit" variante="principal" disabled={!texto.trim() || aFazer}>Pedir</Botao>

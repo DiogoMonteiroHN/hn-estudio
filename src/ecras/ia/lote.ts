@@ -1,11 +1,11 @@
 // Montar em lote: várias peças numa fila, uma de cada vez. Uma que falhe não pára as outras. Vive fora do ecrã.
 import { useSyncExternalStore } from "react";
-import { chavesEstado } from "../corte/api";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { iaEstado, iaMontarCusto } from "./api";
 import { montarProjecto } from "./EscolhasDaIa";
+import { iaDisponivel } from "./disponivel";
 import { correrFila, PARADO } from "./fila";
 import { dolares } from "./planos";
 import { pararDeVer, verTudo } from "./VerBrutos";
@@ -132,7 +132,7 @@ export async function montarLote(pecas: (Peca & { dito: number })[]): Promise<vo
   fila = pecas.map((x) => ({ caminho: x.caminho, titulo: x.projecto.peca.titulo || "Peça sem título", estado: "a_espera", nota: "", custou: 0 }));
   avisar();
   try {
-    const comIa = (await chavesEstado().catch(() => null))?.anthropic ?? false;
+    const comIa = (await iaDisponivel().catch(() => null))?.ia === null;
     await correrFila(
       pecas,
       (x) => montarUma(x.caminho, x.dito, comIa).finally(() => {
