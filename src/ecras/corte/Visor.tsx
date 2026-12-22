@@ -292,7 +292,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           {vertical && (
             <Botao className="visor-liga" aria-pressed={verZona} onClick={() => setVerZona(!verZona)} title="Onde a rede põe os botões e o texto dela">Zona segura</Botao>
           )}
-          {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); sons.largar(); desenho.largar(); }} />}
+          {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); sons.largar(); desenho.largar(); publicarCopias({}); }} />}
         </div>
       </div>
       {copia?.tipo === "a_fazer" && ve && (

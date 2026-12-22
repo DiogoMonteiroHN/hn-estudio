@@ -1,0 +1,15 @@
+/* As câmaras lado a lado, por baixo do visor, e o número da câmara em cada plano da linha do tempo. */
+.camaras { flex: none; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; font-size: 12px; }
+.camaras-fila { display: flex; gap: 8px; }
+.camara { --alto: clamp(64px, 13vh, 128px); flex: 1 1 0; min-width: 0; max-width: max(96px, calc(var(--alto) * var(--formato))); padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-weight: 600; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.camara-imagem { height: var(--alto); width: 100%; border-radius: var(--raio-p); background: #17171c; color: #fff; overflow: hidden; display: grid; place-items: center; text-align: center; font-weight: 400; }
+.camara-imagem video { width: 100%; height: var(--alto); object-fit: contain; display: block; }
+.camara[aria-pressed="true"] .camara-imagem { outline: 3px solid var(--brand); outline-offset: 1px; }
+.camara:disabled { cursor: default; opacity: .55; }
+.camara-nome { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-top: 2px; }
+.camara-numero { flex: none; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 4px; background: #17171c; color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+.camara-numero[data-camara="2"] { background: #1d4fd7; }
+.camara-numero[data-camara="3"] { background: #0b6e4f; }
+.camara-numero[data-camara="4"] { background: #8a4b00; }
+.corte-pedaco .camara-numero { position: absolute; left: 4px; top: 4px; pointer-events: none; box-shadow: 0 0 0 1px #fff6; }
+@container (max-width: 24px) { .corte-pedaco .camara-numero { left: 0; top: 0; min-width: 0; width: 100%; height: 5px; padding: 0; border-radius: 0; font-size: 0; box-shadow: none; } }

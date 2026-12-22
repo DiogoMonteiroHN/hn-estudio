@@ -30,6 +30,7 @@ percorreu.
 | Desfazer e refazer (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) | Corte e Cor | Montar, no topo, em todos os separadores | e2e |
 | Vídeos de mais de 10 minutos: vista geral, capítulos, procurar no que se diz, cortar pelo texto | novo | Montar · Plano e por cima da linha do tempo | ensaio, testes |
 | Comparar as versões do mesmo material, usar uma ou trazer um plano de outra | novo | Montar · «O que a IA fez», no lugar do visor | ensaio |
+| Várias câmaras da mesma aula: vê-las lado a lado e trocar com um clique ou com 1, 2, 3, também a tocar | novo | Montar, por baixo do visor, e o número da câmara em cada plano da linha do tempo; só com uma gravação de várias câmaras confirmada | ensaio |
 | Marcas do espectador crítico | novo | Montar, na linha do tempo | ensaio |
 | Cancelar e continuar uma subida grande, e quanto falta | novo | Entregar | testes |
 | Voltar ao corte automático | Corte | Montar, na linha do tempo | código |

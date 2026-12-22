@@ -63,3 +63,11 @@ test("o passo diz o nome dos botões que estão no ecrã: enquanto houver vídeo
   assert.match(aSeguir(p, true).texto, /«Montar com a IA»/);
   assert.doesNotMatch(aSeguir(projecto(["a"], ["a"], ["pendente"]), false).texto, /IA/);
 });
+
+test("numa aula com várias câmaras, só a que dá o som é que se analisa", () => {
+  const p = projecto(["cara", "maos"], ["cara"], ["aceite"]);
+  assert.equal(aSeguir(p).passo, "analisar");
+  const camara = (id: string) => ({ id, ficheiros: [{ bruto_id: id, inicio_ms: 0, relogio: 1, acerto: "som" }] });
+  (p as unknown as { gravacoes: unknown[] }).gravacoes = [{ confirmada: true, som: "cara", camaras: [camara("cara"), camara("maos")] }];
+  assert.equal(aSeguir(p).passo, "ver");
+});

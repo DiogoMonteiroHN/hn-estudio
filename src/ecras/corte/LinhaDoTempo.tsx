@@ -1,6 +1,6 @@
 // F1 · Linha do tempo editável: dividir no cursor, apagar, aparar e mudar a ordem, (desfazer e refazer são do topo do Montar).
 // O cursor é o do Visor (F4). Teclas: S divide, I e O aparam, Delete apaga.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Botao } from "../base/componentes";
 import { duracao } from "./api";
 import { aparar, apagar, apararNoCursor, clipEm, clipsDeVideo, comClips, dividir, duracaoDoClip, mover } from "./edicao";
@@ -10,9 +10,12 @@ import { Miniaturas } from "./Miniaturas";
 import { nomeDoPlano } from "./nomeDoPlano";
 import type { Clip, Projecto } from "./projecto";
 import { LONGO_MS } from "../aula/aula";
+import { imagemDoPlano, vista as camaraQueSeVe, vistas } from "../camaras/camaras";
+import { temCamaras } from "../camaras/toque";
 import { VistaGeral } from "../aula/VistaGeral";
 import { MarcasDoEspectador } from "../versoes/MarcasDoEspectador";
 import { PistaDasBatidas } from "../ritmo/Batidas"; // ritmo
+import "../camaras/camaras.css";
 import { cursorDoVisor, moverCursorDoVisor, useCopiasProntas, useCursorDoVisor } from "./visorEventos";
 
 const ZOOMS = [1, 2, 4, 8, 16];
@@ -50,6 +53,13 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
   const brutos = projecto.brutos.filter((b) => clips.some((c) => c.bruto_id === b.id));
   const filmado = brutos.reduce((t, b) => t + b.media.duracao_ms, 0);
   const clip = clips.find((c) => c.id === seleccionado);
+
+  // Várias câmaras: que câmara se vê em cada plano. Com uma só, nada disto existe.
+  const variasCamaras = useMemo(() => temCamaras(projecto), [projecto]);
+  const camaraDe = (c: Clip) => {
+    const v = variasCamaras ? camaraQueSeVe(projecto, c) : null;
+    return v && { nome: v.nome, numero: vistas(projecto, c).findIndex((x) => x.camara === v.camara) + 1 };
+  };
 
   const falhou = (e: unknown) => setNota(`Não ficou feito: ${String(e)}`);
   const mudar = (nome: string, f: (v: Clip[], p: Projecto) => Clip[]) => {
@@ -204,13 +214,17 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
           style={{ width: `${zoom * 100}%` }}
           onPointerDown={(e) => e.button === 0 && moverCursorDoVisor(Math.round(msDe(e.clientX)))}
         >
-          {vistos.map((c, i) => perto(c) && (
+          {vistos.map((c, i) => {
+            if (!perto(c)) return null;
+            const camara = camaraDe(c);
+            const imagem = imagemDoPlano(projecto, c);
+            return (
             <div
               key={c.id}
               role="button"
               tabIndex={0}
               aria-pressed={c.id === seleccionado}
-              aria-label={`Pedaço ${i + 1}: ${brutoDe(c)?.nome ?? "?"}, ${decimos(c.entrada_ms)} a ${decimos(c.saida_ms)}`}
+              aria-label={`Pedaço ${i + 1}: ${brutoDe(c)?.nome ?? "?"}, ${decimos(c.entrada_ms)} a ${decimos(c.saida_ms)}${camara ? `, câmara ${camara.numero}: ${camara.nome}` : ""}`}
               data-cor={eNeutra(c.cor) ? undefined : "ajustada"}
               className={"corte-pedaco" + (c.id === seleccionado ? " escolhido" : "") + (c.id === aMover?.id ? " a-mover" : "")}
               style={{
@@ -218,14 +232,15 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
                 width: pct(duracaoDoClip(c)),
                 transform: c.id === aMover?.id ? `translateX(${aMover.dx}px)` : undefined,
               }}
-              title={`${brutoDe(c)?.nome ?? "?"} · ${decimos(c.entrada_ms)}–${decimos(c.saida_ms)}`}
+              title={`${brutoDe(c)?.nome ?? "?"} · ${decimos(c.entrada_ms)}–${decimos(c.saida_ms)}${camara ? ` · Câmara ${camara.numero}: ${camara.nome}` : ""}`}
               onFocus={() => setSeleccionado(c.id)}
               onPointerDown={(e) => comecar(e, c, "mover")}
               onPointerMove={arrastar}
               onPointerUp={largar}
               onPointerCancel={() => setArrasto(null)}
             >
-              <Miniaturas url={copias[c.bruto_id]} entrada_ms={c.entrada_ms} saida_ms={c.saida_ms} />
+              <Miniaturas url={copias[imagem.bruto_id]} entrada_ms={imagem.entrada_ms} saida_ms={imagem.saida_ms} />
+              {camara && <span className="camara-numero" data-camara={camara.numero}>{camara.numero}</span>}
               {(["entrada", "saida"] as const).map((lado) => (
                 <span
                   key={lado}
@@ -241,7 +256,8 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
               <span className="corte-pedaco-nome">{nomeDoPlano(projecto, c)}</span>
               {!eNeutra(c.cor) && <span className="corte-pedaco-cor" title="Com a cor ajustada" />}
             </div>
-          ))}
+            );
+          })}
           {marca !== null && <div className="corte-marca" style={{ left: pct(marcaMs) }} />}
           <MarcasDoEspectador projecto={projecto} total={total} />
           <Cursor projectoId={projecto.id} total={total} />

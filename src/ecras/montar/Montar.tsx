@@ -6,6 +6,7 @@ import { Protegido } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
 import { NO_MONTAR, type LugarDoMontar, type RegistoNoMontar } from "../base/registo";
 import { SEPARADORES, type Modo, type Separador } from "../base/separadores";
+import { EscolherCamara } from "../camaras/EscolherCamara";
 import { Capa } from "../capa/Capa";
 import type { VistaDaCor } from "../corte/corNoVisor";
 import { clipEm, clipsDeVideo } from "../corte/edicao";
@@ -92,7 +93,12 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
         ia={<ColunaDaIa montar={montar} />}
-        visor={<Visor projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />}
+        visor={
+          <>
+            <Visor projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />
+            <EscolherCamara projecto={projecto} edicao={edicao} />
+          </>
+        }
         semVisor={projecto.brutos.length === 0 && "Importa os brutos, à direita, para os veres aqui."}
         aoPedirTrecho={() => mudarSeparador("plano")}
         painel={

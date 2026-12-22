@@ -1,4 +1,5 @@
 // O que o Davi tem a fazer agora no Montar, numa frase. Sem isto a coluna da IA é uma lista de cartões todos iguais.
+import { calados } from "../camaras/camaras.ts"; // ritmo
 import type { Projecto, Sugestao } from "../corte/projecto";
 import { porVerNoProjecto } from "../ia/planos.ts"; // olhos
 
@@ -13,7 +14,8 @@ export function cortesPorDecidir(p: Projecto): Sugestao[] {
 /** `temIa`: a IA pode-se usar agora (`ia/disponivel.ts`). Sem ela os cortes decidem-se um a um. */
 export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: string; texto: string } {
   const ouvidos = new Set(p.corte.transcricoes.map((t) => t.bruto_id));
-  const porOuvir = p.brutos.filter((b) => !ouvidos.has(b.id)).length;
+  const soImagem = calados(p); // as câmaras que não dão o som não se ouvem
+  const porOuvir = p.brutos.filter((b) => !ouvidos.has(b.id) && !soImagem.has(b.id)).length;
   const perguntas = p.ia.decisoes.filter((d) => d.area === "corte" && d.estado === "pergunta");
   // Um corte de que a IA faz uma pergunta decide-se ao responder-lhe: não se conta duas vezes.
   const porDecidir = cortesPorDecidir(p).length;
