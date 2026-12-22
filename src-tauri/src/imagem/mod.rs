@@ -38,7 +38,9 @@ pub fn imagem_tabelas(cor: Option<AjusteDeCor>, imagem: Option<ImagemDoClip>, is
 /// O que se faz a cada fotograma de um clip: zoom, luz e efeitos, e as camadas separadas.
 fn quadros_do_clip(p: &Projecto, c: &Clip, i: &ImagemDoClip, inicio_ms: i64, imagens: std::ops::Range<i64>, caderno: &mut folhas::Caderno) -> Vec<efeitos::Quadro> {
     let mut q = efeitos::do_clip(p, c, i, inicio_ms, imagens.clone(), caderno);
-    crate::camadas::quadro::por(p, c, i, imagens, &mut q);
+    let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
+    let desvio_ms = (inicio_ms as f64 / 1000.0 * fps).round() / fps * 1000.0 - inicio_ms as f64;
+    crate::camadas::quadro::por(p, c, i, imagens, desvio_ms, &mut q);
     q
 }
 

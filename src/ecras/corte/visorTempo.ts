@@ -115,19 +115,31 @@ export function ondeEsta(ps: Pedaco[], t: number): { indice: number; no_bruto_ms
   return { indice: ps.length - 1, no_bruto_ms: Math.max(u.entrada_ms, u.saida_ms - 1) };
 }
 
-/** Duração de uma imagem do bruto, em ms. */
-export function umaImagem(b: Bruto | undefined): number {
-  const n = b?.media.fps_num ?? 0;
-  const d = b?.media.fps_den ?? 0;
-  return n > 0 && d > 0 ? (1000 * d) / n : 40;
+/** Folga nas contas dos instantes, como `FOLGA_DO_INSTANTE_MS` em `corte/exportar.rs`. */
+export const FOLGA_DO_INSTANTE_MS = 0.5;
+
+/** Que imagem do vídeo final é a do instante `t`. */
+export const numeroDaImagem = (t: number, fps: number) => Math.floor((t * fps) / 1000 + 0.01);
+
+/**
+ * O que o vídeo final mostra na imagem do instante `t`: a mesma regra da exportação (`contas`, em `corte/exportar.rs`). Um
+ * plano começa na imagem mais próxima do início dele, e do bruto vê-se o último fotograma que já passou.
+ */
+export function imagemEm(ps: Pedaco[], t: number, fps: number): { indice: number; no_bruto_ms: number } | null {
+  if (ps.length === 0) return null;
+  const n = numeroDaImagem(Math.max(0, t), fps);
+  const comecos = inicios(ps);
+  let indice = 0;
+  while (indice + 1 < ps.length && Math.round((comecos[indice + 1] * fps) / 1000) <= n) indice++;
+  const p = ps[indice];
+  const passou = Math.max(0, (n * 1000) / fps - comecos[indice]) * p.velocidade;
+  return { indice, no_bruto_ms: Math.min(p.saida_ms - 1, p.entrada_ms + passou) + FOLGA_DO_INSTANTE_MS };
 }
 
-/** Anda uma imagem para a frente ou para trás, sem sair da linha do tempo. */
-export function andarUmaImagem(ps: Pedaco[], t: number, sentido: 1 | -1, imagemMs: number): number {
-  const onde = ondeEsta(ps, t);
-  if (!onde) return 0;
-  const ultimo = Math.max(0, duracaoTotal(ps) - 1);
-  return Math.min(ultimo, Math.max(0, t + (sentido * imagemMs) / ps[onde.indice].velocidade));
+/** Uma imagem do vídeo final para a frente ou para trás: o que se vê muda sempre como lá vai sair. */
+export function andarUmaImagem(ps: Pedaco[], t: number, sentido: 1 | -1, fps: number): number {
+  const ultima = Math.max(0, Math.ceil((duracaoTotal(ps) * fps) / 1000) - 1);
+  return (Math.max(0, Math.min(ultima, numeroDaImagem(t, fps) + sentido)) * 1000) / fps;
 }
 
 /** «0:07,48»: minutos, segundos e centésimos. */

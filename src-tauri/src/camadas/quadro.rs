@@ -2,6 +2,7 @@
 //! (`juntar.rs`, `src/ecras/camadas/motor.ts`).
 
 use super::juntar::{LuzPosta, NoQuadro, LUZES};
+use crate::corte::exportar;
 use crate::imagem::efeitos::{Plana, Quadro};
 use crate::projecto::{Clip, ImagemDoClip, LuzDaCamada, Projecto};
 
@@ -55,8 +56,8 @@ fn posta(l: &LuzDaCamada, forca: f64, (w, h): (f64, f64)) -> Option<LuzPosta> {
     })
 }
 
-/// Põe as camadas nos fotogramas de um clip (`imagens`, como em `efeitos::do_clip`). Sem análise feita não faz nada.
-pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::Range<i64>, quadros: &mut Vec<Quadro>) {
+/// Põe as camadas nos fotogramas de um clip (`imagens`, como em `efeitos::do_clip`; `desvio_ms`, como em `exportar::Conta`). Sem análise feita não faz nada.
+pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::Range<i64>, desvio_ms: f64, quadros: &mut Vec<Quadro>) {
     let Some(s) = imagem.camadas_separadas().filter(|s| s.bruto_id == clip.bruto_id) else { return };
     let Some(bruto) = p.brutos.iter().find(|b| b.id == clip.bruto_id) else { return };
     let Ok(ficheiro) = super::guardado(bruto, s) else { return };
@@ -72,14 +73,12 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
     let encher = (w / bw).max(h / bh);
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let do_bruto = super::fps_do_bruto(bruto);
-    let vel = if clip.velocidade > 0.0 { clip.velocidade } else { 1.0 };
     let forca = s.forca / 100.0;
     let luzes: Vec<LuzPosta> = s.luzes.iter().filter(|l| l.ligada && forca > 0.0).filter_map(|l| posta(l, forca, (w, h))).filter(|z| z.forca != 0.0 || (z.tipo != 2 && z.cor.iter().any(|c| (c - 1.0).abs() > 1e-4))).take(LUZES).collect();
-    // O primeiro fotograma do bruto que o clip mostra (o `trim` da exportação).
-    let primeiro = (clip.entrada_ms as f64 * do_bruto / 1000.0 - 0.01).ceil();
     for (i, q) in imagens.zip(quadros.iter_mut()) {
-        // O filtro `fps` da exportação mostra o último fotograma cujo instante arredonda para este.
-        let k = primeiro + ((i as f64 + 0.5) * vel * do_bruto / fps - 1e-6).ceil() - 1.0;
+        // O último fotograma do bruto que já passou, como na exportação e no visor.
+        let ms = exportar::no_bruto(clip, i, desvio_ms, fps);
+        let k = ((ms + exportar::FOLGA_DO_INSTANTE_MS) * do_bruto / 1000.0).floor().max(0.0);
         let (n, analisado) = ficheiro.qual(k * 1000.0 / do_bruto + 0.1);
         let foto = &ficheiro.c.fotogramas[n];
         let b = q.base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]).map(|x| x as f64);
@@ -89,7 +88,7 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
         q.separacao = Some(NoQuadro {
             ficheiro: ficheiro.clone(),
             n,
-            ms: clip.entrada_ms as f64 + i as f64 * 1000.0 / fps * vel,
+            ms,
             m,
             quanto: if analisado { foto.confianca } else { 0.0 },
             desfocar: (s.desfocar / 100.0) as f32,

@@ -21,7 +21,7 @@ import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
 import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
-import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Parte, type Pedaco } from "./visorTempo";
+import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, type Parte, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
 type Blocos = Projecto["legendas"]["blocos"];
@@ -96,7 +96,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
   const somDaAula = useMemo(() => (varias ? emPartes(doSom, partesDe).pedacos : null), [varias, doSom, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
   const aula = useSomDaAula({ pedacos: somDaAula, urlDe, volume: resto });
-  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto, varias ? aula : null);
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto, varias ? aula : null, projecto.destino.fps || 30);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 
@@ -197,9 +197,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const andar = useCallback(
     (sentido: 1 | -1) => {
       parar();
-      irPara(andarUmaImagem(pedacos, agora.current, sentido, umaImagem(bruto)));
+      irPara(andarUmaImagem(pedacos, agora.current, sentido, projecto.destino.fps || 30));
     },
-    [parar, irPara, pedacos, bruto],
+    [parar, irPara, pedacos, projecto.destino.fps],
   );
 
   useEffect(() => {

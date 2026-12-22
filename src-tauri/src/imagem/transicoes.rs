@@ -10,6 +10,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use super::motor::Trecho;
+use crate::corte::exportar::{a_partir_de, Conta};
 use crate::projecto::{Clip, Projecto};
 
 /// Abaixo disto não se percebe: mais vale o corte seco.
@@ -132,7 +133,7 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
 
 /// O que se lê a mais nas imagens `quais` do vídeo, pela ordem em que faz falta, e quantos fotogramas de cada: antes do
 /// corte, o plano que entra; depois, o que sai.
-pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, usize)> {
+pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, Conta)> {
     let clips = planos(p);
     let fps = fps_de(p);
     let mut sai = vec![];
@@ -143,8 +144,9 @@ pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Cli
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             // O corte é a entrada de um e a saída do outro.
             let no_corte = if id == &j.clip_id { c.entrada_ms } else { c.saida_ms };
-            let ms = |n: usize| (no_corte + ((n as f64 - j.corte as f64) / fps * 1000.0 * vel).round() as i64).max(0);
-            sai.push((Clip { entrada_ms: ms(de), saida_ms: ms(ate), ..c.clone() }, ate - de));
+            let corte_ms: i64 = clips.iter().take_while(|c| c.id != j.clip_id).map(Clip::duracao_ms).sum();
+            let ms = |n: usize| no_corte as f64 + (n as f64 / fps * 1000.0 - corte_ms as f64) * vel;
+            sai.push(a_partir_de(c, ms(de), ms(ate).ceil() as i64, ate - de));
         }
     }
     sai
@@ -433,7 +435,7 @@ mod testes {
         let j = janelas(&p);
         assert_eq!((j[0].inicio, j[0].corte, j[0].fim), (51, 60, 69));
         assert_eq!((j[0].inicio_ms, j[0].corte_ms, j[0].fim_ms), (1700.0, 2000.0, 2300.0));
-        let ler = |quais| sobras(&p, &j, quais).iter().map(|(c, n)| (c.id.clone(), c.entrada_ms, c.saida_ms, *n)).collect::<Vec<_>>();
+        let ler = |quais| sobras(&p, &j, quais).iter().map(|(c, n)| (c.id.clone(), c.entrada_ms, c.saida_ms, n.imagens)).collect::<Vec<_>>();
         assert_eq!(ler(0..999), [("c".to_string(), 700, 1000, 9), ("a".to_string(), 3000, 3300, 9)]);
         // Partida em dois blocos no meio da passagem: cada um lê só a parte dele.
         assert_eq!(ler(0..54), [("c".to_string(), 700, 800, 3)]);

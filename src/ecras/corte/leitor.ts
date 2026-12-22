@@ -2,7 +2,7 @@
 // Há dois <video>: um toca e o outro já está parado na entrada do pedaço seguinte, para a passagem não se notar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Mestre } from "../camaras/somDaAula"; // várias câmaras
-import { duracaoDoPedaco, duracaoTotal, inicios, ondeEsta, type Pedaco } from "./visorTempo";
+import { duracaoDoPedaco, duracaoTotal, imagemEm, inicios, ondeEsta, type Pedaco } from "./visorTempo";
 
 interface Estado {
   url: string | null;
@@ -21,7 +21,7 @@ const LONGE_MS = 150;
 /** O que um salto costuma demorar: aponta-se um pouco à frente, para chegar a horas. */
 const AVANCO_MS = 60;
 
-export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0, volume?: (t: number) => number, mestre: Mestre | null = null) {
+export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0, volume?: (t: number) => number, mestre: Mestre | null = null, fps = 30) {
   const mestreRef = useRef(mestre);
   mestreRef.current = mestre;
   /** Trocou-se de câmara a tocar: a nova prepara-se no vídeo que não se vê, e só depois aparece. */
@@ -52,8 +52,8 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   /** Onde acabam os pedaços; o fecho do Motion vem a seguir, com a última imagem parada. */
   const fimDosPedacos = useMemo(() => duracaoTotal(pedacos), [pedacos]);
   const total = fimDosPedacos > 0 ? fimDosPedacos + fechoMs : 0;
-  const dados = useRef({ pedacos, ini, fimDosPedacos, total, urlDe });
-  dados.current = { pedacos, ini, fimDosPedacos, total, urlDe };
+  const dados = useRef({ pedacos, ini, fimDosPedacos, total, urlDe, fps });
+  dados.current = { pedacos, ini, fimDosPedacos, total, urlDe, fps };
   /** No fecho não há vídeo a andar: conta-se pelo relógio, a partir daqui. */
   const noFecho = useRef<{ desde: number; t: number } | null>(null);
 
@@ -146,7 +146,8 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       const alvo = Math.min(fim, Math.max(0, ms));
       noFecho.current = fim > fimPs && alvo >= fimPs ? { desde: performance.now(), t: alvo } : null;
       porTempo(alvo);
-      const onde = ondeEsta(ps, alvo);
+      // Parado, vê-se a imagem que vai para o vídeo; a tocar, manda o relógio.
+      const onde = tocarRef.current ? ondeEsta(ps, alvo) : imagemEm(ps, alvo, dados.current.fps);
       if (!onde) return;
       indiceRef.current = onde.indice;
       if (tocarRef.current) mestreRef.current?.saltar(alvo);
@@ -207,7 +208,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   }, [pedacos.length, parar]);
 
   // Outros pedaços, ou a cópia que faltava ficou pronta: volta a pôr a imagem certa.
-  const indiceAgora = ondeEsta(pedacos, t)?.indice ?? 0;
+  const indiceAgora = (aTocar ? ondeEsta(pedacos, t) : imagemEm(pedacos, t, fps))?.indice ?? 0;
   const urlAgora = pedacos.length > 0 ? urlDe(pedacos[indiceAgora].bruto_id) : null;
   const chaveVista = useRef<string | null>(null);
   useEffect(() => {
@@ -367,6 +368,13 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       setAEsperar(false);
     };
   }, [aTocar, activar, parar, por, prepararSeguinte, tocarVideo, videos]);
+
+  // Ao parar, o vídeo fica entre duas imagens das do ficheiro final: acerta-se para a que lá sai.
+  const tocava = useRef(false);
+  useEffect(() => {
+    if (tocava.current && !aTocar && dados.current.pedacos.length > 0) irPara(tRef.current);
+    tocava.current = aTocar;
+  }, [aTocar, irPara]);
 
   // Com a janela escondida o ciclo pára e o vídeo passava dos cortes: pausa-se.
   useEffect(() => {

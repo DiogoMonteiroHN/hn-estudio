@@ -9,6 +9,7 @@ import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
+import { FOLGA_DO_INSTANTE_MS, numeroDaImagem } from "../corte/visorTempo";
 import { imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { chaveDoTrecho, mascaras, type Trecho } from "../camadas/mascaras";
 import { temCamadas } from "../camadas/valores";
@@ -286,10 +287,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
   const urls = useCopiasProntas();
   /** Quantas vezes a placa gráfica se foi abaixo: recomeça-se com uma tela nova, até três vezes. */
   const [perdidas, setPerdidas] = useState(0);
-  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n: 0, noClip: 0, corte: 0, t: 0, passagens: imagem.passagens, urls });
-  const n = Math.floor((t * fps) / 1000 + 0.01);
+  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n: 0, noClip: 0, corte: 0, t: 0, fpsAgora: fps, passagens: imagem.passagens, urls });
+  const n = numeroDaImagem(t, fps);
   // Os clips começam no fotograma mais próximo do instante deles, como em `imagens_por_clip` na exportação.
-  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, passagens: imagem.passagens, urls };
+  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, fpsAgora: fps, passagens: imagem.passagens, urls };
   const { falhou } = imagem;
   const [l, a] = destino;
 
@@ -337,7 +338,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     };
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
-      const { tabelas: tab, efeitos, camadas, n, noClip, corte, t, passagens, urls } = estado.current;
+      const { tabelas: tab, efeitos, camadas, n, noClip, corte, t, fpsAgora, passagens, urls } = estado.current;
       if (!tab) {
         sitio.dataset.pronta = "nao";
         desenhada = null;
@@ -352,10 +353,13 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       if (x) {
         const [entra, sai] = [x.entra.clip, x.sai.clip];
         const aTocar = Boolean(video && !video.paused);
-        const desde = Math.max(t, x.janela.inicio_ms) - corteMs;
-        if (urls[entra.bruto_id] && t < corteMs) sombras[0].ir(urls[entra.bruto_id], entra.entrada_ms + desde * entra.velocidade, entra.velocidade, aTocar && Boolean(dentro));
+        // Parado, a imagem que sai no vídeo (a mesma regra do leitor); a tocar, manda o relógio.
+        const [agoraMs, folga] = aTocar ? [t, 0] : [(n * 1000) / fpsAgora, FOLGA_DO_INSTANTE_MS];
+        const entrou = aTocar ? t >= corteMs : n >= x.janela.corte;
+        const desde = Math.max(agoraMs, x.janela.inicio_ms) - corteMs;
+        if (urls[entra.bruto_id] && !entrou) sombras[0].ir(urls[entra.bruto_id], entra.entrada_ms + desde * entra.velocidade + folga, entra.velocidade, aTocar && Boolean(dentro));
         else sombras[0].video.pause();
-        if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], sai.saida_ms + Math.max(0, t - corteMs) * sai.velocidade, sai.velocidade, aTocar && t >= corteMs);
+        if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], sai.saida_ms + (entrou ? agoraMs - corteMs : 0) * sai.velocidade + folga, sai.velocidade, aTocar && entrou);
       } else sombras.forEach((s) => s.video.paused || s.video.pause());
       if (!video || video.readyState < 2 || video.seeking) return;
       const quadro = quadroDe(efeitos, noClip);

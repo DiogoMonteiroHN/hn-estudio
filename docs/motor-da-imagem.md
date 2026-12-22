@@ -80,8 +80,6 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Visor:** dois vídeos escondidos (`ecras/imagem/sombra.ts`) mostram o outro plano. `PASSAGEM`, em `motor.ts`, faz as mesmas contas.
 - **Medido:** pelos dois lados, com a mesma imagem, diferença média até 0,25 em 255. No ecrã, com vídeo real a 30 imagens por segundo, pior
   bloco 5. Cerca de 10 s por passagem em 1080×1920 (4 núcleos, sem placa).
-- **Limite conhecido:** com brutos a 25 num vídeo a 30, a exportação escolhe a imagem mais próxima e o visor a última que já passou: até
-  meia imagem de diferença no que se mexe. Já era assim fora das transições.
 - **Direcção do movimento:** `seguir::movimento` mede para onde anda a imagem à volta do corte.
 
 ## Movimento de câmara dentro do plano
@@ -94,3 +92,11 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Rasto:** média de até 16 posições durante meio fotograma (obturador a 180°), só quando os cantos andam mais de 2 píxeis.
 - **Medido** (4K em pé → 1080×1920, 6 s, 4 núcleos, sem placa): sem nada 10,7 s; motor ligado 11,5 s; a aproximar até 1,12, 12,8 s; até
   1,4, 14,4 s. O bruto lê-se uma vez só: a leitura normal dá preto nesses planos.
+
+## Que fotograma do bruto se vê em cada imagem
+- **Uma regra só:** a imagem `n` do vídeo mostra o que a linha do tempo tem no instante `n / fps`, e do bruto vê-se o último fotograma que
+  já passou. Um plano começa na imagem mais próxima do início dele. `contas` em `corte/exportar.rs`, `imagemEm` em `corte/visorTempo.ts`.
+- **O som não mexe:** cortes, legendas e batidas continuam em ms na linha do tempo.
+- **No visor vale parado.** A tocar, manda o relógio do vídeo; ao parar, acerta-se. «+1 imagem» anda uma imagem do vídeo final.
+- **Provado** com brutos a 23,976, 25, 29,97, 50 e 59,94 em vídeos a 25 e a 30, inteiros e em blocos, a várias velocidades: o teste lê o número
+  de cada fotograma no vídeo exportado (`a_imagem_do_video_e_a_que_o_visor_mostra`). Antes, com brutos a 25, um em cada quatro instantes calhava ao lado.
