@@ -291,6 +291,15 @@ mod testes {
         assert!(igual(t, [0.5, 1.0, 0.5], 1e-9), "{t:?}");
     }
 
+    /// Os mesmos valores estão em testes/imagem.test.ts: a curva que o Davi vê desenhada é a que se aplica.
+    #[test]
+    fn curva_igual_a_que_o_ecra_desenha() {
+        let c = Curva::nova(&[[0.0, 0.03], [0.25, 0.2], [0.5, 0.55], [0.75, 0.84], [1.0, 0.97]]);
+        for (x, y) in [(0.0, 0.03), (0.1, 0.092_35), (0.33, 0.296_36), (0.6, 0.680_52), (0.9, 0.922_75), (1.0, 0.97)] {
+            assert!((c.em(x) - y).abs() < 2e-5, "{x}: {} em vez de {y}", c.em(x));
+        }
+    }
+
     #[test]
     fn mudar_so_uma_cor_deixa_as_outras_em_paz() {
         let u = UmaCor { tom: 40.0, forca: -50.0, luz: 30.0, ..VERMELHO };

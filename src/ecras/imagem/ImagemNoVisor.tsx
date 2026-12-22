@@ -28,6 +28,19 @@ const ouvir = (f: () => void) => {
   return () => void ouvintes.delete(f);
 };
 
+// Quem precisa da tela mesmo num plano sem cor profissional (os gráficos): enquanto houver alguém, desenha-se sempre.
+let querem = 0;
+export function useQuererAImagem() {
+  useEffect(() => {
+    querem++;
+    ouvintes.forEach((f) => f());
+    return () => {
+      querem--;
+      ouvintes.forEach((f) => f());
+    };
+  }, []);
+}
+
 // ── Tabelas ──
 const GUARDADAS = 48;
 const tabelas = new Map<string, Tabelas>();
@@ -60,8 +73,9 @@ interface DoVisor {
 }
 
 /** O que o plano à vista tem de imagem profissional. Pede já as tabelas dos outros planos, para o corte não esperar. */
-export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined, vista: VistaDaCor): DoVisor {
+export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined): DoVisor {
   const p = useSyncExternalStore(ouvir, () => previa);
+  const sempre = useSyncExternalStore(ouvir, () => querem > 0);
   const corAMexer = usePreviaDaCor();
   const [, refrescar] = useReducer((n: number) => n + 1, 0);
   const [erro, falhou] = useState<string | null>(null);
@@ -73,7 +87,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
     const imagem = aMexer?.imagem ?? imagemDoClip(projecto, id);
     const cor = corAMexer?.clip_id === id ? corAMexer.cor : (clips.find((c) => c.id === id)?.cor ?? null);
     const isolar = Boolean(aMexer?.isolar);
-    const usa = mudaAlgumaCoisa(imagem) || isolar;
+    const usa = mudaAlgumaCoisa(imagem) || isolar || (sempre && id === clipId);
     const c = eNeutra(cor) ? null : cor;
     return { usa, cor: c, imagem, isolar, chave: usa ? chaveDe(c, imagem, isolar) : "" };
   };
@@ -93,15 +107,20 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
   if (prontas && clipId) ultimas.current = { clip: clipId, t: prontas };
   // A arrastar, as últimas tabelas deste plano servem até chegarem as novas.
   const servem = prontas ?? (ultimas.current?.clip === clipId ? ultimas.current?.t : null) ?? null;
-  return { ha: !erro && (usa || projecto.imagem.clips.some(mudaAlgumaCoisa)), tabelas: usa && vista !== "antes" ? servem : null, falhou, erro };
+  return { ha: !erro && (usa || projecto.imagem.clips.some(mudaAlgumaCoisa)), tabelas: usa ? servem : null, falhou, erro };
 }
 
 /** Quem quer ver a imagem já tratada (os gráficos da cor): recebe a tela logo depois de desenhada. */
 const aVer = new Set<(tela: HTMLCanvasElement) => void>();
+let naTela: HTMLCanvasElement | null = null;
 export function ouvirImagem(f: (tela: HTMLCanvasElement) => void): () => void {
   aVer.add(f);
+  if (naTela) f(naTela); // com o vídeo parado não vinha mais nenhuma
   return () => void aVer.delete(f);
 }
+
+/** Até onde se vê a imagem sem cor, a contar da esquerda. */
+const CORTE: Record<VistaDaCor, number> = { depois: 0, metade: 0.5, antes: 1 };
 
 /** Abaixo disto a tela passa a metade do tamanho: mais vale fluida do que a tremer. */
 const LENTO_MS = 45;
@@ -110,8 +129,8 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
   const lugar = useRef<HTMLDivElement>(null);
   /** Quantas vezes a placa gráfica se foi abaixo: recomeça-se com uma tela nova, até três vezes. */
   const [perdidas, setPerdidas] = useState(0);
-  const estado = useRef({ tabelas: imagem.tabelas, n: 0, metade: false });
-  estado.current = { tabelas: imagem.tabelas, n: Math.floor((t * fps) / 1000 + 0.01), metade: vista === "metade" };
+  const estado = useRef({ tabelas: imagem.tabelas, n: 0, corte: 0 });
+  estado.current = { tabelas: imagem.tabelas, n: Math.floor((t * fps) / 1000 + 0.01), corte: CORTE[vista] };
   const { falhou } = imagem;
   const [l, a] = destino;
 
@@ -138,7 +157,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     let lentos = 0;
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
-      const { tabelas: tab, n, metade } = estado.current;
+      const { tabelas: tab, n, corte } = estado.current;
       if (!tab) {
         sitio.dataset.pronta = "nao";
         desenhada = null;
@@ -146,7 +165,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       }
       const video = sitio.parentElement?.querySelector<HTMLVideoElement>("video.activo");
       if (!video || video.readyState < 2 || video.seeking) return;
-      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${metade}|${tela.width}`;
+      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}`;
       if (desenhada?.chave === chave && desenhada.tabelas === tab) return;
       desenhada = { chave, tabelas: tab };
       if (!video.paused && tela.width === l) {
@@ -155,13 +174,15 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       }
       antes = agora;
       m.porTabelas(tab);
-      m.desenhar(video, [video.videoWidth, video.videoHeight], [l, a], n, metade ? 0.5 : 0);
+      m.desenhar(video, [video.videoWidth, video.videoHeight], [l, a], n, corte);
       sitio.dataset.pronta = "sim";
+      naTela = tela;
       aVer.forEach((f) => f(tela));
     };
     pedido = requestAnimationFrame(ciclo);
     return () => {
       cancelAnimationFrame(pedido);
+      naTela = null;
       tela.removeEventListener("webglcontextlost", perdeu);
       m.largar();
     };

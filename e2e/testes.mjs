@@ -218,6 +218,20 @@ function saturacaoMedia(ficheiro, antes) {
   return v.reduce((a, b) => a + b, 0) / v.length;
 }
 
+/** Blocos em que se compara o visor com o vídeo (largura, altura). */
+const GRELHA = [9, 16];
+
+/** Diferença por bloco entre o que o visor mostrava e a mesma imagem do vídeo, só na metade de cima (sem legendas). */
+function compararComOVideo(ficheiro, { t, cores }) {
+  const [l, a] = GRELHA;
+  const n = Math.floor((t * 30) / 1000 + 0.01);
+  const r = spawnSync(process.env.FFMPEG, ["-v", "error", "-i", ficheiro, "-an", "-vf",
+    `select=eq(n\\,${n}),scale=${l}:${a}:flags=area:in_color_matrix=bt709:in_range=tv,format=rgb24`, "-frames:v", "1", "-f", "rawvideo", "-"]);
+  if (r.stdout.length !== l * a * 3) throw new Error(`não consegui ler a imagem ${n} do vídeo: ${r.stderr}`);
+  const d = [...r.stdout.subarray(0, l * (a / 2) * 3)].map((v, i) => Math.abs(v - cores[i]));
+  return { media: d.reduce((x, y) => x + y, 0) / d.length, pior: Math.max(...d) };
+}
+
 /** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
 function medidas(ficheiro) {
   const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
@@ -517,6 +531,38 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.pause(300);
     await foto("928-cor");
   });
+
+  // Imagem: com acabamento profissional o visor passa a ser desenhado pela placa gráfica e o vídeo pelo motor. Guarda-se
+  // o que o visor mostra num instante, para comparar com o mesmo instante do vídeo exportado.
+  let noVisor = null;
+  await passo("cor profissional: rodas, gráficos e cantos escuros no visor", async () => {
+    if ((await clicarBotao(browser, "Profissional")) !== "ok") throw new Error("botão «Profissional» indisponível");
+    await esperarTexto(browser, "Rodas de cor", 5000, "a Cor não mostrou as ferramentas profissionais");
+    await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento").click());
+    await (await browser.$("#im-cantos")).waitForExist({ timeout: 5000 });
+    await browser.execute(() => {
+      const c = document.querySelector("#im-cantos");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, "100");
+      c.dispatchEvent(new Event("input", { bubbles: true }));
+      c.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    });
+    await browser.waitUntil(() => browser.execute(() => document.querySelector(".visor-imagem")?.dataset.pronta === "sim"), {
+      timeout: 10_000, interval: 200, timeoutMsg: "o visor não desenhou a imagem profissional (WebGL2?)",
+    });
+    if ((await clicarBotao(browser, "Aplicar a todos")) !== "ok") throw new Error("botão «Aplicar a todos» indisponível");
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    await browser.keys("Home");
+    for (let i = 0; i < 12; i++) await browser.keys("ArrowRight");
+    await browser.pause(1000);
+    const cores = await browser.execute((l, a) => {
+      const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
+      c.imageSmoothingQuality = "high";
+      c.drawImage(document.querySelector(".visor-imagem canvas"), 0, 0, l, a);
+      return [...c.getImageData(0, 0, l, a).data].filter((_, i) => i % 4 !== 3);
+    }, ...GRELHA);
+    noVisor = { t: (await visor(browser)).t, cores };
+    await foto("9285-cor-profissional");
+  });
   await separador(browser, "Plano");
 
   await passo("exportar 1080×1920", async () => {
@@ -533,6 +579,14 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       if (!(s < 4)) throw new Error(`o ajuste de cor não saiu no vídeo: saturação média ${s}`);
     }
   });
+
+  if (noVisor) {
+    await passo("o vídeo exportado é igual ao que o visor mostrava", async () => {
+      const { media, pior } = compararComOVideo(path.join(pastaExportar, "Teste automatico.mp4"), noVisor);
+      console.log(`[imagem] visor e vídeo aos ${Math.round(noVisor.t)} ms: diferença média ${media.toFixed(1)}, pior bloco ${pior} (em 255)`);
+      if (media > 5 || pior > 30) throw new Error(`o visor e o vídeo não batem certo: média ${media.toFixed(1)}, pior ${pior}`);
+    });
+  }
 
   // O vídeo final vê-se no Entregar, a capa abre-o sozinha, e sem o Hub não se sobe nem se entrega nada.
   await passo("entregar: ver o vídeo final e abrir a capa com ele", async () => {

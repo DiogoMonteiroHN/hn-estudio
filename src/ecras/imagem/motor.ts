@@ -110,14 +110,23 @@ void main() {
 
 type Uniformes = Record<string, WebGLUniformLocation | null>;
 
+interface Programa {
+  p: WebGLProgram;
+  u: Uniformes;
+}
+interface Partes {
+  gl: WebGL2RenderingContext;
+  cor: Programa;
+  fim: Programa;
+  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem", WebGLTexture>;
+  quadro: WebGLFramebuffer;
+}
+
 export class MotorDoVisor {
-  private constructor(
-    private readonly gl: WebGL2RenderingContext,
-    private readonly cor: { p: WebGLProgram; u: Uniformes },
-    private readonly fim: { p: WebGLProgram; u: Uniformes },
-    private readonly tex: { fonte: WebGLTexture; tabelas: WebGLTexture; cubo: WebGLTexture; imagem: WebGLTexture },
-    private readonly quadro: WebGLFramebuffer,
-  ) {}
+  private readonly partes: Partes;
+  private constructor(partes: Partes) {
+    this.partes = partes;
+  }
 
   private t: Tabelas | null = null;
   private medida = "";
@@ -162,13 +171,13 @@ export class MotorDoVisor {
       imagem: textura(gl.TEXTURE_2D, gl.LINEAR),
     };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    return new MotorDoVisor(gl, programa(COR), programa(ACABAMENTO), tex, gl.createFramebuffer()!);
+    return new MotorDoVisor({ gl, cor: programa(COR), fim: programa(ACABAMENTO), tex, quadro: gl.createFramebuffer()! });
   }
 
   porTabelas(t: Tabelas) {
     if (this.t === t) return;
     this.t = t;
-    const { gl, tex } = this;
+    const { gl, tex } = this.partes;
     const linhas = t.acerto ? 2 : 1;
     const dados = new Float32Array(t.pontos * linhas * 3);
     dados.set(t.curva);
@@ -187,7 +196,8 @@ export class MotorDoVisor {
    * no vídeo; à esquerda de `corte` (0 a 1) fica como estava.
    */
   desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0) {
-    const { gl, cor, fim, tex, t } = this;
+    const { gl, cor, fim, tex, quadro } = this.partes;
+    const t = this.t;
     if (!t || medidas[0] === 0) return;
     const [w, h] = [gl.canvas.width, gl.canvas.height];
     gl.viewport(0, 0, w, h);
@@ -196,7 +206,7 @@ export class MotorDoVisor {
     if (this.medida !== `${w}x${h}`) {
       this.medida = `${w}x${h}`;
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.quadro);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, quadro);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.imagem, 0);
     }
     gl.activeTexture(gl.TEXTURE0);
@@ -204,7 +214,7 @@ export class MotorDoVisor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fonte);
 
     const escala = Math.max(destino[0] / medidas[0], destino[1] / medidas[1]);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.quadro);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadro);
     gl.useProgram(cor.p);
     gl.uniform1i(cor.u.fonte, 0);
     gl.uniform1i(cor.u.tabelas, 1);
@@ -233,6 +243,6 @@ export class MotorDoVisor {
   }
 
   largar() {
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    this.partes.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

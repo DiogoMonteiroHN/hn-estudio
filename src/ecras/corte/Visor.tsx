@@ -59,7 +59,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
 
   const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
-  const imagem = useImagemNoVisor(projecto, pedaco?.clip_id, vistaDaCor); // imagem: quando há, também faz a cor simples
+  const imagem = useImagemNoVisor(projecto, pedaco?.clip_id); // imagem: quando há, também faz a cor simples
   const corSimples = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
   const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;

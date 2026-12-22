@@ -13,6 +13,7 @@ import { EstePlano } from "../montar/EstePlano";
 import { CortesComAMusica, ResumoDosCortes, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
 import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
+import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
@@ -31,7 +32,9 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SugestoesDoCorte },
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
+  { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
+  { onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
   { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo
