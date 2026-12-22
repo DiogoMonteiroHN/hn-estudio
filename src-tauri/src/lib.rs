@@ -68,6 +68,10 @@ pub fn run() {
             corte::comandos::chave_apagar,
             corte::comandos::teste_ganchos,
             corte::comandos::corte_legendas_verificar,
+            // F4 · visor do Corte (cópias leves)
+            corte::copias::corte_copia_leve,
+            corte::copias::corte_copias_estado,
+            corte::copias::corte_copias_limpar,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,

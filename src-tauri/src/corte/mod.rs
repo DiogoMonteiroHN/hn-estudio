@@ -4,6 +4,7 @@ pub mod audio;
 pub mod chaves;
 pub mod claude;
 pub mod comandos;
+pub mod copias; // F4 · cópias leves para o visor
 pub mod cor;
 pub mod exportar;
 pub mod ferramentas;
