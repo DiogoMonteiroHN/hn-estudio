@@ -831,14 +831,32 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
   });
-  await testarMuitosCortes(browser, passo, pastaExportar);
-  await testarOlhos(browser, passo, foto);
-  await testarProcurarEAprender(browser, passo, foto);
-  await testarLote(browser, passo, foto);
-  await testarUmSoCaminho(browser, passo, foto);
+  // Cada grupo começa no projecto deste teste, com planos. Se o anterior deixou outro aberto, diz-se uma vez e volta-se a ele:
+  // senão os grupos seguintes corriam todos no projecto errado e uma falha parecia oito.
+  let anterior = "o corte";
+  const grupo = async (nome, correr) => {
+    const aberto = () => browser.execute(() => ({ titulo: document.querySelector(".corte-titulo")?.value ?? "nenhum", planos: document.querySelectorAll(".corte-pedaco").length }));
+    const certo = (x) => x.titulo === "Teste automatico" && x.planos > 0;
+    let x = null;
+    await browser.waitUntil(async () => certo((x = await aberto())), { timeout: 8_000, interval: 300 }).catch(() => undefined); // pode ainda estar a abrir
+    if (!certo(x)) {
+      const estava = `«${x.titulo}», com ${x.planos} planos`;
+      await browser.execute(() => window.__hnTeste.ir("montar/plano", null));
+      await browser.waitUntil(async () => certo((x = await aberto())), { timeout: 15_000, interval: 300 }).catch(() => undefined);
+      falhar(`corte · antes de «${nome}»`, `«${anterior}» deixou aberto o projecto ${estava}, em vez de «Teste automatico». ${certo(x) ? "Voltei a ele e segui." : "Não consegui voltar: este grupo não correu."}`);
+      if (!certo(x)) return;
+    }
+    anterior = nome;
+    await correr();
+  };
+  await grupo("muitos cortes", () => testarMuitosCortes(browser, passo, pastaExportar));
+  await grupo("olhos", () => testarOlhos(browser, passo, foto));
+  await grupo("procurar e aprender", () => testarProcurarEAprender(browser, passo, foto));
+  await grupo("montar em lote", () => testarLote(browser, passo, foto));
+  await grupo("um só caminho", () => testarUmSoCaminho(browser, passo, foto));
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
-  await testarRitmo(browser, passo, foto, pastaExportar);
-  if (envato) await testarEnvato(browser, passo, foto, envato);
+  await grupo("ritmo", () => testarRitmo(browser, passo, foto, pastaExportar));
+  if (envato) await grupo("envato", () => testarEnvato(browser, passo, foto, envato));
 }
 
 /** Olhos: dividir e medir um bruto corre no computador; vê-lo com a IA pede uma chave, que aqui não há. */
