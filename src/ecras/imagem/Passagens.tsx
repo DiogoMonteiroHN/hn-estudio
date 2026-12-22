@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Botao } from "../base/componentes";
+import { comoSeVe } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import type { Clip, Projecto, Transicao } from "../corte/projecto";
 import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import type { Janela } from "./motor";
 import { comPassagem, DIRECOES, novaPassagem, nomeDaPassagem, PASSAGENS, passagemDe, type TipoDePassagem } from "./transicoes";
-import { Cursor, Escolher, Seccao } from "./pecas";
+import { Cursor, Escolher, Seccao, planoVisto } from "./pecas";
 import "./imagem.css";
 
 const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
@@ -35,7 +36,7 @@ function useCabe(p: Projecto, sai: Clip | undefined, entra: Clip): number | null
 
 function usePassagem(m: NoMontar, entra: Clip) {
   const { projecto, edicao } = m;
-  const clips = clipsDeVideo(projecto);
+  const clips = clipsDeVideo(comoSeVe(projecto));
   const sai = clips[clips.findIndex((c) => c.id === entra.id) - 1] as Clip | undefined;
   const actual = passagemDe(projecto, entra.id);
   const cabe = useCabe(projecto, sai, entra);
@@ -91,7 +92,7 @@ function Escolhas({ x }: { x: Estado }) {
 }
 
 export function PassagemSimples(m: NoMontar) {
-  return m.clip ? <Simples key={m.clip.id} m={m} clip={m.clip} /> : null;
+  return m.clip ? <Simples key={m.clip.id} m={m} clip={planoVisto(m)!} /> : null;
 }
 
 function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
@@ -105,7 +106,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
 }
 
 export function PassagemProfissional(m: NoMontar) {
-  return m.clip ? <Profissional key={m.clip.id} m={m} clip={m.clip} /> : null;
+  return m.clip ? <Profissional key={m.clip.id} m={m} clip={planoVisto(m)!} /> : null;
 }
 
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {

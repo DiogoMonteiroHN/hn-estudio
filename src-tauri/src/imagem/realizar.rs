@@ -1,0 +1,247 @@
+//! Movimento de câmara dentro de um plano: aproximar devagar, um golpe numa palavra, recuar, acompanhar o assunto. Aqui diz-se,
+//! em cada instante, quanto se aproxima e para onde; quem desenha é a mesma base do zoom (`efeitos.rs`).
+//!
+//! Os planos chegam aqui como se vêem (`camaras::imagens`): com várias câmaras, já a apontar para o ficheiro da imagem.
+//!
+//! Duas coisas mandam sempre: não se aproxima além do que o bruto tem (`limite`), e o assunto que a IA viu nunca sai do quadro.
+
+use serde::Serialize;
+
+use super::efeitos::bezier;
+use crate::projecto::{Clip, Movimento, Projecto, Seguimento};
+
+/// Quanto se pode ampliar para lá dos píxeis do bruto sem ficar mole.
+const MOLE: f64 = 1.15;
+/// Por muito que o bruto tenha, mais do que isto já é outro plano.
+const MAXIMO: f64 = 1.6;
+/// Abaixo disto não se nota: fica parado.
+const MINIMO: f64 = 1.05;
+/// Folga entre o assunto e a borda do quadro.
+const FOLGA: f64 = 0.96;
+/// Arranque e paragem longos, com o meio a andar sempre igual.
+const SUAVE: [f64; 4] = [0.45, 0.05, 0.55, 0.95];
+/// O golpe chega depressa e assenta.
+const GOLPE: [f64; 4] = [0.2, 0.9, 0.3, 1.0];
+/// Alisamento do caminho do assunto, para a câmara não tremer com ele.
+const ALISAR_MS: f64 = 450.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Limite {
+    /// O maior `quanto` que se usa neste plano (1 = não dá para mexer).
+    pub maximo: f64,
+    /// `bruto` (não tem mais píxeis), `assunto` (cortava-o) ou `gosto` (é bastante).
+    pub porque: &'static str,
+    /// Quantos píxeis do bruto há por cada um do vídeo, sem aproximar.
+    pub folga: f64,
+}
+
+/// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
+fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
+    let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
+    let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
+    let (bw, bh) = media.and_then(|m| Some((m.largura? as f64, m.altura? as f64))).filter(|m| m.0 > 0.0 && m.1 > 0.0).unwrap_or((w, h));
+    let k = (w / bw).max(h / bh);
+    ((bw * k, bh * k), k)
+}
+
+/// A caixa do assunto no quadro do vídeo (centro e metade das medidas, em píxeis), se a IA a viu neste plano.
+fn assunto(p: &Projecto, clip: &Clip) -> Option<((f64, f64), (f64, f64))> {
+    let comum = |i: i64, f: i64| f.min(clip.saida_ms) - i.max(clip.entrada_ms);
+    let v = p.ia.planos.iter().filter(|v| v.bruto_id == clip.bruto_id && comum(v.inicio_ms, v.fim_ms) > 0).max_by_key(|v| comum(v.inicio_ms, v.fim_ms))?;
+    let [x, y, l, a] = v.foco?;
+    let ((lw, lh), _) = encher(p, clip);
+    Some((no_quadro(p, clip, [x + l / 2.0, y + a / 2.0]), (l * lw / 2.0, a * lh / 2.0)))
+}
+
+/// Do fotograma do bruto (0 a 1) para píxeis do vídeo.
+fn no_quadro(p: &Projecto, clip: &Clip, [x, y]: [f64; 2]) -> (f64, f64) {
+    let ((lw, lh), _) = encher(p, clip);
+    (p.destino.largura as f64 / 2.0 + (x - 0.5) * lw, p.destino.altura as f64 / 2.0 + (y - 0.5) * lh)
+}
+
+pub fn limite(p: &Projecto, clip: &Clip) -> Limite {
+    let (_, k) = encher(p, clip);
+    let folga = 1.0 / k;
+    let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
+    let mut l = Limite { maximo: MAXIMO, porque: "gosto", folga };
+    if folga * MOLE < l.maximo {
+        l = Limite { maximo: folga * MOLE, porque: "bruto", folga };
+    }
+    if let Some(((cx, cy), (ml, ma))) = assunto(p, clip) {
+        // À volta do centro da caixa: até a borda mais próxima dela tocar na do quadro. Já cortado, não se aproxima mais.
+        let cabe = [(cx, ml), (w - cx, ml), (cy, ma), (h - cy, ma)].iter().map(|(d, m)| d / m.max(1.0)).fold(f64::MAX, f64::min) * FOLGA;
+        if cabe < l.maximo {
+            l = Limite { maximo: cabe, porque: "assunto", folga };
+        }
+    }
+    l.maximo = if l.maximo < MINIMO { 1.0 } else { (l.maximo * 100.0 + 1e-6).floor() / 100.0 };
+    l
+}
+
+/// Quanto se aproxima, no máximo, este movimento: para se ler o bruto com os píxeis que faz falta. 1 = não há movimento.
+pub fn tamanho(p: &Projecto, clip: &Clip, m: &Movimento) -> f64 {
+    let q = m.quanto.clamp(1.0, limite(p, clip).maximo);
+    if q < MINIMO || !matches!(m.tipo.as_str(), "aproximar" | "golpe" | "recuar" | "acompanhar") { 1.0 } else { q }
+}
+
+/// Os fotogramas grandes de que os movimentos precisam: medidas, e que imagens do vídeo (um intervalo por clip). `None` = o
+/// bruto não tem mais píxeis do que o vídeo, ou ninguém se mexe.
+pub fn grandes(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> Option<((usize, usize), Vec<(usize, std::ops::Range<usize>)>)> {
+    let (mut inicio, mut maior, mut quais) = (0, 1.0f64, vec![]);
+    for (k, (c, n)) in clips.iter().zip(imagens).enumerate() {
+        if let Some(m) = super::do_clip(p, c).and_then(|i| i.movimento) {
+            let quer = tamanho(p, c, &m).min(limite(p, c).folga);
+            if quer > 1.02 {
+                maior = maior.max(quer);
+                quais.push((k, inicio..inicio + n));
+            }
+        }
+        inicio += n;
+    }
+    let par = |v: u32| (v as f64 * maior / 2.0).round() as usize * 2;
+    (!quais.is_empty()).then(|| ((par(p.destino.largura), par(p.destino.altura)), quais))
+}
+
+/// O movimento preparado para um plano: não se fazem contas do projecto em cada fotograma.
+pub struct Camara<'a> {
+    m: &'a Movimento,
+    quanto: f64,
+    medidas: (f64, f64),
+    foco: (f64, f64),
+    dura: f64,
+    /// O caminho do assunto no quadro, já alisado: um ponto por cada um do seguimento.
+    caminho: Vec<(f64, f64, f64)>,
+}
+
+impl<'a> Camara<'a> {
+    pub fn nova(p: &Projecto, clip: &Clip, m: &'a Movimento, seguir: Option<&Seguimento>) -> Option<Self> {
+        let quanto = tamanho(p, clip, m);
+        if quanto <= 1.0 {
+            return None;
+        }
+        let caminho = if m.tipo == "acompanhar" {
+            let s = seguir?;
+            let no_clip = |ms: f64| (ms - clip.entrada_ms as f64) / clip.velocidade;
+            alisar(&s.pontos.iter().map(|q| { let (x, y) = no_quadro(p, clip, [q[1], q[2]]); (no_clip(q[0]), x, y) }).collect::<Vec<_>>())
+        } else {
+            vec![]
+        };
+        // O centro do assunto que a IA viu vale mais do que um ponto solto: é à volta dele que se sabe que nada se corta.
+        let foco = no_quadro(p, clip, m.foco);
+        let medidas = (p.destino.largura as f64, p.destino.altura as f64);
+        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), dura: clip.duracao_ms() as f64, caminho })
+    }
+
+    /// Escala e desvio (píxeis, a contar do centro) no instante `t` do clip.
+    pub fn em(&self, t: f64) -> (f64, (f64, f64)) {
+        let (a, z) = (self.m.inicio_ms as f64, (self.m.fim_ms as f64).max(self.m.inicio_ms as f64 + 80.0).min(self.dura.max(80.0)));
+        let curva = self.m.curva.unwrap_or(if self.m.tipo == "golpe" { GOLPE } else { SUAVE });
+        let q = bezier(curva, ((t - a) / (z - a)).clamp(0.0, 1.0));
+        // Pela razão e não pela diferença: a aproximação parece andar sempre à mesma velocidade.
+        let escala = self.quanto.powf(if self.m.tipo == "recuar" { 1.0 - q } else { q });
+        let (mw, mh) = (self.medidas.0 / 2.0, self.medidas.1 / 2.0);
+        if self.caminho.is_empty() {
+            // O assunto fica onde está e cresce ali.
+            return (escala, ((self.foco.0 - mw) * (1.0 - escala), (self.foco.1 - mh) * (1.0 - escala)));
+        }
+        // Acompanhar: o assunto vai para o meio, até onde houver imagem. Perto do fim dela abranda, não bate na borda.
+        let brando = |d: f64, fim: f64| if fim > 0.0 { fim * (d / fim).tanh() } else { 0.0 };
+        let (x, y) = ponto(&self.caminho, t);
+        let (dx, dy) = (-(x - mw) * escala * q, -(y - mh) * escala * q);
+        (escala, (brando(dx, (escala - 1.0) * mw), brando(dy, (escala - 1.0) * mh)))
+    }
+
+    pub fn com_rasto(&self) -> bool {
+        self.m.desfoque
+    }
+}
+
+fn ponto(v: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
+    let i = v.partition_point(|p| p.0 <= t);
+    match (i.checked_sub(1).map(|k| v[k]), v.get(i)) {
+        (Some(a), Some(b)) => {
+            let q = (t - a.0) / (b.0 - a.0).max(1e-9);
+            (a.1 + (b.1 - a.1) * q, a.2 + (b.2 - a.2) * q)
+        }
+        (Some(a), None) => (a.1, a.2),
+        (None, Some(b)) => (b.1, b.2),
+        (None, None) => (0.0, 0.0),
+    }
+}
+
+/// Média pesada à volta de cada ponto: uma câmara a sério tem peso, não treme com o que segue.
+fn alisar(v: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64)> {
+    let mut de = 0;
+    v.iter()
+        .map(|p| {
+            while p.0 - v[de].0 > 2.0 * ALISAR_MS {
+                de += 1;
+            }
+            let (mut x, mut y, mut s) = (0.0, 0.0, 0.0);
+            for q in v[de..].iter().take_while(|q| q.0 - p.0 <= 2.0 * ALISAR_MS) {
+                let w = (-((q.0 - p.0) / ALISAR_MS).powi(2)).exp();
+                (x, y, s) = (x + q.1 * w, y + q.2 * w, s + w);
+            }
+            (p.0, x / s, y / s)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::projecto::{ia::PlanoVisto, novo, Bruto, Media, Original};
+
+    fn projecto(l: u32, a: u32, foco: Option<[f64; 4]>) -> (Projecto, Clip) {
+        let mut p = novo("x", None);
+        p.brutos.push(Bruto {
+            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            comprimido: None, media: Media { duracao_ms: 9000, largura: Some(l), altura: Some(a), ..Default::default() }, claquete: None, ruido_da_sala: None,
+        });
+        p.ia.planos = foco.map(|f| PlanoVisto { bruto_id: "b".into(), inicio_ms: 0, fim_ms: 9000, foco: Some(f), ..Default::default() }).into_iter().collect();
+        (p, serde_json::from_value(serde_json::json!({ "id": "c", "bruto_id": "b", "entrada_ms": 1000, "saida_ms": 5000, "posicao_ms": 0 })).unwrap())
+    }
+    fn mov(tipo: &str, quanto: f64) -> Movimento {
+        Movimento { tipo: tipo.into(), inicio_ms: 0, fim_ms: 4000, quanto, foco: [0.5, 0.3], ..Default::default() }
+    }
+
+    #[test]
+    fn so_se_aproxima_ate_onde_o_bruto_da_e_o_assunto_cabe() {
+        let de = |l, a, f| { let (p, c) = projecto(l, a, f); limite(&p, &c) };
+        assert_eq!((de(2160, 3840, None).maximo, de(2160, 3840, None).porque), (1.6, "gosto"));
+        assert_eq!((de(1080, 1920, None).maximo, de(1080, 1920, None).porque), (1.15, "bruto"));
+        // 4K deitado num vídeo em pé: já só há 1,125 píxeis por cada um.
+        assert_eq!(de(3840, 2160, None).maximo, 1.29);
+        assert_eq!(de(720, 1280, None).maximo, 1.0, "já está ampliado: parado");
+        // A cara ocupa 70% da largura: a 1,37 tocava na borda.
+        let l = de(2160, 3840, Some([0.15, 0.2, 0.7, 0.3]));
+        assert_eq!((l.maximo, l.porque), (1.37, "assunto"));
+        assert_eq!(de(2160, 3840, Some([0.0, 0.2, 0.5, 0.3])).maximo, 1.0, "encostada à borda, não se mexe");
+    }
+
+    #[test]
+    fn o_assunto_nao_sai_do_sitio_e_nunca_ha_bordas() {
+        let (p, c) = projecto(2160, 3840, None);
+        let s = Seguimento { pontos: (0..=120).map(|k| [1000.0 + k as f64 * 33.0, 0.5 + 0.4 * (k as f64 / 20.0).sin(), 0.5]).collect(), ..Default::default() };
+        for tipo in ["aproximar", "golpe", "recuar", "acompanhar"] {
+            let m = mov(tipo, 1.3);
+            let cam = Camara::nova(&p, &c, &m, Some(&s)).unwrap();
+            let (mut antes, mut passo) = (cam.em(0.0), 0.0f64);
+            for t in (0..=4000).step_by(33) {
+                let (e, (dx, dy)) = cam.em(t as f64);
+                assert!((1.0..=1.3001).contains(&e) && dx.abs() <= (e - 1.0) * 540.0 + 1e-6 && dy.abs() <= (e - 1.0) * 960.0 + 1e-6, "{tipo} {t}: {e} {dx} {dy}");
+                if tipo != "golpe" {
+                    // O assunto deste teste anda a 28 píxeis por fotograma: a câmara nunca o ultrapassa, nem arranca ou pára a seco.
+                    let agora = dx - antes.1 .0;
+                    assert!(agora.abs() < 28.0 && (agora - passo).abs() < 3.0, "{tipo} salta aos {t}: {passo} → {agora}");
+                    passo = agora;
+                }
+                antes = (e, (dx, dy));
+            }
+            let (e0, e1) = (cam.em(0.0).0, cam.em(4000.0).0);
+            assert!(if tipo == "recuar" { e0 > 1.29 && e1 < 1.001 } else { e0 < 1.001 && e1 > 1.29 }, "{tipo}: {e0} {e1}");
+        }
+        assert!(Camara::nova(&p, &c, &mov("acompanhar", 1.3), None).is_none(), "sem saber onde está, não se acompanha");
+        assert!(Camara::nova(&p, &c, &mov("pirueta", 1.3), None).is_none() && Camara::nova(&p, &c, &mov("aproximar", 1.01), None).is_none());
+    }
+}

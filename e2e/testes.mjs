@@ -605,6 +605,16 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 200, timeoutMsg: "o visor não desenhou a luz",
     });
     await foto("9284-luz");
+    // A câmara começa perto e recua: também tem de sair igual, por baixo dos efeitos e da luz.
+    await separador(browser, "Plano");
+    const camara = (nome) => browser.execute((n) => {
+      const b = [...document.querySelectorAll('section[aria-label="Movimento de câmara"] .im-visuais button')].find((x) => x.querySelector("b").textContent === n);
+      return b ? { livre: !b.disabled, posto: b.getAttribute("aria-pressed") === "true" } : null;
+    }, nome);
+    await browser.waitUntil(async () => (await camara("Recuar"))?.livre, { timeout: 15_000, interval: 200, timeoutMsg: "não deixou mexer a câmara neste plano" });
+    await browser.execute(() => [...document.querySelectorAll('section[aria-label="Movimento de câmara"] .im-visuais button')].find((x) => x.querySelector("b").textContent === "Recuar").click());
+    await browser.waitUntil(async () => (await camara("Recuar"))?.posto, { timeout: 5000, interval: 100, timeoutMsg: "a câmara não ficou a recuar" });
+    await foto("92845-camara");
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
     for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");
@@ -614,14 +624,17 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("9285-cor-profissional");
   });
 
-  // Uma transição entre os dois primeiros planos: o visor junta os dois, e o vídeo tem de sair igual a meio dela.
+  // Uma transição para o terceiro plano: o visor junta os dois, e o vídeo tem de sair igual a meio dela.
   let naPassagem = null;
   await passo("transições: pôr uma passagem entre dois planos e vê-la no visor", async () => {
     await separador(browser, "Efeitos");
+    // O segundo pedaço começa no princípio do bruto (dividiu-se e trocou-se a ordem lá atrás): não há de onde passar, e diz-se.
     await (await browser.$$(".corte-pedaco"))[1].click();
+    await esperarTexto(browser, "Aqui fica corte seco", 10_000, "não disse que ali não cabe uma passagem");
+    await (await browser.$$(".corte-pedaco"))[2].click();
     await esperarTexto(browser, "Passagem para este plano", 5000, "o separador Efeitos não mostrou as passagens");
     await browser.waitUntil(() => browser.execute(() => [...document.querySelectorAll('section[aria-label="Passagem para este plano"] button')].some((b) => b.textContent.startsWith("Foco") && !b.disabled)), {
-      timeout: 10_000, interval: 200, timeoutMsg: "não deixou escolher uma passagem para o segundo plano",
+      timeout: 10_000, interval: 200, timeoutMsg: "não deixou escolher uma passagem para o terceiro plano",
     });
     if ((await clicarBotao(browser, "Foco")) !== "ok") throw new Error("passagem «Foco» indisponível");
     await browser.waitUntil(() => browser.execute(() => document.querySelector(".visor-imagem")?.dataset.passagem === "foco"), {

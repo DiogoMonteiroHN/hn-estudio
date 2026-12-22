@@ -51,6 +51,8 @@ pub struct Motor {
     trechos: Vec<Trecho>,
     folhas: Vec<Folha>,
     passagens: Vec<Passagem>,
+    /// Medidas dos fotogramas grandes, e em que imagens do vídeo os há (planos com movimento de câmara num bruto maior).
+    grandes: ((usize, usize), Vec<std::ops::Range<usize>>),
     /// Imagens do vídeo que ficam antes do primeiro trecho (num bloco): as passagens contam-se pelo vídeo inteiro.
     desde: usize,
     /// 0 no centro, 1 nos cantos; só um quarto da imagem seria preciso, mas assim lê-se a direito.
@@ -92,7 +94,7 @@ fn escuros(largura: usize, altura: usize) -> Vec<f32> {
 impl Motor {
     pub fn novo(largura: usize, altura: usize, trechos: Vec<Trecho>, folhas: Vec<Folha>) -> Self {
         let escuro = if trechos.iter().any(|t| t.cantos > 0.0) { escuros(largura, altura) } else { vec![] };
-        Motor { largura, altura, trechos, folhas, passagens: vec![], desde: 0, escuro }
+        Motor { largura, altura, trechos, folhas, passagens: vec![], grandes: ((0, 0), vec![]), desde: 0, escuro }
     }
 
     pub fn com_passagens(self, passagens: Vec<Passagem>, desde: usize) -> Self {
@@ -102,6 +104,16 @@ impl Motor {
         Motor { passagens, desde, escuro, ..self }
     }
 
+    pub fn com_grandes(self, medidas: (usize, usize), quais: Vec<std::ops::Range<usize>>) -> Self {
+        Motor { grandes: (medidas, quais), ..self }
+    }
+
+    /// Bytes do fotograma grande que é preciso ler para a imagem `n`; `None` = não há.
+    pub fn grande(&self, n: usize) -> Option<usize> {
+        let ((l, a), quais) = &self.grandes;
+        quais.iter().any(|q| q.contains(&(n + self.desde))).then_some(l * a * 3)
+    }
+
     /// A passagem em que o fotograma `n` está: é preciso ler também o outro plano.
     pub fn passagem(&self, n: usize) -> Option<&Passagem> {
         let n = n + self.desde;
@@ -109,14 +121,14 @@ impl Motor {
     }
 
     /// Trata o fotograma `n`; numa passagem, `outro` é o fotograma do outro plano no mesmo instante.
-    pub fn tratar_e_juntar(&self, n: usize, imagem: &mut [u8], outro: Option<&mut Vec<u8>>, r: &mut Rascunho) {
-        self.tratar(n, imagem, r);
+    pub fn tratar_e_juntar(&self, n: usize, imagem: &mut [u8], outro: Option<&mut Vec<u8>>, grande: Option<&[u8]>, r: &mut Rascunho) {
+        self.tratar_com(n, imagem, grande, r);
         let (Some(x), Some(outro)) = (self.passagem(n), outro) else { return };
         let no_video = n + self.desde;
         let do_corte = no_video as i64 - x.janela.corte as i64;
         // Antes do corte o outro é o que entra (ainda por começar); depois, o que sai (já acabado).
         let (t, no_clip) = if do_corte < 0 { (&x.entra, do_corte) } else { (&x.sai, x.sai.imagens as i64 + do_corte) };
-        self.tratar_no_trecho(t, no_clip, n, outro, r);
+        self.tratar_no_trecho(t, no_clip, n, outro, None, r);
         transicoes::juntar(imagem, outro, self.largura, self.altura, &x.janela, no_video);
     }
 
@@ -126,6 +138,10 @@ impl Motor {
 
     /// Trata o fotograma `n` (contado desde o início do vídeo). Fora dos trechos não mexe.
     pub fn tratar(&self, n: usize, imagem: &mut [u8], r: &mut Rascunho) {
+        self.tratar_com(n, imagem, None, r);
+    }
+
+    fn tratar_com(&self, n: usize, imagem: &mut [u8], grande: Option<&[u8]>, r: &mut Rascunho) {
         let mut inicio = 0;
         let Some(t) = self.trechos.iter().find(|t| {
             inicio += t.imagens;
@@ -133,18 +149,23 @@ impl Motor {
         }) else {
             return;
         };
-        self.tratar_no_trecho(t, (n + t.imagens - inicio) as i64, n, imagem, r);
+        self.tratar_no_trecho(t, (n + t.imagens - inicio) as i64, n, imagem, grande, r);
     }
 
     /// `no_clip` pode ser negativo ou passar do fim: são os fotogramas a mais de uma passagem.
-    fn tratar_no_trecho(&self, t: &Trecho, no_clip: i64, n: usize, imagem: &mut [u8], r: &mut Rascunho) {
+    fn tratar_no_trecho(&self, t: &Trecho, no_clip: i64, n: usize, imagem: &mut [u8], grande: Option<&[u8]>, r: &mut Rascunho) {
         let (l, a) = (self.largura, self.altura);
         let quadro = usize::try_from(no_clip + t.antes as i64).ok().and_then(|k| t.quadros.get(k));
-        if let Some(m) = quadro.and_then(|q| q.base) {
+        let grande = grande.map(|g| (g, self.grandes.0 .0, self.grandes.0 .1));
+        // Com o fotograma grande lê-se sempre dele, mesmo parado: senão notava-se a troca quando a câmara arranca.
+        let parada = grande.map(|_| [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        if let Some(m) = quadro.and_then(|q| q.base).or(parada) {
             r.copia.clear();
             r.copia.extend_from_slice(imagem);
-            for (de, para) in r.copia.chunks_exact(l * a).zip(imagem.chunks_exact_mut(l * a)) {
-                mover(de, para, l, a, &m);
+            let rasto = quadro.and_then(|q| q.rasto);
+            let (de, dl, da) = grande.map_or((&r.copia[..], l, a), |g| (g.0, g.1, g.2));
+            for (de, para) in de.chunks_exact(dl * da).zip(imagem.chunks_exact_mut(l * a)) {
+                mover(de, (dl, da), para, (l, a), &m, rasto);
             }
         }
         let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
@@ -250,23 +271,73 @@ impl Motor {
     }
 }
 
-/// Copia um plano com o zoom aplicado: cada ponto do vídeo lê-se de onde a transformação diz, entre os quatro píxeis
-/// mais próximos. Fora do plano repete-se a borda.
-fn mover(de: &[u8], para: &mut [u8], l: usize, a: usize, m: &Plana) {
-    let (ml, ma) = ((l - 1) as f32, (a - 1) as f32);
+/// Copia um plano com a base aplicada: cada ponto do vídeo lê-se de onde a transformação diz, entre os quatro píxeis mais
+/// próximos. Fora do plano repete-se a borda. `de` pode ser maior do que o vídeo (`medidas`): aí cada ponto é a média de
+/// quatro. `rasto` junta as posições entre a base de há meio obturador e esta.
+fn mover(de: &[u8], (dl, da): (usize, usize), para: &mut [u8], (l, a): (usize, usize), m: &Plana, rasto: Option<(Plana, usize)>) {
+    let (ml, ma) = ((dl - 1) as f32, (da - 1) as f32);
+    let (ex, ey) = (dl as f32 / l as f32, da as f32 / a as f32);
+    let k = rasto.map_or(1, |r| r.1);
+    let bases: Vec<Plana> = (0..k)
+        .map(|i| rasto.map_or(*m, |(antes, _)| { let q = if k == 1 { 1.0 } else { i as f32 / (k - 1) as f32 }; std::array::from_fn(|c| antes[c] + (m[c] - antes[c]) * q) }))
+        .collect();
+    let miudo: &[(f32, f32)] = if ex * m[0].hypot(m[3]) > 1.1 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
+    let peso = 1.0 / (bases.len() * miudo.len()) as f32;
+    if bases.iter().all(|m| m[1] == 0.0 && m[3] == 0.0) {
+        return mover_a_direito(de, (dl, da), para, (l, a), &bases, if miudo.len() == 4 { &[-0.25, 0.25] } else { &[0.0] });
+    }
     for (y, linha) in para.chunks_exact_mut(l).enumerate() {
-        let py = y as f32 + 0.5;
         for (x, sai) in linha.iter_mut().enumerate() {
-            let px = x as f32 + 0.5;
-            let u = (m[0] * px + m[1] * py + m[2] - 0.5).clamp(0.0, ml);
-            let v = (m[3] * px + m[4] * py + m[5] - 0.5).clamp(0.0, ma);
-            let (i, j) = (u as usize, v as usize);
-            let (fu, fv) = (u - i as f32, v - j as f32);
-            let (i1, j1) = ((i + 1).min(l - 1), (j + 1).min(a - 1));
-            let em = |i: usize, j: usize| de[j * l + i] as f32;
-            let cima = em(i, j) + (em(i1, j) - em(i, j)) * fu;
-            let baixo = em(i, j1) + (em(i1, j1) - em(i, j1)) * fu;
-            *sai = (cima + (baixo - cima) * fv + 0.5) as u8;
+            let mut soma = 0.0;
+            for m in &bases {
+                for (sx, sy) in miudo {
+                    let (px, py) = (x as f32 + 0.5 + sx, y as f32 + 0.5 + sy);
+                    let u = ((m[0] * px + m[1] * py + m[2]) * ex - 0.5).clamp(0.0, ml);
+                    let v = ((m[3] * px + m[4] * py + m[5]) * ey - 0.5).clamp(0.0, ma);
+                    let (i, j) = (u as usize, v as usize);
+                    let (fu, fv) = (u - i as f32, v - j as f32);
+                    let (i1, j1) = ((i + 1).min(dl - 1), (j + 1).min(da - 1));
+                    let em = |i: usize, j: usize| de[j * dl + i] as f32;
+                    let cima = em(i, j) + (em(i1, j) - em(i, j)) * fu;
+                    let baixo = em(i, j1) + (em(i1, j1) - em(i, j1)) * fu;
+                    soma += cima + (baixo - cima) * fv;
+                }
+            }
+            *sai = (soma * peso + 0.5) as u8;
+        }
+    }
+}
+
+/// O mesmo que `mover` quando não há rotação (a câmara nunca roda): as linhas e as colunas fazem-se à parte, e sai igual em
+/// muito menos contas.
+fn mover_a_direito(de: &[u8], (dl, da): (usize, usize), para: &mut [u8], (l, a): (usize, usize), bases: &[Plana], miudo: &[f32]) {
+    // Entre que dois píxeis se lê cada ponto, e quanto vale o segundo.
+    let onde = |escala: f32, desvio: f32, razao: f32, n: usize, max: usize| -> Vec<(usize, usize, f32)> {
+        (0..n)
+            .flat_map(|x| miudo.iter().map(move |s| ((escala * (x as f32 + 0.5 + s) + desvio) * razao - 0.5).clamp(0.0, (max - 1) as f32)))
+            .map(|u| (u as usize, (u as usize + 1).min(max - 1), u - u.floor()))
+            .collect()
+    };
+    let (ex, ey) = (dl as f32 / l as f32, da as f32 / a as f32);
+    let eixos: Vec<_> = bases.iter().map(|m| (onde(m[0], m[2], ex, l, dl), onde(m[4], m[5], ey, a, da))).collect();
+    let q = miudo.len();
+    let peso = 1.0 / (bases.len() * q * q) as f32;
+    let (mut junta, mut soma) = (vec![0.0f32; dl], vec![0.0f32; l]);
+    for (y, linha) in para.chunks_exact_mut(l).enumerate() {
+        soma.fill(0.0);
+        for (colunas, linhas) in &eixos {
+            junta.fill(0.0);
+            for (j, j1, f) in &linhas[y * q..(y + 1) * q] {
+                for ((s, c), b) in junta.iter_mut().zip(&de[j * dl..(j + 1) * dl]).zip(&de[j1 * dl..(j1 + 1) * dl]) {
+                    *s += *c as f32 * (1.0 - f) + *b as f32 * f;
+                }
+            }
+            for (s, pontos) in soma.iter_mut().zip(colunas.chunks_exact(q)) {
+                *s += pontos.iter().map(|(i, i1, f)| junta[*i] * (1.0 - f) + junta[*i1] * f).sum::<f32>();
+            }
+        }
+        for (sai, s) in linha.iter_mut().zip(&soma) {
+            *sai = (s * peso + 0.5) as u8;
         }
     }
 }
@@ -359,6 +430,20 @@ mod testes {
     }
     const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, quadros: vec![], antes: 0 };
 
+    /// Sem rotação vai pelo caminho curto: tem de dar o mesmo que o comprido (que se força com uma rotação que não se vê).
+    #[test]
+    fn o_caminho_curto_da_o_mesmo() {
+        let ((dl, da), (l, a)) = ((61, 97), (40, 64));
+        let de: Vec<u8> = (0..dl * da).map(|k| (k * 7919 % 251) as u8).collect();
+        for (m, rasto) in [([0.8, 0.0, 3.3, 0.0, 0.8, 5.1], None), ([0.7, 0.0, 6.0, 0.0, 0.7, 9.0], Some(([0.95, 0.0, 1.0, 0.0, 0.95, 1.6], 5)))] {
+            let (mut curto, mut comprido) = (vec![0; l * a], vec![0; l * a]);
+            mover(&de, (dl, da), &mut curto, (l, a), &m, rasto);
+            let roda = |mut m: Plana| { m[1] = 1e-7; m };
+            mover(&de, (dl, da), &mut comprido, (l, a), &roda(m), rasto.map(|(r, k)| (roda(r), k)));
+            assert!(curto.iter().zip(&comprido).all(|(x, y)| x.abs_diff(*y) <= 1), "{rasto:?}");
+        }
+    }
+
     #[test]
     fn liso_fica_liso_e_a_nitidez_so_mexe_nos_contornos() {
         let (l, a) = (40, 30);
@@ -417,7 +502,7 @@ mod testes {
                 f[k * l * a + y * l + x] = 220;
             }
         }
-        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, luz: None, desenhos }], ..Trecho::default() };
+        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, rasto: None, luz: None, desenhos }], ..Trecho::default() };
         let mut v = f.clone();
         Motor::novo(l, a, vec![quadro(Some([0.5, 0.0, 16.0, 0.0, 0.5, 16.0]), vec![])], vec![]).tratar(0, &mut v, &mut Rascunho::default());
         assert!(v[32 * l + 48] > 200 && v[32 * l + 40] < 40, "{:?}", &v[32 * l + 36..32 * l + 54]);

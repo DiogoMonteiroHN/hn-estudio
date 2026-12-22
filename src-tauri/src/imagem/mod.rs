@@ -14,6 +14,7 @@ pub mod folhas;
 pub mod luz;
 pub mod motor;
 pub mod ponte;
+pub mod realizar;
 pub mod seguir;
 pub mod tabelas;
 pub mod transicoes;
@@ -64,7 +65,8 @@ struct CabecalhoDosQuadros<'a> {
 }
 
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
-/// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, há luz (0/1), 15 da luz (`m` (6),
+/// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, posições do
+/// rasto (0 = não há), 6 da base no princípio dele, há luz (0/1), 15 da luz (`m` (6),
 /// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
@@ -90,6 +92,9 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     for q in &quadros {
         v.push(if q.base.is_some() { 1.0 } else { 0.0 });
         v.extend(q.base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]));
+        let (antes, posicoes) = q.rasto.unwrap_or_default();
+        v.push(posicoes as f32);
+        v.extend(antes);
         v.push(if q.luz.is_some() { 1.0 } else { 0.0 });
         let z = q.luz.unwrap_or_default();
         v.extend(z.m.iter().chain(&[z.forca, z.escurecer, z.suavidade]).chain(&z.cor).chain(&z.unha).chain(&[z.visivel]));
@@ -133,6 +138,12 @@ pub async fn imagem_direcao(app: tauri::AppHandle, sai: (Bruto, i64), entra: (Br
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Até onde a câmara se pode aproximar neste plano, e o que a limita.
+#[tauri::command(async)]
+pub fn imagem_limite(projecto: Projecto, clip_id: String) -> Option<realizar::Limite> {
+    crate::camaras::imagens(&projecto).iter().find(|c| c.id == clip_id).map(|c| realizar::limite(&projecto, c))
 }
 
 /// Segue o que está em `caixa` neste clip, na cópia leve do visor (faz-se se ainda não existir).

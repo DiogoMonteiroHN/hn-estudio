@@ -19,6 +19,8 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
   const quadros = Array.from({ length: imagens }, (): Quadro => {
     const tem = v[k++] === 1;
     const base = plana();
+    const posicoes = v[k++];
+    const antesDoRasto = plana();
     const comLuz = v[k++] === 1;
     const m = plana();
     const [forca, escurecer, suavidade, r, g, b, ux, uy, visivel] = v.subarray(k, (k += 9));
@@ -27,7 +29,7 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
       const [folha, opacidade, mistura, nivel, amostras, camada] = v.subarray(k, (k += 6));
       return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de: plana(), ate: plana() };
     });
-    return { base: tem ? base : null, luz, desenhos };
+    return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
   return { folhas, quadros, antes };

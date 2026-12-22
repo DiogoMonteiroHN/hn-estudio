@@ -78,17 +78,24 @@ void main() {
 // Segunda volta: zoom, nitidez, cantos e a luz que segue a unha (as contas de `imagem/luz.rs`), em píxeis do vídeo final (`destino`).
 const FORMA = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform vec3 baseU, baseV; uniform float nitidez, cantos, corte;
+uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform vec3 baseU, baseV, antesU, antesV; uniform int posicoes; uniform float nitidez, cantos, corte;
 uniform bool comLuz; uniform vec3 luzU, luzV, luz, luzCor;
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
-vec2 onde(vec2 p) { return vec2(dot(baseU, vec3(p, 1)), dot(baseV, vec3(p, 1))) / destino; }
+vec3 ler(vec2 p) {
+  vec3 s = vec3(0);
+  for (int i = 0; i < posicoes; i++) {
+    float q = posicoes == 1 ? 1. : float(i) / float(posicoes - 1);
+    s += texture(imagem, vec2(dot(mix(antesU, baseU, q), vec3(p, 1)), dot(mix(antesV, baseV, q), vec3(p, 1))) / destino).rgb;
+  }
+  return s / float(posicoes);
+}
 // Na borda repete-se o último píxel do vídeo, como na exportação.
-float brilho(vec2 p) { return dot(texture(imagem, onde(clamp(p, vec2(.5), destino - .5))).rgb, LUMA); }
+float brilho(vec2 p) { return dot(ler(clamp(p, vec2(.5), destino - .5)), LUMA); }
 void main() {
   vec2 uv = gl_FragCoord.xy / tamanho, p = uv * destino;
   if (uv.x < corte) { sai = vec4(texture(imagem, uv).rgb, 1); return; }
-  vec3 c = texture(imagem, onde(p)).rgb;
+  vec3 c = ler(p);
   if (nitidez > 0.) {
     // Binomial 5×5 em nove leituras: entre dois píxeis a placa dá a média pesada dos dois.
     float borrado = 0.;
@@ -242,6 +249,8 @@ export interface LuzNoQuadro {
 }
 export interface Quadro {
   base: Plana | null;
+  /** Num movimento rápido da câmara: a base no princípio do obturador, e quantas posições se juntam até `base`. */
+  rasto: { de: Plana; posicoes: number } | null;
   luz: LuzNoQuadro | null;
   desenhos: Desenho[];
 }
@@ -517,6 +526,10 @@ export class MotorDoVisor {
     const b = quadro?.base ?? [1, 0, 0, 0, 1, 0];
     gl.uniform3f(forma.u.baseU, b[0], b[1], b[2]);
     gl.uniform3f(forma.u.baseV, b[3], b[4], b[5]);
+    const antes = quadro?.rasto?.de ?? b;
+    gl.uniform3f(forma.u.antesU, antes[0], antes[1], antes[2]);
+    gl.uniform3f(forma.u.antesV, antes[3], antes[4], antes[5]);
+    gl.uniform1i(forma.u.posicoes, quadro?.rasto?.posicoes ?? 1);
     gl.uniform1f(forma.u.nitidez, t.nitidez / 100);
     gl.uniform1f(forma.u.cantos, t.cantos / 100);
     gl.uniform1f(forma.u.corte, corte);

@@ -17,7 +17,7 @@ import {
 } from "./camadas";
 import { dadosDe, sugestaoDe } from "./assunto";
 import { comImagem, imagemDoClip } from "./doClip";
-import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
+import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, planoVisto, type DoClip } from "./pecas";
 import { SeguirOAssunto, useSeguir, type Seguir } from "./Seguir";
 import { centroDaCamada, PegaNoVisor } from "./SobreOVisor";
 
@@ -63,7 +63,7 @@ function TextoDoNome({ camada, d }: { camada: Camada; d: DoClip }) {
 }
 
 export function EfeitosSimples(m: NoMontar) {
-  return m.clip ? <Simples key={m.clip.id} m={m} clip={m.clip} /> : SEM_PLANOS;
+  return m.clip ? <Simples key={m.clip.id} m={m} clip={planoVisto(m)!} /> : SEM_PLANOS;
 }
 
 function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
@@ -143,7 +143,7 @@ export function EfeitosProfissional(m: NoMontar) {
       avisar();
     };
   }, []);
-  return m.clip ? <Profissional key={m.clip.id} m={m} clip={m.clip} /> : SEM_PLANOS;
+  return m.clip ? <Profissional key={m.clip.id} m={m} clip={planoVisto(m)!} /> : SEM_PLANOS;
 }
 
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
@@ -315,7 +315,7 @@ export function LinhaDosEfeitos(m: NoMontar) {
   const aberto = useSyncExternalStore(ouvir, () => abertos > 0);
   const camadas = m.clip ? (imagemDoClip(m.projecto, m.clip.id)?.camadas ?? []) : [];
   if (!aberto || !m.clip || camadas.length === 0) return null;
-  return <Pistas key={m.clip.id} m={m} clip={m.clip} camadas={camadas} />;
+  return <Pistas key={m.clip.id} m={m} clip={planoVisto(m)!} camadas={camadas} />;
 }
 
 function Pistas({ m, clip, camadas }: { m: NoMontar; clip: Clip; camadas: Camada[] }) {

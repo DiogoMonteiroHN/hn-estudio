@@ -2,12 +2,16 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
 import type { Clip, ImagemDoClip, Propriedade } from "../corte/projecto";
+import { imagemDoPlano } from "../camaras/camaras";
 import { useCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { chaveEm, chavesDe, type ComChaves } from "./camadas";
 import { comImagem, imagemDoClip, vazia } from "./doClip";
 import { porPreviaDaImagem } from "./ImagemNoVisor";
 import "./imagem.css";
+
+/** O plano escolhido como se VÊ: com várias câmaras, a apontar para o ficheiro da imagem e não para o do som. */
+export const planoVisto = ({ projecto, clip }: NoMontar): Clip | null => clip && imagemDoPlano(projecto, clip);
 
 /** Ver enquanto se mexe, guardar ao largar. Uma mudança guardada entra no «Desfazer». */
 export function useImagemDoClip({ projecto, edicao, clip }: NoMontar) {

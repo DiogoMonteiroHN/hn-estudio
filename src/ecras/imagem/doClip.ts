@@ -13,7 +13,10 @@ export const vazia = (clip_id: string): ImagemDoClip => ({
   camadas: [],
   seguir: null,
   luz: [],
+  movimento: null,
 });
+
+export const temMovimento = (i: ImagemDoClip | null): boolean => Boolean(i?.movimento && i.movimento.quanto > 1);
 
 export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;
 
@@ -28,14 +31,15 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         i.cantos > 0 ||
         i.grao > 0 ||
         i.camadas.some((c) => c.ligada) ||
-        temLuz(i)),
+        temLuz(i) ||
+        temMovimento(i)),
   );
 
 /** O projecto com a imagem deste clip mudada. O que fica igual a nada sai do projecto. */
 export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
   const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
-  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.seguir ? [...outras, nova] : outras } };
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.seguir ? [...outras, nova] : outras } };
 }
 
 /** O visual deste plano (rodas, curvas e acabamento) em todos os `ids`. A «só uma cor», os efeitos e o ponto seguido são de cada um. */

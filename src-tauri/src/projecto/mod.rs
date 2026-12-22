@@ -12,7 +12,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub use imagem::{Camada, Chave, ImagemDoClip, Luz, Rodas, Seguimento, SomDaTransicao, Transicao, UmaCor};
+pub use imagem::{Camada, Chave, ImagemDoClip, Luz, Movimento, Rodas, Seguimento, SomDaTransicao, Transicao, UmaCor};
 pub use modelo::*;
 
 #[derive(Debug, thiserror::Error)]

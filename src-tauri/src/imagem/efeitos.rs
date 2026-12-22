@@ -3,6 +3,7 @@
 //! da mesma lista. Os desenhos (estrela, nome…) também nascem aqui, uma vez (`folhas.rs`).
 
 use super::luz::{self, LuzNoQuadro};
+use super::realizar::Camara;
 use crate::projecto::{Camada, Chave, Clip, ImagemDoClip, Projecto, Seguimento};
 
 /// Uma transformação plana: `x' = a·x + b·y + c`, `y' = d·x + e·y + f`.
@@ -39,6 +40,8 @@ pub enum Mistura {
 pub struct Quadro {
     /// Do píxel do vídeo para o píxel do plano (zoom); `None` = o plano como está.
     pub base: Option<Plana>,
+    /// Num movimento rápido: a base no princípio do obturador, e quantas posições se juntam até `base`.
+    pub rasto: Option<(Plana, usize)>,
     pub luz: Option<LuzNoQuadro>,
     pub desenhos: Vec<Desenho>,
 }
@@ -50,7 +53,7 @@ const AMOSTRAS: usize = 24;
 // ── Keyframes ──
 
 /// `y` da curva cubic-bezier (0,0)–(b0,b1)–(b2,b3)–(1,1) em `x`.
-fn bezier(b: [f64; 4], x: f64) -> f64 {
+pub(super) fn bezier(b: [f64; 4], x: f64) -> f64 {
     if x <= 0.0 || x >= 1.0 {
         return x.clamp(0.0, 1.0);
     }
@@ -148,6 +151,18 @@ impl Zoom {
         Zoom { escala: pedida.max(tapa_w).max(tapa_h), seno, cosseno, desvio }
     }
 
+    /// Este por cima de `dentro`: primeiro mexe a câmara, depois o efeito.
+    fn por_cima_de(self, dentro: Zoom) -> Zoom {
+        let (x, y) = (dentro.desvio.0 * self.escala, dentro.desvio.1 * self.escala);
+        let desvio = (self.desvio.0 + self.cosseno * x - self.seno * y, self.desvio.1 + self.seno * x + self.cosseno * y);
+        Zoom { escala: self.escala * dentro.escala, desvio, ..self }
+    }
+
+    fn da_camara(c: &Camara, t: f64) -> Zoom {
+        let (escala, desvio) = c.em(t);
+        Zoom { escala, seno: 0.0, cosseno: 1.0, desvio }
+    }
+
     fn para_o_video(&self, cena: &Cena, (x, y): (f64, f64)) -> (f64, f64) {
         let (x, y) = ((x - cena.w / 2.0) * self.escala, (y - cena.h / 2.0) * self.escala);
         (
@@ -229,7 +244,8 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     let ligadas: Vec<(usize, &Camada)> = imagem.camadas.iter().enumerate().filter(|(_, c)| c.ligada).collect();
     let seguir = imagem.seguir.as_ref().filter(|s| s.serve(&clip.bruto_id));
     let luz = imagem.luz_da_unha().zip(seguir);
-    if ligadas.is_empty() && luz.is_none() {
+    let camara = imagem.movimento.as_ref().and_then(|m| Camara::nova(p, clip, m, seguir));
+    if ligadas.is_empty() && luz.is_none() && camara.is_none() {
         return Vec::new();
     }
     let d = &p.destino;
@@ -254,9 +270,24 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
             let t = i as f64 * quadro_ms;
             let mut q = Quadro::default();
             // O zoom é do plano inteiro: conta antes de tudo, e leva consigo o que está preso à unha.
-            let zooms = |t: f64| ligadas.iter().filter(|(_, c)| c.tipo == "zoom").map(|(_, c)| Zoom::novo(&cena, c, t)).filter(|z| !z.parado()).last();
+            let zooms = |t: f64| {
+                let efeito = ligadas.iter().filter(|(_, c)| c.tipo == "zoom").map(|(_, c)| Zoom::novo(&cena, c, t)).filter(|z| !z.parado()).last();
+                let camara = camara.as_ref().map(|c| Zoom::da_camara(c, t)).filter(|z| !z.parado());
+                match (efeito, camara) {
+                    (Some(e), Some(c)) => Some(e.por_cima_de(c)),
+                    (e, c) => e.or(c),
+                }
+            };
             let zoom = zooms(t);
             q.base = zoom.map(|z| z.inversa(&cena));
+            if let (Some(z), true) = (zoom, camara.as_ref().is_some_and(Camara::com_rasto)) {
+                // Obturador a 180°. Conta-se o canto que mais anda; num movimento lento não há rasto nenhum.
+                let antes = zooms(t - quadro_ms / 2.0).unwrap_or(Zoom { escala: 1.0, seno: 0.0, cosseno: 1.0, desvio: (0.0, 0.0) });
+                let anda = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|c| { let (a, b) = (z.para_o_video(&cena, c), antes.para_o_video(&cena, c)); (a.0 - b.0).hypot(a.1 - b.1) }).into_iter().fold(0.0, f64::max);
+                if anda > 2.0 {
+                    q.rasto = Some((antes.inversa(&cena), ((anda / 2.0).ceil() as usize).clamp(2, 16)));
+                }
+            }
             q.luz = luz.map(|(l, s)| {
                 let unha = cena.ancora(true, t);
                 let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));

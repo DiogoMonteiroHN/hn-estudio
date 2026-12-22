@@ -82,3 +82,14 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Limite conhecido:** com brutos a 25 num vídeo a 30, a exportação escolhe a imagem mais próxima e o visor a última que já passou: até
   meia imagem de diferença no que se mexe. Já era assim fora das transições.
 - **Direcção do movimento:** `seguir::movimento` mede para onde anda a imagem à volta do corte.
+
+## Movimento de câmara dentro do plano
+- **O que há:** aproximar devagar, de repente (numa palavra), recuar, e acompanhar o caminho que já serve a luz (`seguir`). É a mesma
+  base do zoom: legendas, títulos e zona segura ficam por cima e não mexem.
+- **Até onde vai** (`realizar::limite`): 1,15 vezes os píxeis que o bruto tem por cada um do vídeo, nunca mais de 1,6, e nunca até cortar a
+  caixa que a IA viu. Um 1080 num vídeo 1080 dá 1,15; um 4K em pé dá 1,6. Com menos de 1,05 a câmara fica parada, e o ecrã diz porquê.
+- **Nitidez:** na exportação, estes planos lêem-se com os píxeis a mais do bruto (`ler_grandes`) e só depois se enquadram. O visor usa a
+  cópia leve: o enquadramento é o mesmo, a nitidez do vídeo é maior.
+- **Rasto:** média de até 16 posições durante meio fotograma (obturador a 180°), só quando os cantos andam mais de 2 píxeis.
+- **Medido** (4K em pé → 1080×1920, 6 s, 4 núcleos, sem placa): sem nada 10,7 s; motor ligado 11,5 s; a aproximar até 1,12, 12,8 s; até
+  1,4, 14,4 s. O bruto lê-se uma vez só: a leitura normal dá preto nesses planos.

@@ -75,6 +75,38 @@ pub struct ImagemDoClip {
     pub seguir: Option<Seguimento>,
     /// Uma luz por zona. Hoje só há a da `unha`; uma zona que esta versão não conhece guarda-se e não se desenha.
     pub luz: Vec<Luz>,
+    /// Movimento de câmara dentro do plano; `null` = câmara parada.
+    pub movimento: Option<Movimento>,
+}
+
+/// A câmara a mexer dentro de um plano (`imagem/realizar.rs`). Tempos no clip, a contar do princípio dele.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Movimento {
+    /// `aproximar`, `golpe` (depressa, numa palavra), `recuar` ou `acompanhar` (segue o caminho em `seguir`).
+    pub tipo: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    /// Tamanho com a câmara mais perto (1,05 a 1,6). O que se usa é limitado ao que o bruto dá.
+    pub quanto: f64,
+    /// O que fica no mesmo sítio enquanto se aproxima, de 0 a 1 no fotograma do bruto.
+    pub foco: [f64; 2],
+    /// Cubic-bezier; `null` = a do tipo.
+    pub curva: Option<[f64; 4]>,
+    pub desfoque: bool,
+    /// Porque se mexe, dito ao Davi.
+    pub porque: String,
+    /// `ia` ou `davi`.
+    pub por: String,
+}
+
+impl Default for Movimento {
+    fn default() -> Self {
+        Movimento {
+            tipo: String::new(), inicio_ms: 0, fim_ms: 0, quanto: 1.12, foco: [0.5, 0.5], curva: None, desfoque: true, porque: String::new(),
+            por: String::new(),
+        }
+    }
 }
 
 /// Uma luz numa zona do plano. A da `unha` é uma oval suave que vai atrás do caminho em `seguir`, seja o que for que se
@@ -230,6 +262,11 @@ impl ImagemDoClip {
             }
             limitar_chaves(&mut l.chaves);
         }
+        if let Some(m) = &mut self.movimento {
+            m.quanto = dentro(m.quanto, 1.0, 1.6).max(1.0);
+            m.foco = m.foco.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 });
+            m.curva = m.curva.filter(|c| c.iter().all(|x| x.is_finite())).map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-0.5, 1.5), c.clamp(0.0, 1.0), d.clamp(-0.5, 1.5)]);
+        }
         if let Some(s) = &mut self.seguir {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -246,7 +283,7 @@ impl ImagemDoClip {
 
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
-        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some()
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
     }
 
     /// A luz da unha, se estiver ligada e se souber onde está a unha: sem isso não se ilumina ao acaso.

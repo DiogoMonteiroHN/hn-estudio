@@ -272,6 +272,24 @@ export interface ImagemDoClip {
   seguir: Seguimento | null;
   /** Uma por zona; hoje só há a da `unha`. */
   luz: Luz[];
+  /** A câmara a mexer dentro do plano; `null` = parada. */
+  movimento: Movimento | null;
+}
+
+/** Espelho de `Movimento` em `projecto/imagem.rs`. Tempos no clip. */
+export interface Movimento {
+  /** `aproximar`, `golpe`, `recuar` ou `acompanhar`. */
+  tipo: string;
+  inicio_ms: number;
+  fim_ms: number;
+  /** Tamanho com a câmara mais perto (1,05 a 1,6); o que se usa é limitado ao que o bruto dá. */
+  quanto: number;
+  /** De 0 a 1 no fotograma do bruto. */
+  foco: [number, number];
+  curva: [number, number, number, number] | null;
+  desfoque: boolean;
+  porque: string;
+  por: string;
 }
 
 /** Uma luz numa zona do plano (espelho de `Luz` em `projecto/imagem.rs`, onde estão os limites). */

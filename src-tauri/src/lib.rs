@@ -99,6 +99,7 @@ pub fn run() {
             imagem::imagem_folha, // imagem
             imagem::imagem_janelas, // imagem
             imagem::imagem_direcao, // imagem
+            imagem::imagem_limite, // imagem
             imagem::imagem_seguir, // imagem
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4

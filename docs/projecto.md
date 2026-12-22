@@ -231,6 +231,11 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `temperatura` e `tinta` (−100 a 100), `tamanho` (largura da oval, % do vídeo), `forma` (altura, % da largura), `angulo`,
   `suavidade`, `x`, `y` (% do quadro, a contar da unha) e `chaves[]` só com `opacidade` (a força ao longo do tempo).
 
+- `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`), `inicio_ms` e `fim_ms` no
+  clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
+  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia` ou `davi`). Só `tipo`,
+  tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta.
+
 `imagem.transicoes[]` (passagens entre planos, `imagem/transicoes.rs`): `clip_id` do clip que **entra**, `codigo` (`movimento`, `foco`,
 `aproximacao`, `luz`), `duracao_ms` (240 a 1200), `corte` (parte da duração antes do corte, 0,2 a 0,8), `direcao` (graus: 0 direita, 90 baixo,
 180 esquerda, 270 cima), `centro` (0 a 1), `aceleracao` (2 a 6), `por` e `som` (`ligado`, `volume_db`). A linha do tempo não mexe: usa-se a imagem que sobra no

@@ -59,7 +59,8 @@ export function useSeguir(m: NoMontar, clip: Clip, imagem: ImagemDoClip) {
     aqui: (a: [number, number], b: [number, number] | null) => {
       if (estado.tipo !== "a_apontar") return;
       const c = cursorDoVisor();
-      const ms = c?.bruto_id === clip.bruto_id ? Math.min(clip.saida_ms, Math.max(clip.entrada_ms, c.no_bruto_ms)) : clip.entrada_ms;
+      // Pela linha do tempo: com várias câmaras, o bruto do cursor é o do som.
+      const ms = c?.na_linha ? Math.min(clip.saida_ms, Math.max(clip.entrada_ms, clip.entrada_ms + (c.t_ms - clip.posicao_ms) * clip.velocidade)) : clip.entrada_ms;
       const caixa = b ? caixaDesenhada(projecto, clip, a, b) : caixaNoBruto(projecto, clip, a[0], a[1], dadosDe(estado.assunto).lado);
       void correr(estado.assunto, caixa, Math.round(ms), estado.mais);
     },

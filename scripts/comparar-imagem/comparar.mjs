@@ -33,7 +33,7 @@ try {
   await pagina.addScriptTag({ content: outputFiles[0].text });
   const b64 = (f) => readFileSync(path.join(pasta, f)).toString("base64");
   let falhou = false;
-  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "zoom", "efeitos", "flash", "luz", "luz-com-tudo", "tudo"]) {
+  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "zoom", "efeitos", "flash", "luz", "luz-com-tudo", "golpe", "tudo"]) {
     const visor = await pagina.evaluate(([carta, tabelas, l, a, quadros, folhas]) => {
       const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
       const rgb = bytes(carta);

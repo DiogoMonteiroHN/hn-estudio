@@ -8,7 +8,7 @@ import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
-import { imagemDoClip, mudaAlgumaCoisa } from "./doClip";
+import { imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { temLuz } from "./valoresDaLuz";
 import { lerFolha, lerQuadros, type QuadrosDoClip } from "./lerEfeitos";
 import { lerTabelas, MotorDoVisor, type Folha, type Janela, type Plano, type Quadro, type Tabelas } from "./motor";
@@ -99,7 +99,7 @@ const leve = (p: Projecto, i: ImagemDoClip): Projecto => ({
   ...p,
   corte: { transcricoes: [], sugestoes: [] },
   legendas: { ...p.legendas, blocos: [], textos: [] },
-  ia: { planos: [], decisoes: [] },
+  ia: { planos: i.movimento ? (p.ia?.planos ?? []) : [], decisoes: [] },
   imagem: { clips: [i], transicoes: p.imagem.transicoes ?? [] },
 });
 
@@ -169,6 +169,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
       const aMexer = p?.clip_id === clip.id ? p : null;
       const imagem = aMexer?.imagem ?? imagemDoClip(projecto, clip.id);
       const isolar = Boolean(aMexer?.isolar);
+      // O que a IA viu limita o movimento da câmara (`realizar.rs`).
+      const vistos = temMovimento(imagem) && (planosVistos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < clip.saida_ms && v.fim_ms > clip.entrada_ms).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
       const passa = doProjecto.some((j) => j.clip_id === clip.id || j.sai_id === clip.id);
       if (!mudaAlgumaCoisa(imagem) && !isolar && !passa && !(sempre && clip.id === clipId)) return [];
       const c = corAMexer?.clip_id === clip.id ? corAMexer.cor : (clip.cor ?? null);
@@ -177,8 +179,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
       return [{
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao], isolar]),
-        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem))
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas])
+        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem))
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas])
           : "",
       }];
     });

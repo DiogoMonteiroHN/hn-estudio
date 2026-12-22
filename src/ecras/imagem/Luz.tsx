@@ -13,7 +13,7 @@ import { chaveEm, chavesDe, comValor, trocarChave, valorEm } from "./camadas";
 import { avisoDaCor, mudancaDeCor } from "./corDoAssunto";
 import { useMedidaDaUnha } from "./ImagemNoVisor";
 import { comLuz, luzDaUnha, proposta, seguirDe } from "./valoresDaLuz";
-import { Cursor, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
+import { Cursor, Losango, Seccao, useImagemDoClip, useTempoNoClip, planoVisto, type DoClip } from "./pecas";
 import { SeguirOAssunto, useSeguir, type Seguir } from "./Seguir";
 import { centroDaLuz, MarcaDaLuz, PegaNoVisor } from "./SobreOVisor";
 
@@ -119,7 +119,7 @@ function Base({ m, clip, x }: { m: NoMontar; clip: Clip; x: ReturnType<typeof us
 }
 
 export function LuzSimples(m: NoMontar) {
-  return m.clip ? <Simples key={m.clip.id} m={m} clip={m.clip} /> : SEM_PLANOS;
+  return m.clip ? <Simples key={m.clip.id} m={m} clip={planoVisto(m)!} /> : SEM_PLANOS;
 }
 
 function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
@@ -141,7 +141,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
 }
 
 export function LuzProfissional(m: NoMontar) {
-  return m.clip ? <Profissional key={m.clip.id} m={m} clip={m.clip} /> : SEM_PLANOS;
+  return m.clip ? <Profissional key={m.clip.id} m={m} clip={planoVisto(m)!} /> : SEM_PLANOS;
 }
 
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
