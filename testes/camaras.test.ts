@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aMao, calados, comoSeVe, corDoPlano, corParaACamara, dizerInstante, gravacoesSem, imagemDoPlano, lerInstante, porInicio, porProcurar, vistas } from "../src/ecras/camaras/camaras.ts";
-import { corridaEm, corridas } from "../src/ecras/camaras/corridas.ts";
+import { corridaEm, corridas, mesmoSom } from "../src/ecras/camaras/corridas.ts";
 import type { Projecto } from "../src/ecras/corte/projecto.ts";
 
 const bruto = (id: string, duracao_ms: number, imagem = true) => ({ id, media: { duracao_ms, largura: imagem ? 1920 : null, codec_video: null, audio: {} } });
@@ -82,4 +82,12 @@ test("a cor de um plano passa a toda a câmara, e só a ela", () => {
   const q = corParaACamara(p, "1");
   assert.deepEqual(q.linha_do_tempo.faixas[0].clips.map((x) => corDoPlano(q, x)), [cor, cor, null]);
   assert.deepEqual(comoSeVe(q).linha_do_tempo.faixas[0].clips.map((x) => [x.bruto_id, x.cor]), [["m1", cor], ["m1", cor], ["cara", null]]);
+});
+
+test("trocar de câmara ou cortar mais à frente deixa o som a tocar; tirar o que está antes não", () => {
+  const p = (entrada_ms: number, saida_ms: number) => ({ bruto_id: "g", entrada_ms, saida_ms, velocidade: 1 });
+  const [x] = corridas([p(1000, 9000)]);
+  assert.ok(mesmoSom(corridas([p(1000, 4000), p(4000, 9000)])[0], x));
+  assert.ok(mesmoSom(corridas([p(1000, 6000), p(7000, 9000)])[0], x));
+  assert.ok(!mesmoSom(corridas([p(2000, 9000)])[0], x));
 });

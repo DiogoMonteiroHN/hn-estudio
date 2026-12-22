@@ -1,6 +1,7 @@
 // F4 · Leitor do visor: toca os pedaços por ordem, saltando os cortes e passando de bruto para bruto.
 // Há dois <video>: um toca e o outro já está parado na entrada do pedaço seguinte, para a passagem não se notar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Mestre } from "../camaras/somDaAula"; // várias câmaras
 import { duracaoDoPedaco, duracaoTotal, inicios, ondeEsta, type Pedaco } from "./visorTempo";
 
 interface Estado {
@@ -15,7 +16,17 @@ const MARGEM_MS = 8;
 /** Ao fim deste tempo a tocar sem o vídeo andar, o visor diz que está à espera. */
 const ESPERA_MS = 1000;
 
-export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0, volume?: (t: number) => number) {
+/** Com o som a mandar: acima disto a imagem salta para o sítio; abaixo, acerta-se andando um nada mais depressa ou devagar. */
+const LONGE_MS = 150;
+/** O que um salto costuma demorar: aponta-se um pouco à frente, para chegar a horas. */
+const AVANCO_MS = 60;
+
+export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0, volume?: (t: number) => number, mestre: Mestre | null = null) {
+  const mestreRef = useRef(mestre);
+  mestreRef.current = mestre;
+  /** Trocou-se de câmara a tocar: a nova prepara-se no vídeo que não se vê, e só depois aparece. */
+  const troca = useRef<{ k: 0 | 1; desde: number } | null>(null);
+  const acertouEm = useRef(0);
   const a = useRef<HTMLVideoElement | null>(null);
   const b = useRef<HTMLVideoElement | null>(null);
   const videos = useMemo(() => [a, b] as const, []);
@@ -130,6 +141,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
 
   const irPara = useCallback(
     (ms: number) => {
+      troca.current = null;
       const { pedacos: ps, fimDosPedacos: fimPs, total: fim, urlDe: url } = dados.current;
       const alvo = Math.min(fim, Math.max(0, ms));
       noFecho.current = fim > fimPs && alvo >= fimPs ? { desde: performance.now(), t: alvo } : null;
@@ -137,6 +149,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       const onde = ondeEsta(ps, alvo);
       if (!onde) return;
       indiceRef.current = onde.indice;
+      if (tocarRef.current) mestreRef.current?.saltar(alvo);
       const u = url(ps[onde.indice].bruto_id);
       if (!u) {
         // A cópia ainda não está feita: fica à espera e recomeça sozinho quando chegar.
@@ -212,12 +225,19 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       prepararSeguinte();
       return;
     }
+    if (onde && urlAgora && tocarRef.current && e.url && e.url !== urlAgora && mestreRef.current && mestreRef.current.relogio() !== null) {
+      indiceRef.current = onde.indice;
+      const outro = activoRef.current === 0 ? 1 : 0;
+      troca.current = { k: outro, desde: performance.now() };
+      por(outro, urlAgora, onde.no_bruto_ms + AVANCO_MS);
+      return;
+    }
     irPara(tRef.current);
-  }, [chave, urlAgora, irPara, prepararSeguinte, videos]);
+  }, [chave, urlAgora, irPara, por, prepararSeguinte, videos]);
 
   const urls = pedacos.map((p) => urlDe(p.bruto_id) ?? "").join("|");
   useEffect(() => {
-    prepararSeguinte();
+    if (!troca.current) prepararSeguinte();
   }, [urls, prepararSeguinte]);
 
   // Enquanto toca: acompanha o vídeo e passa ao pedaço seguinte na saída.
@@ -226,6 +246,70 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     let pedido = 0;
     let ultimoT = tRef.current;
     let andouEm = performance.now();
+    /** Várias câmaras: as horas são as do som, e a imagem vai atrás. */
+    const seguirOSom = (horas: number) => {
+      const { pedacos: ps, fimDosPedacos: fimPs, total: fim, urlDe: url } = dados.current;
+      const k = activoRef.current;
+      const v = videos[k].current;
+      if (horas >= fimPs - MARGEM_MS) {
+        v?.pause();
+        if (fim > fimPs) noFecho.current = { desde: performance.now(), t: fimPs };
+        else parar();
+        porTempo(fimPs);
+        return;
+      }
+      const t = Math.max(0, horas);
+      porTempo(t);
+      const onde = ondeEsta(ps, t);
+      if (!onde) return;
+      const u = url(ps[onde.indice].bruto_id);
+      if (!u) {
+        v?.pause(); // à espera da cópia: quando chegar, o efeito de cima recomeça
+        return;
+      }
+      const pronto = (q: 0 | 1) => {
+        const x = videos[q].current;
+        return x && estados.current[q].alvo === null && !x.seeking && x.readyState >= 2 ? x : null;
+      };
+      const anterior = indiceRef.current;
+      indiceRef.current = onde.indice;
+      if (onde.indice !== anterior) {
+        const [de, para] = [ps[anterior], ps[onde.indice]];
+        const seguido = de && de.bruto_id === para.bruto_id && de.velocidade === para.velocidade && Math.abs(de.saida_ms - para.entrada_ms) <= 40;
+        if (!seguido || troca.current) {
+          const outro = k === 0 ? 1 : 0;
+          const x = videos[outro].current;
+          const jaLa = x && estados.current[outro].url === u && Math.abs(x.currentTime * 1000 - onde.no_bruto_ms) < LONGE_MS;
+          if (!jaLa) por(outro, u, onde.no_bruto_ms + AVANCO_MS);
+          troca.current = { k: outro, desde: performance.now() };
+        } else prepararSeguinte();
+      }
+      if (troca.current) {
+        const { k: q } = troca.current;
+        // Enquanto a outra não está pronta fica a que se via; o som não espera.
+        if (!pronto(q)) return;
+        troca.current = null;
+        activar(q);
+        tocarVideo(q);
+        prepararSeguinte();
+        acertouEm.current = performance.now() - 700;
+        return;
+      }
+      const x = pronto(k);
+      if (!x) return;
+      if (x.paused) tocarVideo(k);
+      const falta = onde.no_bruto_ms - x.currentTime * 1000;
+      const ritmo = ps[onde.indice].velocidade;
+      if (Math.abs(falta) > LONGE_MS) {
+        // Um salto de cada vez: num computador lento, saltar sem parar nunca mostrava nada.
+        if (performance.now() - acertouEm.current < 1000) return;
+        acertouEm.current = performance.now();
+        por(k, u, onde.no_bruto_ms + AVANCO_MS);
+        return;
+      }
+      const certo = Math.abs(falta) < 15 ? ritmo : ritmo * (1 + Math.max(-0.25, Math.min(0.25, falta / 300)));
+      if (Math.abs(x.playbackRate - certo) > 0.01) x.playbackRate = certo;
+    };
     const ciclo = () => {
       pedido = requestAnimationFrame(ciclo);
       if (tRef.current !== ultimoT) {
@@ -240,6 +324,9 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
         porTempo(Math.min(fim, t));
         return;
       }
+      mestreRef.current?.passar();
+      const horas = mestreRef.current?.relogio() ?? null;
+      if (horas !== null) return seguirOSom(horas);
       const k = activoRef.current;
       const v = videos[k].current;
       const i = indiceRef.current;

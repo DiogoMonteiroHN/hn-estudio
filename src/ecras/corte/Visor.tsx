@@ -94,12 +94,11 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const desenho = useDesenhoNoVisor({ projecto, ligada: !trecho && !antes, prontas }); // ritmo
   // Quanto se ouve da câmara e da música: menos debaixo de uma voz, e calado antes de certos cortes.
   const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
-  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto);
+  const somDaAula = useMemo(() => (varias ? emPartes(doSom, partesDe).pedacos : null), [varias, doSom, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aula = useSomDaAula({ pedacos: somDaAula, urlDe, volume: resto });
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto, varias ? aula : null);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
-
-  const somDaAula = useMemo(() => (varias ? emPartes(doSom, partesDe).pedacos : null), [varias, doSom, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const propsDoSomDaAula = useSomDaAula({ pedacos: somDaAula, urlDe, t, aTocar, volume: resto });
 
   const indice = aTocarDe.de[leitor.indice] ?? 0;
   const pedaco = pedacos[indice] as Pedaco | undefined;
@@ -112,6 +111,8 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const aTocarAgora = aTocarDe.pedacos[leitor.indice] as Pedaco | undefined;
   /** Há imagem para mostrar aqui: a cópia inteira, ou a parte dela onde está o cursor. */
   const ve = Boolean(aTocarAgora && urlDe(aTocarAgora.bruto_id));
+  // Sem imagem para mostrar aqui (cópia por acabar), o som também espera.
+  useEffect(() => aula.acompanhar(t, aTocar && varias && ve), [aula.acompanhar, t, aTocar, varias, ve, somDaAula, urlDe]);
   const blocos = useLegendas(projecto);
   const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: resto }); // F2
   const propsDosSons = useTocarSons(sons.tocador, t, aTocar, !trecho);
@@ -256,7 +257,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           )}
           <FiltroDaCor cor={cor} vista={vistaDaCor} />
           <audio {...musica.props} />
-          {varias && propsDoSomDaAula.map((x, k) => <audio key={k} {...x} />)}
+          {varias && aula.props.map((x, k) => <audio key={k} {...x} />)}
           <audio {...desenho.props} />
           <audio {...propsDosSons} />
           <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />

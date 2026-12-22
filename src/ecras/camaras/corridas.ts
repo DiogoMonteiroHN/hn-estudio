@@ -27,3 +27,8 @@ export function corridas(ps: Pedaco[]): Corrida[] {
 
 /** A corrida em `t`; −1 depois do fim. */
 export const corridaEm = (v: Corrida[], t: number) => v.findIndex((c) => t >= c.inicio_ms && t < c.fim_ms);
+
+/** O mesmo som no mesmo instante da linha do tempo, mesmo que acabe ou comece noutro sítio. */
+export const mesmoSom = (x: Corrida, y: Corrida) =>
+  x.bruto_id === y.bruto_id && x.velocidade === y.velocidade && Math.min(x.fim_ms, y.fim_ms) > Math.max(x.inicio_ms, y.inicio_ms) &&
+  Math.abs(x.entrada_ms - x.inicio_ms * x.velocidade - (y.entrada_ms - y.inicio_ms * y.velocidade)) < 2;

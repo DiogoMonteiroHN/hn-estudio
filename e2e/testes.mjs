@@ -1708,6 +1708,33 @@ async function testarCamaras(browser, erros) {
     console.log(`[camaras] desvio do som no visor: mediana ${Math.round(meio)} ms, pior ${Math.round(pior)} ms (${desvios.length} imagens); acerto ${maos.inicio_ms.toFixed(1)} ms`);
     if (!desvios.length || meio > 60) throw new Error(`o som anda ${Math.round(meio)} ms fora da imagem`);
     await browser.saveScreenshot(path.join(CAPTURAS, "claro-97-camaras.png"));
+    // A tocar, trocar de câmara não pode fazer o som saltar nem parar.
+    await browser.keys("Home");
+    await browser.pause(600);
+    await browser.execute(() => {
+      const log = (window.__hnSomSeguido = []);
+      const ver = () => {
+        const sons = [...document.querySelectorAll("audio.visor-som-da-aula")].filter((a) => !a.paused);
+        if (document.querySelector(".visor-palco")?.dataset.aTocar === "true") log.push([performance.now(), sons.map((a) => a.currentTime * 1000)]);
+        if (log.length < 5000 && window.__hnSomSeguido === log) requestAnimationFrame(ver);
+      };
+      ver();
+    });
+    const antesDaTroca = planos().length;
+    await browser.keys(" ");
+    await browser.pause(1000);
+    await browser.keys("1");
+    await browser.waitUntil(() => planos().length > antesDaTroca, { timeout: 10_000, interval: 200, timeoutMsg: "a tocar, a tecla 1 não trocou de câmara" });
+    await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 40_000, interval: 300, timeoutMsg: "depois da troca o visor não chegou ao fim" });
+    const seguido = (await browser.execute(() => window.__hnSomSeguido.splice(0))).filter((x) => x[1].length === 1);
+    // O único salto certo é o do corte, dos 14 para os 30 s da aula. O primeiro meio segundo é o arranque.
+    const saltos = seguido.flatMap(([t, [ms]], i) => {
+      const [t0, [ms0]] = seguido[Math.max(0, i - 1)];
+      const d = ms - ms0 - (t - t0);
+      return t - seguido[0][0] > 500 && Math.abs(d) > 80 && !(ms0 > 13_800 && ms >= 29_900) ? [`${Math.round(ms0)}→${Math.round(ms)} em ${Math.round(t - t0)} ms`] : [];
+    });
+    console.log(`[camaras] troca a tocar: ${seguido.length} imagens, saltos do som: ${saltos.join(", ") || "nenhum"}`);
+    if (seguido.length < 60 || saltos.length > 0) throw new Error(`ao trocar de câmara a tocar, o som saltou: ${saltos.join(", ") || "não se ouviu"}`);
     const novos = await erros();
     if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
     passar(nome);
