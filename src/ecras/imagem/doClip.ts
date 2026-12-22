@@ -34,3 +34,9 @@ export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => I
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
   return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.seguir ? [...outras, nova] : outras } };
 }
+
+/** O visual deste plano (rodas, curvas e acabamento) em todos os `ids`. A «só uma cor», os efeitos e o ponto seguido são de cada um. */
+export function visualEmTodos(p: Projecto, clipId: string, ids: string[]): Projecto {
+  const { rodas, curvas, nitidez, cantos, grao } = imagemDoClip(p, clipId) ?? vazia(clipId);
+  return ids.reduce((q, id) => comImagem(q, id, (i) => ({ ...i, rodas, curvas, nitidez, cantos, grao })), p);
+}

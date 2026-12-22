@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { comVisual, daRoda, naRoda, valorDaCurva, VISUAIS, visualDe } from "../src/ecras/imagem/visuais.ts";
+import { visualEmTodos } from "../src/ecras/imagem/doClip.ts";
 import { lerTabelas } from "../src/ecras/imagem/motor.ts";
 
 const vazia = { clip_id: "c", rodas: null, curvas: [[], [], [], []], uma_cor: null, nitidez: 0, cantos: 0, grao: 0, camadas: [], seguir: null } as Parameters<typeof comVisual>[0];
@@ -46,4 +47,18 @@ test("tabelas cortadas a meio ou de outra versão não se usam", () => {
   assert.throws(() => lerTabelas(v.slice(0, 20).buffer));
   v[0] = 2;
   assert.throws(() => lerTabelas(v.buffer));
+});
+
+test("o visual em todos os planos leva só o visual: a cor escolhida de cada um fica", () => {
+  const uma_cor = { centro: 0, largura: 20, minimo: 0.2, tom: 5, forca: 0, luz: 0 };
+  const p = { imagem: { clips: [comVisual({ ...vazia, clip_id: "a" }, "cinema"), { ...vazia, clip_id: "b", uma_cor }] } } as unknown as Parameters<typeof visualEmTodos>[0];
+  const q = visualEmTodos(p, "a", ["a", "b", "c"]);
+  const de = (id: string) => q.imagem.clips.find((x) => x.clip_id === id) ?? null;
+  for (const id of ["a", "b", "c"]) assert.equal(visualDe(de(id)), "cinema");
+  assert.deepEqual(de("b")?.uma_cor, uma_cor);
+  assert.equal(de("a")?.uma_cor, null);
+  // De um plano natural: tira o visual aos outros, sem lhes tirar a cor escolhida.
+  const r = visualEmTodos(q, "sem-nada", ["a", "b", "c"]);
+  assert.deepEqual(r.imagem.clips.map((x) => x.clip_id), ["b"]);
+  assert.deepEqual(r.imagem.clips[0].uma_cor, uma_cor);
 });

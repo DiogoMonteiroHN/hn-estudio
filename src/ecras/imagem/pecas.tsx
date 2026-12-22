@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { clipsDeVideo } from "../corte/edicao";
 import type { ImagemDoClip } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
-import { comImagem, imagemDoClip, vazia } from "./doClip";
+import { comImagem, imagemDoClip, vazia, visualEmTodos as comVisualEmTodos } from "./doClip";
 import { porPreviaDaImagem } from "./ImagemNoVisor";
 import "./imagem.css";
 
@@ -34,9 +34,15 @@ export function useImagemDoClip({ projecto, edicao, clip }: NoMontar) {
     (nome: string, f: (i: ImagemDoClip) => ImagemDoClip) => void editar(nome, clipsDeVideo(projecto).map((c) => c.id), f),
     [editar, projecto],
   );
+  const visualEmTodos = useCallback(() => {
+    setNota(null);
+    void edicao
+      .editar("Visual em todos os planos", (p) => comVisualEmTodos(p, id, clipsDeVideo(p).map((c) => c.id)))
+      .catch((e) => setNota(`Não ficou feito: ${String(e)}`));
+  }, [edicao, id]);
   // Mudar de plano ou de separador a meio: a prévia não pode ficar presa ao visor.
   useEffect(() => () => porPreviaDaImagem(null), [id]);
-  return { imagem: actual, ver, parar, guardar, emTodos, nota, isolar };
+  return { imagem: actual, ver, parar, guardar, emTodos, visualEmTodos, nota, isolar };
 }
 export type DoClip = ReturnType<typeof useImagemDoClip>;
 

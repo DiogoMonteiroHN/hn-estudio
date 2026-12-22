@@ -42,7 +42,7 @@ export function VisuaisProntos(m: NoMontar) {
       <Visuais c={c} />
       {todos.length > 1 && (
         <div>
-          <Botao onClick={() => c.emTodos("Visual em todos os planos", (i) => ({ ...i, rodas: c.imagem.rodas, curvas: c.imagem.curvas, nitidez: c.imagem.nitidez, cantos: c.imagem.cantos, grao: c.imagem.grao }))}>
+          <Botao onClick={c.visualEmTodos}>
             Pôr este visual em todos
           </Botao>
         </div>
