@@ -1,5 +1,6 @@
-// Imagem · O motor no visor (WebGL2): aplica ao fotograma as tabelas de cor feitas no Rust (`imagem/tabelas.rs`) e o
-// acabamento (nitidez, cantos, grão) com as mesmas contas da exportação (`imagem/motor.rs`). **Mudar um obriga a mudar
+// Imagem · O motor no visor (WebGL2): aplica ao fotograma as tabelas de cor feitas no Rust (`imagem/tabelas.rs`), o zoom e
+// os desenhos dos efeitos (`imagem/efeitos.rs`) e o acabamento (nitidez, cantos, grão) com as mesmas contas da exportação
+// (`imagem/motor.rs`). **Mudar um obriga a mudar
 // o outro**; `scripts/comparar-imagem` compara os dois ponto a ponto. Aqui não se inventa cor nenhuma: só se aplica.
 
 export interface Tabelas {
@@ -74,39 +75,122 @@ void main() {
   sai = vec4(c, 1);
 }`;
 
-// Segunda volta: nitidez, cantos e grão, em píxeis do vídeo final (`destino`), e a imagem direita no ecrã.
-const ACABAMENTO = `#version 300 es
+// Segunda volta: zoom, nitidez e cantos, em píxeis do vídeo final (`destino`).
+const FORMA = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform float nitidez, cantos, grao, corte; uniform uint n;
+uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform vec3 baseU, baseV; uniform float nitidez, cantos, corte;
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
+vec2 onde(vec2 p) { return vec2(dot(baseU, vec3(p, 1)), dot(baseV, vec3(p, 1))) / destino; }
+// Na borda repete-se o último píxel do vídeo, como na exportação.
+float luz(vec2 p) { return dot(texture(imagem, onde(clamp(p, vec2(.5), destino - .5))).rgb, LUMA); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / tamanho, p = uv * destino;
+  if (uv.x < corte) { sai = vec4(texture(imagem, uv).rgb, 1); return; }
+  vec3 c = texture(imagem, onde(p)).rgb;
+  if (nitidez > 0.) {
+    // Binomial 5×5 em nove leituras: entre dois píxeis a placa dá a média pesada dos dois.
+    float borrado = 0.;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+      borrado += luz(p + vec2(x, y) * 1.2) * (x == 0 ? .375 : .3125) * (y == 0 ? .375 : .3125);
+    c = clamp(c + (dot(c, LUMA) - borrado) * nitidez * 1.5, 0., 1.);
+  }
+  vec2 q = (uv - .5) * 2.;
+  c *= 1. - cantos * .75 * smoothstep(.35, 1., sqrt(dot(q, q) * .5));
+  sai = vec4(c, 1);
+}`;
+
+// Os efeitos: uma folha posta no vídeo. Desenha-se só a caixa que ela ocupa (dois triângulos).
+const CAIXA = `#version 300 es
+uniform vec4 caixa; uniform vec2 destino;
+void main() {
+  vec2 p = mix(caixa.xy, caixa.zw, vec2(gl_VertexID & 1, gl_VertexID >> 1));
+  gl_Position = vec4(p / destino * 2. - 1., 0, 1);
+}`;
+const FOLHA = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D folha, fundo; uniform vec2 tamanho, destino; uniform float opacidade; uniform int nivel, amostras, mistura;
+uniform vec3 deU, deV, ateU, ateV;
+out vec4 sai;
+void main() {
+  vec2 uv = gl_FragCoord.xy / tamanho; vec3 p = vec3(uv * destino, 1); vec4 s = vec4(0);
+  for (int k = 0; k < amostras; k++) {
+    float q = amostras == 1 ? 1. : float(k) / float(amostras - 1);
+    vec2 w = vec2(dot(mix(deU, ateU, q), p), dot(mix(deV, ateV, q), p));
+    if (all(greaterThanEqual(w, vec2(0))) && all(lessThan(w, vec2(1)))) s += textureLod(folha, w, float(nivel));
+  }
+  s *= opacidade / float(amostras);
+  if (s.a <= 0.) discard;
+  if (mistura == 3) { sai = vec4(1. - s.a + s.rgb, 1); return; }
+  if (mistura == 4) {
+    vec3 f = texture(fundo, uv).rgb, c = s.rgb / s.a;
+    vec3 o = mix(1. - 2. * (1. - f) * (1. - c), 2. * f * c, lessThan(f, vec3(.5)));
+    sai = vec4(f * (1. - s.a) + s.a * o, 1); return;
+  }
+  sai = s;
+}`;
+
+// No fim: o grão, por cima de tudo, e a imagem direita no ecrã.
+const FIM = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform float grao, corte; uniform uint n;
+out vec4 sai;
 float ruido(uint x, uint y) {
   uint v = x * 0x8da6b343u ^ y * 0xd8163841u ^ n * 0xcb1ab31fu;
   v = (v ^ (v >> 15)) * 0x2c1b3c6du; v = (v ^ (v >> 12)) * 0x297a2d39u;
   return float((v ^ (v >> 15)) >> 16) / 65535.;
 }
-float luz(vec2 uv) { return dot(texture(imagem, uv).rgb, LUMA); }
 void main() {
   vec2 uv = vec2(gl_FragCoord.x, tamanho.y - gl_FragCoord.y) / tamanho;
   vec3 c = texture(imagem, uv).rgb;
-  if (uv.x >= corte) {
-    if (nitidez > 0.) {
-      // Binomial 5×5 em nove leituras: entre dois píxeis a placa dá a média pesada dos dois.
-      vec2 d = 1.2 / destino; float borrado = 0.;
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-        borrado += luz(uv + vec2(x, y) * d) * (x == 0 ? .375 : .3125) * (y == 0 ? .375 : .3125);
-      c = clamp(c + (dot(c, LUMA) - borrado) * nitidez * 1.5, 0., 1.);
-    }
-    vec2 q = (uv - .5) * 2.;
-    c *= 1. - cantos * .75 * smoothstep(.35, 1., sqrt(dot(q, q) * .5));
-    if (grao > 0.) {
-      uvec2 p = uvec2(uv * destino); float l = dot(c, LUMA);
-      float s = (ruido(p.x, p.y) + ruido(p.x + 1u, p.y) + ruido(p.x, p.y + 1u) + ruido(p.x + 1u, p.y + 1u) - 2.) * sqrt(3.);
-      c += s * grao * .06 * (.35 + .65 * 4. * l * (1. - l));
-    }
+  if (grao > 0. && uv.x >= corte) {
+    uvec2 p = uvec2(uv * destino); float l = dot(c, vec3(.2126, .7152, .0722));
+    float s = (ruido(p.x, p.y) + ruido(p.x + 1u, p.y) + ruido(p.x, p.y + 1u) + ruido(p.x + 1u, p.y + 1u) - 2.) * sqrt(3.);
+    c += s * grao * .06 * (.35 + .65 * 4. * l * (1. - l));
   }
   sai = vec4(c, 1);
 }`;
+
+/** Do píxel do vídeo para outro sítio: `x' = a·x + b·y + c`, `y' = d·x + e·y + f`. */
+export type Plana = readonly [number, number, number, number, number, number];
+
+export interface Desenho {
+  /** Posição em `ImagemDoClip.camadas`. */
+  camada: number;
+  folha: string;
+  opacidade: number;
+  /** 0 normal, 1 somar, 2 clarear, 3 escurecer, 4 sobrepor (`Mistura` em `efeitos.rs`). */
+  mistura: number;
+  nivel: number;
+  amostras: number;
+  de: Plana;
+  ate: Plana;
+}
+export interface Quadro {
+  base: Plana | null;
+  desenhos: Desenho[];
+}
+export interface Folha {
+  largura: number;
+  altura: number;
+  niveis: Uint8Array[];
+}
+
+/** Onde a folha pode tocar no vídeo, em píxeis: x0, y0, x1, y1. */
+export function caixaDe(d: Pick<Desenho, "de" | "ate">, [l, a]: [number, number]): [number, number, number, number] {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const m of [d.de, d.ate]) {
+    const det = m[0] * m[4] - m[1] * m[3];
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const [p, q] = [u - m[2], v - m[5]];
+      xs.push((m[4] * p - m[1] * q) / det);
+      ys.push((m[0] * q - m[3] * p) / det);
+    }
+  }
+  const em = (v: number, max: number) => Math.min(max, Math.max(0, v));
+  return [em(Math.min(...xs) - 1, l), em(Math.min(...ys) - 1, a), em(Math.max(...xs) + 1, l), em(Math.max(...ys) + 1, a)];
+}
 
 type Uniformes = Record<string, WebGLUniformLocation | null>;
 
@@ -117,9 +201,11 @@ interface Programa {
 interface Partes {
   gl: WebGL2RenderingContext;
   cor: Programa;
+  forma: Programa;
+  folha: Programa;
   fim: Programa;
-  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem", WebGLTexture>;
-  quadro: WebGLFramebuffer;
+  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo", WebGLTexture>;
+  quadros: [WebGLFramebuffer, WebGLFramebuffer];
 }
 
 export class MotorDoVisor {
@@ -130,15 +216,16 @@ export class MotorDoVisor {
 
   private t: Tabelas | null = null;
   private medida = "";
+  private readonly folhas = new Map<string, WebGLTexture>();
 
   /** `null` se este computador não tiver WebGL2. */
   static criar(tela: HTMLCanvasElement): MotorDoVisor | null {
     // `preserveDrawingBuffer`: os gráficos (onda, vetorscópio) e os testes leem a tela depois de desenhada.
     const gl = tela.getContext("webgl2", { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true });
     if (!gl) return null;
-    const programa = (fragmento: string) => {
+    const programa = (fragmento: string, vertices = VERTICES) => {
       const p = gl.createProgram()!;
-      for (const [tipo, texto] of [[gl.VERTEX_SHADER, VERTICES], [gl.FRAGMENT_SHADER, fragmento]] as const) {
+      for (const [tipo, texto] of [[gl.VERTEX_SHADER, vertices], [gl.FRAGMENT_SHADER, fragmento]] as const) {
         const s = gl.createShader(tipo)!;
         gl.shaderSource(s, texto);
         gl.compileShader(s);
@@ -169,9 +256,14 @@ export class MotorDoVisor {
       tabelas: textura(gl.TEXTURE_2D, gl.NEAREST),
       cubo: textura(gl.TEXTURE_3D, gl.NEAREST),
       imagem: textura(gl.TEXTURE_2D, gl.LINEAR),
+      feita: textura(gl.TEXTURE_2D, gl.LINEAR),
+      fundo: textura(gl.TEXTURE_2D, gl.LINEAR),
     };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    return new MotorDoVisor({ gl, cor: programa(COR), fim: programa(ACABAMENTO), tex, quadro: gl.createFramebuffer()! });
+    return new MotorDoVisor({
+      gl, cor: programa(COR), forma: programa(FORMA), folha: programa(FOLHA, CAIXA), fim: programa(FIM), tex,
+      quadros: [gl.createFramebuffer()!, gl.createFramebuffer()!],
+    });
   }
 
   porTabelas(t: Tabelas) {
@@ -191,30 +283,49 @@ export class MotorDoVisor {
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB32F, l, l, l, 0, gl.RGB, gl.FLOAT, t.cubo ?? new Float32Array(3));
   }
 
+  /** Guarda uma folha na placa gráfica (uma vez por chave). */
+  porFolha(chave: string, f: Folha) {
+    if (this.folhas.has(chave)) return;
+    const { gl } = this.partes;
+    const x = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, x);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, f.niveis.length - 1);
+    f.niveis.forEach((n, k) => gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA, f.largura >> k, f.altura >> k, 0, gl.RGBA, gl.UNSIGNED_BYTE, n));
+    this.folhas.set(chave, x);
+  }
+
   /**
    * Desenha o fotograma. `destino` são as medidas do vídeo final (a tela pode ter menos); `n` é o número do fotograma
-   * no vídeo; à esquerda de `corte` (0 a 1) fica como estava.
+   * no vídeo; à esquerda de `corte` (0 a 1) fica como estava. Uma folha que ainda não chegou não se desenha.
    */
-  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0) {
-    const { gl, cor, fim, tex, quadro } = this.partes;
+  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null) {
+    const { gl, cor, forma, fim, tex, quadros } = this.partes;
     const t = this.t;
     if (!t || medidas[0] === 0) return;
     const [w, h] = [gl.canvas.width, gl.canvas.height];
     gl.viewport(0, 0, w, h);
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, tex.imagem);
     if (this.medida !== `${w}x${h}`) {
       this.medida = `${w}x${h}`;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, quadro);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.imagem, 0);
+      [tex.imagem, tex.feita, tex.fundo].forEach((x, k) => {
+        gl.activeTexture(gl.TEXTURE3 + k);
+        gl.bindTexture(gl.TEXTURE_2D, x);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        if (k === 2) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[k]);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
+      });
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex.fonte);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fonte);
 
     const escala = Math.max(destino[0] / medidas[0], destino[1] / medidas[1]);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, quadro);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[0]);
     gl.useProgram(cor.p);
     gl.uniform1i(cor.u.fonte, 0);
     gl.uniform1i(cor.u.tabelas, 1);
@@ -229,17 +340,74 @@ export class MotorDoVisor {
     gl.uniform1f(cor.u.corte, corte);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[1]);
+    gl.useProgram(forma.p);
+    gl.uniform1i(forma.u.imagem, 3);
+    gl.uniform2f(forma.u.tamanho, w, h);
+    gl.uniform2f(forma.u.destino, destino[0], destino[1]);
+    const b = quadro?.base ?? [1, 0, 0, 0, 1, 0];
+    gl.uniform3f(forma.u.baseU, b[0], b[1], b[2]);
+    gl.uniform3f(forma.u.baseV, b[3], b[4], b[5]);
+    gl.uniform1f(forma.u.nitidez, t.nitidez / 100);
+    gl.uniform1f(forma.u.cantos, t.cantos / 100);
+    gl.uniform1f(forma.u.corte, corte);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(fim.p);
-    gl.uniform1i(fim.u.imagem, 3);
+    gl.uniform1i(fim.u.imagem, 4);
     gl.uniform2f(fim.u.tamanho, w, h);
     gl.uniform2f(fim.u.destino, destino[0], destino[1]);
-    gl.uniform1f(fim.u.nitidez, t.nitidez / 100);
-    gl.uniform1f(fim.u.cantos, t.cantos / 100);
     gl.uniform1f(fim.u.grao, t.grao / 100);
     gl.uniform1f(fim.u.corte, corte);
     gl.uniform1ui(fim.u.n, n);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** As folhas por cima da imagem já feita. As misturas são as mesmas de `desenhar` em `motor.rs`. */
+  private efeitos(desenhos: Desenho[], destino: [number, number], corte: number) {
+    const { gl, folha, tex } = this.partes;
+    const [w, h] = [gl.canvas.width, gl.canvas.height];
+    gl.useProgram(folha.p);
+    gl.uniform1i(folha.u.folha, 5);
+    gl.uniform1i(folha.u.fundo, 6);
+    gl.uniform2f(folha.u.tamanho, w, h);
+    gl.uniform2f(folha.u.destino, destino[0], destino[1]);
+    gl.enable(gl.BLEND);
+    if (corte > 0) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(Math.round(corte * w), 0, w, h);
+    }
+    for (const d of desenhos) {
+      const x = this.folhas.get(d.folha);
+      if (!x) continue;
+      const c = caixaDe(d, destino);
+      if (d.mistura === 4) {
+        // «Sobrepor» precisa de ler o que lá está: copia-se antes de escrever por cima.
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, tex.fundo);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+        gl.blendFunc(gl.ONE, gl.ZERO);
+      } else if (d.mistura === 3) gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+      else if (d.mistura === 2) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      else if (d.mistura === 1) gl.blendFunc(gl.ONE, gl.ONE);
+      else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, x);
+      gl.uniform4f(folha.u.caixa, ...c);
+      gl.uniform1f(folha.u.opacidade, d.opacidade);
+      gl.uniform1i(folha.u.nivel, d.nivel);
+      gl.uniform1i(folha.u.amostras, d.amostras);
+      gl.uniform1i(folha.u.mistura, d.mistura);
+      gl.uniform3f(folha.u.deU, d.de[0], d.de[1], d.de[2]);
+      gl.uniform3f(folha.u.deV, d.de[3], d.de[4], d.de[5]);
+      gl.uniform3f(folha.u.ateU, d.ate[0], d.ate[1], d.ate[2]);
+      gl.uniform3f(folha.u.ateV, d.ate[3], d.ate[4], d.ate[5]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
   }
 
   largar() {

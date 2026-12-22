@@ -128,6 +128,14 @@ export interface ImagemDoClip {
   cantos: number;
   grao: number;
   camadas: Camada[];
+  seguir: Seguimento | null;
+}
+
+/** Onde está a unha: `[ms no bruto, x, y]`, com x e y de 0 a 1 no fotograma do bruto (`imagem/seguir.rs`). */
+export interface Seguimento {
+  pontos: [number, number, number][];
+  /** Instantes do bruto em que deixou de se ver. */
+  perdida_ms: number[];
 }
 
 export type Ponto = [number, number];
@@ -157,15 +165,23 @@ export interface Camada {
   tipo: string;
   ligada: boolean;
   texto: string;
-  /** `normal`, `ecra`, `sobrepor` ou `somar`. */
+  /** Fundo do nome (`#RRGGBB`); `null` = rosa Hit Nails. */
+  cor: string | null;
+  /** `normal`, `ecra` (clarear), `somar`, `escurecer` ou `sobrepor`. */
   mistura: string;
+  /** Vai atrás do caminho em `seguir`. */
   segue: boolean;
+  /** Quanto cresce em cada batida, em % (0 a 40). */
+  pulsar: number;
+  desfoque: boolean;
   chaves: Chave[];
 }
 
+export type Propriedade = "x" | "y" | "escala" | "rotacao" | "opacidade";
+
 export interface Chave {
-  /** `x`, `y`, `escala`, `rotacao` ou `opacidade`. */
-  propriedade: string;
+  /** `x`, `y` (% do quadro), `escala` (%), `rotacao` (graus) ou `opacidade` (%). */
+  propriedade: Propriedade;
   tempo_ms: number;
   valor: number;
   curva: [number, number, number, number] | null;

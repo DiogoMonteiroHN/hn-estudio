@@ -43,7 +43,7 @@ fn ficheiro_do_bruto(b: &Bruto) -> Result<PathBuf, String> {
     super::arquivo::fonte(b).map(super::arquivo::Fonte::caminho)
 }
 
-fn clips_de_video(p: &Projecto) -> Vec<Clip> {
+pub(crate) fn clips_de_video(p: &Projecto) -> Vec<Clip> {
     let mut v: Vec<Clip> = p
         .linha_do_tempo
         .faixas
@@ -82,7 +82,7 @@ fn cor_do_clip(p: &Projecto, c: &Clip) -> Option<imagem::tabelas::Tabelas> {
 }
 
 /// Quantas imagens do destino tem cada clip, a partir do tempo ACUMULADO (ver `grafo`).
-fn imagens_por_clip(clips: &[Clip], fps: f64) -> Vec<usize> {
+pub(crate) fn imagens_por_clip(clips: &[Clip], fps: f64) -> Vec<usize> {
     let mut ms = 0i64;
     let n = |ms: i64| (ms as f64 / 1000.0 * fps).round();
     clips
@@ -580,7 +580,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
 
     // 2.ª passagem: tudo.
     let cod = codificador();
-    // Com nitidez, cantos ou grão, o vídeo passa pelo motor da imagem a meio; sem isso, faz-se tudo num ffmpeg só.
+    // Com acabamento ou efeitos, o vídeo passa pelo motor da imagem a meio; sem isso, faz-se tudo num ffmpeg só.
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let com_motor = clips.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
     // Os fotogramas do motor são a última entrada: depois dos brutos, dos sons, da música e dos PNG.
@@ -614,8 +614,8 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
         // `passthrough`: tantos fotogramas quantos o grafo fez, sem repetir nem tirar nenhum.
         c1.args(["-filter_complex", &grafo_do_video(p, &clips, &entradas, true).join(";"), "-map", "[vc]", "-fps_mode", "passthrough"]);
         c1.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "pipe:1"]);
-        let trechos = clips.iter().zip(imagens_por_clip(&clips, fps)).map(|(c, n)| imagem::motor::Trecho::novo(n, imagem::do_clip(p, c).as_ref()));
-        let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos.collect());
+        let (trechos, folhas) = imagem::trechos(p, &clips, &imagens_por_clip(&clips, fps));
+        let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos, folhas);
         imagem::ponte::correr(c1, c2, &motor, cancelar, &ao_andar).err()
     } else {
         let (bem, erros) = correr(c2, cancelar, &ao_andar)?;
@@ -825,7 +825,19 @@ mod testes {
 
     /// Os casos que o visor e a exportação têm de fazer igual.
     fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
-        use imagem_do::{ImagemDoClip, Rodas, UmaCor};
+        use imagem_do::{Camada, Chave, ImagemDoClip, Rodas, UmaCor};
+        let chave = |propriedade: &str, tempo_ms, valor| Chave { propriedade: propriedade.into(), tempo_ms, valor, curva: Some([0.42, 0.0, 0.58, 1.0]) };
+        // Fotograma 3 = 100 ms: tudo a meio do movimento.
+        let camada = |tipo: &str, mistura: &str, chaves: Vec<Chave>| Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, texto: "Açaí 12".into(), mistura: mistura.into(), chaves, desfoque: true, ..Default::default() };
+        let zoom = camada("zoom", "normal", vec![chave("escala", 0, 110.0), chave("rotacao", 0, 7.0), chave("x", 0, 4.0)]);
+        let mistura_toda = vec![
+            camada("brilho", "ecra", vec![chave("x", 0, -30.0), chave("x", 200, 30.0), chave("y", 0, -30.0), chave("escala", 0, 160.0)]),
+            camada("brilho", "somar", vec![chave("x", 0, 25.0), chave("y", 0, 5.0), chave("opacidade", 0, 60.0), chave("rotacao", 0, 30.0)]),
+            camada("nome", "normal", vec![chave("y", 0, -15.0), chave("escala", 0, 90.0), chave("rotacao", 0, -8.0)]),
+            camada("nome", "escurecer", vec![chave("y", 0, 15.0), chave("opacidade", 0, 70.0)]),
+            camada("nome", "sobrepor", vec![chave("y", 0, 30.0), chave("opacidade", 0, 80.0)]),
+            camada("po", "ecra", vec![]),
+        ];
         let ajuste = AjusteDeCor { exposicao: 0.4, contraste: 1.2, temperatura: 30.0, tinta: -20.0, saturacao: 1.2 };
         let rodas = Rodas { sombras: [-0.2, 0.0, 0.2, 0.1], meios: [0.2, 0.0, -0.1, -0.2], luzes: [0.2, 0.1, -0.2, 0.1] };
         let curva = vec![[0.0, 0.03], [0.25, 0.2], [0.5, 0.55], [0.75, 0.84], [1.0, 0.97]];
@@ -838,6 +850,9 @@ mod testes {
             ("nitidez", None, ImagemDoClip { nitidez: 70.0, ..i.clone() }),
             ("cantos", None, ImagemDoClip { cantos: 80.0, ..i.clone() }),
             ("grao", None, ImagemDoClip { grao: 60.0, ..i.clone() }),
+            ("zoom", None, ImagemDoClip { camadas: vec![zoom.clone()], nitidez: 30.0, ..i.clone() }),
+            ("efeitos", None, ImagemDoClip { camadas: mistura_toda.clone(), ..i.clone() }),
+            ("flash", None, ImagemDoClip { camadas: vec![zoom, camada("flash", "normal", vec![chave("opacidade", 0, 90.0), chave("opacidade", 400, 0.0)])], grao: 30.0, ..i.clone() }),
             ("tudo", Some(ajuste), ImagemDoClip { rodas: Some(rodas), curvas: [curva, vec![], vec![], vec![]], uma_cor: Some(uma_cor), nitidez: 40.0, cantos: 40.0, grao: 30.0, ..i }),
         ]
     }
@@ -853,8 +868,8 @@ mod testes {
             .args(["-map", "[um]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gbrp", "-"]).output().unwrap();
         let mut f = o.stdout;
         assert_eq!(f.len(), 270 * 480 * 3, "{}", String::from_utf8_lossy(&o.stderr));
-        let trechos = vec![imagem::motor::Trecho::novo(15, imagem::do_clip(p, &clips[0]).as_ref())];
-        imagem::motor::Motor::novo(270, 480, trechos).tratar(3, &mut f, &mut Default::default());
+        let (trechos, folhas) = imagem::trechos(p, &clips, &[15]);
+        imagem::motor::Motor::novo(270, 480, trechos, folhas).tratar(3, &mut f, &mut Default::default());
         let n = 270 * 480;
         (0..n).flat_map(|k| [f[2 * n + k], f[k], f[n + k]]).collect()
     }
@@ -871,6 +886,10 @@ mod testes {
             p.linha_do_tempo.faixas[0].clips[0].cor = cor;
             p.imagem.clips = vec![i];
             std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
+            std::fs::write(pasta.join(format!("{nome}.quadros")), imagem::quadros_para_o_visor(&p, "c")).unwrap();
+        }
+        for (k, chave) in ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12"].iter().enumerate() {
+            std::fs::write(pasta.join(format!("folha-{k}")), imagem::folha_para_o_visor(chave, 270)).unwrap();
         }
     }
 

@@ -23,6 +23,18 @@ pub struct ImagemDoClip {
     pub cantos: f64,
     pub grao: f64,
     pub camadas: Vec<Camada>,
+    /// O caminho do que se segue (a unha), para as camadas com `segue`; `null` = nada se segue.
+    pub seguir: Option<Seguimento>,
+}
+
+/// Onde está a unha em cada instante. Fica guardado no projecto: o vídeo sai igual em qualquer computador.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Seguimento {
+    /// `[ms no bruto, x, y]`, com x e y de 0 a 1 no fotograma do bruto, por ordem.
+    pub pontos: Vec<[f64; 3]>,
+    /// Instantes do bruto em que se deixou de ver (fica parado no último sítio certo). Para avisar o Davi.
+    pub perdida_ms: Vec<i64>,
 }
 
 /// Muda uma cor e deixa as outras. `centro`, `largura` e `minimo` dizem qual é; `tom`, `forca` e `luz` o que lhe acontece.
@@ -84,6 +96,25 @@ impl ImagemDoClip {
             forca: dentro(u.forca, -100.0, 100.0),
             luz: dentro(u.luz, -100.0, 100.0),
         });
+        for c in &mut self.camadas {
+            c.pulsar = dentro(c.pulsar, 0.0, 40.0);
+            c.chaves.retain(|k| k.valor.is_finite() && k.curva.is_none_or(|b| b.iter().all(|x| x.is_finite())));
+            c.chaves.sort_by_key(|k| k.tempo_ms);
+            for k in &mut c.chaves {
+                let (min, max) = match k.propriedade.as_str() {
+                    "escala" => (0.0, 400.0),
+                    "rotacao" => (-720.0, 720.0),
+                    "opacidade" => (0.0, 100.0),
+                    _ => (-100.0, 100.0),
+                };
+                k.valor = k.valor.clamp(min, max);
+                k.curva = k.curva.map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-2.0, 3.0), c.clamp(0.0, 1.0), d.clamp(-2.0, 3.0)]);
+            }
+        }
+        if let Some(s) = &mut self.seguir {
+            s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
+            s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        }
         for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao] {
             *x = dentro(*x, 0.0, 100.0);
         }
@@ -96,7 +127,11 @@ impl ImagemDoClip {
 
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
-        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos()
+    }
+
+    pub fn tem_efeitos(&self) -> bool {
+        self.camadas.iter().any(|c| c.ligada)
     }
 
     pub fn muda_alguma_coisa(&self) -> bool {
@@ -122,10 +157,16 @@ pub struct Camada {
     pub tipo: String,
     pub ligada: bool,
     pub texto: String,
-    /// `normal`, `ecra`, `sobrepor` ou `somar`.
+    /// Cor do fundo do nome (`#RRGGBB`); `null` = rosa Hit Nails.
+    pub cor: Option<String>,
+    /// `normal`, `ecra` (clarear), `somar`, `escurecer` ou `sobrepor`.
     pub mistura: String,
-    /// Segue o `foco` do plano visto.
+    /// Vai atrás do caminho em `seguir`.
     pub segue: bool,
+    /// Quanto cresce em cada batida da música, em % (0 a 40).
+    pub pulsar: f64,
+    /// Desfoque de movimento.
+    pub desfoque: bool,
     pub chaves: Vec<Chave>,
 }
 
@@ -133,7 +174,8 @@ pub struct Camada {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Chave {
-    /// `x`, `y`, `escala`, `rotacao` ou `opacidade`.
+    /// `x`, `y` (% do quadro, a contar do centro ou da unha), `escala` (%), `rotacao` (graus) ou `opacidade` (%). Uma
+    /// propriedade sem chaves fica no valor normal; com uma só, fica sempre nesse.
     pub propriedade: String,
     pub tempo_ms: i64,
     pub valor: f64,

@@ -25,3 +25,37 @@
 .im-roda i { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #17171c; border: 3px solid #fff; box-shadow: 0 0 0 1px #0007; box-sizing: border-box; pointer-events: none; }
 .im-curva { width: 100%; max-width: 260px; align-self: center; background: var(--lane); border-radius: var(--raio-chip); touch-action: none; cursor: pointer; display: block; overflow: visible; }
 .im-roda:focus-visible, .im-curva circle:focus-visible, .im-seccao summary:focus-visible { outline: 2px solid var(--pri-text); outline-offset: 2px; }
+
+/* ── Efeitos ── */
+.im-efeitos { display: grid; gap: 8px; }
+.im-efeitos button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; font: inherit; font-size: 13px; color: var(--fg); background: var(--card); border: 1px solid var(--border-campo); border-radius: var(--raio-p); cursor: pointer; }
+.im-efeitos span { font-size: 12px; color: var(--mut); }
+.im-efeitos button[aria-pressed="true"] { outline: 2px solid var(--brand); border-color: transparent; }
+.im-texto, .im-escolha { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.im-seguir { display: flex; flex-direction: column; gap: 8px; }
+.im-camadas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.im-camadas li { display: flex; gap: 4px; }
+.im-camada { flex: 1; min-width: 0; min-height: 34px; text-align: left; padding: 0 10px; font: inherit; font-size: 13px; color: var(--fg); background: var(--lane); border: 0; border-radius: var(--raio-chip); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-camada[aria-pressed="true"] { background: var(--pri-soft); color: var(--pri-text); font-weight: 700; }
+.im-icone { width: 32px; border: 0; border-radius: var(--raio-chip); background: none; color: var(--fg); font: inherit; cursor: pointer; }
+.im-icone:disabled { color: var(--border-campo); cursor: default; }
+.im-propriedade { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px; align-items: center; }
+.im-losango { width: 28px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; background: none; cursor: pointer; }
+.im-losango i { width: 11px; height: 11px; transform: rotate(45deg); border: 2px solid var(--mut); border-radius: 2px; box-sizing: border-box; }
+.im-losango[data-tem="true"] i { border-color: var(--brand); }
+.im-losango[data-aqui="true"] i { background: var(--brand); }
+.im-bezier { width: 100%; max-width: 230px; align-self: center; background: var(--lane); border-radius: var(--raio-chip); touch-action: none; cursor: pointer; display: block; }
+.im-apontar { position: absolute; inset: 0; z-index: 3; border: 3px solid var(--brand); background: #0003; cursor: crosshair; display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
+.im-apontar span { background: #17171c; color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 99px; }
+.im-pega { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px dashed #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006; cursor: move; touch-action: none; box-sizing: border-box; }
+.im-pega[hidden] { display: none; }
+.im-pistas { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow: auto; font-size: 12px; }
+.im-pista { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; }
+.im-pista > button { min-height: 24px; border: 0; border-radius: 6px; background: none; text-align: left; padding: 0 8px; font: inherit; font-weight: 600; color: var(--fg); cursor: pointer; }
+.im-pista[data-escolhida="true"] > button { background: var(--pri-soft); color: var(--pri-text); }
+.im-pista > span { padding-left: 20px; color: var(--mut); }
+.im-faixa { position: relative; height: 22px; border-radius: 6px; background: var(--lane); cursor: pointer; touch-action: none; }
+.im-faixa::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--t); width: 2px; background: var(--fg); pointer-events: none; }
+.im-chave { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px; padding: 0; transform: rotate(45deg); background: var(--brand); border: 2px solid var(--card); border-radius: 3px; cursor: ew-resize; touch-action: none; z-index: 1; }
+.im-chave::before { content: ""; position: absolute; inset: -6px; }
+.im-losango:focus-visible, .im-chave:focus-visible, .im-camada:focus-visible, .im-icone:focus-visible { outline: 2px solid var(--pri-text); outline-offset: 2px; }

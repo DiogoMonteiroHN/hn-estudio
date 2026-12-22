@@ -37,7 +37,7 @@ const SEPARADORES = [
   { id: "luz", nome: "Luz", tambem: "Simples" },
   { id: "cor", nome: "Cor", tambem: "Ajustes deste plano" },
   { id: "som", nome: "Som", tambem: "Limpar o ruído" },
-  { id: "efeitos", nome: "Efeitos", tambem: "Simples" },
+  { id: "efeitos", nome: "Efeitos", tambem: "Efeitos deste plano" },
   { id: "texto", nome: "Texto", tambem: "Legendas" },
   { id: "capa", nome: "Capa", tambem: "Escolher o fotograma" },
 ];
@@ -221,14 +221,14 @@ function saturacaoMedia(ficheiro, antes) {
 /** Blocos em que se compara o visor com o vídeo (largura, altura). */
 const GRELHA = [9, 16];
 
-/** Diferença por bloco entre o que o visor mostrava e a mesma imagem do vídeo, só na metade de cima (sem legendas). */
+/** Diferença por bloco entre o que o visor mostrava e a mesma imagem do vídeo, só nas dez linhas de cima (sem legendas). */
 function compararComOVideo(ficheiro, { t, cores }) {
   const [l, a] = GRELHA;
   const n = Math.floor((t * 30) / 1000 + 0.01);
   const r = spawnSync(process.env.FFMPEG, ["-v", "error", "-i", ficheiro, "-an", "-vf",
     `select=eq(n\\,${n}),scale=${l}:${a}:flags=area:in_color_matrix=bt709:in_range=tv,format=rgb24`, "-frames:v", "1", "-f", "rawvideo", "-"]);
   if (r.stdout.length !== l * a * 3) throw new Error(`não consegui ler a imagem ${n} do vídeo: ${r.stderr}`);
-  const d = [...r.stdout.subarray(0, l * (a / 2) * 3)].map((v, i) => Math.abs(v - cores[i]));
+  const d = [...r.stdout.subarray(0, l * 10 * 3)].map((v, i) => Math.abs(v - cores[i]));
   return { media: d.reduce((x, y) => x + y, 0) / d.length, pior: Math.max(...d) };
 }
 
@@ -535,7 +535,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   // Imagem: com acabamento profissional o visor passa a ser desenhado pela placa gráfica e o vídeo pelo motor. Guarda-se
   // o que o visor mostra num instante, para comparar com o mesmo instante do vídeo exportado.
   let noVisor = null;
-  await passo("cor profissional: rodas, gráficos e cantos escuros no visor", async () => {
+  await passo("cor profissional: rodas, gráficos, cantos escuros e efeitos no visor", async () => {
     if ((await clicarBotao(browser, "Profissional")) !== "ok") throw new Error("botão «Profissional» indisponível");
     await esperarTexto(browser, "Rodas de cor", 5000, "a Cor não mostrou as ferramentas profissionais");
     await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento").click());
@@ -550,10 +550,20 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 200, timeoutMsg: "o visor não desenhou a imagem profissional (WebGL2?)",
     });
     if ((await clicarBotao(browser, "Aplicar a todos")) !== "ok") throw new Error("botão «Aplicar a todos» indisponível");
+    // Dois efeitos no primeiro plano: têm de estar no vídeo no mesmo sítio e no mesmo instante.
+    await separador(browser, "Efeitos");
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
-    for (let i = 0; i < 12; i++) await browser.keys("ArrowRight");
-    await browser.pause(1000);
+    for (const n of ["Brilho na unha", "Pó de brilho"]) {
+      if ((await clicarBotao(browser, n)) !== "ok") throw new Error(`efeito «${n}» indisponível`);
+      await browser.waitUntil(() => browser.execute((t) => [...document.querySelectorAll('.im-efeitos button[aria-pressed="true"]')].some((b) => b.textContent.startsWith(t)), n), {
+        timeout: 5000, interval: 100, timeoutMsg: `o efeito «${n}» não ficou ligado`,
+      });
+    }
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    await browser.keys("Home");
+    for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");
+    await browser.pause(1500);
     const cores = await browser.execute((l, a) => {
       const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
       c.imageSmoothingQuality = "high";

@@ -3,14 +3,21 @@
 //! (ffmpeg e `motor.rs`) só aplicam o que daqui sai.
 //!
 //! - `tabelas.rs`: a cor de um clip em tabelas. O ffmpeg lê-as em `.cube`, o visor recebe os mesmos números.
-//! - `motor.rs`: o que uma tabela não faz (nitidez, cantos, grão), fotograma a fotograma, na exportação.
+//! - `efeitos.rs`: onde e como se desenha cada efeito em cada fotograma; `folhas.rs`: os desenhos deles.
+//! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, efeitos, grão), fotograma a fotograma, na exportação.
+//! - `seguir.rs`: segue a unha entre fotogramas, no computador.
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
+pub mod efeitos;
+pub mod folhas;
 pub mod motor;
 pub mod ponte;
+pub mod seguir;
 pub mod tabelas;
 
-use crate::projecto::{AjusteDeCor, Clip, ImagemDoClip, Projecto};
+use serde::Serialize;
+
+use crate::projecto::{AjusteDeCor, Bruto, Clip, ImagemDoClip, Projecto, Seguimento};
 
 /// A imagem profissional de um clip, dentro dos limites. `None` se não mudar nada.
 pub fn do_clip(p: &Projecto, clip: &Clip) -> Option<ImagemDoClip> {
@@ -19,7 +26,95 @@ pub fn do_clip(p: &Projecto, clip: &Clip) -> Option<ImagemDoClip> {
 
 /// O que o visor precisa para um clip: as tabelas da cor e os números do acabamento. `isolar` mostra só o que «mudar só
 /// uma cor» apanha (nunca vai para o vídeo). Formato em `tabelas::para_o_visor`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn imagem_tabelas(cor: Option<AjusteDeCor>, imagem: Option<ImagemDoClip>, isolar: bool) -> tauri::ipc::Response {
     tauri::ipc::Response::new(tabelas::para_o_visor(cor, imagem, isolar))
+}
+
+/// Os trechos do motor para os clips dados, com as folhas dos efeitos.
+pub fn trechos(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> (Vec<motor::Trecho>, Vec<folhas::Folha>) {
+    let mut caderno = folhas::Caderno::default();
+    let mut inicio_ms = 0;
+    let trechos = clips
+        .iter()
+        .zip(imagens)
+        .map(|(c, &n)| {
+            let i = do_clip(p, c);
+            let quadros = i.as_ref().map(|i| efeitos::do_clip(p, c, i, inicio_ms, n, &mut caderno)).unwrap_or_default();
+            inicio_ms += c.duracao_ms();
+            motor::Trecho::novo(n, i.as_ref(), quadros)
+        })
+        .collect();
+    (trechos, caderno.folhas)
+}
+
+#[derive(Serialize)]
+struct CabecalhoDosQuadros<'a> {
+    folhas: &'a [String],
+    imagens: usize,
+}
+
+/// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
+/// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, quantos desenhos; por desenho:
+/// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/efeitos.ts`.
+pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
+    let clips = crate::corte::exportar::clips_de_video(p);
+    let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
+    let imagens = crate::corte::exportar::imagens_por_clip(&clips, fps);
+    let mut caderno = folhas::Caderno::default();
+    let mut inicio_ms = 0;
+    let mut quadros = vec![];
+    for (c, n) in clips.iter().zip(imagens) {
+        if c.id == clip_id {
+            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, n, &mut caderno)).unwrap_or_default();
+        }
+        inicio_ms += c.duracao_ms();
+    }
+    let mut cabecalho = serde_json::to_vec(&CabecalhoDosQuadros { folhas: &caderno.chaves, imagens: quadros.len() }).unwrap_or_default();
+    cabecalho.resize(cabecalho.len().next_multiple_of(4), b' ');
+    let mut v: Vec<f32> = Vec::new();
+    for q in &quadros {
+        v.push(if q.base.is_some() { 1.0 } else { 0.0 });
+        v.extend(q.base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]));
+        v.push(q.desenhos.len() as f32);
+        for d in &q.desenhos {
+            v.extend([d.folha as f32, d.opacidade, d.mistura as u8 as f32, d.nivel as f32, d.amostras as f32, d.camada as f32]);
+            v.extend(d.de.iter().chain(&d.ate));
+        }
+    }
+    let mut b = (cabecalho.len() as u32).to_le_bytes().to_vec();
+    b.extend(cabecalho);
+    b.extend(v.iter().flat_map(|x| x.to_le_bytes()));
+    b
+}
+
+#[tauri::command(async)]
+pub fn imagem_quadros(projecto: Projecto, clip_id: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(quadros_para_o_visor(&projecto, &clip_id))
+}
+
+/// Segue o que está em `caixa` neste clip, na cópia leve do visor (faz-se se ainda não existir).
+#[tauri::command]
+pub async fn imagem_seguir(app: tauri::AppHandle, bruto: Bruto, de_ms: i64, ate_ms: i64, partida_ms: i64, caixa: [f64; 4]) -> Result<Seguimento, String> {
+    let pasta = crate::corte::copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
+        let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
+        seguir::seguir(std::path::Path::new(&copia.caminho), medidas, de_ms, ate_ms, partida_ms, caixa)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Uma folha para o visor: largura, altura e níveis (u32) e os bytes de cada nível, do maior para o mais pequeno.
+pub fn folha_para_o_visor(chave: &str, largura: u32) -> Vec<u8> {
+    let f = folhas::folha(chave, largura);
+    let mut b: Vec<u8> = [f.largura as u32, f.altura as u32, f.niveis.len() as u32].iter().flat_map(|x| x.to_le_bytes()).collect();
+    f.niveis.iter().for_each(|n| b.extend(n));
+    b
+}
+
+#[tauri::command(async)]
+pub fn imagem_folha(chave: String, largura: u32) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(folha_para_o_visor(&chave, largura.clamp(16, 7680)))
 }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { comVisual, daRoda, naRoda, valorDaCurva, VISUAIS, visualDe } from "../src/ecras/imagem/visuais.ts";
 import { lerTabelas } from "../src/ecras/imagem/motor.ts";
 
-const vazia = { clip_id: "c", rodas: null, curvas: [[], [], [], []], uma_cor: null, nitidez: 0, cantos: 0, grao: 0, camadas: [] } as Parameters<typeof comVisual>[0];
+const vazia = { clip_id: "c", rodas: null, curvas: [[], [], [], []], uma_cor: null, nitidez: 0, cantos: 0, grao: 0, camadas: [], seguir: null } as Parameters<typeof comVisual>[0];
 const perto = (a: number, b: number, t = 1e-3) => assert.ok(Math.abs(a - b) <= t, `${a} em vez de ${b}`);
 
 test("um ponto na roda volta ao mesmo sítio, e a cor não mexe no brilho", () => {

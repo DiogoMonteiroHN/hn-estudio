@@ -11,7 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub use imagem::{ImagemDoClip, Rodas, UmaCor};
+pub use imagem::{Camada, Chave, ImagemDoClip, Rodas, Seguimento, UmaCor};
 pub use modelo::*;
 
 #[derive(Debug, thiserror::Error)]

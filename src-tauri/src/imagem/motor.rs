@@ -1,10 +1,13 @@
-//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: nitidez, cantos e grão. O visor faz as mesmas
+//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, efeitos (a lista de
+//! desenhos vem de `efeitos.rs`) e grão, por esta ordem. O visor faz as mesmas
 //! contas num programa da placa gráfica (`src/ecras/imagem/motor.ts`): **mudar aqui obriga a mudar lá**, e
 //! `scripts/comparar-imagem` compara os dois ponto a ponto.
 //!
 //! O fotograma vem em RGB de 8 bits, um plano por canal (G, B, R: o `gbrp` do ffmpeg), já com a cor feita e no tamanho
 //! do destino.
 
+use super::efeitos::{Desenho, Mistura, Plana, Quadro};
+use super::folhas::Folha;
 use crate::projecto::ImagemDoClip;
 
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
@@ -17,22 +20,24 @@ const CANTOS_DESDE: f32 = 0.35;
 const GRAO: f32 = 0.06;
 const GRAO_NAS_PONTAS: f32 = 0.35;
 
-/// Um trecho seguido de fotogramas com o mesmo acabamento.
-#[derive(Debug, Clone, PartialEq)]
+/// Um clip: um trecho seguido de fotogramas com o mesmo acabamento.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Trecho {
     pub imagens: usize,
     pub nitidez: f32,
     pub cantos: f32,
     pub grao: f32,
+    /// Um por fotograma do trecho; vazio = sem efeitos.
+    pub quadros: Vec<Quadro>,
 }
 
 impl Trecho {
-    pub fn novo(imagens: usize, i: Option<&ImagemDoClip>) -> Self {
+    pub fn novo(imagens: usize, i: Option<&ImagemDoClip>, quadros: Vec<Quadro>) -> Self {
         let de = |f: fn(&ImagemDoClip) -> f64| i.map_or(0.0, |i| f(i) as f32 / 100.0);
-        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao) }
+        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao), quadros }
     }
 
-    fn vazio(&self) -> bool {
+    fn sem_acabamento(&self) -> bool {
         self.nitidez <= 0.0 && self.cantos <= 0.0 && self.grao <= 0.0
     }
 }
@@ -41,6 +46,7 @@ pub struct Motor {
     largura: usize,
     altura: usize,
     trechos: Vec<Trecho>,
+    folhas: Vec<Folha>,
     /// 0 no centro, 1 nos cantos; só um quarto da imagem seria preciso, mas assim lê-se a direito.
     escuro: Vec<f32>,
 }
@@ -51,6 +57,7 @@ pub struct Rascunho {
     luma: Vec<f32>,
     linhas: Vec<f32>,
     grao: [Vec<f32>; 2],
+    copia: Vec<u8>,
 }
 
 /// Ruído de um ponto, igual no visor: só contas de inteiros de 32 bits.
@@ -62,7 +69,7 @@ fn ruido(x: u32, y: u32, n: u32) -> f32 {
 }
 
 impl Motor {
-    pub fn novo(largura: usize, altura: usize, trechos: Vec<Trecho>) -> Self {
+    pub fn novo(largura: usize, altura: usize, trechos: Vec<Trecho>, folhas: Vec<Folha>) -> Self {
         let mut escuro = Vec::new();
         if trechos.iter().any(|t| t.cantos > 0.0) {
             escuro.reserve(largura * altura);
@@ -76,7 +83,7 @@ impl Motor {
                 }
             }
         }
-        Motor { largura, altura, trechos, escuro }
+        Motor { largura, altura, trechos, folhas, escuro }
     }
 
     pub fn bytes_por_imagem(&self) -> usize {
@@ -92,7 +99,35 @@ impl Motor {
         }) else {
             return;
         };
-        if t.vazio() {
+        let (l, a) = (self.largura, self.altura);
+        let quadro = t.quadros.get(n + t.imagens - inicio);
+        if let Some(m) = quadro.and_then(|q| q.base) {
+            r.copia.clear();
+            r.copia.extend_from_slice(imagem);
+            for (de, para) in r.copia.chunks_exact(l * a).zip(imagem.chunks_exact_mut(l * a)) {
+                mover(de, para, l, a, &m);
+            }
+        }
+        let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
+        if desenhos.is_empty() {
+            return self.acabar(t, n, imagem, r, true, true);
+        }
+        // Os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
+        self.acabar(t, n, imagem, r, true, false);
+        for d in desenhos {
+            desenhar(imagem, l, a, d, &self.folhas[d.folha]);
+        }
+        self.acabar(t, n, imagem, r, false, true);
+    }
+
+    fn acabar(&self, t: &Trecho, n: usize, imagem: &mut [u8], r: &mut Rascunho, com_forma: bool, com_grao: bool) {
+        let t = &Trecho {
+            nitidez: if com_forma { t.nitidez } else { 0.0 },
+            cantos: if com_forma { t.cantos } else { 0.0 },
+            grao: if com_grao { t.grao } else { 0.0 },
+            ..Trecho::default()
+        };
+        if t.sem_acabamento() {
             return;
         }
         let (l, a) = (self.largura, self.altura);
@@ -172,16 +207,114 @@ impl Motor {
     }
 }
 
+/// Copia um plano com o zoom aplicado: cada ponto do vídeo lê-se de onde a transformação diz, entre os quatro píxeis
+/// mais próximos. Fora do plano repete-se a borda.
+fn mover(de: &[u8], para: &mut [u8], l: usize, a: usize, m: &Plana) {
+    let (ml, ma) = ((l - 1) as f32, (a - 1) as f32);
+    for (y, linha) in para.chunks_exact_mut(l).enumerate() {
+        let py = y as f32 + 0.5;
+        for (x, sai) in linha.iter_mut().enumerate() {
+            let px = x as f32 + 0.5;
+            let u = (m[0] * px + m[1] * py + m[2] - 0.5).clamp(0.0, ml);
+            let v = (m[3] * px + m[4] * py + m[5] - 0.5).clamp(0.0, ma);
+            let (i, j) = (u as usize, v as usize);
+            let (fu, fv) = (u - i as f32, v - j as f32);
+            let (i1, j1) = ((i + 1).min(l - 1), (j + 1).min(a - 1));
+            let em = |i: usize, j: usize| de[j * l + i] as f32;
+            let cima = em(i, j) + (em(i1, j) - em(i, j)) * fu;
+            let baixo = em(i, j1) + (em(i1, j1) - em(i, j1)) * fu;
+            *sai = (cima + (baixo - cima) * fv + 0.5) as u8;
+        }
+    }
+}
+
+/// Lê a folha em (u, v), de 0 a 1, entre os quatro píxeis mais próximos. Fora dela não há nada.
+fn ler(p: &[u8], l: usize, a: usize, u: f32, v: f32) -> [f32; 4] {
+    if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+        return [0.0; 4];
+    }
+    let (x, y) = ((u * l as f32 - 0.5).clamp(0.0, (l - 1) as f32), (v * a as f32 - 0.5).clamp(0.0, (a - 1) as f32));
+    let (i, j) = (x as usize, y as usize);
+    let (fx, fy) = (x - i as f32, y - j as f32);
+    let (i1, j1) = ((i + 1).min(l - 1), (j + 1).min(a - 1));
+    std::array::from_fn(|c| {
+        let em = |i: usize, j: usize| p[(j * l + i) * 4 + c] as f32;
+        let cima = em(i, j) + (em(i1, j) - em(i, j)) * fx;
+        let baixo = em(i, j1) + (em(i1, j1) - em(i, j1)) * fx;
+        (cima + (baixo - cima) * fy) / 255.0
+    })
+}
+
+/// A caixa do vídeo (x0, y0, x1, y1) onde a folha pode tocar.
+fn caixa(d: &Desenho, l: usize, a: usize) -> (usize, usize, usize, usize) {
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for m in [&d.de, &d.ate] {
+        let det = m[0] * m[4] - m[1] * m[3];
+        for (u, v) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+            let (p, q) = (u - m[2], v - m[5]);
+            let (x, y) = ((m[4] * p - m[1] * q) / det, (m[0] * q - m[3] * p) / det);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+    }
+    let em = |v: f32, max: usize| v.clamp(0.0, max as f32) as usize;
+    (em(x0 - 1.0, l), em(y0 - 1.0, a), em(x1 + 2.0, l), em(y1 + 2.0, a))
+}
+
+/// Junta uma folha ao fotograma. As misturas são as da placa gráfica, sobre valores de 0 a 1.
+fn desenhar(imagem: &mut [u8], l: usize, a: usize, d: &Desenho, folha: &Folha) {
+    let nivel = d.nivel.min(folha.niveis.len() - 1);
+    let (p, fl, fa) = (&folha.niveis[nivel], folha.largura >> nivel, folha.altura >> nivel);
+    let (x0, y0, x1, y1) = caixa(d, l, a);
+    let passos: Vec<Plana> = (0..d.amostras)
+        .map(|k| {
+            let q = if d.amostras == 1 { 1.0 } else { k as f32 / (d.amostras - 1) as f32 };
+            std::array::from_fn(|i| d.de[i] + (d.ate[i] - d.de[i]) * q)
+        })
+        .collect();
+    let peso = d.opacidade / d.amostras as f32;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let mut s = [0f32; 4];
+            for m in &passos {
+                let c = ler(p, fl, fa, m[0] * px + m[1] * py + m[2], m[3] * px + m[4] * py + m[5]);
+                for (s, c) in s.iter_mut().zip(c) {
+                    *s += c * peso;
+                }
+            }
+            if s[3] <= 0.0 {
+                continue;
+            }
+            // Planos por ordem G, B, R.
+            for (plano, c) in [(2, s[0]), (0, s[1]), (1, s[2])] {
+                let z = &mut imagem[plano * l * a + y * l + x];
+                let f = *z as f32 / 255.0;
+                let v = match d.mistura {
+                    Mistura::Normal => f * (1.0 - s[3]) + c,
+                    Mistura::Somar => f + c,
+                    Mistura::Ecra => f + c - f * c,
+                    Mistura::Escurecer => f * (1.0 - s[3] + c),
+                    Mistura::Sobrepor => {
+                        let k = c / s[3];
+                        f * (1.0 - s[3]) + s[3] * if f < 0.5 { 2.0 * f * k } else { 1.0 - 2.0 * (1.0 - f) * (1.0 - k) }
+                    }
+                };
+                *z = (v * 255.0 + 0.5) as u8;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
 
     fn tratar(t: Trecho, l: usize, a: usize, n: usize, imagem: &[u8]) -> Vec<u8> {
         let mut v = imagem.to_vec();
-        Motor::novo(l, a, vec![t]).tratar(n, &mut v, &mut Rascunho::default());
+        Motor::novo(l, a, vec![t], vec![]).tratar(n, &mut v, &mut Rascunho::default());
         v
     }
-    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0 };
+    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, quadros: vec![] };
 
     #[test]
     fn liso_fica_liso_e_a_nitidez_so_mexe_nos_contornos() {
@@ -222,12 +355,38 @@ mod testes {
 
     #[test]
     fn cada_trecho_com_o_seu() {
-        let m = Motor::novo(8, 8, vec![Trecho { imagens: 2, ..NADA }, Trecho { imagens: 3, cantos: 1.0, ..NADA }]);
+        let m = Motor::novo(8, 8, vec![Trecho { imagens: 2, ..NADA }, Trecho { imagens: 3, cantos: 1.0, ..NADA }], vec![]);
         let muda = |n| {
             let mut v = vec![200u8; 8 * 8 * 3];
             m.tratar(n, &mut v, &mut Rascunho::default());
             v[0] != 200
         };
         assert_eq!([0, 1, 2, 4, 5].map(muda), [false, false, true, true, false]);
+    }
+
+    #[test]
+    fn zoom_e_desenho_por_cima() {
+        let (l, a) = (64, 64);
+        // Um ponto claro a 8 píxeis do centro: com zoom a 200% fica a 16.
+        let mut f = vec![20u8; l * a * 3];
+        for k in 0..3 {
+            for (x, y) in [(39, 31), (40, 31), (39, 32), (40, 32)] {
+                f[k * l * a + y * l + x] = 220;
+            }
+        }
+        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, desenhos }], ..Trecho::default() };
+        let mut v = f.clone();
+        Motor::novo(l, a, vec![quadro(Some([0.5, 0.0, 16.0, 0.0, 0.5, 16.0]), vec![])], vec![]).tratar(0, &mut v, &mut Rascunho::default());
+        assert!(v[32 * l + 48] > 200 && v[32 * l + 40] < 40, "{:?}", &v[32 * l + 36..32 * l + 54]);
+        // Um quadrado branco de 16 píxeis ao centro, a 50%: mistura-se com o que lá está e não toca no resto.
+        let branco = super::super::folhas::folha("branco", 64);
+        let m = [1.0 / 16.0, 0.0, -1.5, 0.0, 1.0 / 16.0, -1.5];
+        for (mistura, espera) in [(Mistura::Normal, 138), (Mistura::Somar, 148), (Mistura::Ecra, 138), (Mistura::Escurecer, 20), (Mistura::Sobrepor, 30)] {
+            let d = Desenho { camada: 0, folha: 0, opacidade: 0.5, mistura, nivel: 0, amostras: 1, de: m, ate: m };
+            let mut v = f.clone();
+            Motor::novo(l, a, vec![quadro(None, vec![d])], vec![branco.clone()]).tratar(0, &mut v, &mut Rascunho::default());
+            assert!((v[30 * l + 30] as i32 - espera).abs() <= 1, "{mistura:?}: {}", v[30 * l + 30]);
+            assert_eq!((v[30 * l + 23], v[23 * l + 30], v[30 * l + 40]), (20, 20, 20));
+        }
     }
 }

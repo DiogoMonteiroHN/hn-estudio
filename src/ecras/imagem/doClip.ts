@@ -10,6 +10,7 @@ export const vazia = (clip_id: string): ImagemDoClip => ({
   cantos: 0,
   grao: 0,
   camadas: [],
+  seguir: null,
 });
 
 export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;
@@ -23,12 +24,13 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         (i.uma_cor && (i.uma_cor.tom || i.uma_cor.forca || i.uma_cor.luz)) ||
         i.nitidez > 0 ||
         i.cantos > 0 ||
-        i.grao > 0),
+        i.grao > 0 ||
+        i.camadas.some((c) => c.ligada)),
   );
 
 /** O projecto com a imagem deste clip mudada. O que fica igual a nada sai do projecto. */
 export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
   const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
-  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 ? [...outras, nova] : outras } };
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.seguir ? [...outras, nova] : outras } };
 }

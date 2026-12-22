@@ -21,6 +21,7 @@ import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
 import { MusicaPormenores } from "../corte/Musica"; // ritmo
 import { SomProfissional } from "../ritmo/SomProfissional"; // ritmo
+import { EfeitosProfissional, EfeitosSimples, LinhaDosEfeitos } from "../imagem/Efeitos"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
@@ -49,6 +50,9 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
   { onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
+  { onde: "efeitos", modo: "simples", Componente: EfeitosSimples }, // imagem
+  { onde: "efeitos", modo: "profissional", Componente: EfeitosProfissional }, // imagem
+  { onde: "linha-do-tempo", Componente: LinhaDosEfeitos }, // imagem
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
   { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo

@@ -1,0 +1,57 @@
+// Imagem · Camadas e keyframes dos efeitos (node --test): npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as c from "../src/ecras/imagem/camadas.ts";
+
+const clip = { id: "c", bruto_id: "b", entrada_ms: 1000, saida_ms: 5000, posicao_ms: 0, velocidade: 1 };
+const op = { id: "k", segue: true, batidas: true, cor: "#E60F7D" };
+
+test("cada efeito nasce com o movimento dele, e cabe num plano curto", () => {
+  const b = c.nova("brilho", clip, op);
+  assert.equal(b.segue, true);
+  assert.equal(c.valorEm(b, "escala", 0), 0);
+  assert.equal(c.valorEm(b, "escala", 800), 120);
+  assert.equal(c.valorEm(b, "opacidade", 4000), 0);
+  const curto = c.nova("brilho", { ...clip, saida_ms: 2000 }, op);
+  assert.ok(Math.max(...curto.chaves.map((k) => k.tempo_ms)) < 1000);
+  assert.equal(c.nova("zoom", clip, op).pulsar, 9);
+  assert.equal(c.valorEm(c.nova("zoom", clip, { ...op, batidas: false }), "escala", 4000), 112);
+  assert.equal(c.nova("po", clip, op).segue, false);
+});
+
+test("um valor fixo muda no plano todo; com duas chaves muda só ali", () => {
+  let k = c.nova("po", clip, op);
+  k = c.comValor(k, "escala", 1500, 140);
+  assert.deepEqual([c.anima(k, "escala"), c.valorEm(k, "escala", 0), c.valorEm(k, "escala", 3000)], [false, 140, 140]);
+  // O losango noutro instante faz a segunda chave: a partir daí anima-se.
+  k = c.trocarChave(k, "escala", 2000);
+  k = c.comValor(k, "escala", 2000, 200);
+  assert.deepEqual([c.anima(k, "escala"), c.valorEm(k, "escala", 0), c.valorEm(k, "escala", 2000)], [true, 140, 200]);
+  k = c.comValor(k, "escala", 1000, 50);
+  assert.equal(c.chavesDe(k, "escala").length, 3);
+  assert.ok(c.chaveEm(k, "escala", 1010) && !c.chaveEm(k, "escala", 1040));
+  k = c.trocarChave(k, "escala", 1000);
+  assert.equal(c.chavesDe(k, "escala").length, 2);
+});
+
+test("arrastar um losango não passa pelos vizinhos nem sai do plano", () => {
+  const b = c.nova("brilho", clip, op);
+  assert.equal(c.chavesDe(c.moverChave(b, "escala", 1, 9000, 4000), "escala")[1].tempo_ms, 1800 - 34);
+  assert.equal(c.chavesDe(c.moverChave(b, "escala", 2, 9000, 4000), "escala")[2].tempo_ms, 4000);
+  assert.equal(c.chavesDe(c.moverChave(b, "escala", 0, -50, 4000), "escala")[0].tempo_ms, 0);
+});
+
+test("do vídeo em pé para o bruto deitado, e o foco da IA que calha neste plano", () => {
+  const p = {
+    destino: { largura: 1080, altura: 1920 },
+    brutos: [{ id: "b", media: { largura: 3840, altura: 2160 } }],
+    ia: { planos: [{ bruto_id: "x", inicio_ms: 0, fim_ms: 9000, foco: [0, 0, 1, 1] }, { bruto_id: "b", inicio_ms: 3000, fim_ms: 9000, foco: [0.4, 0.3, 0.1, 0.2] }], decisoes: [] },
+  } as unknown as Parameters<typeof c.noBruto>[0];
+  assert.deepEqual(c.noBruto(p, clip, 0.5, 0.5), [0.5, 0.5]);
+  const [x, y] = c.noBruto(p, clip, 1, 0);
+  assert.ok(Math.abs(x - (0.5 + 0.5 * (1080 / 3413.33))) < 1e-4 && Math.abs(y) < 1e-9);
+  const [, , l, a] = c.caixaNoBruto(p, clip, 0.5, 0.5);
+  assert.ok(Math.abs(l * 3840 - a * 2160) < 1e-6, "a caixa é quadrada em píxeis");
+  assert.deepEqual(c.focoDaIa(p, clip), { caixa: [0.4, 0.3, 0.1, 0.2], ms: 4000 });
+  assert.equal(c.focoDaIa(p, { ...clip, saida_ms: 2500 }), null);
+});

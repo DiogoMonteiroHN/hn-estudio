@@ -94,6 +94,9 @@ pub fn run() {
             capa::capa_guardar,
             capa::capa_abrir_pasta,
             imagem::imagem_tabelas, // imagem
+            imagem::imagem_quadros, // imagem
+            imagem::imagem_folha, // imagem
+            imagem::imagem_seguir, // imagem
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo
