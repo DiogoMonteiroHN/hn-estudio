@@ -34,9 +34,6 @@ jobs:
       - run: npx tauri build
       - name: Testes do Rust, optimizados como no instalador
         shell: pwsh
-        working-directory: src-tauri
-        run: |
-          $f = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/ferramentas"
-          foreach ($n in 'ffmpeg', 'ffprobe') { Get-ChildItem binaries -Filter "$n-*.exe" | Select-Object -First 1 | Copy-Item -Destination "$f/$n.exe" }
-          $env:PATH = "$f;$env:PATH"
-          cargo test --release --lib --features tauri/custom-protocol
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/testes-rust-windows.ps1
