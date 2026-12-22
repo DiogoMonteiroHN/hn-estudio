@@ -172,3 +172,24 @@ test("a verificação final aponta o sítio no vídeo e nunca dá a cor por cert
   ]);
   assert.deepEqual(verificacaoFinal({ ...p, linha_do_tempo: { faixas: [] } } as unknown as Projecto), []);
 });
+
+// ── Lote ──
+import { correrFila, PARADO } from "../src/ecras/ia/fila.ts";
+
+test("uma peça que falha não pára as outras, e parar deixa as que faltam por fazer", async () => {
+  const feitas: string[] = [];
+  const diz: string[] = [];
+  let parar = false;
+  const fazer = async (x: string) => {
+    if (x === "partida") throw new Error("não abre");
+    if (x === "texto") throw "sem rede";
+    if (x === "a meio") {
+      parar = true;
+      throw new Error(PARADO);
+    }
+    feitas.push(x);
+  };
+  await correrFila(["a", "partida", "b", "texto", "c", "a meio", "d"], fazer, () => parar, (x, r) => diz.push(`${x}: ${r.estado}${"nota" in r ? ` (${r.nota})` : ""}`));
+  assert.deepEqual(feitas, ["a", "b", "c"]);
+  assert.deepEqual(diz, ["partida: falhou (não abre)", "texto: falhou (sem rede)", "a meio: parada", "d: parada"]);
+});

@@ -17,6 +17,7 @@ import { AberturasELinguas } from "../ritmo/AberturasELinguas"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import { ConferirAntesDeDesmontar } from "../ia/Conferir"; // olhos
+import { MontarEmLote } from "../ia/MontarEmLote"; // olhos
 import { VerificacaoFinal } from "../ia/VerificacaoFinal"; // olhos
 import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
@@ -74,6 +75,7 @@ export interface NoSitio {
 
 /** `fim`: no Entregar, depois dos passos (o que se faz com o vídeo já entregue). Sem isso, fica antes deles. */
 export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; Componente: ComponentType<NoSitio> }[] = [
+  { onde: "hoje", Componente: MontarEmLote }, // olhos
   { onde: "filmar", Componente: ConferirAntesDeDesmontar }, // olhos
   { onde: "entregar", Componente: VerificacaoFinal }, // olhos
   { onde: "entregar", fim: true, Componente: AberturasELinguas }, // ritmo

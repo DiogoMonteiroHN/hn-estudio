@@ -1,6 +1,6 @@
 // F1 · Mudanças ao corte que podem acabar tarde e o histórico de desfazer, por projecto. Vive fora do ecrã: a análise e
 // as decisões continuam quando se sai do Corte.
-import { useCallback, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { corteAcertar, corteMontar } from "./api";
 import { andarNoHistorico, clipsDeVideo, comClips, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
 import { alterarProjecto, type Clip, type Projecto } from "./projecto";
@@ -67,7 +67,119 @@ export interface Edicao {
   historico: Historico;
 }
 
-/** Vai pelo ficheiro do projecto: se este ecrã já não o tiver aberto, a mudança grava-se à mesma no projecto certo. */
+/** As mudanças num projecto, vão pelo ficheiro dele: se nenhum ecrã o tiver aberto, gravam-se à mesma no projecto certo. */
+export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico"> {
+  /** Aplica `f`; devolve o projecto antes e depois. */
+  const aplicar = async (f: (p: Projecto) => Projecto) => {
+    let antes: Projecto | null = null;
+    const depois = await alterarProjecto(caminho, id, (p) => {
+      antes = p;
+      return f(p);
+    });
+    if (!depois || !antes) throw new Error(OUTRA_PECA);
+    return { antes: antes as Projecto, depois };
+  };
+  const lembrar = (nome: string, antes: Fatia, depois: Fatia) => porHistorico(id, registar(historicos.get(id) ?? HISTORICO_VAZIO, { nome, antes, depois }));
+
+  const editar: Edicao["editar"] = (nome, f) =>
+    naFila(id, async () => {
+      const r = await aplicar(f);
+      lembrar(nome, fatiaDe(r.antes), fatiaDe(r.depois));
+    });
+
+  const mudarCorte: Edicao["mudarCorte"] = (nome, f) =>
+    naFila(id, async () => {
+      const r = await aplicar(f);
+      const [a, d] = [aceites(r.antes), aceites(r.depois)];
+      const mudadas = r.depois.corte.sugestoes.filter((s) => a.has(s.id) !== d.has(s.id)).map((s) => s.id);
+      const novos = r.depois.corte.transcricoes
+        .filter((t) => !r.antes.corte.transcricoes.some((x) => x.bruto_id === t.bruto_id))
+        .map((t) => t.bruto_id);
+      // Se os clips mudarem enquanto se faz a conta (ex.: tirou-se um bruto), refaz-se com os de agora.
+      let actual = r.depois;
+      for (;;) {
+        const base = baseDe(actual);
+        const { clips, avisos } = await corteAcertar(actual, mudadas, novos);
+        const editada = actual.linha_do_tempo.editada_a_mao;
+        const feito = editada ? { clips, acertos: actual.ritmo.acertos, imagem: actual.imagem } : await acabar(actual, clips);
+        let serviu = false;
+        const x = await aplicar((p) => {
+          serviu = baseDe(p) === base;
+          return serviu ? comMontado(p, feito, editada) : p;
+        });
+        if (serviu) {
+          if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
+          return avisos;
+        }
+        actual = x.depois;
+      }
+    });
+
+  const voltarAoAutomatico = () =>
+    naFila(id, async () => {
+      const agora = (await aplicar((p) => p)).depois;
+      const montada = await corteMontar(agora);
+      const clips = montada.faixas.find((f) => f.tipo === "video")?.clips ?? [];
+      const feito = await acabar(agora, clips);
+      const r = await aplicar((p) => comMontado(p, feito, false));
+      lembrar("Voltar ao corte automático", fatiaDe(r.antes), fatiaDe(r.depois));
+    });
+
+  const encaixar: Edicao["encaixar"] = (nome, aPedido, f) =>
+    naFila(id, async () => {
+      const r = await aplicar(f);
+      let actual = r.depois;
+      for (;;) {
+        const base = baseDe(actual);
+        const e = await ritmoEncaixar(actual, aPedido);
+        let serviu = false;
+        const x = await aplicar((p) => {
+          serviu = baseDe(p) === base;
+          return serviu ? comEncaixe(p, e) : p;
+        });
+        if (serviu) {
+          if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
+          return e;
+        }
+        actual = x.depois;
+      }
+    });
+
+  const transformar: Edicao["transformar"] = (nome, f) =>
+    naFila(id, async () => {
+      // A revisão e a hora são de quem grava: não contam como mudança.
+      const semGravacao = (p: Projecto) => JSON.stringify({ ...p, revisao: 0, gravado_em: "" });
+      let actual = (await aplicar((p) => p)).depois;
+      for (;;) {
+        const base = semGravacao(actual);
+        const novo = await f(actual);
+        let serviu = false;
+        const x = await aplicar((p) => {
+          serviu = semGravacao(p) === base;
+          return serviu ? { ...novo, revisao: p.revisao, gravado_em: p.gravado_em } : p;
+        });
+        if (serviu) return lembrar(nome, fatiaDe(x.antes), fatiaDe(x.depois));
+        actual = x.depois;
+      }
+    });
+
+  const andar: Edicao["andar"] = (sentido) =>
+    naFila(id, async () => {
+      const h = historicos.get(id) ?? HISTORICO_VAZIO;
+      let feito: ReturnType<typeof andarNoHistorico> = null;
+      await aplicar((p) => {
+        feito = andarNoHistorico(p, h, sentido);
+        return feito?.p ?? p;
+      });
+      const r = feito as ReturnType<typeof andarNoHistorico>;
+      // O projecto mudou por outro lado (tirou-se um bruto, chegou uma análise): os passos antigos já não servem.
+      porHistorico(id, r ? r.h : HISTORICO_VAZIO);
+      return r?.nome ?? null;
+    });
+
+  return { editar, mudarCorte, voltarAoAutomatico, encaixar, transformar, andar };
+}
+
 export function useEdicao(caminho: string, id: string): Edicao {
   const historico = useSyncExternalStore(
     (f) => {
@@ -76,138 +188,6 @@ export function useEdicao(caminho: string, id: string): Edicao {
     },
     () => historicos.get(id) ?? HISTORICO_VAZIO,
   );
-
-  /** Aplica `f`; devolve o projecto antes e depois. */
-  const aplicar = useCallback(
-    async (f: (p: Projecto) => Projecto) => {
-      let antes: Projecto | null = null;
-      const depois = await alterarProjecto(caminho, id, (p) => {
-        antes = p;
-        return f(p);
-      });
-      if (!depois || !antes) throw new Error(OUTRA_PECA);
-      return { antes: antes as Projecto, depois };
-    },
-    [caminho, id],
-  );
-  const lembrar = useCallback(
-    (nome: string, antes: Fatia, depois: Fatia) => porHistorico(id, registar(historicos.get(id) ?? HISTORICO_VAZIO, { nome, antes, depois })),
-    [id],
-  );
-
-  const editar = useCallback<Edicao["editar"]>(
-    (nome, f) =>
-      naFila(id, async () => {
-        const r = await aplicar(f);
-        lembrar(nome, fatiaDe(r.antes), fatiaDe(r.depois));
-      }),
-    [id, aplicar, lembrar],
-  );
-
-  const mudarCorte = useCallback<Edicao["mudarCorte"]>(
-    (nome, f) =>
-      naFila(id, async () => {
-        const r = await aplicar(f);
-        const [a, d] = [aceites(r.antes), aceites(r.depois)];
-        const mudadas = r.depois.corte.sugestoes.filter((s) => a.has(s.id) !== d.has(s.id)).map((s) => s.id);
-        const novos = r.depois.corte.transcricoes
-          .filter((t) => !r.antes.corte.transcricoes.some((x) => x.bruto_id === t.bruto_id))
-          .map((t) => t.bruto_id);
-        // Se os clips mudarem enquanto se faz a conta (ex.: tirou-se um bruto), refaz-se com os de agora.
-        let actual = r.depois;
-        for (;;) {
-          const base = baseDe(actual);
-          const { clips, avisos } = await corteAcertar(actual, mudadas, novos);
-          const editada = actual.linha_do_tempo.editada_a_mao;
-          const feito = editada ? { clips, acertos: actual.ritmo.acertos, imagem: actual.imagem } : await acabar(actual, clips);
-          let serviu = false;
-          const x = await aplicar((p) => {
-            serviu = baseDe(p) === base;
-            return serviu ? comMontado(p, feito, editada) : p;
-          });
-          if (serviu) {
-            if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
-            return avisos;
-          }
-          actual = x.depois;
-        }
-      }),
-    [id, aplicar, lembrar],
-  );
-
-  const voltarAoAutomatico = useCallback(
-    () =>
-      naFila(id, async () => {
-        const agora = (await aplicar((p) => p)).depois;
-        const montada = await corteMontar(agora);
-        const clips = montada.faixas.find((f) => f.tipo === "video")?.clips ?? [];
-        const feito = await acabar(agora, clips);
-        const r = await aplicar((p) => comMontado(p, feito, false));
-        lembrar("Voltar ao corte automático", fatiaDe(r.antes), fatiaDe(r.depois));
-      }),
-    [id, aplicar, lembrar],
-  );
-
-  const encaixar = useCallback<Edicao["encaixar"]>(
-    (nome, aPedido, f) =>
-      naFila(id, async () => {
-        const r = await aplicar(f);
-        let actual = r.depois;
-        for (;;) {
-          const base = baseDe(actual);
-          const e = await ritmoEncaixar(actual, aPedido);
-          let serviu = false;
-          const x = await aplicar((p) => {
-            serviu = baseDe(p) === base;
-            return serviu ? comEncaixe(p, e) : p;
-          });
-          if (serviu) {
-            if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
-            return e;
-          }
-          actual = x.depois;
-        }
-      }),
-    [id, aplicar, lembrar],
-  );
-
-  const transformar = useCallback<Edicao["transformar"]>(
-    (nome, f) =>
-      naFila(id, async () => {
-        // A revisão e a hora são de quem grava: não contam como mudança.
-        const semGravacao = (p: Projecto) => JSON.stringify({ ...p, revisao: 0, gravado_em: "" });
-        let actual = (await aplicar((p) => p)).depois;
-        for (;;) {
-          const base = semGravacao(actual);
-          const novo = await f(actual);
-          let serviu = false;
-          const x = await aplicar((p) => {
-            serviu = semGravacao(p) === base;
-            return serviu ? { ...novo, revisao: p.revisao, gravado_em: p.gravado_em } : p;
-          });
-          if (serviu) return lembrar(nome, fatiaDe(x.antes), fatiaDe(x.depois));
-          actual = x.depois;
-        }
-      }),
-    [id, aplicar, lembrar],
-  );
-
-  const andar = useCallback<Edicao["andar"]>(
-    (sentido) =>
-      naFila(id, async () => {
-        const h = historicos.get(id) ?? HISTORICO_VAZIO;
-        let feito: ReturnType<typeof andarNoHistorico> = null;
-        await aplicar((p) => {
-          feito = andarNoHistorico(p, h, sentido);
-          return feito?.p ?? p;
-        });
-        const r = feito as ReturnType<typeof andarNoHistorico>;
-        // O projecto mudou por outro lado (tirou-se um bruto, chegou uma análise): os passos antigos já não servem.
-        porHistorico(id, r ? r.h : HISTORICO_VAZIO);
-        return r?.nome ?? null;
-      }),
-    [id, aplicar],
-  );
-
-  return { editar, mudarCorte, voltarAoAutomatico, encaixar, transformar, andar, historico };
+  const accoes = useMemo(() => edicaoDe(caminho, id), [caminho, id]);
+  return { ...accoes, historico };
 }

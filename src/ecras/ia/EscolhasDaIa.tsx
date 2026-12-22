@@ -32,23 +32,25 @@ export function duracaoDoDestino(p: Projecto): [number, number] | null {
   return d?.duracaoMaxS == null ? null : [d.duracaoMinS ?? 5, d.duracaoMaxS];
 }
 
-/** Monta e junta ao projecto. Devolve o que há a dizer. */
-export async function montar(projecto: Projecto, edicao: Edicao, comIa: boolean): Promise<void> {
+/** Monta e junta ao projecto. Falha com uma frase para o ecrã. */
+export async function montarProjecto(projecto: Projecto, mudarCorte: Edicao["mudarCorte"], comIa: boolean): Promise<{ avisos: string[]; custou: number }> {
   const { id } = projecto;
-  if (estados.get(id)?.aMontar) return;
+  if (estados.get(id)?.aMontar) throw new Error("a IA já está a montar esta peça");
   mudar(id, { ...NADA, aMontar: true });
   try {
     const r = await iaMontar(projecto, duracaoDoDestino(projecto), comIa);
     let serviu = false;
-    const avisos = await edicao.mudarCorte(r.com_ia ? "Montar com a IA" : "Montar com as regras", (p) => {
+    const avisos = await mudarCorte(r.com_ia ? "Montar com a IA" : "Montar com as regras", (p) => {
       const novo = comMontagem(p, projecto, r);
       serviu = novo !== null;
       return novo ?? p;
     });
-    if (!serviu) avisos.push("Mudaste os cortes enquanto a IA montava, e ficou o que decidiste. Monta outra vez se quiseres.");
-    mudar(id, { aMontar: false, avisos: serviu ? [...r.avisos, ...avisos] : avisos, custou: r.custou > 0 ? r.custou : null });
+    const dizer = serviu ? [...r.avisos, ...avisos] : ["Mudaste os cortes enquanto a IA montava, e ficou o que decidiste. Monta outra vez se quiseres."];
+    mudar(id, { aMontar: false, avisos: dizer, custou: r.custou > 0 ? r.custou : null });
+    return { avisos: dizer, custou: r.custou };
   } catch (e) {
     mudar(id, { ...NADA, avisos: [String(e)] });
+    throw e;
   }
 }
 
@@ -128,7 +130,7 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
       ) : (
         <div className="corte-pilha-curta">
           <div>
-            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temChave === null} onClick={() => void montar(projecto, edicao, temChave === true)}>
+            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temChave === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temChave === true).catch(() => undefined)}>
               {escolhas.length > 0 ? "Montar outra vez" : temChave === false ? "Montar com as regras do corte" : "Montar com a IA"}
             </Botao>
           </div>

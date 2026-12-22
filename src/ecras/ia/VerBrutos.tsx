@@ -10,7 +10,7 @@ import { iaCancelar, iaEstado, iaImagem, iaPreparar, iaVer, type EstadoDoBruto, 
 import { comPlanos, dolares, notas, passouDoDito, porJuntar } from "./planos";
 import "./ia.css";
 
-interface Trabalho {
+export interface Trabalho {
   aVer: boolean;
   /** Já se pediu para parar. */
   aParar: boolean;
@@ -37,10 +37,10 @@ function useTrabalho(id: string) {
   );
 }
 
-/** Prepara e vê todos os que faltam. `dito` é o custo que a pessoa aceitou ao carregar. */
-async function verTudo(projecto: Projecto, caminho: string, dito: number) {
+/** Prepara e vê todos os que faltam. `dito` é o custo que a pessoa aceitou ao carregar. Devolve como ficou. */
+export async function verTudo(projecto: Projecto, caminho: string, dito: number): Promise<Trabalho> {
   const { id } = projecto;
-  if (doProjecto(id).aVer) return;
+  if (doProjecto(id).aVer) return doProjecto(id);
   mudar(id, { ...PARADO, aVer: true });
   const avisos: string[] = [];
   const porVer: { b: Bruto; custo: number }[] = [];
@@ -62,7 +62,7 @@ async function verTudo(projecto: Projecto, caminho: string, dito: number) {
     const certo = porVer.reduce((s, x) => s + x.custo, 0);
     if (passouDoDito(dito, certo)) {
       confirmar = certo;
-      return;
+      return { ...PARADO, confirmar, avisos };
     }
     for (const { b } of porVer) {
       if (doProjecto(id).aParar) break;
@@ -79,6 +79,13 @@ async function verTudo(projecto: Projecto, caminho: string, dito: number) {
   } finally {
     mudar(id, { aVer: false, aParar: false, confirmar, custou: custou > 0 ? custou : null, avisos });
   }
+  return doProjecto(id);
+}
+
+export function pararDeVer(id: string) {
+  if (!doProjecto(id).aVer) return;
+  mudar(id, { aParar: true });
+  void iaCancelar();
 }
 
 export function VerBrutos({ projecto, caminho }: NoMontar) {
@@ -154,10 +161,7 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
           <div>
             <Botao
               disabled={t.aParar}
-              onClick={() => {
-                mudar(id, { aParar: true });
-                void iaCancelar();
-              }}
+              onClick={() => pararDeVer(id)}
             >
               Parar
             </Botao>

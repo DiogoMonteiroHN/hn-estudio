@@ -110,22 +110,34 @@ function useAnalise(id: string): EstadoDaAnalise {
 }
 
 /** Junta uma análise ao projecto e mostra o que há a dizer sobre ela. */
+async function receber(id: string, mudarCorte: Edicao["mudarCorte"], r: Analise) {
+  let perdidas: TextoCorrigido[] = [];
+  const avisos = await mudarCorte(null, (p) => {
+    const j = juntarAnalise(p, r);
+    perdidas = j.perdidas;
+    return j.p;
+  });
+  if (perdidas.length > 0) {
+    avisos.push(`Estas correcções tuas nas legendas já não encaixam no que se ouviu agora e saíram: ${perdidas.map((t) => `«${t.texto || `(apagado) ${t.ouvido}`}»`).join(", ")}.`);
+  }
+  mudarAnalise(id, { erros: r.erros, avisos: [...r.avisos, ...avisos] });
+}
 function useReceberAnalise({ projecto: { id }, edicao: { mudarCorte } }: Pick<NoMontar, "projecto" | "edicao">) {
-  return useCallback(
-    async (r: Analise) => {
-      let perdidas: TextoCorrigido[] = [];
-      const avisos = await mudarCorte(null, (p) => {
-        const j = juntarAnalise(p, r);
-        perdidas = j.perdidas;
-        return j.p;
-      });
-      if (perdidas.length > 0) {
-        avisos.push(`Estas correcções tuas nas legendas já não encaixam no que se ouviu agora e saíram: ${perdidas.map((t) => `«${t.texto || `(apagado) ${t.ouvido}`}»`).join(", ")}.`);
-      }
-      mudarAnalise(id, { erros: r.erros, avisos: [...r.avisos, ...avisos] });
-    },
-    [mudarCorte, id],
-  );
+  return useCallback((r: Analise) => receber(id, mudarCorte, r), [mudarCorte, id]);
+}
+
+/** Ouve os brutos que faltam sem ecrã nenhum aberto (montar em lote). Devolve os que não se conseguiram ouvir. */
+export async function ouvirOQueFalta(projecto: Projecto, mudarCorte: Edicao["mudarCorte"]): Promise<[string, string][]> {
+  const { id } = projecto;
+  if (analises.get(id)?.aAnalisar) throw new Error("esta peça já está a ser analisada");
+  mudarAnalise(id, { ...SEM_ANALISE, aAnalisar: true });
+  try {
+    const r = await corteAnalisar(projecto, lerMotor(), MODELO, "novos");
+    await receber(id, mudarCorte, r);
+    return r.erros;
+  } finally {
+    mudarAnalise(id, { aAnalisar: false });
+  }
 }
 
 /** O editor fechou-se a meio de uma análise? O que já se tinha transcrito (e pago) volta ao projecto. */

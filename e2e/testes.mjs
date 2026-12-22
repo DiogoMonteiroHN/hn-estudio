@@ -778,6 +778,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     });
   });
   await testarOlhos(browser, passo, foto);
+  await testarLote(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
   await testarRitmo(browser, passo, foto, pastaExportar);
 }
@@ -842,6 +843,50 @@ async function testarOlhos(browser, passo, foto) {
     await browser.waitUntil(async () => (await planos()) === antes, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não voltou" });
     await browser.execute(() => document.getElementById("montar-ia-ia-fez").click());
   });
+}
+
+/** Olhos: monta-se em lote a partir de Hoje. A primeira peça não tem vídeo; a segunda monta-se à mesma. */
+async function testarLote(browser, passo, foto) {
+  const CHAVE = "hn-estudio.corte.projectos-das-pecas";
+  await browser.execute(() => window.__hnTeste.ir("destino")); // o Montar grava ao sair
+  await browser.pause(1500);
+  const antes = await browser.execute((k) => localStorage.getItem(k), CHAVE);
+  await passo("olhos: montar em lote passa por cima da peça que falha e monta a seguinte", async () => {
+    const r = await browser.executeAsync((k, feito) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+      (async () => {
+        const p = await invocar("projecto_abrir", { caminho });
+        const limpo = {
+          ...p, revisao: 0,
+          ia: { ...p.ia, decisoes: [] },
+          corte: { ...p.corte, sugestoes: [] },
+          linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false, faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: [] })) },
+        };
+        const sitio = (n) => caminho.replace(/[^\\/]+$/, `${n}.hnestudio`);
+        const b = p.brutos[0];
+        const perdido = { ...b, comprimido: null, original: { ...b.original, caminho: "Z:/nao-existe.mp4" } };
+        await invocar("projecto_gravar", { caminho: sitio("lote-1"), projecto: { ...limpo, id: "lote-1", peca: { ...p.peca, titulo: "Lote sem vídeo" }, brutos: [perdido], corte: { transcricoes: [], sugestoes: [] } } });
+        await invocar("projecto_gravar", { caminho: sitio("lote-2"), projecto: { ...limpo, id: "lote-2", peca: { ...p.peca, titulo: "Lote bom" } } });
+        localStorage.setItem(k, JSON.stringify({ "lote-1": sitio("lote-1"), "lote-2": sitio("lote-2") }));
+        return { bom: sitio("lote-2") };
+      })().then(feito, (x) => feito({ falhou: String(x) }));
+    }, CHAVE);
+    if (r.falhou) throw new Error(r.falhou);
+    await browser.execute(() => window.__hnTeste.ir("hoje"));
+    await esperarTexto(browser, "Deixar a montar", 10_000, "falta o cartão «Deixar a montar»");
+    if ((await clicarBotao(browser, "Montar 2 peças")) !== "ok") throw new Error("botão «Montar 2 peças» indisponível");
+    await esperarTexto(browser, "Pronta para veres", 90_000, "a peça boa não se montou");
+    await esperarTexto(browser, "Não montou", 5_000, "a peça sem vídeo devia dizer que não montou");
+    await foto("96c-montar-em-lote");
+    const clips = await browser.executeAsync((caminho, feito) => {
+      window.__TAURI_INTERNALS__.invoke("projecto_abrir", { caminho }).then((p) => feito(p.linha_do_tempo.faixas[0].clips.length), (x) => feito(String(x)));
+    }, r.bom);
+    if (!(clips > 0)) throw new Error(`a peça montada ficou sem planos: ${clips}`);
+  });
+  await browser.execute((k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)), CHAVE, antes);
+  await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+  await browser.pause(1000);
 }
 
 const batidasNoEcra = (browser) => browser.execute(() => {
