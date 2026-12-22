@@ -205,7 +205,7 @@ export function PassagensDaIa(m: NoMontar) {
     <section className="cartao corte-pilha" aria-label="Transições e movimento">
       <div className="corte-pilha-curta">
         <h2>Transições e movimento</h2>
-        <span className="mut pequeno">{usa ? "A regra é o corte seco e a câmara quieta. A IA só propõe uma transição ou um movimento onde ajudam, e diz se falta algum plano." : "Neste género de vídeo é sempre corte seco. A IA só diz se a câmara deve aproximar-se nalgum plano, ou se falta algum."}</span>
+        <span className="mut pequeno">{usa ? "A regra é o corte seco e a câmara quieta. A IA só propõe uma transição, um movimento ou outra velocidade onde ajudam, e diz se falta algum plano." : "Neste género de vídeo é sempre corte seco. A IA só diz se a câmara deve aproximar-se nalgum plano, ou se falta algum."}</span>
       </div>
 
       {faltas.map((d) => (

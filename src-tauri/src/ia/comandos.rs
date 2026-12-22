@@ -637,7 +637,7 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
 pub async fn ia_passagens_custo(projecto: Projecto) -> Result<f64, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let m = passagens::material(&projecto, &objectivo::afinacao(&projecto));
-        if passagens::ha_que_escolher(&m) { custo::estimar_texto(passagens::texto(&projecto, &m).len() + 600, 6) } else { 0.0 }
+        if passagens::ha_que_escolher(&m) { custo::estimar_texto(passagens::texto(&projecto, &m).len() + 2400, 8) } else { 0.0 }
     })
     .await
     .map_err(|e| e.to_string())

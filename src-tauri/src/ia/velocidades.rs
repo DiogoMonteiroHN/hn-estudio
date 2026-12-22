@@ -14,9 +14,6 @@ use crate::projecto::ia::{Decisao, PlanoVisto, VelocidadeDoClip};
 use crate::projecto::imagem::Velocidade;
 use crate::projecto::{novo_id, Clip, ImagemDoClip, Objectivo, Projecto};
 
-/// Enquanto o motor não estiver provado no Windows, não se pede nem se paga.
-const A_VISTA: bool = cfg!(test);
-
 pub const TIPOS: [&str; 2] = ["abrandar", "acelerar"];
 /// Um gesto abrandado: mais curto não se percebe, mais comprido cansa.
 const GESTO_MS: (i64, i64) = (600, 2000);
@@ -49,9 +46,6 @@ fn do_davi(p: &Projecto, clip_id: &str) -> bool {
 pub fn planos(p: &Projecto, clips: &[Clip], vistos: &[Clip]) -> Vec<Plano> {
     let quais = &objectivo::do_projecto(p).velocidades.quais;
     let (mut aos_ms, mut v) = (0, Vec::new());
-    if !A_VISTA {
-        return v;
-    }
     for (c, visto) in clips.iter().zip(vistos) {
         let (inicio, dura_ms) = (aos_ms, c.duracao_ms());
         aos_ms += dura_ms;
