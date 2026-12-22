@@ -184,7 +184,7 @@ function ColunaDaIa({ montar }: { montar: NoMontar }) {
   return (
     <section className="montar-ia" aria-label="IA" ref={coluna}>
       <Separadores rotulo="IA" itens={ABAS_DA_IA} escolhido={aba} escolher={setAba} controla="montar-ia" />
-      <ASeguir projecto={montar.projecto} />
+      {aba === "ia-fez" && <ASeguir projecto={montar.projecto} />}
       {/* Ficam os dois montados: não se perde o que se estava a escrever ao mudar de aba. */}
       {ABAS_DA_IA.map(({ id }) => (
         <div key={id} className="montar-lista" id={aba === id ? "montar-ia" : undefined} role="tabpanel" aria-labelledby={`montar-ia-${id}`} hidden={aba !== id}>
