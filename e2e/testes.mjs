@@ -1094,7 +1094,7 @@ async function testarUmSoCaminho(browser, passo, foto) {
     localStorage.setItem(k, a ?? "{}");
     if (b) localStorage.setItem("hn-estudio.corte.ultimo-projecto", b);
   }, CHAVE, ...antes);
-  await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+  await browser.execute(() => window.__hnTeste.ir("montar/plano", null)); // sem peça: volta ao projecto dos outros testes
   await browser.pause(1000);
 }
 
