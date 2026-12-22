@@ -53,6 +53,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         revisao: 0,
         peca: Peca { titulo: titulo.into(), ..Default::default() },
         destino: destino.unwrap_or_else(Destino::reels),
+        cadencia_por: "auto".into(),
         brutos: vec![],
         linha_do_tempo: LinhaDoTempo::default(),
         corte: Corte::default(),

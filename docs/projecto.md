@@ -38,6 +38,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `revisao` | número | sobe a cada gravação |
 | `peca` | objecto | `id_hub` (id da peça no Hub ou null), `titulo`, `marca`, `drive_pasta_id` |
 | `destino` | objecto | `codigo`, `nome`, `largura`, `altura`, `fps`, `codec_video`, `volume_lufs`, `pico_real_dbtp` (por omissão −1). Por omissão: Reels 1080×1920, 30 fps, h264, −14 LUFS |
+| `cadencia_por` | texto | quem escolheu `destino.fps`: `auto` (segue os brutos onde o destino aceita 25), `davi`, ou vazio num projecto de antes disto, onde não se mexe (`ecras/corte/cadencia.ts`) |
 | `brutos[]` | lista | ficheiros filmados (abaixo) |
 | `linha_do_tempo.faixas[]` | lista | `id`, `tipo` (`video`/`audio`), `nome`, `mudo`, `clips[]`, `musica` (abaixo) |
 | `corte` | objecto | `transcricoes[]` e `sugestoes[]` (abaixo) |

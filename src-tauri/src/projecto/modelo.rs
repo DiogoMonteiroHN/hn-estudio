@@ -30,6 +30,10 @@ pub struct Projecto {
     pub revisao: u64,
     pub peca: Peca,
     pub destino: Destino,
+    /// Quem escolheu `destino.fps`: `auto` (segue os brutos, `ecras/corte/cadencia.ts`), `davi`, ou vazio num projecto de antes
+    /// disto, onde não se mexe.
+    #[serde(default)]
+    pub cadencia_por: String,
     /// Para que serve o vídeo (`ia/objectivo.rs`). Vazio = por definir.
     #[serde(default)]
     pub objectivo: Objectivo,

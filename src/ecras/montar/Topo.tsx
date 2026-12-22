@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
+import { mudarDestino } from "../corte/cadencia";
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "../corte/destino";
 import { useASeguir } from "./useASeguir";
 import type { Edicao } from "../corte/edicaoDoProjecto";
@@ -90,7 +91,7 @@ export function Topo(props: {
         value={DESTINOS_ESCOLHIVEIS.some((x) => x.id === d.codigo) ? d.codigo : ""}
         onChange={(e) => {
           const { destino } = destinoDoProjecto(e.target.value);
-          props.alterar((x) => ({ ...x, destino }));
+          props.alterar((x) => mudarDestino(x, destino));
           props.mudouDestino();
         }}
       >

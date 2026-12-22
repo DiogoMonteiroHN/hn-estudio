@@ -8,6 +8,7 @@ import { Lugar } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
 import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
+import { fraseDaCadencia } from "../corte/cadencia";
 import { corteExportarCancelar, corteExportarEspaco, duracao, megabytes } from "../corte/api";
 import { esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { ABRIR_DO_HUB, abrirVersao, ePecaDoHub, lerVersoes, type Versao } from "../inicio/guardado";
@@ -301,6 +302,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
           {e.aExportar && <Progresso fraccao={e.progresso?.fraccao ?? null} texto={e.progresso?.texto ?? "A preparar"} />}
           {e.erro && <p className="corte-erro" role="alert">{e.erro}</p>}
           {e.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
+          {!e.aExportar && <p className="mut pequeno" data-cadencia={d.fps}>{fraseDaCadencia(projecto)}</p>}
           {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} formato={`${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()}`} />}
           {!e.aExportar && video.erro && x && (
             <p className="corte-aviso">O último vídeo exportado já não está no sítio. Exporta outra vez.</p>

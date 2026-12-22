@@ -228,7 +228,7 @@ const GRELHA = [9, 16];
 /** Diferença por bloco entre o que o visor mostrava e a mesma imagem do vídeo, só nas dez linhas de cima (sem legendas). */
 function compararComOVideo(ficheiro, { t, cores }) {
   const [l, a] = GRELHA;
-  const n = Math.floor((t * 30) / 1000 + 0.01);
+  const n = Math.floor((t * (medidas(ficheiro)?.fps ?? 25)) / 1000 + 0.01);
   const r = spawnSync(process.env.FFMPEG, ["-v", "error", "-i", ficheiro, "-an", "-vf",
     `select=eq(n\\,${n}),scale=${l}:${a}:flags=area:in_color_matrix=bt709:in_range=tv,format=rgb24`, "-frames:v", "1", "-f", "rawvideo", "-"]);
   if (r.stdout.length !== l * a * 3) throw new Error(`não consegui ler a imagem ${n} do vídeo: ${r.stderr}`);
@@ -269,10 +269,11 @@ async function coresNoVisor(browser) {
 function medidas(ficheiro) {
   const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
   if (!existsSync(ffprobe)) return null;
-  const r = spawnSync(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+  const r = spawnSync(ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
     "-of", "csv=p=0", ficheiro], { encoding: "utf8" });
-  const [l, a] = (r.stdout ?? "").trim().split(",").map(Number);
-  return l && a ? { l, a } : null;
+  const [l, a, cadencia] = (r.stdout ?? "").trim().split(",");
+  const [n, d] = (cadencia ?? "").split("/").map(Number);
+  return Number(l) && Number(a) ? { l: Number(l), a: Number(a), fps: n / (d || 1) } : null;
 }
 
 const clicarBotao = (browser, texto) =>
@@ -664,6 +665,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     const m = medidas(mp4);
     if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
     if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
+    if (m.fps !== 25) throw new Error(`o bruto é a 25 e o Reels aceita-o, mas o MP4 saiu a ${m.fps}`);
     if (semCor) {
       // Só o topo do quadro, longe da legenda (que tem cor). O vídeo de teste é todo às cores.
       const s = saturacaoMedia(mp4, "crop=1080:600:0:0");

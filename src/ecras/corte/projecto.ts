@@ -15,6 +15,8 @@ export interface Projecto {
   revisao: number;
   peca: Peca;
   destino: Destino;
+  /** Quem escolheu `destino.fps`: `auto` (segue os brutos, cadencia.ts), `davi`, ou vazio num projecto antigo, onde não se mexe. */
+  cadencia_por?: string;
   /** Para que serve o vídeo (`ia/objectivo.rs`). */
   objectivo: Objectivo;
   brutos: Bruto[];

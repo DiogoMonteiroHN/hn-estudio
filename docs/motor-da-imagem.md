@@ -100,3 +100,10 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **No visor vale parado.** A tocar, manda o relógio do vídeo; ao parar, acerta-se. «+1 imagem» anda uma imagem do vídeo final.
 - **Provado** com brutos a 23,976, 25, 29,97, 50 e 59,94 em vídeos a 25 e a 30, inteiros e em blocos, a várias velocidades: o teste lê o número
   de cada fotograma no vídeo exportado (`a_imagem_do_video_e_a_que_o_visor_mostra`). Antes, com brutos a 25, um em cada quatro instantes calhava ao lado.
+
+## A cadência do vídeo
+- **Segue o que se filmou:** brutos a 25 ou 50 dão um vídeo a 25; a 30 ou 60, a 30. Misturados, manda a que tem mais tempo de vídeo. A 30, um
+  bruto a 25 repetia uma imagem em cada seis e o movimento tremia.
+- **Só onde está escrito que se aceita 25** (visto a 22/12/2026 na documentação oficial): Reels e Stories (API do Instagram, 23 a 60), TikTok
+  (23 a 60), YouTube e Shorts (a do que se filmou). Do feed e dos anúncios da Meta não se encontrou nada, e a aula não tem destino: 30.
+- **Quando:** ao importar, enquanto não há cortes, e ao mudar de destino. Vê-se no Entregar; muda-se em Plano, Profissional. Projectos de antes não mexem.

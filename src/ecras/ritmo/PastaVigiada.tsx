@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { brutosImportar, duracao } from "../corte/api";
+import { cadenciaAoImportar } from "../corte/cadencia";
 import { alterarProjecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { bibliotecaLer, bibliotecaResponder, bibliotecaTirar, ritmoContar, vigiaLer, vigiaMudar, vigiaVer, type ItemDaBiblioteca, type PastaVigiada, type RespostaDaOrigem } from "./api";
@@ -67,7 +68,7 @@ export function ChegouDaPasta({ projecto, caminho }: NoMontar) {
         const [i] = await brutosImportar([x.caminho], projecto.peca.id_hub);
         if (!i?.bruto) throw new Error(i?.erro ?? "o vídeo não se leu");
         const bruto = i.bruto;
-        await alterarProjecto(caminho, id, (p) => (p.brutos.some((b) => b.original.caminho === bruto.original.caminho) ? p : { ...p, brutos: [...p.brutos, bruto] }));
+        await alterarProjecto(caminho, id, (p) => (p.brutos.some((b) => b.original.caminho === bruto.original.caminho) ? p : cadenciaAoImportar({ ...p, brutos: [...p.brutos, bruto] })));
       }
     } catch (e) {
       setErro(String(e));

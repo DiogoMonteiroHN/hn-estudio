@@ -1,5 +1,6 @@
 // F1 · Edição à mão: clips da linha do tempo, texto das legendas e o histórico de desfazer.
 // Só funções puras e só tipos importados: correm nos testes com o Node (testes/edicao.test.ts).
+import { porCadencia } from "./cadencia.ts";
 import type { Clip, Imagem, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
 
 /** Um pedaço nunca fica mais curto do que isto (ms). */
@@ -249,6 +250,7 @@ const AREAS: Record<string, Area> = {
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras
   objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos
+  cadencia: area((p) => p.destino && { fps: p.destino.fps, por: p.cadencia_por ?? "" }, porCadencia), // imagem
   som: area((p) => p.som, (p, som) => ({ ...p, som })),
   imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),
   // olhos: as escolhas da IA e os cortes que só existem por causa delas (os outros repõem-se pelos `estados`).

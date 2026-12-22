@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { brutosImportar, duracao } from "../corte/api";
 import { clipsDeVideo } from "../corte/edicao";
+import { cadenciaAoImportar } from "../corte/cadencia";
 import { alterarProjecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { iaProcurar, type Achado, type Procura } from "./api";
@@ -43,7 +44,7 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
         const [i] = await brutosImportar([a.bruto.original.caminho], projecto.peca.id_hub);
         if (!i?.bruto) throw new Error(i?.erro ?? "o vídeo não se leu");
         const novo = i.bruto;
-        const depois = await alterarProjecto(caminho, projecto.id, (p) => (jaNoProjecto(p, novo) ? p : { ...p, brutos: [...p.brutos, novo] }));
+        const depois = await alterarProjecto(caminho, projecto.id, (p) => (jaNoProjecto(p, novo) ? p : cadenciaAoImportar({ ...p, brutos: [...p.brutos, novo] })));
         bruto = depois ? jaNoProjecto(depois, novo) : undefined;
         if (!bruto) throw new Error("o projecto aberto já é outro");
       }

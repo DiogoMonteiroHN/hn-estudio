@@ -1,6 +1,7 @@
 // Separador Plano: os brutos do projecto (importar, curva de cor, tirar), as cópias no Hub e o estado do ffmpeg.
 import { useEffect, useMemo, useState } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
+import { cadenciaAoImportar } from "../corte/cadencia";
 import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
 import {
   brutosFontes,
@@ -79,7 +80,7 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
       setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
       // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
       if (novos.length) {
-        await alterarProjecto(props.caminho, projecto.id, (p) => ({
+        await alterarProjecto(props.caminho, projecto.id, (p) => cadenciaAoImportar({
           ...p,
           brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id))],
         }));
