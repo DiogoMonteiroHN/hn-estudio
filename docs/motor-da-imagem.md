@@ -124,3 +124,8 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   acabamento, 8 desenhos por segundo, iguais em `fe98151`, `4ca3b96` e `9ec9f18`; numa passagem de foco, 5 a 6. Desde `95e23a3`, 11 e 10.
 - **No ensaio do Windows,** a linha `[desempenho]` diz as imagens por segundo do visor e, ao lado, uma conta e um desenho sempre iguais. Uma descida com
   a máquina na mesma é do editor; se a máquina também desceu, é dela.
+- **Efeito a efeito** (mesmo ensaio, 720×1280 de cópia): sozinho, cada um dava 8 a 11 desenhos por segundo, quase iguais. O que custava era passar o
+  fotograma inteiro do vídeo ao desenho (13 ms, sem travão), e não as contas. Reduzido antes, 3 ms: faz-se só quando a máquina não acompanha, a tocar.
+- **Gráficos abertos:** eram 25 mil pinceladas por leitura; somam-se agora numa imagem só, e nunca levam mais de um décimo do tempo.
+- **Um vídeo só com passagens** já não passa todo pelo motor: fora delas, um plano sem efeitos é o próprio vídeo.
+- **Uso normal** (cor profissional, movimento e uma passagem), imagens por segundo: 25 a 35 sem travão, 15 a 21 com o processador a metade, 6 a 9 a um quarto.

@@ -135,7 +135,7 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
 
 /// O que se lê a mais nas imagens `quais` do vídeo, pela ordem em que faz falta, e quantos fotogramas de cada: antes do
 /// corte, o plano que entra; depois, o que sai.
-pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, Conta)> {
+pub(crate) fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, Conta)> {
     let clips = planos(p);
     let fps = fps_de(p);
     let mut sai = vec![];

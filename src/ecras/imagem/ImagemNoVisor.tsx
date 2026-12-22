@@ -154,6 +154,8 @@ interface DoVisor {
   camadas: Trecho | null;
   /** Onde o plano à vista começa, na linha do tempo. */
   inicio_ms: number;
+  /** O plano à vista não tem nada a desenhar a não ser a passagem: fora dela vê-se o vídeo, sem gastar nada. */
+  so_passagem: boolean;
   passagens: PassagemNoVisor[];
   falhou: (e: string) => void;
   erro: string | null;
@@ -229,6 +231,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
     efeitos: (usa && agora?.chaveDosEfeitos && (q ?? ultimas.current?.efeitos)) || null,
     camadas: usa && agora ? trechoDe(agora) : null,
     inicio_ms: agora?.clip.posicao_ms ?? 0,
+    so_passagem: Boolean(agora && !agora.cor && !agora.isolar && !sempre && !mudaAlgumaCoisa(agora.imagem)),
     passagens: erro ? [] : doProjecto.flatMap((janela) => {
       const [sai, entra] = [janela.sai_id, janela.clip_id].map((id) => pedidos.find((x) => x.clip.id === id));
       const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), fim_ms: fimNoBruto({ ...imagemDoPlano(projecto, x.clip), tempo: tempos?.[x.clip.id] }), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null, camadas: trechoDe(x) });
@@ -290,10 +293,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
   const urls = useCopiasProntas();
   /** Quantas vezes a placa gráfica se foi abaixo: recomeça-se com uma tela nova, até três vezes. */
   const [perdidas, setPerdidas] = useState(0);
-  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n: 0, noClip: 0, corte: 0, t: 0, fpsAgora: fps, passagens: imagem.passagens, urls });
+  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n: 0, noClip: 0, corte: 0, t: 0, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls });
   const n = numeroDaImagem(t, fps);
   // Os clips começam no fotograma mais próximo do instante deles, como em `imagens_por_clip` na exportação.
-  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, fpsAgora: fps, passagens: imagem.passagens, urls };
+  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls };
   const { falhou } = imagem;
   const [l, a] = destino;
 
@@ -342,9 +345,20 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       // Enquanto a certa não chega, serve a última deste plano: melhor um bordo atrasado do que o fundo a piscar.
       return certa ?? (v.paused ? null : (ultimas.get(chave) ?? null));
     };
+    // Passar um fotograma inteiro do vídeo ao desenho é o que mais custa sem placa (medido: 13 ms contra 3 já reduzido).
+    const reduzidas = [0, 1].map(() => document.createElement("canvas").getContext("2d", { alpha: false }));
+    const fonteDe = (v: HTMLVideoElement, qual: 0 | 1): TexImageSource => {
+      const k = Math.max(tela.width / v.videoWidth, tela.height / v.videoHeight);
+      const x = reduzidas[qual];
+      if (v.paused || encolhe === 1 || k > 0.75 || !x) return v;
+      const [w, h] = [v.videoWidth, v.videoHeight].map((z) => Math.ceil(z * k));
+      if (x.canvas.width !== w || x.canvas.height !== h) [x.canvas.width, x.canvas.height] = [w, h];
+      x.drawImage(v, 0, 0, w, h);
+      return x.canvas;
+    };
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
-      const { tabelas: tab, efeitos, camadas, n, noClip, corte, t, fpsAgora, passagens, urls } = estado.current;
+      const { tabelas: tab, efeitos, camadas, n, noClip, corte, t, fpsAgora, soPassagem, passagens, urls } = estado.current;
       if (!tab) {
         sitio.dataset.pronta = "nao";
         desenhada = null;
@@ -367,6 +381,12 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         else sombras[0].video.pause();
         if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], x.sai.fim_ms + (entrou ? agoraMs - corteMs : 0) * sai.velocidade + folga, sai.velocidade, aTocar && entrou);
       } else sombras.forEach((s) => s.video.paused || s.video.pause());
+      if (soPassagem && !dentro) {
+        sitio.dataset.pronta = "nao";
+        desenhada = null;
+        desenhado = null;
+        return;
+      }
       if (!video || video.readyState < 2 || video.seeking) return;
       const quadro = quadroDe(efeitos, noClip);
       const antesDoCorte = Boolean(dentro && n < dentro.janela.corte);
@@ -393,17 +413,17 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       }
       tocava = !video.paused;
       antes = agora;
-      const este: Plano = { fonte: video, medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro, mascaras: mascara };
+      const este: Plano = { fonte: fonteDe(video, 0), medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro, mascaras: mascara };
       if (dentro && pronta && outro?.tabelas) {
         const v = pronta.video;
-        const lado: Plano = { fonte: v, medidas: [v.videoWidth, v.videoHeight], tabelas: outro.tabelas, quadro: doOutro, mascaras: outraMascara };
+        const lado: Plano = { fonte: fonteDe(v, 1), medidas: [v.videoWidth, v.videoHeight], tabelas: outro.tabelas, quadro: doOutro, mascaras: outraMascara };
         const [sai, entra] = antesDoCorte ? [este, lado] : [lado, este];
         m.desenharPassagem(sai, entra, dentro.janela, [l, a], n, corte);
         sitio.dataset.passagem = dentro.janela.codigo;
       } else {
         delete sitio.dataset.passagem;
         m.porTabelas(tab);
-        m.desenhar(video, este.medidas, [l, a], n, corte, quadro, null, mascara);
+        m.desenhar(este.fonte, este.medidas, [l, a], n, corte, quadro, null, mascara);
       }
       if (aMedir > 0 && !dentro && (video.paused || agora - medido > MEDIR_A_TOCAR_MS)) {
         medido = agora;

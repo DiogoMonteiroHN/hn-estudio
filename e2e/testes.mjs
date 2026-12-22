@@ -684,7 +684,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       const de = WebGL2RenderingContext.prototype.texImage2D;
       let desenhos = 0;
       WebGL2RenderingContext.prototype.texImage2D = function (...x) {
-        if (x[x.length - 1] instanceof HTMLVideoElement) desenhos++;
+        if (x[x.length - 1] instanceof HTMLVideoElement || x[x.length - 1] instanceof HTMLCanvasElement) desenhos++;
         return de.apply(this, x);
       };
       window.__desempenhoFim = () => void (WebGL2RenderingContext.prototype.texImage2D = de);
