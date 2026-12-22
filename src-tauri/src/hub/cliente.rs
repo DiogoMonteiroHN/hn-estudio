@@ -107,6 +107,10 @@ impl ClienteDoHub {
         self.sessao.lock().await.take()
     }
 
+    pub async fn tem_sessao(&self) -> bool {
+        self.sessao.lock().await.is_some()
+    }
+
     /// A sessão válida (renovada se faltar menos de um minuto). Sem sessão: erro.
     pub async fn sessao_valida(&self) -> Result<Sessao, String> {
         let mut guarda = self.sessao.lock().await;

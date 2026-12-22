@@ -18,6 +18,7 @@ pub mod drive;
 pub mod estado;
 pub mod fila;
 pub mod guardado;
+pub mod ia;
 pub mod marca;
 pub mod sessao;
 pub mod teste;
