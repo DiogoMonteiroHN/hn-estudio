@@ -24,7 +24,7 @@ const ECRAS = [
   { id: "planos", barra: "Planos", titulo: "Lista de planos" },
   { id: "corte", barra: "Corte", titulo: "Começar uma peça" },
   { id: "cor", barra: "Cor", titulo: "Cor", tambem: "Nenhum projecto aberto" },
-  { id: "motion", barra: "Motion", titulo: "Motion" },
+  { id: "motion", barra: "Motion", titulo: "Motion", tambem: "Título de abertura" },
   { id: "audio", barra: "Áudio", titulo: "Áudio", tambem: "Nenhum projecto aberto" },
   { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
   { id: "capa", titulo: "Capa", tambem: "Escolher o fotograma" },
@@ -738,6 +738,68 @@ async function testarBrutoSemFala(browser, erros, pastaExportar) {
   }
 }
 
+/** Quantos píxeis desta cor há numa faixa do vídeo (y e altura em px do 1080×1920), neste instante. */
+function pixeisDaCor(mp4, segundos, y, altura, [r, g, b]) {
+  const x = spawnSync(process.env.FFMPEG, ["-v", "error", "-ss", String(segundos), "-i", mp4, "-frames:v", "1",
+    "-vf", `scale=in_color_matrix=bt709:out_range=pc,format=rgb24,crop=1080:${altura}:0:${y}`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 26 });
+  let n = 0;
+  for (let i = 0; i + 2 < x.stdout.length; i += 3) {
+    if (Math.abs(x.stdout[i] - r) < 14 && Math.abs(x.stdout[i + 1] - g) < 14 && Math.abs(x.stdout[i + 2] - b) < 14) n += 1;
+  }
+  return n;
+}
+
+/** Motion no projecto do bruto sem fala: título e fecho no visor e no vídeo exportado; o fecho acrescenta tempo. */
+async function testarMotion(browser, erros, pastaExportar) {
+  const nome = "motion · título e fecho no visor e na exportação";
+  const peca = {
+    id: "teste-sem-fala", tipo: "Reel", titulo: "Sem fala", estado: "em_edicao", prazo: "", resumo: "",
+    destinos: ["reels"], notas: [], faltaFilmar: [],
+  };
+  const ligar = (rotulo) => browser.execute((t) => {
+    [...document.querySelectorAll('main [role="switch"]')].find((x) => x.textContent.startsWith(t)).click();
+  }, rotulo);
+  try {
+    await browser.execute((p) => window.__hnTeste.ir("motion", p), peca);
+    await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "o visor não abriu no Motion" });
+    const antes = (await visor(browser)).total;
+    await ligar("Título de abertura");
+    await (await browser.$('section[aria-label="Título de abertura"] input')).setValue("Teste *automático*");
+    await ligar("Fecho com logo");
+    await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".visor-motion").length === 2), {
+      timeout: 20_000, interval: 300, timeoutMsg: "o título e o fecho não chegaram ao visor",
+    });
+    const { total } = await visor(browser);
+    if (Math.abs(total - antes - 2000) > 1) throw new Error(`o fecho devia acrescentar 2000 ms: ${antes} → ${total}`);
+    await browser.execute(() => [...document.querySelectorAll('section[aria-label="Título de abertura"] button')].find((b) => b.textContent === "Ver").click());
+    await browser.waitUntil(() => browser.execute(() => {
+      const x = document.querySelector('.visor-motion[data-visivel="true"]');
+      return Boolean(x && x.naturalWidth === 1080 && x.style.opacity === "1");
+    }), { timeout: 10_000, interval: 200, timeoutMsg: "«Ver» não mostrou o título" });
+    await browser.pause(300);
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-97-motion.png"));
+
+    const mp4 = path.join(pastaExportar, "Sem fala.mp4");
+    rmSync(mp4, { force: true });
+    await exportarNoEntregar(browser, mp4);
+    const { ms } = medirSom(mp4);
+    if (!(Math.abs(ms - total) < 150)) throw new Error(`o vídeo tem ${ms} ms e o visor ${total}`);
+    const rosa = [0xe6, 0x0f, 0x7d];
+    const [comTitulo, semTitulo, fecho] = [pixeisDaCor(mp4, 1, 300, 400, rosa), pixeisDaCor(mp4, 5, 300, 400, rosa), pixeisDaCor(mp4, total / 1000 - 0.3, 0, 400, [255, 255, 255])];
+    console.log(`[motion] rosa a 1 s: ${comTitulo}, a 5 s: ${semTitulo}; branco no fecho: ${fecho}; ${ms} ms`);
+    if (comTitulo < 10_000 || semTitulo > 1000) throw new Error(`o título não está no vídeo como devia: ${comTitulo} e ${semTitulo} píxeis rosa`);
+    if (fecho < 1080 * 400 * 0.98) throw new Error(`o fecho não está no fim do vídeo: ${fecho} píxeis brancos`);
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar(nome);
+  } catch (err) {
+    falhar(nome, err.message);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-motion.png")).catch(() => undefined);
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+  }
+}
+
 /** O que o visor do Corte está a mostrar (atributos do palco e o vídeo que se vê). */
 const visor = (browser) =>
   browser.execute(() => {
@@ -1105,6 +1167,7 @@ async function main() {
       await testarDoisBrutos(browser, erros);
       copyFileSync(semFala, brutoDoCorte);
       await testarBrutoSemFala(browser, erros, pastaExportar);
+      await testarMotion(browser, erros, pastaExportar);
     }
     if (video) await testarCapaDaPeca(browser, erros, video);
     else passar("capa da peça no projecto", "saltado: sem ffmpeg para gerar o vídeo de teste");

@@ -9,7 +9,7 @@ import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
 import { corteExportarCancelar, duracao, megabytes } from "../corte/api";
 import { esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
-import { abrirVersao, ePecaDoHub, GUARDAR_NO_HUB, lerVersoes, type Versao } from "../inicio/guardado";
+import { ABRIR_DO_HUB, abrirVersao, ePecaDoHub, lerVersoes, type Versao } from "../inicio/guardado";
 import { paraOInicio } from "../inicio/paraOInicio";
 import {
   hub,
@@ -179,7 +179,7 @@ export default function Entregar() {
         </div>
         <div className="entregar-lado">
           <NoHub pecaId={pecaId} noHub={noHub} />
-          {GUARDAR_NO_HUB && noHub.ligado && ePecaDoHub(pecaId) && <Versoes pecaId={pecaId} noHub={noHub} />}
+          {noHub.ligado && ePecaDoHub(pecaId) && <Versoes pecaId={pecaId} noHub={noHub} />}
         </div>
       </div>
     </div>
@@ -446,7 +446,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
   );
 }
 
-/** As versões entregues desta peça. Só com `GUARDAR_NO_HUB`; «Abrir para editar» abre uma cópia. */
+/** As versões entregues desta peça. «Abrir para editar» abre uma cópia, e só aparece quando o Hub o deixar (F3). */
 function Versoes({ pecaId, noHub }: { pecaId: string; noHub: NoHubAgora }) {
   const nav = useNavegacao();
   const [versoes, setVersoes] = useState<Versao[] | null>(null);
@@ -486,9 +486,11 @@ function Versoes({ pecaId, noHub }: { pecaId: string; noHub: NoHubAgora }) {
           <span className="cresce mut pequeno">
             {[v.quem, v.em && new Date(v.em).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}
           </span>
-          <Botao onClick={() => void abrir(v)} disabled={!peca || Boolean(aAbrir)} title="Abre uma cópia; a versão entregue fica como está">
-            {aAbrir === v.ficheiro_id ? "A abrir…" : "Abrir para editar"}
-          </Botao>
+          {ABRIR_DO_HUB && (
+            <Botao onClick={() => void abrir(v)} disabled={!peca || Boolean(aAbrir)} title="Abre uma cópia; a versão entregue fica como está">
+              {aAbrir === v.ficheiro_id ? "A abrir…" : "Abrir para editar"}
+            </Botao>
+          )}
         </div>
       ))}
       {erro && <p className="corte-erro">{erro}</p>}

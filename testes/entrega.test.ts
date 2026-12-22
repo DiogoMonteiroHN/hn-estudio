@@ -19,7 +19,7 @@ let emTeste = false;
 let n = 0;
 
 const quantos = (comando: string) => pedidos.filter((p) => p.comando === comando).length;
-/** O que subiu para a peça, por ordem. O vídeo final sobe como versão (`hub_subir_versao`). */
+/** O que subiu, por ordem: «final» é o vídeo, como versão nova. */
 const subidos = () =>
   pedidos.flatMap((p) => (p.comando === "hub_subir_versao" ? ["final"] : p.comando === "hub_subir_para_a_peca" ? [p.a.tipo] : []));
 
@@ -65,12 +65,8 @@ beforeEach(() => {
     corte_exportar: (a) => ({ ficheiro: "/v/final.mp4", aviso: null, duracao_ms: 1000, codificador: "x", volume_original_lufs: null, volume_alvo_lufs: -14, legendas: 0, projecto: a.projecto.id }),
     "plugin:dialog|save": () => "/v/final.mp4",
     hub_estado_da_peca: () => ({ peca_id: PECA, estado: "em_edicao" }),
-    hub_subir_para_a_peca: (a) => ({ ficheiro, pasta: {}, passou_a_arte_da_peca: a.tipo === "final", erro_ao_gravar: null }),
-    // A mesma resposta da subida simples, na forma da versão.
-    hub_subir_versao: () => {
-      const r: any = respostas.hub_subir_para_a_peca({ tipo: "final" });
-      return { numero: 1, video: r.ficheiro, avisos: [], erro_ao_gravar: r.erro_ao_gravar };
-    },
+    hub_subir_versao: () => ({ numero: 2, video: ficheiro, avisos: [], erro_ao_gravar: null }),
+    hub_subir_para_a_peca: () => ({ ficheiro, pasta: {}, passou_a_arte_da_peca: false, erro_ao_gravar: null }),
     hub_gravar_video: () => true,
   };
 });
@@ -98,11 +94,10 @@ test("uma peça aprovada, publicada ou cancelada recusa antes de subir, com o es
 
 test("se a gravação na peça falhar, repete-se só a gravação", async () => {
   const p = await exportado("/c/capa-v1.png");
-  respostas.hub_subir_para_a_peca = () => ({ ficheiro, pasta: {}, passou_a_arte_da_peca: false, erro_ao_gravar: "a rede caiu" });
+  respostas.hub_subir_versao = () => ({ numero: 2, video: ficheiro, avisos: [], erro_ao_gravar: "a rede caiu" });
   await modulo.subirEntrega(p, PECA);
   assert.deepEqual(subidos(), ["final"], "a capa espera pelo vídeo gravado");
   assert.match(modulo.estadoDaEntrega(p.id).erroSubida, /não ficou gravado na peça/);
-  respostas.hub_subir_para_a_peca = () => ({ ficheiro, pasta: {}, passou_a_arte_da_peca: false, erro_ao_gravar: null });
   await modulo.subirEntrega(p, PECA);
   assert.deepEqual(subidos(), ["final", "capa"], "o vídeo não voltou a subir");
   assert.deepEqual(pedidos.find((x) => x.comando === "hub_gravar_video")?.a, { pecaId: PECA, ficheiro });

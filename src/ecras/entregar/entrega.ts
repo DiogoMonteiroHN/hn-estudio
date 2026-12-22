@@ -18,7 +18,7 @@ import {
 } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
 import { fechoMs } from "../motion/tempos";
-import { GUARDAR_NO_HUB, guardarProjectoDaExportacao, subirVersao } from "../inicio/guardado";
+import { guardarProjectoDaExportacao, subirVersao } from "../inicio/guardado";
 import { hub, ouvirSubidas, type EstadoNoEditor, type ResultadoDaSubida, type TipoDeFicheiro } from "../inicio/hub";
 
 /** O que já subiu para a pasta da peça. */
@@ -30,7 +30,7 @@ export interface Subida {
   e_a_arte: boolean;
   /** Já está no Drive, mas a gravação na peça falhou: repete-se só a gravação deste ficheiro. */
   por_gravar?: ResultadoDaSubida["ficheiro"] | null;
-  /** Versão no Hub (só com `GUARDAR_NO_HUB`). */
+  /** Versão no Hub. */
   numero?: number;
   avisos?: string[];
 }
@@ -288,21 +288,12 @@ async function comProgresso<T>(id: string, passo: PassoDaSubida, pecaId: string,
   }
 }
 
-/** Sobe o vídeo; com as versões ligadas, sobe-o como a versão seguinte, com o projecto que o fez. */
+/** Sobe o vídeo como a versão seguinte, com o projecto que o fez. */
 async function subirVideo(p: Projecto, x: Exportacao, pecaId: string): Promise<Subida> {
-  const em = () => new Date().toISOString();
-  if (GUARDAR_NO_HUB) {
-    const v = await comProgresso(p.id, "final", pecaId, (subidaId) => subirVersao({ subidaId, pecaId, video: x.ficheiro, projecto: p }));
-    return {
-      peca_id: pecaId, em: em(), url: v.video.fileUrl, e_a_arte: v.avisos.length === 0 && !v.erro_ao_gravar,
-      por_gravar: v.erro_ao_gravar ? v.video : null, numero: v.numero, avisos: v.avisos,
-    };
-  }
-  const r = await comProgresso(p.id, "final", pecaId, (subidaId) =>
-    hub.subirParaAPeca({ subidaId, pecaId, caminho: x.ficheiro, tipo: "final" }),
-  );
+  const v = await comProgresso(p.id, "final", pecaId, (subidaId) => subirVersao({ subidaId, pecaId, video: x.ficheiro, projecto: p }));
   return {
-    peca_id: pecaId, em: em(), url: r.ficheiro.fileUrl, e_a_arte: r.passou_a_arte_da_peca, por_gravar: r.erro_ao_gravar ? r.ficheiro : null,
+    peca_id: pecaId, em: new Date().toISOString(), url: v.video.fileUrl, e_a_arte: v.avisos.length === 0 && !v.erro_ao_gravar,
+    por_gravar: v.erro_ao_gravar ? v.video : null, numero: v.numero, avisos: v.avisos,
   };
 }
 
