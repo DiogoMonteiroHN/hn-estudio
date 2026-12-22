@@ -6,8 +6,8 @@
 //!
 //! O que entra no filtro, por clip da faixa «Vídeo 1»: cortar (trim), S-Log3 → Rec.709 (LUT gerada em `cor.rs`)
 //! quando o bruto é log, encher o quadro do destino (escalar e recortar ao centro), imagens por segundo do destino.
-//! Depois: juntar (concat), queimar as legendas (ASS, `legendas.rs`) e o volume em DUAS passagens (`loudnorm`:
-//! a primeira mede, a segunda aplica linear) para chegar a −14 LUFS e −1 dBTP.
+//! Depois: juntar (concat), queimar as legendas (ASS, `legendas.rs`) e o volume: mede-se tudo
+//! primeiro e aplica-se um ganho fixo com limitador de picos, para chegar a −14 LUFS e −1 dBTP (`volume_final`).
 //!
 //! Codificador H.264: a build LGPL não traz o libx264, por isso usa-se o primeiro que funcionar de
 //! `libx264` (só em desenvolvimento), `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD), `h264_mf` (Windows).
@@ -197,15 +197,25 @@ fn args_codificador(c: &str) -> Vec<String> {
 struct Medida {
     input_i: String,
     input_tp: String,
-    input_lra: String,
-    input_thresh: String,
-    target_offset: String,
 }
 
 fn medida_do_loudnorm(stderr: &str) -> Option<Medida> {
     let i = stderr.rfind('{')?;
     let f = stderr[i..].find('}')? + i + 1;
     serde_json::from_str(&stderr[i..f]).ok()
+}
+
+/// O limitador trabalha um pouco abaixo do pico pedido: o AAC volta a subir os picos umas décimas.
+const FOLGA_DO_PICO_DB: f64 = 0.5;
+
+/// Ganho fixo e limitador de picos. O limitador corre a 192 kHz para apanhar os picos reais entre amostras. O ganho não
+/// passa de 40 dB: acima disso só se estava a levantar o ruído de uma gravação quase muda.
+fn volume_final(ganho_db: f64, pico_dbtp: f64) -> String {
+    let limite = 10f64.powf((pico_dbtp - FOLGA_DO_PICO_DB) / 20.0).clamp(0.0625, 1.0);
+    format!(
+        "volume={:.2}dB,aresample=192000,alimiter=limit={limite:.4}:attack=5:release=50:level=false,aresample=48000",
+        ganho_db.min(40.0)
+    )
 }
 
 /// Problemas que impedem exportar, em frases para o Davi (vazio = pode exportar). Verifica-se antes de gastar
@@ -427,7 +437,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
         }
     };
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
-    let medir = |entrada: Option<&str>, g: &str| -> Result<Option<f64>, String> {
+    let medir_tudo = |entrada: Option<&str>, g: &str| -> Result<Option<(f64, f64)>, String> {
         let mut c = ferramentas::comando("ffmpeg");
         c.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
         match entrada {
@@ -439,10 +449,11 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
         c.args(["-filter_complex", g, "-map", "[aout]", "-f", "null", "-"]);
         let (bem, stderr) = correr(c, cancelar, &|_| {})?;
         if !bem {
-            return Err(format!("a medição da voz e da música falhou: {}", stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
+            return Err(format!("a medição do volume falhou: {}", stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
         }
-        Ok(medida_do_loudnorm(&stderr).and_then(|m| m.input_i.parse().ok()))
+        Ok(medida_do_loudnorm(&stderr).and_then(|m| Some((m.input_i.parse().ok()?, m.input_tp.parse().ok()?))))
     };
+    let medir = |entrada: Option<&str>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
     let com_musica = match musica_da_peca {
         Some(m) => {
             let medir_camara = |antes: &str| {
@@ -465,25 +476,29 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
         None => String::new(),
     };
 
-    // 1.ª passagem: medir o volume.
-    let alvo = format!("I={:.1}:TP={:.1}:LRA=11", d.volume_lufs, d.pico_real_dbtp);
-    let g1 = grafo(p, &clips, &entradas, &com_som, false, false, &format!("{com_musica}loudnorm={alvo}:print_format=json"));
-    let mut c1 = ferramentas::comando("ffmpeg");
-    c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
-    entradas_args(&mut c1);
-    c1.args(["-filter_complex", &g1, "-map", "[aout]", "-f", "null", "-"]);
-    let (bem, stderr1) = correr(c1, cancelar, &|_| {})?;
-    if !bem {
-        return Err(format!("a medição do volume falhou: {}", stderr1.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
-    }
-    let medida = medida_do_loudnorm(&stderr1);
-    let audio_final = match &medida {
-        Some(m) if m.input_i.parse::<f64>().map(|v| v.is_finite()).unwrap_or(false) => format!(
-            "loudnorm={alvo}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true,aresample=48000",
-            m.input_i, m.input_tp, m.input_lra, m.input_thresh, m.target_offset
-        ),
+    // Volume: ganho FIXO do princípio ao fim e um limitador para os picos. Não se usa o `loudnorm` para aplicar: com
+    // fala real o pico nunca deixa o modo linear, ele passa ao dinâmico sem avisar, e as pausas (sala, música) sobem e
+    // descem. Medido a 22/12/2026 com fala real: o dinâmico dava −15,3 LUFS e o ganho nas pausas variava 2 a 5 dB;
+    // assim dá −14,4 LUFS e varia 0,1 dB. O limitador tira um pouco de volume, por isso mede-se outra vez e corrige-se.
+    let medir_som = |fim: &str| medir_tudo(None, &grafo(p, &clips, &entradas, &com_som, false, false, &format!("{com_musica}{fim}loudnorm=print_format=json")));
+    let medida = medir_som("")?.filter(|(i, _)| i.is_finite());
+    let audio_final = match medida {
+        Some((volume, pico)) => {
+            let mut ganho = d.volume_lufs - volume;
+            if pico + ganho > d.pico_real_dbtp - FOLGA_DO_PICO_DB {
+                for _ in 0..3 {
+                    let Some((obtido, _)) = medir_som(&format!("{},", volume_final(ganho, d.pico_real_dbtp)))? else { break };
+                    let falta = d.volume_lufs - obtido;
+                    if !falta.is_finite() || falta.abs() <= 0.5 {
+                        break;
+                    }
+                    ganho += falta;
+                }
+            }
+            volume_final(ganho, d.pico_real_dbtp)
+        }
         // Silêncio total (ou medida ilegível): não mexe no volume.
-        _ => "anull".to_string(),
+        None => "anull".to_string(),
     };
 
     // 2.ª passagem: tudo.
@@ -513,7 +528,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
         aviso,
         duracao_ms,
         codificador: cod.to_string(),
-        volume_original_lufs: medida.and_then(|m| m.input_i.parse().ok()),
+        volume_original_lufs: medida.map(|(i, _)| i),
         volume_alvo_lufs: d.volume_lufs,
         legendas: blocos.len(),
     })
@@ -777,6 +792,52 @@ mod testes {
         assert!((ys[0] - ys[1]).abs() <= 1, "{ys:?}");
         // 41% em gama legal: 16 + 0,409 × 219 ≈ 106.
         assert!((ys[0] - 106).abs() <= 2, "{ys:?}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Volume (dB RMS) de um trecho de um ficheiro.
+    fn rms_db(f: &str, inicio: f64, segundos: f64) -> f64 {
+        let o = Command::new("ffmpeg")
+            .args(["-v", "error", "-ss", &inicio.to_string(), "-t", &segundos.to_string(), "-i", f, "-vn", "-ac", "1", "-f", "f32le", "-"])
+            .output().unwrap();
+        let v: Vec<f64> = o.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64).collect();
+        10.0 * (v.iter().map(|x| x * x).sum::<f64>() / v.len().max(1) as f64 + 1e-12).log10()
+    }
+
+    /// O volume sobe por igual do princípio ao fim: fala forte, fala fraca e o ruído da sala nas pausas. O loudnorm
+    /// caía no modo dinâmico (o pico ou o LRA não deixavam o linear) e as pausas subiam e desciam.
+    #[test]
+    fn volume_com_ganho_igual_do_principio_ao_fim() {
+        let pasta = std::env::temp_dir().join(format!("hn-volume-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        // De 4 em 4 s: 3 s de «fala» em sílabas e 1 s de pausa com ruído de sala; fraca dos 8 aos 16 s; estalos de
+        // pico alto uma vez por segundo durante a fala.
+        let som = "aevalsrc='if(lt(mod(t,4),3),0.1*if(between(t,8,16),0.15,1)*sin(2*PI*300*t)*(0.55+0.45*sin(2*PI*4*t))\
+                   +if(lt(mod(t,1),0.004),0.6*sin(2*PI*900*t),0),0)+0.001*sin(2*PI*220*t)':s=48000:d=24";
+        let f = pasta.join("fala.mp4");
+        let ok = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-f", "lavfi", "-i", som, "-t", "24", "-pix_fmt",
+                   "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "256k"])
+            .arg(&f).status();
+        if !matches!(ok, Ok(s) if s.success()) { eprintln!("sem ffmpeg/libx264: ignorado"); return }
+        let Some(mut p) = projecto_curto(&pasta) else { return };
+        p.brutos[0].original.caminho = f.to_string_lossy().into();
+        p.brutos[0].media.duracao_ms = 24_000;
+        p.linha_do_tempo.faixas[0].clips[0].saida_ms = 24_000;
+        (p.destino.largura, p.destino.altura) = (180, 320); // só interessa o som
+        let saida = pasta.join("final.mp4");
+        exportar(&p, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+        let (antes, depois) = (f.to_string_lossy().into_owned(), saida.to_string_lossy().into_owned());
+        let ganho = |t: f64| rms_db(&depois, t, 0.6) - rms_db(&antes, t, 0.6);
+        let pausas: Vec<f64> = [3.3, 7.3, 11.3, 15.3, 19.3].iter().map(|&t| ganho(t)).collect();
+        let o = Command::new("ffmpeg").args(["-hide_banner", "-nostats", "-i", &depois, "-vn", "-af", "loudnorm=print_format=json", "-f", "null", "-"]).output().unwrap();
+        let m = medida_do_loudnorm(&String::from_utf8_lossy(&o.stderr)).unwrap();
+        let (i, tp): (f64, f64) = (m.input_i.parse().unwrap(), m.input_tp.parse().unwrap());
+        eprintln!("ganho nas pausas {pausas:.1?} · {i} LUFS · pico {tp} dBTP");
+        let (min, max) = pausas.iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        assert!(max - min < 1.0, "o ganho varia nas pausas: {pausas:.1?}");
+        assert!((i + 14.0).abs() <= 1.0, "{i} LUFS");
+        assert!(tp <= -0.9, "pico {tp} dBTP");
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
