@@ -738,36 +738,13 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await separador(browser, "Som");
     if ((await clicarBotao(browser, "Escolher música")) !== "ok") throw new Error("botão «Escolher música» indisponível");
     await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
-    await (await browser.$(".visor-regua")).click();
-    await browser.keys("Home");
-    await browser.pause(500);
-    // Observa-se dentro da página, a cada imagem: o vídeo tem 6 s, e numa máquina lenta acabava entre duas perguntas do teste.
-    await browser.execute(() => {
-      const p = document.querySelector(".visor-palco");
-      const log = (window.__hnMusica = []);
-      const ver = () => {
-        const a = p.querySelector("audio.visor-musica");
-        if (a && p.dataset.aTocar === "true") log.push([Number(p.dataset.t), a.currentTime * 1000, a.volume, a.paused, performance.now()]);
-        if (log.length < 5000 && window.__hnMusica === log) requestAnimationFrame(ver);
-      };
-      ver();
-    });
-    await browser.keys(" ");
-    await browser.waitUntil(() => browser.execute(() => {
-      const d = document.querySelector(".visor-palco").dataset;
-      return window.__hnMusica.length > 0 && d.aTocar === "false" && d.t === d.total;
-    }), { timeout: 45_000, interval: 300, timeoutMsg: "o visor não tocou até ao fim" });
+    const m = await musicaContraOVideo(browser);
     await foto("94-musica-no-visor");
-    // O primeiro segundo e meio é o arranque.
-    const vistas = (await browser.execute(() => window.__hnMusica.splice(0))).filter((x) => x[0] > 1500);
-    const paradas = vistas.filter((x) => x[3]).length;
-    const pior = Math.max(...vistas.map((x) => Math.abs(x[1] - x[0])));
-    const intervalo = Math.max(...vistas.slice(1).map((x, i) => x[4] - vistas[i][4]));
-    console.log(`[música] ${vistas.length} imagens, ${paradas} com a música parada, pior desvio ${Math.round(pior)} ms, maior espera entre imagens ${Math.round(intervalo)} ms`);
-    if (vistas.length < 30) throw new Error(`só se viram ${vistas.length} imagens com o vídeo a tocar`);
-    if (paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${paradas} de ${vistas.length} imagens`);
-    if (pior > 350) throw new Error(`a música não acompanha o relógio: ${Math.round(pior)} ms`);
-    if (!vistas.some((x) => x[2] > 0)) throw new Error("a música estava sem volume");
+    console.log(`[música] ${JSON.stringify(m)}`);
+    if (m.paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${m.paradas} de ${m.imagens} imagens`);
+    // A seguir a um corte, uma imagem pode apanhar a música ainda a acertar-se.
+    if (m.meio > 100 || m.longe > m.imagens / 10) throw new Error(`a música não acompanha o vídeo: a meio ${m.meio} ms, e longe em ${m.longe} de ${m.imagens} imagens`);
+    if (!(m.volume > 0)) throw new Error("a música estava sem volume");
     await browser.pause(400);
     if (!(await browser.execute(() => document.querySelector("audio.visor-musica").paused))) throw new Error("a música continuou depois de o visor parar");
   });
@@ -1297,28 +1274,10 @@ async function testarRitmo(browser, passo, foto, pastaExportar) {
 
   await passo("ritmo: a música toca certa com o vídeo", async () => {
     await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
-    await (await browser.$(".visor-regua")).click();
-    await browser.keys("Home");
-    await browser.pause(500);
-    await browser.keys(" ");
-    const desvios = await browser.executeAsync((feito) => {
-      const p = document.querySelector(".visor-palco");
-      const a = p.querySelector("audio.visor-musica");
-      const v = [];
-      const fim = performance.now() + 12_000;
-      const ver = () => {
-        if (p.dataset.aTocar === "true" && !a.paused && Number(p.dataset.t) > 1000) v.push(a.currentTime * 1000 - Number(p.dataset.t));
-        if (v.length < 180 && performance.now() < fim) requestAnimationFrame(ver);
-        else feito(v);
-      };
-      ver();
-    });
-    await browser.keys(" ");
-    const ordem = desvios.map(Math.abs).sort((x, y) => x - y);
-    const meio = ordem[Math.floor(ordem.length / 2)];
-    console.log(`[ritmo] desvio da música no visor: mediana ${Math.round(meio)} ms, pior ${Math.round(ordem[ordem.length - 1])} ms (${ordem.length} imagens)`);
-    if (!(ordem.length > 30)) throw new Error("a música não tocou com o vídeo");
-    if (!(meio <= 60)) throw new Error(`a música anda a ${Math.round(meio)} ms do vídeo`);
+    const m = await musicaContraOVideo(browser);
+    console.log(`[ritmo] desvio da música no visor: mediana ${m.meio} ms, pior ${m.pior} ms (${m.imagens} imagens, ${m.porSegundo} por segundo)`);
+    if (m.paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${m.paradas} de ${m.imagens} imagens`);
+    if (!(m.meio <= 60)) throw new Error(`a música anda a ${m.meio} ms do vídeo`);
   });
 
   await passo("ritmo: do mesmo projecto sai outro vídeo, com outro início", async () => {
@@ -1542,6 +1501,50 @@ const visor = (browser) =>
       texto: p.innerText,
     };
   });
+
+/**
+ * Toca do princípio ao fim e compara a música com o vídeo que se vê, os dois lidos no mesmo instante. Não depende de quantas
+ * imagens por segundo a máquina consegue: sem placa gráfica o visor pode andar a 3, e a música tem de estar certa à mesma.
+ */
+async function musicaContraOVideo(browser) {
+  await (await browser.$(".visor-regua")).click();
+  await browser.keys("Home");
+  await browser.pause(500);
+  await browser.execute(() => {
+    const p = document.querySelector(".visor-palco");
+    const log = (window.__hnMusica = []);
+    const ver = () => {
+      const [a, v] = [p.querySelector("audio.visor-musica"), p.querySelector("video.activo")];
+      if (a && v && p.dataset.aTocar === "true" && !v.paused && !v.seeking) {
+        log.push({ pedaco: Number(p.dataset.pedaco), video: v.currentTime * 1000, musica: a.currentTime * 1000, volume: a.volume, parada: a.paused, agora: performance.now() });
+      }
+      if (log.length < 5000 && window.__hnMusica === log) requestAnimationFrame(ver);
+    };
+    ver();
+  });
+  await browser.keys(" ");
+  await browser.waitUntil(() => browser.execute(() => {
+    const d = document.querySelector(".visor-palco").dataset;
+    return window.__hnMusica.length > 0 && d.aTocar === "false" && d.t === d.total;
+  }), { timeout: 60_000, interval: 300, timeoutMsg: "o visor não tocou até ao fim" });
+  const { log, clips } = await browser.executeAsync((feito) => {
+    window.__TAURI_INTERNALS__.invoke("projecto_abrir", { caminho: localStorage.getItem("hn-estudio.corte.ultimo-projecto") })
+      .then((p) => feito({ log: window.__hnMusica.splice(0), clips: p.linha_do_tempo.faixas.find((f) => f.tipo === "video").clips }), (e) => feito({ log: [], clips: [], falhou: String(e) }));
+  });
+  // Onde vai o vídeo, na linha do tempo. O primeiro segundo é o arranque; na passagem de um plano ao outro o número ainda é o do anterior.
+  const v = log.flatMap((x) => {
+    const c = clips[x.pedaco];
+    if (!c || x.video < c.entrada_ms - 45 || x.video > c.saida_ms + 45) return [];
+    const t = c.posicao_ms + (x.video - c.entrada_ms) / c.velocidade;
+    return t > 1000 ? [{ ...x, t, desvio: Math.abs(x.musica - t) }] : [];
+  });
+  if (v.length < 5 || v.at(-1).t - v[0].t < 3000) throw new Error(`não se viu o vídeo a tocar com a música: ${v.length} imagens de ${log.length}, ${clips.length} planos`);
+  const desvios = v.map((x) => x.desvio).sort((x, y) => x - y);
+  return {
+    imagens: v.length, porSegundo: Math.round((1000 * (v.length - 1)) / (v.at(-1).agora - v[0].agora)), paradas: v.filter((x) => x.parada).length,
+    meio: Math.round(desvios[desvios.length >> 1]), pior: Math.round(desvios.at(-1)), longe: desvios.filter((d) => d > 350).length, volume: Math.max(...v.map((x) => x.volume)),
+  };
+}
 
 /** Toca com o espaço até ao fim e devolve o que se viu a cada imagem: [pedaço, ms no bruto, ms de relógio, vídeo]. */
 async function tocarAteAoFim(browser) {
