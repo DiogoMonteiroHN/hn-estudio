@@ -28,6 +28,12 @@ pub struct PlanoVisto {
     pub foco: Option<[f64; 4]>,
     /// Marcas de outros que se leem, para perguntar ao Davi.
     pub marcas_de_outros: Vec<String>,
+    /// Para que serve: `fala`, `processo`, `resultado`, `produto`, `ambiente`, `grafismo` ou `descartar`; vazio = por ver.
+    pub papel: String,
+    /// A IA viu a imagem nítida noutro sítio e desfocada no que interessa (isso não se mede no computador).
+    pub assunto_desfocado: bool,
+    /// O que a IA não conseguiu ver bem, numa frase; vazio = sem dúvidas.
+    pub duvida: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

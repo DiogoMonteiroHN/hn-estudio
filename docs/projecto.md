@@ -45,7 +45,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `som` | objecto | tratamento do som (abaixo); por omissão, nenhum |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
 | `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
-| `ia` | objecto | `planos` vistos e `decisoes` da IA (`projecto/ia.rs`); vazio por omissão |
+| `ia` | objecto | `planos` vistos e `decisoes` da IA (abaixo; `projecto/ia.rs`); vazio por omissão |
 | `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
 | `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão |
 
@@ -122,6 +122,16 @@ receita, para os planos que se montarem depois de a escolher; `null` = nada), `o
 música (escritas pelo Davi), e `fontes[]` (`bruto_id`, `origem`, `licenca`, `feito_com_ia`): os brutos que não foram
 filmados. O Entregar avisa se faltar uma licença ou se houver no vídeo imagem feita com IA. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
 tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
+
+### `ia` (frente «olhos»)
+`planos[]`: o que se viu em cada bruto. `id`, `bruto_id`, `inicio_ms`/`fim_ms` (no bruto), `descricao`, `etiquetas[]` (minúsculas,
+sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
+altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).
+Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trechos em que **nada** está nítido; `assunto_desfocado`
+é a IA que o diz, quando o nítido é outra coisa. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
+
+O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
+bruto noutra peça, ou com outro nome, não se paga outra vez.
 
 ### `motion`
 `abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:

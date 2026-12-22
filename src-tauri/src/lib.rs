@@ -9,6 +9,7 @@ pub mod entregar;
 pub mod janela;
 pub mod motion;
 mod hub;
+pub mod ia; // olhos · a IA vê os brutos
 // Fase 2 · ritmo: batidas, receitas, pasta vigiada, som
 pub mod ritmo;
 // Fase 2 · imagem: cor avançada, acabamento e efeitos
@@ -110,6 +111,12 @@ pub fn run() {
             ritmo::receitas::receita_guardar, // ritmo
             ritmo::receitas::receita_apagar, // ritmo
             ritmo::receitas::receita_aplicar, // ritmo
+            // olhos · ver os brutos
+            ia::comandos::ia_estado,
+            ia::comandos::ia_preparar,
+            ia::comandos::ia_ver,
+            ia::comandos::ia_cancelar,
+            ia::comandos::ia_imagem,
             // F3 · ligação ao Hub
             hub::hub_entrar,
             hub::hub_retomar_sessao,

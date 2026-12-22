@@ -224,6 +224,11 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     })
 }
 
+/// A cópia deste bruto, se já estiver feita (olhos: as imagens pequenas da lista não obrigam a fazê-la).
+pub fn ja_feita(pasta_cache: &Path, b: &Bruto) -> Option<PathBuf> {
+    Some(pasta_cache.join(format!("{}.mp4", chave_do_bruto(b).0))).filter(|c| c.is_file())
+}
+
 /// Um ficheiro .mp4 da pasta das cópias (nunca pastas nem atalhos).
 struct Ficheiro {
     nome: String,

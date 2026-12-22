@@ -45,6 +45,12 @@ export interface PlanoVisto {
   /** 0–1 do fotograma: x, y, largura, altura. */
   foco: [number, number, number, number] | null;
   marcas_de_outros: string[];
+  /** `fala`, `processo`, `resultado`, `produto`, `ambiente`, `grafismo` ou `descartar`; vazio = por ver. */
+  papel: string;
+  /** Nítido noutro sítio e desfocado no que interessa. */
+  assunto_desfocado: boolean;
+  /** O que a IA não conseguiu ver bem; vazio = sem dúvidas. */
+  duvida: string;
 }
 
 export interface Decisao {

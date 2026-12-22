@@ -1,0 +1,197 @@
+//! Dividir um bruto em planos e escolher os poucos fotogramas que a IA vai ver de cada um. Cálculo puro.
+//!
+//! Um bruto é muitas vezes um só take comprido: depois dos cortes que a imagem tem, os pedaços grandes dividem-se onde o
+//! que se vê muda mais (outro gesto, outro enquadramento), de preferência fora das palavras.
+
+use super::medir::{Amostra, Medidas};
+use crate::projecto::ia::PlanoVisto;
+use crate::projecto::{novo_id, Palavra, Trecho};
+
+/// Um pedaço nunca fica mais curto do que isto por se dividir.
+const MINIMO_MS: i64 = 2500;
+/// Quantos planos se quer, no máximo, num bruto comprido (cada um custa fotogramas).
+const PLANOS_NO_MAXIMO: i64 = 45;
+/// Diferença (0–255) abaixo da qual a imagem está parada: um plano parado pode ser três vezes mais comprido.
+const PARADO: f32 = 5.0;
+/// Amostras de cada lado que se comparam (1 s).
+const LADO: usize = 5;
+/// Um corte a esta distância de outro é um clarão ou uma imagem solta, não um plano.
+const CORTE_MINIMO_MS: i64 = 300;
+
+/// Quanto o que se vê muda à volta da amostra `i`.
+fn novidade(m: &Medidas, i: usize) -> f32 {
+    let media = |r: std::ops::Range<usize>| -> Vec<f32> {
+        let n = r.len().max(1) as f32;
+        let mut s = vec![0f32; m.quadros[i].len()];
+        r.for_each(|k| s.iter_mut().zip(&m.quadros[k]).for_each(|(a, b)| *a += b / n));
+        s
+    };
+    let (antes, depois) = (media(i.saturating_sub(LADO)..i), media(i..(i + LADO).min(m.quadros.len())));
+    antes.iter().zip(&depois).map(|(a, b)| (a - b).abs()).sum::<f32>() / antes.len().max(1) as f32
+}
+
+fn partir(m: &Medidas, muda: &[f32], palavras: &[Palavra], t: Trecho, maximo: i64, v: &mut Vec<Trecho>) {
+    let dura = t.fim_ms - t.inicio_ms;
+    if dura <= maximo || dura < 2 * MINIMO_MS {
+        return v.push(t);
+    }
+    let dentro = |a: &Amostra| a.ms >= t.inicio_ms + MINIMO_MS && a.ms <= t.fim_ms - MINIMO_MS;
+    let meio = t.inicio_ms + dura / 2;
+    let melhor = m
+        .amostras
+        .iter()
+        .enumerate()
+        .filter(|(i, a)| *i > 0 && dentro(a))
+        .map(|(i, a)| {
+            let n = muda.get(i).copied().unwrap_or(0.0);
+            let a_falar = palavras.iter().any(|w| w.inicio_ms < a.ms && a.ms < w.fim_ms);
+            // Em empate (imagem parada) prefere-se o meio.
+            let longe = (a.ms - meio).abs() as f32 / dura as f32;
+            (a.ms, n, (n + 1.0) * if a_falar { 0.5 } else { 1.0 } * (1.0 - 0.3 * longe))
+        })
+        .max_by(|x, y| x.2.total_cmp(&y.2));
+    match melhor {
+        Some((ms, n, _)) if n >= PARADO || dura > 3 * maximo => {
+            partir(m, muda, palavras, Trecho { fim_ms: ms, ..t }, maximo, v);
+            partir(m, muda, palavras, Trecho { inicio_ms: ms, ..t }, maximo, v);
+        }
+        _ => v.push(t),
+    }
+}
+
+/// Os planos de um bruto, por ordem e sem buracos. Os pretos saem já marcados (não vão à IA).
+pub fn dividir(bruto_id: &str, m: &Medidas, palavras: &[Palavra]) -> Vec<PlanoVisto> {
+    let pretos = super::medir::pretos(m);
+    let desfocados = super::medir::desfocados(m);
+    let mut marcas: Vec<i64> = vec![0];
+    marcas.extend(pretos.iter().flat_map(|t| [t.inicio_ms, t.fim_ms]));
+    marcas.extend(&m.cortes_ms);
+    marcas.retain(|x| (0..m.duracao_ms).contains(x));
+    marcas.push(m.duracao_ms);
+    marcas.sort_unstable();
+    // Marcas quase juntas (o corte para o preto e o início dele) são a mesma. O princípio e o fim ficam sempre.
+    let mut certas: Vec<i64> = Vec::new();
+    for x in marcas {
+        if certas.last().is_none_or(|u| x - u >= CORTE_MINIMO_MS) {
+            certas.push(x);
+        }
+    }
+    if certas.len() > 1 {
+        certas.pop(); // a última marca, encostada ao fim ou o próprio fim
+    }
+    certas.push(m.duracao_ms);
+    let muda: Vec<f32> = (0..m.quadros.len()).map(|i| novidade(m, i)).collect();
+    let maximo = (m.duracao_ms / PLANOS_NO_MAXIMO).clamp(10_000, 60_000);
+    let mut v = Vec::new();
+    for par in certas.windows(2) {
+        let t = Trecho { inicio_ms: par[0], fim_ms: par[1] };
+        let meio = (t.inicio_ms + t.fim_ms) / 2;
+        let preto = pretos.iter().any(|p| p.inicio_ms <= meio && meio < p.fim_ms);
+        let mut partes = Vec::new();
+        if preto {
+            partes.push(t);
+        } else {
+            partir(m, &muda, palavras, t, maximo, &mut partes);
+        }
+        v.extend(partes.into_iter().map(|t| {
+            let desfocado = desfocados
+                .iter()
+                .map(|d| Trecho { inicio_ms: d.inicio_ms.max(t.inicio_ms), fim_ms: d.fim_ms.min(t.fim_ms) })
+                .filter(|d| d.fim_ms > d.inicio_ms)
+                .collect();
+            let mut p = PlanoVisto { id: novo_id(), bruto_id: bruto_id.into(), inicio_ms: t.inicio_ms, fim_ms: t.fim_ms, desfocado, ..Default::default() };
+            if preto {
+                p.descricao = "Imagem preta".into();
+                p.etiquetas = vec!["preto".into()];
+                p.papel = "descartar".into();
+            }
+            p
+        }));
+    }
+    v
+}
+
+/// Que momentos mostrar à IA: um por cada 4 s, de 1 a 4, repartidos pelo plano, cada um no ponto mais nítido por perto.
+pub fn fotogramas(m: &Medidas, p: &PlanoVisto) -> Vec<i64> {
+    let dura = p.fim_ms - p.inicio_ms;
+    let n = ((dura + 2000) / 4000).clamp(1, 4);
+    let mut v: Vec<i64> = (0..n)
+        .map(|k| {
+            let alvo = p.inicio_ms + dura * (2 * k + 1) / (2 * n);
+            let folga = (dura / (3 * n)).min(1000);
+            m.amostras
+                .iter()
+                .filter(|a| (a.ms - alvo).abs() <= folga && a.ms >= p.inicio_ms && a.ms < p.fim_ms && !a.preto)
+                .max_by(|a, b| a.nitidez.unwrap_or(0.0).total_cmp(&b.nitidez.unwrap_or(0.0)))
+                .map_or(alvo, |a| a.ms)
+        })
+        .collect();
+    v.dedup();
+    v
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// `cenas`: (segundos, luz do quadro inteiro, preto).
+    fn medidas(cenas: &[(i64, f32, bool)]) -> Medidas {
+        let mut m = Medidas::default();
+        for &(s, luz, preto) in cenas {
+            if m.duracao_ms > 0 {
+                m.cortes_ms.push(m.duracao_ms);
+            }
+            for k in 0..s * 5 {
+                m.amostras.push(Amostra { ms: m.duracao_ms + k * 200, nitidez: Some(0.5), preto });
+                m.quadros.push(vec![luz; 8]);
+            }
+            m.duracao_ms += s * 1000;
+        }
+        m
+    }
+    fn tempos(v: &[PlanoVisto]) -> Vec<(i64, i64)> {
+        v.iter().map(|p| (p.inicio_ms, p.fim_ms)).collect()
+    }
+
+    #[test]
+    fn corta_onde_a_imagem_corta_e_marca_o_preto() {
+        let v = dividir("b", &medidas(&[(5, 100.0, false), (2, 0.0, true), (6, 150.0, false)]), &[]);
+        assert_eq!(tempos(&v), vec![(0, 5000), (5000, 7000), (7000, 13_000)]);
+        assert_eq!(v.iter().map(|p| p.papel.as_str()).collect::<Vec<_>>(), ["", "descartar", ""]);
+    }
+
+    #[test]
+    fn um_take_comprido_parte_onde_o_gesto_muda_e_um_parado_nao() {
+        // Sem corte nenhum, mas aos 9 s passa a ver-se outra coisa.
+        let mut m = medidas(&[(9, 60.0, false), (7, 160.0, false)]);
+        m.cortes_ms.clear();
+        let v = dividir("b", &m, &[]);
+        assert_eq!(v.len(), 2);
+        assert!((v[0].fim_ms - 9000).abs() <= 400, "{:?}", tempos(&v));
+        // A falar para a câmara, sempre igual: 20 s num plano só; 60 s já é comprido demais.
+        assert_eq!(dividir("b", &medidas(&[(20, 90.0, false)]), &[]).len(), 1);
+        let v = dividir("b", &medidas(&[(60, 90.0, false)]), &[]);
+        assert!(v.len() > 1 && v.iter().all(|p| p.fim_ms - p.inicio_ms <= 3 * 10_000), "{:?}", tempos(&v));
+    }
+
+    #[test]
+    fn sem_buracos_mesmo_com_marcas_encostadas_as_pontas() {
+        let mut m = medidas(&[(10, 100.0, false)]);
+        m.cortes_ms = vec![120, 4000, 4080, 9900];
+        let v = dividir("b", &m, &[]);
+        assert_eq!(tempos(&v), vec![(0, 4000), (4000, 10_000)]);
+        m.duracao_ms = 200;
+        assert_eq!(tempos(&dividir("b", &m, &[])), vec![(0, 200)]);
+    }
+
+    #[test]
+    fn escolhe_poucos_fotogramas_e_os_mais_nitidos() {
+        let mut m = medidas(&[(12, 100.0, false)]);
+        m.amostras[13].nitidez = Some(0.9); // 2,6 s, perto dos 2 s
+        let p = |inicio_ms, fim_ms| PlanoVisto { inicio_ms, fim_ms, ..Default::default() };
+        let f = fotogramas(&m, &p(0, 12_000));
+        assert_eq!((f.len(), f[0]), (3, 2600));
+        assert!(f.windows(2).all(|x| x[0] < x[1]));
+        assert_eq!(fotogramas(&m, &p(3000, 4000)).len(), 1);
+    }
+}
