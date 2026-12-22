@@ -87,7 +87,7 @@ export function escolher(medidas: Medida[], duracao: number, quantos = 5): numbe
 }
 
 /** Quantos momentos se medem ao longo do vídeo. */
-const AMOSTRAS = 30;
+const AMOSTRAS = 24;
 const LARGURA = 270;
 /** Só o meio da altura: em cima e em baixo ficam os botões das redes e as legendas, que são sempre nítidas. */
 const DE = 0.15;
