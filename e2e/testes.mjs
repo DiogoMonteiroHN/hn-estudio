@@ -756,8 +756,35 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
   });
+  await testarOlhos(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
   await testarRitmo(browser, passo, foto);
+}
+
+/** Olhos: dividir e medir um bruto corre no computador; vê-lo com a IA pede uma chave, que aqui não há. */
+async function testarOlhos(browser, passo, foto) {
+  await passo("olhos: divide o bruto em planos e diz quanto custa vê-lo, sem chave e sem gastar", async () => {
+    const r = await browser.executeAsync((feito) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+      (async () => {
+        const projecto = await invocar("projecto_abrir", { caminho });
+        const brutoId = projecto.brutos[0].id;
+        const e = await invocar("ia_preparar", { projecto, brutoId });
+        const outra = await invocar("ia_estado", { projecto });
+        const semChave = await invocar("ia_ver", { projecto, brutoId }).then(() => "viu", (x) => String(x));
+        return { e, guardado: outra.find((x) => x.bruto_id === brutoId)?.preparado, semChave };
+      })().then(feito, (x) => feito({ falhou: String(x) }));
+    });
+    if (r.falhou) throw new Error(r.falhou);
+    console.log(`[olhos] ${JSON.stringify(r)}`);
+    if (!r.e.preparado || !(r.e.por_ver > 0) || !(r.e.custo > 0)) throw new Error(`não preparou: ${JSON.stringify(r.e)}`);
+    if (!r.guardado) throw new Error("o que se mediu não ficou guardado");
+    if (!r.semChave.includes("Falta a chave")) throw new Error(`sem chave disse: ${r.semChave}`);
+    await esperarTexto(browser, "O que a IA viu", 5_000, "falta o cartão «O que a IA viu»");
+    await esperarTexto(browser, "Falta a chave da Anthropic", 10_000, "não avisa que falta a chave");
+    await foto("96-o-que-a-ia-viu");
+  });
 }
 
 const batidasNoEcra = (browser) => browser.execute(() => {

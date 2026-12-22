@@ -15,6 +15,7 @@ import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
 import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
+import { VerBrutos } from "../ia/VerBrutos"; // olhos
 import type { NoMontar } from "../montar/contexto";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
@@ -32,6 +33,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: SugestoesDoCorte },
+  { onde: "ia-fez", Componente: VerBrutos }, // olhos
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
