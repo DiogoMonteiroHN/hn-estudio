@@ -1,6 +1,6 @@
 // Ritmo · chamadas ao Rust (src-tauri/src/ritmo/).
 import { invoke } from "@tauri-apps/api/core";
-import type { Clip, EstiloLegendas, Musica, Projecto, QuemManda, Ritmo, Som } from "../corte/projecto";
+import type { Clip, EstiloLegendas, Musica, Projecto, QuemManda, Ritmo, Som, Traducao } from "../corte/projecto";
 
 export interface Contagem {
   ficheiro: string;
@@ -87,3 +87,22 @@ export const receitasLer = () => invoke<Receita[]>("receitas_ler");
 export const receitaGuardar = (projecto: Projecto, nome: string) => invoke<Receita>("receita_guardar", { projecto, nome });
 export const receitaApagar = (id: string) => invoke<void>("receita_apagar", { id });
 export const receitaAplicar = (projecto: Projecto, receita: Receita) => invoke<Projecto>("receita_aplicar", { projecto, receita });
+
+/** Uma versão a exportar (espelho de `ritmo/versoes.rs`). */
+export interface Versao {
+  /** Id do clip do início; `null` = o vídeo como está. */
+  abertura: string | null;
+  lingua: string;
+  duracao_ms: number;
+  /** Toma o lugar do primeiro plano ou entra antes dele. */
+  troca: boolean | null;
+  /** O que impede de a exportar. */
+  falta: string | null;
+  por_ler: boolean;
+}
+export const versoesPlanear = (projecto: Projecto) => invoke<Versao[]>("versoes_planear", { projecto });
+export const versoesProjecto = (projecto: Projecto, v: Pick<Versao, "abertura" | "lingua">) =>
+  invoke<Projecto>("versoes_projecto", { projecto, abertura: v.abertura, lingua: v.lingua });
+/** Traduz o que falta (ou tudo) com a chave da Anthropic do Davi. */
+export const versoesTraduzir = (projecto: Projecto, lingua: string, deNovo: boolean) =>
+  invoke<{ traducao: Traducao; novas: number; dolares: number }>("versoes_traduzir", { projecto, lingua, deNovo });

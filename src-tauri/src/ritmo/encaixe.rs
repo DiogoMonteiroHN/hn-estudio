@@ -32,15 +32,15 @@ pub struct Encaixe {
 }
 
 /// Trechos do bruto (ms) que não se podem cortar nem deixar entrar.
-struct Protegido {
+pub(super) struct Protegido {
     fala: Vec<(i64, i64)>,
     /// Desfocado: não se corta aqui por causa disto, mas não se deixa entrar mais.
     maus: Vec<(i64, i64)>,
     /// O bruto tem som e ainda não foi ouvido: não se sabe onde há fala.
-    por_ouvir: bool,
+    pub(super) por_ouvir: bool,
 }
 
-fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
+pub(super) fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
     let maus = p.ia.planos.iter().filter(|x| x.bruto_id == b.id).flat_map(|x| &x.desfocado).map(|t| (t.inicio_ms, t.fim_ms)).collect();
     let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == b.id) else {
         return Protegido { fala: vec![], maus, por_ouvir: b.media.audio.is_some() };
@@ -67,7 +67,7 @@ fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
 }
 
 impl Protegido {
-    fn tem_fala(&self, de: i64, ate: i64) -> bool {
+    pub(super) fn tem_fala(&self, de: i64, ate: i64) -> bool {
         self.fala.iter().any(|(i, f)| *i < ate && *f > de)
     }
     /// Até onde pode andar uma ponta que está em `x`, para trás e para a frente, sem tocar em fala.
@@ -83,12 +83,12 @@ impl Protegido {
 
 /// Quanto (ms do bruto) cada ponta de um plano pode andar: a de saída para trás/para a frente, a de entrada idem.
 #[derive(Debug, Clone, Copy)]
-struct Margem {
+pub(super) struct Margem {
     saida: (i64, i64),
     entrada: (i64, i64),
 }
 
-fn margem(clips: &[Clip], i: usize, b: &Bruto, pr: &Protegido) -> Margem {
+pub(super) fn margem(clips: &[Clip], i: usize, b: &Bruto, pr: &Protegido) -> Margem {
     let c = &clips[i];
     if pr.por_ouvir {
         return Margem { saida: (c.saida_ms, c.saida_ms), entrada: (c.entrada_ms, c.entrada_ms) };
@@ -107,7 +107,7 @@ fn margem(clips: &[Clip], i: usize, b: &Bruto, pr: &Protegido) -> Margem {
 }
 
 /// O clip com mais `falta` ms na linha do tempo (ou menos), se couber: primeiro na ponta da saída, depois na da entrada.
-fn com_duracao(c: &Clip, m: &Margem, falta: i64) -> Option<Clip> {
+pub(super) fn com_duracao(c: &Clip, m: &Margem, falta: i64) -> Option<Clip> {
     let nova = c.duracao_ms() + falta;
     if nova < PLANO_MINIMO.min(c.duracao_ms()) {
         return None;
@@ -132,7 +132,7 @@ pub fn batidas_na_linha(p: &Projecto) -> Vec<(i64, bool)> {
     p.ritmo.batidas_ms.iter().filter(|b| **b >= inicio).map(|b| (b - inicio, p.ritmo.fortes_ms.contains(b))).collect()
 }
 
-fn clips_por_ordem(p: &Projecto) -> Vec<Clip> {
+pub(super) fn clips_por_ordem(p: &Projecto) -> Vec<Clip> {
     let mut v = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
     v.sort_by_key(|c| c.posicao_ms);
     v
@@ -149,7 +149,7 @@ fn de_origem(p: &Projecto) -> Vec<Clip> {
     clips
 }
 
-fn encostar(clips: &mut [Clip]) {
+pub(super) fn encostar(clips: &mut [Clip]) {
     let mut posicao = 0;
     for c in clips {
         c.posicao_ms = posicao;

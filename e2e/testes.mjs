@@ -758,7 +758,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   });
   await testarOlhos(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
-  await testarRitmo(browser, passo, foto);
+  await testarRitmo(browser, passo, foto, pastaExportar);
 }
 
 /** Olhos: dividir e medir um bruto corre no computador; vê-lo com a IA pede uma chave, que aqui não há. */
@@ -812,7 +812,7 @@ const batidasNoEcra = (browser) => browser.execute(() => {
   return { todas: quantas(""), cortes: quantas(".corte"), pedacos: document.querySelectorAll(".corte-pedaco").length, resumo: document.querySelector(".ritmo-resumo")?.textContent ?? "" };
 });
 
-async function testarRitmo(browser, passo, foto) {
+async function testarRitmo(browser, passo, foto, pastaExportar) {
   // Os testes seguintes contam com o projecto como estava: guarda-se e repõe-se no fim.
   const projecto = (gravar) => browser.executeAsync((gravar, feito) => {
     const invocar = window.__TAURI_INTERNALS__.invoke;
@@ -878,6 +878,26 @@ async function testarRitmo(browser, passo, foto) {
     console.log(`[ritmo] desvio da música no visor: mediana ${Math.round(meio)} ms, pior ${Math.round(ordem[ordem.length - 1])} ms (${ordem.length} imagens)`);
     if (!(ordem.length > 30)) throw new Error("a música não tocou com o vídeo");
     if (!(meio <= 60)) throw new Error(`a música anda a ${Math.round(meio)} ms do vídeo`);
+  });
+
+  await passo("ritmo: do mesmo projecto sai outro vídeo, com outro início", async () => {
+    await browser.execute(() => window.__hnTeste.ir("entregar"));
+    await esperarTexto(browser, "Aberturas e línguas", 15_000, "falta o cartão «Aberturas e línguas» no Entregar");
+    const plano = await browser.execute(() => {
+      const s = document.querySelector('select[aria-label="Juntar outra abertura"]');
+      if (!s || s.options.length < 2) return null;
+      s.value = s.options[s.options.length - 1].value;
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      return s.options[s.options.length - 1].text;
+    });
+    if (!plano) throw new Error("não há planos para servir de abertura");
+    await esperarTexto(browser, "Saem 2 vídeos", 10_000, "a abertura não ficou");
+    if ((await clicarBotao(browser, "Exportar esta versão")) !== "ok") throw new Error("não há «Exportar esta versão»");
+    await browser.waitUntil(async () => /1 vídeo pronto|não saiu/.test(await browser.execute(() => document.querySelector("main").innerText)), { timeout: 90_000, interval: 400, timeoutMsg: "a versão não acabou de exportar" });
+    await foto("99-aberturas-e-linguas");
+    const mp4 = path.join(pastaExportar, "Teste automatico · abertura 2.mp4");
+    if (!existsSync(mp4)) throw new Error(`não saiu «${mp4}»: ${await browser.execute(() => document.querySelector("main .corte-erro")?.textContent ?? "sem erro no ecrã")}`);
+    console.log(`[ritmo] outra abertura: ${plano}`);
   });
 
   await browser.execute(() => window.__hnTeste.ir("hoje"));

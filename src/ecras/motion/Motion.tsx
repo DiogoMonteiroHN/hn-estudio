@@ -28,7 +28,7 @@ const NOMES: Record<Elemento, { titulo: string; detalhe: string; texto: string; 
   },
 };
 
-interface DaMarca {
+export interface DaMarca {
   estado: EstadoDaMarca;
   cor: string;
 }
@@ -55,7 +55,7 @@ function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca)
   return serve && e.imagem ? null : k.tudo;
 }
 
-async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca, caminho: string) {
+export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca, caminho: string) {
   await Promise.all(["800", "700", "600"].map((peso) => document.fonts.load(`${peso} 60px Montserrat`))).catch(() => undefined);
   const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   let logo: Parameters<typeof desenharElemento>[2]["logo"] = (marca?.nome ?? "HIT NAILS").toLocaleUpperCase("pt-PT");
@@ -83,13 +83,16 @@ async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, 
   return { imagem, rect };
 }
 
-export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
+/** A marca com que se desenha (também usada pelas versões noutra língua, em ecras/ritmo). */
+export function useDaMarca(projecto: Projecto): DaMarca {
   const { peca } = useNavegacao();
-  const estadoMarca = useMarcaDaPeca(peca?.marca ?? projecto.peca.marca);
-  const m = useMemo<DaMarca>(
-    () => ({ estado: estadoMarca, cor: coresDeDestaque(estadoMarca.tipo === "lida" ? estadoMarca.marca : null)[0].hex }),
-    [estadoMarca],
-  );
+  const estado = useMarcaDaPeca(peca?.marca ?? projecto.peca.marca);
+  return useMemo(() => ({ estado, cor: coresDeDestaque(estado.tipo === "lida" ? estado.marca : null)[0].hex }), [estado]);
+}
+
+export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
+  const m = useDaMarca(projecto);
+  const estadoMarca = m.estado;
   const mudar = (qual: Elemento, parte: Partial<ElementoMotion>) =>
     alterar((p) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...parte } } }));
   return (

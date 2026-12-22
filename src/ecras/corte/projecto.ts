@@ -89,6 +89,22 @@ export interface Ritmo {
   licenca: string | null;
   /** Os brutos que não foram filmados: de um banco de vídeos ou feitos por IA. */
   fontes: { bruto_id: string; origem: string | null; licenca: string | null; feito_com_ia: boolean }[];
+  /** Outros vídeos a tirar deste projecto (`ritmo/versoes.rs`). */
+  versoes: Versoes;
+}
+
+export interface Versoes {
+  /** Planos (id do clip) que também servem de início. */
+  aberturas: string[];
+  /** Línguas das legendas além do português. */
+  linguas: string[];
+  traducoes: Traducao[];
+}
+export interface Traducao {
+  lingua: string;
+  frases: { chave: string; original: string; texto: string }[];
+  /** Quem fala a língua e já a leu. */
+  lida_por: string | null;
 }
 
 export type QuemManda = "voz" | "misto" | "musica";

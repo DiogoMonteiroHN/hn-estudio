@@ -10,11 +10,13 @@ import { build } from "esbuild";
 const pasta = mkdtempSync(join(tmpdir(), "hn-ritmo-"));
 let r: any;
 let e: any;
+let m: any;
 before(async () => {
   const src = (f: string) => fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url));
-  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
+  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts"), musica: src("corte/musicaNoVisor.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
   r = await import(pathToFileURL(join(pasta, "ritmo.mjs")).href);
   e = await import(pathToFileURL(join(pasta, "edicao.mjs")).href);
+  m = await import(pathToFileURL(join(pasta, "musica.mjs")).href);
 });
 after(() => rmSync(pasta, { recursive: true, force: true }));
 
@@ -106,4 +108,32 @@ test("avisa da licença por escrever e da imagem feita com IA, só do que está 
   // Com a música em mudo não há licença a pedir.
   q.linha_do_tempo.faixas[1].mudo = true;
   assert.equal(r.avisosDasFontes(q).length, 1);
+});
+
+test("aberturas e línguas: o nome do ficheiro diz qual é e avisa quando ninguém leu", () => {
+  const p = projecto([1000, 1000, 1000], { versoes: { aberturas: ["c2", "c1"], linguas: ["es"], traducoes: [] } });
+  const nome = (abertura: string | null, lingua: string, por_ler = false) => r.nomeDaVersao("Peça", p, { abertura, lingua, por_ler });
+  assert.equal(nome(null, "pt"), "Peça");
+  assert.equal(nome("c2", "pt"), "Peça · abertura 2");
+  assert.equal(nome("c1", "es", true), "Peça · abertura 3 · espanhol (por ler)");
+  assert.equal(nome(null, "es"), "Peça · espanhol");
+});
+
+test("corrigir uma frase obriga a lê-la outra vez, e guardar uma língua não toca nas outras", () => {
+  const t = (lingua: string) => ({ lingua, lida_por: "Ana", frases: [{ chave: "k", original: "Olá", texto: "Hola" }, { chave: "j", original: "Cor", texto: "Color" }] });
+  const p = projecto([1000], { versoes: { aberturas: [], linguas: ["es"], traducoes: [t("fr"), t("es")] } });
+  assert.equal(r.corrigirFrase(p, "es", "k", "Olá", "Hola"), p, "sem mudança não perde quem leu");
+  const q = r.corrigirFrase(p, "es", "k", "Olá", "Buenas");
+  const es = q.ritmo.versoes.traducoes.find((x: any) => x.lingua === "es");
+  assert.deepEqual([es.lida_por, es.frases.map((f: any) => f.texto)], [null, ["Buenas", "Color"]]);
+  assert.deepEqual(q.ritmo.versoes.traducoes.find((x: any) => x.lingua === "fr"), t("fr"));
+});
+
+test("a música que arranca 0,1 s atrasada está no sítio ao fim de um segundo, sem passar para o outro lado", () => {
+  for (const inicio of [0.1, -0.1, 0.19]) {
+    let falta = inicio;
+    for (let i = 0; i < 60; i++) falta -= (m.velocidadeDaMusica(falta) - 1) / 60;
+    assert.ok(Math.abs(falta) <= (Math.abs(inicio) > 0.15 ? 0.06 : 0.03) && falta * inicio >= 0, `de ${inicio} s ficou a ${falta}`);
+  }
+  assert.equal(m.velocidadeDaMusica(0.01), 1);
 });

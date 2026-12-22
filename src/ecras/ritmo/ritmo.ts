@@ -1,7 +1,7 @@
 // Ritmo · contas do ecrã sobre as batidas, sem React nem Tauri (testes/ritmo.test.ts). Contar as batidas e encaixar os
 // cortes faz-se no Rust (src-tauri/src/ritmo/).
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
-import type { Musica, Projecto, Ritmo } from "../corte/projecto";
+import type { Musica, Projecto, Ritmo, Traducao } from "../corte/projecto";
 
 /** Um corte a menos disto de uma batida está na batida (meia imagem a 30 por segundo; igual em ritmo/encaixe.rs). */
 export const NA_BATIDA_MS = 17;
@@ -141,3 +141,48 @@ export const QUEM_MANDA = [
   { id: "misto", nome: "Misto", explica: "Abertura, fecho e planos sem fala na batida. Onde se fala, corta-se pela frase." },
   { id: "musica", nome: "Música", explica: "Todos os cortes vão para as batidas fortes, sem nunca partir uma palavra." },
 ] as const;
+
+// ── Aberturas e línguas ──
+
+/** O vídeo como está e mais duas. */
+export const MAXIMO_DE_ABERTURAS = 2;
+
+/** Como se reconhece um plano: o número e o que lá se diz (ou o nome do bruto). */
+export function nomeDoPlano(p: Projecto, clipId: string): string {
+  const clips = clipsDeVideo(p);
+  const i = clips.findIndex((c) => c.id === clipId);
+  const c = clips[i];
+  if (!c) return "Plano que já não existe";
+  const visto = p.ia?.planos.find((x) => x.bruto_id === c.bruto_id && x.descricao && Math.min(x.fim_ms, c.saida_ms) - Math.max(x.inicio_ms, c.entrada_ms) > 0);
+  const fala = (p.corte.transcricoes.find((t) => t.bruto_id === c.bruto_id)?.palavras ?? [])
+    .filter((w) => (w.inicio_ms + w.fim_ms) / 2 >= c.entrada_ms && (w.inicio_ms + w.fim_ms) / 2 < c.saida_ms)
+    .slice(0, 6)
+    .map((w) => w.texto);
+  const oQue = visto?.descricao ?? (fala.length ? `«${fala.join(" ")}…»` : semExtensao(p.brutos.find((b) => b.id === c.bruto_id)?.nome ?? "?"));
+  return `Plano ${i + 1}: ${oQue}`;
+}
+
+/** Nome do ficheiro de uma versão. Sem ninguém a ter lido, di-lo no nome, para não se publicar por engano. */
+export function nomeDaVersao(titulo: string, p: Projecto, v: { abertura: string | null; lingua: string; por_ler: boolean }): string {
+  const partes = [titulo];
+  if (v.abertura) partes.push(`abertura ${p.ritmo.versoes.aberturas.indexOf(v.abertura) + 2}`);
+  if (v.lingua !== "pt") partes.push(`${nomeDaLingua(v.lingua).toLowerCase()}${v.por_ler ? " (por ler)" : ""}`);
+  return partes.join(" · ");
+}
+
+export const LINGUAS = [{ id: "es", nome: "Espanhol" }] as const;
+export const nomeDaLingua = (id: string) => (id === "pt" ? "Português" : (LINGUAS.find((l) => l.id === id)?.nome ?? id));
+
+export const comVersoes = (p: Projecto, m: Partial<Ritmo["versoes"]>): Projecto => ({ ...p, ritmo: { ...p.ritmo, versoes: { ...p.ritmo.versoes, ...m } } });
+
+/** Guarda uma tradução no lugar da que havia nessa língua. */
+export const comTraducao = (p: Projecto, t: Traducao): Projecto =>
+  comVersoes(p, { traducoes: [...p.ritmo.versoes.traducoes.filter((x) => x.lingua !== t.lingua), t] });
+
+/** Corrigir uma frase à mão: quem já a tinha lido tem de a ler outra vez. */
+export function corrigirFrase(p: Projecto, lingua: string, chave: string, original: string, texto: string): Projecto {
+  const t = p.ritmo.versoes.traducoes.find((x) => x.lingua === lingua);
+  const f = t?.frases.find((x) => x.chave === chave && x.original === original);
+  if (!t || !f || f.texto === texto) return p;
+  return comTraducao(p, { ...t, lida_por: null, frases: t.frases.map((x) => (x === f ? { ...x, texto } : x)) });
+}

@@ -27,6 +27,37 @@ pub struct Ritmo {
     pub licenca: Option<String>,
     /// Os brutos que não foram filmados: vieram de um banco de vídeos ou foram feitos por IA.
     pub fontes: Vec<Fonte>,
+    /// Outros vídeos a tirar deste projecto: inícios e línguas (`ritmo::versoes`).
+    pub versoes: Versoes,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Versoes {
+    /// Planos (id do clip) que também servem de início. O vídeo como está conta sempre.
+    pub aberturas: Vec<String>,
+    /// Línguas das legendas além do português (ex.: `es`).
+    pub linguas: Vec<String>,
+    pub traducoes: Vec<Traducao>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Traducao {
+    pub lingua: String,
+    pub frases: Vec<FraseTraduzida>,
+    /// Quem fala a língua e já a leu. Mudar uma frase obriga a ler outra vez.
+    pub lida_por: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FraseTraduzida {
+    /// `legenda|<bruto>|<início no bruto, ms>` ou `motion|<elemento>|<campo>`.
+    pub chave: String,
+    /// O português que se traduziu: se mudar, a tradução já não serve.
+    pub original: String,
+    pub texto: String,
 }
 
 /// De onde veio um bruto que não foi filmado, dito pelo Davi.

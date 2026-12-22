@@ -41,3 +41,12 @@
 .ritmo-eq path { fill: none; stroke: var(--info); stroke-width: 2.5; }
 .ritmo-eq circle { fill: var(--card); stroke: var(--brand); stroke-width: 2.5; cursor: ns-resize; }
 .ritmo-eq circle:focus-visible { fill: var(--brand); outline: none; }
+
+.ritmo-versoes, .ritmo-frases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ritmo-versoes li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 0; border-top: 1px solid var(--border); }
+.ritmo-escolha, .ritmo-lingua input { font: inherit; color: var(--fg); background: var(--input); border: 1px solid var(--border-campo); border-radius: var(--raio-p); padding: 8px 10px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.ritmo-lingua { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--raio-p); }
+.ritmo-lingua p { margin: 0; }
+.ritmo-lingua .corte-aviso { display: flex; flex-direction: column; gap: 8px; }
+.ritmo-frases { max-height: 320px; overflow-y: auto; margin-bottom: 8px; }
+.ritmo-frases li { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; padding: 5px 4px 5px 0; }
