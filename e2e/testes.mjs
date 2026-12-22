@@ -632,6 +632,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("92845-camara");
     // Camadas: os modelos descarregam-se, a análise corre no processo à parte e diz como ficou. O vídeo de teste não tem ninguém:
     // o editor tem de o dizer e deixar a luz oval como estava.
+    await separador(browser, "Luz");
     if ((await clicarBotao(browser, "Separar a pessoa do fundo")) !== "ok") throw new Error("botão «Separar a pessoa do fundo» indisponível");
     const inicioDasCamadas = Date.now();
     const daColuna = () => browser.execute(() => ({ aviso: document.querySelector(".cam-fim")?.dataset.qualidade, erro: document.querySelector(".cam-erro")?.textContent }));
