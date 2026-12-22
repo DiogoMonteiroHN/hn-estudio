@@ -75,3 +75,4 @@
 @container (max-width: 36px) { .corte-pedaco-nome, .corte-pedaco-cor { display: none; } }
 .corte-feito > summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 .corte-feito[open] > summary { margin-bottom: 10px; }
+.computador-linhas { margin: 0; padding-left: 18px; font-size: 13px; }

@@ -2,6 +2,7 @@
 // Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { EsteComputador } from "../computador/EsteComputador"; // F3
 import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
 import { semEstesCortes } from "../ia/decisoes"; // olhos
@@ -287,6 +288,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
         <p key={a} className="corte-aviso">{a}</p>
       ))}
       <Definicoes motor={motor} mudarMotor={mudarMotor} />
+      <EsteComputador brutos={projecto.brutos} />
     </>
   );
   const falhas = (

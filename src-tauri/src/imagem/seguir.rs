@@ -326,6 +326,8 @@ fn alisar(p: &[[f64; 3]]) -> Vec<[f64; 3]> {
 /// Segue o que está em `caixa` (x, y do canto, largura e altura, de 0 a 1 no fotograma) no instante `partida_ms`, de
 /// `de_ms` a `ate_ms`. Tempos do ficheiro.
 pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, partida_ms: i64, caixa: [f64; 4]) -> Result<Seguimento, String> {
+    // Quem pediu está a olhar para o botão: passa à frente das cópias (`corte::pesado`).
+    let _vez = crate::corte::pesado::vez("Seguir o que se mexe", "", crate::corte::pesado::Peso::Urgente, None);
     let (bl, ba) = (medidas.0.max(1) as f64, medidas.1.max(1) as f64);
     let k = (LADO as f64 / bl.min(ba)).min(1.0);
     let par = |v: f64| ((v * k / 2.0).round() as usize * 2).max(16);

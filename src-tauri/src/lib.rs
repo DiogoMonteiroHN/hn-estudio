@@ -153,6 +153,8 @@ pub fn run() {
             hub::hub_pasta_da_peca,
             hub::hub_subir_para_a_peca,
             hub::hub_limite_da_subida,
+            corte::computador::computador_ensaiar,
+            corte::pesado::computador_a_fazer,
             hub::hub_subida_cancelar,
             hub::hub_gravar_video,
             hub::hub_testar_subida,

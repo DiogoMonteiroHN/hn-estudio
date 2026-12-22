@@ -18,7 +18,7 @@ use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 use super::exportar::{codificador as codificador_h264, correr, Parcial};
-use super::{ferramentas, sondar};
+use super::{pesado, placa, ferramentas, sondar};
 use crate::projecto::{Bruto, Comprimido, Destino, Projecto, TipoFaixa};
 
 /// Versão da receita: muda-se quando a cópia passa a sair diferente (as antigas deixam de se reaproveitar).
@@ -175,7 +175,7 @@ pub fn codificadores_de_10_bits() -> &'static [&'static str] {
     static BONS: OnceLock<Vec<&'static str>> = OnceLock::new();
     BONS.get_or_init(|| {
         let pasta = std::env::temp_dir();
-        DE_10_BITS
+        super::placa::ordenar(&DE_10_BITS)
             .into_iter()
             .filter(|c| {
                 let f = pasta.join(format!("hn-10bits-{c}-{}.mp4", std::process::id()));
@@ -282,6 +282,7 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a pasta das cópias: {e}"))?;
 
+    let vez = pesado::vez("Cópia para o Drive", &b.nome, pesado::Peso::Longo, Some(cancelar)).ok_or(super::exportar::CANCELADA)?;
     let mut tentativas: Vec<(&str, u32)> = codificadores_de_10_bits().iter().map(|c| (*c, 10)).collect();
     if !exige_10_bits(b) {
         tentativas.push((codificador_h264(), 8));
@@ -299,32 +300,37 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
             _ => 25.0,
         };
         let gop = ((fps * 2.0).round() as u32).max(1).to_string();
-        let mut c = ferramentas::comando("ffmpeg");
-        c.args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1", "-i"]).arg(original);
-        c.args(["-map", "0:v:0", "-map", "0:a:0?"]);
-        if bits == 10 {
-            let (args, pix) = args_codificador(codec);
-            c.args(["-vf", &filtro(b, dim, pix)]).args(args);
-        } else {
-            c.args(["-vf", &filtro(b, dim, "yuv420p")]).args(super::exportar::args_codificador(codec));
-        }
-        // Todas as imagens, cada uma no seu tempo: nem repetir nem saltar para acertar as imagens por segundo.
-        c.args(["-g", &gop, "-fps_mode", "passthrough", "-enc_time_base:v", "demux"]); // «-1» deixou de existir no ffmpeg 8
-        c.args(["-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k"]);
-        // A curva vai também escrita no ficheiro, para quem o encontrar no Drive sem o projecto.
-        let cor = &b.media.cor;
-        let nota = format!("HN Estudio; curva={}; gamut={}", cor.curva.as_deref().unwrap_or("?"), cor.gamut.as_deref().unwrap_or("?"));
-        c.args(["-metadata", &format!("comment={nota}"), "-movflags", "+faststart"]).arg(&parcial.0);
-        let (bem, erros) = correr(c, cancelar, &|l| {
-            if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
-                progresso((us / 1000.0 / duracao_ms).clamp(0.0, 1.0));
+        let r = placa::com_volta(&[original.to_path_buf()], super::exportar::CANCELADA, |leitores| {
+            let mut c = ferramentas::comando("ffmpeg");
+            c.args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]).args(leitores[0].iter().flat_map(|l| &l.args)).arg("-i").arg(original);
+            c.args(["-map", "0:v:0", "-map", "0:a:0?"]);
+            if bits == 10 {
+                let (args, pix) = args_codificador(codec);
+                c.args(["-vf", &filtro(b, dim, pix)]).args(args);
+            } else {
+                c.args(["-vf", &filtro(b, dim, "yuv420p")]).args(super::exportar::args_codificador(codec));
             }
-        })?;
-        let r = if bem {
-            conferir(&parcial.0, b, dim, bits)
-        } else {
-            Err(razao(&erros))
-        };
+            // Todas as imagens, cada uma no seu tempo: nem repetir nem saltar para acertar as imagens por segundo.
+            c.args(["-g", &gop, "-fps_mode", "passthrough", "-enc_time_base:v", "demux"]); // «-1» deixou de existir no ffmpeg 8
+            c.args(["-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k"]);
+            // A curva vai também escrita no ficheiro, para quem o encontrar no Drive sem o projecto.
+            let cor = &b.media.cor;
+            let nota = format!("HN Estudio; curva={}; gamut={}", cor.curva.as_deref().unwrap_or("?"), cor.gamut.as_deref().unwrap_or("?"));
+            c.args(["-metadata", &format!("comment={nota}"), "-movflags", "+faststart"]).arg(&parcial.0);
+            let (bem, erros) = correr(c, cancelar, &|l| {
+                if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+                    let f = (us / 1000.0 / duracao_ms).clamp(0.0, 1.0);
+                    vez.andar(f);
+                    progresso(f);
+                }
+            })?;
+            if !bem {
+                return Err(razao(&erros));
+            }
+            conferir(&parcial.0, b, dim, bits)?;
+            vez.nota(&format!("{}, gravado: {}", placa::como_se_leu(leitores), placa::nome_do_codificador(codec)));
+            Ok(())
+        });
         match r {
             Ok(()) => {
                 std::fs::rename(&parcial.0, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;
@@ -336,6 +342,7 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
                     demorou_ms: inicio.elapsed().as_millis() as u64,
                 });
             }
+            Err(e) if e == super::exportar::CANCELADA => return Err(e),
             Err(e) => razoes.push(format!("{codec}: {e}")),
         }
     }

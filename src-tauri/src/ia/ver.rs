@@ -197,7 +197,9 @@ pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], a
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
+    let espera = crate::corte::pesado::espera("A IA a ver os planos");
     let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ligacao::frase)?;
+    drop(espera);
     let mut gasto = super::custo::Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     match r.parsed_output {

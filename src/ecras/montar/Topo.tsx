@@ -6,6 +6,7 @@ import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "../corte/destino";
 import { useASeguir } from "./useASeguir";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { EstadoGravacao, Projecto } from "../corte/projecto";
+import { AFazer } from "../computador/AFazer"; // F3
 import { EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
 
 function textoGravacao(estado: EstadoGravacao, agora: number): string {
@@ -104,6 +105,7 @@ export function Topo(props: {
         {textoGravacao(estado, agora)}
       </div>
       <EstadoDoProjectoNoHub caminho={props.caminho} />
+      <AFazer />
       <div className="montar-accoes">
         <Botao onClick={() => andar("desfazer")} disabled={!feito} title={feito ? `Desfazer: ${feito.nome} (Ctrl+Z)` : "Nada para desfazer"}>Desfazer</Botao>
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>

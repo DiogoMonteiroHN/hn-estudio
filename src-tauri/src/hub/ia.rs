@@ -109,6 +109,7 @@ pub async fn transcrever(hub: &ClienteDoHub, audio: &Path) -> Result<String, Str
 async fn transcrever_no_hub(hub: &ClienteDoHub, audio: &Path) -> Result<String, String> {
     let bytes = tokio::fs::read(audio).await.map_err(|e| format!("não consegui ler o som extraído: {e}"))?;
     let s = hub.sessao_valida().await?;
+    let _espera = crate::corte::pesado::espera("A IA a ouvir");
     let r = hub
         .http
         .post(format!("{}/functions/v1/editor-ia/transcrever", hub.base))

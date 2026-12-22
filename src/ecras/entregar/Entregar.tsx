@@ -332,7 +332,7 @@ function UltimoVideo({ x, bytes, formato }: { x: NonNullable<EstadoDaEntrega["ul
         <p className="mut pequeno">{x.ficheiro}</p>
         <p className="mut pequeno">
           {formato}{bytes ? ` · ${megabytes(bytes)}` : ""} · {r.legendas} legendas · volume {r.volume_original_lufs != null ? `${lufs(r.volume_original_lufs, 1)} → ` : ""}
-          {lufs(r.volume_alvo_lufs, 0)} LUFS · {r.codificador}
+          {lufs(r.volume_alvo_lufs, 0)} LUFS · {r.feito_por ?? r.codificador}
         </p>
       </details>
       {r.aviso && <p className="corte-aviso">{r.aviso}</p>}

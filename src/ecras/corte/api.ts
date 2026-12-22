@@ -70,6 +70,8 @@ export interface Relatorio {
   aviso: string | null;
   duracao_ms: number;
   codificador: string;
+  /** «gravado: placa NVIDIA; lido pela placa …» (as exportações antigas não o têm). */
+  feito_por?: string;
   volume_original_lufs: number | null;
   volume_alvo_lufs: number;
   legendas: number;

@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::{cor, ferramentas, legendas, musica, som, sons as soltos};
+use super::{cor, ferramentas, legendas, musica, placa, som, sons as soltos};
 use crate::imagem; // frente «imagem»
 use crate::motion; // F4
 use crate::ritmo::desenho; // ritmo
@@ -33,6 +33,8 @@ pub struct Relatorio {
     pub aviso: Option<String>,
     pub duracao_ms: i64,
     pub codificador: String,
+    /// Quem fez o trabalho, para o ecrã: «gravado: placa NVIDIA; lido pela placa NVIDIA GeForce…».
+    pub feito_por: String,
     /// Volume integrado medido ANTES de normalizar (LUFS).
     pub volume_original_lufs: Option<f64>,
     pub volume_alvo_lufs: f64,
@@ -219,20 +221,22 @@ fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
 pub fn codificador() -> &'static str {
     static ESCOLHIDO: OnceLock<&'static str> = OnceLock::new();
     ESCOLHIDO.get_or_init(|| {
-        for c in ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"] {
-            let ok = ferramentas::comando("ffmpeg")
-                .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:d=0.2", "-c:v", c, "-f", "null", "-"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if ok {
-                return c;
-            }
-        }
-        "h264_mf"
+        // O da placa dedicada primeiro, mesmo que o computador tenha outra.
+        placa::ordenar(&CODIFICADORES).into_iter().find(|c| experimentar_codificador(c).is_ok()).unwrap_or("h264_mf")
     })
+}
+
+pub(super) const CODIFICADORES: [&str; 5] = ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"];
+
+/// Grava uns fotogramas com os argumentos da exportação. O erro diz porque não deu.
+pub(super) fn experimentar_codificador(c: &str) -> Result<(), String> {
+    let r = ferramentas::comando("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:r=30:d=0.2"])
+        .args(args_codificador(c))
+        .args(["-pix_fmt", "yuv420p", "-f", "null", "-"])
+        .output()
+        .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    if r.status.success() { Ok(()) } else { Err(placa::porque_falhou(&String::from_utf8_lossy(&r.stderr))) }
 }
 
 pub(super) fn args_codificador(c: &str) -> Vec<String> {
@@ -514,9 +518,10 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     let ficheiro_da_musica = musica_da_peca.map(|m| musica::a_tocar(sons, m, &p.som.musica, cancelar)).transpose()?;
     // Efeitos e vozes soltas: uma pista só, já com cada som no sítio. É a mesma que o visor toca.
     let pista_dos_sons = soltos::pista(sons, p)?;
-    let entradas_args = |cmd: &mut std::process::Command| {
-        for f in ficheiros.iter().chain(&tratados) {
-            cmd.arg("-i").arg(f);
+    // `leitores`: quem lê a imagem de cada bruto (`placa`). Nas medições do som não há nenhum: a imagem não se lê.
+    let entradas_args = |cmd: &mut std::process::Command, leitores: &[Option<placa::Leitor>]| {
+        for (k, f) in ficheiros.iter().chain(&tratados).enumerate() {
+            cmd.args(leitores.get(k).into_iter().flatten().flat_map(|l| &l.args)).arg("-i").arg(f);
         }
         // Depois, a música e a pista dos sons soltos, se houver.
         for f in ficheiro_da_musica.iter().chain(&pista_dos_sons) {
@@ -540,7 +545,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
                 c.arg("-i").arg(f);
             }
             None => {
-                entradas_args(&mut c);
+                entradas_args(&mut c, &[]);
                 do_desenho.iter().for_each(|f| {
                     c.arg("-i").arg(f);
                 });
@@ -623,48 +628,51 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     let video = if com_motor { Video::Motor(entrada_do_motor) } else { Video::Clips };
     let g2 = grafo_com(p, &clips, &entradas, &com_som, video, !blocos.is_empty(), &camadas, fecho_ms, &format!("{}{com_musica}{audio_final}", ambiente(no_fim)));
     let g2 = format!("{g2};[vout]{}[vfim]", cor::ETIQUETAS_709);
-    let mut c2 = ferramentas::comando("ffmpeg");
-    c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
-    entradas_args(&mut c2);
-    motion::entradas(&mut c2, &camadas, fps); // F4: depois da música
-    if com_motor {
-        c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
-    }
-    for f in &do_desenho {
-        c2.arg("-i").arg(f);
-    }
-    c2.args(["-filter_complex", &g2, "-map", "[vfim]", "-map", "[aout]"]);
-    c2.args(args_codificador(cod));
-    c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
-    c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
     let parcial = Parcial(caminho_parcial(saida));
-    c2.arg(&parcial.0);
-    let ao_andar = |linha: &str| {
-        if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
-            progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
+    let lido = placa::com_volta(&ficheiros, CANCELADA, |leitores| {
+        let mut c2 = ferramentas::comando("ffmpeg");
+        c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
+        // Com o motor, os brutos lêem-se no outro ffmpeg; aqui só entram pelo som.
+        entradas_args(&mut c2, if com_motor { &[] } else { leitores });
+        motion::entradas(&mut c2, &camadas, fps); // F4: depois da música
+        if com_motor {
+            c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
         }
-    };
-    let falha = if com_motor {
-        let mut c1 = ferramentas::comando("ffmpeg");
-        c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-v", "error"]);
-        for f in &ficheiros {
-            c1.arg("-i").arg(f);
+        for f in &do_desenho {
+            c2.arg("-i").arg(f);
         }
-        // `passthrough`: tantos fotogramas quantos o grafo fez, sem repetir nem tirar nenhum.
-        c1.args(["-filter_complex", &grafo_do_video(p, &clips, &entradas, true).join(";"), "-map", "[vc]", "-fps_mode", "passthrough"]);
-        c1.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "pipe:1"]);
-        let (trechos, folhas) = imagem::trechos(p, &clips, &imagens_por_clip(&clips, fps));
-        let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos, folhas);
-        imagem::ponte::correr(c1, c2, &motor, cancelar, &ao_andar).err()
-    } else {
-        let (bem, erros) = correr(c2, cancelar, &ao_andar)?;
-        (!bem).then_some(erros)
-    };
-    match falha {
-        None => {}
-        Some(e) if e == CANCELADA => return Err(e),
-        Some(e) => return Err(format!("a exportação falhou ({cod}): {}", e.lines().rev().take(4).collect::<Vec<_>>().join(" / "))),
-    }
+        c2.args(["-filter_complex", &g2, "-map", "[vfim]", "-map", "[aout]"]);
+        c2.args(args_codificador(cod));
+        c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
+        c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
+        c2.arg(&parcial.0);
+        let ao_andar = |linha: &str| {
+            if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+                progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
+            }
+        };
+        let falha = if com_motor {
+            let mut c1 = ferramentas::comando("ffmpeg");
+            c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-v", "error"]);
+            for (f, l) in ficheiros.iter().zip(leitores) {
+                c1.args(l.iter().flat_map(|l| &l.args)).arg("-i").arg(f);
+            }
+            // `passthrough`: tantos fotogramas quantos o grafo fez, sem repetir nem tirar nenhum.
+            c1.args(["-filter_complex", &grafo_do_video(p, &clips, &entradas, true).join(";"), "-map", "[vc]", "-fps_mode", "passthrough"]);
+            c1.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "pipe:1"]);
+            let (trechos, folhas) = imagem::trechos(p, &clips, &imagens_por_clip(&clips, fps));
+            let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos, folhas);
+            imagem::ponte::correr(c1, c2, &motor, cancelar, &ao_andar).err()
+        } else {
+            let (bem, erros) = correr(c2, cancelar, &ao_andar)?;
+            (!bem).then_some(erros)
+        };
+        match falha {
+            None => Ok(placa::como_se_leu(leitores)),
+            Some(e) if e == CANCELADA => Err(e),
+            Some(e) => Err(format!("a exportação falhou ({cod}): {}", e.lines().rev().take(4).collect::<Vec<_>>().join(" / "))),
+        }
+    })?;
     let (ficheiro, aviso) = guardar_pronto(parcial, saida)?;
     progresso(1.0);
     Ok(Relatorio {
@@ -672,6 +680,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
         aviso,
         duracao_ms,
         codificador: cod.to_string(),
+        feito_por: format!("gravado: {}; {lido}", placa::nome_do_codificador(cod)),
         volume_original_lufs: medida.map(|(i, _)| i),
         volume_alvo_lufs: d.volume_lufs,
         legendas: blocos.len(),

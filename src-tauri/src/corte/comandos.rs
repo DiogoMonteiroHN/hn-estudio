@@ -73,7 +73,7 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 
 // ───────────────────────── Análise, montagem e exportação ─────────────────────────
 
-use super::{audio, bocados, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
+use super::{audio, bocados, chaves, claude, exportar, guardadas, modelos, pesado, scribe, sugerir, whisper};
 use std::future::Future;
 
 use crate::hub::ia::Operacao;
@@ -310,7 +310,10 @@ async fn ouvir_bruto(
             None => {
                 let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
                 let (m, a2) = (caminho_modelo.to_path_buf(), audio_path.clone());
-                let (p, l) = tauri::async_runtime::spawn_blocking(move || whisper::transcrever(&m, &a2, linhas))
+                let (p, l) = tauri::async_runtime::spawn_blocking(move || {
+                    let _vez = pesado::vez("Transcrição neste computador", "", pesado::Peso::Normal, None);
+                    whisper::transcrever(&m, &a2, linhas)
+                })
                     .await
                     .map_err(|e| e.to_string())??;
                 (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
@@ -478,10 +481,19 @@ async fn exportar_agora(
     let sons = super::copias::pasta(&app)?;
     let fontes = pasta_fontes(&app);
     tauri::async_runtime::spawn_blocking(move || {
+        avisar(&app, "exportar", "A acabar o que estava a fazer antes de exportar".into(), None);
+        let Some(vez) = pesado::vez("Exportação", "", pesado::Peso::Urgente, Some(&cancelar)) else {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(exportar::CANCELADA.into());
+        };
         avisar(&app, "exportar", "A medir o volume".into(), None);
         let r = exportar::exportar_com(&projecto, std::path::Path::new(&saida), &tmp, &sons, fontes.as_deref(), &cancelar, &|f| {
+            vez.andar(f);
             avisar(&app, "exportar", "A exportar".into(), Some(f))
         });
+        if let Ok(r) = &r {
+            vez.nota(&r.feito_por);
+        }
         let _ = std::fs::remove_dir_all(&tmp);
         r
     })

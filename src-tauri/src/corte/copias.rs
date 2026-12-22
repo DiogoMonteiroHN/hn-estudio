@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
-use super::{arquivo, cor, exportar, ferramentas};
+use super::{arquivo, cor, exportar, ferramentas, pesado, placa};
 use crate::projecto::{Bruto, Projecto};
 
 /// Lado menor da cópia, em píxeis.
@@ -156,11 +156,21 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     let (k, _) = chave_do_bruto(b);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
+    let pronta = || {
+        final_.is_file().then(|| {
+            marcar_uso(&final_);
+            CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 }
+        })
+    };
+    if let Some(c) = pronta() {
+        return Ok(c); // não espera pela vez para uma que já existe
+    }
+    // Primeiro a vez, depois a tranca (ver `pesado`).
+    let vez = pesado::vez("Cópia leve para o visor", &b.nome, pesado::Peso::Normal, None).ok_or("cancelada")?;
     let t = tranca(&k);
     let _guarda = t.lock().unwrap();
-    if final_.is_file() {
-        marcar_uso(&final_);
-        return Ok(CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 });
+    if let Some(c) = pronta() {
+        return Ok(c);
     }
     // O original ou, sem ele, a cópia comprimida (a mesma regra do exportar).
     let original = arquivo::fonte(b)?.caminho();
@@ -179,41 +189,48 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     let gop = ((fps / CHAVES_POR_SEGUNDO).round() as u32).max(1);
     let inicio = std::time::Instant::now();
 
-    let mut c = ferramentas::comando("ffmpeg");
-    // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
-    c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1", "-i"]).arg(&original);
-    c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
-    c.arg(format!("{}{},{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut), cor::ETIQUETAS_709));
-    c.args(args_codificador(exportar::codificador(), gop));
-    c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
-    c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
-    c.arg(&parcial);
-    c.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
-    let stderr = filho.stderr.take().unwrap();
-    let leitor = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = std::io::Read::read_to_string(&mut BufReader::new(stderr), &mut s);
-        s
-    });
-    let duracao = b.media.duracao_ms.max(1) as f64;
-    if let Some(out) = filho.stdout.take() {
-        for linha in BufReader::new(out).lines().map_while(Result::ok) {
-            if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
-                progresso((us / 1000.0 / duracao).clamp(0.0, 1.0));
+    placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
+        let mut c = ferramentas::comando("ffmpeg");
+        // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
+        c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
+        c.args(leitores[0].iter().flat_map(|l| &l.args)).arg("-i").arg(&original);
+        c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
+        c.arg(format!("{}{},{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut), cor::ETIQUETAS_709));
+        c.args(args_codificador(exportar::codificador(), gop));
+        c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
+        c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
+        c.arg(&parcial);
+        c.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+        let stderr = filho.stderr.take().unwrap();
+        let leitor = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = std::io::Read::read_to_string(&mut BufReader::new(stderr), &mut s);
+            s
+        });
+        let duracao = b.media.duracao_ms.max(1) as f64;
+        if let Some(out) = filho.stdout.take() {
+            for linha in BufReader::new(out).lines().map_while(Result::ok) {
+                if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+                    let f = (us / 1000.0 / duracao).clamp(0.0, 1.0);
+                    vez.andar(f);
+                    progresso(f);
+                }
             }
         }
-    }
-    let estado = filho.wait().map_err(|e| e.to_string())?;
-    let erros = leitor.join().unwrap_or_default();
-    if !estado.success() {
-        let _ = fs::remove_file(&parcial);
-        return Err(format!(
-            "a cópia leve de {} falhou: {}",
-            b.nome,
-            erros.lines().rev().take(3).collect::<Vec<_>>().join(" / ")
-        ));
-    }
+        let estado = filho.wait().map_err(|e| e.to_string())?;
+        let erros = leitor.join().unwrap_or_default();
+        if !estado.success() {
+            let _ = fs::remove_file(&parcial);
+            return Err(format!(
+                "a cópia leve de {} falhou: {}",
+                b.nome,
+                erros.lines().rev().take(3).collect::<Vec<_>>().join(" / ")
+            ));
+        }
+        vez.nota(&format!("{}, gravado: {}", placa::como_se_leu(leitores), placa::nome_do_codificador(exportar::codificador())));
+        Ok(())
+    })?;
     fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;
     progresso(1.0);
     Ok(CopiaLeve {

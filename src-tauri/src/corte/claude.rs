@@ -186,7 +186,9 @@ async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Pal
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
+    let espera = crate::corte::pesado::espera("A IA a ler o texto");
     let resposta = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
+    drop(espera);
     resposta.parsed_output.map_err(|e| match e {
         anthropic::types::beta::messages::BetaOutputError::Refusal(_) => {
             "o Claude recusou analisar este bruto; ficam as sugestões automáticas".to_string()

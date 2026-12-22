@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager};
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
 use super::{aprender, custo, espectador, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
-use crate::corte::{copias, ferramentas};
+use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Palavra, Projecto};
@@ -188,8 +188,13 @@ fn preparar(pasta: &Path, cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, p
         return Ok(g);
     }
     let fonte = crate::corte::arquivo::fonte(b)?.caminho();
-    let copia = copias::fazer(cache, b, &|f| progresso("A preparar a imagem", f * 0.7))?;
-    let m = medir::medir(Path::new(&copia.caminho), b.media.duracao_ms, &CANCELAR, &|f| progresso("A procurar planos e desfoques", 0.7 + f * 0.3))?;
+    let copia = copias::fazer(cache, b, &|f| progresso("A preparar a imagem neste computador", f * 0.7))?;
+    let vez = pesado::vez("Procura de planos", &b.nome, pesado::Peso::Normal, Some(&CANCELAR)).ok_or(medir::CANCELADO)?;
+    let m = medir::medir(Path::new(&copia.caminho), b.media.duracao_ms, &CANCELAR, &|f| {
+        vez.andar(f);
+        progresso("A procurar planos e desfoques neste computador", 0.7 + f * 0.3)
+    })?;
+    drop(vez);
     let planos = planos::dividir(&b.id, &m, ouvido.unwrap_or_default())
         .into_iter()
         .map(|p| Plano { fotogramas_ms: if p.papel.is_empty() { planos::fotogramas(&m, &p) } else { vec![] }, plano: p, visto_para: String::new() })
@@ -251,19 +256,26 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
     let mut agora = custo::Gasto::default();
     let (l, a) = medir::medidas_do_video(copia)?;
     let medidas = medidas_da_imagem(l, a);
-    for (k, grupo) in falta.chunks(ver::POR_PEDIDO).enumerate() {
+    let g_planos: Vec<Vec<i64>> = g.planos.iter().map(|x| x.fotogramas_ms.clone()).collect();
+    let tirar_as_de = |grupo: &[usize]| {
+        let (copia, tarefa) = (copia.to_path_buf(), grupo.iter().map(|&i| g_planos[i].clone()).collect::<Vec<Vec<i64>>>());
+        tauri::async_runtime::spawn_blocking(move || {
+            let _vez = pesado::vez("Fotogramas para a IA", "", pesado::Peso::Urgente, None);
+            tarefa.iter().map(|x| x.iter().map(|&ms| tirar(&copia, ms, medidas)).collect::<Result<Vec<_>, _>>()).collect::<Result<Vec<_>, String>>()
+        })
+    };
+    // Enquanto a IA vê um grupo, tiram-se os fotogramas do seguinte.
+    let grupos: Vec<&[usize]> = falta.chunks(ver::POR_PEDIDO).collect();
+    let mut seguintes = grupos.first().map(|g| tirar_as_de(g));
+    for (k, grupo) in grupos.iter().enumerate() {
         let parou = |porque: &str| Some(format!("{porque} O que já foi visto ficou guardado; falta ver {} planos.", falta.len() - k * ver::POR_PEDIDO));
         if CANCELAR.load(Ordering::Relaxed) {
             return Ok((g, agora, parou("Parado.")));
         }
         progresso((k * ver::POR_PEDIDO) as f64 / falta.len() as f64);
         let do_grupo: Vec<Plano> = grupo.iter().map(|&i| g.planos[i].clone()).collect();
-        let (copia, tarefa) = (copia.to_path_buf(), do_grupo.clone());
-        let fotos = tauri::async_runtime::spawn_blocking(move || {
-            tarefa.iter().map(|x| x.fotogramas_ms.iter().map(|&ms| tirar(&copia, ms, medidas)).collect::<Result<Vec<_>, _>>()).collect::<Result<Vec<_>, _>>()
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let fotos = seguintes.take().ok_or("faltam os fotogramas")?.await.map_err(|e| e.to_string())??;
+        seguintes = grupos.get(k + 1).map(|g| tirar_as_de(g));
         let a_ver: Vec<AVer> = do_grupo
             .iter()
             .zip(fotos)
@@ -319,7 +331,7 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
             let g = preparar(&pasta, &cache, &b, palavras(&projecto, &b.id), &|t, f| avisar(&app, &b.id, t, f))?;
             // Visto e pago: a cópia só faz falta se houver planos por ver.
             let falta = a_mostrar(&g, &objectivo::do_projecto(&projecto).codigo, rever);
-            let copia = if !falta.is_empty() { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem", f))?.caminho) } else { PathBuf::new() };
+            let copia = if !falta.is_empty() { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem neste computador", f))?.caminho) } else { PathBuf::new() };
             Ok::<_, String>((g, copia, falta))
         })
         .await
@@ -329,7 +341,7 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
         return Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: 0.0, aviso: None });
     }
     let cliente = || ligacao::cliente(&app, Operacao::Ver);
-    let (g, gasto, aviso) = ver_o_que_falta(&pasta, &copia, &projecto, &b, g, falta, &cliente, &|f| avisar(&app, &b.id, "A IA a ver os planos", f)).await?;
+    let (g, gasto, aviso) = ver_o_que_falta(&pasta, &copia, &projecto, &b, g, falta, &cliente, &|f| avisar(&app, &b.id, "À espera da IA, que está a ver os planos", f)).await?;
     Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: gasto.dolares, aviso })
 }
 

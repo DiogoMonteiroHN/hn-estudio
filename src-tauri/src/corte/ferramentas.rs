@@ -40,7 +40,8 @@ pub fn caminho(base: &str) -> PathBuf {
     PathBuf::from(nome)
 }
 
-/// Comando pronto a correr, sem abrir janela de consola no Windows.
+/// Comando pronto a correr, sem abrir janela de consola no Windows e abaixo da prioridade normal: usa o processador todo se
+/// mais ninguém o quiser, mas o visor e os outros programas passam à frente.
 pub fn comando(base: &str) -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(caminho(base));
@@ -48,7 +49,8 @@ pub fn comando(base: &str) -> Command {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        c.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        c.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
     c
 }

@@ -14,6 +14,9 @@ pub mod fala;
 pub mod ferramentas;
 pub mod legendas;
 pub mod modelos;
+pub mod computador; // F3 · «Este computador»: o que a placa e o processador fazem, medido
+pub mod pesado; // F3 · a fila do trabalho pesado
+pub mod placa; // F3 · ler e codificar pela placa gráfica
 pub mod musica;
 pub mod scribe;
 pub mod guardadas;

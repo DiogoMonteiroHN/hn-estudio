@@ -72,7 +72,9 @@ pub async fn pedir(cliente: &anthropic::Client, o: &Objectivo, texto: String) ->
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
+    let espera = crate::corte::pesado::espera("A IA a propor");
     let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ligacao::frase)?;
+    drop(espera);
     let mut gasto = Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     let resposta = r.parsed_output.map_err(|e| match e {

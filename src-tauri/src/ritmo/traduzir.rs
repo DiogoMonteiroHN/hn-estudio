@@ -96,7 +96,9 @@ pub async fn traduzir(cliente: &anthropic::Client, objectivo: &Objectivo, lingua
             .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
             .add_beta("server-side-fallback-2026-07-01")
             .fallbacks(BetaFallbacksParam::Default);
+        let espera = crate::corte::pesado::espera("A IA a traduzir");
         let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
+        drop(espera);
         gasto.juntar(r.message.model.as_ref(), &r.message.usage);
         let resposta = r.parsed_output.map_err(|e| match e {
             BetaOutputError::Refusal(_) => "o Claude recusou traduzir estes textos; podes escrevê-los à mão".to_string(),
