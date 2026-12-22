@@ -831,7 +831,7 @@ async function testarOlhos(browser, passo, foto) {
     if (!r.guardado) throw new Error("o que se mediu não ficou guardado");
     if (!r.semChave.includes("Entra no Hub")) throw new Error(`sem chave disse: ${r.semChave}`);
     await esperarTexto(browser, "O que a IA viu", 5_000, "falta o cartão «O que a IA viu»");
-    await esperarTexto(browser, "Entra no Hub, no Início, para usar a IA", 10_000, "não diz que falta entrar no Hub");
+    await esperarTexto(browser, "Entra no Hub, em «Hoje», para usar a IA", 10_000, "não diz que falta entrar no Hub");
     await foto("96-o-que-a-ia-viu");
   });
 

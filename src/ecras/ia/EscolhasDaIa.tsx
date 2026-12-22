@@ -147,7 +147,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       {m.aMontar ? (
         <p className="mut pequeno" role="status">{andamento || "A IA está a montar. Demora menos de um minuto."}</p>
       ) : editada ? (
-        <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao automático», na linha do tempo, deixa-a montar outra vez.</p>
+        <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao corte automático», em «Mais», deixa-a montar outra vez.</p>
       ) : (
         <div className="corte-pilha-curta">
           {porVer > 0 && (

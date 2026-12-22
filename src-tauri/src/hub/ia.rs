@@ -55,7 +55,7 @@ pub async fn estado(hub: &ClienteDoHub) -> Result<EstadoDaIa, String> {
 
 /// `estado`: o que o Hub respondeu, ou `None` sem sessão.
 fn verificar(estado: Option<Result<EstadoDaIa, String>>, servico: Servico) -> Result<(), String> {
-    let Some(e) = estado.transpose()? else { return Err("Entra no Hub, no Início, para usar a IA.".into()) };
+    let Some(e) = estado.transpose()? else { return Err("Entra no Hub, em «Hoje», para usar a IA.".into()) };
     let ha_chave = if servico == Servico::Anthropic { e.ver_e_montar } else { e.transcrever };
     match (e.pode, e.ligada, ha_chave) {
         (true, true, true) => Ok(()),
