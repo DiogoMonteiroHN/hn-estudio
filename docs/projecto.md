@@ -48,7 +48,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
 | `ia` | objecto | `planos` vistos e `decisoes` da IA (abaixo; `projecto/ia.rs`); vazio por omissão |
 | `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
-| `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão |
+| `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão. `acabamento` (`grao`, `halo`, `profundidade`, 0 a 100) vale para todos os planos; sem ele, nenhum. Lê-se com `imagem::do_clip` (Rust) ou `comAcabamento` (ecrã), que já o juntam |
 | `sons[]` | lista | efeitos sonoros e vozes feitas por IA, por cima do vídeo (abaixo; `corte/sons.rs`); vazio por omissão |
 
 ### `brutos[]`
