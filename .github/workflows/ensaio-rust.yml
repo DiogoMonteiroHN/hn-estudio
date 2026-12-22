@@ -1,0 +1,42 @@
+name: Ensaio dos testes do Rust
+on:
+  push:
+    branches: [claude/ensaio-testes-rust]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test # edição à mão (testes/, F1)
+      - name: ffmpeg LGPL para o instalador (F1)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ffmpeg-windows.ps1
+      - name: whisper.cpp para o instalador (F1)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/whisper-windows.ps1
+      - name: ONNX Runtime e DirectML para o instalador (camadas)
+        shell: pwsh
+        run: ./scripts/camadas-windows.ps1
+      - run: npx tauri build
+      - name: Testes do Rust, optimizados como no instalador
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          $f = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/ferramentas"
+          foreach ($n in 'ffmpeg', 'ffprobe') { Get-ChildItem binaries -Filter "$n-*.exe" | Select-Object -First 1 | Copy-Item -Destination "$f/$n.exe" }
+          $env:PATH = "$f;$env:PATH"
+          cargo test --release --lib --features tauri/custom-protocol
