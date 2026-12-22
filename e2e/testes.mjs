@@ -338,12 +338,16 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       [...document.querySelectorAll("main button")].filter((b) => (b.textContent ?? "").trim() === "Agora não").length,
     );
     if (pendentes === 0) throw new Error("a análise não deixou sugestões por decidir: o teste do aviso não se pode fazer");
-    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
+    await irParaEntregar(browser);
     await browser.waitUntil(async () => Boolean(await browser.execute(() => document.querySelector(".corte-erro"))), {
-      timeout: 15_000, interval: 500, timeoutMsg: "exportar com sugestões por decidir não mostrou aviso",
+      timeout: 15_000, interval: 500, timeoutMsg: "o Entregar não avisou das sugestões por decidir",
     });
     const aviso = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
     if (!aviso.includes("por decidir")) throw new Error(`aviso inesperado: ${aviso}`);
+    const botao = await clicarBotao(browser, "Exportar");
+    if (botao !== "desactivado") throw new Error(`o botão «Exportar» devia estar desactivado: ${botao}`);
+    await foto("924-entregar-impedido");
+    await voltarAoCorte(browser);
     if (existsSync(path.join(pastaExportar, "Teste automatico.mp4"))) throw new Error("exportou apesar das sugestões por decidir");
     // Decidir: recusar a primeira, aceitar as restantes (uma de cada vez: o ecrã volta a desenhar-se).
     let primeira = true;
@@ -390,20 +394,37 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   });
 
   await passo("exportar 1080×1920", async () => {
-    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
-    await browser.waitUntil(async () => {
-      const t = await textoDoEcra(browser);
-      const comErro = await browser.execute(() => Boolean(document.querySelector(".corte-erro")));
-      return t.includes("Feito:") || comErro;
-    }, { timeout: 300_000, interval: 2000, timeoutMsg: "a exportação não acabou em 5 min" });
-    const erro = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
-    if (erro) throw new Error(`a exportação deu erro: ${erro}`);
-    await foto("93-corte-exportado");
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
-    if (!existsSync(mp4)) throw new Error(`não encontrei ${mp4}`);
+    await exportarNoEntregar(browser, mp4);
+    await foto("93-corte-exportado");
     const m = medidas(mp4);
     if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
     if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
+  });
+
+  // O vídeo final vê-se no Entregar, a capa abre-o sozinha, e sem o Hub não se sobe nem se entrega nada.
+  await passo("entregar: ver o vídeo final e abrir a capa com ele", async () => {
+    const ver = () => browser.execute(() => {
+      const v = document.querySelector("video.entregar-video");
+      return v && { pronto: v.readyState, largura: v.videoWidth, segundos: v.duration, erro: v.error?.message };
+    });
+    await browser.waitUntil(async () => (await ver())?.pronto >= 1, { timeout: 20_000, interval: 300, timeoutMsg: "o vídeo final não abriu" });
+    const v = await ver();
+    if (v.largura !== 1080 || !(v.segundos > 1)) throw new Error(`o vídeo final abriu mal: ${JSON.stringify(v)}`);
+    for (const b of ["Subir", "Para aprovar"]) {
+      const estado = await browser.execute((t) => {
+        const x = [...document.querySelectorAll("main button")].find((y) => y.textContent.trim() === t);
+        return x ? x.disabled : null;
+      }, b);
+      if (estado !== true) throw new Error(`sem sessão no Hub, «${b}» devia estar desactivado (${estado})`);
+    }
+    if ((await clicarBotao(browser, "Fazer a capa")) !== "ok") throw new Error("botão «Fazer a capa» indisponível");
+    await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".capa-miniatura:not(.vazia)").length >= 12), {
+      timeout: 60_000, interval: 500, timeoutMsg: "a Capa não abriu sozinha o vídeo exportado",
+    });
+    await foto("931-capa-do-exportado");
+    if ((await clicarBotao(browser, "Voltar ao Entregar")) !== "ok") throw new Error("botão «Voltar ao Entregar» indisponível");
+    await voltarAoCorte(browser);
   });
 
   if (!comMusica) return;
@@ -446,13 +467,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
     rmSync(mp4, { force: true }); // o da exportação sem música: tem de aparecer um novo
     const { total } = await visor(browser);
-    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
-    await browser.waitUntil(async () => {
-      const comErro = await browser.execute(() => Boolean(document.querySelector(".corte-erro")));
-      return comErro || (existsSync(mp4) && (await textoDoEcra(browser)).includes("Feito:"));
-    }, { timeout: 300_000, interval: 2000, timeoutMsg: "a exportação com música não acabou em 5 min" });
-    const erro = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
-    if (erro) throw new Error(`a exportação deu erro: ${erro}`);
+    await exportarNoEntregar(browser, mp4);
     await foto("95-exportado-com-musica");
     const m = medidas(mp4);
     if (!m || m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${JSON.stringify(m)}`);
@@ -464,6 +479,31 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       throw new Error(`a música não se ouve no vídeo: agudos a ${som.agudos} dB (sem música: ${semMusica?.agudos})`);
     }
   });
+}
+
+async function irParaEntregar(browser) {
+  if ((await clicarBotao(browser, "Ir para o Entregar")) !== "ok") throw new Error("botão «Ir para o Entregar» indisponível");
+  await esperarTexto(browser, "Ver o vídeo final", 15_000, "o Entregar não abriu o projecto");
+}
+
+async function voltarAoCorte(browser) {
+  if ((await clicarBotao(browser, "Voltar ao Corte")) !== "ok") throw new Error("botão «Voltar ao Corte» indisponível");
+  await esperarTexto(browser, "Importar brutos", 15_000, "não voltou ao Corte");
+}
+
+/** Do Corte vai ao Entregar, exporta e espera pelo ficheiro. Fica no Entregar. */
+async function exportarNoEntregar(browser, mp4) {
+  const erroDaApp = () => browser.execute(() => document.querySelector("main .corte-erro")?.textContent ?? "");
+  await irParaEntregar(browser);
+  await browser.waitUntil(async () => (await clicarBotao(browser, "Exportar")) === "ok" || Boolean(await erroDaApp()), {
+    timeout: 15_000, interval: 300, timeoutMsg: "botão «Exportar» indisponível",
+  });
+  await browser.waitUntil(async () => {
+    if (await erroDaApp()) return true;
+    const t = await textoDoEcra(browser);
+    return existsSync(mp4) && t.includes("Feito:") && !t.includes("A exportar…");
+  }, { timeout: 300_000, interval: 1000, timeoutMsg: "a exportação não acabou em 5 min" });
+  if (await erroDaApp()) throw new Error(`a exportação deu erro: ${await erroDaApp()}`);
 }
 
 /** Número de legendas que o ecrã diz ter verificado; `null` enquanto não o diz. */
@@ -495,14 +535,9 @@ async function testarBrutoSemFala(browser, erros, pastaExportar) {
     const legendas = await quantasLegendas(browser);
     const sugestoes = await browser.execute(() => document.querySelectorAll("main .corte-sugestao").length);
     if (legendas !== 0 || sugestoes !== 0) throw new Error(`esperava 0 legendas e 0 sugestões, há ${legendas} e ${sugestoes}`);
-    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
-    await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("Feito:") || Boolean(await erroDaApp()), {
-      timeout: 300_000, interval: 1000, timeoutMsg: "a exportação não acabou em 5 min",
-    });
-    if (await erroDaApp()) throw new Error(`a exportação deu erro: ${await erroDaApp()}`);
-    await browser.saveScreenshot(path.join(CAPTURAS, "claro-96-sem-fala-exportado.png"));
     const mp4 = path.join(pastaExportar, "Sem fala.mp4");
-    if (!existsSync(mp4)) throw new Error(`não encontrei ${mp4}`);
+    await exportarNoEntregar(browser, mp4);
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-96-sem-fala-exportado.png"));
     const m = medidas(mp4);
     if (!m || m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${JSON.stringify(m)}`);
     const { ms } = medirSom(mp4);

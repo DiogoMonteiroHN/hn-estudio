@@ -6,9 +6,8 @@ import type { LigacaoHub, PecaNaFila } from "./ecras/base/tipos";
 import type { NomeIcone } from "./ecras/base/Icone";
 import { EmBreve } from "./ecras/base/EmBreve";
 import { Destino } from "./ecras/base/Destino";
-import { Botao } from "./ecras/base/componentes";
-import { useNavegacao } from "./ecras/base/navegacao";
 import { Capa } from "./ecras/capa/Capa";
+import Entregar from "./ecras/entregar/Entregar"; // F4
 import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
 import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
@@ -40,7 +39,7 @@ const ESPACOS: Espaco[] = [
   { id: "cor", nome: "Cor", icone: "cor" },
   { id: "motion", nome: "Motion", icone: "motion" },
   { id: "audio", nome: "Áudio", icone: "audio" },
-  { id: "entregar", nome: "Entregar", icone: "entregar", ecra: EntregarPorAgora },
+  { id: "entregar", nome: "Entregar", icone: "entregar", ecra: Entregar },
 ];
 
 const OUTROS_ECRAS: Record<string, { ecra: ComponentType; espaco: string }> = {
@@ -54,18 +53,6 @@ function Planos() {
     <div className="ecra">
       <Claquete />
     </div>
-  );
-}
-
-/** Enquanto o Entregar não existe, dá pelo menos acesso à Capa. */
-function EntregarPorAgora() {
-  const nav = useNavegacao();
-  return (
-    <EmBreve nome="Entregar">
-      <Botao variante="principal" onClick={() => nav.ir("capa", nav.peca)}>
-        Fazer a capa
-      </Botao>
-    </EmBreve>
   );
 }
 

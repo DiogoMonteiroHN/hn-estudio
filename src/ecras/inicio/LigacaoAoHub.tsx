@@ -1,8 +1,8 @@
-// F3 · Entrar com a conta do Hub, e o cartão «No Hub» do Início: por peça, o roteiro, a nota,
-// mudar o estado e subir para a pasta da peça no Drive. Provisório até o Corte e o Entregar
-// usarem `hub.ts` directamente.
+// F3 · Entrar com a conta do Hub, e o cartão «No Hub» do Início: por peça, o roteiro, a nota e o cronómetro.
+// Subir para a peça, o texto da publicação e «Para aprovar» são do ecrã Entregar (F4).
 import { useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { useNavegacao } from "../base/navegacao";
+import { paraOInicio } from "./paraOInicio";
 import "./hub.css";
 import {
   escolherMarca,
@@ -17,7 +17,6 @@ import {
   type QuemEntrou,
   type ResultadoDoTeste,
   type ProgressoDaSubida,
-  type TipoDeFicheiro,
 } from "./hub";
 
 export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) => Promise<boolean>; erro: string | null }) {
@@ -63,31 +62,18 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
   const [aberta, setAberta] = useState(false);
   const [aFazer, setAFazer] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [caminho, setCaminho] = useState("");
-  const [tipo, setTipo] = useState<TipoDeFicheiro>("final");
-  const [progresso, setProgresso] = useState<ProgressoDaSubida | null>(null);
-  const [subidaId] = useState(() => `${peca.id}-${Math.random().toString(36).slice(2)}`);
+  const nav = useNavegacao();
 
-  useEffect(() => {
-    let parar: (() => void) | undefined;
-    ouvirSubidas((p) => p.subida_id === subidaId && setProgresso(p)).then((f) => (parar = f));
-    return () => parar?.();
-  }, [subidaId]);
-
-  async function fazer(nome: string, accao: () => Promise<unknown>, depois?: (r: unknown) => void) {
+  async function fazer(nome: string, accao: () => Promise<unknown>) {
     setAFazer(nome);
     setErro(null);
-    setAviso(null);
     try {
-      const r = await accao();
-      depois?.(r);
+      await accao();
       onMudou();
     } catch (e) {
       setErro(typeof e === "string" ? e : String(e));
     } finally {
       setAFazer(null);
-      setProgresso(null);
     }
   }
 
@@ -175,23 +161,6 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
             </div>
           )}
           <div>
-            <b>Texto da publicação</b>
-            {peca.textos_da_publicacao.length === 0 && (
-              <p className="hub-texto mut">Sem publicações no calendário do Hub para esta peça.</p>
-            )}
-            {peca.textos_da_publicacao.map((t) => (
-              <div key={t.conta} className="hub-publicacao">
-                <div className="mut">
-                  {t.conta}
-                  {t.redes.length > 0 && ` · ${t.redes.join(", ")}`}
-                  {t.hora && ` · ${t.hora.slice(0, 5)}`}
-                </div>
-                <p className="hub-texto">{t.legenda ?? "(sem texto ainda)"}</p>
-                {t.hashtags.length > 0 && <p className="hub-hashtags">{t.hashtags.join(" ")}</p>}
-              </div>
-            ))}
-          </div>
-          <div>
             <b>Roteiro</b>
             <p className="hub-texto">{peca.roteiro ?? "Sem roteiro no calendário do Hub."}</p>
           </div>
@@ -206,77 +175,10 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
                 {aFazer === "edicao" ? "…" : emEdicao ? "Parar a edição" : "Começar a edição"}
               </button>
             )}
-            {podeEntregar && (
-              <button
-                className="hub-botao principal"
-                disabled={!!aFazer}
-                onClick={() => {
-                  if (window.confirm(`Entregar «${peca.titulo}» para aprovação no Hub?`)) {
-                    fazer("entregar", () => hub.entregar(peca.id), () => setAviso("Entregue. Fica «para aprovar» no Hub."));
-                  }
-                }}
-              >
-                {aFazer === "entregar" ? "A entregar…" : "Entregar para aprovar"}
-              </button>
-            )}
+            <button className="hub-botao" onClick={() => nav.ir("entregar", paraOInicio(peca))}>
+              Abrir no Entregar
+            </button>
           </div>
-
-          <div className="hub-subir">
-            <b>Subir para a pasta da peça</b>
-            <div className="hub-subir-linha">
-              <input
-                placeholder="Caminho do ficheiro no computador (ex.: D:\Davi\final.mp4)"
-                value={caminho}
-                onChange={(e) => setCaminho(e.target.value)}
-              />
-              <button
-                className="hub-botao"
-                disabled={!!aFazer}
-                onClick={async () => {
-                  const escolhido = await open({ multiple: false, directory: false }).catch(() => null);
-                  if (typeof escolhido === "string") setCaminho(escolhido);
-                }}
-              >
-                Escolher…
-              </button>
-              <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDeFicheiro)}>
-                <option value="final">Vídeo final</option>
-                <option value="capa">Capa (imagem)</option>
-                <option value="projecto">Ficheiro do projecto</option>
-                <option value="bruto">Bruto comprimido</option>
-              </select>
-              <button
-                className="hub-botao"
-                disabled={!!aFazer || !caminho.trim()}
-                onClick={() =>
-                  fazer(
-                    "subir",
-                    () => hub.subirParaAPeca({ subidaId, pecaId: peca.id, caminho, tipo }),
-                    (r) => {
-                      const res = r as Awaited<ReturnType<typeof hub.subirParaAPeca>>;
-                      setAviso(
-                        `Subiu «${res.ficheiro.fileName ?? "ficheiro"}» para o Drive` +
-                          (res.pasta.criada_agora ? " (pasta da peça criada agora)" : "") +
-                          (res.passou_a_arte_da_peca ? " e passou a ser o vídeo da peça no Hub." : "."),
-                      );
-                      setCaminho("");
-                    },
-                  )
-                }
-              >
-                {aFazer === "subir" ? "A subir…" : "Subir"}
-              </button>
-            </div>
-            {progresso && progresso.total > 0 && (
-              <div className="hub-progresso" aria-label="Progresso da subida">
-                <span style={{ width: `${Math.round((progresso.enviados / progresso.total) * 100)}%` }} />
-                <em>
-                  {Math.round(progresso.enviados / 1048576)} de {Math.round(progresso.total / 1048576)} MB
-                </em>
-              </div>
-            )}
-          </div>
-          {aviso && <p className="hub-ok">{aviso}</p>}
           {erro && <p className="hub-erro" role="alert">{erro}</p>}
         </div>
       )}

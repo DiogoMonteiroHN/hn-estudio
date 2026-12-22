@@ -1,0 +1,28 @@
+/* F4 · Ecrã Entregar */
+.entregar-grelha { display: flex; gap: 16px; align-items: flex-start; }
+.entregar-passos { flex: 1; min-width: 0; max-width: 860px; display: flex; flex-direction: column; gap: 12px; }
+.entregar-hub { width: 320px; flex: none; position: sticky; top: 16px; }
+.entregar-hub p { margin: 0; }
+.entregar-topo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.entregar-topo .cresce { flex-basis: 260px; }
+.entregar-numero {
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-campo); box-sizing: border-box; flex: none;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--mut);
+}
+.entregar-numero.feito { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+.entregar-feito { overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.entregar-video { max-height: 460px; max-width: 100%; align-self: flex-start; background: var(--palco); border-radius: var(--raio-p); }
+.entregar-capa { width: 124px; align-self: flex-start; border-radius: var(--raio-p); display: block; }
+.entregar-texto p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.5; font-size: 13px; }
+.entregar-hashtags { color: var(--pri-text); font-weight: 600; }
+.entregar-nota { white-space: pre-wrap; font-size: 13px; line-height: 1.5; }
+.entregar-confirmar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.entregar-outro { font-size: 13px; }
+.entregar-outro summary { cursor: pointer; font-weight: 600; color: var(--mut); }
+.entregar-outro[open] summary { margin-bottom: 8px; }
+.entregar-outro select { height: 34px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); background: var(--input); color: var(--fg); font: inherit; padding: 0 8px; }
+@media (max-width: 1180px) {
+  .entregar-grelha { flex-direction: column-reverse; align-items: stretch; }
+  .entregar-hub { width: auto; position: static; }
+}
+.entregar p a { color: var(--pri-text); font-weight: 600; }

@@ -2,25 +2,18 @@
 // Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
 import { useNavegacao } from "../base/navegacao";
-import { avisosDaZonaSegura, type ElementoNoEcra } from "../base/zonaSegura";
-import { avisoDeDuracao } from "../base/destinos";
 import { alterarProjecto, type EstiloLegendas, type LinhaDoTempo, type Projecto, type Sugestao } from "./projecto";
 import {
   chaveApagar,
   chaveGuardar,
   chavesEstado,
   corteAnalisar,
-  corteExportar,
-  corteExportarCancelar,
-  EXPORTACAO_CANCELADA,
   corteLegendasVerificar,
   corteMontar,
   corteRecuperar,
-  corteVerificar,
   duracao,
   megabytes,
   modeloDescarregar,
@@ -32,9 +25,7 @@ import {
   type NomeModelo,
   type Servico,
   type Progresso,
-  type Relatorio,
   type VerificacaoLegendas,
-  testeGanchos,
 } from "./api";
 
 type Alterar = (f: (p: Projecto) => Projecto) => void;
@@ -158,7 +149,7 @@ export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projec
       {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} mudarCorte={mudarCorte} />}
       {projecto.corte.transcricoes.length > 0 && <Linha projecto={projecto} />}
       {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} />}
-      {projecto.corte.transcricoes.length > 0 && <Exportar projecto={projecto} />}
+      {projecto.corte.transcricoes.length > 0 && <IrParaEntregar projecto={projecto} />}
     </>
   );
 }
@@ -604,118 +595,21 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   );
 }
 
-/**
- * Onde cada legenda fica no quadro 1080×1920 (estimativa: largura pelo nº de letras em maiúsculas carregadas,
- * limitada às margens de 12%; base a `margem_fundo_pct` do fundo — igual ao ficheiro ASS da exportação).
- */
-function retangulosDasLegendas(blocos: Projecto["legendas"]["blocos"], p: Projecto): ElementoNoEcra[] {
-  const e = p.legendas.estilo;
-  const ex = 1080 / Math.max(p.destino.largura, 1);
-  const ey = 1920 / Math.max(p.destino.altura, 1);
-  const larguraUtil = p.destino.largura * (1 - 2 * 0.12);
-  return blocos.map((b) => {
-    const larguraTexto = b.texto.length * e.tamanho_px * 0.62;
-    const linhas = Math.max(1, Math.ceil(larguraTexto / larguraUtil));
-    const largura = Math.min(larguraTexto, larguraUtil);
-    const altura = linhas * e.tamanho_px * 1.25;
-    const base = p.destino.altura * (1 - e.margem_fundo_pct / 100);
-    return {
-      oQue: "a legenda",
-      inicioMs: b.inicio_ms,
-      rect: { x: ((p.destino.largura - largura) / 2) * ex, y: (base - altura) * ey, largura: largura * ex, altura: altura * ey },
-    };
-  });
-}
-
-function Exportar({ projecto }: { projecto: Projecto }) {
-  const [aExportar, setAExportar] = useState(false);
-  const [progresso, setProgresso] = useProgresso("corte-progresso");
-  const [relatorio, setRelatorio] = useState<Relatorio | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [avisos, setAvisos] = useState<string[]>([]);
+/** Exportar, ver e subir é tudo no Entregar (F4): aqui só se vai para lá. */
+function IrParaEntregar({ projecto }: { projecto: Projecto }) {
   const nav = useNavegacao();
-  const d = projecto.destino;
-
-  const exportar = async () => {
-    setErro(null);
-    setAvisos([]);
-    try {
-      const problemas = await corteVerificar(projecto);
-      if (problemas.length) {
-        setErro(problemas.join(" "));
-        return;
-      }
-      // Avisos que não impedem (F4): legendas nas zonas das redes e duração do destino.
-      const v = await corteLegendasVerificar(projecto);
-      const vaiTambemParaOFeed = (nav.peca?.destinos ?? []).some((x) => /feed|4x5|4:5/i.test(x));
-      const duracaoMs = projecto.linha_do_tempo.faixas
-        .filter((f) => f.tipo === "video")
-        .flatMap((f) => f.clips)
-        .reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0);
-      const lista = [
-        ...avisosDaZonaSegura(retangulosDasLegendas(v.blocos, projecto), vaiTambemParaOFeed),
-        avisoDeDuracao(d.codigo, duracaoMs / 1000),
-      ].filter((x): x is string => Boolean(x));
-      setAvisos([...new Set(lista)].slice(0, 8));
-    } catch (e) {
-      setErro(String(e));
-      return;
-    }
-    const nome = (projecto.peca.titulo || "peca").replace(/[\\/:*?"<>|]+/g, " ").trim();
-    const pasta = (await testeGanchos()).exportar; // só nos testes automáticos
-    const saida = pasta
-      ? `${pasta.replace(/[\\/]+$/, "")}/${nome}.mp4`
-      : await save({ defaultPath: `${nome} · ${d.nome}.mp4`, filters: [{ name: "Vídeo MP4", extensions: ["mp4"] }] });
-    if (!saida) return;
-    setErro(null);
-    setRelatorio(null);
-    setAExportar(true);
-    setProgresso(null);
-    try {
-      setRelatorio(await corteExportar(projecto, saida));
-    } catch (e) {
-      if (String(e) === EXPORTACAO_CANCELADA) setAvisos(["Exportação cancelada: não ficou nenhum ficheiro a meio."]);
-      else setErro(String(e));
-    } finally {
-      setAExportar(false);
-    }
-  };
-
+  const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente").length;
   return (
-    <section className="cartao corte-pilha">
-      <div className="corte-linha corte-entre">
-        <div>
-          <h2>Exportar</h2>
-          <div className="mut">
-            {d.largura}×{d.altura} · {d.codec_video.toUpperCase()} · {String(d.volume_lufs).replace("-", "−")} LUFS · S-Log3 passa a Rec.709 ·
-            render neste computador
-          </div>
-        </div>
-        <div className="corte-linha">
-          {aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
-          <Botao variante="principal" onClick={exportar} disabled={aExportar}>
-            {aExportar ? "A exportar…" : "Exportar"}
-          </Botao>
+    <section className="cartao corte-linha corte-entre corte-entregar">
+      <div>
+        <h2>Entregar</h2>
+        <div className="mut">
+          {pendentes > 0
+            ? `Primeiro decide ${pendentes === 1 ? "a sugestão que falta" : `as ${pendentes} sugestões que faltam`}.`
+            : "Corte decidido: exporta, vê o vídeo final, faz a capa e sobe para a peça."}
         </div>
       </div>
-      {aExportar && (
-        <div className="corte-pilha-curta">
-          <Barra fraccao={progresso?.etapa === "exportar" ? progresso.fraccao : null} />
-          <span className="mut">{progresso?.texto ?? "A preparar"}</span>
-        </div>
-      )}
-      {erro && <p className="corte-erro">{erro}</p>}
-      {avisos.map((a) => (
-        <p key={a} className="corte-aviso">{a}</p>
-      ))}
-      {relatorio?.aviso && <p className="corte-aviso">{relatorio.aviso}</p>}
-      {relatorio && (
-        <p className="corte-ok">
-          Feito: {relatorio.ficheiro} · {duracao(relatorio.duracao_ms)} · {relatorio.legendas} legendas · volume{" "}
-          {relatorio.volume_original_lufs != null ? `${relatorio.volume_original_lufs.toFixed(1).replace(".", ",").replace("-", "−")} → ` : ""}
-          {String(relatorio.volume_alvo_lufs).replace("-", "−")} LUFS · {relatorio.codificador}
-        </p>
-      )}
+      <Botao variante={pendentes > 0 ? "secundario" : "principal"} onClick={() => nav.ir("entregar")}>Ir para o Entregar</Botao>
     </section>
   );
 }

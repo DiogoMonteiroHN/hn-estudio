@@ -22,6 +22,7 @@ export function caminhoDoProjecto(peca: PecaNaFila | null): string | null {
 }
 
 export interface ProjectoDaCapa {
+  id: string;
   caminho: string;
   titulo: string;
 }
@@ -36,7 +37,7 @@ export function useProjectoDaCapa(peca: PecaNaFila | null): ProjectoDaCapa | nul
     let vivo = true;
     esperarGravacao(caminho)
       .then(() => projectoAbrir(caminho))
-      .then((p) => vivo && setProjecto({ caminho, titulo: p.peca.titulo }))
+      .then((p) => vivo && setProjecto({ id: p.id, caminho, titulo: p.peca.titulo }))
       .catch(() => undefined); // não abre: a capa vai para a pasta por omissão
     return () => {
       vivo = false;

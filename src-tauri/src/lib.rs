@@ -5,6 +5,7 @@ pub mod projecto;
 pub mod claquete;
 // F4 · capa e janela principal
 pub mod capa;
+pub mod entregar;
 pub mod janela;
 mod hub;
 
@@ -78,6 +79,7 @@ pub fn run() {
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,
+            entregar::entregar_ver, // F4
             // F3 · ligação ao Hub
             hub::hub_entrar,
             hub::hub_retomar_sessao,

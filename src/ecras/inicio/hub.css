@@ -52,5 +52,3 @@
 .hub-tabela { border-collapse: collapse; font-size: 12px; }
 .hub-tabela th, .hub-tabela td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); }
 .hub-tabela th { color: var(--mut); font-weight: 600; }
-.hub-publicacao { padding: 8px 0; border-bottom: 1px solid var(--border); }
-.hub-hashtags { margin: 4px 0 0; color: var(--pri-text, var(--brand)); font-weight: 600; }

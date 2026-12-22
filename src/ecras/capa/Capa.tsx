@@ -23,6 +23,7 @@ import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { CENTRO_4_5, dentro, type Rect } from "../base/zonaSegura";
 import { proporFotogramas, type Proposta } from "./fotogramas";
 import { useProjectoDaCapa } from "./projectoDaCapa";
+import { lerVideoExportado } from "../entregar/entrega";
 import "./capa.css";
 
 const N_MINIATURAS = 12;
@@ -221,10 +222,29 @@ export function Capa() {
 
   useEffect(() => () => void (videoUrl && URL.revokeObjectURL(videoUrl)), [videoUrl]);
 
+  // O vídeo exportado do projecto abre sozinho, se entretanto não se escolheu outro.
+  const escolheu = useRef(false);
+  const [aAbrirExportado, setAAbrirExportado] = useState(false);
+  useEffect(() => {
+    if (!projecto || escolheu.current) return;
+    let vivo = true;
+    setAAbrirExportado(true);
+    lerVideoExportado(projecto.id)
+      .then((b) => {
+        if (b && vivo && !escolheu.current) setVideoUrl(URL.createObjectURL(b));
+      })
+      .catch(() => undefined) // já não está no sítio: escolhe-se à mão
+      .finally(() => vivo && setAAbrirExportado(false));
+    return () => {
+      vivo = false;
+    };
+  }, [projecto]);
+
   function escolherVideo(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    escolheu.current = true;
     setErroVideo(null);
     setVideoPronto(false);
     setImagem(null);
@@ -300,7 +320,11 @@ export function Capa() {
         <div className="capa-fita-topo">
           <h2>Escolher o fotograma</h2>
           <span className="mut pequeno">
-            {videoUrl ? "arrasta pelo vídeo ou toca numa miniatura" : "escolhe o vídeo exportado da peça"}
+            {videoUrl
+              ? "arrasta pelo vídeo ou toca numa miniatura"
+              : aAbrirExportado
+                ? "a abrir o vídeo exportado…"
+                : "escolhe o vídeo exportado da peça"}
           </span>
           <label className="botao botao-secundario capa-escolher">
             {videoUrl ? "Outro vídeo" : "Escolher o vídeo"}
