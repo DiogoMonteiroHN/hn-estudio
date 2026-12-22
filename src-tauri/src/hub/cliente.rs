@@ -202,33 +202,34 @@ impl ClienteDoHub {
     }
 
     /// Abre um ficheiro da pasta de uma peça (`marketing-ficheiro-da-peca`: só leitura, com a sessão de quem entrou).
-    /// `desde`: continuar a partir deste byte. Dá a resposta por ler, para ficheiros grandes.
+    /// `pedaco`: só os bytes de `.0` a `.1`, inclusive. Dá a resposta por ler. O erro traz o estado HTTP (0 sem resposta).
     pub(super) async fn abrir_ficheiro_da_peca(
         &self,
         peca_id: &str,
         ficheiro_id: &str,
-        desde: u64,
-    ) -> Result<reqwest::Response, String> {
-        super::drive::validar_id(peca_id)?;
+        pedaco: Option<(u64, u64)>,
+    ) -> Result<reqwest::Response, (u16, String)> {
+        super::drive::validar_id(peca_id).map_err(|e| (400, e))?;
         if ficheiro_id.is_empty() || !ficheiro_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-            return Err("Identificador de ficheiro do Drive inválido.".into());
+            return Err((400, "Identificador de ficheiro do Drive inválido.".into()));
         }
-        let s = self.sessao_valida().await?;
+        // A cada pedaço: uma descarga longa passa a validade da sessão.
+        let s = self.sessao_valida().await.map_err(|e| (0, e))?;
         let mut pedido = self
             .http
             .get(format!("{}/functions/v1/marketing-ficheiro-da-peca?peca={peca_id}&ficheiro={ficheiro_id}", self.base))
             .header("apikey", CHAVE_PUBLICA)
             .bearer_auth(&s.token);
-        if desde > 0 {
-            pedido = pedido.header(reqwest::header::RANGE, format!("bytes={desde}-"));
+        if let Some((a, b)) = pedaco {
+            pedido = pedido.header(reqwest::header::RANGE, format!("bytes={a}-{b}"));
         }
         let r = tokio::time::timeout(std::time::Duration::from_secs(60), pedido.send())
             .await
-            .map_err(|_| "O Hub demorou demasiado a dar o ficheiro. Tenta outra vez.".to_string())?
-            .map_err(|e| sem_resposta(&e))?;
+            .map_err(|_| (0, "O Hub demorou demasiado a dar o ficheiro. Tenta outra vez.".to_string()))?
+            .map_err(|e| (0, sem_resposta(&e)))?;
         let estado = r.status().as_u16();
         if !r.status().is_success() {
-            return Err(erro_da_funcao(estado, &r.text().await.unwrap_or_default()));
+            return Err((estado, erro_da_funcao(estado, &r.text().await.unwrap_or_default())));
         }
         Ok(r)
     }

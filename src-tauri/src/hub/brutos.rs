@@ -44,6 +44,7 @@ pub async fn subir_copia(
     Ok(r.ficheiro.file_id)
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Descarrega a cópia de um bruto para `pasta/nome` e devolve o caminho. Se já lá está inteira, não descarrega.
 pub async fn descarregar_copia(
     hub: &ClienteDoHub,
@@ -62,73 +63,115 @@ pub async fn descarregar_copia(
         }
     }
     tokio::fs::create_dir_all(pasta).await.map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
+    // O `.parcial` fica se a rede cair: a próxima vez continua dali (o nome da cópia é único por conteúdo).
     let parcial = pasta.join(format!("{nome}.parcial"));
-    // O Hub corta um pedido demorado: enquanto for chegando mais, continua-se de onde parou.
-    let mut f = tokio::fs::File::create(&parcial).await.map_err(|e| format!("Não consegui escrever no disco: {e}"))?;
-    let mut recebidos = 0u64;
-    let r = loop {
-        let antes = recebidos;
-        match escrever(hub, app, subida_id, peca_id, drive_id, &mut f, &mut recebidos, tamanho).await {
-            Err(Falha::Cortada(_)) if recebidos > antes => continue,
-            Err(Falha::Cortada(e) | Falha::Definitiva(e)) => break Err(e),
-            Ok(()) => break Ok(()),
+    let avisado = std::sync::atomic::AtomicU64::new(0);
+    let progresso = |enviados: u64, total: u64| {
+        // Um aviso por MB chega ao ecrã (os bocados da rede são de poucos KB).
+        let novo = enviados >> 20 != avisado.swap(enviados, std::sync::atomic::Ordering::Relaxed) >> 20;
+        if let Some(app) = app.filter(|_| novo || enviados == total) {
+            let _ = app.emit("hub://subida", ProgressoDaSubida { subida_id: subida_id.into(), enviados, total });
         }
     };
-    let r = match r {
-        Ok(()) => f.sync_all().await.map_err(|e| format!("não consegui escrever no disco: {e}")),
-        e => e,
-    };
-    drop(f);
-    if let Err(e) = r {
-        let _ = tokio::fs::remove_file(&parcial).await;
-        return Err(format!("{nome}: {e}"));
+    match aos_pedacos(hub, peca_id, drive_id, &parcial, tamanho, &progresso).await {
+        Ok(()) => {}
+        Err(Falha::Passageira(e)) => return Err(format!("{nome}: {e}")),
+        Err(Falha::Definitiva(e)) => {
+            let _ = tokio::fs::remove_file(&parcial).await;
+            return Err(format!("{nome}: {e}"));
+        }
     }
     tokio::fs::rename(&parcial, &destino).await.map_err(|e| format!("Não consegui guardar {nome}: {e}"))?;
     Ok(destino)
 }
 
+/// Cada pedido traz só isto: cabe no tempo que o Hub dá a um pedido, e uma falha só repete o pedaço.
+const PEDACO: u64 = if cfg!(test) { 1_000_000 } else { 32 << 20 };
+const SEGUIDAS_SEM_AVANCAR: u32 = 4;
+const ESPERA: Duration = if cfg!(test) { Duration::from_millis(5) } else { Duration::from_secs(3) };
+
 enum Falha {
-    Cortada(String),
+    /// Rede ou Hub em baixo: o que já chegou serve.
+    Passageira(String),
+    /// Não é a mesma cópia, não há permissão, não existe, ou o disco não deixa.
     Definitiva(String),
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn escrever(
+/// «bytes 0-99/1234» → (0, 1234)
+fn ler_content_range(v: &str) -> Option<(u64, u64)> {
+    let (intervalo, total) = v.strip_prefix("bytes ")?.split_once('/')?;
+    Some((intervalo.split_once('-')?.0.parse().ok()?, total.parse().ok()?))
+}
+
+async fn aos_pedacos(
     hub: &ClienteDoHub,
-    app: Option<&tauri::AppHandle>,
-    subida_id: &str,
+    peca_id: &str,
+    drive_id: &str,
+    parcial: &Path,
+    tamanho: Option<u64>,
+    progresso: &(dyn Fn(u64, u64) + Send + Sync),
+) -> Result<(), Falha> {
+    let no_disco = |e: std::io::Error| Falha::Passageira(format!("não consegui escrever no disco (cheio?): {e}"));
+    let mut f = tokio::fs::OpenOptions::new().create(true).append(true).open(parcial).await.map_err(no_disco)?;
+    let mut tenho = f.metadata().await.map_err(no_disco)?.len();
+    if tamanho.is_some_and(|t| tenho > t) {
+        f.set_len(0).await.map_err(no_disco)?;
+        tenho = 0;
+    }
+    let mut total = tamanho;
+    let mut sem_avancar = 0;
+    while total.is_none_or(|t| tenho < t) {
+        let antes = tenho;
+        let r = um_pedaco(hub, peca_id, drive_id, &mut f, &mut tenho, &mut total, progresso).await;
+        // O que conta é o que ficou mesmo no disco.
+        f.flush().await.map_err(no_disco)?;
+        sem_avancar = if tenho > antes { 0 } else { sem_avancar + 1 };
+        match r {
+            Err(Falha::Definitiva(e)) => return Err(Falha::Definitiva(e)),
+            Err(e) if sem_avancar >= SEGUIDAS_SEM_AVANCAR => return Err(e),
+            Err(_) => tokio::time::sleep(ESPERA * sem_avancar.max(1)).await,
+            Ok(()) => {}
+        }
+    }
+    f.sync_all().await.map_err(no_disco)
+}
+
+async fn um_pedaco(
+    hub: &ClienteDoHub,
     peca_id: &str,
     drive_id: &str,
     f: &mut tokio::fs::File,
-    recebidos: &mut u64,
-    tamanho: Option<u64>,
+    tenho: &mut u64,
+    total: &mut Option<u64>,
+    progresso: &(dyn Fn(u64, u64) + Send + Sync),
 ) -> Result<(), Falha> {
-    let parado = || Falha::Cortada("a descarga parou a meio. Tenta outra vez.".into());
-    let no_disco = |e: std::io::Error| Falha::Definitiva(format!("não consegui escrever no disco (cheio?): {e}"));
-    let r = hub.abrir_ficheiro_da_peca(peca_id, drive_id, *recebidos).await.map_err(Falha::Definitiva)?;
-    if *recebidos > 0 && r.status().as_u16() != 206 {
-        // O Hub não continuou de onde se parou: recomeçava do zero e ficava um ficheiro estragado.
-        return Err(Falha::Definitiva("a descarga foi cortada a meio e o Hub não a deixa continuar.".into()));
+    let parado = || Falha::Passageira("a descarga parou a meio. Tenta outra vez: continua de onde ficou.".into());
+    let pedido = Some((*tenho, *tenho + PEDACO - 1));
+    let r = hub.abrir_ficheiro_da_peca(peca_id, drive_id, pedido).await.map_err(|(estado, e)| match estado {
+        0 | 408 | 429 | 500..=599 => Falha::Passageira(e),
+        _ => Falha::Definitiva(e),
+    })?;
+    let intervalo = r.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(ler_content_range);
+    let Some((desde, no_hub)) = intervalo.filter(|_| r.status().as_u16() == 206) else {
+        return Err(Falha::Definitiva("o Hub não respondeu com o pedaço pedido.".into()));
+    };
+    if desde != *tenho {
+        return Err(Falha::Definitiva("o Hub mandou outro pedaço do ficheiro.".into()));
     }
-    let deste = r.content_length();
-    let inicio = *recebidos;
-    let total = tamanho.or(deste.map(|d| d + inicio)).unwrap_or(0);
-    let mut avisado = *recebidos;
+    let total = *total.get_or_insert(no_hub);
+    if total != no_hub {
+        return Err(Falha::Definitiva(format!("no Hub tem {no_hub} bytes e devia ter {total}: não é a mesma cópia.")));
+    }
+    let ate = (*tenho + PEDACO).min(total);
     let mut fluxo = r.bytes_stream();
     while let Some(b) = tokio::time::timeout(Duration::from_secs(60), fluxo.next()).await.map_err(|_| parado())? {
         let b = b.map_err(|_| parado())?;
-        f.write_all(&b).await.map_err(no_disco)?;
-        *recebidos += b.len() as u64;
-        if *recebidos - avisado >= 1 << 20 {
-            avisado = *recebidos;
-            if let Some(app) = app {
-                let _ = app.emit("hub://subida", ProgressoDaSubida { subida_id: subida_id.into(), enviados: *recebidos, total });
-            }
+        if *tenho + b.len() as u64 > ate {
+            return Err(Falha::Definitiva("o Hub mandou mais do que se pediu.".into()));
         }
+        f.write_all(&b).await.map_err(|e| Falha::Passageira(format!("não consegui escrever no disco (cheio?): {e}")))?;
+        *tenho += b.len() as u64;
+        progresso(*tenho, total);
     }
-    match tamanho {
-        Some(t) if *recebidos < t => Err(parado()),
-        Some(t) if *recebidos > t => Err(Falha::Definitiva(format!("chegaram {recebidos} bytes de {t}: não é a mesma cópia."))),
-        _ => Ok(()),
-    }
+    if *tenho < ate { Err(parado()) } else { Ok(()) }
 }

@@ -12,11 +12,8 @@ import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../co
  * com `x-acesso: equipa` e só contam como guardados se o Hub confirmar que ficaram fechados (`drive.rs`).
  */
 export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB !== "0";
-/**
- * 🔴 Abrir o que está no Hub: DESLIGADO até a `marketing-ficheiro-da-peca` existir (à espera do OK do Bruno). Um ficheiro
- * fechado não se descarrega pelo link. Enquanto isso o ecrã diz que ainda não dá. Só os testes simulados o ligam.
- */
-export const ABRIR_DO_HUB = import.meta.env.VITE_ABRIR_DO_HUB === "1";
+/** Abrir o que está no Hub (`marketing-ficheiro-da-peca`, 22/12/2026, com o OK do Bruno). Desligado, o ecrã diz que não dá. */
+export const ABRIR_DO_HUB = import.meta.env.VITE_ABRIR_DO_HUB !== "0";
 export const AINDA_NAO_ABRE = "Abrir neste computador o que está guardado no Hub ainda não dá.";
 
 export interface NoHub {

@@ -183,8 +183,9 @@ async fn o_do_hub(hub: &ClienteDoHub, pasta_da_peca: Option<&str>) -> Result<Opt
 
 async fn descarregar_projecto(hub: &ClienteDoHub, ficheiro_id: &str, peca_id: &str) -> Result<Projecto, String> {
     let p = projecto::de_json(
-        &hub.abrir_ficheiro_da_peca(peca_id, ficheiro_id, 0)
-            .await?
+        &hub.abrir_ficheiro_da_peca(peca_id, ficheiro_id, None)
+            .await
+            .map_err(|(_, e)| e)?
             .text()
             .await
             .map_err(|e| format!("O projecto chegou cortado: {e}"))?,

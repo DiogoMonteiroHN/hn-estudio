@@ -45,8 +45,10 @@ struct Dentro {
     aberto_com_link: Option<Value>,
     /// Corta cada descarga ao fim destes bytes.
     cortar: Option<usize>,
-    /// A função de descarregar não aceita continuar de onde parou.
-    sem_continuar: bool,
+    /// Estados com que as próximas descargas falham (por ordem).
+    falhas: Vec<u16>,
+    /// Bytes que o Hub diz a mais no tamanho total.
+    a_mais: usize,
 }
 
 type M = Arc<Mutex<Dentro>>;
@@ -153,12 +155,21 @@ async fn descarga_(State(m): State<M>, Query(q): Query<HashMap<String, String>>,
     let Some(f) = d.ficheiros.iter().find(|f| f.id == q["ficheiro"] && q["peca"] == PECA && !f.lixo && pai_certo(f)) else {
         return (StatusCode::NOT_FOUND, Json(json!({"error": "Ficheiro não encontrado"}))).into_response();
     };
-    let desde = h.get("range").map(|r| r.to_str().unwrap()[6..].trim_end_matches('-').parse::<usize>().unwrap()).unwrap_or(0);
-    let desde = if d.sem_continuar { 0 } else { desde };
-    let resto = f.dados[desde..].to_vec();
-    let estado = if desde > 0 { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
-    let n = d.cortar.unwrap_or(resto.len()).min(resto.len());
-    (estado, resto[..n].to_vec()).into_response()
+    let dados = f.dados.clone();
+    if !d.falhas.is_empty() {
+        let e = d.falhas.remove(0);
+        return (StatusCode::from_u16(e).unwrap(), Json(json!({"error": format!("falha {e}")}))).into_response();
+    }
+    let Some(r) = h.get("range") else { return dados.into_response() };
+    let (a, b) = r.to_str().unwrap()[6..].split_once('-').unwrap();
+    let (a, b): (usize, usize) = (a.parse().unwrap(), b.parse().unwrap());
+    if a >= dados.len() {
+        return (StatusCode::RANGE_NOT_SATISFIABLE, Json(json!({"error": "fora"}))).into_response();
+    }
+    let b = b.min(dados.len() - 1);
+    let n = d.cortar.unwrap_or(usize::MAX).min(b + 1 - a);
+    let intervalo = format!("bytes {a}-{b}/{}", dados.len() + d.a_mais);
+    (StatusCode::PARTIAL_CONTENT, [("content-range", intervalo)], dados[a..a + n].to_vec()).into_response()
 }
 
 struct Cena {
@@ -439,22 +450,43 @@ async fn copias_dos_brutos_sobem_uma_vez_e_descarregam_inteiras() {
     let onde = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C1-abc.mp4", n).await.unwrap();
     assert_eq!(std::fs::read(&onde).unwrap(), bytes);
     let descargas = || c.m.lock().unwrap().pedidos.iter().filter(|p| *p == "descarga").count();
+    assert_eq!(descargas(), 3, "3 MB em pedaços de 1 MB");
     descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C1-abc.mp4", n).await.unwrap();
-    assert_eq!(descargas(), 1, "já cá está");
+    assert_eq!(descargas(), 3, "já cá está");
     // Cortada ou inexistente: erro, e nada fica com ar de completo.
     assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C2.mp4", Some(9)).await.is_err());
     assert!(descarregar_copia(&c.hub, None, "s", PECA, "naoha", &pasta, "C3.mp4", None).await.is_err());
     assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "../C4.mp4", None).await.is_err());
     assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 1);
 
-    // O Hub corta cada pedido a meio: continua de onde parou, até estar inteira.
-    c.m.lock().unwrap().cortar = Some(1_100_000);
+    // O Hub corta cada pedido a meio e às vezes falha: continua de onde parou, até estar inteira.
+    c.m.lock().unwrap().cortar = Some(700_000);
+    c.m.lock().unwrap().falhas = vec![502, 500];
     let onde = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C5.mp4", n).await.unwrap();
     assert_eq!(std::fs::read(&onde).unwrap(), bytes);
-    // Se o Hub não souber continuar, dá erro em vez de um ficheiro estragado.
-    c.m.lock().unwrap().sem_continuar = true;
+
+    // A rede cai de vez a meio: fica o parcial, e a próxima vez só pede o resto.
+    c.m.lock().unwrap().cortar = None;
+    std::fs::write(pasta.join("C6.mp4.parcial"), &bytes[..2_500_000]).unwrap();
+    c.m.lock().unwrap().falhas = vec![502; 4];
     assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C6.mp4", n).await.is_err());
-    assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 2);
+    assert_eq!(std::fs::metadata(pasta.join("C6.mp4.parcial")).unwrap().len(), 2_500_000);
+    let antes = descargas();
+    let onde = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C6.mp4", n).await.unwrap();
+    assert_eq!((descargas() - antes, std::fs::read(&onde).unwrap() == bytes), (1, true));
+
+    // Sem permissão ou não existe: não insiste. Tamanho que não bate: não fica com ar de completo.
+    for e in [403, 404] {
+        c.m.lock().unwrap().falhas = vec![e];
+        let antes = descargas();
+        let m = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C7.mp4", n).await.unwrap_err();
+        assert_eq!((m, descargas() - antes), (format!("C7.mp4: falha {e}"), 1));
+    }
+    c.m.lock().unwrap().a_mais = 1;
+    assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C7.mp4", n).await.unwrap_err().contains("não é a mesma"));
+    let mut ficou: Vec<_> = std::fs::read_dir(&pasta).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    ficou.sort();
+    assert_eq!(ficou, ["C1-abc.mp4", "C5.mp4", "C6.mp4"]);
 }
 
 /// As quatro respostas do Hub a «só para a equipa»: só `false` conta como fechado.

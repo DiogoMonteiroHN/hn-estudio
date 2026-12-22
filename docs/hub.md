@@ -52,12 +52,12 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
 
 ## O projecto guardado com a peça (22/12/2026)
 Decisão do Diogo: projecto, versões e brutos são **só para a equipa**; o vídeo final e a capa ficam legíveis por link, porque
-saem para as redes. **Guardar está ligado; abrir o que está no Hub está DESLIGADO** (`ABRIR_DO_HUB` em `guardado.ts`) até o Hub
-ter a função de descarregar: o ecrã diz que ainda não dá.
+saem para as redes.
 - **Subir:** `google-drive-upload` com `x-acesso: equipa`. Só `aberto_com_link: false` na resposta conta como fechado; com
   `true`, `null` ou sem o campo, o ficheiro vai para o lixo, diz-se porquê e não sobe mais nenhum até reabrir o editor.
-- **Descarregar:** `marketing-ficheiro-da-peca?peca=…&ficheiro=…` (proposta ao Hub, por construir), com `Range` para continuar
-  uma descarga cortada.
+- **Descarregar:** `marketing-ficheiro-da-peca?peca=…&ficheiro=…` (Hub `a0e1c04`), com a sessão de quem entrou; só dá ficheiros da
+  pasta da peça ou de uma subpasta directa. Os brutos vêm em pedaços de 32 MB para um `.parcial`: se a rede cair, continua dali,
+  e o nome final só aparece com o tamanho certo.
 
 Código: `src-tauri/src/hub/guardado.rs`, `brutos.rs`, `src/ecras/inicio/guardado.ts` e `BrutosNoHub.tsx`. O resto usa o que o
 Hub já tem: `google-drive-list`, `google-drive-find-or-create-folder` e `google-drive-delete` (sempre para o lixo).
