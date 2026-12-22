@@ -1,0 +1,401 @@
+[
+ {
+  "codigo": "tecnica",
+  "nome": "Técnica passo a passo",
+  "pistas": [
+   "passo a passo",
+   "tutorial",
+   "tecnica",
+   "como fazer",
+   "nail art",
+   "aplicacao",
+   "aplicar",
+   "manicure",
+   "unhas",
+   "gel",
+   "verniz"
+  ],
+  "papeis": [
+   "processo",
+   "resultado",
+   "produto",
+   "demonstracao"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa o trabalho das mãos: que passo é, em que unha ou mão, com que cor, produto e ferramenta, e se é o antes, o durante ou o resultado.",
+  "foco": "a unha ou as unhas em que se trabalha",
+  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele e o resultado pelo menos uma vez, se existir. Podes abrir com o resultado, se houver um pedaço claro para isso. Dos gestos repetidos (a mesma passagem em cada unha) chega um. Planos sem fala: normalmente 1,5 a 4 segundos, no momento em que o gesto se percebe.",
+  "corte": "Os avisos e as medidas (tempos de lâmpada, quantidades, número de camadas) nunca saem, a não ser que se repitam iguais.",
+  "conferir": [
+   "Os passos estão todos e pela ordem certa?",
+   "A cor do verniz é igual à verdadeira? Compara com o frasco"
+  ],
+  "antes_de_desmontar": [
+   "Tens o resultado final filmado de perto e nítido?",
+   "Filmaste a cor com a luz certa, ao lado do frasco?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "produto",
+  "nome": "Produto ou colecção",
+  "pistas": [
+   "produto",
+   "coleccao",
+   "colecao",
+   "lancamento",
+   "novidade",
+   "novo",
+   "kit",
+   "cores",
+   "swatch",
+   "unboxing"
+  ],
+  "papeis": [
+   "produto",
+   "resultado",
+   "processo",
+   "demonstracao"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa o produto: qual é, que cor ou acabamento, se o rótulo se lê, se está em uso, em detalhe ou em conjunto.",
+  "foco": "o produto ou o rótulo; se está em uso, o sítio onde se aplica",
+  "montar": "É a apresentação de um produto ou de uma colecção. O produto aparece cedo, nítido e com o rótulo legível, e mostra-se em uso ou no resultado. Não uses um plano de um produto quando se fala de outro. Varia entre detalhe e conjunto, com planos sem fala de 1 a 3 segundos.",
+  "corte": "Nomes, cores, preços e quantidades nunca saem, a não ser que se repitam iguais.",
+  "conferir": [
+   "O nome e o preço do produto estão certos?",
+   "A cor do produto é igual à verdadeira? Compara com o frasco"
+  ],
+  "antes_de_desmontar": [
+   "Tens o rótulo nítido e legível?",
+   "Filmaste o produto em uso, e não só parado?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "falar",
+  "nome": "Pessoa a falar",
+  "pistas": [
+   "dica",
+   "dicas",
+   "opiniao",
+   "apresentacao",
+   "quem sou",
+   "conversa",
+   "episodio",
+   "podcast",
+   "entrevista",
+   "perguntas",
+   "mitos",
+   "erros",
+   "grwm"
+  ],
+  "papeis": [
+   "demonstracao"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa quem fala: se está virado para a câmara ou a olhar para outro lado, de perto ou de longe, a expressão e o gesto, e se mostra alguma coisa enquanto fala.",
+  "foco": "a cara de quem fala, com os olhos",
+  "montar": "É uma pessoa a falar: uma dica, uma opinião ou uma apresentação. A fala é o vídeo. Abre com a frase mais forte, se fizer sentido sozinha, e com a cara bem visível. Prefere os pedaços em que olha para a câmara. Uma ideia de cada vez, sem voltas atrás. Planos sem fala só se ajudarem a perceber o que se diz.",
+  "corte": "Uma frase dita de outra maneira para reforçar a ideia não é repetição.",
+  "conferir": [
+   "A frase que abre percebe-se sozinha?"
+  ],
+  "antes_de_desmontar": [
+   "Tens a frase de abertura dita inteira, a olhar para a câmara?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "aula",
+  "nome": "Aula ou curso",
+  "pistas": [
+   "aula",
+   "curso",
+   "modulo",
+   "licao",
+   "teoria",
+   "masterclass",
+   "workshop"
+  ],
+  "papeis": [
+   "demonstracao",
+   "quadro",
+   "processo",
+   "resultado",
+   "produto"
+  ],
+  "silencio_ms": 1500,
+  "ordem_fixa": true,
+  "fala_com_pergunta": false,
+  "sem_limite": true,
+  "capitulos": true,
+  "pausa_minima_ms": 900,
+  "margem_ms": 250,
+  "ver": "Interessa o que se ensina: se é explicação, demonstração, quadro, diapositivo ou ecrã. Se há título ou assunto escrito no quadro ou no ecrã e se consegue ler, põe-no na descrição. Diz quando muda o assunto.",
+  "foco": "o quadro, o ecrã ou as mãos de quem demonstra; se só fala, a cara",
+  "montar": "É uma aula, para aprender e não para prender a atenção. A ordem fica como foi dada. A explicação fica completa: só saem enganos, repetições da mesma frase e esperas longas em que nada acontece. Exemplos, perguntas de alunos com a resposta, avisos e resumos ficam. Não encurtes demonstrações nem planos em que se lê o quadro. Não tires nada para caber numa duração. Em `capitulos`, marca o pedaço em que começa cada assunto e dá-lhe um título curto e concreto; o primeiro capítulo começa no primeiro pedaço.",
+  "corte": "Quem ensina repete de propósito para se perceber: só é repetição a cortar quando se enganou e recomeçou a mesma frase. Uma explicação dita de outra maneira, um resumo ou uma pergunta aos alunos nunca saem.",
+  "conferir": [
+   "A explicação está completa, sem passos a faltar?",
+   "O que está no quadro ou no ecrã lê-se?"
+  ],
+  "antes_de_desmontar": [
+   "O quadro ou o ecrã leem-se no vídeo?",
+   "O som ficou bom até ao fim da aula?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "promocao",
+  "nome": "Promoção de formação",
+  "pistas": [
+   "formacao",
+   "formacoes",
+   "inscricoes",
+   "inscricao",
+   "vagas",
+   "inscreve"
+  ],
+  "papeis": [
+   "publico",
+   "demonstracao",
+   "espaco",
+   "quadro",
+   "resultado"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa o que mostra a formação: quem ensina, os alunos a trabalhar, o espaço, os resultados, e qualquer data, morada ou contacto que se leia na imagem.",
+  "foco": "quem fala, ou as mãos de quem aprende; se há texto com datas ou contactos, esse texto",
+  "montar": "É a promoção de uma formação. Quem vê tem de ficar a saber o que é, para quem, quando, onde e como se inscreve. Os pedaços em que se diz a data, o local ou a forma de inscrição ficam sempre. Abre com o que se ganha em ir. Acaba com a forma de inscrição. Não digas nem dês a entender datas, preços ou locais que não se ouvem nem se leem.",
+  "corte": "Datas, locais, preços e contactos nunca saem, mesmo repetidos no fim.",
+  "conferir": [
+   "A data, o local e a forma de inscrição leem-se no ecrã, e estão certos?"
+  ],
+  "antes_de_desmontar": [
+   "Ficou dito quando é, onde é e como se inscrevem?"
+  ],
+  "precisa": [
+   {
+    "nome": "a data",
+    "padrao": "\\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|dia \\w+|\\d{1,2}[/.-]\\d{1,2})\\b"
+   },
+   {
+    "nome": "o local",
+    "padrao": "\\b(rua|avenida|praca|largo|morada|academia|hotel|sala|loja|instalacoes|online|zoom|presencial)\\b"
+   },
+   {
+    "nome": "a forma de inscrição",
+    "padrao": "\\b(inscri\\w*|inscrev\\w*|link|site|formulario|whatsapp|telefone|mensagem|email|e-mail|reserva\\w*)\\b"
+   }
+  ]
+ },
+ {
+  "codigo": "evento",
+  "nome": "Evento e bastidores",
+  "pistas": [
+   "evento",
+   "bastidores",
+   "feira",
+   "festa",
+   "inauguracao",
+   "making of",
+   "dia na",
+   "visita",
+   "congresso"
+  ],
+  "papeis": [
+   "publico",
+   "espaco",
+   "ambiente",
+   "reaccao",
+   "demonstracao",
+   "processo",
+   "resultado",
+   "produto"
+  ],
+  "silencio_ms": 1200,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa o ambiente: que momento é, se é geral ou pormenor, quantas pessoas, o que estão a fazer, e a energia do plano (parado, movimento, riso, aplauso).",
+  "foco": "as pessoas ou o pormenor que dá vida ao plano",
+  "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: alterna geral, pessoas e pormenores, sem dois planos parecidos seguidos. Não precisa de fala; se a houver, usa só frases curtas que se percebam sozinhas. Planos sem fala: 1 a 2,5 segundos. Abre com o plano que mais mostra onde se está e acaba num momento de pessoas.",
+  "corte": "",
+  "conferir": [
+   "Quem aparece de perto deu autorização?"
+  ],
+  "antes_de_desmontar": [
+   "Tens planos gerais, de pessoas e de pormenor?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "testemunho",
+  "nome": "Testemunho",
+  "pistas": [
+   "testemunho",
+   "testemunhos",
+   "depoimento",
+   "historia de",
+   "experiencia da",
+   "experiencia de"
+  ],
+  "papeis": [
+   "reaccao"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": true,
+  "fala_com_pergunta": true,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 700,
+  "margem_ms": 200,
+  "ver": "Interessa quem dá o testemunho: a expressão, para onde olha e se se emociona, e o que se mostra do que conta.",
+  "foco": "a cara de quem fala, com os olhos",
+  "montar": "É o testemunho de uma pessoa. O que ela disse não pode mudar de sentido: nunca juntes metades de frases diferentes, não tires um «mas», um «não» ou uma condição, e mantém a ordem em que falou. Tira o menos possível. Se um pedaço com fala te parece a mais, põe-no em `fora` com o motivo: o editor pergunta ao Davi antes de o tirar. As hesitações e as pausas com emoção ficam.",
+  "corte": "É um testemunho: só é repetição quando a pessoa recomeça a mesma frase, palavra por palavra. Se mudou alguma coisa no que disse, não é.",
+  "conferir": [
+   "O que ficou diz o mesmo que a pessoa disse, no mesmo sentido?",
+   "A pessoa autorizou a publicação?"
+  ],
+  "antes_de_desmontar": [
+   "A pessoa autorizou, e viu ou ouviu o que gravou?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "humor",
+  "nome": "Humor e tendência",
+  "pistas": [
+   "humor",
+   "tendencia",
+   "trend",
+   "meme",
+   "pov",
+   "piada",
+   "sketch",
+   "quando a cliente",
+   "expectativa"
+  ],
+  "papeis": [
+   "fala",
+   "reaccao",
+   "demonstracao",
+   "processo",
+   "resultado",
+   "produto",
+   "publico"
+  ],
+  "silencio_ms": 700,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 700,
+  "margem_ms": 150,
+  "ver": "Interessa a acção e a reacção: o que acontece, a cara que fazem, para onde olham, e em que momento está a surpresa ou a graça.",
+  "foco": "a cara ou o gesto que tem a graça",
+  "montar": "É humor ou uma tendência. O tempo é tudo: guarda a pausa antes da piada e a reacção a seguir, mesmo em silêncio. Os pedaços sem fala colados a uma frase com graça são parte dela: não os tires nem os encurtes. Prepara, faz a surpresa e acaba logo a seguir a ela. O que não prepara nem faz a graça sai.",
+  "corte": "Uma frase repetida de propósito, com outra entoação ou por outra personagem, faz parte da graça e não sai.",
+  "conferir": [
+   "A pausa antes da piada ficou, e acaba logo a seguir à graça?"
+  ],
+  "antes_de_desmontar": [
+   "Tens a reacção filmada, com tempo antes e depois?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "aviso",
+  "nome": "Aviso ou institucional",
+  "pistas": [
+   "aviso",
+   "comunicado",
+   "horario",
+   "horarios",
+   "encerrado",
+   "encerrados",
+   "encerramento",
+   "fechado",
+   "fechados"
+  ],
+  "papeis": [
+   "quadro"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "Interessa a informação: quem a dá, e as datas, horas, moradas ou contactos que se leem na imagem.",
+  "foco": "a cara de quem fala ou o texto com a informação",
+  "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte.",
+  "corte": "Datas, horas, moradas e contactos nunca saem, a não ser que se repitam iguais.",
+  "conferir": [
+   "As datas, as horas e os contactos estão certos?"
+  ],
+  "antes_de_desmontar": [
+   "Ficou dito o que muda, quando e o que é preciso fazer?"
+  ],
+  "precisa": []
+ },
+ {
+  "codigo": "outro",
+  "nome": "Outro",
+  "pistas": [],
+  "papeis": [
+   "processo",
+   "resultado",
+   "produto",
+   "demonstracao",
+   "quadro",
+   "reaccao"
+  ],
+  "silencio_ms": 2000,
+  "ordem_fixa": false,
+  "fala_com_pergunta": false,
+  "sem_limite": false,
+  "capitulos": false,
+  "pausa_minima_ms": 250,
+  "margem_ms": 100,
+  "ver": "O objectivo do vídeo não está definido: descreve o que mais se nota em cada plano, sem supor que o vídeo é sobre unhas.",
+  "foco": "o que manda no plano: a cara de quem fala, as mãos que trabalham, o produto ou o quadro",
+  "montar": "O objectivo do vídeo não está definido. Segue o que o material pede: se há fala, é ela que conduz; se não há, vale a clareza e a variedade dos planos. Mantém a ordem em que foi filmado, a não ser que haja um começo claramente melhor.",
+  "corte": "",
+  "conferir": [
+   "Se aparece verniz ou produto, a cor é igual à verdadeira?"
+  ],
+  "antes_de_desmontar": [],
+  "precisa": []
+ }
+]

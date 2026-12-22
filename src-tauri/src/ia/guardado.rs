@@ -36,9 +36,17 @@ pub struct Plano {
     pub plano: PlanoVisto,
     /// Os momentos a mostrar à IA.
     pub fotogramas_ms: Vec<i64>,
+    /// Com que objectivo a IA o viu; vazio = antes de haver objectivos (via-se como técnica de unhas).
+    #[serde(default)]
+    pub visto_para: String,
 }
 
 impl Plano {
+    /// Já visto, mas com outro objectivo: a descrição serve, só pode não falar do que agora interessa.
+    pub fn visto_para_outro(&self, codigo: &str) -> bool {
+        let foi = if self.visto_para.is_empty() { "tecnica" } else { &self.visto_para };
+        !self.por_ver() && !self.fotogramas_ms.is_empty() && foi != codigo
+    }
     /// A IA ainda não o viu (os pretos não precisam de ser vistos).
     pub fn por_ver(&self) -> bool {
         self.plano.papel.is_empty()
@@ -181,8 +189,8 @@ mod testes {
 
         let vistos = pasta.join("vistos");
         let visto = PlanoVisto { papel: "processo".into(), descricao: "Pétala".into(), ..Default::default() };
-        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500] };
-        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1] }, por_ver]);
+        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500], visto_para: String::new() };
+        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1], visto_para: String::new() }, por_ver]);
         g.gasto.dolares = 0.1;
         guardar(&vistos, &g).unwrap();
 

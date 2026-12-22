@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Decisao, PlanoVisto, Projecto, Sugestao } from "../corte/projecto";
+import type { Bruto, Clip, Decisao, Ia, PlanoVisto, Projecto, Sugestao } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -9,6 +9,9 @@ export interface EstadoDoBruto {
   por_ver: number;
   /** Quanto custa ver o que falta, em dólares. */
   custo: number;
+  /** Planos vistos com outro objectivo, e quanto custa voltar a vê-los. Só se o Davi quiser. */
+  rever: number;
+  custo_de_rever: number;
   /** Quanto já se gastou com este bruto, em todas as peças. */
   gasto: number;
   planos: PlanoVisto[];
@@ -26,8 +29,8 @@ export const iaEstado = (projecto: Projecto) => invoke<EstadoDoBruto[]>("ia_esta
 /** Divide e mede no computador. Não custa nada. */
 export const iaPreparar = (projecto: Projecto, brutoId: string) => invoke<EstadoDoBruto>("ia_preparar", { projecto, brutoId });
 /** Mostra à IA o que falta ver. PAGA-SE. */
-export const iaVer = (projecto: Projecto, brutoId: string) =>
-  invoke<{ estado: EstadoDoBruto; custou: number; aviso: string | null }>("ia_ver", { projecto, brutoId });
+export const iaVer = (projecto: Projecto, brutoId: string, rever = false) =>
+  invoke<{ estado: EstadoDoBruto; custou: number; aviso: string | null }>("ia_ver", { projecto, brutoId, rever });
 export const iaCancelar = () => invoke<void>("ia_cancelar");
 export const iaImagem = (bruto: Bruto, ms: number) => invoke<string | null>("ia_imagem", { bruto, ms });
 
@@ -35,6 +38,7 @@ export interface Montado {
   sugestoes: Sugestao[];
   decisoes: Decisao[];
   avisos: string[];
+  capitulos: NonNullable<Ia["capitulos"]>;
   custou: number;
   /** Falso quando se montou só com as regras do corte. */
   com_ia: boolean;

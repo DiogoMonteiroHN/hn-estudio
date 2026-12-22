@@ -863,6 +863,20 @@ async function testarOlhos(browser, passo, foto) {
     await browser.waitUntil(async () => (await planos()) === antes, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não voltou" });
     await browser.execute(() => document.getElementById("montar-ia-ia-fez").click());
   });
+
+  await passo("olhos: mudar o objectivo do vídeo grava-se, não mexe nos planos e desfaz-se", async () => {
+    const planos = () => browser.execute(() => document.querySelectorAll(".corte-pedaco").length);
+    const escolhido = () => browser.execute(() => document.querySelector('select[aria-label="Objectivo"]')?.value);
+    const lista = await browser.$('select[aria-label="Objectivo"]');
+    await lista.waitForDisplayed({ timeout: 10_000 });
+    const [antes, quantos] = [await escolhido(), await planos()];
+    await lista.selectByVisibleText("Aula ou curso");
+    await browser.waitUntil(async () => (await escolhido()) === "aula", { timeout: 10_000, interval: 200, timeoutMsg: "o objectivo não mudou" });
+    await foto("96f-objectivo");
+    if ((await planos()) !== quantos) throw new Error("mudar o objectivo mexeu nos planos já montados");
+    if ((await clicarBotao(browser, "Desfazer")) !== "ok") throw new Error("botão «Desfazer» indisponível");
+    await browser.waitUntil(async () => (await escolhido()) === antes, { timeout: 10_000, interval: 200, timeoutMsg: "o objectivo não voltou" });
+  });
 }
 
 /**

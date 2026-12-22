@@ -59,6 +59,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         som: Som::default(),
         capa: None,
         motion: Default::default(),
+        objectivo: Default::default(),
         ia: Default::default(),
         ritmo: Default::default(),
         imagem: Default::default(),

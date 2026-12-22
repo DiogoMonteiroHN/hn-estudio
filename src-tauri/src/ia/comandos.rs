@@ -11,8 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, custo, ligacao, medir, montar, pedir, planos, ver};
-use crate::corte::sugerir::Afinacao;
+use super::{aprender, custo, ligacao, medir, montar, objectivo, pedir, planos, ver};
 use crate::corte::{copias, ferramentas};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -27,6 +26,9 @@ pub struct EstadoDoBruto {
     pub por_ver: usize,
     /// Quanto custa ver o que falta, em dólares.
     pub custo: f64,
+    /// Planos vistos com outro objectivo, e quanto custa voltar a vê-los para este. Nunca é preciso: só se o Davi quiser.
+    pub rever: usize,
+    pub custo_de_rever: f64,
     /// Quanto já se gastou com este bruto, em todas as peças.
     pub gasto: f64,
     pub planos: Vec<PlanoVisto>,
@@ -120,23 +122,30 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         // Já visto noutro computador: o projecto traz os planos e não há nada a pagar.
         let do_projecto: Vec<PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == b.id && !x.papel.is_empty()).cloned().collect();
         if !do_projecto.is_empty() {
-            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
+            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
         }
         // Um palpite pela duração, até se dividir em planos.
         let segundos = (b.media.duracao_ms.max(1000) / 1000) as usize;
         let n = segundos.div_ceil(8).min(60);
         let imagens = segundos.div_ceil(4).clamp(1, n * 4);
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), gasto: 0.0, planos: vec![], maior_bom_ms: None };
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+    };
+    let conta = |falta: &[&Plano]| {
+        let letras: usize = palavras(p, &b.id).map_or(0, |ws| {
+            ws.iter().filter(|w| falta.iter().any(|f| w.inicio_ms >= f.plano.inicio_ms && w.inicio_ms < f.plano.fim_ms)).map(|w| w.texto.len() + 1).sum()
+        });
+        custo::estimar(falta.len(), falta.iter().map(|f| f.fotogramas_ms.len()).sum(), por_imagem, letras)
     };
     let falta: Vec<&Plano> = g.planos.iter().filter(|x| x.por_ver()).collect();
-    let letras: usize = palavras(p, &b.id).map_or(0, |ws| {
-        ws.iter().filter(|w| falta.iter().any(|f| w.inicio_ms >= f.plano.inicio_ms && w.inicio_ms < f.plano.fim_ms)).map(|w| w.texto.len() + 1).sum()
-    });
+    let codigo = &objectivo::do_projecto(p).codigo;
+    let rever: Vec<&Plano> = g.planos.iter().filter(|x| x.visto_para_outro(codigo)).collect();
     EstadoDoBruto {
         bruto_id: b.id.clone(),
         preparado: true,
         por_ver: falta.len(),
-        custo: custo::estimar(falta.len(), falta.iter().map(|f| f.fotogramas_ms.len()).sum(), por_imagem, letras),
+        custo: conta(&falta),
+        rever: rever.len(),
+        custo_de_rever: conta(&rever),
         gasto: g.gasto.dolares,
         planos: g.planos.iter().filter(|x| !x.por_ver()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
         maior_bom_ms: Some(maior_bom_ms(&g.planos)),
@@ -183,7 +192,7 @@ fn preparar(pasta: &Path, cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, p
     let m = medir::medir(Path::new(&copia.caminho), b.media.duracao_ms, &CANCELAR, &|f| progresso("A procurar planos e desfoques", 0.7 + f * 0.3))?;
     let planos = planos::dividir(&b.id, &m, ouvido.unwrap_or_default())
         .into_iter()
-        .map(|p| Plano { fotogramas_ms: if p.papel.is_empty() { planos::fotogramas(&m, &p) } else { vec![] }, plano: p })
+        .map(|p| Plano { fotogramas_ms: if p.papel.is_empty() { planos::fotogramas(&m, &p) } else { vec![] }, plano: p, visto_para: String::new() })
         .collect();
     let g = Guardado::novo(guardado::chave(&fonte)?, b, planos);
     guardado::guardar(pasta, &g)?;
@@ -233,11 +242,12 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
     p: &Projecto,
     b: &Bruto,
     mut g: Guardado,
+    falta: Vec<usize>,
     cliente: &(impl Fn() -> F + Sync),
     progresso: &(dyn Fn(f64) + Sync),
 ) -> Result<(Guardado, custo::Gasto, Option<String>), String> {
     let ouvido = palavras(p, &b.id);
-    let falta: Vec<usize> = (0..g.planos.len()).filter(|&i| g.planos[i].por_ver()).collect();
+    let codigo = &objectivo::do_projecto(p).codigo;
     let mut agora = custo::Gasto::default();
     let (l, a) = medir::medidas_do_video(copia)?;
     let medidas = medidas_da_imagem(l, a);
@@ -261,7 +271,7 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
             .collect();
         let antes = grupo[0].checked_sub(1).map(|i| g.planos[i].plano.descricao.clone()).filter(|d| !d.is_empty());
         let resposta = match cliente().await {
-            Ok(c) => ver::ver(&c, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref()).await,
+            Ok(c) => ver::ver(&c, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref(), &p.objectivo).await,
             Err(e) => Err(e),
         };
         let r = match resposta {
@@ -272,6 +282,7 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
         for v in r.planos {
             if let Some(x) = g.planos.iter_mut().find(|x| x.plano.id == v.id) {
                 x.plano = v;
+                x.visto_para = codigo.clone();
             }
         }
         agora.mais(&r.gasto);
@@ -291,28 +302,34 @@ fn maiuscula(t: &str) -> String {
     c.next().map(|p| p.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
+/// Os planos a mostrar à IA: os que ela nunca viu ou, com `rever`, também os que viu com outro objectivo.
+fn a_mostrar(g: &Guardado, codigo: &str, rever: bool) -> Vec<usize> {
+    (0..g.planos.len()).filter(|&i| g.planos[i].por_ver() || (rever && g.planos[i].visto_para_outro(codigo))).collect()
+}
+
 #[tauri::command]
-pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String) -> Result<ResultadoDeVer, String> {
+pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String, rever: bool) -> Result<ResultadoDeVer, String> {
     let _eu = Ocupado::novo(&bruto_id)?;
     ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena preparar a imagem
     let (pasta, cache) = (pasta(&app)?, copias::pasta(&app)?);
     let b = bruto(&projecto, &bruto_id)?.clone();
-    let (g, copia) = {
+    let (g, copia, falta) = {
         let (app, b, projecto, pasta) = (app.clone(), b.clone(), projecto.clone(), pasta.clone());
         tauri::async_runtime::spawn_blocking(move || {
             let g = preparar(&pasta, &cache, &b, palavras(&projecto, &b.id), &|t, f| avisar(&app, &b.id, t, f))?;
             // Visto e pago: a cópia só faz falta se houver planos por ver.
-            let copia = if g.por_ver() > 0 { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem", f))?.caminho) } else { PathBuf::new() };
-            Ok::<_, String>((g, copia))
+            let falta = a_mostrar(&g, &objectivo::do_projecto(&projecto).codigo, rever);
+            let copia = if !falta.is_empty() { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem", f))?.caminho) } else { PathBuf::new() };
+            Ok::<_, String>((g, copia, falta))
         })
         .await
         .map_err(|e| e.to_string())??
     };
-    if g.por_ver() == 0 {
+    if falta.is_empty() {
         return Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: 0.0, aviso: None });
     }
     let cliente = || ligacao::cliente(&app, Operacao::Ver);
-    let (g, gasto, aviso) = ver_o_que_falta(&pasta, &copia, &projecto, &b, g, &cliente, &|f| avisar(&app, &b.id, "A IA a ver os planos", f)).await?;
+    let (g, gasto, aviso) = ver_o_que_falta(&pasta, &copia, &projecto, &b, g, falta, &cliente, &|f| avisar(&app, &b.id, "A IA a ver os planos", f)).await?;
     Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: gasto.dolares, aviso })
 }
 
@@ -331,7 +348,7 @@ pub struct ResultadoDeMontar {
 #[tauri::command]
 pub async fn ia_montar_custo(projecto: Projecto) -> Result<f64, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let a = Afinacao::default();
+        let a = objectivo::afinacao(&projecto);
         let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
         let v = montar::pedacos(&p, &a);
         custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len())
@@ -348,7 +365,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     if projecto.linha_do_tempo.editada_a_mao {
         return Err("Já mexeste nos cortes à mão, e a IA não os refaz.".into());
     }
-    let a = Afinacao::default();
+    let a = objectivo::afinacao(&projecto);
     let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
     let v = montar::pedacos(&p, &a);
     if v.is_empty() {
@@ -356,17 +373,19 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     }
     let (mut gasto, mut aviso) = (custo::Gasto::default(), None);
     // A resposta da IA, acertada ao que já se aprendeu com o Davi.
-    let regras = aprender::regras(&app);
+    let regras = aprender::regras(&app, &objectivo::do_projecto(&projecto).codigo);
     let fechar = |mut m: montar::Montagem, com_ia: bool| {
         aprender::antes(&mut m, &v, &regras);
         let mut montado = montar::aplicar(&p, &v, &m, com_ia)?;
         aprender::depois(&p, &mut montado, &regras, &a);
         Ok::<_, String>(montado)
     };
+    // Uma aula não se encurta para caber no destino.
+    let duracao_s = duracao_s.filter(|_| !objectivo::do_projecto(&projecto).sem_limite);
     if com_ia {
         let resposta = match ligacao::cliente(&app, Operacao::Montar).await {
             Err(e) => Err(e),
-            Ok(cliente) => montar::pedir(&cliente, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
+            Ok(cliente) => montar::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
                 gasto = g;
                 r
             }),
@@ -392,7 +411,7 @@ pub struct ResultadoDoPedido {
 #[tauri::command]
 pub async fn ia_pedir_custo(projecto: Projecto) -> Result<f64, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let m = pedir::mesa(&projecto, &Afinacao::default());
+        let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
         custo::estimar_texto(pedir::texto(&projecto, &m, "", None, &[]).len(), 10)
     })
     .await
@@ -404,11 +423,11 @@ pub async fn ia_pedir_custo(projecto: Projecto) -> Result<f64, String> {
 pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String, cursor: Option<pedir::NoCursor>, antes: Vec<pedir::Troca>) -> Result<ResultadoDoPedido, String> {
     let _eu = Ocupado::novo(&format!("pedir {}", projecto.id)).map_err(|_| "a IA ainda está a fazer o pedido anterior".to_string())?;
     let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
-    let m = pedir::mesa(&projecto, &Afinacao::default());
+    let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
     if m.clips.is_empty() {
         return Err("Ainda não há vídeo montado para mudar.".into());
     }
-    let (r, gasto) = pedir::perguntar(&cliente, pedir::texto(&projecto, &m, &pedido, cursor.as_ref(), &antes)).await?;
+    let (r, gasto) = pedir::perguntar(&cliente, &projecto.objectivo, pedir::texto(&projecto, &m, &pedido, cursor.as_ref(), &antes)).await?;
     let mudado = match r {
         Ok(r) => pedir::aplicar(&projecto, &m, &r, &pedido),
         Err(e) => pedir::Mudado { projecto: None, resposta: format!("Não mudei nada: {e}.") },
@@ -419,7 +438,7 @@ pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String,
 /// Tira o plano que o Davi tem à frente, sem IA nem custo.
 #[tauri::command]
 pub fn ia_tirar_plano(projecto: Projecto, cursor: pedir::NoCursor, pedido: String) -> pedir::Mudado {
-    pedir::tirar_o_da_frente(&projecto, &Afinacao::default(), &cursor, &pedido)
+    pedir::tirar_o_da_frente(&projecto, &objectivo::afinacao(&projecto), &cursor, &pedido)
 }
 
 /// Pára entre dois grupos de planos (o que já se pagou fica).
@@ -472,8 +491,7 @@ mod testes {
                 desfocado: mau.iter().map(|&(i, f)| crate::projecto::Trecho { inicio_ms: i, fim_ms: f }).collect(),
                 ..Default::default()
             },
-            fotogramas_ms: vec![],
-        };
+            fotogramas_ms: vec![], visto_para: String::new() };
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(1000, 2000)]), x(5000, 9000, "processo", &[])]), 7000);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 4500)]), x(5000, 9000, "descartar", &[])]), 500);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 5000)])]), 0);
@@ -536,7 +554,8 @@ mod testes {
         let g = if var("HN_PAGAR").as_deref() == Some("sim") && g.por_ver() > 0 {
             let copia = copias::ja_feita(&cache, b).unwrap();
             let cliente = || async { anthropic::Client::from_env().map_err(|e| e.to_string()) };
-            let (g, gasto, aviso) = ver_o_que_falta(&vistos, &copia, &p, b, g, &cliente, &|f| println!("… {:.0}%", f * 100.0)).await.unwrap();
+            let falta = a_mostrar(&g, "outro", false);
+            let (g, gasto, aviso) = ver_o_que_falta(&vistos, &copia, &p, b, g, falta, &cliente, &|f| println!("… {:.0}%", f * 100.0)).await.unwrap();
             println!("GASTO {gasto:?} AVISO {aviso:?}");
             g
         } else {

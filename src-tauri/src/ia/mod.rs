@@ -7,6 +7,7 @@ pub mod guardado;
 pub mod ligacao;
 pub mod medir;
 pub mod montar;
+pub mod objectivo;
 pub mod ordem;
 pub mod pedir;
 pub mod planos;

@@ -5,6 +5,7 @@ import { Cartao } from "../base/componentes";
 import { duracao } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
 import { verificacaoFinal } from "./conferirPlanos";
+import { fichaDe } from "./fichas";
 import "./ia.css";
 
 export function VerificacaoFinal({ projecto }: NoSitio) {
@@ -12,7 +13,7 @@ export function VerificacaoFinal({ projecto }: NoSitio) {
 }
 
 function Pontos({ projecto }: { projecto: Projecto }) {
-  const v = useMemo(() => verificacaoFinal(projecto).sort((a, b) => Number(a.ok) - Number(b.ok)), [projecto]);
+  const v = useMemo(() => verificacaoFinal(projecto, fichaDe(projecto.objectivo.codigo)).sort((a, b) => Number(a.ok) - Number(b.ok)), [projecto]);
   if (v.length === 0) return null;
   const rever = v.filter((x) => !x.ok).length;
   return (

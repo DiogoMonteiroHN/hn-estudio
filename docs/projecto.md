@@ -129,12 +129,20 @@ As versões fazem-se na hora de exportar (`src-tauri/src/ritmo/versoes.rs`) e n�
 vídeo principal. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
 tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
 
+### `objectivo` (frente «olhos»)
+`codigo` (`tecnica`, `produto`, `falar`, `aula`, `promocao`, `evento`, `testemunho`, `humor`, `aviso`, `outro`; vazio = por definir),
+`texto` (só no `outro`, por palavras do Davi) e `por` (`ia` = proposto, muda com o título e com o que se vir; `davi` = não se mexe).
+A lista é aberta: um código que o editor não conhece trata-se como `outro`. As fichas (o que procurar, montar, cortar e conferir em cada
+objectivo) estão **só** em `src-tauri/src/ia/objectivos.json`, lido pelo motor e pelo ecrã. Projecto antigo = por definir, com o corte de sempre.
+
 ### `ia` (frente «olhos»)
 `planos[]`: o que se viu em cada bruto. `id`, `bruto_id`, `inicio_ms`/`fim_ms` (no bruto), `descricao`, `etiquetas[]` (minúsculas,
-sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
+sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
 altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).
 Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trechos em que **nada** está nítido; `assunto_desfocado`
 é a IA que o diz, quando o nítido é outra coisa. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
+
+`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto.
 
 `decisoes[]`: cada escolha da IA. `id`, `area` (`corte`, `ritmo`, `cor`…), `titulo`, `viu`, `ouviu`, `fez`, `estado` (`feita`,
 `desfeita` ou `pergunta`), `trancada`, `clip_ids[]`, `sugestao_ids[]` e `ordem[]`. Nas de `corte` (`ia/montar.rs`):

@@ -30,6 +30,9 @@ pub struct Projecto {
     pub revisao: u64,
     pub peca: Peca,
     pub destino: Destino,
+    /// Para que serve o vídeo (`ia/objectivo.rs`). Vazio = por definir.
+    #[serde(default)]
+    pub objectivo: Objectivo,
     #[serde(default)]
     pub brutos: Vec<Bruto>,
     #[serde(default)]
@@ -167,6 +170,17 @@ pub enum Limpeza {
     Nao,
     Pouco,
     Muito,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Objectivo {
+    /// `tecnica`, `aula`, `humor`… (`ia/objectivos.json`). Lista aberta: um código desconhecido trata-se como `outro`.
+    pub codigo: String,
+    /// Só no `outro`: o objectivo por palavras do Davi.
+    pub texto: String,
+    /// `ia` = proposto pelo editor, muda com o que se vir; `davi` = escolhido, não se mexe.
+    pub por: String,
 }
 
 /// A peça do Hub a que o projecto pertence. Lida do Hub (F3); o editor não a refaz.

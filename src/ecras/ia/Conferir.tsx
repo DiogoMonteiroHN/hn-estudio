@@ -7,6 +7,8 @@ import { useNavegacao } from "../base/navegacao";
 import type { Dados, ListaDePlanos } from "../claquete/tipos";
 import { iaConferir, iaPreparar, type EstadoDoBruto } from "./api";
 import { conferirLista, podeDesmontar, type PlanoConferido } from "./conferirPlanos";
+import { FICHAS, fichaDe } from "./fichas";
+import { proporPeloTitulo } from "./objectivos";
 import "./ia.css";
 
 /** As medidas valem para sempre (o Rust guarda-as): aqui só se evita voltar a perguntar nesta sessão. */
@@ -65,6 +67,8 @@ export function ConferirAntesDeDesmontar() {
   }, [primeiro, aVer]);
 
   if (!lista) return null;
+  const proposta = proporPeloTitulo(FICHAS, lista.peca_titulo);
+  const ficha = proposta ? fichaDe(proposta) : null;
   const v = conferirLista(lista, Object.fromEntries(medidas));
   const r = podeDesmontar(v);
   const rever = v.filter((x) => x.estado !== "bom");
@@ -94,6 +98,12 @@ export function ConferirAntesDeDesmontar() {
             </li>
           ))}
         </ul>
+      )}
+      {ficha && ficha.antes_de_desmontar.length > 0 && (
+        <div className="corte-pilha-curta">
+          <span className="mut pequeno">Pelo título, parece «{ficha.nome}». Antes de arrumar, confirma:</span>
+          <ul className="ia-confirmar">{ficha.antes_de_desmontar.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
       )}
       {falhas.length > 0 && (
         <div>

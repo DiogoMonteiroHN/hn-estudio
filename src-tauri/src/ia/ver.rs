@@ -11,7 +11,9 @@ use serde::Deserialize;
 
 use crate::corte::{claude::MODELO, sugerir};
 use crate::projecto::ia::PlanoVisto;
-use crate::projecto::Palavra;
+use crate::projecto::{Objectivo, Palavra};
+
+use super::objectivo;
 
 /// Lado maior das imagens que se mandam. 784 = 28 × 28: a API conta quadrados de 28 pontos.
 pub const LADO: u32 = 784;
@@ -44,6 +46,11 @@ pub enum Papel {
     Processo,
     Resultado,
     Produto,
+    Demonstracao,
+    Quadro,
+    Reaccao,
+    Publico,
+    Espaco,
     Ambiente,
     Grafismo,
     Descartar,
@@ -56,11 +63,21 @@ impl Papel {
             Papel::Processo => "processo",
             Papel::Resultado => "resultado",
             Papel::Produto => "produto",
+            Papel::Demonstracao => "demonstracao",
+            Papel::Quadro => "quadro",
+            Papel::Reaccao => "reaccao",
+            Papel::Publico => "publico",
+            Papel::Espaco => "espaco",
             Papel::Ambiente => "ambiente",
             Papel::Grafismo => "grafismo",
             Papel::Descartar => "descartar",
         }
     }
+}
+
+#[cfg(test)]
+pub(super) fn papel_existe(p: &str) -> bool {
+    serde_json::from_value::<Papel>(p.into()).is_ok_and(|x| x.nome() == p)
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -93,20 +110,23 @@ pub struct Caixa {
     pub altura: i32,
 }
 
-const SISTEMA: &str = "És os olhos do HN Estúdio, o editor de vídeo de uma marca de produtos de unhas em Portugal. Recebes \
+const SISTEMA: &str = "És os olhos do HN Estúdio, o editor de vídeo de uma marca de unhas em Portugal, que faz vídeos \
+de técnica, mas também aulas, promoções, testemunhos, eventos e humor. Recebes \
 fotogramas de UM ficheiro filmado, arrumados em planos seguidos, e o que se ouve em cada plano. Os fotogramas são amostras: \
 entre dois deles passaram segundos. O que escreves serve para escolher e montar planos e para os encontrar mais tarde.\n\
 \n\
 Descreve cada plano que recebes, uma vez, pelo número dele:\n\
-- `descricao`: uma frase curta e concreta do que se vê, até 90 letras: o que se está a fazer, em que unha ou mão, com que \
-cor e ferramenta, de perto ou de longe («Pinta a primeira pétala vermelha no polegar, de perto»). Se o gesto muda ao longo do \
+- `descricao`: uma frase curta e concreta do que se vê, até 90 letras: o que se está a fazer, com quê \
+e onde, de perto ou de longe («Pinta a primeira pétala vermelha no polegar, de perto», «Aponta para o quadro e explica»). Se a acção muda ao longo do \
 plano, diz do quê para quê.\n\
-- `etiquetas`: 3 a 8 palavras simples, em minúsculas (cor, gesto, ferramenta, forma da unha, parte da mão).\n\
-- `papel`: `fala` (alguém fala para a câmara), `processo` (mãos a trabalhar), `resultado` (unhas acabadas a mostrar-se), \
-`produto` (um frasco ou uma embalagem é o que se mostra), `ambiente` (espaço ou pessoas), `grafismo` (genérico, cartão ou \
+- `etiquetas`: 3 a 8 palavras simples, em minúsculas (acção, objecto, cor, sítio, ferramenta).\n\
+- `papel`: `fala` (alguém fala para a câmara), `processo` (mãos a trabalhar), `resultado` (o trabalho acabado a \
+mostrar-se), `produto` (um frasco ou uma embalagem é o que se mostra), `demonstracao` (alguém mostra a outros como se faz), \
+`quadro` (quadro, diapositivo ou ecrã é o que se vê), `reaccao` (a cara ou o gesto de quem reage), `publico` (pessoas a \
+assistir, a aprender ou a conviver), `espaco` (o sítio, sem ninguém em destaque), `ambiente` (outro plano de ambiente), `grafismo` (genérico, cartão ou \
 texto posto na edição), `descartar` (câmara a ser pousada, tapada ou sem assunto).\n\
-- `foco`: uma caixa justa, em pontos, à volta do que deve ficar sempre dentro do enquadramento: a unha ou as unhas em que se \
-trabalha, o produto, ou a cara de quem fala. Escolhe a imagem do meio do plano. Vazia se não há nada que mande.\n\
+- `foco`: uma caixa justa, em pontos, à volta do que deve ficar sempre dentro do enquadramento; o objectivo do vídeo, mais \
+abaixo, diz o quê. Escolhe a imagem do meio do plano. Vazia se não há nada que mande.\n\
 - `assunto_desfocado`: verdadeiro só se o que interessa está desfocado ou tremido em quase todas as imagens, mesmo que o \
 fundo esteja nítido.\n\
 - `marcas`: nomes de marcas que consegues LER em frascos, roupa, cartazes ou objectos, tal como estão escritos. Não \
@@ -165,10 +185,15 @@ pub struct Visto {
     pub falha: Option<String>,
 }
 
+fn instrucoes(o: &Objectivo) -> String {
+    let f = objectivo::ficha(&o.codigo);
+    objectivo::instrucoes(SISTEMA, o, &format!("{} O `foco` é {}.", f.ver, f.foco))
+}
+
 /// Mostra um grupo de planos. O que se gastou volta sempre, mesmo quando a resposta não serve: foi pago.
-pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], antes: Option<&str>, marca: Option<&str>) -> Result<Visto, String> {
+pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], antes: Option<&str>, marca: Option<&str>, objectivo: &Objectivo) -> Result<Visto, String> {
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(conteudo(nome, planos, antes))], 16000)
-        .system(SISTEMA)
+        .system(instrucoes(objectivo))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
@@ -332,6 +357,7 @@ mod testes {
         assert!(v.planos[0].assunto_desfocado && v.falha.is_none());
         assert_eq!((v.gasto.entrada, v.gasto.saida), (1000, 100));
         assert!(pedido.contains("\"media_type\":\"image/jpeg\"") && pedido.contains("Ouve-se: «olá»") && pedido.contains("400×200"));
+        assert!(pedido.contains("Objectivo deste vídeo: Aula ou curso") && pedido.contains("O `foco` é o quadro"));
 
         let (v, _) = com_resposta(&a, "", "refusal").await;
         assert!(v.planos.is_empty() && v.falha.unwrap().contains("recusou"));
@@ -368,7 +394,7 @@ mod testes {
             }
         });
         let cliente = anthropic::ClientBuilder::new().api_key("chave-de-teste").base_url(endereco).build().unwrap();
-        let v = ver(&cliente, "C0001.MP4", a, None, None).await.unwrap();
+        let v = ver(&cliente, "C0001.MP4", a, None, None, &Objectivo { codigo: "aula".into(), ..Default::default() }).await.unwrap();
         (v, servidor.await.unwrap())
     }
 }

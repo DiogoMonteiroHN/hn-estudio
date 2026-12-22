@@ -15,6 +15,8 @@ export interface Projecto {
   revisao: number;
   peca: Peca;
   destino: Destino;
+  /** Para que serve o vídeo (`ia/objectivo.rs`). */
+  objectivo: Objectivo;
   brutos: Bruto[];
   linha_do_tempo: LinhaDoTempo;
   corte: Corte;
@@ -27,10 +29,21 @@ export interface Projecto {
   imagem: Imagem;
 }
 
+export interface Objectivo {
+  /** Código de `objectivos.json`; vazio = por definir. */
+  codigo: string;
+  /** Só no `outro`: por palavras do Davi. */
+  texto: string;
+  /** `ia` = proposto; `davi` = escolhido; vazio = por definir. */
+  por: string;
+}
+
 /** O que a IA viu e decidiu (espelho de `projecto/ia.rs`). */
 export interface Ia {
   planos: PlanoVisto[];
   decisoes: Decisao[];
+  /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
+  capitulos?: { bruto_id: string; inicio_ms: number; titulo: string }[];
 }
 
 export interface PlanoVisto {

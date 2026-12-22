@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use super::custo::Gasto;
 use super::montar::{curto, em_comum, linha, novo_corte, seg, Pedaco};
-use super::ordem;
+use super::{objectivo, ordem};
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::Decisao;
-use crate::projecto::{novo_id, Clip, EstadoSugestao, Limpeza, Projecto, TipoFaixa, TipoSugestao};
+use crate::projecto::{novo_id, Clip, EstadoSugestao, Limpeza, Objectivo, Projecto, TipoFaixa, TipoSugestao};
 
 /// Uma troca anterior da conversa, para se perceber «ainda mais» ou «afinal não».
 #[derive(Debug, Clone, Deserialize)]
@@ -133,7 +133,7 @@ pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     Mesa { clips, itens }
 }
 
-const SISTEMA: &str = "És o montador do HN Estúdio, o editor de vídeo de uma marca de produtos de unhas em Portugal. O vídeo já \
+const SISTEMA: &str = "És o montador do HN Estúdio, o editor de vídeo de uma marca de unhas em Portugal. O vídeo já \
 está montado e o Davi, que o edita, pede-te uma mudança por palavras dele. Fazes o que ele pede e só isso: o resto do vídeo fica \
 igual.\n\
 \n\
@@ -152,7 +152,7 @@ Regras:\n\
 - Para encurtar o vídeo, tira primeiro o que repete ou não acrescenta, depois encurta planos sem fala; só no fim tira fala, e \
 nunca deixes uma ideia a meio. Se ele diz uma duração, chega o mais perto que conseguires.\n\
 - Pedaços marcados «trancado» não se mexem: diz-lhe que o trancou. Nos marcados «mexido à mão» só mexes se ele falar desse plano.\n\
-- A cor do verniz tem de ser a verdadeira: se um pedido de cor a mudar, faz pouco e avisa-o.\n\
+- A cor de um verniz ou de um produto tem de ser a verdadeira: se um pedido de cor a mudar, faz pouco e avisa-o.\n\
 - Se o pedido não se faz com estas mudanças (música, legendas, título, efeitos, capa), não faças nada e diz-lhe em que separador \
 se faz. Se não percebes o pedido, pergunta.\n\
 - `resposta`: uma ou duas frases em português de Portugal, a dizer o que mudaste e porquê, a tratá-lo por tu. Fala dos planos \
@@ -194,9 +194,14 @@ pub fn texto(p: &Projecto, m: &Mesa, pedido: &str, cursor: Option<&NoCursor>, an
     s
 }
 
-pub async fn perguntar(cliente: &anthropic::Client, texto: String) -> Result<(Result<Resposta, String>, Gasto), String> {
+fn instrucoes(o: &Objectivo) -> String {
+    let guia = format!("Serve de guia ao que propões, e não de ordem para mexer no que ele não pediu: {}", objectivo::ficha(&o.codigo).montar);
+    objectivo::instrucoes(SISTEMA, o, &guia)
+}
+
+pub async fn perguntar(cliente: &anthropic::Client, o: &Objectivo, texto: String) -> Result<(Result<Resposta, String>, Gasto), String> {
     let params = MessageCreateParams::new(crate::corte::claude::MODELO, [BetaMessageParam::user(texto)], 16000)
-        .system(SISTEMA)
+        .system(instrucoes(o))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);

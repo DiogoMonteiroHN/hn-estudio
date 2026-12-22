@@ -8,6 +8,7 @@ import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { iaCancelar, iaEstado, iaImagem, iaPreparar, iaVer, type EstadoDoBruto, type ProgressoDaIa } from "./api";
 import { useDisponivel } from "./disponivel";
+import { fichaDe } from "./fichas";
 import { comPlanos, dolares, notas, passouDoDito, porJuntar } from "./planos";
 import "./ia.css";
 
@@ -39,7 +40,7 @@ function useTrabalho(id: string) {
 }
 
 /** Prepara e vê todos os que faltam. `dito` é o custo que a pessoa aceitou ao carregar. Devolve como ficou. */
-export async function verTudo(projecto: Projecto, caminho: string, dito: number): Promise<Trabalho> {
+export async function verTudo(projecto: Projecto, caminho: string, dito: number, rever = false): Promise<Trabalho> {
   const { id } = projecto;
   if (doProjecto(id).aVer) return doProjecto(id);
   mudar(id, { ...PARADO, aVer: true });
@@ -54,7 +55,8 @@ export async function verTudo(projecto: Projecto, caminho: string, dito: number)
       if (doProjecto(id).aParar) break;
       try {
         const e = await iaPreparar(projecto, b.id);
-        if (e.por_ver > 0) porVer.push({ b, custo: e.custo });
+        const mais = rever ? e.rever : 0;
+        if (e.por_ver + mais > 0) porVer.push({ b, custo: e.custo + (mais > 0 ? e.custo_de_rever : 0) });
         else await juntar(e);
       } catch (e) {
         if (!doProjecto(id).aParar) avisos.push(`${b.nome}: ${String(e)}`);
@@ -68,7 +70,7 @@ export async function verTudo(projecto: Projecto, caminho: string, dito: number)
     for (const { b } of porVer) {
       if (doProjecto(id).aParar) break;
       try {
-        const r = await iaVer(projecto, b.id);
+        const r = await iaVer(projecto, b.id, rever);
         custou += r.custou;
         if (r.aviso) avisos.push(`${b.nome}: ${r.aviso}`);
         await juntar(r.estado);
@@ -126,7 +128,7 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
       vivo = false;
       window.removeEventListener("focus", ler);
     };
-  }, [chaveDosBrutos, ouvidos, t.aVer, caminho, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chaveDosBrutos, ouvidos, t.aVer, caminho, id, projecto.objectivo.codigo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (brutos.length === 0) return null;
   const planos = projecto.ia.planos.filter((x) => brutos.some((b) => b.id === x.bruto_id));
@@ -181,12 +183,28 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
             </div>
           </details>
         </>
+      ) : (estados ?? []).some((e) => e.rever > 0) && disponivel?.ia === null ? (
+        <Rever estados={estados ?? []} objectivo={projecto.objectivo.codigo} rever={(dito) => void verTudo(projecto, caminho, dito, true)} />
       ) : null}
 
       {t.custou !== null && <p className="mut pequeno" role="status">Custou {dolares(t.custou)}.</p>}
       {t.avisos.map((a) => <p key={a} className="corte-aviso" role="alert">{a}</p>)}
       {planos.length > 0 && <Planos brutos={brutos} planos={planos} />}
     </section>
+  );
+}
+
+/** O que se viu serve para qualquer objectivo; rever só o descreve a pensar neste. Nunca se faz sem se pedir. */
+function Rever({ estados, objectivo, rever }: { estados: EstadoDoBruto[]; objectivo: string; rever: (dito: number) => void }) {
+  const custo = estados.reduce((s, e) => s + e.custo_de_rever, 0);
+  return (
+    <details className="corte-definicoes">
+      <summary>Visto para outro objectivo</summary>
+      <div className="corte-pilha">
+        <p className="mut pequeno">O que a IA já viu continua a servir, e não se paga outra vez. Se as descrições não chegarem para «{fichaDe(objectivo).nome}», ela volta a ver os vídeos: cerca de {dolares(custo)}.</p>
+        <div><Botao onClick={() => rever(custo)}>Ver outra vez</Botao></div>
+      </div>
+    </details>
   );
 }
 

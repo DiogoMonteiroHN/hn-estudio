@@ -77,9 +77,9 @@ use super::{audio, chaves, claude, exportar, guardadas, modelos, scribe, sugerir
 use std::future::Future;
 
 use crate::hub::ia::{Operacao, Transcricao as TranscritoPor};
-use crate::ia::ligacao;
+use crate::ia::{ligacao, objectivo};
 
-use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Projecto, Sugestao, Transcricao, TrechoProposto};
+use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Objectivo, Projecto, Sugestao, Transcricao, TrechoProposto};
 use tauri::{Emitter, Manager};
 
 #[derive(Serialize, Clone)]
@@ -167,9 +167,9 @@ fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
 }
 
 /// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda.
-async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao) -> Result<(), String> {
+async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao, o: &Objectivo) -> Result<(), String> {
     let cliente = ligacao::cliente(app, Operacao::Texto).await?;
-    let resp = claude::analisar(&cliente, nome, &t.palavras).await?;
+    let resp = claude::analisar(&cliente, nome, &t.palavras, o).await?;
     let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
     t.palavras = ap.palavras_corrigidas;
     t.claude = Some(AnaliseClaude {
@@ -236,6 +236,7 @@ async fn transcrever_os_que_faltam(
 }
 
 struct MotoresDoEditor {
+    objectivo: Objectivo,
     app: tauri::AppHandle,
     tmp: std::path::PathBuf,
     motor: Motor,
@@ -257,7 +258,7 @@ impl Motores for MotoresDoEditor {
             return Ok(());
         }
         avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome}"), Some((i as f64 + 0.5) / n as f64));
-        pedir_ao_claude(&self.app, nome, t).await
+        pedir_ao_claude(&self.app, nome, t, &self.objectivo).await
     }
 }
 
@@ -343,15 +344,16 @@ pub async fn corte_analisar(
             .filter(|&i| p.corte.transcricoes[i].claude.is_none() && !p.corte.transcricoes[i].palavras.is_empty())
             .collect();
         for (feitos, &i) in por_ler.iter().enumerate() {
+            let o = p.objectivo.clone();
             let t = &mut p.corte.transcricoes[i];
             let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
             avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
-            match pedir_ao_claude(&app, &nome, t).await {
+            match pedir_ao_claude(&app, &nome, t, &o).await {
                 Ok(()) => guardar_ou_avisar(&pasta, &p.id, &nome, t, &mut avisos),
                 Err(e) => erros.push((nome, e)),
             }
         }
-        let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+        let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
         return Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos });
     }
 
@@ -366,12 +368,12 @@ pub async fn corte_analisar(
     if let Some(porque) = &sem_claude {
         avisos.push(format!("{porque} Sem a IA, as frases repetidas vêm das regras automáticas e não há correcção de ortografia."));
     }
-    let motores = MotoresDoEditor { app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none(), modelo, caminho_modelo };
+    let motores = MotoresDoEditor { objectivo: p.objectivo.clone(), app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none(), modelo, caminho_modelo };
     let (erros, mais) = transcrever_os_que_faltam(&mut p, modo, &pasta, &motores).await;
     avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
     avisar(&app, "sugerir", "A procurar pausas e takes repetidos".into(), Some(1.0));
-    let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+    let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
     Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos })
 }
 
@@ -393,7 +395,7 @@ fn recuperar_de(pasta: &std::path::Path, mut p: Projecto) -> Option<Analise> {
     }
     let nomes: Vec<&str> = p.brutos.iter().filter(|b| voltam.contains(&b.id)).map(|b| b.nome.as_str()).collect();
     let aviso = format!("A última análise ficou a meio. O que já estava transcrito voltou, sem se pagar outra vez: {}.", nomes.join(", "));
-    let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+    let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
     Some(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros: vec![], avisos: vec![aviso] })
 }
 
@@ -422,13 +424,13 @@ pub fn chave_apagar(servico: chaves::Servico) -> Result<(), String> {
 /// Volta a sugerir (sem transcrever), mantendo o que o Davi já aceitou ou recusou.
 #[tauri::command]
 pub fn corte_sugerir(projecto: Projecto) -> Vec<Sugestao> {
-    sugerir::sugerir(&projecto, &sugerir::Afinacao::default())
+    sugerir::sugerir(&projecto, &objectivo::afinacao(&projecto))
 }
 
 /// Linha do tempo com as sugestões aceites.
 #[tauri::command]
 pub fn corte_montar(projecto: Projecto) -> LinhaDoTempo {
-    sugerir::montar_linha_do_tempo(&projecto, &sugerir::Afinacao::default())
+    sugerir::montar_linha_do_tempo(&projecto, &objectivo::afinacao(&projecto))
 }
 
 #[derive(Serialize)]
@@ -440,7 +442,7 @@ pub struct ClipsAcertados {
 /// Os clips de «Vídeo 1» depois de uma decisão ou de uma análise, sem deitar fora o que se editou à mão (ver `edicao`).
 #[tauri::command]
 pub fn corte_acertar(projecto: Projecto, mudadas: Vec<String>, novos: Vec<String>) -> ClipsAcertados {
-    let (clips, avisos) = super::edicao::acertar(&projecto, &mudadas, &novos, &sugerir::Afinacao::default());
+    let (clips, avisos) = super::edicao::acertar(&projecto, &mudadas, &novos, &objectivo::afinacao(&projecto));
     ClipsAcertados { clips, avisos }
 }
 

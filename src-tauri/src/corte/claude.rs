@@ -13,7 +13,8 @@ use anthropic::types::beta::messages::{
 };
 use serde::Deserialize;
 
-use crate::projecto::{EstadoSugestao, Palavra, Sugestao, TipoSugestao};
+use crate::ia::objectivo;
+use crate::projecto::{EstadoSugestao, Objectivo, Palavra, Sugestao, TipoSugestao};
 
 pub const MODELO: &str = "claude-opus-5-5";
 
@@ -44,7 +45,7 @@ pub struct Correccao {
     pub texto: String,
 }
 
-const SISTEMA: &str = "És o assistente de montagem do HN Estúdio, o editor de vídeo dos criativos da marca de unhas \
+const SISTEMA: &str = "És o assistente de montagem do HN Estúdio, o editor de vídeo dos vídeos da marca de unhas \
 Hit Nails (Portugal). Recebes a transcrição de UM ficheiro filmado, palavra a palavra, no formato `índice|segundos|palavra`, \
 com marcas [pausa X s] onde houve silêncio. A pessoa fala para a câmara e muitas vezes repete uma frase até lhe sair bem.\n\
 \n\
@@ -56,7 +57,7 @@ O `motivo` diz o que se repete, em português de Portugal, numa frase curta.\n\
 2. `correccoes`: só palavras mal escritas ou nomes de produtos mal transcritos, em português de Portugal (ex.: «ação» \
 mantém-se, «facto» e não «fato», «telemóvel»). Nunca juntes nem partas palavras: uma correcção é sempre uma palavra.\n\
 3. `inicios_de_legenda`: o índice da primeira palavra de cada legenda, para legendas curtas de 2 a 5 palavras que se \
-leiam de uma vez num Reel; nunca a meio de um nome. Ignora as palavras que propuseste cortar.\n\
+leiam de uma vez num telemóvel; nunca a meio de um nome. Ignora as palavras que propuseste cortar.\n\
 \n\
 Usa só índices que existem. Se não houver nada a corrigir ou a cortar, devolve listas vazias.";
 
@@ -139,13 +140,13 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
 
 /// Pede ao Claude a análise de um bruto. `Err` com uma frase para o ecrã quando não há resposta utilizável
 /// (recusa, corte, sem rede, chave errada); o chamador volta então às regras locais.
-pub async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra]) -> Result<Resposta, String> {
+pub async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo) -> Result<Resposta, String> {
     if palavras.is_empty() {
         return Ok(Resposta { takes: vec![], correccoes: vec![], inicios_de_legenda: vec![] });
     }
     let pedido = format!("Ficheiro: {nome_bruto}\n\n{}", texto_para_o_claude(palavras));
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido)], 16000)
-        .system(SISTEMA)
+        .system(objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);

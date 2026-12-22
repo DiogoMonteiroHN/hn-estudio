@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { predefinicao } from "../base/destinos";
 import { Botao } from "../base/componentes";
+import { duracao } from "../corte/api";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { Decisao, Projecto } from "../corte/projecto";
@@ -11,6 +12,8 @@ import { AprenderComEsta } from "./Aprendido";
 import { iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
+import { fichaDe } from "./fichas";
+import { capitulosNoVideo, faltaDizer } from "./objectivos";
 import { dolares } from "./planos";
 import "./ia.css";
 
@@ -91,6 +94,7 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
     setErro(null);
     edicao.mudarCorte(nome, f).then((a) => a.length > 0 && setErro(a.join(" "))).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
   };
+  const falta = escolhas.length > 0 ? faltaDizer(projecto, fichaDe(projecto.objectivo.codigo)) : [];
   const total = clipsDeVideo(projecto).reduce((s, c) => s + duracaoDoClip(c), 0);
 
   return (
@@ -116,6 +120,8 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
         </div>
       ))}
 
+      {falta.length > 0 && <p className="corte-aviso">Não encontrei {falta.join(", nem ")}, dito ou escrito no vídeo. Confirma antes de publicares.</p>}
+      <Capitulos projecto={projecto} />
       {decisoes.length > 0 && <AprenderComEsta projecto={projecto} />}
 
       {escolhas.length > 0 && (
@@ -147,6 +153,24 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
       {m.custou !== null && <p className="mut pequeno" role="status">Custou {dolares(m.custou)}.</p>}
       {[...m.avisos, ...(erro ? [erro] : [])].map((a) => <p key={a} className="corte-aviso" role="alert">{a}</p>)}
     </section>
+  );
+}
+
+/** Nas aulas: onde começa cada assunto, já no vídeo montado, para colar no YouTube. */
+function Capitulos({ projecto }: { projecto: Projecto }) {
+  const [copiado, setCopiado] = useState(false);
+  const v = capitulosNoVideo(projecto);
+  if (v.length === 0) return null;
+  return (
+    <details className="corte-definicoes">
+      <summary>{v.length === 1 ? "1 capítulo" : `${v.length} capítulos`}</summary>
+      <div className="corte-pilha">
+        <ul className="ia-planos">
+          {v.map((x) => <li key={`${x.aos_ms} ${x.titulo}`} className="ia-plano ia-linha"><span>{x.titulo}</span><span className="mut pequeno ia-quando">{duracao(x.aos_ms)}</span></li>)}
+        </ul>
+        <div><Botao onClick={() => void navigator.clipboard.writeText(v.map((x) => `${duracao(x.aos_ms)} ${x.titulo}`).join("\n")).then(() => setCopiado(true))}>{copiado ? "Copiado" : "Copiar para o YouTube"}</Botao></div>
+      </div>
+    </details>
   );
 }
 

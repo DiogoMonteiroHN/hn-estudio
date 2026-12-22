@@ -7,6 +7,8 @@ import { iaEstado, iaMontarCusto } from "./api";
 import { montarProjecto } from "./EscolhasDaIa";
 import { iaDisponivel } from "./disponivel";
 import { correrFila, PARADO } from "./fila";
+import { FICHAS } from "./fichas";
+import { objectivoProposto } from "./objectivos";
 import { dolares } from "./planos";
 import { pararDeVer, verTudo } from "./VerBrutos";
 
@@ -98,6 +100,12 @@ async function montarUma(caminho: string, dito: number, comIa: boolean) {
     return x;
   };
   const { mudarCorte } = edicaoDe(caminho, p.id);
+  /** O objectivo, se ainda ninguém o escolheu: pelo título ou, depois de vistos os brutos, pelo que lá está. */
+  const propor = async () => {
+    const o = objectivoProposto(FICHAS, p);
+    if (o) p = (await alterarProjecto(caminho, id, (x) => ({ ...x, objectivo: o }))) ?? p;
+  };
+  await propor();
 
   if (p.brutos.some((b) => !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
     mudar(caminho, { estado: "a_ouvir" });
@@ -114,6 +122,7 @@ async function montarUma(caminho: string, dito: number, comIa: boolean) {
     if (v.confirmar !== null) throw new Error(`custava mais do que o previsto (${dolares(v.confirmar)}): abre a peça e confirma`);
     notas.push(...v.avisos);
     p = await deAgora();
+    await propor();
   }
   seParou();
   mudar(caminho, { estado: "a_montar" });

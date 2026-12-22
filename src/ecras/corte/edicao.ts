@@ -246,14 +246,15 @@ const AREAS: Record<string, Area> = {
     return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x ? [...faixas, x] : faixas } };
   }),
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
+  objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos
   som: area((p) => p.som, (p, som) => ({ ...p, som })),
   imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),
   // olhos: as escolhas da IA e os cortes que só existem por causa delas (os outros repõem-se pelos `estados`).
   ia: area(
-    (p) => ({ decisoes: p.ia?.decisoes ?? [], planos: p.corte.sugestoes.filter((s) => s.tipo === "plano") }),
+    (p) => ({ decisoes: p.ia?.decisoes ?? [], capitulos: p.ia?.capitulos ?? [], planos: p.corte.sugestoes.filter((s) => s.tipo === "plano") }),
     (p, x) => ({
       ...p,
-      ia: { ...p.ia, decisoes: x.decisoes },
+      ia: { ...p.ia, decisoes: x.decisoes, capitulos: x.capitulos ?? p.ia.capitulos },
       corte: { ...p.corte, sugestoes: [...p.corte.sugestoes.filter((s) => s.tipo !== "plano"), ...x.planos] },
     }),
   ),

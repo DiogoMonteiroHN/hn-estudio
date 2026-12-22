@@ -8,6 +8,16 @@ use serde::{Deserialize, Serialize};
 pub struct Ia {
     pub planos: Vec<PlanoVisto>,
     pub decisoes: Vec<Decisao>,
+    /// Onde começa cada assunto, nas aulas. Tempos no bruto.
+    pub capitulos: Vec<Capitulo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Capitulo {
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    pub titulo: String,
 }
 
 /// Um trecho de um bruto que a IA viu. Tempos no bruto.
@@ -28,7 +38,8 @@ pub struct PlanoVisto {
     pub foco: Option<[f64; 4]>,
     /// Marcas de outros que se leem, para perguntar ao Davi.
     pub marcas_de_outros: Vec<String>,
-    /// Para que serve: `fala`, `processo`, `resultado`, `produto`, `ambiente`, `grafismo` ou `descartar`; vazio = por ver.
+    /// Para que serve: `fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`,
+    /// `ambiente`, `grafismo` ou `descartar`; vazio = por ver.
     pub papel: String,
     /// A IA viu a imagem nítida noutro sítio e desfocada no que interessa (isso não se mede no computador).
     pub assunto_desfocado: bool,

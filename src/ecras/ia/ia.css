@@ -4,6 +4,9 @@
 .ia-plano > button { width: 100%; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ia-plano > button:hover .ia-descricao { text-decoration: underline; }
 .ia-achado { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+.ia-confirmar { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.ia-objectivo { display: flex; flex-direction: column; gap: 6px; }
+.ia-objectivo .campo { width: 100%; box-sizing: border-box; }
 .ia-foto { width: 64px; height: 64px; object-fit: cover; border-radius: var(--raio-p); background: var(--lane); display: block; }
 .ia-descricao { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .ia-nota { font-size: 12px; color: var(--mut); overflow-wrap: anywhere; }

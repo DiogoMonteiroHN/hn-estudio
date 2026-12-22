@@ -132,6 +132,67 @@ test("um pedido que chega tarde não passa por cima do que se mudou", () => {
   assert.equal(comPedido(trancar(p, "tirei"), p, novo), null);
 });
 
+// ── Objectivos ──
+import { readFileSync } from "node:fs";
+import { capitulosNoVideo, faltaDizer, objectivoProposto, proporPeloQueSeVe, proporPeloTitulo, type Ficha } from "../src/ecras/ia/objectivos.ts";
+
+const FICHAS = JSON.parse(readFileSync(new URL("../src-tauri/src/ia/objectivos.json", import.meta.url), "utf8")) as Ficha[];
+const ficha = (c: string) => FICHAS.find((f) => f.codigo === c)!;
+
+test("o objectivo propõe-se pelo título, e sem pistas não se inventa", () => {
+  const de = (t: string) => proporPeloTitulo(FICHAS, t);
+  assert.equal(de("Promoção do curso de gel: inscrições abertas"), "promocao");
+  assert.equal(de("Curso: aplicação de gel passo a passo"), "aula");
+  assert.equal(de("Flor em gel, passo a passo"), "tecnica");
+  assert.equal(de("POV: quando a cliente chega atrasada"), "humor");
+  assert.equal(de("Novo horário da loja"), "aviso");
+  assert.equal(de("Bastidores da feira"), "evento");
+  assert.equal(de("Testemunho de uma aluna"), "testemunho");
+  assert.equal(de("3 erros com a lima"), "falar");
+  assert.equal(de("Kit novo de cores"), "produto");
+  assert.equal(de("Natal"), null);
+  assert.equal(de("Gelado na praia"), null, "«gel» só como palavra inteira");
+});
+
+test("sem pista no título, vale o que ocupa mais tempo nas imagens", () => {
+  const x = (...v: [string, number][]) => proporPeloQueSeVe(v.map(([papel, s], i) => plano(`${i}`, "a", { papel, inicio_ms: 0, fim_ms: s * 1000 })));
+  assert.equal(x(["fala", 60], ["quadro", 30]), "aula");
+  assert.equal(x(["publico", 20], ["espaco", 20], ["fala", 10]), "evento");
+  assert.equal(x(["processo", 30], ["fala", 20]), "tecnica");
+  assert.equal(x(["fala", 40], ["produto", 10]), "falar");
+  assert.equal(x(["descartar", 40]), null);
+  assert.equal(x(["", 40]), null, "por ver");
+});
+
+test("a proposta nunca passa por cima do Davi nem de um vídeo já começado", () => {
+  const p = { ...montada(), peca: { titulo: "Aula de gel" }, objectivo: { codigo: "", texto: "", por: "" }, corte: { transcricoes: [], sugestoes: [] }, ia: { planos: [], decisoes: [] } } as unknown as Projecto;
+  assert.deepEqual(objectivoProposto(FICHAS, p), { codigo: "aula", texto: "", por: "ia" });
+  assert.equal(objectivoProposto(FICHAS, { ...p, objectivo: { codigo: "aula", texto: "", por: "ia" } }), null, "já lá está");
+  assert.equal(objectivoProposto(FICHAS, { ...p, objectivo: { codigo: "humor", texto: "", por: "davi" } }), null);
+  assert.equal(objectivoProposto(FICHAS, { ...montada(), peca: p.peca, objectivo: p.objectivo } as unknown as Projecto), null, "já há escolhas feitas");
+});
+
+test("numa promoção, avisa do que não se ouve nem se lê, e só conta o que ficou no vídeo", () => {
+  const palavras = "olá a formação é dia vinte de março na academia inscreve-te no link".split(" ").map((texto, i) => ({ texto, inicio_ms: i * 500, fim_ms: i * 500 + 400 }));
+  const p = (saida_ms: number, motion = {}) =>
+    ({ motion, linha_do_tempo: { faixas: [{ tipo: "video", clips: [{ id: "c", bruto_id: "a", entrada_ms: 0, saida_ms, posicao_ms: 0, velocidade: 1 }] }] }, corte: { sugestoes: [], transcricoes: [{ bruto_id: "a", motor: "", palavras }] }, ia: { planos: [], decisoes: [] } }) as unknown as Projecto;
+  assert.deepEqual(faltaDizer(p(60_000), ficha("promocao")), []);
+  assert.deepEqual(faltaDizer(p(4400), ficha("promocao")), ["o local", "a forma de inscrição"]);
+  assert.deepEqual(faltaDizer(p(4400, { fecho: { ligado: true, texto: "Rua das Flores", texto_2: "Inscrições no site" } }), ficha("promocao")), []);
+  assert.deepEqual(faltaDizer(p(4400), ficha("aula")), []);
+  // O mesmo vídeo confere-se de maneira diferente.
+  const textos = (c: string) => verificacaoFinal(p(4400), ficha(c)).map((x) => x.texto);
+  assert.ok(textos("promocao").includes("Não encontrei o local, dito ou escrito no vídeo"));
+  assert.ok(!textos("testemunho").some((x) => x.includes("verniz")) && textos("testemunho").some((x) => x.includes("mesmo sentido")));
+});
+
+test("os capítulos seguem o vídeo montado e o primeiro é no zero", () => {
+  const clip = (entrada_ms: number, saida_ms: number, posicao_ms: number) => ({ id: `${entrada_ms}`, bruto_id: "a", entrada_ms, saida_ms, posicao_ms, velocidade: 1 });
+  const cap = (inicio_ms: number, titulo: string) => ({ bruto_id: "a", inicio_ms, titulo });
+  const p = { linha_do_tempo: { faixas: [{ tipo: "video", clips: [clip(1000, 60_000, 0), clip(90_000, 120_000, 59_000)] }] }, ia: { capitulos: [cap(100_000, "Lima"), cap(1200, "Material"), cap(75_000, "Saiu")] } } as unknown as Projecto;
+  assert.deepEqual(capitulosNoVideo(p), [{ aos_ms: 0, titulo: "Material" }, { aos_ms: 69_000, titulo: "Lima" }]);
+});
+
 // ── Conferir ──
 import { conferirLista, podeDesmontar, verificacaoFinal } from "../src/ecras/ia/conferirPlanos.ts";
 import type { ListaDePlanos } from "../src/ecras/claquete/tipos.ts";
@@ -162,15 +223,16 @@ test("a verificação final aponta o sítio no vídeo e nunca dá a cor por cert
     corte: { sugestoes: [], transcricoes: [{ bruto_id: "a", motor: "ElevenLabs Scribe v1", palavras: [{ texto: "flor", inicio_ms: 2800, fim_ms: 3200 }, { texto: "fim", inicio_ms: 12_020, fim_ms: 12_300 }] }] },
     ia: { decisoes: [], planos: [plano("Pétala", "a", { inicio_ms: 0, fim_ms: 5000, desfocado: [{ inicio_ms: 1000, fim_ms: 2000 }, { inicio_ms: 4000, fim_ms: 5000 }] }), plano("Mão", "a", { inicio_ms: 9000, fim_ms: 13_000, marcas_de_outros: ["Gelish"] })] },
   } as unknown as Projecto;
-  const maus = verificacaoFinal(p).filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]);
+  const maus = verificacaoFinal(p, ficha("tecnica")).filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]);
   assert.deepEqual(maus, [
     ["A IA não viu 1 dos vídeos usados: confirma tu o foco e as marcas", undefined],
     ["«Pétala»: 1,0 s desfocados ou tremidos", 3000],
     ["Lê-se «Gelish»", 0],
     ["Um corte apanha a palavra «flor» a meio", 5000],
+    ["Os passos estão todos e pela ordem certa?", undefined],
     ["A cor do verniz é igual à verdadeira? Compara com o frasco", undefined],
   ]);
-  assert.deepEqual(verificacaoFinal({ ...p, linha_do_tempo: { faixas: [] } } as unknown as Projecto), []);
+  assert.deepEqual(verificacaoFinal({ ...p, linha_do_tempo: { faixas: [] } } as unknown as Projecto, ficha("tecnica")), []);
 });
 
 // ── Lote ──

@@ -2,6 +2,7 @@
 import type { Clip, Projecto } from "../corte/projecto";
 import type { ListaDePlanos } from "../claquete/tipos";
 import type { EstadoDoBruto } from "./api";
+import { faltaDizer, type Ficha } from "./objectivos.ts";
 
 /** Um take com menos do que isto seguido e nítido não dá para montar. */
 export const BOM_MINIMO_MS = 1500;
@@ -62,7 +63,7 @@ export interface Ponto {
 const seg = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 /** O que há a confirmar no vídeo montado. O que já se confirma no «Verificar» (duração, zonas tapadas) não se repete aqui. */
-export function verificacaoFinal(p: Projecto): Ponto[] {
+export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "precisa">): Ponto[] {
   const clips: Clip[] = p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips);
   if (clips.length === 0) return [];
   const v: Ponto[] = [];
@@ -121,7 +122,10 @@ export function verificacaoFinal(p: Projecto): Ponto[] {
       "Nenhuma palavra cortada a meio",
     );
   }
-  // A cor nunca se dá por certa: a luz, a câmara e o ecrã mudam-na, e quem sabe é quem tem o verniz na mão.
-  v.push({ ok: false, texto: "A cor do verniz é igual à verdadeira? Compara com o frasco" });
+  if (ficha.precisa.length > 0) {
+    conferir(faltaDizer(p, ficha).map((x) => ({ ok: false, texto: `Não encontrei ${x}, dito ou escrito no vídeo` })), "O que é preciso dizer está dito ou escrito");
+  }
+  // O que o editor não sabe confirmar sozinho, conforme o objectivo do vídeo.
+  v.push(...ficha.conferir.map((texto) => ({ ok: false, texto })));
   return v;
 }

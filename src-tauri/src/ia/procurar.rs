@@ -111,7 +111,7 @@ mod testes {
             claquete: None,
             ruido_da_sala: None,
         };
-        let planos = planos.into_iter().map(|plano| Plano { plano, fotogramas_ms: vec![] }).collect();
+        let planos = planos.into_iter().map(|plano| Plano { plano, fotogramas_ms: vec![], visto_para: String::new() }).collect();
         Guardado { visto_em: em.into(), ..Guardado::novo(nome.into(), &b, planos) }
     }
     fn plano(id: &str, descricao: &str, etiquetas: &[&str]) -> PlanoVisto {
