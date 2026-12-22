@@ -236,6 +236,31 @@ pub async fn garantir_pasta(hub: &ClienteDoHub, peca_id: &str) -> Result<PastaDa
     Ok(PastaDaPeca { id: pasta.id, url: pasta.web_view_link, criada_agora: true })
 }
 
+/// O que passa num pedido enquanto não se mediu nada: 150 s (o Supabase corta se a função não responder até aí, e a
+/// `google-drive-upload` só responde no fim) a 20 Mbit/s.
+const LIMITE_POR_MEDIR: u64 = 375_000_000;
+/// Destes 150 s contam-se 120: a velocidade varia.
+const SEGUNDOS_QUE_CONTAM: u64 = 120;
+
+/// O maior ficheiro que vale a pena começar a subir. Uma ligação mais rápida, já medida nesta sessão, sobe-o.
+pub fn limite_da_subida(hub: &ClienteDoHub) -> u64 {
+    LIMITE_POR_MEDIR.max(hub.bytes_por_segundo.load(Ordering::Relaxed) * SEGUNDOS_QUE_CONTAM)
+}
+
+/// Uma subida cortada a meio perde-se toda: o que não cabe diz-se antes de começar.
+pub(super) fn recusar_se_nao_cabe(hub: &ClienteDoHub, total: u64) -> Result<(), String> {
+    let limite = limite_da_subida(hub);
+    if total <= limite {
+        return Ok(());
+    }
+    let em_texto = |b: u64| if b >= 1_000_000_000 { format!("{:.1} GB", b as f64 / 1e9).replace('.', ",") } else { format!("{} MB", b / 1_000_000) };
+    Err(format!(
+        "O ficheiro tem {} e, por agora, o editor só consegue subir para o Hub até {}. Não comecei: ficou só neste computador.",
+        em_texto(total),
+        em_texto(limite)
+    ))
+}
+
 /// Envia um ficheiro do disco para uma pasta do Drive do marketing pela `google-drive-upload`
 /// (modo streaming), com avisos de progresso. Confere o tamanho que o Drive recebeu.
 #[allow(clippy::too_many_arguments)]
@@ -276,6 +301,7 @@ pub(super) async fn enviar_ficheiro(
     });
 
     let s = hub.sessao_valida().await?;
+    let inicio = std::time::Instant::now();
     let resposta = hub
         .http
         .post(format!("{}/functions/v1/google-drive-upload", hub.base))
@@ -304,6 +330,10 @@ pub(super) async fn enviar_ficheiro(
             "O Drive recebeu {} bytes de {total}. O ficheiro ficou incompleto — sobe outra vez.",
             ficheiro.size.unwrap_or(0)
         ));
+    }
+    // Um ficheiro pequeno não mede a ligação: é quase só espera.
+    if total >= 10_000_000 {
+        hub.bytes_por_segundo.store((total as f64 / inicio.elapsed().as_secs_f64().max(0.1)) as u64, Ordering::Relaxed);
     }
     Ok(ficheiro)
 }
@@ -383,6 +413,7 @@ pub async fn subir(
         return Err(format!("{} não é um ficheiro.", caminho.display()));
     }
     let total = meta.len();
+    recusar_se_nao_cabe(hub, total)?;
     let nome = nome.unwrap_or_else(|| {
         caminho.file_name().and_then(|n| n.to_str()).unwrap_or("ficheiro").to_string()
     });
@@ -475,6 +506,22 @@ mod testes {
     fn a_capa_le_se_como_tipo() {
         let t: TipoDeFicheiro = serde_json::from_str("\"capa\"").unwrap();
         assert_eq!(t, TipoDeFicheiro::Capa);
+    }
+
+    #[tokio::test]
+    async fn o_que_nao_cabe_diz_se_antes_de_comecar() {
+        let hub = ClienteDoHub::de_teste("http://127.0.0.1:9"); // ninguém atende: se tentasse subir, o erro era outro
+        let f = std::env::temp_dir().join(format!("hn-grande-{}.mp4", crate::projecto::novo_id()));
+        std::fs::File::create(&f).unwrap().set_len(9_000_000_000).unwrap();
+        let peca = "11111111-1111-4111-8111-111111111111";
+        let e = subir(&hub, None, "s", peca, &f, TipoDeFicheiro::Final, None).await.unwrap_err();
+        std::fs::remove_file(&f).unwrap();
+        assert!(e.contains("9,0 GB") && e.contains("375 MB") && e.contains("Não comecei"), "{e}");
+        assert!(recusar_se_nao_cabe(&hub, 375_000_000).is_ok());
+        hub.bytes_por_segundo.store(12_500_000, Ordering::Relaxed); // 100 Mbit/s
+        assert!(recusar_se_nao_cabe(&hub, 1_500_000_000).is_ok() && recusar_se_nao_cabe(&hub, 1_600_000_000).is_err());
+        hub.bytes_por_segundo.store(1_000_000, Ordering::Relaxed); // uma medida lenta não baixa o limite
+        assert_eq!(limite_da_subida(&hub), LIMITE_POR_MEDIR);
     }
 
     #[test]

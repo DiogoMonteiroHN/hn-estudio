@@ -31,6 +31,12 @@ const usados = (p: Projecto): Bruto[] => {
   return p.brutos.filter((b) => ids.has(b.id));
 };
 
+/** O mínimo que uma cópia ocupa (bytes por minuto): medidos 70 a 160 MB, e aqui conta-se por baixo para não recusar à toa. */
+const MINIMO_POR_MINUTO = 20e6;
+/** A cópia não vai caber numa subida: não se comprime horas para nada. */
+const grandeDemais = (b: Bruto, limite: number) =>
+  !b.comprimido?.drive_id && (b.comprimido?.tamanho_bytes ?? (b.media.duracao_ms / 60_000) * MINIMO_POR_MINUTO) > limite;
+
 /** Grava no bruto só se a cópia for ainda a mesma (pode ter-se refeito ou tirado entretanto). */
 const gravarNaCopia = (caminho: string, id: string, brutoId: string, nome: string, m: Partial<NonNullable<Bruto["comprimido"]>>) =>
   alterarProjecto(caminho, id, (p) => ({
@@ -51,7 +57,7 @@ async function comProgresso<T>(id: string, texto: string, f: (subidaId: string) 
   }
 }
 
-async function guardar(p: Projecto, caminho: string, pecaId: string) {
+async function guardar(p: Projecto, caminho: string, pecaId: string, deFora: Set<string>) {
   const id = p.id;
   if (ver(id).aFazer) return;
   mudar(id, { ...PARADO, aFazer: "guardar", texto: "A preparar as cópias" });
@@ -64,7 +70,8 @@ async function guardar(p: Projecto, caminho: string, pecaId: string) {
     const parar = await listen<ProgressoDoArquivo>("arquivo-progresso", ({ payload: x }) =>
       mudar(id, { texto: `A comprimir ${x.nome} (${x.numero} de ${x.total})`, fraccao: x.fraccao }),
     );
-    const r = await arquivoFazer(p).finally(parar);
+    const faixas = p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => !deFora.has(c.bruto_id)) }));
+    const r = await arquivoFazer({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } }).finally(parar);
     erros.push(...r.erros.map((e) => `${e.nome}: ${e.mensagem}`));
     const feitas = new Map(r.copias.map((c) => [c.bruto_id, c.comprimido]));
     await alterarProjecto(caminho, id, (x) => ({
@@ -150,12 +157,20 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
     };
   }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [limite, setLimite] = useState(Infinity);
+  const parado = t.aFazer === null;
+  useEffect(() => {
+    // Volta a perguntar no fim de cada trabalho: uma subida mede a ligação, e o limite pode crescer.
+    if (parado) invoke<number | null>("hub_limite_da_subida").then((n) => setLimite(n ?? Infinity)).catch(() => undefined);
+  }, [parado]);
+
   const pecaId = projecto.peca.id_hub;
   if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return null;
   const daLinha = usados(projecto);
   const guardados = daLinha.filter((b) => b.comprimido?.drive_id);
   const semOriginal = (b: Bruto) => existe[b.original.caminho] === false;
-  const porGuardar = daLinha.filter((b) => !b.comprimido?.drive_id && !semOriginal(b));
+  const grandes = daLinha.filter((b) => !semOriginal(b) && grandeDemais(b, limite));
+  const porGuardar = daLinha.filter((b) => !b.comprimido?.drive_id && !semOriginal(b) && !grandes.includes(b));
   const aDescarregar = projecto.brutos.filter(
     (b) => semOriginal(b) && b.comprimido?.drive_id && b.comprimido.nome && !(b.comprimido.caminho && existe[b.comprimido.caminho]),
   );
@@ -190,7 +205,7 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
                 </Botao>
               )}
               {porGuardar.length > 0 && (
-                <Botao onClick={() => void guardar(projecto, caminho, pecaId)}>
+                <Botao onClick={() => void guardar(projecto, caminho, pecaId, new Set(grandes.map((b) => b.id)))}>
                   Guardar {porGuardar.length} no Hub
                 </Botao>
               )}
@@ -208,6 +223,11 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
       )}
       {!ABRIR_DO_HUB && aDescarregar.length > 0 && (
         <p className="corte-aviso">{AINDA_NAO_ABRE} Para trabalhar com os brutos em falta, liga o disco onde estão.</p>
+      )}
+      {grandes.length > 0 && (
+        <p className="corte-aviso">
+          {grandes.length === 1 ? `«${grandes[0].nome}» é grande demais` : `${grandes.length} brutos são grandes demais`} para subir: por agora o limite é {megabytes(limite)}. {grandes.length === 1 ? "Fica" : "Ficam"} só no teu disco; não {grandes.length === 1 ? "o" : "os"} apagues.
+        </p>
       )}
       {t.erros.map((e) => (
         <p key={e} className="corte-erro">{e}</p>

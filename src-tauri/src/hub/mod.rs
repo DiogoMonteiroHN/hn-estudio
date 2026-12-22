@@ -144,6 +144,12 @@ pub async fn hub_subir_para_a_peca(
     drive::subir(&hub, Some(&app), &subida_id, &peca_id, &caminho, tipo, nome).await
 }
 
+/// O maior ficheiro (bytes) que hoje se consegue subir para o Drive pelo Hub.
+#[tauri::command]
+pub fn hub_limite_da_subida(hub: tauri::State<'_, ClienteDoHub>) -> u64 {
+    drive::limite_da_subida(&hub)
+}
+
 /// Repete só a gravação na peça de um vídeo que já está no Drive (`erro_ao_gravar`). Devolve se passou a ser o da peça.
 #[tauri::command]
 pub async fn hub_gravar_video(

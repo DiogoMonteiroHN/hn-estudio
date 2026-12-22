@@ -146,6 +146,7 @@ pub fn run() {
             hub::hub_entregar,
             hub::hub_pasta_da_peca,
             hub::hub_subir_para_a_peca,
+            hub::hub_limite_da_subida,
             hub::hub_gravar_video,
             hub::hub_testar_subida,
             hub::hub_marca,

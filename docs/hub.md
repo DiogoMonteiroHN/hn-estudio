@@ -43,6 +43,9 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   está) e devolve o endereço; o editor envia o ficheiro directo ao Google por partes de 8–64 MB, retomando a parte
   que falhar. Nenhuma credencial do Drive passa para o editor (o endereço só serve para aquele ficheiro). Sem limite
   de tempo do Hub e sem gastar a função em ficheiros grandes.
+- **O que não cabe diz-se antes de começar** (`drive::limite_da_subida`): 375 MB (150 s a 20 Mbit/s), ou mais se uma subida desta
+  sessão mostrou uma ligação mais rápida. «Testar a subida» não tem este travão, para poder medir. O cartão «Brutos no Hub» deixa
+  de fora, sem os comprimir, os brutos que nunca caberiam (conta 20 MB por minuto, por baixo).
 - As notas de «alterações pedidas» são só texto: o Hub não guarda o tempo do vídeo a que se referem.
 
 ## O que falta no Hub (não construído — decisão do Diogo)

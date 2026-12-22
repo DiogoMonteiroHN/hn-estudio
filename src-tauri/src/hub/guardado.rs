@@ -501,6 +501,7 @@ pub async fn subir_versao(
     if !video.is_file() {
         return Err(format!("Não encontro o vídeo {}.", video.display()));
     }
+    drive::recusar_se_nao_cabe(hub, std::fs::metadata(video).map_err(|e| e.to_string())?.len())?;
     // Antes de subir seja o que for: numa peça aprovada o Hub não deixa trocar o vídeo.
     drive::recusar_se_fechada(hub, peca_id).await?;
     let pasta = garantir_pasta(hub, peca_id).await?;

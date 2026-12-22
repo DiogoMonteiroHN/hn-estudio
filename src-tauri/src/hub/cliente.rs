@@ -16,6 +16,8 @@ pub struct ClienteDoHub {
     pub(super) base: String,
     /// Uma subida «só para a equipa» que não ficou fechada: por peça (`Some`) ou em todas (`None`). Pára as seguintes.
     pub(super) por_fechar: std::sync::Mutex<Vec<(Option<String>, String)>>,
+    /// A última subida medida (0 = ainda nenhuma): diz que tamanho cabe no tempo de um pedido (`drive::limite_da_subida`).
+    pub(super) bytes_por_segundo: std::sync::atomic::AtomicU64,
 }
 
 impl Default for ClienteDoHub {
@@ -30,6 +32,7 @@ impl Default for ClienteDoHub {
             sessao: Mutex::new(None),
             base: URL_DO_HUB.into(),
             por_fechar: Default::default(),
+            bytes_por_segundo: Default::default(),
         }
     }
 }
