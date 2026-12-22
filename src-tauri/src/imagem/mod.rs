@@ -35,6 +35,13 @@ pub fn imagem_tabelas(cor: Option<AjusteDeCor>, imagem: Option<ImagemDoClip>, is
     tauri::ipc::Response::new(tabelas::para_o_visor(cor, imagem, isolar))
 }
 
+/// O que se faz a cada fotograma de um clip: zoom, luz e efeitos, e as camadas separadas.
+fn quadros_do_clip(p: &Projecto, c: &Clip, i: &ImagemDoClip, inicio_ms: i64, imagens: std::ops::Range<i64>, caderno: &mut folhas::Caderno) -> Vec<efeitos::Quadro> {
+    let mut q = efeitos::do_clip(p, c, i, inicio_ms, imagens.clone(), caderno);
+    crate::camadas::quadro::por(p, c, i, imagens, &mut q);
+    q
+}
+
 /// Os trechos do motor para os clips dados, com as folhas dos efeitos. Um clip com passagem leva também os fotogramas de
 /// antes do princípio e de depois do fim.
 pub fn trechos(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> (Vec<motor::Trecho>, Vec<folhas::Folha>) {
@@ -48,7 +55,7 @@ pub fn trechos(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> (Vec<motor::T
             let i = do_clip(p, c);
             let alcance = transicoes::alcance(&janelas, &c.id, n);
             let antes = alcance.start.unsigned_abs() as usize;
-            let quadros = i.as_ref().map(|i| efeitos::do_clip(p, c, i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
+            let quadros = i.as_ref().map(|i| quadros_do_clip(p, c, i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
             inicio_ms += c.duracao_ms();
             motor::Trecho { antes, ..motor::Trecho::novo(n, i.as_ref(), quadros) }
         })
@@ -67,7 +74,8 @@ struct CabecalhoDosQuadros<'a> {
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
 /// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, posições do
 /// rasto (0 = não há), 6 da base no princípio dele, há luz (0/1), 15 da luz (`m` (6),
-/// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), quantos desenhos; por desenho:
+/// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), há camadas (0/1) e, se houver, instante no bruto, `m` (6), quanto,
+/// desfocar, onde está a pessoa, os dois desvios do desfoque, quantas luzes e 16 por luz; quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let clips = crate::camaras::imagens(p);
@@ -82,7 +90,7 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
         if c.id == clip_id {
             let alcance = transicoes::alcance(&janelas, clip_id, n);
             antes = alcance.start.unsigned_abs() as usize;
-            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
+            quadros = do_clip(p, c).map(|i| quadros_do_clip(p, c, &i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
         }
         inicio_ms += c.duracao_ms();
     }
@@ -98,6 +106,16 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
         v.push(if q.luz.is_some() { 1.0 } else { 0.0 });
         let z = q.luz.unwrap_or_default();
         v.extend(z.m.iter().chain(&[z.forca, z.escurecer, z.suavidade]).chain(&z.cor).chain(&z.unha).chain(&[z.visivel]));
+        v.push(if q.separacao.is_some() { 1.0 } else { 0.0 });
+        if let Some(z) = &q.separacao {
+            let desvios = crate::camadas::juntar::desvios(p.destino.largura as usize, p.destino.altura as usize, z.desfocar);
+            v.push(z.ms as f32);
+            v.extend(z.m.iter().chain(&[z.quanto, z.desfocar, z.onde_esta]).chain(&desvios));
+            v.push(z.luzes.len() as f32);
+            for l in &z.luzes {
+                v.extend([l.camada as f32, l.tipo as f32, l.forca].iter().chain(&l.cor).chain(&l.m).chain(&[l.suavidade]).chain(&l.para).chain(&[l.relevo]));
+            }
+        }
         v.push(q.desenhos.len() as f32);
         for d in &q.desenhos {
             v.extend([d.folha as f32, d.opacidade, d.mistura as u8 as f32, d.nivel as f32, d.amostras as f32, d.camada as f32]);

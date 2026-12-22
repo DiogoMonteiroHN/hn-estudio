@@ -3,6 +3,8 @@
 // (`imagem/motor.rs`). **Mudar um obriga a mudar
 // o outro**; `scripts/comparar-imagem` compara os dois ponto a ponto. Aqui não se inventa cor nenhuma: só se aplica.
 
+import { MotorDasCamadas, type CamadasNoQuadro, type Mascaras } from "../camadas/motor.ts";
+
 export interface Tabelas {
   pontos: number;
   /** Lado do cubo; 0 = não há. */
@@ -252,6 +254,8 @@ export interface Quadro {
   /** Num movimento rápido da câmara: a base no princípio do obturador, e quantas posições se juntam até `base`. */
   rasto: { de: Plana; posicoes: number } | null;
   luz: LuzNoQuadro | null;
+  /** Pessoa e fundo tratados à parte (`ecras/camadas/motor.ts`). */
+  separacao: CamadasNoQuadro | null;
   desenhos: Desenho[];
 }
 export interface Folha {
@@ -299,6 +303,8 @@ export interface Plano {
   medidas: [number, number];
   tabelas: Tabelas;
   quadro: Quadro | null;
+  /** As máscaras do fotograma, se o plano estiver separado em camadas. */
+  mascaras?: Mascaras | null;
 }
 
 type Uniformes = Record<string, WebGLUniformLocation | null>;
@@ -329,6 +335,8 @@ export class MotorDoVisor {
   private medida = "";
   private medidaDosPlanos = "";
   private readonly folhas = new Map<string, WebGLTexture>();
+  /** Nasce com o primeiro plano separado em camadas. */
+  private camadas: MotorDasCamadas | null = null;
 
   /** `null` se este computador não tiver WebGL2. */
   static criar(tela: HTMLCanvasElement): MotorDoVisor | null {
@@ -422,7 +430,7 @@ export class MotorDoVisor {
    * Desenha o fotograma. `destino` são as medidas do vídeo final (a tela pode ter menos); `n` é o número do fotograma
    * no vídeo; à esquerda de `corte` (0 a 1) fica como estava. Uma folha que ainda não chegou não se desenha.
    */
-  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null, alvo: WebGLFramebuffer | null = null) {
+  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null, alvo: WebGLFramebuffer | null = null, mascaras: Mascaras | null = null) {
     const { gl, cor, fim, tex, quadros } = this.partes;
     const t = this.t;
     if (!t || medidas[0] === 0) return;
@@ -460,6 +468,13 @@ export class MotorDoVisor {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     this.darForma(t, destino, corte, quadro, quadro?.luz ?? null);
+    if (quadro?.separacao && mascaras && quadro.separacao.quanto > 0) {
+      this.camadas ??= new MotorDasCamadas(gl);
+      this.camadas.juntar(tex.feita, quadros[1], quadro.separacao, mascaras, destino, corte);
+      gl.viewport(0, 0, w, h);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, tex.feita);
+    }
     if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, alvo);
@@ -491,7 +506,7 @@ export class MotorDoVisor {
     }
     [sai, entra].forEach((x, k) => {
       this.porTabelas(x.tabelas);
-      this.desenhar(x.fonte, x.medidas, destino, n, corte, x.quadro, planos[k]);
+      this.desenhar(x.fonte, x.medidas, destino, n, corte, x.quadro, planos[k], x.mascaras ?? null);
       gl.activeTexture(gl.TEXTURE7 + k);
       gl.bindTexture(gl.TEXTURE_2D, alvos[k]);
       gl.generateMipmap(gl.TEXTURE_2D);

@@ -4,7 +4,7 @@ Pergunta do Diogo: luzes novas por camada, máscaras entre camadas, e foco e des
 **Resposta curta: Pessoa e Fundo, sim. Foco por distância, sim. Em planos de unhas, «mãos e o que está em cima da mesa» contra
 «mesa», sim nos dois planos ensaiados. A unha separada da mão continua a não dar: para ela fica a luz oval.**
 
-Isto é um ensaio feito fora do editor. **Nada está construído, e falta provar com brutos do Davi e num Windows.**
+Isto é o ensaio, feito fora do editor. O que se construiu depois está em `docs/camadas.md`.
 
 ## O que se usou
 Sete cenas de licença livre, 56 a 75 fotogramas seguidos cada, a 960 px no lado maior: cabelo solto, pessoa sentada, mãos a mexer,
@@ -97,7 +97,8 @@ Fontes, com luz, cor, desfoque e texto alterados por nós:
 No caso de falha: «Durable Polishing With Gelish gel», Janos Feher (archive.org, CC BY-SA 2.5 HU).
 Só nas medições: um vídeo de Matisaar (CC BY-SA 3.0), um de Sofia Kalixto Chumacero e um de Sha'Boris (CC BY-SA 4.0), do Wikimedia Commons.
 
-# Desenho proposto — por aprovar, nada disto existe
+# Desenho aprovado pelo Diogo a 22/12/2026, por passos
+O que já está feito e o que mudou em relação a isto está em `docs/camadas.md`.
 
 ## Que camadas prometer
 | Tipo de vídeo | Camadas | Foco por distância |

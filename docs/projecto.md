@@ -231,6 +231,12 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
 - `luz[]` (uma por `zona`; hoje só `unha`, que é a que vai atrás de `seguir`, seja qual for o assunto; as outras guardam-se e não se desenham): `ligada`, `forca`, `escurecer` (0 a 100),
   `temperatura` e `tinta` (−100 a 100), `tamanho` (largura da oval, % do vídeo), `forma` (altura, % da largura), `angulo`,
   `suavidade`, `x`, `y` (% do quadro, a contar da unha) e `chaves[]` só com `opacidade` (a força ao longo do tempo).
+- `separacao` (omitido se não houver): a pessoa e o fundo tratados à parte. `ligada`, `bruto_id`, `de_ms` e `ate_ms` (o trecho do bruto que se
+  analisou; fora dele não há camadas), `qualidade` (`boa`, `fraca` ou `ma`, que não se usa), `porque`, `ambiente` (`suave`, `estudio`, `marca` ou vazio),
+  `forca` e `desfocar` (0 a 100), `por` (`ia` ou `davi`) e `luzes[]`: `id`, `camada` (`pessoa`, `fundo`), `tipo` (`principal`, `contraluz`, `cor`), `ligada`,
+  `forca`, `temperatura`, `tinta` (−100 a 100), `cor` (`#RRGGBB`, só no tipo `cor`), `tamanho` (mancha, % da largura; 0 = a camada toda), `suavidade`,
+  `x`, `y` (% a contar do meio), `angulo` (de onde vem: 0 direita, 90 baixo) e `relevo` (0 a 100). As máscaras **não** vão no projecto: ficam na cache
+  deste computador e refazem-se a partir do bruto, também antes de exportar.
 
 - `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`), `inicio_ms` e `fim_ms` no
   clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`

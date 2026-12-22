@@ -1,5 +1,6 @@
 // Imagem · Lê o que o Rust manda sobre os efeitos: o que se desenha em cada fotograma e as folhas. Formatos em
 // `imagem/mod.rs` (`quadros_para_o_visor`, `folha_para_o_visor`).
+import type { CamadasNoQuadro } from "../camadas/motor";
 import type { Desenho, Folha, LuzNoQuadro, Plana, Quadro } from "./motor";
 
 export interface QuadrosDoClip {
@@ -16,6 +17,18 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
   const v = new Float32Array(bytes, 4 + tamanho);
   let k = 0;
   const plana = () => Array.from(v.subarray(k, (k += 6))) as unknown as Plana;
+  const lerCamadas = (): CamadasNoQuadro => {
+    const ms = v[k++];
+    const m = plana();
+    const [quanto, desfocar, onde_esta, pouco, muito, quantas] = v.subarray(k, (k += 6));
+    const luzes = Array.from({ length: quantas }, () => {
+      const [camada, tipo, forca, r, g, b] = v.subarray(k, (k += 6));
+      const mancha = plana();
+      const [suavidade, dx, dy, relevo] = v.subarray(k, (k += 4));
+      return { camada, tipo, forca, cor: [r, g, b] as [number, number, number], m: mancha, suavidade, para: [dx, dy] as [number, number], relevo };
+    });
+    return { ms, m, quanto, desfocar, onde_esta, desvios: [pouco, muito], luzes };
+  };
   const quadros = Array.from({ length: imagens }, (): Quadro => {
     const tem = v[k++] === 1;
     const base = plana();
@@ -25,11 +38,12 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
     const m = plana();
     const [forca, escurecer, suavidade, r, g, b, ux, uy, visivel] = v.subarray(k, (k += 9));
     const luz: LuzNoQuadro | null = comLuz ? { m, forca, escurecer, suavidade, cor: [r, g, b], unha: [ux, uy], visivel } : null;
+    const separacao: CamadasNoQuadro | null = v[k++] === 1 ? lerCamadas() : null;
     const desenhos = Array.from({ length: v[k++] }, (): Desenho => {
       const [folha, opacidade, mistura, nivel, amostras, camada] = v.subarray(k, (k += 6));
       return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de: plana(), ate: plana() };
     });
-    return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, desenhos };
+    return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, separacao, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
   return { folhas, quadros, antes };

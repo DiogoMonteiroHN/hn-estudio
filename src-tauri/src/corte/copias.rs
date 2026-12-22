@@ -182,7 +182,7 @@ fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
 
 /// Chave da cópia de um bruto, e se o original está no disco. A ler da cópia comprimida, a chave é a do original
 /// guardado no projecto: no caminho dele pode estar outro vídeo.
-pub(super) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
+pub(crate) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
     let guardado = (b.original.tamanho_bytes, b.original.modificado_em.as_deref());
     let (tamanho, modificado, no_disco) = match arquivo::fonte(b) {
         Ok(arquivo::Fonte::Copia(_)) => (guardado.0, segundos_de(guardado.1), false),

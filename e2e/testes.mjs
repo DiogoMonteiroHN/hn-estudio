@@ -615,6 +615,17 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.execute(() => [...document.querySelectorAll('section[aria-label="Movimento de câmara"] .im-visuais button')].find((x) => x.querySelector("b").textContent === "Recuar").click());
     await browser.waitUntil(async () => (await camara("Recuar"))?.posto, { timeout: 5000, interval: 100, timeoutMsg: "a câmara não ficou a recuar" });
     await foto("92845-camara");
+    // Camadas: os modelos descarregam-se, a análise corre no processo à parte e diz como ficou. O vídeo de teste não tem ninguém:
+    // o editor tem de o dizer e deixar a luz oval como estava.
+    if ((await clicarBotao(browser, "Separar a pessoa do fundo")) !== "ok") throw new Error("botão «Separar a pessoa do fundo» indisponível");
+    const inicioDasCamadas = Date.now();
+    const daColuna = () => browser.execute(() => ({ aviso: document.querySelector(".cam-fim")?.dataset.qualidade, erro: document.querySelector(".cam-erro")?.textContent }));
+    await browser.waitUntil(async () => { const x = await daColuna(); return x.aviso || x.erro; }, { timeout: 300_000, interval: 1000, timeoutMsg: "a separação das camadas não acabou em 5 minutos" });
+    const camadas = await daColuna();
+    console.log(`[camadas] ${JSON.stringify(camadas)} em ${Math.round((Date.now() - inicioDasCamadas) / 1000)} s`);
+    await foto("9284-camadas");
+    if (camadas.erro) throw new Error(`a separação das camadas falhou: ${camadas.erro}`);
+    if (camadas.aviso !== "ma") throw new Error(`num vídeo sem ninguém a separação saiu «${camadas.aviso}»`);
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
     for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");

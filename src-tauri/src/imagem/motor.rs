@@ -170,13 +170,17 @@ impl Motor {
         }
         let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
         let com_luz = quadro.and_then(|q| q.luz).filter(|z| z.muda());
-        if desenhos.is_empty() && com_luz.is_none() {
+        let camadas = quadro.and_then(|q| q.separacao.as_ref()).filter(|z| z.quanto > 0.0);
+        if desenhos.is_empty() && com_luz.is_none() && camadas.is_none() {
             return self.acabar(t, n, imagem, r, true, true);
         }
         // A luz e os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
         self.acabar(t, n, imagem, r, true, false);
         if let Some(z) = &com_luz {
             luz::iluminar(imagem, l, a, z);
+        }
+        if let Some(z) = camadas {
+            crate::camadas::juntar::juntar(imagem, l, a, z);
         }
         for d in desenhos {
             desenhar(imagem, l, a, d, &self.folhas[d.folha]);
@@ -502,7 +506,7 @@ mod testes {
                 f[k * l * a + y * l + x] = 220;
             }
         }
-        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, rasto: None, luz: None, desenhos }], ..Trecho::default() };
+        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, desenhos, ..Default::default() }], ..Trecho::default() };
         let mut v = f.clone();
         Motor::novo(l, a, vec![quadro(Some([0.5, 0.0, 16.0, 0.0, 0.5, 16.0]), vec![])], vec![]).tratar(0, &mut v, &mut Rascunho::default());
         assert!(v[32 * l + 48] > 200 && v[32 * l + 40] < 40, "{:?}", &v[32 * l + 36..32 * l + 54]);

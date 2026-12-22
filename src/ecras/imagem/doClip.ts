@@ -1,5 +1,6 @@
 // Imagem · A cor avançada e os efeitos de um clip no projecto. Só funções puras.
 import type { ImagemDoClip, Projecto } from "../corte/projecto";
+import { temCamadas } from "../camadas/valores.ts";
 import { temLuz } from "./valoresDaLuz.ts";
 
 export const vazia = (clip_id: string): ImagemDoClip => ({
@@ -32,14 +33,15 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         i.grao > 0 ||
         i.camadas.some((c) => c.ligada) ||
         temLuz(i) ||
-        temMovimento(i)),
+        temMovimento(i) ||
+        temCamadas(i)),
   );
 
 /** O projecto com a imagem deste clip mudada. O que fica igual a nada sai do projecto. */
 export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
   const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
-  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.seguir ? [...outras, nova] : outras } };
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.separacao || nova.seguir ? [...outras, nova] : outras } };
 }
 
 /** O visual deste plano (rodas, curvas e acabamento) em todos os `ids`. A «só uma cor», os efeitos e o ponto seguido são de cada um. */

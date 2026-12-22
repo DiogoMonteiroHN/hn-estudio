@@ -10,6 +10,7 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
 | Cor (ajuste simples, rodas, curvas, mudar só uma cor) | `imagem/tabelas.rs`: tabelas de cor por clip | WebGL2, `ecras/imagem/motor.ts` | ffmpeg: `lut1d`, `colorchannelmixer`, `lut3d` |
 | Efeitos (zoom, brilho, nome, pó, flash) | `imagem/efeitos.rs`: por fotograma, onde e como se desenha cada coisa; `folhas.rs`: os desenhos | o mesmo programa WebGL2 | `imagem/motor.rs` |
 | Luz na unha | `imagem/luz.rs`: a oval e a força em cada fotograma, presa ao caminho da unha | o mesmo programa WebGL2 | `imagem/luz.rs`, depois dos cantos e antes dos efeitos |
+| Pessoa e fundo à parte (`docs/camadas.md`) | `camadas/quadro.rs`: por fotograma, que máscara e que luzes | `ecras/camadas/motor.ts`, numa passagem à parte | `camadas/juntar.rs`, depois da luz e antes dos efeitos |
 | Seguir a unha | `imagem/seguir.rs`, uma vez; o caminho fica no projecto | lê o caminho | lê o caminho |
 | Acabamento (nitidez, cantos, grão) | números do clip | o mesmo programa WebGL2 | `imagem/motor.rs`, fotograma a fotograma |
 

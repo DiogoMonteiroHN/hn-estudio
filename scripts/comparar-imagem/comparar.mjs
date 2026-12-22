@@ -25,7 +25,7 @@ try {
     cwd: path.join(raiz, "src-tauri"), env: { ...process.env, HN_REFERENCIA: pasta }, stdio: ["ignore", "ignore", "inherit"],
   });
   const { outputFiles } = await build({
-    stdin: { contents: 'export * from "./motor"; export * from "./lerEfeitos";', resolveDir: path.join(raiz, "src/ecras/imagem") },
+    stdin: { contents: 'export * from "./motor"; export * from "./lerEfeitos"; export * from "../camadas/mascaras";', resolveDir: path.join(raiz, "src/ecras/imagem") },
     bundle: true, write: false, format: "iife", globalName: "motor",
   });
   const navegador = await chromium.launch();
@@ -33,8 +33,8 @@ try {
   await pagina.addScriptTag({ content: outputFiles[0].text });
   const b64 = (f) => readFileSync(path.join(pasta, f)).toString("base64");
   let falhou = false;
-  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "zoom", "efeitos", "flash", "luz", "luz-com-tudo", "golpe", "tudo"]) {
-    const visor = await pagina.evaluate(([carta, tabelas, l, a, quadros, folhas]) => {
+  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "zoom", "efeitos", "flash", "luz", "luz-com-tudo", "golpe", "tudo", "camadas-desfocar", "camadas-luzes", "camadas-com-tudo"]) {
+    const visor = await pagina.evaluate(async ([carta, tabelas, l, a, quadros, folhas, mascara]) => {
       const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
       const rgb = bytes(carta);
       const img = new ImageData(l, a);
@@ -44,13 +44,13 @@ try {
       if (!m) throw new Error("sem WebGL2");
       m.porTabelas(motor.lerTabelas(bytes(tabelas).buffer));
       for (const [chave, f] of folhas) m.porFolha(chave, motor.lerFolha(bytes(f).buffer));
-      m.desenhar(img, [l, a], [l, a], 3, 0, motor.lerQuadros(bytes(quadros).buffer).quadros[3] ?? null);
+      m.desenhar(img, [l, a], [l, a], 3, 0, motor.lerQuadros(bytes(quadros).buffer).quadros[3] ?? null, null, (await motor.lerFotogramas(bytes(mascara).buffer))[0]);
       const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
       c.drawImage(tela, 0, 0);
       const d = Array.from(c.getImageData(0, 0, l, a).data).filter((_, i) => i % 4 !== 3);
       m.largar();
       return d;
-    }, [b64("carta.rgb"), b64(`${caso}.tabelas`), L, A, b64(`${caso}.quadros`), FOLHAS.map((c, k) => [c, b64(`folha-${k}`)])]);
+    }, [b64("carta.rgb"), b64(`${caso}.tabelas`), L, A, b64(`${caso}.quadros`), FOLHAS.map((c, k) => [c, b64(`folha-${k}`)]), b64("mascara")]);
     const exporta = readFileSync(path.join(pasta, `${caso}.rgb`));
     let soma = 0;
     let pior = 0;
@@ -61,7 +61,8 @@ try {
       if (d > pior) [pior, onde] = [d, i];
     });
     const media = soma / visor.length;
-    const bem = media <= MEDIA && pior <= PIOR;
+    // A luz das camadas aumenta também as diferenças que o zoom e a nitidez já traziam.
+    const bem = media <= MEDIA && pior <= (caso === "camadas-com-tudo" ? 8 : PIOR);
     falhou ||= !bem;
     const p = Math.floor(onde / 3);
     if (process.env.HN_VER) {

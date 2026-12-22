@@ -37,6 +37,7 @@ import { SomDasTransicoes } from "../ritmo/SomDasTransicoes"; // ritmo
 import { SomProfissional } from "../ritmo/SomProfissional"; // ritmo
 import { EfeitosProfissional, EfeitosSimples, LinhaDosEfeitos } from "../imagem/Efeitos"; // imagem
 import { LuzProfissional, LuzSimples } from "../imagem/Luz"; // imagem
+import { CamadasProfissional, CamadasSimples } from "../camadas/Camadas"; // camadas
 import { ContaDaEnvato } from "../envato/Conta"; // Envato
 import { EnvatoNoPlano, EnvatoNoSom } from "../envato/Painel"; // Envato
 import { EfeitosEVozes } from "../envato/Sons"; // Envato
@@ -87,7 +88,9 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: EnvatoNoPlano }, // Envato: escondida
   { onde: "plano", modo: "simples", Componente: CamarasDaAula }, // ritmo
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
+  { onde: "luz", modo: "simples", Componente: CamadasSimples }, // camadas
   { onde: "luz", modo: "simples", Componente: LuzSimples }, // imagem
+  { onde: "luz", modo: "profissional", Componente: CamadasProfissional }, // camadas
   { onde: "luz", modo: "profissional", Componente: LuzProfissional }, // imagem
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },

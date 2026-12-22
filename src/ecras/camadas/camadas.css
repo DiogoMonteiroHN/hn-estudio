@@ -1,0 +1,5 @@
+/* Camadas · O separador usa as peças da imagem (imagem.css); aqui só o que falta. */
+.cam-titulo { margin: 0; font-size: 15px; }
+.im-seguir progress { width: 100%; accent-color: var(--brand); }
+.im-cartao details, .im-coluna details:not(.im-seccao) { margin: 0; }
+.im-cartao summary, .im-coluna summary { cursor: pointer; }

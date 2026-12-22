@@ -43,6 +43,8 @@ pub struct Quadro {
     /// Num movimento rápido: a base no princípio do obturador, e quantas posições se juntam até `base`.
     pub rasto: Option<(Plana, usize)>,
     pub luz: Option<LuzNoQuadro>,
+    /// Pessoa e fundo tratados à parte (`crate::camadas`).
+    pub separacao: Option<crate::camadas::juntar::NoQuadro>,
     pub desenhos: Vec<Desenho>,
 }
 

@@ -77,6 +77,32 @@ pub struct ImagemDoClip {
     pub luz: Vec<Luz>,
     /// Movimento de câmara dentro do plano; `null` = câmara parada.
     pub movimento: Option<Movimento>,
+    /// Pessoa e fundo tratados à parte (`crate::camadas`); `null` = o plano é uma imagem só.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub separacao: Option<Separacao>,
+}
+
+/// O plano separado em camadas: o que se faz a cada uma. As máscaras não vão no projecto: refazem-se a partir do bruto.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Separacao {
+    pub ligada: bool,
+    /// O trecho do bruto que se analisou. Fora dele não há camadas.
+    pub bruto_id: String,
+    pub de_ms: i64,
+    pub ate_ms: i64,
+    /// `boa`, `fraca` ou `ma` (não se usa: fica a luz oval), e porquê, numa frase.
+    pub qualidade: String,
+    pub porque: String,
+    /// O ambiente escolhido (`suave`, `estudio`, `marca`) ou vazio, se foi mudado à mão.
+    pub ambiente: String,
+    /// Força de todas as luzes, 0 a 100.
+    pub forca: f64,
+    /// Quanto desfoca o fundo, 0 a 100.
+    pub desfocar: f64,
+    pub luzes: Vec<LuzDaCamada>,
+    /// `ia` ou `davi`.
+    pub por: String,
 }
 
 /// A câmara a mexer dentro de um plano (`imagem/realizar.rs`). Tempos no clip, a contar do princípio dele.
@@ -106,6 +132,58 @@ impl Default for Movimento {
             tipo: String::new(), inicio_ms: 0, fim_ms: 0, quanto: 1.12, foco: [0.5, 0.5], curva: None, desfoque: true, porque: String::new(),
             por: String::new(),
         }
+    }
+}
+
+impl Separacao {
+    /// Serve para este bruto e muda alguma coisa.
+    pub fn faz_alguma_coisa(&self) -> bool {
+        self.ligada && matches!(self.qualidade.as_str(), "boa" | "fraca") && self.ate_ms > self.de_ms
+            && (self.desfocar > 0.0 || (self.forca > 0.0 && self.luzes.iter().any(LuzDaCamada::faz_alguma_coisa)))
+    }
+}
+
+/// Uma luz numa só camada.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LuzDaCamada {
+    pub id: String,
+    /// `pessoa` ou `fundo`. Uma que esta versão não conhece guarda-se e não se desenha.
+    pub camada: String,
+    /// `principal`, `contraluz` ou `cor`.
+    pub tipo: String,
+    pub ligada: bool,
+    /// −100 (escurece) a 100.
+    pub forca: f64,
+    /// Fria a quente e verde a magenta, −100 a 100.
+    pub temperatura: f64,
+    pub tinta: f64,
+    /// Só no tipo `cor`: `#RRGGBB`.
+    pub cor: String,
+    /// Largura da mancha de luz, em % da largura do vídeo; 0 = a camada toda.
+    pub tamanho: f64,
+    pub suavidade: f64,
+    /// Centro da mancha, em % do quadro a contar do meio.
+    pub x: f64,
+    pub y: f64,
+    /// De onde vem, em graus: 0 direita, 90 baixo, 180 esquerda, 270 cima.
+    pub angulo: f64,
+    /// Quanto segue o relevo da pessoa, 0 a 100 (só `principal`).
+    pub relevo: f64,
+}
+
+impl Default for LuzDaCamada {
+    fn default() -> Self {
+        LuzDaCamada {
+            id: String::new(), camada: "pessoa".into(), tipo: "principal".into(), ligada: true, forca: 0.0, temperatura: 0.0, tinta: 0.0,
+            cor: String::new(), tamanho: 0.0, suavidade: 70.0, x: 0.0, y: 0.0, angulo: 215.0, relevo: 0.0,
+        }
+    }
+}
+
+impl LuzDaCamada {
+    fn faz_alguma_coisa(&self) -> bool {
+        self.ligada && matches!(self.camada.as_str(), "pessoa" | "fundo") && (self.forca != 0.0 || self.temperatura != 0.0 || self.tinta != 0.0)
     }
 }
 
@@ -267,6 +345,18 @@ impl ImagemDoClip {
             m.foco = m.foco.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 });
             m.curva = m.curva.filter(|c| c.iter().all(|x| x.is_finite())).map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-0.5, 1.5), c.clamp(0.0, 1.0), d.clamp(-0.5, 1.5)]);
         }
+        if let Some(s) = &mut self.separacao {
+            s.forca = dentro(s.forca, 0.0, 100.0);
+            s.desfocar = dentro(s.desfocar, 0.0, 100.0);
+            for l in &mut s.luzes {
+                for (v, min, max) in [
+                    (&mut l.forca, -100.0, 100.0), (&mut l.temperatura, -100.0, 100.0), (&mut l.tinta, -100.0, 100.0), (&mut l.tamanho, 0.0, 300.0),
+                    (&mut l.suavidade, 0.0, 100.0), (&mut l.x, -100.0, 100.0), (&mut l.y, -100.0, 100.0), (&mut l.angulo, -360.0, 360.0), (&mut l.relevo, 0.0, 100.0),
+                ] {
+                    *v = dentro(*v, min, max);
+                }
+            }
+        }
         if let Some(s) = &mut self.seguir {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -284,12 +374,17 @@ impl ImagemDoClip {
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
         self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
+            || self.camadas_separadas().is_some()
     }
 
     /// A luz da unha, se estiver ligada e se souber onde está a unha: sem isso não se ilumina ao acaso.
     pub fn luz_da_unha(&self) -> Option<&Luz> {
         self.seguir.as_ref().filter(|s| !s.pontos.is_empty())?;
         self.luz.iter().find(|l| l.faz_alguma_coisa())
+    }
+
+    pub fn camadas_separadas(&self) -> Option<&Separacao> {
+        self.separacao.as_ref().filter(|s| s.faz_alguma_coisa())
     }
 
     pub fn tem_efeitos(&self) -> bool {

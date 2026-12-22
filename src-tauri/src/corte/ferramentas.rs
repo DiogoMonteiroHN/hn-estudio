@@ -43,8 +43,13 @@ pub fn caminho(base: &str) -> PathBuf {
 /// Comando pronto a correr, sem abrir janela de consola no Windows e abaixo da prioridade normal: usa o processador todo se
 /// mais ninguém o quiser, mas o visor e os outros programas passam à frente.
 pub fn comando(base: &str) -> Command {
-    #[allow(unused_mut)]
     let mut c = Command::new(caminho(base));
+    em_fundo(&mut c);
+    c
+}
+
+/// Sem janela de consola e abaixo da prioridade normal (só no Windows).
+pub fn em_fundo(#[allow(unused_variables)] c: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -52,7 +57,6 @@ pub fn comando(base: &str) -> Command {
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
         c.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
-    c
 }
 
 /// Versão do ffmpeg/ffprobe encontrado (primeira linha de `-version`), ou o erro.

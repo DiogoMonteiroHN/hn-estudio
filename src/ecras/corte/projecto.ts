@@ -276,6 +276,8 @@ export interface ImagemDoClip {
   luz: Luz[];
   /** A câmara a mexer dentro do plano; `null` = parada. */
   movimento: Movimento | null;
+  /** Pessoa e fundo tratados à parte; sem isto, o plano é uma imagem só. */
+  separacao?: Separacao | null;
 }
 
 /** Espelho de `Movimento` em `projecto/imagem.rs`. Tempos no clip. */
@@ -292,6 +294,51 @@ export interface Movimento {
   desfoque: boolean;
   porque: string;
   por: string;
+}
+
+/** O plano separado em camadas (espelho de `Separacao` em `projecto/imagem.rs`, onde estão os limites). */
+export interface Separacao {
+  ligada: boolean;
+  /** O trecho do bruto que se analisou: fora dele não há camadas. */
+  bruto_id: string;
+  de_ms: number;
+  ate_ms: number;
+  /** `boa`, `fraca` ou `ma` (não se usa: fica a luz oval), e porquê, numa frase. */
+  qualidade: string;
+  porque: string;
+  /** O ambiente escolhido, ou vazio se foi mudado à mão. */
+  ambiente: string;
+  /** Força de todas as luzes, 0 a 100. */
+  forca: number;
+  /** Quanto desfoca o fundo, 0 a 100. */
+  desfocar: number;
+  luzes: LuzDaCamada[];
+  /** `ia` ou `davi`. */
+  por: string;
+}
+
+/** Uma luz numa só camada. */
+export interface LuzDaCamada {
+  id: string;
+  camada: "pessoa" | "fundo";
+  tipo: "principal" | "contraluz" | "cor";
+  ligada: boolean;
+  /** −100 (escurece) a 100. */
+  forca: number;
+  temperatura: number;
+  tinta: number;
+  /** Só no tipo `cor`: `#RRGGBB`. */
+  cor: string;
+  /** Largura da mancha de luz, em % da largura do vídeo; 0 = a camada toda. */
+  tamanho: number;
+  suavidade: number;
+  /** Centro da mancha, em % do quadro a contar do meio. */
+  x: number;
+  y: number;
+  /** De onde vem, em graus: 0 direita, 90 baixo, 180 esquerda, 270 cima. */
+  angulo: number;
+  /** Quanto segue o relevo da pessoa, 0 a 100 (só `principal`). */
+  relevo: number;
 }
 
 /** Uma luz numa zona do plano (espelho de `Luz` em `projecto/imagem.rs`, onde estão os limites). */

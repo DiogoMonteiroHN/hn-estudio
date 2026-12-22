@@ -527,6 +527,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let clips = clips_de_video(p);
     // Com várias câmaras, a imagem de um plano pode vir de outro ficheiro; o som vem sempre do plano.
     let vistos = camaras::imagens(p);
+    crate::camadas::garantir(p, &vistos, cancelar)?;
     let d = &p.destino;
     let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
     // F4: o fecho do Motion acrescenta tempo; a música toca até ao fim dele.
@@ -1358,6 +1359,7 @@ mod testes {
         b.original.caminho = f.to_string_lossy().into();
         b.media.audio = None;
         (b.media.largura, b.media.altura) = (Some(l as u32), Some(a as u32));
+        (b.media.fps_num, b.media.fps_den) = (Some(30), Some(1));
         p.brutos.push(b);
         p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         Some((p, rgb))
@@ -1365,7 +1367,7 @@ mod testes {
 
     /// Os casos que o visor e a exportação têm de fazer igual.
     fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
-        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, Movimento, Rodas, Seguimento, UmaCor};
+        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, LuzDaCamada, Movimento, Rodas, Seguimento, Separacao, UmaCor};
         let chave = |propriedade: &str, tempo_ms, valor| Chave { propriedade: propriedade.into(), tempo_ms, valor, curva: Some([0.42, 0.0, 0.58, 1.0]) };
         // Fotograma 3 = 100 ms: tudo a meio do movimento.
         let camada = |tipo: &str, mistura: &str, chaves: Vec<Chave>| Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, texto: "Açaí 12".into(), mistura: mistura.into(), chaves, desfoque: true, ..Default::default() };
@@ -1385,7 +1387,18 @@ mod testes {
         let curva = vec![[0.0, 0.03], [0.25, 0.2], [0.5, 0.55], [0.75, 0.84], [1.0, 0.97]];
         let uma_cor = UmaCor { centro: 352.0, largura: 16.0, minimo: 0.35, tom: 30.0, forca: -40.0, luz: 20.0 };
         let i = ImagemDoClip { clip_id: "c".into(), ..Default::default() };
+        let da = |camada: &str, tipo: &str, forca| LuzDaCamada { id: tipo.into(), camada: camada.into(), tipo: tipo.into(), forca, ..Default::default() };
+        let luzes = vec![
+            LuzDaCamada { relevo: 80.0, temperatura: 30.0, ..da("pessoa", "principal", 60.0) },
+            LuzDaCamada { angulo: 320.0, ..da("pessoa", "contraluz", 80.0) },
+            LuzDaCamada { tamanho: 90.0, x: 20.0, ..da("fundo", "principal", -60.0) },
+            LuzDaCamada { cor: "#E60F7D".into(), tamanho: 140.0, x: -30.0, ..da("fundo", "cor", 70.0) },
+        ];
+        let separacao = |desfocar, luzes| Some(Separacao { ligada: true, bruto_id: "b".into(), ate_ms: 500, qualidade: "boa".into(), forca: 100.0, desfocar, luzes, ..Default::default() });
         vec![
+            ("camadas-desfocar", None, ImagemDoClip { separacao: separacao(80.0, vec![]), ..i.clone() }),
+            ("camadas-luzes", None, ImagemDoClip { separacao: separacao(0.0, luzes.clone()), ..i.clone() }),
+            ("camadas-com-tudo", Some(ajuste), ImagemDoClip { separacao: separacao(45.0, luzes), camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), luz: vec![luz.clone()], seguir: seguir.clone(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
             ("ajuste", Some(ajuste), i.clone()),
             ("rodas-e-curvas", None, ImagemDoClip { rodas: Some(rodas), curvas: [curva.clone(), vec![], vec![], vec![[0.0, 0.1], [1.0, 0.9]]], ..i.clone() }),
             ("uma-cor", None, ImagemDoClip { uma_cor: Some(uma_cor), ..i.clone() }),
@@ -1426,6 +1439,8 @@ mod testes {
     fn escrever_a_referencia_do_visor() {
         let pasta = PathBuf::from(std::env::var("HN_REFERENCIA").expect("HN_REFERENCIA = pasta de saída"));
         let (mut p, _) = carta(&pasta).expect("falta o ffmpeg");
+        let f = crate::camadas::de_prova(&pasta, &p.brutos[0], 500);
+        std::fs::write(pasta.join("mascara"), crate::camadas::fotogramas_para_o_visor(&f, &[3]).unwrap()).unwrap();
         for (nome, cor, i) in casos() {
             std::fs::write(pasta.join(format!("{nome}.tabelas")), imagem::tabelas::para_o_visor(cor, Some(i.clone()), false)).unwrap();
             p.linha_do_tempo.faixas[0].clips[0].cor = cor;

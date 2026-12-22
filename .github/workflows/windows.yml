@@ -36,6 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/whisper-windows.ps1
+      - name: ONNX Runtime e DirectML para o instalador (camadas)
+        shell: pwsh
+        run: ./scripts/camadas-windows.ps1
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
         with:
@@ -78,7 +81,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/AppData/Roaming/com.hnhitnails.estudio/modelos
-          key: e2e-whisper-small-v1
+          key: e2e-whisper-small-v2 # v2: guarda também os modelos das camadas (149 MB), na subpasta `camadas`
+          restore-keys: e2e-whisper-small-
       - name: Testes · percorrer os ecrãs (claro e escuro) e importar → corte → exportar
         timeout-minutes: 15
         working-directory: e2e

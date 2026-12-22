@@ -15,6 +15,8 @@ pub mod ia; // olhos · a IA vê os brutos
 pub mod ritmo;
 // Fase 2 · imagem: cor avançada, acabamento e efeitos
 pub mod imagem;
+// Camadas: pessoa, fundo e distância de um plano
+pub mod camadas;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
 #[tauri::command]
@@ -28,6 +30,7 @@ pub fn run() {
         .manage(claquete::EstadoClaquete::default())
         .setup(|app| {
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
+            camadas::arrancar(app.handle());
             claquete::arrancar(app.handle()); // F2: volta a ligar o telemóvel se estava ligado
             std::thread::spawn(corte::chaves::esquecer_as_antigas);
             Ok(())
@@ -101,6 +104,11 @@ pub fn run() {
             imagem::imagem_direcao, // imagem
             imagem::imagem_limite, // imagem
             imagem::imagem_seguir, // imagem
+            camadas::camadas_modelos,
+            camadas::camadas_analisar,
+            camadas::camadas_cancelar,
+            camadas::camadas_fotogramas,
+            camadas::camadas_tempos,
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo

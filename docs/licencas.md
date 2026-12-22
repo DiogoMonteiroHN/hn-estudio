@@ -30,6 +30,25 @@
   pelo projecto whisper.cpp), descarregados na primeira vez de `huggingface.co/ggerganov/whisper.cpp` para a pasta de
   dados da aplicação. Não vão no instalador.
 
+## ONNX Runtime e DirectML (onnxruntime.dll e DirectML.dll) — MIT e licença da Microsoft
+- **O quê:** o que corre os modelos das camadas, na pasta `camadas\` da instalação. Só o processo da análise os abre.
+- **De onde:** pacotes NuGet da Microsoft `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 e `Microsoft.AI.DirectML` 1.15.4, conferidos por
+  SHA-256 em `scripts/camadas-windows.ps1`. O instalador cresce perto de 13 MB (medido com xz, não com o instalador).
+- **Licenças:** o ONNX Runtime é MIT. O DirectML tem licença própria, que deixa distribuí-lo dentro de uma aplicação para Windows (ponto 1a).
+  Os dois textos vão ao lado das DLL.
+- Crate `ort` 2.0.0-rc.15 (MIT ou Apache-2.0), que chama o ONNX Runtime a partir do Rust.
+
+## Modelos das camadas — Apache-2.0
+Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma versão fixa, e só os usa se o SHA-256 for o esperado
+(`src-tauri/src/camadas/modelos.rs`). Nada do vídeo sai do computador.
+- **PP-HumanSeg** (6 MB), PaddlePaddle, na conversão oficial do OpenCV Zoo: `huggingface.co/opencv/human_segmentation_pphumanseg`.
+- **MODNet** (26 MB), Zhanghan Ke e outros: código e modelos em Apache-2.0 (`github.com/ZHKKKe/MODNet`). A conversão para ONNX é a do
+  `huggingface.co/Xenova/modnet` (Apache-2.0).
+- **Video Depth Anything Small** (117 MB), ByteDance: só o Small é Apache-2.0; o Base e o Large não se podem usar. Os autores não publicam ONNX:
+  usa-se a conversão de `huggingface.co/looplj/video-depth-anything-small-onnx` (Apache-2.0). Comparada a 22/12/2026 com os pesos dos autores:
+  339 dos 345 blocos de números são iguais; os outros 6 são de partes que a conversão não usa ou já traz calculadas.
+- ⚠️ As licenças são as dos pesos. As condições dos conjuntos de imagens com que foram treinados não foram verificadas.
+
 ## Montserrat (letra das legendas queimadas) — SIL Open Font License 1.1
 - `Montserrat_700Bold.ttf` e `Montserrat_800ExtraBold.ttf` (do pacote npm `@expo-google-fonts/montserrat` 0.4.2),
   em `src-tauri/recursos/legendas/` com o `OFL.txt`; vão para `legendas\` na instalação.
