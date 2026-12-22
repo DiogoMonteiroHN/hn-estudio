@@ -363,7 +363,8 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   // fazem-se de novo se ele estava na linha do tempo. O ficheiro original NUNCA se apaga (o editor só guarda o caminho).
   const tirar = async (b: Bruto) => {
     const naLinha = projecto.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === b.id));
-    const ok = await ask(
+    const emTeste = Boolean((await testeGanchos()).importar); // os testes não chegam à janela do Windows
+    const ok = emTeste || await ask(
       `Tirar «${b.nome}» deste projecto?\n\nO ficheiro original fica onde está, não se apaga.` +
         (naLinha ? "\nSai também da linha do tempo, e as legendas terão de ser feitas de novo." : ""),
       { title: "Tirar bruto do projecto", kind: "warning", okLabel: "Tirar do projecto", cancelLabel: "Cancelar" },

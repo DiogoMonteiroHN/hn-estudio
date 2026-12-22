@@ -642,12 +642,44 @@ async function testarDoisBrutos(browser, erros) {
     const novos = await erros();
     if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
     passar(nome);
+    await testarTirarEVoltar(browser, erros);
   } catch (err) {
     falhar(nome, err.message);
     console.log(`[visor] dois brutos, porque falhou: ${await porquePrendeu(browser).catch(String)}`);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-visor-dois-brutos.png")).catch(() => undefined);
   } finally {
     await browser.execute(() => window.__hnTeste.ir("inicio", null));
+  }
+}
+
+/** Tirar todos os brutos e voltar a importar um: o visor desaparece, volta e toca (já ficou preto em 0:00). */
+async function testarTirarEVoltar(browser, erros) {
+  const nome = "corte · visor: tirar os brutos e voltar a importar";
+  try {
+    for (const falta of [1, 0]) {
+      await browser.execute(() => document.querySelector('main button[aria-label^="Tirar "][aria-label$=" do projecto"]').click());
+      await browser.waitUntil(
+        () => browser.execute((n) => document.querySelectorAll('main button[aria-label^="Tirar "][aria-label$=" do projecto"]').length === n, falta),
+        { timeout: 10_000, interval: 200, timeoutMsg: `não ficaram ${falta} brutos` },
+      );
+    }
+    await browser.waitUntil(() => browser.execute(() => !document.querySelector(".visor-palco")), {
+      timeout: 5000, interval: 200, timeoutMsg: "o visor ficou à vista sem brutos",
+    });
+    if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
+    await esperarTexto(browser, "1 importado", 60_000, "o bruto não voltou a entrar");
+    await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "a cópia não ficou pronta" });
+    if ((await visor(browser)).aTocar) throw new Error("começou a tocar sozinho");
+    await (await browser.$(".visor-tocar")).click();
+    await browser.waitUntil(async () => (await visor(browser)).t > 1200, { timeout: 15_000, interval: 200, timeoutMsg: "o visor não avançou" });
+    await (await browser.$(".visor-tocar")).click();
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar(nome);
+  } catch (err) {
+    falhar(nome, err.message);
+    console.log(`[visor] tirar e voltar, porque falhou: ${await porquePrendeu(browser).catch(String)}`);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-visor-tirar-e-voltar.png")).catch(() => undefined);
   }
 }
 
