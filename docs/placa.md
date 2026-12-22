@@ -27,5 +27,21 @@ Sem contar a gravação, que com placa não gasta processador. A procura de plan
   instalador (e, com Vulkan, compilá-lo nós). Não se fez: a transcrição normal é pelo Hub.
 - **Filtros e motor da imagem na placa:** por decidir depois das medidas no computador do Diogo.
 
+## Reduzir antes de converter o S-Log3: medido, e não se troca
+Hoje a exportação converte em 4K e reduz depois. Ao contrário, os filtros gastam metade do processador, mas a imagem muda: o que brilha
+fica mais escuro ao reduzir em log. Medido com um fotograma 4K desenhado (pele com textura, vernizes com reflexo e brilhantes de 3
+pontos, cabelos finos), diferença em 255, blocos de 16×16. Limite combinado: 2 em média e 8 no pior bloco.
+
+| | média | pior bloco | processador dos filtros (40 fotogramas) |
+|---|---|---|---|
+| Reduzir antes: pele | 0,5 | 5,6 | |
+| Reduzir antes: verniz com reflexo e brilhantes | 1,1 | **13,7** | 1,8 s em vez de 3,3 s |
+| Reduzir antes: cabelos finos | **3,6** | 6,2 | |
+| Reduzir primeiro só até 1,5 vezes o final (deitado) | 1,1 | **8,4** | 6,3 s: pior do que hoje |
+| Cortar antes o que não se vê (bruto deitado para vídeo ao alto) | 0,8 | **11,1** | 1,4 s |
+
+Os brilhantes perdem força: [antes e depois](medidas/slog3-ordem.png). Na última linha a cor é a mesma; a diferença vem de a imagem ficar
+deslocada até um décimo de ponto (hoje o ffmpeg arredonda a largura). Só ajuda em brutos deitados. **Por decidir**, com fotogramas reais.
+
 ## 🔴 Só se prova num computador com placa
 Se a placa lê os brutos da Sony, quanto se ganha, se a dedicada é a escolhida num portátil e a prioridade no Windows. O Actions não tem placa.
