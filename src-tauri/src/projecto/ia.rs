@@ -56,6 +56,8 @@ pub struct Decisao {
     pub sugestao_ids: Vec<String>,
     /// Só na escolha da ordem: os trechos, pela ordem em que ficam. Vale enquanto `estado` for `feita`.
     pub ordem: Vec<TrechoDoBruto>,
+    /// Nasceu de um pedido do Davi por palavras: nasce trancada, mas outro pedido pode mexer-lhe.
+    pub pedido: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

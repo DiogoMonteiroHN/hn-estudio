@@ -57,6 +57,27 @@ export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugesta
   return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes } };
 }
 
+/** Junta um pedido por palavras feito sobre `base`. `null` se o que ele mexe mudou entretanto. */
+export function comPedido(p: Projecto, base: Projecto, novo: Projecto): Projecto | null {
+  const chave = (x: Projecto) => JSON.stringify([x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.linha_do_tempo, x.som]);
+  if (chave(p) !== chave(base)) return null;
+  return {
+    ...p,
+    corte: { ...p.corte, sugestoes: novo.corte.sugestoes },
+    ia: { ...p.ia, decisoes: novo.ia.decisoes },
+    linha_do_tempo: novo.linha_do_tempo,
+    som: novo.som,
+  };
+}
+
+/** Pedidos tão claros que não é preciso perguntar (nem pagar) à IA. */
+export function pedidoSimples(texto: string): "tirar" | "desfazer" | null {
+  const t = texto.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/[\u0300-\u036f.!?]/g, "").trim().replace(/\s+/g, " ");
+  if (/^(tira|apaga|corta) (este|esse|o) plano( daqui)?( por favor)?$/.test(t)) return "tirar";
+  if (/^(desfaz|desfazer|anula|volta atras)( isso| isto)?$/.test(t)) return "desfazer";
+  return null;
+}
+
 /** As escolhas que mexem neste pedaço de um bruto (para o «Por isso» do plano). */
 export function escolhasDoTrecho(p: Projecto, x: { bruto_id: string; entrada_ms: number; saida_ms: number }): Decisao[] {
   const toca = (t: { bruto_id: string; inicio_ms: number; fim_ms: number }) =>

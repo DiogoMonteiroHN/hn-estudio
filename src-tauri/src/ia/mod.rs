@@ -6,5 +6,6 @@ pub mod guardado;
 pub mod medir;
 pub mod montar;
 pub mod ordem;
+pub mod pedir;
 pub mod planos;
 pub mod ver;

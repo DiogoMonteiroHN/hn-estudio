@@ -112,3 +112,22 @@ test("o porquê de um plano são as escolhas que lhe tocam", () => {
   assert.deepEqual(ids(8500, 9000), ["tirei"]);
   assert.deepEqual(ids(2000, 4000), []);
 });
+
+// ── Pedidos por palavras ──
+import { comPedido, pedidoSimples } from "../src/ecras/ia/decisoes.ts";
+
+test("só os pedidos sem dúvida nenhuma se fazem sem a IA", () => {
+  assert.equal(pedidoSimples("Tira este plano"), "tirar");
+  assert.equal(pedidoSimples(" apaga  esse plano! "), "tirar");
+  assert.equal(pedidoSimples("Volta atrás."), "desfazer");
+  for (const t of ["tira este plano e o a seguir", "não tira este plano", "tira o plano do frasco", "mais curto", "desfaz a ordem", ""]) assert.equal(pedidoSimples(t), null, t);
+});
+
+test("um pedido que chega tarde não passa por cima do que se mudou", () => {
+  const p = { ...montada(), som: { limpar: "nao" } } as unknown as Projecto;
+  const novo = { ...trocar(p, "tirei"), som: { limpar: "muito" } } as unknown as Projecto;
+  const r = comPedido(p, p, novo)!;
+  assert.equal(r.som.limpar, "muito");
+  assert.equal(estadosDe(r).x1, "recusada");
+  assert.equal(comPedido(trancar(p, "tirei"), p, novo), null);
+});

@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Decisao, PlanoVisto, Projecto, Sugestao } from "../corte/projecto";
+import type { Bruto, Clip, Decisao, PlanoVisto, Projecto, Sugestao } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -41,3 +41,21 @@ export const iaMontarCusto = (projecto: Projecto) => invoke<number>("ia_montar_c
 /** Com `comIa` PAGA-SE (poucos cêntimos). `duracaoS` é a faixa do destino, em segundos. */
 export const iaMontar = (projecto: Projecto, duracaoS: [number, number] | null, comIa: boolean) =>
   invoke<Montado>("ia_montar", { projecto, duracaoS, comIa });
+
+export interface Troca {
+  pedido: string;
+  resposta: string;
+}
+export const iaPedirCusto = (projecto: Projecto) => invoke<number>("ia_pedir_custo", { projecto });
+const noCursor = (c: Clip) => ({ bruto_id: c.bruto_id, entrada_ms: c.entrada_ms, saida_ms: c.saida_ms });
+/** Tira o plano que está à frente, sem IA nem custo. */
+export const iaTirarPlano = (projecto: Projecto, clip: Clip, pedido: string) =>
+  invoke<{ projecto: Projecto | null; resposta: string }>("ia_tirar_plano", { projecto, cursor: noCursor(clip), pedido });
+/** PAGA-SE (poucos cêntimos). `projecto` é o mudado, ou `null` se não se mudou nada. */
+export const iaPedir = (projecto: Projecto, pedido: string, cursor: Clip | null, antes: Troca[]) =>
+  invoke<{ projecto: Projecto | null; resposta: string; custou: number }>("ia_pedir", {
+    projecto,
+    pedido,
+    cursor: cursor && noCursor(cursor),
+    antes,
+  });

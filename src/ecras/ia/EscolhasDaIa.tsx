@@ -155,7 +155,7 @@ function Escolha(props: { d: Decisao; projecto: Projecto; editada: boolean; faze
       <details className={"ia-escolha" + (desfeita ? " desfeita" : "")}>
         <summary>
           <span>{d.titulo}</span>
-          {desfeita ? <span className="corte-tipo">Desfeito</span> : d.trancada && <span className="corte-tipo">Trancado</span>}
+          {desfeita ? <span className="corte-tipo">Desfeito</span> : d.trancada && !d.pedido && <span className="corte-tipo">Trancado</span>}
         </summary>
         <dl className="montar-ficha">
           {d.viu && <><dt>Viu</dt><dd>{d.viu}</dd></>}
@@ -167,7 +167,7 @@ function Escolha(props: { d: Decisao; projecto: Projecto; editada: boolean; faze
           <Botao disabled={parada} title={parada ? "Já trocaste planos à mão: a ordem é a tua" : undefined} onClick={() => fazer(desfeita ? `Voltar a: ${d.titulo}` : `Desfazer: ${d.titulo}`, (p) => trocar(p, d.id))}>
             {desfeita ? "Voltar a pôr" : "Desfazer"}
           </Botao>
-          {!desfeita && <Botao aria-pressed={d.trancada} title="Uma escolha trancada não muda quando a IA montar outra vez" onClick={props.trancar}>{d.trancada ? "Destrancar" : "Trancar"}</Botao>}
+          {!desfeita && !d.pedido && <Botao aria-pressed={d.trancada} title="Uma escolha trancada não muda quando a IA montar outra vez" onClick={props.trancar}>{d.trancada ? "Destrancar" : "Trancar"}</Botao>}
           <VerDecisao d={d} projecto={projecto} />
         </div>
       </details>

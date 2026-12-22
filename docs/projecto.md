@@ -141,6 +141,7 @@ Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trecho
 - `sugestao_ids` são os cortes da escolha em `corte.sugestoes`. Desfazer troca-os: o que saiu volta e o que se guardou sai. Numa
   `pergunta` estão pendentes, e por isso não se exporta sem resposta.
 - `ordem` só existe na escolha «Mudei a ordem»: trechos dos brutos (`bruto_id`, `inicio_ms`, `fim_ms`) pela ordem em que ficam.
+- `pedido`: nasceu de um pedido por palavras (`ia/pedir.rs`). Nasce trancada; só outro pedido, ou o «Desfazer», lhe mexe.
 - Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da
   escolha e deixa de ser da IA. Com `editada_a_mao`, a IA não monta.
 

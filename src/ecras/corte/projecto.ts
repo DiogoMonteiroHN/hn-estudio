@@ -69,6 +69,8 @@ export interface Decisao {
   sugestao_ids: string[];
   /** Só na escolha da ordem: os trechos dos brutos, pela ordem em que ficam. */
   ordem: { bruto_id: string; inicio_ms: number; fim_ms: number }[];
+  /** Nasceu de um pedido por palavras. */
+  pedido: boolean;
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */

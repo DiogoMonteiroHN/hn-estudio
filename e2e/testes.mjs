@@ -805,6 +805,22 @@ async function testarOlhos(browser, passo, foto) {
     if (r.pendentes > 0 || !(r.clips > 0) || r.escolhas.some(([t, f]) => !t || !f)) throw new Error(`montagem incompleta: ${JSON.stringify(r)}`);
     await esperarTexto(browser, "As escolhas da IA", 5_000, "falta o cartão «As escolhas da IA»");
   });
+
+  await passo("olhos: «tira este plano», escrito, muda o vídeo e desfaz-se", async () => {
+    const planos = () => browser.execute(() => document.querySelectorAll(".corte-pedaco").length);
+    const antes = await planos();
+    if (antes < 2) return console.log("[olhos] só um plano na linha do tempo: não há o que tirar");
+    await browser.execute(() => document.getElementById("montar-ia-ia-pedir").click());
+    const caixa = await browser.$('textarea[aria-label="O que queres mudar"]');
+    await caixa.waitForDisplayed({ timeout: 5_000 });
+    await caixa.setValue("tira este plano");
+    if ((await clicarBotao(browser, "Pedir")) !== "ok") throw new Error("botão «Pedir» indisponível");
+    await browser.waitUntil(async () => (await planos()) === antes - 1, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não saiu" });
+    await foto("96b-pedir-mudancas");
+    await browser.execute(() => [...document.querySelectorAll(".ia-conversa button")].find((b) => b.textContent === "Desfazer").click());
+    await browser.waitUntil(async () => (await planos()) === antes, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não voltou" });
+    await browser.execute(() => document.getElementById("montar-ia-ia-fez").click());
+  });
 }
 
 const batidasNoEcra = (browser) => browser.execute(() => {

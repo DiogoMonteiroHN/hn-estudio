@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{custo, medir, montar, planos, ver};
+use super::{custo, medir, montar, pedir, planos, ver};
 use crate::corte::sugerir::Afinacao;
 use crate::corte::{chaves, copias, ferramentas};
 use crate::projecto::ia::PlanoVisto;
@@ -325,6 +325,48 @@ pub async fn ia_montar(projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia
     let mut montado = montar::aplicar(&p, &v, &montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso);
     Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: false })
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDoPedido {
+    #[serde(flatten)]
+    pub mudado: pedir::Mudado,
+    pub custou: f64,
+}
+
+/// Quanto custa um pedido por palavras, em dólares.
+#[tauri::command]
+pub async fn ia_pedir_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = pedir::mesa(&projecto, &Afinacao::default());
+        custo::estimar_texto(pedir::texto(&projecto, &m, "", None, &[]).len(), 10)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Faz uma mudança pedida por palavras. Não grava nada: o ecrã junta-a ao projecto num só passo do «Desfazer».
+#[tauri::command]
+pub async fn ia_pedir(projecto: Projecto, pedido: String, cursor: Option<pedir::NoCursor>, antes: Vec<pedir::Troca>) -> Result<ResultadoDoPedido, String> {
+    let _eu = Ocupado::novo(&format!("pedir {}", projecto.id)).map_err(|_| "a IA ainda está a fazer o pedido anterior".to_string())?;
+    let chave = chaves::ler(chaves::Servico::Anthropic).ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
+    let cliente = anthropic::Client::new(chave).map_err(|e| format!("não consegui preparar a IA: {e}"))?;
+    let m = pedir::mesa(&projecto, &Afinacao::default());
+    if m.clips.is_empty() {
+        return Err("Ainda não há vídeo montado para mudar.".into());
+    }
+    let (r, gasto) = pedir::perguntar(&cliente, pedir::texto(&projecto, &m, &pedido, cursor.as_ref(), &antes)).await?;
+    let mudado = match r {
+        Ok(r) => pedir::aplicar(&projecto, &m, &r, &pedido),
+        Err(e) => pedir::Mudado { projecto: None, resposta: format!("Não mudei nada: {e}.") },
+    };
+    Ok(ResultadoDoPedido { mudado, custou: gasto.dolares })
+}
+
+/// Tira o plano que o Davi tem à frente, sem IA nem custo.
+#[tauri::command]
+pub fn ia_tirar_plano(projecto: Projecto, cursor: pedir::NoCursor, pedido: String) -> pedir::Mudado {
+    pedir::tirar_o_da_frente(&projecto, &Afinacao::default(), &cursor, &pedido)
 }
 
 /// Pára entre dois grupos de planos (o que já se pagou fica).
