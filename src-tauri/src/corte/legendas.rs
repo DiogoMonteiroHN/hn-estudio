@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use crate::projecto::{BlocoLegenda, EstiloLegendas, Palavra, Projecto, TipoFaixa};
+use crate::projecto::{BlocoLegenda, Clip, EstiloLegendas, Palavra, Projecto, TipoFaixa};
 
 /// De onde vem uma palavra da linha do tempo: o bruto, o início nele e o que o motor ouviu.
 #[derive(Debug, Clone, serde::Serialize, PartialEq)]
@@ -14,11 +14,23 @@ pub struct Origem {
     pub ouvido: String,
 }
 
+/// Os clips de «Vídeo 1» como se exportam e se vêem: por ordem e sem buracos. Tirar um bruto do projecto deixava as
+/// posições gravadas com um buraco no sítio dele, e as legendas saíam atrasadas esse tempo todo.
+fn clips_encostados(p: &Projecto) -> Vec<Clip> {
+    let mut v = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
+    v.sort_by_key(|c| c.posicao_ms);
+    let mut posicao = 0;
+    for c in &mut v {
+        c.posicao_ms = posicao;
+        posicao += c.duracao_ms();
+    }
+    v
+}
+
 /// Palavras da transcrição postas no tempo da linha do tempo (só as que caem dentro dos clips de «Vídeo 1»).
 fn com_origem(p: &Projecto) -> Vec<(Palavra, Origem)> {
     let mut v = Vec::new();
-    let Some(v1) = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video) else { return v };
-    for c in &v1.clips {
+    for c in &clips_encostados(p) {
         let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == c.bruto_id) else { continue };
         for w in &t.palavras {
             // Entra se o meio da palavra estiver dentro do clip.
@@ -60,8 +72,7 @@ pub fn palavras_das_legendas(p: &Projecto) -> (Vec<Palavra>, Vec<Origem>) {
 /// Inícios de legenda propostos pelo Claude, levados para o tempo da linha do tempo.
 pub fn quebras_na_linha_do_tempo(p: &Projecto) -> std::collections::HashSet<i64> {
     let mut v = std::collections::HashSet::new();
-    let Some(v1) = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video) else { return v };
-    for c in &v1.clips {
+    for c in &clips_encostados(p) {
         let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == c.bruto_id) else { continue };
         let Some(cl) = &t.claude else { continue };
         for &ms in &cl.inicios_legenda_ms {
@@ -243,7 +254,7 @@ pub fn ass(blocos: &[BlocoLegenda], estilo: &EstiloLegendas, largura: u32, altur
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::projecto::{novo, Bruto, Clip, Media, Original, Transcricao};
+    use crate::projecto::{novo, Bruto, Media, Original, Transcricao};
 
     fn w(t: &str, i: i64, f: i64) -> Palavra {
         Palavra { texto: t.into(), inicio_ms: i, fim_ms: f, confianca: None }
@@ -324,8 +335,8 @@ mod testes {
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None,
             palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![], claude: None });
         p.linha_do_tempo.faixas[0].clips = vec![
-            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0 },
-            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 5500, saida_ms: 7000, posicao_ms: 1500, velocidade: 1.0 },
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0, cor: None },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 5500, saida_ms: 7000, posicao_ms: 1500, velocidade: 1.0, cor: None },
         ];
         let v = palavras_na_linha_do_tempo(&p);
         assert_eq!(v.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), vec!["um", "dois"]);
@@ -337,7 +348,7 @@ mod testes {
         let mut p = novo("x", None);
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(),
             palavras: vec![w("o", 1000, 1200), w("jel", 1200, 1500), w("hum", 1500, 1700), w("seca", 1700, 2000)], ..Default::default() });
-        let clip = |id: &str, e, s, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0 };
+        let clip = |id: &str, e, s, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0, cor: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("c", 1000, 2000, 0)];
         let ditas = palavras_na_linha_do_tempo(&p);
         let corrigir = |i, ouvido: &str, texto: &str| crate::projecto::TextoCorrigido { bruto_id: "b".into(), inicio_ms: i, ouvido: ouvido.into(), texto: texto.into() };
@@ -352,5 +363,14 @@ mod testes {
         // Dividir e trocar a ordem leva a correcção atrás.
         p.linha_do_tempo.faixas[0].clips = vec![clip("c2", 1700, 2000, 0), clip("c1", 1000, 1700, 300)];
         assert_eq!(palavras_das_legendas(&p).0.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), ["seca", "o", "gel UV"]);
+    }
+
+    /// Tirou-se o primeiro bruto: o clip que ficou guarda a posição antiga, mas no vídeo passa a começar aos 0 s.
+    #[test]
+    fn um_buraco_nas_posicoes_nao_atrasa_as_legendas() {
+        let mut p = novo("x", None);
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), palavras: vec![w("olá", 500, 900)], ..Default::default() });
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 5000, posicao_ms: 4000, velocidade: 1.0, cor: None }];
+        assert_eq!(palavras_na_linha_do_tempo(&p)[0].inicio_ms, 500);
     }
 }
