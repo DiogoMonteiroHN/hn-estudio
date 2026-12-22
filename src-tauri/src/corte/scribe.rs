@@ -3,6 +3,7 @@
 //! A chave vem do cofre (`chaves.rs`); nunca aparece em mensagens de erro nem em registos.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -51,8 +52,17 @@ pub fn interpretar(json: &str) -> Result<(Vec<Palavra>, Option<String>), String>
     Ok((palavras, r.language_code))
 }
 
+/// Tempo para ligar e tempo total do pedido (enviar o som, transcrever e responder). O teste de 21/12/2026 deu ~0,6 s
+/// por gravação de 18 s; 10 minutos chegam para brutos longos numa ligação lenta sem ficar à espera para sempre.
+const LIGAR: Duration = Duration::from_secs(20);
+const TOTAL: Duration = Duration::from_secs(600);
+
 /// Envia o áudio (FLAC mono 16 kHz, feito pelo ffmpeg) e devolve as palavras.
 pub async fn transcrever(chave: &str, audio: &Path) -> Result<(Vec<Palavra>, Option<String>), String> {
+    transcrever_em(URL, chave, audio, TOTAL).await
+}
+
+async fn transcrever_em(url: &str, chave: &str, audio: &Path, total: Duration) -> Result<(Vec<Palavra>, Option<String>), String> {
     let bytes = tokio::fs::read(audio).await.map_err(|e| format!("não consegui ler o som extraído: {e}"))?;
     let ficheiro = reqwest::multipart::Part::bytes(bytes)
         .file_name("voz.flac")
@@ -64,15 +74,19 @@ pub async fn transcrever(chave: &str, audio: &Path) -> Result<(Vec<Palavra>, Opt
         .text("timestamps_granularity", "word")
         .text("tag_audio_events", "false")
         .part("file", ficheiro);
-    let resposta = reqwest::Client::new()
-        .post(URL)
+    let resposta = reqwest::Client::builder()
+        .connect_timeout(LIGAR)
+        .timeout(total)
+        .build()
+        .map_err(|e| e.to_string())?
+        .post(url)
         .header("xi-api-key", chave)
         .multipart(form)
         .send()
         .await
-        .map_err(|e| format!("não consegui falar com o ElevenLabs (sem rede?): {}", e.without_url()))?;
+        .map_err(falha_de_rede)?;
     let estado = resposta.status();
-    let texto = resposta.text().await.map_err(|e| e.without_url().to_string())?;
+    let texto = resposta.text().await.map_err(falha_de_rede)?;
     match estado.as_u16() {
         200 => interpretar(&texto),
         401 | 403 => Err("o ElevenLabs recusou a chave: confirma-a nas definições do Corte".into()),
@@ -81,9 +95,30 @@ pub async fn transcrever(chave: &str, audio: &Path) -> Result<(Vec<Palavra>, Opt
     }
 }
 
+fn falha_de_rede(e: reqwest::Error) -> String {
+    if e.is_timeout() {
+        "o ElevenLabs demorou demasiado a responder: tenta outra vez, ou usa o whisper neste computador".into()
+    } else {
+        format!("não consegui falar com o ElevenLabs (sem rede?): {}", e.without_url())
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// Defeito 14: um servidor que aceita a ligação e nunca responde não pode prender a análise.
+    #[test]
+    fn servidor_mudo_acaba_em_erro() {
+        let servidor = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", servidor.local_addr().unwrap());
+        let som = std::env::temp_dir().join(format!("hn-scribe-{}.flac", crate::projecto::novo_id()));
+        std::fs::write(&som, b"som").unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let r = rt.block_on(transcrever_em(&url, "chave-de-teste", &som, Duration::from_millis(400)));
+        std::fs::remove_file(&som).unwrap();
+        assert!(r.unwrap_err().contains("demorou demasiado"));
+    }
 
     /// Ao vivo: só corre com `HN_TESTE_SCRIBE=<ficheiro.flac>` e uma chave posta por fora (nunca no código).
     #[test]
