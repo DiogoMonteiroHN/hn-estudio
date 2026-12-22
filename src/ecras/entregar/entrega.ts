@@ -17,6 +17,7 @@ import {
   type Relatorio,
 } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
+import { fechoMs } from "../motion/tempos";
 import { hub, ouvirSubidas, type TipoDeFicheiro } from "../inicio/hub";
 
 /** O que já subiu para a pasta da peça. */
@@ -130,6 +131,7 @@ export function assinatura(p: Projecto): string {
     p.linha_do_tempo,
     p.destino,
     p.legendas.estilo,
+    p.motion,
     p.brutos.map((b) => [b.id, b.original.caminho, b.media.cor.curva, b.media.cor.gamut]),
     p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras, t.claude?.inicios_legenda_ms]),
   ]);
@@ -178,7 +180,7 @@ export async function verificarProjecto(p: Projecto, vaiAoFeed: boolean): Promis
   const duracaoMs = p.linha_do_tempo.faixas
     .filter((f) => f.tipo === "video")
     .flatMap((f) => f.clips)
-    .reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0);
+    .reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0) + fechoMs(p);
   const avisos = [
     ...avisosDaZonaSegura(retangulosDasLegendas(legendas.blocos, p), vaiAoFeed),
     duracaoMs > 0 ? avisoDeDuracao(p.destino.codigo, duracaoMs / 1000) : null,

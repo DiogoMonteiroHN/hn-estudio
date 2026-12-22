@@ -1,0 +1,279 @@
+//! Motion simples (F4): título de abertura, nome em baixo e fecho com logo, por cima do vídeo.
+//!
+//! O ecrã desenha cada elemento num PNG transparente do tamanho do destino; o visor mostra esse PNG e a exportação
+//! sobrepõe-no. Por isso saem iguais, e o ffmpeg não precisa das letras nem do logo.
+//! - A abertura e o nome ficam por cima do vídeo e por baixo das legendas; não mudam a duração.
+//! - O fecho ACRESCENTA tempo no fim (a última imagem parada, com o cartão por cima): nunca tapa nem corta fala.
+//! - Tudo desligado por omissão. Os tempos e a subida têm de ser iguais aos de `src/ecras/motion/tempos.ts`.
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use tauri::ipc::{InvokeBody, Request};
+
+use crate::projecto::{ElementoMotion, Projecto};
+
+/// Quanto demora a entrada e a saída.
+pub const TRANSICAO_MS: i64 = 400;
+/// Quanto sobe ao entrar, num quadro de 1920 de altura.
+const SUBIDA_PX: f64 = 40.0;
+/// Menos do que isto no ecrã não se lê.
+const MINIMO_MS: i64 = 2 * TRANSICAO_MS;
+
+/// Um PNG por cima do vídeo, em ms da linha do tempo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Camada {
+    pub imagem: PathBuf,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub fecho: bool,
+}
+
+/// Quanto o fecho acrescenta ao fim do vídeo.
+pub fn fecho_ms(p: &Projecto) -> i64 {
+    if p.motion.fecho.ligado { p.motion.fecho.duracao_ms.max(0) } else { 0 }
+}
+
+/// As camadas ligadas, por ordem. `clips_ms` é a duração da linha do tempo sem o fecho.
+pub fn camadas(p: &Projecto, clips_ms: i64) -> Vec<Camada> {
+    let mut v = Vec::new();
+    for e in [&p.motion.abertura, &p.motion.nome] {
+        let (inicio, fim) = (e.inicio_ms.max(0), (e.inicio_ms.max(0) + e.duracao_ms).min(clips_ms));
+        if let (true, Some(i)) = (e.ligado && fim - inicio >= MINIMO_MS, &e.imagem) {
+            v.push(Camada { imagem: i.into(), inicio_ms: inicio, fim_ms: fim, fecho: false });
+        }
+    }
+    if let (true, Some(i)) = (fecho_ms(p) > 0, &p.motion.fecho.imagem) {
+        v.push(Camada { imagem: i.into(), inicio_ms: clips_ms, fim_ms: clips_ms + fecho_ms(p), fecho: true });
+    }
+    v
+}
+
+fn medidas(imagem: &Path) -> Option<(u32, u32)> {
+    let mut b = Vec::new();
+    std::fs::File::open(imagem).ok()?.take(32).read_to_end(&mut b).ok()?;
+    crate::capa::medidas_png(&b).ok()
+}
+
+/// O que impede exportar, em frases para o Davi.
+pub fn problemas(p: &Projecto, clips_ms: i64) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut ver = |nome: &str, e: &ElementoMotion, no_fim: bool| {
+        if !e.ligado {
+            return;
+        }
+        let medida = e.imagem.as_deref().filter(|_| e.desenho.is_some()).and_then(|i| medidas(Path::new(i)));
+        if medida != Some((p.destino.largura, p.destino.altura)) {
+            v.push(format!("{nome} não está pronto: abre o ecrã Motion para o fazer de novo, ou desliga-o."));
+        }
+        let curto = if no_fim { e.duracao_ms } else { (e.inicio_ms.max(0) + e.duracao_ms).min(clips_ms) - e.inicio_ms.max(0) };
+        if clips_ms > 0 && curto < MINIMO_MS {
+            v.push(format!("{nome} não chega a ver-se: dá-lhe mais tempo ou muda onde começa, no Motion."));
+        }
+    };
+    ver("O título de abertura", &p.motion.abertura, false);
+    ver("O nome em baixo", &p.motion.nome, false);
+    ver("O fecho", &p.motion.fecho, true);
+    v
+}
+
+fn seg(ms: i64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
+}
+
+/// Junta as entradas dos PNG ao ffmpeg, pela ordem de `camadas`.
+pub fn entradas(c: &mut std::process::Command, camadas: &[Camada], fps: f64) {
+    for x in camadas {
+        // Uma imagem a menos no fim (já transparente): se passasse do vídeo, o `overlay` acrescentava-lhe uma imagem.
+        // O fecho só precisa da entrada, depois repete-se a última.
+        let dura = if x.fecho { TRANSICAO_MS + 200 } else { x.fim_ms - x.inicio_ms - 40 };
+        c.args(["-loop", "1", "-framerate", &format!("{fps}"), "-t", &seg(dura), "-i"]).arg(&x.imagem);
+    }
+}
+
+/// Filtros de `[vc]` a `[vout]`: abertura e nome, legendas (`legendas`, se houver) e fecho. `primeira` é o índice da
+/// primeira entrada dos PNG. Sem camadas dá exactamente o que se fazia antes de haver Motion.
+pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, imagens_do_fecho: i64, legendas: Option<&str>) -> Vec<String> {
+    let mut g = Vec::new();
+    let mut actual = "vc".to_string();
+    if imagens_do_fecho > 0 {
+        // O `tpad` começa a contar no fim do último pedaço, que pode cair uma imagem à frente: renumera-se a seguir.
+        g.push(format!("[{actual}]tpad=stop_mode=clone:stop={imagens_do_fecho},setpts=N/{fps}/TB[vf]"));
+        actual = "vf".into();
+    }
+    let subida = SUBIDA_PX * altura as f64 / 1920.0;
+    let t = seg(TRANSICAO_MS);
+    let sobrepor = |g: &mut Vec<String>, actual: &mut String, i: usize, x: &Camada| {
+        let ini = seg(x.inicio_ms);
+        // O fecho fica até ao fim do ficheiro; os outros também saem.
+        let sair = if x.fecho { String::new() } else { format!(",fade=t=out:st={}:d={t}:alpha=1", seg(x.fim_ms - x.inicio_ms - TRANSICAO_MS)) };
+        // Matriz 709 explícita: sem ela o ffmpeg passava o PNG para YUV em BT.601 e as cores da marca saíam desviadas.
+        g.push(format!(
+            "[{}:v]format=rgba,fade=t=in:st=0:d={t}:alpha=1{sair},scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS-STARTPTS+{ini}/TB[m{i}]",
+            primeira + i
+        ));
+        let y = if x.fecho { "0".into() } else { format!("{subida:.2}*pow(1-clip((t-{ini})/{t},0,1),3)") };
+        // O fecho não tem fim no filtro: a última imagem do ficheiro não pode ficar sem ele por um arredondamento.
+        let quando = if x.fecho { format!("gte(t,{ini})") } else { format!("between(t,{ini},{})", seg(x.fim_ms)) };
+        let fim = if x.fecho { "repeat" } else { "pass" };
+        g.push(format!("[{actual}][m{i}]overlay=x=0:y='{y}':enable='{quando}':eof_action={fim}[s{i}]"));
+        *actual = format!("s{i}");
+    };
+    for (i, x) in camadas.iter().enumerate().filter(|(_, x)| !x.fecho) {
+        sobrepor(&mut g, &mut actual, i, x);
+    }
+    let fecho = camadas.iter().enumerate().find(|(_, x)| x.fecho);
+    let depois = if fecho.is_some() { "vl" } else { "vout" };
+    g.push(format!("[{actual}]{}[{depois}]", legendas.unwrap_or("null")));
+    if let Some((i, x)) = fecho {
+        let mut actual = depois.to_string();
+        sobrepor(&mut g, &mut actual, i, x);
+        g.push(format!("[{actual}]null[vout]"));
+    }
+    g
+}
+
+/// Grava o PNG em `<pasta do projecto>/<nome do projecto>-motion/<elemento>-<resumo>.png`. O nome vem do conteúdo: uma
+/// versão antiga do projecto continua a ter a imagem dela.
+fn gravar(projecto: &Path, elemento: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    if !matches!(elemento, "abertura" | "nome" | "fecho") {
+        return Err("elemento do Motion desconhecido".into());
+    }
+    crate::capa::medidas_png(bytes)?;
+    if projecto.extension().and_then(|e| e.to_str()) != Some(crate::projecto::EXTENSAO) {
+        return Err("falta o ficheiro do projecto".into());
+    }
+    let nome = projecto.file_stem().unwrap_or_default().to_string_lossy();
+    let pasta = projecto.parent().unwrap_or_else(|| Path::new(".")).join(format!("{nome}-motion"));
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("não consegui criar {}: {e}", pasta.display()))?;
+    let mut h = DefaultHasher::new();
+    bytes.hash(&mut h);
+    let destino = pasta.join(format!("{elemento}-{:016x}.png", h.finish()));
+    if !destino.is_file() {
+        let parcial = destino.with_extension("parte");
+        std::fs::write(&parcial, bytes).and_then(|_| std::fs::rename(&parcial, &destino)).map_err(|e| format!("não consegui gravar {}: {e}", destino.display()))?;
+    }
+    Ok(destino)
+}
+
+/// Corpo: bytes do PNG. Cabeçalhos: `x-projecto` (percent-encoded) e `x-elemento`.
+#[tauri::command]
+pub fn motion_guardar(request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("a imagem tem de chegar como bytes".into());
+    };
+    let ler = |n: &str| request.headers().get(n).and_then(|v| v.to_str().ok()).ok_or(format!("falta o cabeçalho {n}"));
+    let projecto = crate::capa::descodificar_percentagem(ler("x-projecto")?)?;
+    gravar(Path::new(&projecto), ler("x-elemento")?, bytes).map(|c| c.display().to_string())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn elemento(inicio: i64, dur: i64) -> ElementoMotion {
+        ElementoMotion { ligado: true, inicio_ms: inicio, duracao_ms: dur, imagem: Some("/nao/existe.png".into()), desenho: Some("x".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn desligado_nao_muda_nada() {
+        let p = crate::projecto::novo("x", None);
+        assert!(camadas(&p, 5000).is_empty() && problemas(&p, 5000).is_empty() && fecho_ms(&p) == 0);
+        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, None), vec!["[vc]null[vout]"]);
+        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, Some("ass=filename=l.ass")), vec!["[vc]ass=filename=l.ass[vout]"]);
+    }
+
+    #[test]
+    fn o_fecho_comeca_depois_da_ultima_imagem_do_corte() {
+        let mut p = crate::projecto::novo("x", None);
+        p.motion.abertura = elemento(0, 2500);
+        p.motion.nome = elemento(4000, 5000);
+        p.motion.fecho = elemento(0, 2000);
+        let c = camadas(&p, 6000);
+        assert_eq!(c.iter().map(|x| (x.inicio_ms, x.fim_ms, x.fecho)).collect::<Vec<_>>(), vec![(0, 2500, false), (4000, 6000, false), (6000, 8000, true)]);
+        // As legendas ficam por cima da abertura e por baixo do fecho.
+        let g = filtros(&c, 2, 1920, 30.0, 60, Some("ass=x"));
+        assert_eq!(g[0], "[vc]tpad=stop_mode=clone:stop=60,setpts=N/30/TB[vf]");
+        assert!(g.iter().any(|f| f == "[s1]ass=x[vl]") && g.last().unwrap() == "[s2]null[vout]", "{g:?}");
+    }
+
+    #[test]
+    fn explica_o_que_falta() {
+        let mut p = crate::projecto::novo("x", None);
+        p.motion.nome = elemento(5800, 3000);
+        let v = problemas(&p, 6000);
+        assert!(v.iter().any(|x| x.contains("não está pronto")) && v.iter().any(|x| x.contains("não chega a ver-se")), "{v:?}");
+    }
+
+    #[test]
+    fn grava_pelo_conteudo_e_so_ao_lado_do_projecto() {
+        let pasta = std::env::temp_dir().join(format!("hn-motion-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&1080u32.to_be_bytes());
+        png.extend_from_slice(&1920u32.to_be_bytes());
+        let proj = pasta.join("peca.hnestudio");
+        let a = gravar(&proj, "abertura", &png).unwrap();
+        assert_eq!(a, gravar(&proj, "abertura", &png).unwrap());
+        assert_eq!(medidas(&a), Some((1080, 1920)));
+        png.push(1);
+        assert_ne!(a, gravar(&proj, "abertura", &png).unwrap());
+        assert!(a.is_file(), "a imagem antiga fica");
+        assert!(gravar(&proj, "../fora", &png).is_err() && gravar(&pasta.join("x.txt"), "nome", &png).is_err());
+        assert!(gravar(&proj, "nome", b"nada").is_err());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Exportação a sério: a cor da marca sai certa, cada elemento está só no seu tempo, o fecho acrescenta-se ao fim
+    /// e a última imagem ainda o tem.
+    #[test]
+    fn exporta_com_abertura_nome_e_fecho() {
+        use std::process::Command;
+        let pasta = std::env::temp_dir().join(format!("hn-motion-exp-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let ff = |a: &[&str]| Command::new("ffmpeg").current_dir(&pasta).args(["-v", "error", "-y"]).args(a).status().map(|s| s.success()).unwrap_or(false);
+        if !ff(&["-f", "lavfi", "-i", "color=c=0x808080:s=540x960:r=25:d=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "bruto.mp4"]) {
+            eprintln!("sem ffmpeg/libx264: ignorado");
+            return;
+        }
+        // Rosa opaco numa faixa e transparente no resto; o fecho é verde inteiro.
+        for (nome, y) in [("abertura", 300), ("nome", 1200)] {
+            assert!(ff(&["-f", "lavfi", "-i", "color=c=0xE60F7D:s=1080x200,format=rgba", "-vf", &format!("pad=1080:1920:0:{y}:color=0x00000000"), "-frames:v", "1", &format!("{nome}.png")]));
+        }
+        assert!(ff(&["-f", "lavfi", "-i", "color=c=0x00FF00:s=1080x1920,format=rgba", "-frames:v", "1", "fecho.png"]));
+        let mut p = crate::projecto::novo("m", None);
+        let b = crate::corte::importar::importar_um(&pasta.join("bruto.mp4")).unwrap();
+        p.linha_do_tempo.faixas[0].clips = vec![crate::projecto::Clip { id: "c".into(), bruto_id: b.id.clone(), entrada_ms: 0, saida_ms: 3710, posicao_ms: 0, velocidade: 1.0 }];
+        p.brutos.push(b);
+        p.brutos[0].media.cor.curva = Some("rec709".into());
+        let com = |n: &str, i: i64, d: i64| ElementoMotion { imagem: Some(pasta.join(format!("{n}.png")).display().to_string()), ..elemento(i, d) };
+        p.motion.abertura = com("abertura", 0, 1500);
+        p.motion.nome = com("nome", 2000, 5000);
+        p.motion.fecho = com("fecho", 0, 1300);
+        let saida = pasta.join("final.mp4");
+        let r = crate::corte::exportar::exportar(&p, &saida, &pasta.join("tmp"), None, &std::sync::atomic::AtomicBool::new(false), &|_| {}).unwrap();
+        assert_eq!(r.duracao_ms, 5010);
+        // Todas as imagens, uma amostra RGB em três alturas: na abertura, no nome e num sítio sempre livre.
+        let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida)
+            .args(["-vf", "scale=in_color_matrix=bt709:out_range=pc,format=rgb24,crop=2:1920:540:0", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+        let imagens = o.len() / (2 * 1920 * 3);
+        assert_eq!(imagens, 150, "5,01 s a 30 fps");
+        let cor = |i: usize, y: usize| { let k = (i * 1920 + y) * 6; [o[k] as i32, o[k + 1] as i32, o[k + 2] as i32] };
+        let perto = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 6);
+        let (rosa, cinza, verde) = ([0xE6, 0x0F, 0x7D], [0x80; 3], [0, 255, 0]);
+        for (i, y, esperada, oque) in [
+            (0, 400, cinza, "a abertura entra devagar"), (30, 400, rosa, "abertura à vista"), (30, 1300, cinza, "ainda sem nome"),
+            (50, 400, cinza, "a abertura saiu"), (90, 1300, rosa, "nome à vista"), (90, 800, cinza, "o resto fica livre"),
+            (130, 800, verde, "fecho"), (149, 400, verde, "a última imagem ainda é o fecho"),
+        ] {
+            assert!(perto(cor(i, y), esperada), "{oque}: imagem {i}, altura {y}: {:?}", cor(i, y));
+        }
+        // A meio da entrada: entre o cinzento e o rosa.
+        let meio = cor(6, 420)[1];
+        assert!((0x25..0x70).contains(&meio), "a entrada não é suave: {meio}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+}

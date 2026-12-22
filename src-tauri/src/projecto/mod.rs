@@ -53,6 +53,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         corte: Corte::default(),
         legendas: Legendas::default(),
         capa: None,
+        motion: Default::default(),
     }
 }
 

@@ -40,6 +40,67 @@ pub struct Projecto {
     pub legendas: Legendas,
     #[serde(default)]
     pub capa: Option<Capa>,
+    /// Título de abertura, nome em baixo e fecho com logo (F4, `motion/mod.rs`). Tudo desligado por omissão.
+    #[serde(default)]
+    pub motion: Motion,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Motion {
+    /// Por cima do vídeo, desde o início.
+    pub abertura: ElementoMotion,
+    /// Nome e função, por cima das legendas.
+    pub nome: ElementoMotion,
+    /// Cartão com o logo: acrescenta tempo no fim, não tapa o vídeo.
+    pub fecho: ElementoMotion,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Motion {
+            abertura: ElementoMotion::default(),
+            nome: ElementoMotion { inicio_ms: 3000, duracao_ms: 3500, ..Default::default() },
+            fecho: ElementoMotion { duracao_ms: 2000, ..Default::default() },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ElementoMotion {
+    pub ligado: bool,
+    /// Texto principal. No título, a palavra entre `*asteriscos*` leva a cor da marca.
+    pub texto: String,
+    /// Segunda linha (função da pessoa; chamada do fecho).
+    pub texto_2: String,
+    /// Na linha do tempo. Sem uso no fecho, que começa quando o corte acaba.
+    pub inicio_ms: i64,
+    pub duracao_ms: i64,
+    /// Cor da marca escolhida (`#RRGGBB`); `null` = a primeira da marca.
+    pub cor: Option<String>,
+    /// Logo da marca no Hub (só no fecho); `null` = o primeiro.
+    pub logo_id: Option<String>,
+    /// PNG transparente do tamanho do destino, desenhado pelo ecrã Motion.
+    pub imagem: Option<String>,
+    /// Com que textos, cor, logo e medidas se desenhou `imagem`; `null` = por desenhar.
+    pub desenho: Option<String>,
+}
+
+impl Default for ElementoMotion {
+    fn default() -> Self {
+        ElementoMotion {
+            ligado: false,
+            texto: String::new(),
+            texto_2: String::new(),
+            inicio_ms: 0,
+            duracao_ms: 2500,
+            cor: None,
+            logo_id: None,
+            imagem: None,
+            desenho: None,
+        }
+    }
 }
 
 /// A peça do Hub a que o projecto pertence. Lida do Hub (F3); o editor não a refaz.

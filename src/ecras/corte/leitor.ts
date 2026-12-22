@@ -15,7 +15,7 @@ const MARGEM_MS = 8;
 /** Ao fim deste tempo a tocar sem o vídeo andar, o visor diz que está à espera. */
 const ESPERA_MS = 1000;
 
-export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null) {
+export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0) {
   const a = useRef<HTMLVideoElement | null>(null);
   const b = useRef<HTMLVideoElement | null>(null);
   const videos = useMemo(() => [a, b] as const, []);
@@ -38,9 +38,13 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     [pedacos],
   );
   const ini = useMemo(() => inicios(pedacos), [pedacos]);
-  const total = useMemo(() => duracaoTotal(pedacos), [pedacos]);
-  const dados = useRef({ pedacos, ini, total, urlDe });
-  dados.current = { pedacos, ini, total, urlDe };
+  /** Onde acabam os pedaços; o fecho do Motion vem a seguir, com a última imagem parada. */
+  const fimDosPedacos = useMemo(() => duracaoTotal(pedacos), [pedacos]);
+  const total = fimDosPedacos > 0 ? fimDosPedacos + fechoMs : 0;
+  const dados = useRef({ pedacos, ini, fimDosPedacos, total, urlDe });
+  dados.current = { pedacos, ini, fimDosPedacos, total, urlDe };
+  /** No fecho não há vídeo a andar: conta-se pelo relógio, a partir daqui. */
+  const noFecho = useRef<{ desde: number; t: number } | null>(null);
 
   // Sem brutos o visor desaparece e os <video> com ele; quando volta são outros, sem ficheiro nenhum lá dentro.
   // O que se sabia dos antigos esquece-se aqui, senão o leitor julgava que o ficheiro já lá estava.
@@ -126,8 +130,9 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
 
   const irPara = useCallback(
     (ms: number) => {
-      const { pedacos: ps, total: fim, urlDe: url } = dados.current;
+      const { pedacos: ps, fimDosPedacos: fimPs, total: fim, urlDe: url } = dados.current;
       const alvo = Math.min(fim, Math.max(0, ms));
+      noFecho.current = fim > fimPs && alvo >= fimPs ? { desde: performance.now(), t: alvo } : null;
       porTempo(alvo);
       const onde = ondeEsta(ps, alvo);
       if (!onde) return;
@@ -144,7 +149,8 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       activar(k);
       por(k, u, onde.no_bruto_ms);
       prepararSeguinte();
-      if (tocarRef.current) tocarVideo(k);
+      if (noFecho.current) videos[k].current?.pause();
+      else if (tocarRef.current) tocarVideo(k);
     },
     [activar, por, prepararSeguinte, tocarVideo, videos],
   );
@@ -212,7 +218,13 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
         andouEm = performance.now();
       }
       setAEsperar(performance.now() - andouEm > ESPERA_MS);
-      const { pedacos: ps, ini: comecos, total: fim, urlDe: url } = dados.current;
+      const { pedacos: ps, ini: comecos, fimDosPedacos: fimPs, total: fim, urlDe: url } = dados.current;
+      if (noFecho.current) {
+        const t = noFecho.current.t + performance.now() - noFecho.current.desde;
+        if (t >= fim) parar();
+        porTempo(Math.min(fim, t));
+        return;
+      }
       const k = activoRef.current;
       const v = videos[k].current;
       const i = indiceRef.current;
@@ -225,6 +237,12 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
         return;
       }
       const seguinte = ps[i + 1];
+      if (!seguinte && fim > fimPs) {
+        v.pause();
+        noFecho.current = { desde: performance.now(), t: fimPs };
+        porTempo(fimPs);
+        return;
+      }
       if (!seguinte) {
         parar();
         porTempo(fim);

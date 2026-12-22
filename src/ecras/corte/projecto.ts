@@ -20,6 +20,29 @@ export interface Projecto {
   corte: Corte;
   legendas: Legendas;
   capa: Capa | null;
+  motion: Motion;
+}
+
+/** Título de abertura, nome em baixo e fecho com logo (F4). Desligados por omissão. */
+export interface Motion {
+  abertura: ElementoMotion;
+  nome: ElementoMotion;
+  fecho: ElementoMotion;
+}
+
+export interface ElementoMotion {
+  ligado: boolean;
+  texto: string;
+  texto_2: string;
+  /** Na linha do tempo; sem uso no fecho, que começa quando o corte acaba. */
+  inicio_ms: number;
+  duracao_ms: number;
+  cor: string | null;
+  logo_id: string | null;
+  /** PNG do tamanho do destino, desenhado pelo ecrã Motion. */
+  imagem: string | null;
+  /** Com que textos, cor, logo e medidas se desenhou; `null` = por desenhar. */
+  desenho: string | null;
 }
 
 export interface Peca {

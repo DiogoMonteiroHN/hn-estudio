@@ -21,6 +21,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::{cor, ferramentas, legendas, musica};
+use crate::motion; // F4
 use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,7 +76,7 @@ fn atempo(vel: f64) -> String {
 }
 
 /// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume).
-pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_bruto: &dyn Fn(&str) -> bool, com_video: bool, com_legendas: bool, audio_final: &str) -> String {
+pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_bruto: &dyn Fn(&str) -> bool, com_video: bool, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
     let d = &p.destino;
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let mut g = Vec::new();
@@ -131,17 +132,25 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
         }
         juntar_som.push_str(&format!("[a{i}]"));
     }
+    // O fecho do Motion (F4) acrescenta tempo no fim: silêncio no som, a última imagem parada no vídeo.
+    let mut n_som = clips.len();
+    let (t0, t1) = (acumulado_ms as f64 / 1000.0, (acumulado_ms + fecho_ms) as f64 / 1000.0);
+    if fecho_ms > 0 {
+        let amostras = ((t1 * 48_000.0).round() - (t0 * 48_000.0).round()) as i64;
+        g.push(format!("anullsrc=r=48000:cl=stereo,atrim=end_sample={amostras},asetpts=N/SR/TB[af]"));
+        juntar_som.push_str("[af]");
+        n_som += 1;
+    }
     let n = clips.len();
     // Vídeo e som juntam-se em separado: um concat conjunto alinha cada segmento pelo mais longo dos dois, e as
     // diferenças de uma fracção de imagem somavam-se a cada corte.
-    g.push(format!("{juntar_som}concat=n={n}:v=0:a=1[ac]"));
+    g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1[ac]"));
     if com_video {
         g.push(format!("{juntar}concat=n={n}:v=1:a=0[vc]"));
-        if com_legendas {
-            g.push("[vc]ass=filename=legendas.ass:fontsdir=fontes[vout]".to_string());
-        } else {
-            g.push("[vc]null[vout]".to_string());
-        }
+        let primeira = entradas.len() + usize::from(musica::musica_do_projecto(p).is_some());
+        let imagens_do_fecho = ((t1 * fps).round() - (t0 * fps).round()) as i64;
+        let ass = com_legendas.then_some("ass=filename=legendas.ass:fontsdir=fontes");
+        g.extend(motion::filtros(camadas, primeira, d.altura, fps, imagens_do_fecho, ass));
     }
     g.push(format!("[ac]{audio_final}[aout]"));
     g.join(";")
@@ -247,6 +256,7 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
     if let Some(m) = musica::musica_do_projecto(p) {
         v.extend(musica::problemas(m));
     }
+    v.extend(motion::problemas(p, clips.iter().map(|c| c.duracao_ms()).sum())); // F4
     let d = &p.destino;
     if d.largura == 0 || d.altura == 0 || d.largura % 2 == 1 || d.altura % 2 == 1 {
         v.push(format!("O destino tem medidas inválidas ({}×{}).", d.largura, d.altura));
@@ -377,7 +387,10 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     recusar_se_for_bruto(p, saida)?;
     let clips = clips_de_video(p);
     let d = &p.destino;
-    let duracao_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
+    let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
+    // F4: o fecho do Motion acrescenta tempo; a música toca até ao fim dele.
+    let (camadas, fecho_ms) = (motion::camadas(p, clips_ms), motion::fecho_ms(p));
+    let duracao_ms = clips_ms + fecho_ms;
 
     std::fs::create_dir_all(pasta_tmp).map_err(|e| e.to_string())?;
     // Entradas: um -i por bruto usado.
@@ -442,7 +455,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     let com_musica = match musica_da_peca {
         Some(m) => {
             let medir_camara = |antes: &str| {
-                medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &format!("{antes}loudnorm=print_format=json")))
+                medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{antes}loudnorm=print_format=json")))
             };
             // A voz mede-se só onde há palavras; sem fala, a música é o som principal.
             let voz = match musica::so_a_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms) {
@@ -465,7 +478,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     // fala real o pico nunca deixa o modo linear, ele passa ao dinâmico sem avisar, e as pausas (sala, música) sobem e
     // descem. Medido a 22/12/2026 com fala real: o dinâmico dava −15,3 LUFS e o ganho nas pausas variava 2 a 5 dB;
     // assim dá −14,4 LUFS e varia 0,1 dB. O limitador tira um pouco de volume, por isso mede-se outra vez e corrige-se.
-    let medir_som = |fim: &str| medir_tudo(None, &grafo(p, &clips, &entradas, &com_som, false, false, &format!("{com_musica}{fim}loudnorm=print_format=json")));
+    let medir_som = |fim: &str| medir_tudo(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{com_musica}{fim}loudnorm=print_format=json")));
     let medida = medir_som("")?.filter(|(i, _)| i.is_finite());
     let audio_final = match medida {
         Some((volume, pico)) => {
@@ -488,10 +501,11 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
 
     // 2.ª passagem: tudo.
     let cod = codificador();
-    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &format!("{com_musica}{audio_final}"));
+    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &camadas, fecho_ms, &format!("{com_musica}{audio_final}"));
     let mut c2 = ferramentas::comando("ffmpeg");
     c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
     entradas_args(&mut c2);
+    motion::entradas(&mut c2, &camadas, if d.fps > 0.0 { d.fps } else { 30.0 }); // F4: depois da música
     c2.args(["-filter_complex", &g2, "-map", "[vout]", "-map", "[aout]"]);
     c2.args(args_codificador(cod));
     c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
@@ -608,7 +622,7 @@ mod testes {
         let mut lut = String::from("LUT_3D_SIZE 2\n");
         for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
         std::fs::write(pasta.join("sgamut3cine.cube"), lut).unwrap();
-        let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, "anull");
+        let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, &[], 0, "anull");
         let o = Command::new("ffmpeg").current_dir(&pasta)
             .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
                    "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])
@@ -765,7 +779,7 @@ mod testes {
             let mut p = novo("gama", None);
             p.brutos.push(b);
             p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
-            let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, "anull");
+            let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, &[], 0, "anull");
             let o = Command::new("ffmpeg").current_dir(&pasta)
                 .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
                        "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])

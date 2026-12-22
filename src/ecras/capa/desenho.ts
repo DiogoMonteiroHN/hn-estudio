@@ -106,7 +106,7 @@ export function cobrir(
   return { x: (destL - l) * e, y: (destA - a) * e, l, a };
 }
 
-function caixaRedonda(ctx: CanvasRenderingContext2D, x: number, y: number, l: number, a: number, r: number) {
+export function caixaRedonda(ctx: CanvasRenderingContext2D, x: number, y: number, l: number, a: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + l, y, x + l, y + a, r);
@@ -154,16 +154,19 @@ function etiqueta(ctx: CanvasRenderingContext2D, texto: string, x: number, y: nu
 }
 
 /** Desenha o título e devolve o rectângulo que ocupa (para os avisos da zona segura). */
-function desenharTitulo(
+export function desenharTitulo(
   ctx: CanvasRenderingContext2D,
-  op: OpcoesCapa,
+  op: Pick<OpcoesCapa, "titulo" | "semFundoTitulo" | "corDestaque">,
   centroY: number | null,
   topoY: number | null,
+  /** O Motion usa o mesmo título noutras medidas. */
+  quadro = LARGURA,
+  maxLinhas = 4,
 ): { x: number; y: number; largura: number; altura: number } | null {
   const palavras = partirTitulo(op.titulo);
   if (palavras.length === 0) return null;
   const margem = 90;
-  const larguraMax = LARGURA - margem * 2;
+  const larguraMax = quadro - margem * 2;
   let tamanho = 118;
   let linhas: Palavra[][] = [];
   const padDestaque = () => tamanho * 0.3;
@@ -171,7 +174,7 @@ function desenharTitulo(
     ctx.font = `800 ${tamanho}px ${letra}`;
     linhas = quebrarLinhas(palavras, (t) => ctx.measureText(t).width, larguraMax, op.semFundoTitulo ? 0 : padDestaque() * 2);
     const maisLarga = Math.max(...linhas.map((l) => ctx.measureText(l.map((p) => p.texto).join(" ")).width));
-    if (linhas.length <= 4 && maisLarga <= larguraMax) break;
+    if (linhas.length <= maxLinhas && maisLarga <= larguraMax) break;
   }
   const alturaLinha = tamanho * 1.12;
   const alturaBloco = alturaLinha * linhas.length;
@@ -189,7 +192,7 @@ function desenharTitulo(
     const larguras = linha.map((p) => ctx.measureText(p.texto).width + (p.destaque ? pad * 2 : 0));
     const total = larguras.reduce((s, l) => s + l, 0) + espaco * (linha.length - 1);
     maisLarga = Math.max(maisLarga, total);
-    let x = (LARGURA - total) / 2;
+    let x = (quadro - total) / 2;
     const yMeio = y0 + alturaLinha * i + alturaLinha / 2;
     linha.forEach((p, j) => {
       if (p.destaque && !op.semFundoTitulo) {
@@ -214,7 +217,7 @@ function desenharTitulo(
     });
   });
   ctx.restore();
-  return { x: (LARGURA - maisLarga) / 2, y: y0, largura: maisLarga, altura: alturaBloco };
+  return { x: (quadro - maisLarga) / 2, y: y0, largura: maisLarga, altura: alturaBloco };
 }
 
 /** Medidas para caber em l×a sem deformar. */

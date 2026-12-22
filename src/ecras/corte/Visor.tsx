@@ -7,6 +7,8 @@ import { corteLegendasVerificar, megabytes } from "./api";
 import { useCopias, type EstadoCopia } from "./copias";
 import type { PropsDoExtra } from "./extras";
 import { useLeitor } from "./leitor";
+import { CamadasDoMotion } from "../motion/CamadasDoMotion";
+import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCursor, type TrechoAVer } from "./visorEventos";
@@ -42,7 +44,8 @@ export function Visor({ projecto }: PropsDoExtra) {
     },
     [copias.porBruto],
   );
-  const leitor = useLeitor(pedacos, urlDe);
+  const leitor = useLeitor(pedacos, urlDe, trecho ? 0 : fechoMs(projecto));
+  const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 
   const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
@@ -91,7 +94,7 @@ export function Visor({ projecto }: PropsDoExtra) {
       onde && {
         projecto_id: projecto.id,
         t_ms: tNaLinha,
-        total_ms: duracaoTotal(daLinha),
+        total_ms: duracaoTotal(daLinha), // sem o fecho do Motion: é o que se pode cortar
         bruto_id: daLinha[onde.indice].bruto_id,
         no_bruto_ms: onde.no_bruto_ms,
         a_tocar: aTocar,
@@ -186,7 +189,9 @@ export function Visor({ projecto }: PropsDoExtra) {
             <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} />
           ))}
           <audio {...musica.props} />
+          <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />
           {verLegendas && !trecho && <Legenda blocos={blocos} t={t} projecto={projecto} />}
+          <CamadasDoMotion camadas={camadas.filter((c) => c.fecho)} t={t} />
           {verZona && vertical && <GuiaZonaSegura />}
         </div>
         {bruto && copia && copia.tipo !== "pronta" && (

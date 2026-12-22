@@ -1,0 +1,15 @@
+/* F4 · Ecrã Motion */
+.motion-grelha { display: flex; gap: 16px; align-items: flex-start; }
+.motion-elementos { width: 380px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.motion-visor { flex: 1; min-width: 0; position: sticky; top: 16px; }
+.motion-campo { height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); background: var(--input); color: var(--fg); font: inherit; font-weight: 500; }
+.motion-segundos { width: 72px; }
+.motion-tempos { align-items: flex-end; }
+.motion-cores { display: flex; gap: 8px; flex-wrap: wrap; }
+.motion-cor { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-campo); padding: 0; }
+.motion-cor[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (max-width: 1180px) {
+  .motion-grelha { flex-direction: column; align-items: stretch; }
+  .motion-elementos { width: auto; }
+  .motion-visor { position: static; }
+}

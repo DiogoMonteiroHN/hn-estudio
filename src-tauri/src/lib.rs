@@ -7,6 +7,7 @@ pub mod claquete;
 pub mod capa;
 pub mod entregar;
 pub mod janela;
+pub mod motion;
 mod hub;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
@@ -86,6 +87,7 @@ pub fn run() {
             capa::capa_guardar,
             capa::capa_abrir_pasta,
             entregar::entregar_ver, // F4
+            motion::motion_guardar, // F4
             // F3 · ligação ao Hub
             hub::hub_entrar,
             hub::hub_retomar_sessao,

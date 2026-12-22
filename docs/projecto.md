@@ -43,6 +43,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `corte` | objecto | `transcricoes[]` e `sugestoes[]` (abaixo) |
 | `legendas` | objecto | `estilo` e `blocos[]` (abaixo) |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
+| `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
 
 ### `brutos[]`
 | Campo | O que é |
@@ -99,6 +100,16 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
+### `motion`
+`abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:
+`ligado` (não), `texto`, `texto_2` (função; chamada do fecho), `inicio_ms` (na linha do tempo; sem uso no fecho),
+`duracao_ms`, `cor` (#RRGGBB ou `null` = a primeira da marca), `logo_id` (do Hub, só no fecho), `imagem` (PNG transparente
+do tamanho do destino, em `<projecto>-motion/`) e `desenho` (com que dados se desenhou; `null` = por desenhar, e não
+deixa exportar). O visor mostra esse PNG e a exportação sobrepõe-no, com 0,4 s de entrada e de saída. O **fecho
+acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por baixo: nunca tapa fala. Os tempos estão em
+`src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
+versão do formato não sobe.
+
 ## Exemplo mínimo
 ```json
 {
@@ -130,6 +141,7 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   "capa": null
 }
 ```
+(`motion` pode faltar: fica tudo desligado.)
 
 ## Comandos (Tauri)
 | Comando | Argumentos | Devolve |

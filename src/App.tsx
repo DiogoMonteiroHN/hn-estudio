@@ -7,6 +7,7 @@ import type { NomeIcone } from "./ecras/base/Icone";
 import { EmBreve } from "./ecras/base/EmBreve";
 import { Destino } from "./ecras/base/Destino";
 import { Capa } from "./ecras/capa/Capa";
+import Motion from "./ecras/motion/Motion"; // F4
 import Entregar from "./ecras/entregar/Entregar"; // F4
 import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
@@ -38,7 +39,7 @@ const ESPACOS: Espaco[] = [
   { id: "planos", nome: "Planos", icone: "planos", ecra: Planos }, // F2
   { id: "corte", nome: "Corte", icone: "corte", ecra: Corte }, // F1
   { id: "cor", nome: "Cor", icone: "cor" },
-  { id: "motion", nome: "Motion", icone: "motion" },
+  { id: "motion", nome: "Motion", icone: "motion", ecra: Motion }, // F4
   { id: "audio", nome: "Áudio", icone: "audio" },
   { id: "entregar", nome: "Entregar", icone: "entregar", ecra: Entregar },
 ];
