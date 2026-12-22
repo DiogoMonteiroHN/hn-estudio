@@ -243,6 +243,26 @@ async function testarCorte(browser, erros, pastaExportar) {
     await foto("92-corte-analisado");
   }))) return;
 
+  // «Ver» numa sugestão: o trecho do bruto, com ~1 s de cada lado, antes de decidir.
+  await passo("visor: ver uma sugestão antes de decidir", async () => {
+    const antes = await visor(browser);
+    const [ver] = (await browser.$$("main .corte-sugestao button")) ?? [];
+    if (!ver || (await ver.getText()) !== "Ver") throw new Error("a primeira sugestão não tem o botão «Ver»");
+    await ver.click();
+    await browser.waitUntil(async () => (await visor(browser)).t > 300, {
+      timeout: 15_000, interval: 100, timeoutMsg: "o trecho não começou a tocar",
+    });
+    await foto("921-visor-sugestao");
+    const trecho = await visor(browser);
+    if (trecho.pedacos !== 1 || trecho.total < 1000 || trecho.total >= antes.total) throw new Error(`trecho estranho: ${JSON.stringify(trecho)}`);
+    if (!(await browser.execute(() => Boolean(document.querySelector(".visor-sai"))))) throw new Error("não marca o que sai");
+    await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 20_000, interval: 200, timeoutMsg: "o trecho não acabou" });
+    if ((await clicarBotao(browser, "Voltar à linha do tempo")) !== "ok") throw new Error("não há como voltar à linha do tempo");
+    await browser.waitUntil(async () => (await visor(browser)).total === antes.total, {
+      timeout: 5000, interval: 200, timeoutMsg: "não voltou à linha do tempo",
+    });
+  });
+
   // Regra de edição: primeiro o corte. Exportar com sugestões por decidir tem de ser recusado com um aviso;
   // depois decidem-se (a primeira recusada, as outras aceites) e só então se exporta.
   if (!(await passo("exportar com sugestões por decidir é recusado", async () => {
