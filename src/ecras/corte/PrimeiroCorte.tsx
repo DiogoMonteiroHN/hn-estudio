@@ -14,6 +14,8 @@ import {
   chavesEstado,
   corteAnalisar,
   corteExportar,
+  corteExportarCancelar,
+  EXPORTACAO_CANCELADA,
   corteLegendasVerificar,
   corteMontar,
   corteVerificar,
@@ -557,7 +559,8 @@ function Exportar({ projecto }: { projecto: Projecto }) {
     try {
       setRelatorio(await corteExportar(projecto, saida));
     } catch (e) {
-      setErro(String(e));
+      if (String(e) === EXPORTACAO_CANCELADA) setAvisos(["Exportação cancelada: não ficou nenhum ficheiro a meio."]);
+      else setErro(String(e));
     } finally {
       setAExportar(false);
     }
@@ -573,9 +576,12 @@ function Exportar({ projecto }: { projecto: Projecto }) {
             render neste computador
           </div>
         </div>
-        <Botao variante="principal" onClick={exportar} disabled={aExportar}>
-          {aExportar ? "A exportar…" : "Exportar"}
-        </Botao>
+        <div className="corte-linha">
+          {aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
+          <Botao variante="principal" onClick={exportar} disabled={aExportar}>
+            {aExportar ? "A exportar…" : "Exportar"}
+          </Botao>
+        </div>
       </div>
       {aExportar && (
         <div className="corte-pilha-curta">

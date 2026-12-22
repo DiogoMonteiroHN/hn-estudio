@@ -60,6 +60,7 @@ pub fn run() {
             corte::comandos::corte_sugerir,
             corte::comandos::corte_montar,
             corte::comandos::corte_exportar,
+            corte::comandos::corte_exportar_cancelar,
             corte::comandos::corte_verificar,
             corte::musica::musica_ler, // F2
             corte::comandos::chaves_estado,

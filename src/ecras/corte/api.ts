@@ -107,3 +107,6 @@ export interface VerificacaoLegendas {
 }
 export const corteLegendasVerificar = (projecto: Projecto) =>
   invoke<VerificacaoLegendas>("corte_legendas_verificar", { projecto });
+/** Pára a exportação a correr (o `corteExportar` em curso falha com `EXPORTACAO_CANCELADA`). */
+export const corteExportarCancelar = () => invoke<void>("corte_exportar_cancelar");
+export const EXPORTACAO_CANCELADA = "exportação cancelada";

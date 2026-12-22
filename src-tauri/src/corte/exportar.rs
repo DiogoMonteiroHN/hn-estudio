@@ -15,6 +15,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -230,8 +231,16 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
                 if let Err(e) = ficheiro_do_bruto(b) {
                     v.push(format!("{}{}", e[..1].to_uppercase(), &e[1..]));
                 }
-                if b.media.cor.curva.is_none() {
-                    v.push(format!("{}: a cor está «por saber» — escolhe S-Log3 ou Rec.709 na lista dos brutos.", b.nome));
+                // Só passam as curvas que o editor sabe tratar: S-Log3 (convertido) e as que já são para ecrã.
+                match b.media.cor.curva.as_deref() {
+                    Some("s-log3" | "rec709" | "s-cinetone") => {}
+                    None => v.push(format!("{}: a cor está «por saber» — escolhe S-Log3 ou Rec.709 na lista dos brutos.", b.nome)),
+                    Some(outra) => v.push(format!(
+                        "{}: o editor ainda não converte {} para Rec.709, e o vídeo sairia com as cores erradas. Se a etiqueta \
+                         estiver enganada, escolhe S-Log3 ou Rec.709 na lista dos brutos.",
+                        b.nome,
+                        outra.to_uppercase()
+                    )),
                 }
             }
         }
@@ -244,17 +253,96 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
 }
 
 /// Exporta a partir do FICHEIRO do projecto (o que um computador de render faz: abre o .hnestudio e renderiza).
-pub fn exportar_ficheiro(projecto: &Path, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+pub fn exportar_ficheiro(projecto: &Path, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
     let p = crate::projecto::abrir(projecto).map_err(|e| e.to_string())?;
-    exportar(&p, saida, pasta_tmp, fontes, progresso)
+    exportar(&p, saida, pasta_tmp, fontes, cancelar, progresso)
 }
 
-/// Exporta. `progresso` recebe 0–1 durante a segunda passagem.
-pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+/// O erro que `exportar` devolve quando o Davi cancela (o ecrã não o mostra como falha).
+pub const CANCELADA: &str = "exportação cancelada";
+
+/// `Reel.mp4` → `Reel.parte.mp4`: escreve-se aqui e só no fim se muda o nome.
+fn caminho_parcial(saida: &Path) -> PathBuf {
+    saida.with_extension("parte.mp4")
+}
+
+/// Os dois caminhos são o mesmo ficheiro? Compara os caminhos canónicos (`..`, atalhos, maiúsculas no Windows); se
+/// algum não existir, compara o texto.
+fn mesmo_ficheiro(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(x), Ok(y)) => x == y,
+        _ if cfg!(windows) => a.to_string_lossy().replace('/', "\\").eq_ignore_ascii_case(&b.to_string_lossy().replace('/', "\\")),
+        _ => a == b,
+    }
+}
+
+/// Recusa gravar por cima de um bruto do projecto (o original ou a cópia comprimida).
+fn recusar_se_for_bruto(p: &Projecto, saida: &Path) -> Result<(), String> {
+    for b in &p.brutos {
+        let copia = b.comprimido.as_ref().and_then(|c| c.caminho.as_deref());
+        for c in std::iter::once(b.original.caminho.as_str()).chain(copia) {
+            let c = Path::new(c);
+            if mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c) {
+                return Err(format!("esse ficheiro é o bruto {}: escolhe outro nome, para não apagar o original", b.nome));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Apaga o ficheiro parcial se a exportação não chegar ao fim (erro ou cancelada).
+struct Parcial(PathBuf);
+impl Drop for Parcial {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Corre o ffmpeg até ao fim, passando cada linha do stdout, e mata-o se `cancelar` passar a verdadeiro.
+/// Devolve (correu bem, stderr).
+fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(bool, String), String> {
+    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    let (stdout, stderr) = (filho.stdout.take().unwrap(), filho.stderr.take().unwrap());
+    let erros = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut BufReader::new(stderr), &mut b);
+        String::from_utf8_lossy(&b).into_owned()
+    });
+    let (enviar, receber) = std::sync::mpsc::channel::<String>();
+    let leitor = std::thread::spawn(move || {
+        for l in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if enviar.send(l).is_err() {
+                break;
+            }
+        }
+    });
+    // O canal fecha quando o ffmpeg fecha o stdout; até lá, olha-se para o cancelamento 10 vezes por segundo.
+    loop {
+        if cancelar.load(Ordering::Relaxed) {
+            let _ = filho.kill();
+            let _ = filho.wait();
+            return Err(CANCELADA.into());
+        }
+        match receber.recv_timeout(std::time::Duration::from_millis(100)) {
+            Ok(l) => linha(&l),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let estado = filho.wait().map_err(|e| e.to_string())?;
+    let _ = leitor.join();
+    Ok((estado.success(), erros.join().unwrap_or_default()))
+}
+
+/// Exporta. `progresso` recebe 0–1 durante a segunda passagem; `cancelar` a verdadeiro pára o ffmpeg.
+/// Escreve em `<nome>.parte.mp4` e só muda o nome no fim: uma falha não estraga o ficheiro que lá estava.
+pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
     let problemas = verificar(p);
     if !problemas.is_empty() {
         return Err(problemas.join(" "));
     }
+    recusar_se_for_bruto(p, saida)?;
     let clips = clips_de_video(p);
     let d = &p.destino;
     let duracao_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
@@ -304,9 +392,8 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
     entradas_args(&mut c1);
     c1.args(["-filter_complex", &g1, "-map", "[aout]", "-f", "null", "-"]);
-    let r1 = c1.output().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
-    let stderr1 = String::from_utf8_lossy(&r1.stderr);
-    if !r1.status.success() {
+    let (bem, stderr1) = correr(c1, cancelar, &|_| {})?;
+    if !bem {
         return Err(format!("a medição do volume falhou: {}", stderr1.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
     }
     let medida = medida_do_loudnorm(&stderr1);
@@ -329,27 +416,19 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     c2.args(args_codificador(cod));
     c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
-    c2.arg(saida);
-    c2.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut filho = c2.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
-    let stderr = filho.stderr.take().unwrap();
-    let leitor_erros = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = std::io::Read::read_to_string(&mut BufReader::new(stderr), &mut s);
-        s
-    });
-    if let Some(out) = filho.stdout.take() {
-        for linha in BufReader::new(out).lines().map_while(Result::ok) {
-            if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
-                progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
-            }
+    let parcial = Parcial(caminho_parcial(saida));
+    c2.arg(&parcial.0);
+    let (bem, erros) = correr(c2, cancelar, &|linha| {
+        if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
+            progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
         }
-    }
-    let estado = filho.wait().map_err(|e| e.to_string())?;
-    let erros = leitor_erros.join().unwrap_or_default();
-    if !estado.success() {
+    })?;
+    if !bem {
         return Err(format!("a exportação falhou ({cod}): {}", erros.lines().rev().take(4).collect::<Vec<_>>().join(" / ")));
     }
+    // O `rename` troca o ficheiro que lá estiver (também no Windows).
+    std::fs::rename(&parcial.0, saida)
+        .map_err(|e| format!("o vídeo ficou pronto mas não consegui gravá-lo em {} (está aberto noutro programa?): {e}", saida.display()))?;
     progresso(1.0);
     Ok(Relatorio {
         ficheiro: saida.to_string_lossy().into_owned(),
@@ -425,7 +504,7 @@ mod testes {
         }
         p.linha_do_tempo.faixas[0].clips = clips;
         let saida = pasta.join("final.mp4");
-        exportar(&p, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
+        exportar(&p, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
         let (v, a) = (duracao_stream(&saida, "v:0"), duracao_stream(&saida, "a:0"));
         let esperado = pos as f64 / 1000.0;
         eprintln!("linha do tempo {esperado:.3} s · vídeo {v:.3} s · som {a:.3} s");
@@ -459,6 +538,83 @@ mod testes {
         let y = o.stdout[1080 * 960 + 540] as i32;
         eprintln!("Y do vermelho puro: {y}");
         assert!((y - 63).abs() <= 2, "Y = {y} (81 seria BT.601)");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    fn projecto_curto(pasta: &std::path::Path) -> Option<Projecto> {
+        let mut p = novo("curto", None);
+        p.brutos.push(bruto_de_teste(pasta, 30, 1)?);
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0 }];
+        Some(p)
+    }
+
+    /// Defeito 4: curvas que o editor não sabe converter não podem sair sem conversão e sem aviso.
+    #[test]
+    fn curvas_sem_conversao_sao_recusadas() {
+        let pasta = std::env::temp_dir().join(format!("hn-curvas-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        for ma in ["hlg", "s-log2", "pq", "curva-inventada"] {
+            p.brutos[0].media.cor.curva = Some(ma.into());
+            let v = verificar(&p);
+            assert!(v.iter().any(|m| m.contains("bruto.mp4") && m.contains("ainda não")), "{ma}: {v:?}");
+        }
+        for boa in ["s-log3", "rec709", "s-cinetone"] {
+            p.brutos[0].media.cor.curva = Some(boa.into());
+            assert!(verificar(&p).is_empty(), "{boa}: {:?}", verificar(&p));
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Defeito 5: exportar para cima de um bruto apagava o original.
+    #[test]
+    fn nunca_grava_por_cima_de_um_bruto() {
+        let pasta = std::env::temp_dir().join(format!("hn-porcima-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(pasta.join("sub")).unwrap();
+        let Some(p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let original = pasta.join("bruto.mp4");
+        let antes = std::fs::read(&original).unwrap();
+        // O mesmo ficheiro, escrito de outra maneira.
+        let r = exportar(&p, &pasta.join("sub").join("..").join("bruto.mp4"), &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {});
+        assert!(std::fs::read(&original).unwrap() == antes, "o bruto original foi alterado");
+        assert!(r.unwrap_err().contains("bruto"));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Defeito 5: uma exportação que falha não estraga a exportação anterior nem deixa restos.
+    #[test]
+    fn falha_nao_estraga_o_ficheiro_anterior() {
+        let pasta = std::env::temp_dir().join(format!("hn-falha-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let saida = pasta.join("final.mp4");
+        std::fs::write(&saida, b"versao anterior").unwrap();
+        // Medidas pares mas impossíveis para o H.264: a 2.ª passagem falha.
+        p.destino.largura = 40_000;
+        assert!(exportar(&p, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).is_err());
+        assert_eq!(std::fs::read(&saida).unwrap(), b"versao anterior");
+        let restos: Vec<_> = std::fs::read_dir(&pasta).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".parte.")).collect();
+        assert!(restos.is_empty(), "{restos:?}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Defeito 16: cancelar mata o ffmpeg depressa, não deixa restos e mantém a exportação anterior.
+    #[test]
+    fn cancelar_para_e_nao_deixa_restos() {
+        let pasta = std::env::temp_dir().join(format!("hn-cancelar-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let mut p = novo("cancelar", None);
+        let Some(b) = bruto_de_teste(&pasta, 30, 60) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        p.brutos.push(b);
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0 }];
+        let saida = pasta.join("final.mp4");
+        std::fs::write(&saida, b"versao anterior").unwrap();
+        let cancelar = AtomicBool::new(false);
+        // Cancela assim que a 2.ª passagem dá o primeiro sinal de progresso.
+        let r = exportar(&p, &saida, &pasta.join("tmp"), None, &cancelar, &|_| cancelar.store(true, Ordering::Relaxed));
+        assert_eq!(r.unwrap_err(), CANCELADA);
+        assert_eq!(std::fs::read(&saida).unwrap(), b"versao anterior");
+        assert!(!caminho_parcial(&saida).exists());
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
@@ -504,7 +660,7 @@ mod testes {
         // Render a partir do ficheiro do projecto, como faria um computador de render.
         let proj = pasta.join("teste.hnestudio");
         crate::projecto::gravar(&proj, &p).unwrap();
-        let r = exportar_ficheiro(&proj, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
+        let r = exportar_ficheiro(&proj, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(r.legendas, 1);
         let media = super::super::sondar::sondar(&saida).unwrap();
         assert_eq!((media.largura, media.altura), (Some(1080), Some(1920)));

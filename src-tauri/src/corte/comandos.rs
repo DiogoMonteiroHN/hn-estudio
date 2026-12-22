@@ -278,22 +278,50 @@ fn pasta_fontes(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     [instalada, Some(desenvolvimento)].into_iter().flatten().find(|p| p.join("Montserrat_700Bold.ttf").is_file())
 }
 
+/// A exportação a correr (só uma de cada vez) e o sinal para a cancelar.
+static EXPORTACAO: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = std::sync::Mutex::new(None);
+
 #[tauri::command]
 pub async fn corte_exportar(app: tauri::AppHandle, projecto: Projecto, saida: String) -> Result<exportar::Relatorio, String> {
+    let cancelar = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let mut e = EXPORTACAO.lock().unwrap();
+        if e.is_some() {
+            return Err("já há uma exportação a correr: espera que acabe ou cancela-a".into());
+        }
+        *e = Some(cancelar.clone());
+    }
+    let r = exportar_agora(app, projecto, saida, cancelar).await;
+    *EXPORTACAO.lock().unwrap() = None;
+    r
+}
+
+async fn exportar_agora(
+    app: tauri::AppHandle,
+    projecto: Projecto,
+    saida: String,
+    cancelar: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<exportar::Relatorio, String> {
     let tmp = pasta_temporaria(&app, "exportar")?;
     let fontes = pasta_fontes(&app);
-    let app2 = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || {
-        avisar(&app2, "exportar", "A medir o volume".into(), None);
-        let r = exportar::exportar(&projecto, std::path::Path::new(&saida), &tmp, fontes.as_deref(), &|f| {
-            avisar(&app2, "exportar", "A exportar".into(), Some(f))
+    tauri::async_runtime::spawn_blocking(move || {
+        avisar(&app, "exportar", "A medir o volume".into(), None);
+        let r = exportar::exportar(&projecto, std::path::Path::new(&saida), &tmp, fontes.as_deref(), &cancelar, &|f| {
+            avisar(&app, "exportar", "A exportar".into(), Some(f))
         });
         let _ = std::fs::remove_dir_all(&tmp);
         r
     })
     .await
-    .map_err(|e| e.to_string())?;
-    r
+    .map_err(|e| e.to_string())?
+}
+
+/// Pára a exportação a correr: mata o ffmpeg e apaga o ficheiro parcial. Sem exportação, não faz nada.
+#[tauri::command]
+pub fn corte_exportar_cancelar() {
+    if let Some(c) = EXPORTACAO.lock().unwrap().as_ref() {
+        c.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// O que impede exportar, em frases (vazio = pode exportar). O ecrã mostra-o antes de pedir onde guardar.
