@@ -18,8 +18,8 @@ export interface Predefinicao {
   duracaoMaxS: number | null;
   /**
    * A documentação oficial diz que aceita 25 imagens por segundo (vista a 22/12/2026): API do Instagram, Reels e Stories, 23 a 60;
-   * API do TikTok, 23 a 60; YouTube, a mesma do que se filmou. Do feed e dos anúncios da Meta não se encontrou nada escrito, e a
-   * aula ainda não tem para onde ir: ficam a 30.
+   * API do TikTok, 23 a 60; YouTube, a mesma do que se filmou. Do feed e dos anúncios da Meta não se encontrou nada escrito:
+   * ficam a 30. A aula sai só para ficheiro, e nada a obriga a 30.
    */
   aceita25: boolean;
 }
@@ -36,7 +36,7 @@ export const PREDEFINICOES: Predefinicao[] = [
   { id: "shorts", nome: "YouTube Shorts", formatos: [V916], duracaoMinS: null, duracaoMaxS: 60, aceita25: true },
   { id: "youtube", nome: "YouTube", formatos: [H169], duracaoMinS: null, duracaoMaxS: null, aceita25: true },
   // Ainda sem entrega ligada: para onde vão as aulas está por decidir (Diogo, 22/12/2026).
-  { id: "aula", nome: "Aula", formatos: [H169], duracaoMinS: null, duracaoMaxS: null, aceita25: false },
+  { id: "aula", nome: "Aula", formatos: [H169], duracaoMinS: null, duracaoMaxS: null, aceita25: true },
   { id: "meta", nome: "Anúncio Meta", formatos: [V916, F45], duracaoMinS: 15, duracaoMaxS: 30, aceita25: false },
 ];
 

@@ -8,9 +8,9 @@ import { Lugar } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
 import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
-import { fraseDaCadencia } from "../corte/cadencia";
+import { escolherCadencia, fraseDaCadencia, outraCadencia } from "../corte/cadencia";
 import { corteExportarCancelar, corteExportarEspaco, duracao, megabytes } from "../corte/api";
-import { esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { ABRIR_DO_HUB, abrirVersao, ePecaDoHub, lerVersoes, type Versao } from "../inicio/guardado";
 import { paraOInicio } from "../inicio/paraOInicio";
 import {
@@ -71,7 +71,15 @@ function useProjectoAEntregar() {
       vivo = false;
     };
   }, [peca]);
-  return { aberto, aLer, erro };
+  const mudar = useCallback(
+    async (f: (p: Projecto) => Projecto) => {
+      if (!aberto) return;
+      const projecto = await alterarProjecto(aberto.caminho, aberto.projecto.id, f);
+      if (projecto) setAberto((x) => (x?.caminho === aberto.caminho ? { ...x, projecto } : x));
+    },
+    [aberto],
+  );
+  return { aberto, aLer, erro, mudar };
 }
 
 /** A peça como o Hub a conhece agora: da fila de quem entrou e, se já não estiver lá, só o estado. */
@@ -147,7 +155,7 @@ function Passo({ n, titulo, feito, nota, accao, children }: {
 
 export default function Entregar() {
   const nav = useNavegacao();
-  const { aberto, aLer, erro } = useProjectoAEntregar();
+  const { aberto, aLer, erro, mudar } = useProjectoAEntregar();
   const projecto = aberto?.projecto ?? null;
   const pecaId = nav.peca?.id ?? projecto?.peca.id_hub ?? null;
   const noHub = usePecaNoHub(pecaId);
@@ -159,7 +167,7 @@ export default function Entregar() {
         <Botao onClick={() => nav.ir("montar")}>Voltar ao Montar</Botao>
       </Cabecalho>
       {aberto ? (
-        <Passos aberto={aberto} pecaId={pecaId} noHub={noHub} />
+        <Passos aberto={aberto} mudar={mudar} pecaId={pecaId} noHub={noHub} />
       ) : (
         <div className="entregar-grelha">
           <div className="entregar-passos">
@@ -201,7 +209,7 @@ function DoHub({ pecaId, noHub }: { pecaId: string | null; noHub: NoHubAgora }) 
 
 type NoHubAgora = ReturnType<typeof usePecaNoHub>;
 
-function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | null; noHub: NoHubAgora }) {
+function Passos({ aberto, mudar, pecaId, noHub }: { aberto: Aberto; mudar: (f: (p: Projecto) => Projecto) => Promise<void>; pecaId: string | null; noHub: NoHubAgora }) {
   const nav = useNavegacao();
   const { projecto } = aberto;
   const e = useEntrega(projecto.id);
@@ -239,6 +247,8 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
   }, [projecto]);
 
   const d = projecto.destino;
+  const outra = outraCadencia(projecto);
+  const [erroCadencia, setErroCadencia] = useState<string | null>(null);
   const desactualizado = Boolean(x && x.assinatura !== assinatura(projecto));
   const impedido = Boolean(verif && verif.problemas.length > 0);
   const pronto = Boolean(x && video.ficheiro && !desactualizado);
@@ -303,6 +313,15 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
           {e.erro && <p className="corte-erro" role="alert">{e.erro}</p>}
           {e.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
           {!e.aExportar && <p className="mut pequeno" data-cadencia={d.fps}>{fraseDaCadencia(projecto)}</p>}
+          {!e.aExportar && outra && (
+            <div className="corte-linha">
+              <Botao variante="fantasma" title="Só muda o ficheiro: os cortes, a música e as legendas ficam iguais"
+                onClick={() => { setErroCadencia(null); mudar((p) => escolherCadencia(p, outra)).catch((x) => setErroCadencia(`Não ficou feito: ${String(x)}`)); }}>
+                Sair a {outra}
+              </Botao>
+            </div>
+          )}
+          {erroCadencia && <p className="corte-erro" role="alert">{erroCadencia}</p>}
           {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} formato={`${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()}`} />}
           {!e.aExportar && video.erro && x && (
             <p className="corte-aviso">O último vídeo exportado já não está no sítio. Exporta outra vez.</p>

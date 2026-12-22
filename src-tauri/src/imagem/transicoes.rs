@@ -264,6 +264,80 @@ fn crescer(p: &[u8], ml: usize, ma: usize, sai: &mut [u8], l: usize, a: usize) {
     }
 }
 
+/// De onde vem cada ponto do quadro numa amostra: `escala` vezes o ponto, mais o desvio.
+#[derive(Clone, Copy)]
+struct Sitio {
+    escala: f32,
+    x: f32,
+    y: f32,
+}
+
+/// A média das `amostras` dos dois planos, com `mistura` do segundo. Nenhuma roda: cada linha do quadro vem de uma altura só, e as
+/// colunas são as mesmas em todas as linhas. Fazer as contas assim, e não ponto a ponto, é várias vezes mais depressa.
+/// Desfocado não tem pormenor: lê-se de uma versão reduzida (`nivel`) e, se for muito, faz-se a metade do tamanho.
+/// `ao_espelho`: fora do quadro a imagem continua ao contrário; senão repete-se a borda. `brilhos`: média das quartas potências.
+#[allow(clippy::too_many_arguments)]
+fn somar(fica: &mut [u8], (l, a): (usize, usize), (pa, pb): (&[u8], &[u8]), mistura: f32, nivel: u32, amostras: &[[Sitio; 2]], ao_espelho: bool, brilhos: bool) {
+    let e = if nivel < 2 { 1 } else { 2 };
+    let (ml, ma, r) = (l / e, a / e, (1u32 << nivel) as f32);
+    // Entre que dois píxeis se lê, e quanto vale o segundo.
+    let onde = |n: usize, lado: usize, escala: f32, desvio: f32, max: usize| -> Vec<(u32, u32, f32)> {
+        (0..n)
+            .map(|x| {
+                let u = escala * (x as f32 + 0.5) * e as f32 + desvio;
+                let u = ((if ao_espelho { espelho(u, lado as f32) } else { u }) / r - 0.5).clamp(0.0, (max - 1) as f32);
+                (u as u32, (u as u32 + 1).min(max as u32 - 1), u.fract())
+            })
+            .collect()
+    };
+    let mut planos = Vec::new();
+    for (k, (p, peso)) in [(pa, 1.0 - mistura), (pb, mistura)].into_iter().enumerate().filter(|(_, x)| x.1 > 0.0) {
+        let mut v = (std::borrow::Cow::Borrowed(p), l, a);
+        for _ in 0..nivel {
+            v = (metade(&v.0, v.1, v.2).into(), v.1 / 2, v.2 / 2);
+        }
+        let eixos: Vec<_> = amostras.iter().map(|s| (onde(ml, l, s[k].escala, s[k].x, v.1), onde(ma, a, s[k].escala, s[k].y, v.2))).collect();
+        planos.push((v, peso / amostras.len() as f32, eixos));
+    }
+    let mut pequena = vec![0u8; if e == 1 { 0 } else { ml * ma * 3 }];
+    let alvo: &mut [u8] = if e == 1 { &mut *fica } else { &mut pequena };
+    let mut soma = vec![0.0f32; ml];
+    let mut junta = vec![0.0f32; l];
+    for (n, linha) in alvo.chunks_exact_mut(ml).enumerate() {
+        let (c, y) = (n / ma, n % ma);
+        soma.fill(0.0);
+        for ((p, pl, pa), peso, eixos) in &planos {
+            let p = &p[c * pl * pa..(c + 1) * pl * pa];
+            let junta = &mut junta[..*pl];
+            let mut feita = None;
+            for (colunas, linhas) in eixos {
+                let (j, j1, f) = linhas[y];
+                if feita != Some((j, f)) {
+                    feita = Some((j, f));
+                    let (cima, baixo) = (&p[j as usize * pl..][..*pl], &p[j1 as usize * pl..][..*pl]);
+                    for ((s, u), v) in junta.iter_mut().zip(cima).zip(baixo) {
+                        *s = (*u as f32 + (*v as f32 - *u as f32) * f) / 255.0;
+                    }
+                }
+                for (s, (i, i1, f)) in soma.iter_mut().zip(colunas) {
+                    let (u, v) = (junta[*i as usize], junta[*i1 as usize]);
+                    let v = u + (v - u) * f;
+                    let v = v * v;
+                    let v = if brilhos { v * v } else { v };
+                    *s += v * peso;
+                }
+            }
+        }
+        for (sai, s) in linha.iter_mut().zip(&soma) {
+            let v = if brilhos { s.sqrt() } else { *s };
+            *sai = (v.clamp(0.0, 1.0).sqrt() * 255.0 + 0.5) as u8;
+        }
+    }
+    if e == 2 {
+        crescer(&pequena, ml, ma, fica, l, a);
+    }
+}
+
 /// Junta os dois planos no fotograma `n`. `fica` traz o que está na linha do tempo e leva o resultado; `outro` é o que se
 /// leu a mais.
 pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: usize) {
@@ -275,72 +349,28 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
     let c = (j.corte - j.inicio) as f32 / total;
     let meia = OBTURADOR / total / 2.0;
     let (fl, fa) = (l as f32, a as f32);
-    // Desfocado não tem pormenor: lê-se de uma versão reduzida e, se for muito, faz-se a metade do tamanho (4 vezes mais depressa).
-    let reduzir = |p: &[u8], nivel: u32| {
-        let mut v = (p.to_vec(), l, a);
-        for _ in 0..nivel {
-            v = (metade(&v.0, v.1, v.2), v.1 / 2, v.2 / 2);
-        }
-        v
-    };
-    let por = |fica: &mut [u8], nivel: u32, f: &dyn Fn(f32, f32) -> [f32; 3]| {
-        let e = if nivel < 2 { 1 } else { 2 };
-        let (ml, ma) = (l / e, a / e);
-        let mut pequena = vec![0u8; if e == 1 { 0 } else { ml * ma * 3 }];
-        let alvo: &mut [u8] = if e == 1 { &mut *fica } else { &mut pequena };
-        for y in 0..ma {
-            for x in 0..ml {
-                let s = f((x as f32 + 0.5) * e as f32, (y as f32 + 0.5) * e as f32);
-                for (k, v) in s.into_iter().enumerate() {
-                    alvo[k * ml * ma + y * ml + x] = (v.clamp(0.0, 1.0).sqrt() * 255.0 + 0.5) as u8;
-                }
-            }
-        }
-        if e == 2 {
-            crescer(&pequena, ml, ma, fica, l, a);
-        }
-    };
     // Os que andam: tantas amostras quantas o rasto pede, e a redução que apaga o espaço entre elas.
     let (s0, s1) = (caminho(q - meia, c, j.aceleracao as f32), caminho(q + meia, c, j.aceleracao as f32));
     let amostras = |rasto: f32| (rasto / 3.0).ceil().clamp(1.0, AMOSTRAS);
     let nivel_de = |rasto: f32, k: f32| if rasto < 6.0 { 0 } else if rasto / k < 3.5 { 1 } else { 2 };
     let mistura = suave(c - TROCA, c + TROCA, q);
-    // Lê os dois planos nos sítios que `onde` diz, com o peso de cada um, ao longo do rasto.
-    let andar = |fica: &mut [u8], rasto: f32, onde: &dyn Fn(f32, f32, f32) -> [(f32, f32); 2]| {
+    // Lê os dois planos ao longo do rasto: `onde` diz, para cada passo, de onde vem cada um.
+    let andar = |fica: &mut [u8], rasto: f32, onde: &dyn Fn(f32) -> [Sitio; 2]| {
         let k = amostras(rasto);
-        let nivel = nivel_de(rasto, k);
-        let e = (1u32 << nivel) as f32;
-        let (ra, rb) = (reduzir(pa, nivel), reduzir(pb, nivel));
-        let (ra, rb) = (Imagem { p: &ra.0, l: ra.1, a: ra.2 }, Imagem { p: &rb.0, l: rb.1, a: rb.2 });
-        por(fica, nivel, &|x, y| {
-            let mut s = [0.0; 3];
-            for i in 0..k as usize {
-                let sitios = onde(x, y, s0 + (s1 - s0) * (i as f32 + 0.5) / k);
-                for ((im, m), (u, v)) in [(&ra, 1.0 - mistura), (&rb, mistura)].into_iter().zip(sitios) {
-                    if m > 0.0 {
-                        let z = im.ler(espelho(u, fl) / e, espelho(v, fa) / e, &quadrados);
-                        (0..3).for_each(|k| s[k] += z[k] * m);
-                    }
-                }
-            }
-            s.map(|v| v / k)
-        });
+        let passos: Vec<_> = (0..k as usize).map(|i| onde(s0 + (s1 - s0) * (i as f32 + 0.5) / k)).collect();
+        somar(fica, (l, a), (pa, pb), mistura, nivel_de(rasto, k), &passos, true, false);
     };
     match j.codigo {
         Codigo::Movimento => {
             let (dx, dy) = eixo(j.direcao);
             let lado = if dx != 0.0 { fl } else { fa };
-            andar(fica, (s1 - s0) * lado, &|x, y, s| {
-                let (f, t) = (s * lado, (s - 1.0) * lado);
-                [(x - dx * f, y - dy * f), (x - dx * t, y - dy * t)]
-            });
+            andar(fica, (s1 - s0) * lado, &|s| [s * lado, (s - 1.0) * lado].map(|d| Sitio { escala: 1.0, x: -dx * d, y: -dy * d }));
         }
         Codigo::Aproximacao => {
             let (px, py) = (j.centro[0] as f32 * fl, j.centro[1] as f32 * fa);
             let maior = (px.max(fl - px)).hypot(py.max(fa - py));
-            andar(fica, maior * APROXIMA.ln() * (s1 - s0), &|x, y, s| {
-                let (ea, eb) = (APROXIMA.powf(-s), APROXIMA.powf(1.0 - s));
-                [(px + (x - px) * ea, py + (y - py) * ea), (px + (x - px) * eb, py + (y - py) * eb)]
+            andar(fica, maior * APROXIMA.ln() * (s1 - s0), &|s| {
+                [APROXIMA.powf(-s), APROXIMA.powf(1.0 - s)].map(|e| Sitio { escala: e, x: px * (1.0 - e), y: py * (1.0 - e) })
             });
         }
         Codigo::Foco => {
@@ -348,26 +378,15 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
             let raio = RAIO * fl * quanto;
             let nivel = if raio < 3.0 { 0 } else if raio < 8.0 { 1 } else { 2 };
             let mistura = suave(c - 0.14, c + 0.14, q);
-            let (ra, rb) = (reduzir(pa, nivel), reduzir(pb, nivel));
-            let (ra, rb) = (Imagem { p: &ra.0, l: ra.1, a: ra.2 }, Imagem { p: &rb.0, l: rb.1, a: rb.2 });
-            let e = (1u32 << nivel) as f32;
             let cresce = 1.0 / (1.0 + RESPIRA * quanto);
-            let disco: Vec<(f32, f32)> = (0..BOLHAS).map(|i| bolha(i, raio)).collect();
-            por(fica, nivel, &|x, y| {
-                let (x, y) = (fl / 2.0 + (x - fl / 2.0) * cresce, fa / 2.0 + (y - fa / 2.0) * cresce);
-                let mut s = [0.0; 3];
-                for (i, m) in [(&ra, 1.0 - mistura), (&rb, mistura)] {
-                    if m <= 0.0 {
-                        continue;
-                    }
-                    for (dx, dy) in &disco {
-                        let z = i.ler((x + dx) / e, (y + dy) / e, &quadrados);
-                        // Mais um quadrado: os brilhos mandam, e abrem em bolhas.
-                        (0..3).for_each(|k| s[k] += z[k] * z[k] * m);
-                    }
-                }
-                s.map(|v| (v / BOLHAS as f32).sqrt())
-            });
+            let passos: Vec<_> = (0..BOLHAS)
+                .map(|i| {
+                    let (dx, dy) = bolha(i, raio);
+                    [Sitio { escala: cresce, x: fl / 2.0 * (1.0 - cresce) + dx, y: fa / 2.0 * (1.0 - cresce) + dy }; 2]
+                })
+                .collect();
+            // Mais um quadrado: os brilhos mandam, e abrem em bolhas.
+            somar(fica, (l, a), (pa, pb), mistura, nivel, &passos, false, true);
         }
         Codigo::Luz => {
             let (dx, dy) = (j.direcao.to_radians().cos() as f32, j.direcao.to_radians().sin() as f32);
@@ -377,7 +396,7 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
             let anda = -0.45 + 1.9 * meio;
             let forca = suave(0.0, 0.18, q) * suave(0.0, 0.18, 1.0 - q);
             let (ia, ib) = (Imagem { p: pa, l, a }, Imagem { p: pb, l, a });
-            por(fica, 0, &|x, y| {
+            let ponto = |x: f32, y: f32| -> [f32; 3] {
                 let (u, v) = (x - fl / 2.0, y - fa / 2.0);
                 let ao_lado = (v * dx - u * dy) / fl.max(fa);
                 let p = (u * dx + v * dy) / comprido + 0.5 + 0.35 * ao_lado * ao_lado - anda;
@@ -390,7 +409,14 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
                     // Soma-se como um clarão: chega ao branco sem passar dele.
                     1.0 - (1.0 - f) * (-forca * (nucleo * branco[k] + halo * quente[k])).exp()
                 })
-            });
+            };
+            for y in 0..a {
+                for x in 0..l {
+                    for (k, v) in ponto(x as f32 + 0.5, y as f32 + 0.5).into_iter().enumerate() {
+                        fica[k * l * a + y * l + x] = (v.clamp(0.0, 1.0).sqrt() * 255.0 + 0.5) as u8;
+                    }
+                }
+            }
         }
     }
 }

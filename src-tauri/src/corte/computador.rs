@@ -73,31 +73,49 @@ fn filtro_da_exportacao(log: bool) -> String {
     format!("{antes}scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos{entra}:out_color_matrix=bt709:out_range=tv,crop=1080:1920,format=yuv420p")
 }
 
-/// O acabamento (motor da imagem) em 1080×1920.
-fn motor() -> Linha {
-    use crate::imagem::motor::{Motor, Rascunho, Trecho};
-    use crate::projecto::imagem::ImagemDoClip;
-    let i = ImagemDoClip { nitidez: 50.0, cantos: 30.0, grao: 50.0, ..Default::default() };
-    let n = 24;
-    let m = Motor::novo(1080, 1920, vec![Trecho::novo(n, Some(&i), vec![])], vec![]);
+/// Uma conta feita a `n` fotogramas de 1080×1920, com os núcleos todos, como na exportação.
+fn em_fios(nome: &str, n: usize, bytes: usize, nota: &str, conta: &(dyn Fn(usize, &mut Vec<u8>, &mut crate::imagem::motor::Rascunho) + Sync)) -> Linha {
     let fios = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(4);
     let inicio = Instant::now();
     let seguinte = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|s| {
         for _ in 0..fios {
             s.spawn(|| {
-                let (mut img, mut r) = (vec![90u8; m.bytes_por_imagem()], Rascunho::default());
+                let (mut img, mut r) = (vec![90u8; bytes], Default::default());
                 loop {
                     let k = seguinte.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if k >= n {
                         break;
                     }
-                    m.tratar(k, &mut img, &mut r);
+                    conta(k, &mut img, &mut r);
                 }
             });
         }
     });
-    Linha { nome: "Acabamento (grão, nitidez, cantos), no processador".into(), por_segundo: Some(n as f64 / inicio.elapsed().as_secs_f64()), nucleos: Some(fios as f64), nota: "só nos planos que o usam".into() }
+    Linha { nome: nome.into(), por_segundo: Some(n as f64 / inicio.elapsed().as_secs_f64()), nucleos: Some(fios as f64), nota: nota.into() }
+}
+
+/// O acabamento (motor da imagem) em 1080×1920.
+fn motor() -> Linha {
+    use crate::imagem::motor::{Motor, Trecho};
+    use crate::projecto::imagem::ImagemDoClip;
+    let i = ImagemDoClip { nitidez: 50.0, cantos: 30.0, grao: 50.0, ..Default::default() };
+    let n = 24;
+    let m = Motor::novo(1080, 1920, vec![Trecho::novo(n, Some(&i), vec![])], vec![]);
+    em_fios("Acabamento (grão, nitidez, cantos), no processador", n, m.bytes_por_imagem(), "só nos planos que o usam", &|k, img, r| m.tratar(k, img, r))
+}
+
+/// Uma passagem inteira entre dois planos, em 1080×1920.
+fn passagem() -> Linha {
+    use crate::imagem::transicoes::{juntar, Codigo, Janela};
+    let n = 18;
+    let j = Janela {
+        clip_id: String::new(), sai_id: String::new(), codigo: Codigo::Movimento, inicio_ms: 0.0, corte_ms: 300.0, fim_ms: 600.0,
+        inicio: 0, corte: 9, fim: n, direcao: 180.0, centro: [0.5, 0.5], aceleracao: 4.0,
+    };
+    let bytes = 1080 * 1920 * 3;
+    let outro = vec![150u8; bytes];
+    em_fios("Passagem entre planos (movimento), no processador", n, bytes, "18 fotogramas são uma passagem", &|k, img, _| juntar(img, &outro, 1080, 1920, &j, k))
 }
 
 fn ensaiar(pasta: &Path, bruto: Option<&Bruto>) -> Result<Ensaio, String> {
@@ -161,7 +179,7 @@ fn ensaiar(pasta: &Path, bruto: Option<&Bruto>) -> Result<Ensaio, String> {
     grupos.push(Grupo { titulo: "Gravar o vídeo final (1080×1920)".into(), linhas: gravar });
 
     // O que ainda não está na placa.
-    let mut fora = vec![motor()];
+    let mut fora = vec![motor(), passagem()];
     if !log && placa::placas().first().is_some_and(|p| p.nome.contains("NVIDIA")) {
         let args = ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"].map(String::from);
         fora.push(Linha::de("Reduzir também na placa (só ensaio, o editor não o usa)", placa::medir(&args, &video, &["-vf", "scale_cuda=-2:720:format=nv12,hwdownload,format=nv12"], n).map(|x| x.0), ""));

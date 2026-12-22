@@ -79,7 +79,8 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Exportação:** outro ffmpeg lê só o que sobra e `transicoes.rs` junta os dois planos já acabados. Também em blocos, com a passagem na junta.
 - **Visor:** dois vídeos escondidos (`ecras/imagem/sombra.ts`) mostram o outro plano. `PASSAGEM`, em `motor.ts`, faz as mesmas contas.
 - **Medido:** pelos dois lados, com a mesma imagem, diferença média até 0,25 em 255. No ecrã, com vídeo real a 30 imagens por segundo, pior
-  bloco 5. Cerca de 10 s por passagem em 1080×1920 (4 núcleos, sem placa).
+  bloco 5. Em 1080×1920 (4 núcleos, sem placa), quatro passagens
+  juntam 14 s à exportação, 3 a 4 s cada; antes de as contas se fazerem por linhas e colunas (`somar`) eram 18 s cada. «Este computador» mede-o.
 - **Direcção do movimento:** `seguir::movimento` mede para onde anda a imagem à volta do corte.
 
 ## Movimento de câmara dentro do plano
@@ -105,5 +106,5 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Segue o que se filmou:** brutos a 25 ou 50 dão um vídeo a 25; a 30 ou 60, a 30. Misturados, manda a que tem mais tempo de vídeo. A 30, um
   bruto a 25 repetia uma imagem em cada seis e o movimento tremia.
 - **Só onde está escrito que se aceita 25** (visto a 22/12/2026 na documentação oficial): Reels e Stories (API do Instagram, 23 a 60), TikTok
-  (23 a 60), YouTube e Shorts (a do que se filmou). Do feed e dos anúncios da Meta não se encontrou nada, e a aula não tem destino: 30.
-- **Quando:** ao importar, enquanto não há cortes, e ao mudar de destino. Vê-se no Entregar; muda-se em Plano, Profissional. Projectos de antes não mexem.
+  (23 a 60), YouTube e Shorts (a do que se filmou). A aula sai só para ficheiro: também. Do feed e dos anúncios da Meta não se encontrou nada: 30.
+- **Quando:** ao importar, enquanto não há cortes, e ao mudar de destino. Vê-se e troca-se num toque no Entregar (e em Plano, Profissional). Projectos de antes não mexem.

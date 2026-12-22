@@ -52,6 +52,12 @@ export const porCadencia = (p: Projecto, x: { fps: number; por: string } | undef
 
 export const escolherCadencia = (p: Projecto, fps: Cadencia): Projecto => ({ ...com(p, fps), cadencia_por: "davi" });
 
+/** Para trocar num toque no Entregar: a outra cadência que este vídeo pode ter; `null` se não há escolha a fazer. */
+export function outraCadencia(p: Projecto): Cadencia | null {
+  if (p.destino.fps === 25) return 30;
+  return cadenciaCerta(p.brutos, p.destino.codigo) === 25 ? 25 : null;
+}
+
 /** O que se diz ao Davi: a cadência com que sai, e porquê. */
 export function fraseDaCadencia(p: Projecto): string {
   const { fps, codigo, nome } = p.destino;
