@@ -8,9 +8,10 @@
 //! `hub_quem_entrou`, `hub_fila`, `hub_estado_da_peca`, `hub_comecar_edicao`,
 //! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marca`, `hub_marca_ficheiro`,
 //! `hub_projecto_situacao`, `hub_projecto_enviar`, `hub_projecto_trazer`, `hub_versoes`, `hub_subir_versao`,
-//! `hub_abrir_versao`, `hub_guardar_exportacao`.
+//! `hub_abrir_versao`, `hub_guardar_exportacao`, `hub_bruto_subir`, `hub_bruto_descarregar`.
 //! Evento: `hub://subida` (progresso de uma subida).
 
+pub mod brutos;
 pub mod cliente;
 pub mod config;
 pub mod drive;
@@ -252,4 +253,33 @@ pub async fn hub_abrir_versao(
     ficheiro_id: String,
 ) -> Result<String, String> {
     guardado::copiar_versao(&hub, &peca_id, &ficheiro_id, &pasta_dos_projectos(&app)?).await
+}
+
+/// Sobe a cópia comprimida de um bruto para `Brutos/`; devolve o id no Drive. Progresso por `hub://subida`.
+#[tauri::command]
+pub async fn hub_bruto_subir(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    subida_id: String,
+    peca_id: String,
+    caminho: String,
+    nome: String,
+) -> Result<String, String> {
+    brutos::subir_copia(&hub, Some(&app), &subida_id, &peca_id, &PathBuf::from(caminho), &nome).await
+}
+
+/// Descarrega a cópia de um bruto para `pasta` (a de `arquivo_pasta`); devolve o caminho. Progresso por `hub://subida`.
+#[tauri::command]
+pub async fn hub_bruto_descarregar(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    subida_id: String,
+    drive_id: String,
+    pasta: String,
+    nome: String,
+    tamanho_bytes: Option<u64>,
+) -> Result<String, String> {
+    brutos::descarregar_copia(&hub, Some(&app), &subida_id, &drive_id, &PathBuf::from(pasta), &nome, tamanho_bytes)
+        .await
+        .map(|c| c.to_string_lossy().into_owned())
 }

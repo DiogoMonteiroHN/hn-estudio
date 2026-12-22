@@ -1,9 +1,17 @@
+/// <reference types="vite/client" />
 // F3 · O projecto guarda-se sozinho na pasta da peça no Hub, e as versões entregues.
 // A parte Rust (`src-tauri/src/hub/guardado.rs`) compara e nunca escolhe entre dois projectos diferentes; aqui
 // decide-se QUANDO enviar e guarda-se o estado de cada ficheiro para o ecrã. Nada disto trava o ecrã.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../corte/projecto";
+
+/**
+ * 🔴 DESLIGADO até o Diogo decidir (22/12/2026). A função de subir do Hub dá leitura a quem tiver o link, e o projecto
+ * leva as transcrições completas e os caminhos do disco; os brutos têm pessoas. Enquanto estiver desligado, nem o
+ * projecto, nem as versões, nem os brutos sobem, e nada aparece no ecrã. Só os testes simulados o ligam.
+ */
+export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB === "1";
 
 export interface NoHub {
   ficheiro_id: string;
@@ -153,7 +161,7 @@ function enviar(caminho: string, f: Ficheiro, porCimaDe: string | null = null): 
 }
 
 ouvirGravacoes((caminho, p) => {
-  if (!ePecaDoHub(p.peca.id_hub)) return;
+  if (!GUARDAR_NO_HUB || !ePecaDoHub(p.peca.id_hub)) return;
   const f = ficheiro(caminho, p.peca.id_hub);
   if (f.estado.tipo === "diferentes") return;
   if (f.emCurso) {
@@ -168,7 +176,7 @@ ouvirGravacoes((caminho, p) => {
 
 /** Ao sair do Corte: envia já o que falta (não espera; se falhar, repete-se sozinho). */
 export function enviarAoSair(caminho: string, pecaId: string | null) {
-  if (!ePecaDoHub(pecaId)) return;
+  if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return;
   const f = ficheiro(caminho, pecaId);
   void esperarGravacao(caminho).then(() => {
     if (f.estado.tipo === "por_enviar" || f.estado.tipo === "erro") void enviar(caminho, f);
@@ -177,7 +185,7 @@ export function enviarAoSair(caminho: string, pecaId: string | null) {
 
 /** Ao abrir um projecto: vê se o do Hub é o mesmo. Se não for, o estado fica `diferentes` e o ecrã pergunta. */
 export async function verificarNoHub(caminho: string, pecaId: string | null): Promise<void> {
-  if (!ePecaDoHub(pecaId)) return;
+  if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return;
   const f = ficheiro(caminho, pecaId);
   if (f.emCurso) return;
   try {
@@ -202,7 +210,7 @@ export async function verificarNoHub(caminho: string, pecaId: string | null): Pr
 /** Ao arrancar: o que ficou por enviar da última vez (sem rede, ou o editor fechou-se logo) segue agora. */
 let retomado = false;
 export function retomarEnvios() {
-  if (retomado) return;
+  if (!GUARDAR_NO_HUB || retomado) return;
   retomado = true;
   setTimeout(async () => {
     for (const [pecaId, caminho] of Object.entries(mapaDasPecas())) {
@@ -238,6 +246,7 @@ export async function trazerDoHub(
 
 /** O que há no Hub para uma peça sem projecto neste computador; `null` se nada. */
 export async function noHubDaPeca(pecaId: string): Promise<NoHub | null> {
+  if (!GUARDAR_NO_HUB) return null;
   const s = await situacao(pecaId, null);
   return s.tipo === "so_no_hub" ? s.hub : null;
 }
@@ -260,7 +269,7 @@ export interface Entregue {
 }
 
 /** Chamar logo que uma exportação acabe bem: é este o projecto que sobe com o vídeo, mesmo que se edite depois. */
-export const guardarProjectoDaExportacao = (video: string, projecto: Projecto) =>
+export const guardarProjectoDaExportacao = /* só neste computador, não sobe */ (video: string, projecto: Projecto) =>
   invoke<void>("hub_guardar_exportacao", { video, projecto });
 
 /** As versões da peça, da mais nova para a mais antiga. */
@@ -268,11 +277,13 @@ export const lerVersoes = (pecaId: string) => invoke<Versao[]>("hub_versoes", { 
 
 /**
  * Sobe o vídeo e o projecto que o fez como a versão seguinte (progresso em `ouvirSubidas`, com o `subidaId`).
- * Uma peça aprovada ou publicada recusa antes de subir. Não passa a peça a «para aprovar»: isso é `hub.entregar`.
+ * Só com `GUARDAR_NO_HUB` ligado. Uma peça aprovada ou publicada recusa antes de subir. Não passa a peça a «para aprovar»: isso é `hub.entregar`.
  * `projecto` só se usa se não houver o da exportação, e nesse caso vem um aviso.
  */
-export const subirVersao = (a: { subidaId: string; pecaId: string; video: string; projecto: Projecto }) =>
-  invoke<Entregue>("hub_subir_versao", a);
+export const subirVersao = async (a: { subidaId: string; pecaId: string; video: string; projecto: Projecto }) => {
+  if (!GUARDAR_NO_HUB) throw new Error("Guardar versões no Hub ainda está desligado.");
+  return invoke<Entregue>("hub_subir_versao", a);
+};
 
 /** Uma versão antiga como cópia para editar. Abrir com `nav.ir("corte", { ...peca, projecto: caminho })`. */
 export const abrirVersao = (pecaId: string, ficheiroId: string) =>

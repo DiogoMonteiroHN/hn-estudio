@@ -1,0 +1,212 @@
+// F3 · Um botão só: faz as cópias comprimidas dos brutos da linha do tempo (F2) e sobe-as para a pasta da peça; e, num
+// computador sem os originais, descarrega-as. Continua quando se sai do Corte ou se troca de peça.
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { Botao } from "../base/componentes";
+import { arquivoCancelar, arquivoFazer, arquivoPasta, ficheirosExistem, megabytes, type ProgressoDoArquivo } from "../corte/api";
+import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
+import { ePecaDoHub, GUARDAR_NO_HUB } from "./guardado";
+import { ouvirSubidas } from "./hub";
+
+interface Trabalho {
+  aFazer: "guardar" | "descarregar" | null;
+  texto: string;
+  fraccao: number | null;
+  cancelado: boolean;
+  erros: string[];
+  feito: string | null;
+}
+const PARADO: Trabalho = { aFazer: null, texto: "", fraccao: null, cancelado: false, erros: [], feito: null };
+const trabalhos = new Map<string, Trabalho>();
+const ouvintes = new Set<() => void>();
+const ver = (id: string) => trabalhos.get(id) ?? PARADO;
+function mudar(id: string, m: Partial<Trabalho>) {
+  trabalhos.set(id, { ...ver(id), ...m });
+  ouvintes.forEach((f) => f());
+}
+
+const usados = (p: Projecto): Bruto[] => {
+  const ids = new Set(p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips.map((c) => c.bruto_id)));
+  return p.brutos.filter((b) => ids.has(b.id));
+};
+
+/** Grava no bruto só se a cópia for ainda a mesma (pode ter-se refeito ou tirado entretanto). */
+const gravarNaCopia = (caminho: string, id: string, brutoId: string, nome: string, m: Partial<NonNullable<Bruto["comprimido"]>>) =>
+  alterarProjecto(caminho, id, (p) => ({
+    ...p,
+    brutos: p.brutos.map((b) => (b.id === brutoId && b.comprimido?.nome === nome ? { ...b, comprimido: { ...b.comprimido, ...m } } : b)),
+  }));
+
+async function comProgresso<T>(id: string, texto: string, f: (subidaId: string) => Promise<T>): Promise<T> {
+  const subidaId = `bruto-${Math.random().toString(36).slice(2)}`;
+  mudar(id, { texto, fraccao: 0 });
+  const parar = await ouvirSubidas((s) => {
+    if (s.subida_id === subidaId && s.total > 0) mudar(id, { fraccao: Math.min(1, s.enviados / s.total) });
+  });
+  try {
+    return await f(subidaId);
+  } finally {
+    parar();
+  }
+}
+
+async function guardar(p: Projecto, caminho: string, pecaId: string) {
+  const id = p.id;
+  if (ver(id).aFazer) return;
+  mudar(id, { ...PARADO, aFazer: "guardar", texto: "A preparar as cópias" });
+  const erros: string[] = [];
+  let subiram = 0;
+  try {
+    const parar = await listen<ProgressoDoArquivo>("arquivo-progresso", ({ payload: x }) =>
+      mudar(id, { texto: `A comprimir ${x.nome} (${x.numero} de ${x.total})`, fraccao: x.fraccao }),
+    );
+    const r = await arquivoFazer(p).finally(parar);
+    erros.push(...r.erros.map((e) => `${e.nome}: ${e.mensagem}`));
+    const feitas = new Map(r.copias.map((c) => [c.bruto_id, c.comprimido]));
+    await alterarProjecto(caminho, id, (x) => ({
+      ...x,
+      brutos: x.brutos.map((b) => {
+        const c = feitas.get(b.id);
+        if (!c) return b;
+        // O que já subiu entretanto não se perde.
+        return { ...b, comprimido: { ...c, drive_id: c.drive_id ?? (b.comprimido?.nome === c.nome ? (b.comprimido?.drive_id ?? null) : null) } };
+      }),
+    }));
+    const porSubir = r.copias.filter((c) => !c.comprimido.drive_id && c.comprimido.caminho && c.comprimido.nome);
+    for (const [i, c] of porSubir.entries()) {
+      if (ver(id).cancelado) break;
+      const nome = c.comprimido.nome!;
+      try {
+        const driveId = await comProgresso(id, `A subir ${nome} (${i + 1} de ${porSubir.length})`, (subidaId) =>
+          invoke<string>("hub_bruto_subir", { subidaId, pecaId, caminho: c.comprimido.caminho, nome }),
+        );
+        await gravarNaCopia(caminho, id, c.bruto_id, nome, { drive_id: driveId });
+        subiram++;
+      } catch (e) {
+        erros.push(`${nome}: ${String(e)}`);
+      }
+    }
+  } catch (e) {
+    if (!ver(id).cancelado) erros.push(String(e));
+  }
+  const parou = ver(id).cancelado;
+  mudar(id, {
+    ...PARADO,
+    erros,
+    feito: parou ? "Parado. O que já estava feito fica." : subiram ? `${subiram} bruto${subiram === 1 ? "" : "s"} guardado${subiram === 1 ? "" : "s"} no Hub.` : null,
+  });
+}
+
+async function descarregar(p: Projecto, caminho: string, brutos: Bruto[]) {
+  const id = p.id;
+  if (ver(id).aFazer) return;
+  mudar(id, { ...PARADO, aFazer: "descarregar", texto: "A preparar" });
+  const erros: string[] = [];
+  let n = 0;
+  try {
+    const pasta = await arquivoPasta();
+    for (const [i, b] of brutos.entries()) {
+      if (ver(id).cancelado) break;
+      const c = b.comprimido!;
+      try {
+        const onde = await comProgresso(id, `A descarregar ${b.nome} (${i + 1} de ${brutos.length})`, (subidaId) =>
+          invoke<string>("hub_bruto_descarregar", { subidaId, driveId: c.drive_id, pasta, nome: c.nome, tamanhoBytes: c.tamanho_bytes ?? null }),
+        );
+        await gravarNaCopia(caminho, id, b.id, c.nome!, { caminho: onde });
+        n++;
+      } catch (e) {
+        erros.push(String(e));
+      }
+    }
+  } catch (e) {
+    erros.push(String(e));
+  }
+  mudar(id, { ...PARADO, erros, feito: n ? `${n} bruto${n === 1 ? "" : "s"} descarregado${n === 1 ? "" : "s"}.` : null });
+}
+
+export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho: string }) {
+  const t = useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f);
+      return () => ouvintes.delete(f);
+    },
+    () => ver(projecto.id),
+  );
+  const [existe, setExiste] = useState<Record<string, boolean>>({});
+  const chave = projecto.brutos.map((b) => `${b.original.caminho}|${b.comprimido?.caminho ?? ""}`).join("\n");
+  useEffect(() => {
+    const cs = [...new Set(projecto.brutos.flatMap((b) => [b.original.caminho, b.comprimido?.caminho ?? ""]).filter(Boolean))];
+    if (!cs.length) return;
+    let vivo = true;
+    ficheirosExistem(cs)
+      .then((r) => vivo && setExiste(Object.fromEntries(cs.map((c, i) => [c, r[i]]))))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pecaId = projecto.peca.id_hub;
+  if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return null;
+  const daLinha = usados(projecto);
+  const guardados = daLinha.filter((b) => b.comprimido?.drive_id);
+  const semOriginal = (b: Bruto) => existe[b.original.caminho] === false;
+  const porGuardar = daLinha.filter((b) => !b.comprimido?.drive_id && !semOriginal(b));
+  const aDescarregar = projecto.brutos.filter(
+    (b) => semOriginal(b) && b.comprimido?.drive_id && b.comprimido.nome && !(b.comprimido.caminho && existe[b.comprimido.caminho]),
+  );
+  if (!daLinha.length && !aDescarregar.length && !t.aFazer) return null;
+  const peso = aDescarregar.reduce((s, b) => s + (b.comprimido?.tamanho_bytes ?? 0), 0);
+
+  return (
+    <section className="cartao corte-pilha" aria-label="Brutos no Hub">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Brutos no Hub</h2>
+          <div className="mut">
+            {guardados.length} de {daLinha.length} da linha do tempo na pasta da peça, em cópias mais leves. Os originais ficam no teu disco.
+          </div>
+        </div>
+        <div className="corte-linha">
+          {t.aFazer ? (
+            <Botao
+              disabled={t.cancelado}
+              onClick={() => {
+                mudar(projecto.id, { cancelado: true });
+                if (t.aFazer === "guardar") void arquivoCancelar().catch(() => undefined);
+              }}
+            >
+              {t.cancelado ? "A parar…" : "Parar"}
+            </Botao>
+          ) : (
+            <>
+              {aDescarregar.length > 0 && (
+                <Botao onClick={() => void descarregar(projecto, caminho, aDescarregar)}>
+                  Descarregar {aDescarregar.length} em falta{peso ? ` (${megabytes(peso)})` : ""}
+                </Botao>
+              )}
+              {porGuardar.length > 0 && (
+                <Botao onClick={() => void guardar(projecto, caminho, pecaId)}>
+                  Guardar {porGuardar.length} no Hub
+                </Botao>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {t.aFazer && (
+        <div className="corte-pilha-curta">
+          <div className="corte-barra" role="progressbar" aria-valuenow={t.fraccao == null ? undefined : Math.round(t.fraccao * 100)}>
+            <div className={t.fraccao == null ? "indeterminada" : ""} style={{ width: t.fraccao == null ? "30%" : `${t.fraccao * 100}%` }} />
+          </div>
+          <span className="mut">{t.texto}</span>
+        </div>
+      )}
+      {t.erros.map((e) => (
+        <p key={e} className="corte-erro">{e}</p>
+      ))}
+      {t.feito && <p className="corte-ok">{t.feito}</p>}
+    </section>
+  );
+}

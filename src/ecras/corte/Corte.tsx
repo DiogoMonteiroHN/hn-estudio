@@ -41,6 +41,7 @@ import {
   verificarNoHub,
 } from "../inicio/guardado"; // F3
 import { EscolherProjecto, EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
+import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "./destino";
 import "./corte.css";
 
@@ -233,6 +234,7 @@ export default function Corte() {
         abrir={(c) => void abrirCaminho(c)}
       />
       <Brutos projecto={projecto} caminho={caminho} alterar={alterar} />
+      <BrutosNoHub projecto={projecto} caminho={caminho} />
       <ExtrasDoCorte projecto={projecto} alterar={alterar} />
       <PrimeiroCorte projecto={projecto} caminho={caminho} alterar={alterar} />
       <Ferramentas />

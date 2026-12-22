@@ -384,6 +384,40 @@ async fn video_que_nao_sobe_nao_deixa_versao() {
     assert_eq!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap().numero, 1);
 }
 
+#[tokio::test]
+async fn copias_dos_brutos_sobem_uma_vez_e_descarregam_inteiras() {
+    use crate::hub::brutos::{descarregar_copia, subir_copia};
+    let c = cena("approved").await;
+    {
+        let mut d = c.m.lock().unwrap();
+        d.pasta_da_peca = Some("pp".into());
+        d.arte = Some(("video-aprovado".into(), "video/mp4".into()));
+    }
+    let bytes: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+    let f = c.video(&bytes);
+    let id = subir_copia(&c.hub, None, "s", PECA, &f, "C1-abc.mp4").await.unwrap();
+    // Perdeu-se o registo: reconhece a que já lá está em vez de subir outra.
+    assert_eq!(subir_copia(&c.hub, None, "s", PECA, &f, "C1-abc.mp4").await.unwrap(), id);
+    {
+        let d = c.m.lock().unwrap();
+        assert_eq!(d.vivos("Brutos"), ["C1-abc.mp4"]);
+        assert!(d.escritas.is_empty(), "um bruto (vídeo) nunca passa a ser a arte");
+        assert_eq!(d.arte.as_ref().unwrap().0, "video-aprovado");
+    }
+    let pasta = c.pasta.join("arquivo");
+    let n = Some(bytes.len() as u64);
+    let onde = descarregar_copia(&c.hub, None, "s", &id, &pasta, "C1-abc.mp4", n).await.unwrap();
+    assert_eq!(std::fs::read(&onde).unwrap(), bytes);
+    let descargas = || c.m.lock().unwrap().pedidos.iter().filter(|p| *p == "descarga").count();
+    descarregar_copia(&c.hub, None, "s", &id, &pasta, "C1-abc.mp4", n).await.unwrap();
+    assert_eq!(descargas(), 1, "já cá está");
+    // Cortada ou inexistente: erro, e nada fica com ar de completo.
+    assert!(descarregar_copia(&c.hub, None, "s", &id, &pasta, "C2.mp4", Some(9)).await.is_err());
+    assert!(descarregar_copia(&c.hub, None, "s", "naoha", &pasta, "C3.mp4", None).await.is_err());
+    assert!(descarregar_copia(&c.hub, None, "s", &id, &pasta, "../C4.mp4", None).await.is_err());
+    assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 1);
+}
+
 #[test]
 fn nomes() {
     assert_eq!(ler_nome_do_projecto(&nome_do_projecto(42, "Ana/B")), Some((42, Some("AnaB".into()))));
