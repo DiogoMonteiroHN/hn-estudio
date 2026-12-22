@@ -16,6 +16,7 @@ pub mod motor;
 pub mod ponte;
 pub mod seguir;
 pub mod tabelas;
+pub mod transicoes;
 
 use serde::Serialize;
 
@@ -33,18 +34,22 @@ pub fn imagem_tabelas(cor: Option<AjusteDeCor>, imagem: Option<ImagemDoClip>, is
     tauri::ipc::Response::new(tabelas::para_o_visor(cor, imagem, isolar))
 }
 
-/// Os trechos do motor para os clips dados, com as folhas dos efeitos.
+/// Os trechos do motor para os clips dados, com as folhas dos efeitos. Um clip com passagem leva também os fotogramas de
+/// antes do princípio e de depois do fim.
 pub fn trechos(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> (Vec<motor::Trecho>, Vec<folhas::Folha>) {
     let mut caderno = folhas::Caderno::default();
     let mut inicio_ms = 0;
+    let janelas = transicoes::janelas(p);
     let trechos = clips
         .iter()
         .zip(imagens)
         .map(|(c, &n)| {
             let i = do_clip(p, c);
-            let quadros = i.as_ref().map(|i| efeitos::do_clip(p, c, i, inicio_ms, n, &mut caderno)).unwrap_or_default();
+            let alcance = transicoes::alcance(&janelas, &c.id, n);
+            let antes = alcance.start.unsigned_abs() as usize;
+            let quadros = i.as_ref().map(|i| efeitos::do_clip(p, c, i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
             inicio_ms += c.duracao_ms();
-            motor::Trecho::novo(n, i.as_ref(), quadros)
+            motor::Trecho { antes, ..motor::Trecho::novo(n, i.as_ref(), quadros) }
         })
         .collect();
     (trechos, caderno.folhas)
@@ -69,7 +74,7 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let mut quadros = vec![];
     for (c, n) in clips.iter().zip(imagens) {
         if c.id == clip_id {
-            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, n, &mut caderno)).unwrap_or_default();
+            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, 0..n as i64, &mut caderno)).unwrap_or_default();
         }
         inicio_ms += c.duracao_ms();
     }

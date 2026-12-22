@@ -7,6 +7,52 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Imagem {
     pub clips: Vec<ImagemDoClip>,
+    /// Passagens entre planos (`imagem/transicoes.rs`). Sem nenhuma, os cortes são secos.
+    pub transicoes: Vec<Transicao>,
+}
+
+/// A passagem para um clip, a partir do que está antes dele. O que sai de facto (com a imagem que sobra) é o que
+/// `imagem::transicoes::janelas` diz.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Transicao {
+    /// O clip que ENTRA.
+    pub clip_id: String,
+    /// `movimento`, `foco`, `aproximacao` ou `luz`. Um código que esta versão não conhece é um corte seco.
+    pub codigo: String,
+    pub duracao_ms: i64,
+    /// Que parte da duração fica antes do corte (0,2 a 0,8).
+    pub corte: f64,
+    /// Para onde a imagem anda, em graus: 0 direita, 90 baixo, 180 esquerda, 270 cima. Só em `movimento` e `luz`.
+    pub direcao: f64,
+    /// Para onde se aproxima, de 0 a 1 no quadro. Só em `aproximacao`.
+    pub centro: [f64; 2],
+    /// `ia` ou `davi`.
+    pub por: String,
+    pub som: SomDaTransicao,
+}
+
+impl Default for Transicao {
+    fn default() -> Self {
+        Transicao {
+            clip_id: String::new(), codigo: String::new(), duracao_ms: 600, corte: 0.5, direcao: 180.0, centro: [0.5, 0.5], por: String::new(),
+            som: SomDaTransicao::default(),
+        }
+    }
+}
+
+/// O som da passagem (frente «ritmo»: `ritmo/transicoes_som.rs`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SomDaTransicao {
+    pub ligado: bool,
+    pub volume_db: f64,
+}
+
+impl Default for SomDaTransicao {
+    fn default() -> Self {
+        SomDaTransicao { ligado: true, volume_db: 0.0 }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

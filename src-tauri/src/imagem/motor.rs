@@ -9,6 +9,7 @@
 use super::efeitos::{Desenho, Mistura, Plana, Quadro};
 use super::folhas::Folha;
 use super::luz;
+use super::transicoes::{self, Passagem};
 use crate::projecto::ImagemDoClip;
 
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
@@ -28,14 +29,15 @@ pub struct Trecho {
     pub nitidez: f32,
     pub cantos: f32,
     pub grao: f32,
-    /// Um por fotograma do trecho; vazio = sem efeitos.
+    /// Um por fotograma do trecho; vazio = sem efeitos. Os primeiros `antes` são de antes do princípio (numa passagem).
     pub quadros: Vec<Quadro>,
+    pub antes: usize,
 }
 
 impl Trecho {
     pub fn novo(imagens: usize, i: Option<&ImagemDoClip>, quadros: Vec<Quadro>) -> Self {
         let de = |f: fn(&ImagemDoClip) -> f64| i.map_or(0.0, |i| f(i) as f32 / 100.0);
-        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao), quadros }
+        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao), quadros, antes: 0 }
     }
 
     fn sem_acabamento(&self) -> bool {
@@ -48,6 +50,9 @@ pub struct Motor {
     altura: usize,
     trechos: Vec<Trecho>,
     folhas: Vec<Folha>,
+    passagens: Vec<Passagem>,
+    /// Imagens do vídeo que ficam antes do primeiro trecho (num bloco): as passagens contam-se pelo vídeo inteiro.
+    desde: usize,
     /// 0 no centro, 1 nos cantos; só um quarto da imagem seria preciso, mas assim lê-se a direito.
     escuro: Vec<f32>,
 }
@@ -69,22 +74,50 @@ fn ruido(x: u32, y: u32, n: u32) -> f32 {
     ((v ^ (v >> 15)) >> 16) as f32 / 65535.0
 }
 
+/// Quanto cada ponto está perto de um canto (0 no centro).
+fn escuros(largura: usize, altura: usize) -> Vec<f32> {
+    let mut v = Vec::with_capacity(largura * altura);
+    for y in 0..altura {
+        let b = ((y as f32 + 0.5) / altura as f32 - 0.5) * 2.0;
+        for x in 0..largura {
+            let u = ((x as f32 + 0.5) / largura as f32 - 0.5) * 2.0;
+            let r = ((u * u + b * b) * 0.5).sqrt();
+            let t = ((r - CANTOS_DESDE) / (1.0 - CANTOS_DESDE)).clamp(0.0, 1.0);
+            v.push(t * t * (3.0 - 2.0 * t));
+        }
+    }
+    v
+}
+
 impl Motor {
     pub fn novo(largura: usize, altura: usize, trechos: Vec<Trecho>, folhas: Vec<Folha>) -> Self {
-        let mut escuro = Vec::new();
-        if trechos.iter().any(|t| t.cantos > 0.0) {
-            escuro.reserve(largura * altura);
-            for y in 0..altura {
-                let v = ((y as f32 + 0.5) / altura as f32 - 0.5) * 2.0;
-                for x in 0..largura {
-                    let u = ((x as f32 + 0.5) / largura as f32 - 0.5) * 2.0;
-                    let r = ((u * u + v * v) * 0.5).sqrt();
-                    let t = ((r - CANTOS_DESDE) / (1.0 - CANTOS_DESDE)).clamp(0.0, 1.0);
-                    escuro.push(t * t * (3.0 - 2.0 * t));
-                }
-            }
-        }
-        Motor { largura, altura, trechos, folhas, escuro }
+        let escuro = if trechos.iter().any(|t| t.cantos > 0.0) { escuros(largura, altura) } else { vec![] };
+        Motor { largura, altura, trechos, folhas, passagens: vec![], desde: 0, escuro }
+    }
+
+    pub fn com_passagens(self, passagens: Vec<Passagem>, desde: usize) -> Self {
+        // Os planos das passagens podem ser de outro bloco: contam também para os cantos.
+        let falta = self.escuro.is_empty() && passagens.iter().any(|x| x.sai.cantos > 0.0 || x.entra.cantos > 0.0);
+        let escuro = if falta { escuros(self.largura, self.altura) } else { self.escuro };
+        Motor { passagens, desde, escuro, ..self }
+    }
+
+    /// A passagem em que o fotograma `n` está: é preciso ler também o outro plano.
+    pub fn passagem(&self, n: usize) -> Option<&Passagem> {
+        let n = n + self.desde;
+        self.passagens.iter().find(|x| (x.janela.inicio..x.janela.fim).contains(&n))
+    }
+
+    /// Trata o fotograma `n`; numa passagem, `outro` é o fotograma do outro plano no mesmo instante.
+    pub fn tratar_e_juntar(&self, n: usize, imagem: &mut [u8], outro: Option<&mut Vec<u8>>, r: &mut Rascunho) {
+        self.tratar(n, imagem, r);
+        let (Some(x), Some(outro)) = (self.passagem(n), outro) else { return };
+        let no_video = n + self.desde;
+        let do_corte = no_video as i64 - x.janela.corte as i64;
+        // Antes do corte o outro é o que entra (ainda por começar); depois, o que sai (já acabado).
+        let (t, no_clip) = if do_corte < 0 { (&x.entra, do_corte) } else { (&x.sai, x.sai.imagens as i64 + do_corte) };
+        self.tratar_no_trecho(t, no_clip, n, outro, r);
+        transicoes::juntar(imagem, outro, self.largura, self.altura, &x.janela, no_video);
     }
 
     pub fn bytes_por_imagem(&self) -> usize {
@@ -100,8 +133,13 @@ impl Motor {
         }) else {
             return;
         };
+        self.tratar_no_trecho(t, (n + t.imagens - inicio) as i64, n, imagem, r);
+    }
+
+    /// `no_clip` pode ser negativo ou passar do fim: são os fotogramas a mais de uma passagem.
+    fn tratar_no_trecho(&self, t: &Trecho, no_clip: i64, n: usize, imagem: &mut [u8], r: &mut Rascunho) {
         let (l, a) = (self.largura, self.altura);
-        let quadro = t.quadros.get(n + t.imagens - inicio);
+        let quadro = usize::try_from(no_clip + t.antes as i64).ok().and_then(|k| t.quadros.get(k));
         if let Some(m) = quadro.and_then(|q| q.base) {
             r.copia.clear();
             r.copia.extend_from_slice(imagem);
@@ -319,7 +357,7 @@ mod testes {
         Motor::novo(l, a, vec![t], vec![]).tratar(n, &mut v, &mut Rascunho::default());
         v
     }
-    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, quadros: vec![] };
+    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, quadros: vec![], antes: 0 };
 
     #[test]
     fn liso_fica_liso_e_a_nitidez_so_mexe_nos_contornos() {

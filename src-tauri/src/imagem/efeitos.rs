@@ -223,8 +223,9 @@ pub trait Folhas {
     fn folha(&mut self, chave: &str, largura_do_video: u32) -> (usize, (f64, f64), (f64, f64));
 }
 
-/// O que se desenha em cada fotograma de um clip. `inicio_ms` é onde o clip começa na linha do tempo.
-pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64, imagens: usize, folhas: &mut dyn Folhas) -> Vec<Quadro> {
+/// O que se desenha em cada fotograma de um clip. `inicio_ms` é onde o clip começa na linha do tempo. `imagens` pode começar
+/// antes do clip e acabar depois (numa passagem): aí só contam o zoom e a luz, os efeitos são dos instantes dele.
+pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64, imagens: std::ops::Range<i64>, folhas: &mut dyn Folhas) -> Vec<Quadro> {
     let ligadas: Vec<(usize, &Camada)> = imagem.camadas.iter().enumerate().filter(|(_, c)| c.ligada).collect();
     let seguir = imagem.seguir.as_ref().filter(|s| s.serve(&clip.bruto_id));
     let luz = imagem.luz_da_unha().zip(seguir);
@@ -247,7 +248,8 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     };
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;
-    (0..imagens)
+    let dura = clip.duracao_ms() as f64;
+    imagens
         .map(|i| {
             let t = i as f64 * quadro_ms;
             let mut q = Quadro::default();
@@ -261,7 +263,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                 let no_bruto = clip.entrada_ms as f64 + t * clip.velocidade;
                 luz::no_quadro(l, luz::visivel(s, no_bruto), t, (w, h), unha, escala, roda)
             });
-            for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom") {
+            for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
                 desenhar(&cena, n, c, t, quadro_ms, &zooms, folhas, &mut q.desenhos);
             }
             q
@@ -370,7 +372,7 @@ mod testes {
         p
     }
     fn fazer(p: &Projecto, i: ImagemDoClip) -> Vec<Quadro> {
-        do_clip(p, &clip(), &i.limitada(), 0, 60, &mut Simples(vec![]))
+        do_clip(p, &clip(), &i.limitada(), 0, 0..60, &mut Simples(vec![]))
     }
     /// Onde, no vídeo, está o centro da folha.
     fn centro(d: &Desenho) -> (f64, f64) {

@@ -192,6 +192,24 @@ export type QuemManda = "voz" | "misto" | "musica";
 /** Cor avançada, luz e efeitos por clip (espelho de `projecto/imagem.rs`). */
 export interface Imagem {
   clips: ImagemDoClip[];
+  transicoes: Transicao[];
+}
+
+/** A passagem para um clip (espelho de `Transicao` em `projecto/imagem.rs`). O que sai de facto diz o Rust (`imagem_janelas`). */
+export interface Transicao {
+  /** O clip que ENTRA. */
+  clip_id: string;
+  /** `movimento`, `foco`, `aproximacao` ou `luz`. */
+  codigo: string;
+  duracao_ms: number;
+  /** Que parte fica antes do corte (0,2 a 0,8). */
+  corte: number;
+  /** Para onde a imagem anda, em graus: 0 direita, 90 baixo, 180 esquerda, 270 cima. */
+  direcao: number;
+  /** Para onde se aproxima, de 0 a 1 no quadro. */
+  centro: [number, number];
+  por: string;
+  som: { ligado: boolean; volume_db: number };
 }
 
 export interface ImagemDoClip {

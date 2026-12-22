@@ -86,7 +86,7 @@ const leve = (p: Projecto, i: ImagemDoClip): Projecto => ({
   corte: { transcricoes: [], sugestoes: [] },
   legendas: { ...p.legendas, blocos: [], textos: [] },
   ia: { planos: [], decisoes: [] },
-  imagem: { clips: [i] },
+  imagem: { clips: [i], transicoes: p.imagem.transicoes ?? [] },
 });
 
 const chaveDaFolha = (folha: string, largura: number) => `${largura}|${folha}`;
