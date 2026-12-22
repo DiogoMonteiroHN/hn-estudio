@@ -9,8 +9,8 @@
 //! 4. ombro suave nas altas luzes (o log guarda ~6 stops acima do cinzento que o Rec.709 não cabe);
 //! 5. curva de transferência Rec.709 (BT.709 OETF): o cinzento 18% fica a ~41%.
 //!
-//! ⚠️ As matrizes vêm do documento da Sony citado acima (valores transcritos; a confirmar contra o PDF original
-//! quando houver um bruto real do Davi para comparar com a LUT oficial da Sony «s709»/«LC-709»).
+//! As matrizes calculam-se das primárias publicadas pela Sony (ver o teste `matrizes_batem_com_as_primarias`).
+//! ⚠️ Falta comparar com um bruto real do Davi e com a LUT oficial da Sony («s709»/«LC-709»).
 //! É a conversão técnica e NADA mais: nenhum filtro de estilo por omissão, porque a cor da unha tem de ser a real
 //! (regra de edição; ver docs/regras-de-edicao.md). Qualquer «look» é uma escolha explícita, mais tarde, na Cor.
 
@@ -34,9 +34,9 @@ pub const SGAMUT3_CINE_PARA_709: [[f64; 3]; 3] = [
 
 /// S-Gamut3 → Rec.709 (linear).
 pub const SGAMUT3_PARA_709: [[f64; 3]; 3] = [
-    [1.846_778_9, -0.525_986_1, -0.320_792_8],
-    [-0.444_153_2, 1.533_369_4, -0.089_216_2],
-    [0.040_855_4, -0.020_711_7, 0.979_856_3],
+    [1.877_915_1, -0.794_168_8, -0.083_746_4],
+    [-0.176_807_0, 1.350_999_6, -0.174_192_6],
+    [-0.026_201_1, -0.148_422_3, 1.174_623_4],
 ];
 
 /// Ombro: até `joelho` fica igual; acima, comprime suavemente até 1,0 (nunca passa).
@@ -112,6 +112,48 @@ mod testes {
         for m in [SGAMUT3_CINE_PARA_709, SGAMUT3_PARA_709] {
             for l in m {
                 assert!((l.iter().sum::<f64>() - 1.0).abs() < 1e-4, "{l:?}");
+            }
+        }
+    }
+
+    type M3 = [[f64; 3]; 3];
+
+    fn inversa(m: M3) -> M3 {
+        let c = |a: usize, b: usize, d: usize, e: usize| m[a][b] * m[d][e] - m[a][e] * m[d][b];
+        let det = m[0][0] * c(1, 1, 2, 2) - m[0][1] * c(1, 0, 2, 2) + m[0][2] * c(1, 0, 2, 1);
+        [
+            [c(1, 1, 2, 2), -c(0, 1, 2, 2), c(0, 1, 1, 2)],
+            [-c(1, 0, 2, 2), c(0, 0, 2, 2), -c(0, 0, 1, 2)],
+            [c(1, 0, 2, 1), -c(0, 0, 2, 1), c(0, 0, 1, 1)],
+        ]
+        .map(|l| l.map(|v| v / det))
+    }
+
+    /// RGB linear → XYZ, a partir das primárias (x, y) e do branco D65.
+    fn para_xyz(primarias: [(f64, f64); 3]) -> M3 {
+        let xyz = |(x, y): (f64, f64)| [x / y, 1.0, (1.0 - x - y) / y];
+        let p = primarias.map(xyz);
+        let m: M3 = std::array::from_fn(|i| std::array::from_fn(|j| p[j][i]));
+        let (inv, branco) = (inversa(m), xyz((0.3127, 0.3290)));
+        let s: [f64; 3] = std::array::from_fn(|i| (0..3).map(|k| inv[i][k] * branco[k]).sum());
+        std::array::from_fn(|i| std::array::from_fn(|j| m[i][j] * s[j]))
+    }
+
+    /// Uma matriz mal transcrita também pode ter linhas que somam 1 (já aconteceu com a do S-Gamut3): só as
+    /// primárias publicadas provam que está certa.
+    #[test]
+    fn matrizes_batem_com_as_primarias() {
+        let de_xyz = inversa(para_xyz([(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)]));
+        for (nome, primarias, matriz) in [
+            ("S-Gamut3.Cine", [(0.766, 0.275), (0.225, 0.800), (0.089, -0.087)], SGAMUT3_CINE_PARA_709),
+            ("S-Gamut3", [(0.730, 0.280), (0.140, 0.855), (0.100, -0.050)], SGAMUT3_PARA_709),
+        ] {
+            let xyz = para_xyz(primarias);
+            for i in 0..3 {
+                for j in 0..3 {
+                    let certo: f64 = (0..3).map(|k| de_xyz[i][k] * xyz[k][j]).sum();
+                    assert!((matriz[i][j] - certo).abs() < 1e-5, "{nome} [{i}][{j}]: {} em vez de {certo}", matriz[i][j]);
+                }
             }
         }
     }

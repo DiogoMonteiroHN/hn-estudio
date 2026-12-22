@@ -62,7 +62,7 @@ fn fnv1a(texto: &str) -> u64 {
 /// Chave da cópia: caminho + tamanho + data de modificação do original + o que muda a imagem (curva, gamut).
 pub fn chave(caminho: &str, tamanho: u64, modificado_s: u64, curva: Option<&str>, gamut: Option<&str>) -> String {
     let base = format!(
-        "v3|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
+        "v4|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
         curva.unwrap_or("-"),
         gamut.unwrap_or("-")
     );
