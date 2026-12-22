@@ -27,6 +27,7 @@ import { useNavegacao } from "../base/navegacao";
 import type { PecaNaFila } from "../base/tipos";
 import { PrimeiroCorte } from "./PrimeiroCorte";
 import { ExtrasDoCorte } from "./extras";
+import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "./destino";
 import "./corte.css";
 
 const CHAVE_ULTIMO = "hn-estudio.corte.ultimo-projecto";
@@ -70,12 +71,15 @@ export default function Corte() {
   const [inicial, setInicial] = useState<Projecto | null>(null);
   const { projecto, alterar, estado } = useProjecto(caminho, inicial);
   const [erro, setErro] = useState<string | null>(null);
+  /** O destino da peça não se reconheceu e o projecto ficou com o de omissão (o cabeçalho avisa). */
+  const [avisoDestino, setAvisoDestino] = useState<string | null>(null);
   const nav = useNavegacao();
 
   const abrirCaminho = async (c: string) => {
     setErro(null);
     try {
       const p = await projectoAbrir(c);
+      setAvisoDestino(null);
       setCaminho(c);
       setInicial(p);
       guardarUltimo(c);
@@ -87,7 +91,17 @@ export default function Corte() {
   const criar = async (titulo: string, peca?: PecaNaFila | null) => {
     setErro(null);
     try {
-      const novo = await projectoNovo(titulo || "Peça sem título");
+      // O destino vem da peça (o 1.º dos destinos dela); sem peça, ou se não se reconhecer, fica o de omissão.
+      const pedido = peca?.destinos?.[0] ?? null;
+      const { destino, reconhecido } = destinoDoProjecto(pedido);
+      setAvisoDestino(
+        peca && !reconhecido
+          ? pedido
+            ? `O destino da peça («${pedido}») não está na tabela; ficou ${destino.nome}. Muda-o aqui se não for este.`
+            : `A peça não diz para onde vai; ficou ${destino.nome}. Muda-o aqui se não for este.`
+          : null,
+      );
+      const novo = await projectoNovo(titulo || "Peça sem título", destino);
       const p = peca ? { ...novo, peca: { ...novo.peca, id_hub: peca.id, marca: peca.marca ?? null } } : novo;
       const c = await projectoCaminhoPorOmissao(p.id);
       if (peca) lembrarProjectoDaPeca(peca.id, c);
@@ -124,7 +138,15 @@ export default function Corte() {
 
   return (
     <div className="ecra corte">
-      <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} reabrir={() => abrirCaminho(caminho)} />
+      <Cabecalho
+        projecto={projecto}
+        estado={estado}
+        caminho={caminho}
+        alterar={alterar}
+        reabrir={() => abrirCaminho(caminho)}
+        avisoDestino={avisoDestino}
+        mudouDestino={() => setAvisoDestino(null)}
+      />
       <Brutos projecto={projecto} alterar={alterar} />
       <ExtrasDoCorte projecto={projecto} alterar={alterar} />
       <PrimeiroCorte projecto={projecto} alterar={alterar} />
@@ -191,6 +213,8 @@ function Cabecalho(props: {
   caminho: string;
   alterar: (f: (p: Projecto) => Projecto) => void;
   reabrir?: () => void;
+  avisoDestino?: string | null;
+  mudouDestino?: () => void;
 }) {
   const { projecto: p, estado } = props;
   const [agora, setAgora] = useState(Date.now());
@@ -211,9 +235,26 @@ function Cabecalho(props: {
           }}
           aria-label="Título da peça"
         />
-        <div className="mut">
-          {d.nome} · {d.largura}×{d.altura} · {d.codec_video.toUpperCase()} · {String(d.volume_lufs).replace("-", "−")} LUFS
+        <div className="mut corte-linha">
+          <select
+              aria-label="Destino do vídeo"
+              value={DESTINOS_ESCOLHIVEIS.some((x) => x.id === d.codigo) ? d.codigo : ""}
+              onChange={(e) => {
+                const { destino } = destinoDoProjecto(e.target.value);
+                props.alterar((x) => ({ ...x, destino }));
+                props.mudouDestino?.();
+              }}
+            >
+              {!DESTINOS_ESCOLHIVEIS.some((x) => x.id === d.codigo) && <option value="">{d.nome}</option>}
+              {DESTINOS_ESCOLHIVEIS.map((x) => (
+                <option key={x.id} value={x.id}>{x.nome}</option>
+              ))}
+          </select>
+          <span>
+            {d.largura}×{d.altura} · {d.codec_video.toUpperCase()} · {String(d.volume_lufs).replace("-", "−")} LUFS
+          </span>
         </div>
+        {props.avisoDestino && <p className="corte-aviso">{props.avisoDestino}</p>}
       </div>
       <div className="corte-estado" title={estado.tipo === "erro" ? estado.mensagem : props.caminho}>
         <span className={"ponto" + (estado.tipo === "gravado" ? " ok" : estado.tipo === "erro" ? " erro" : "")} />
