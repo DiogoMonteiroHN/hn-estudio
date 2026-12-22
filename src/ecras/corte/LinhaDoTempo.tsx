@@ -11,6 +11,7 @@ import { nomeDoPlano } from "./nomeDoPlano";
 import type { Clip, Projecto } from "./projecto";
 import { LONGO_MS } from "../aula/aula";
 import { VistaGeral } from "../aula/VistaGeral";
+import { MarcasDoEspectador } from "../versoes/MarcasDoEspectador";
 import { PistaDasBatidas } from "../ritmo/Batidas"; // ritmo
 import { cursorDoVisor, moverCursorDoVisor, useCopiasProntas, useCursorDoVisor } from "./visorEventos";
 
@@ -242,6 +243,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
             </div>
           ))}
           {marca !== null && <div className="corte-marca" style={{ left: pct(marcaMs) }} />}
+          <MarcasDoEspectador projecto={projecto} total={total} />
           <Cursor projectoId={projecto.id} total={total} />
         </div>
         <PistaDasBatidas projecto={projecto} total={total} largura={`${zoom * 100}%`} />

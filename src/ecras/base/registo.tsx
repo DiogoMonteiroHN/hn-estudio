@@ -9,6 +9,7 @@ import { CapaNoMontar } from "../capa/Capa";
 import { CorSimples } from "../cor/Cor";
 import { MotionNoTexto } from "../motion/Motion";
 import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
+import { CompararVersoes } from "../versoes/CompararVersoes";
 import { NestaAula } from "../aula/NestaAula";
 import { EstePlano } from "../montar/EstePlano";
 import { CortesComAMusica, ResumoDosCortes, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
@@ -55,6 +56,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
   { onde: "ia-fez", primeiro: ["decidir", "rever"], Componente: EscolhasDaIa }, // olhos
   { onde: "ia-fez", Componente: TresVersoes }, // olhos
+  { onde: "ia-fez", Componente: CompararVersoes }, // o sítio de as comparar: só se vê quando se pede
   { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: NestaAula }, // só em vídeos longos

@@ -76,7 +76,8 @@ function tirar(url: string, momentos: number[], cancelado: () => boolean, cada: 
   fila = fila.then(correr).catch(() => undefined); // sem miniatura fica o fundo liso
 }
 
-export function Miniaturas({ url, entrada_ms, saida_ms }: { url: string | undefined; entrada_ms: number; saida_ms: number }) {
+/** `uma`: uma imagem só, a encher o sítio (fora da linha do tempo). */
+export function Miniaturas({ url, entrada_ms, saida_ms, uma = false }: { url: string | undefined; entrada_ms: number; saida_ms: number; uma?: boolean }) {
   const tela = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = tela.current;
@@ -86,12 +87,12 @@ export function Miniaturas({ url, entrada_ms, saida_ms }: { url: string | undefi
     const fazer = () => {
       const largura = c.clientWidth;
       if (largura < 4) return;
-      const n = Math.max(1, Math.min(MAXIMO_POR_PEDACO, Math.round(largura / 40)));
+      const n = uma ? 1 : Math.max(1, Math.min(MAXIMO_POR_PEDACO, Math.round(largura / 40)));
       const momentos = Array.from({ length: n }, (_, i) => Math.round((entrada_ms + ((i + 0.5) * (saida_ms - entrada_ms)) / n) / PASSO_MS) * PASSO_MS);
       const desenhar = () => {
         if (!vivo) return;
         c.width = largura * 2;
-        c.height = ALTURA * 2;
+        c.height = (uma ? c.clientHeight : ALTURA) * 2;
         const x = c.getContext("2d");
         const casa = c.width / n;
         let feitas = 0;
@@ -121,6 +122,6 @@ export function Miniaturas({ url, entrada_ms, saida_ms }: { url: string | undefi
       clearTimeout(espera);
       ver.disconnect();
     };
-  }, [url, entrada_ms, saida_ms]);
+  }, [url, entrada_ms, saida_ms, uma]);
   return <canvas ref={tela} className="corte-miniaturas" aria-hidden="true" />;
 }
