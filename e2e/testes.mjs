@@ -836,7 +836,14 @@ async function testarOlhos(browser, passo, foto) {
     const caixa = await browser.$('textarea[aria-label="O que queres mudar"]');
     await caixa.waitForDisplayed({ timeout: 5_000 });
     await caixa.setValue("tira este plano");
-    if ((await clicarBotao(browser, "Pedir")) !== "ok") throw new Error("botão «Pedir» indisponível");
+    // Pelo cartão: «Pedir» também é o começo do separador «Pedir mudanças», que vem antes.
+    const pediu = await browser.execute(() => {
+      const b = document.querySelector('.ia-conversa button[type="submit"]');
+      if (b?.textContent !== "Pedir" || b.disabled) return false;
+      b.click();
+      return true;
+    });
+    if (!pediu) throw new Error("botão «Pedir» indisponível");
     await browser.waitUntil(async () => (await planos()) === antes - 1, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não saiu" });
     await foto("96b-pedir-mudancas");
     await browser.execute(() => [...document.querySelectorAll(".ia-conversa button")].find((b) => b.textContent === "Desfazer").click());

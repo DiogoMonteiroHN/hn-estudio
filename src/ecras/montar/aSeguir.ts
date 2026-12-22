@@ -9,8 +9,8 @@ export function cortesPorDecidir(p: Projecto): Sugestao[] {
   return p.corte.sugestoes.filter((s) => s.estado === "pendente" && !emPergunta.has(s.id));
 }
 
-/** `temChave`: há chave da Anthropic, ou seja, a IA pode montar. Sem ela os cortes decidem-se um a um. */
-export function aSeguir(p: Projecto, temChave = false): { passo: Passo; titulo: string; texto: string } {
+/** `temIa`: a IA pode-se usar agora (`ia/disponivel.ts`). Sem ela os cortes decidem-se um a um. */
+export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: string; texto: string } {
   const ouvidos = new Set(p.corte.transcricoes.map((t) => t.bruto_id));
   const porOuvir = p.brutos.filter((b) => !ouvidos.has(b.id)).length;
   const perguntas = p.ia.decisoes.filter((d) => d.area === "corte" && d.estado === "pergunta");
@@ -18,7 +18,7 @@ export function aSeguir(p: Projecto, temChave = false): { passo: Passo; titulo: 
   const porDecidir = cortesPorDecidir(p).length;
   const montada = p.ia.decisoes.some((d) => d.area === "corte");
   // Quem já decidiu os cortes todos à mão, ou trocou planos, não precisa que a IA monte.
-  const podeMontar = temChave && !montada && p.ia.planos.length > 0 && porOuvir === 0 && !p.linha_do_tempo.editada_a_mao
+  const podeMontar = temIa && !montada && p.ia.planos.length > 0 && porOuvir === 0 && !p.linha_do_tempo.editada_a_mao
     && (porDecidir > 0 || p.corte.sugestoes.length === 0);
   if (p.brutos.length === 0) return { passo: "importar", titulo: "Importa o que filmaste", texto: "Escolhe os vídeos no cartão, ou no disco externo." };
   // Decidir vem antes de ouvir mais: o que falta ouvir pode ser um vídeo que se juntou a meio.
@@ -34,7 +34,7 @@ export function aSeguir(p: Projecto, temChave = false): { passo: Passo; titulo: 
     return {
       passo: "decidir",
       titulo: porDecidir === 1 ? "Decide 1 corte" : `Decide ${porDecidir} cortes`,
-      texto: temChave && !montada && !p.linha_do_tempo.editada_a_mao
+      texto: temIa && !montada && !p.linha_do_tempo.editada_a_mao
         ? "Um a um, ou todos de uma vez com «Montar com a IA»."
         : "Vê cada um e carrega em «Aceitar» ou «Agora não».",
     };
@@ -42,5 +42,5 @@ export function aSeguir(p: Projecto, temChave = false): { passo: Passo; titulo: 
   if (porOuvir > 0) {
     return { passo: "analisar", titulo: "Deixa a IA propor os cortes", texto: "Escolhe a música, se o vídeo levar, e carrega em «Analisar»." };
   }
-  return { passo: montada ? "rever" : "ver", titulo: montada && temChave ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Rever e entregar»." };
+  return { passo: montada ? "rever" : "ver", titulo: montada && temIa ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Rever e entregar»." };
 }

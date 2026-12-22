@@ -32,7 +32,7 @@ test("uma pergunta da IA passa à frente, e o corte dela não se conta duas veze
   assert.equal(aSeguir(projecto(["a"], ["a"], ["aceite"], [[]])).passo, "decidir");
 });
 
-test("com os brutos vistos e chave, manda a IA montar; depois de montar, manda ver", () => {
+test("com os brutos vistos e a IA disponível, manda a IA montar; depois de montar, manda ver", () => {
   const visto = (estados: string[]) => {
     const p = projecto(["a"], ["a"], estados);
     (p.ia.planos as unknown[]).push({ id: "v" });
@@ -41,7 +41,7 @@ test("com os brutos vistos e chave, manda a IA montar; depois de montar, manda v
   const MONTAR = "Deixa a IA montar o vídeo";
   assert.equal(aSeguir(visto(["pendente"]), true).titulo, MONTAR);
   assert.equal(aSeguir(visto([]), true).titulo, MONTAR);
-  // Sem chave, sem brutos vistos ou com os cortes já todos decididos, fica o caminho de sempre.
+  // Sem a IA, sem brutos vistos ou com os cortes já todos decididos, fica o caminho de sempre.
   assert.equal(aSeguir(visto(["pendente"]), false).titulo, "Decide 1 corte");
   assert.equal(aSeguir(projecto(["a"], ["a"], ["pendente"]), true).titulo, "Decide 1 corte");
   assert.equal(aSeguir(visto(["aceite"]), true).passo, "ver");
