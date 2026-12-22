@@ -118,3 +118,19 @@ export const corteLegendasVerificar = (projecto: Projecto) =>
 /** Pára a exportação a correr (o `corteExportar` em curso falha com `EXPORTACAO_CANCELADA`). */
 export const corteExportarCancelar = () => invoke<void>("corte_exportar_cancelar");
 export const EXPORTACAO_CANCELADA = "exportação cancelada";
+
+// ───────── Cópias comprimidas dos brutos, para o Drive (F2 · src-tauri/src/corte/arquivo.rs) ─────────
+
+export interface ResultadoDoArquivo {
+  copias: { bruto_id: string; comprimido: NonNullable<Bruto["comprimido"]>; em_cache: boolean; demorou_ms: number }[];
+  /** os brutos que não deram; os outros ficam feitos na mesma */
+  erros: { bruto_id: string; nome: string; mensagem: string }[];
+}
+/** Evento `arquivo-progresso`. */
+export interface ProgressoDoArquivo { bruto_id: string; nome: string; numero: number; total: number; fraccao: number }
+
+/** Faz as cópias dos brutos da linha do tempo; as já feitas reaproveitam-se. Gravar cada `comprimido` no projecto. */
+export const arquivoFazer = (projecto: Projecto) => invoke<ResultadoDoArquivo>("arquivo_fazer", { projecto });
+export const arquivoCancelar = () => invoke<void>("arquivo_cancelar");
+/** Pasta das cópias neste computador: também é para aqui que se descarregam as do Drive. */
+export const arquivoPasta = () => invoke<string>("arquivo_pasta");

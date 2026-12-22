@@ -47,6 +47,11 @@ export interface Bruto {
   comprimido: {
     caminho: string | null;
     drive_id: string | null;
+    /** nome do ficheiro, o mesmo em qualquer computador e no Drive */
+    nome?: string | null;
+    tamanho_bytes?: number | null;
+    codec?: string | null;
+    bits?: number | null;
     largura: number | null;
     altura: number | null;
   } | null;

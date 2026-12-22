@@ -146,6 +146,16 @@ pub struct Comprimido {
     /// Ficheiro no Drive (id), quando já subiu.
     #[serde(default)]
     pub drive_id: Option<String>,
+    /// Nome do ficheiro (`corte::arquivo::nome_da_copia`): o mesmo em qualquer computador e no Drive.
+    #[serde(default)]
+    pub nome: Option<String>,
+    #[serde(default)]
+    pub tamanho_bytes: Option<u64>,
+    #[serde(default)]
+    pub codec: Option<String>,
+    /// Bits por componente (10; 8 só num bruto que não é log, em computadores sem codificador de 10 bits).
+    #[serde(default)]
+    pub bits: Option<u32>,
     #[serde(default)]
     pub largura: Option<u32>,
     #[serde(default)]

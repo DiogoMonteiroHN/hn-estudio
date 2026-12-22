@@ -50,7 +50,7 @@ struct Progresso {
 }
 
 /// FNV-1a de 64 bits: estável entre versões do Rust (o `DefaultHasher` não promete isso).
-fn fnv1a(texto: &str) -> u64 {
+pub(super) fn fnv1a(texto: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in texto.as_bytes() {
         h ^= u64::from(*b);

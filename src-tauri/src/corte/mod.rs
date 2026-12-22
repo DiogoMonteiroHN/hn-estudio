@@ -1,5 +1,6 @@
 //! F1 · Primeiro corte automático: importar brutos, ler metadados, transcrever, sugerir cortes, exportar.
 
+pub mod arquivo; // F2 · cópias comprimidas dos brutos para o Drive
 pub mod audio;
 pub mod chaves;
 pub mod claude;

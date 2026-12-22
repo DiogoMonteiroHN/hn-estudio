@@ -182,7 +182,7 @@ pub fn codificador() -> &'static str {
     })
 }
 
-fn args_codificador(c: &str) -> Vec<String> {
+pub(super) fn args_codificador(c: &str) -> Vec<String> {
     let v: &[&str] = match c {
         "libx264" => &["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high"],
         "h264_nvenc" => &["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", "19", "-b:v", "12M", "-maxrate", "16M", "-bufsize", "24M", "-profile:v", "high"],
@@ -338,7 +338,7 @@ fn guardar_pronto(parcial: Parcial, saida: &Path) -> Result<(PathBuf, Option<Str
 }
 
 /// Apaga o ficheiro parcial se a exportação não chegar ao fim (erro ou cancelada).
-struct Parcial(PathBuf);
+pub(super) struct Parcial(pub(super) PathBuf);
 impl Drop for Parcial {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
@@ -347,7 +347,7 @@ impl Drop for Parcial {
 
 /// Corre o ffmpeg até ao fim, passando cada linha do stdout, e mata-o se `cancelar` passar a verdadeiro.
 /// Devolve (correu bem, stderr).
-fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(bool, String), String> {
+pub(super) fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(bool, String), String> {
     c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
     let (stdout, stderr) = (filho.stdout.take().unwrap(), filho.stderr.take().unwrap());
