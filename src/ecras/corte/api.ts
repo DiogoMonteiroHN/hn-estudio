@@ -65,6 +65,8 @@ export interface Analise {
 }
 export interface Relatorio {
   ficheiro: string;
+  /** Ex.: o nome pedido estava preso e o vídeo ficou com outro. */
+  aviso: string | null;
   duracao_ms: number;
   codificador: string;
   volume_original_lufs: number | null;

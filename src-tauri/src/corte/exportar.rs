@@ -26,6 +26,8 @@ use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 #[derive(Debug, Clone, Serialize)]
 pub struct Relatorio {
     pub ficheiro: String,
+    /// O que o Davi tem de saber (ex.: ficou com outro nome). `null` se correu como pedido.
+    pub aviso: Option<String>,
     pub duracao_ms: i64,
     pub codificador: String,
     /// Volume integrado medido ANTES de normalizar (LUFS).
@@ -109,10 +111,12 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
         let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
         if com_video {
             let mut f = format!("[{k}:v]trim=start={ini}:end={fim},setpts=(PTS-STARTPTS)/{vel}");
+            // `in_range=tv` mesmo que o ficheiro venha marcado `pc`: a LUT conta os códigos do S-Log3 a partir da gama
+            // legal (CV = 64 + x·876), por isso o que interessa é o código gravado e não a etiqueta.
             let log = b.media.cor.curva.as_deref() == Some("s-log3");
             if log {
                 let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-                f.push_str(&format!(",scale=in_color_matrix=bt709,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
+                f.push_str(&format!(",scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
             }
             // Matriz explícita: sem isto o ffmpeg volta de RGB para YUV em BT.601 e o ficheiro, marcado BT.709, sai com
             // as cores desviadas (defeito 3, 22/12/2026). As Sony codificam o S-Log3 com a matriz 709; um bruto que já
@@ -300,6 +304,29 @@ fn recusar_se_for_bruto(p: &Projecto, saida: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Põe o vídeo pronto no sítio. Se o nome pedido estiver preso (o vídeo antigo aberto no leitor), guarda-o ao lado com
+/// o primeiro nome livre: `Reel (2).mp4`. Se nem isso der, o parcial fica onde está — um render pronto nunca se perde.
+/// Devolve o caminho final e o aviso a mostrar.
+fn guardar_pronto(parcial: Parcial, saida: &Path) -> Result<(PathBuf, Option<String>), String> {
+    // O `rename` troca o ficheiro que lá estiver (também no Windows).
+    let Err(e) = std::fs::rename(&parcial.0, saida) else { return Ok((saida.to_path_buf(), None)) };
+    let nome = saida.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let livre = (2..100).map(|n| saida.with_file_name(format!("{nome} ({n}).mp4"))).find(|c| !c.exists());
+    if let Some(outro) = livre {
+        if std::fs::rename(&parcial.0, &outro).is_ok() {
+            let aviso = format!(
+                "Não consegui substituir {} (está aberto noutro programa?). O vídeo novo ficou guardado como {}.",
+                saida.display(),
+                outro.display()
+            );
+            return Ok((outro, Some(aviso)));
+        }
+    }
+    let onde = parcial.0.display().to_string();
+    std::mem::forget(parcial); // não apagar: é o vídeo pronto
+    Err(format!("o vídeo ficou pronto mas não consegui dar-lhe o nome final ({e}); está em {onde}"))
+}
+
 /// Apaga o ficheiro parcial se a exportação não chegar ao fim (erro ou cancelada).
 struct Parcial(PathBuf);
 impl Drop for Parcial {
@@ -479,12 +506,11 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     if !bem {
         return Err(format!("a exportação falhou ({cod}): {}", erros.lines().rev().take(4).collect::<Vec<_>>().join(" / ")));
     }
-    // O `rename` troca o ficheiro que lá estiver (também no Windows).
-    std::fs::rename(&parcial.0, saida)
-        .map_err(|e| format!("o vídeo ficou pronto mas não consegui gravá-lo em {} (está aberto noutro programa?): {e}", saida.display()))?;
+    let (ficheiro, aviso) = guardar_pronto(parcial, saida)?;
     progresso(1.0);
     Ok(Relatorio {
-        ficheiro: saida.to_string_lossy().into_owned(),
+        ficheiro: ficheiro.to_string_lossy().into_owned(),
+        aviso,
         duracao_ms,
         codificador: cod.to_string(),
         volume_original_lufs: medida.and_then(|m| m.input_i.parse().ok()),
@@ -524,7 +550,7 @@ mod testes {
     fn bruto_de_teste(pasta: &std::path::Path, fps: u32, segundos: u32) -> Option<Bruto> {
         let f = pasta.join("bruto.mp4");
         let ok = Command::new("ffmpeg")
-            .args(["-v", "error", "-f", "lavfi", "-i", &format!("testsrc2=size=640x360:rate={fps}"), "-f", "lavfi", "-i",
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc2=size=640x360:rate={fps}"), "-f", "lavfi", "-i",
                    "sine=frequency=300:sample_rate=48000,volume=0.1", "-t", &segundos.to_string(), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-shortest"])
             .arg(&f).status().ok()?;
         ok.success().then(|| Bruto {
@@ -687,6 +713,70 @@ mod testes {
         assert_eq!(r.unwrap_err(), CANCELADA);
         assert_eq!(std::fs::read(&saida).unwrap(), b"versao anterior");
         assert!(!caminho_parcial(&saida).exists());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Se o nome final não se puder gravar (vídeo antigo aberto no leitor), o render não se perde: fica com outro nome.
+    #[test]
+    fn nome_ocupado_guarda_ao_lado() {
+        let pasta = std::env::temp_dir().join(format!("hn-ocupado-{}", crate::projecto::novo_id()));
+        // Uma pasta com coisas dentro, no sítio do ficheiro: o `rename` falha como falharia com o ficheiro preso.
+        std::fs::create_dir_all(pasta.join("final.mp4").join("x")).unwrap();
+        let Some(p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        std::fs::write(pasta.join("final (2).mp4"), b"outro").unwrap();
+        let r = exportar(&p, &pasta.join("final.mp4"), &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+        assert!(r.ficheiro.ends_with("final (3).mp4"), "{}", r.ficheiro);
+        assert!(duracao_stream(Path::new(&r.ficheiro), "v:0") > 0.5);
+        assert_eq!(std::fs::read(pasta.join("final (2).mp4")).unwrap(), b"outro");
+        assert!(!pasta.join("final.parte.mp4").exists());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn sem_nome_livre_o_parcial_nao_se_apaga() {
+        let pasta = std::env::temp_dir().join(format!("hn-semnome-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let parcial = pasta.join("final.parte.mp4");
+        std::fs::write(&parcial, b"video pronto").unwrap();
+        // A pasta de destino não existe: falham o nome pedido e todos os alternativos.
+        let e = guardar_pronto(Parcial(parcial.clone()), &pasta.join("nao-existe").join("final.mp4")).unwrap_err();
+        assert!(e.contains("final.parte.mp4"), "{e}");
+        assert_eq!(std::fs::read(&parcial).unwrap(), b"video pronto");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// O mesmo cinzento S-Log3 (CV 420 em 10 bits = 105 em 8) dá a mesma saída com o ficheiro marcado `tv` ou `pc`.
+    #[test]
+    fn slog3_nao_depende_da_etiqueta_de_gama() {
+        let pasta = std::env::temp_dir().join(format!("hn-gama-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        std::fs::write(pasta.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).unwrap();
+        let mut ys = Vec::new();
+        for (nome, completa) in [("tv", "0"), ("pc", "1")] {
+            let Some(mut b) = bruto_de_teste(&pasta, 30, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+            let f = pasta.join(format!("{nome}.mp4"));
+            let ok = Command::new("ffmpeg")
+                .args(["-v", "error", "-i", &b.original.caminho, "-vf", "geq=lum=105:cb=128:cr=128", "-c:v", "libx264", "-qp", "1",
+                       "-bsf:v", &format!("h264_metadata=video_full_range_flag={completa}")])
+                .arg(&f).status().unwrap();
+            assert!(ok.success());
+            b.original.caminho = f.to_string_lossy().into();
+            b.media.cor.curva = Some("s-log3".into());
+            let mut p = novo("gama", None);
+            p.brutos.push(b);
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
+            let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, "anull");
+            let o = Command::new("ffmpeg").current_dir(&pasta)
+                .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
+                       "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])
+                .output().unwrap();
+            assert!(!o.stdout.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
+            ys.push(o.stdout[1080 * 960 + 540] as i32);
+        }
+        eprintln!("cinzento médio, tv e pc: {ys:?}");
+        assert!((ys[0] - ys[1]).abs() <= 1, "{ys:?}");
+        // 41% em gama legal: 16 + 0,409 × 219 ≈ 106.
+        assert!((ys[0] - 106).abs() <= 2, "{ys:?}");
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

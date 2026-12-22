@@ -667,6 +667,7 @@ function Exportar({ projecto }: { projecto: Projecto }) {
       {avisos.map((a) => (
         <p key={a} className="corte-aviso">{a}</p>
       ))}
+      {relatorio?.aviso && <p className="corte-aviso">{relatorio.aviso}</p>}
       {relatorio && (
         <p className="corte-ok">
           Feito: {relatorio.ficheiro} · {duracao(relatorio.duracao_ms)} · {relatorio.legendas} legendas · volume{" "}
