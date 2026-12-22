@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
-use super::{cor, exportar, ferramentas};
+use super::{arquivo, cor, exportar, ferramentas};
 use crate::projecto::{Bruto, Projecto};
 
 /// Lado menor da cópia, em píxeis.
@@ -138,19 +138,22 @@ fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
     (curva, curva.and(b.media.cor.gamut.as_deref()))
 }
 
-/// Chave da cópia de um bruto, e se o original está no disco.
+/// Chave da cópia de um bruto, e se o original está no disco. A ler da cópia comprimida, a chave é a do original
+/// guardado no projecto: no caminho dele pode estar outro vídeo.
 fn chave_do_bruto(b: &Bruto) -> (String, bool) {
-    let (tamanho, modificado, no_disco) =
-        tamanho_e_data(&b.original.caminho, (b.original.tamanho_bytes, b.original.modificado_em.as_deref()));
+    let guardado = (b.original.tamanho_bytes, b.original.modificado_em.as_deref());
+    let (tamanho, modificado, no_disco) = match arquivo::fonte(b) {
+        Ok(arquivo::Fonte::Copia(_)) => (guardado.0, segundos_de(guardado.1), false),
+        _ => tamanho_e_data(&b.original.caminho, guardado),
+    };
     let (curva, gamut) = cor_do_bruto(b);
     (chave(&b.original.caminho, tamanho, modificado, curva, gamut), no_disco)
 }
 
 /// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
 pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
-    let original = PathBuf::from(&b.original.caminho);
     let (curva, gamut) = cor_do_bruto(b);
-    let (k, no_disco) = chave_do_bruto(b);
+    let (k, _) = chave_do_bruto(b);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
     let t = tranca(&k);
@@ -159,14 +162,8 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
         marcar_uso(&final_);
         return Ok(CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 });
     }
-    if !no_disco {
-        return Err(format!(
-            "não encontro o bruto {} ({}){}",
-            b.nome,
-            b.original.caminho,
-            b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
-        ));
-    }
+    // O original ou, sem ele, a cópia comprimida (a mesma regra do exportar).
+    let original = arquivo::fonte(b)?.caminho();
     fs::create_dir_all(pasta_cache).map_err(|e| format!("não consegui criar a cache: {e}"))?;
     if curva == Some("s-log3") {
         fs::write(pasta_cache.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;

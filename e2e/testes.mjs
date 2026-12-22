@@ -7,7 +7,7 @@
 // vídeo de teste da Capa). Nada da empresa: os vídeos e a voz são gerados aqui.
 
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -479,7 +479,56 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       throw new Error(`a música não se ouve no vídeo: agudos a ${som.agudos} dB (sem música: ${semMusica?.agudos})`);
     }
   });
+  // Cópias comprimidas (F2): fazem-se, e com os originais fora do sítio o editor vive delas; quando voltam, usa-os.
+  await passo("sem o original: usa a cópia comprimida", async () => {
+    await browser.execute(() => window.__hnTeste.ir("inicio"));
+    await browser.pause(1500); // o Corte grava ao sair
+    await browser.execute(() => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      window.__hnArquivo = null;
+      (async () => {
+        const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+        const p = await invocar("projecto_abrir", { caminho });
+        const inicio = performance.now();
+        const r = await invocar("arquivo_fazer", { projecto: p });
+        const ms = Math.round(performance.now() - inicio);
+        for (const c of r.copias) p.brutos.find((b) => b.id === c.bruto_id).comprimido = c.comprimido;
+        await invocar("projecto_gravar", { caminho, projecto: p });
+        window.__hnArquivo = { ms, erros: r.erros, copias: r.copias.map((c) => c.comprimido), originais: p.brutos.map((b) => b.original.caminho) };
+      })().catch((e) => (window.__hnArquivo = { falhou: String(e) }));
+    });
+    await browser.waitUntil(() => browser.execute(() => Boolean(window.__hnArquivo)), {
+      timeout: 240_000, interval: 1000, timeoutMsg: "as cópias comprimidas não acabaram em 4 min",
+    });
+    const r = await browser.execute(() => window.__hnArquivo);
+    console.log(`[arquivo] ${JSON.stringify(r)}`);
+    if (r.falhou || r.erros.length) throw new Error(`as cópias falharam: ${r.falhou ?? JSON.stringify(r.erros)}`);
+    if (r.copias.length === 0 || r.copias.some((c) => c.bits !== 10)) throw new Error("esperava cópias em 10 bits");
+
+    const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
+    for (const o of r.originais) renameSync(o, `${o}.fora`);
+    try {
+      await browser.execute(() => window.__hnTeste.ir("corte"));
+      await esperarTexto(browser, "a usar a cópia comprimida", 20_000, "o Corte não disse que estava a usar a cópia");
+      await foto("96-da-copia-comprimida");
+      const { total } = await visor(browser);
+      rmSync(mp4, { force: true });
+      await exportarNoEntregar(browser, mp4);
+      const m = medidas(mp4);
+      if (!m || m.l !== 1080 || m.a !== 1920) throw new Error(`da cópia, o MP4 saiu ${JSON.stringify(m)}`);
+      const som = medirSom(mp4);
+      if (!(Math.abs(som.ms - total) < 150)) throw new Error(`da cópia, o vídeo tem ${som.ms} ms e a linha do tempo ${total}`);
+      await voltarAoCorte(browser);
+    } finally {
+      for (const o of r.originais) renameSync(`${o}.fora`, o);
+    }
+    await browser.execute(() => window.dispatchEvent(new Event("focus")));
+    await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("a usar a cópia comprimida"), {
+      timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Corte continuou na cópia",
+    });
+  });
 }
+
 
 async function irParaEntregar(browser) {
   if ((await clicarBotao(browser, "Ir para o Entregar")) !== "ok") throw new Error("botão «Ir para o Entregar» indisponível");

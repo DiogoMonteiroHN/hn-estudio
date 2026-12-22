@@ -264,12 +264,7 @@ async fn ouvir_bruto(
     if let Some(t) = transcricao_sem_som(b) {
         return Ok(t);
     }
-    let original = std::path::PathBuf::from(&b.original.caminho);
-    let fonte = if original.is_file() {
-        original
-    } else {
-        b.comprimido.as_ref().and_then(|c| c.caminho.clone()).map(Into::into).ok_or("o original não está acessível")?
-    };
+    let fonte = super::arquivo::fonte(b)?.caminho();
     let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if chave_scribe.is_some() { "flac" } else { "wav" }));
     let r = async {
         let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);

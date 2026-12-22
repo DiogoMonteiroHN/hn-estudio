@@ -38,22 +38,7 @@ pub struct Relatorio {
 
 /// Bruto a usar: o original se estiver acessível; senão a cópia comprimida.
 fn ficheiro_do_bruto(b: &Bruto) -> Result<PathBuf, String> {
-    let original = PathBuf::from(&b.original.caminho);
-    if original.is_file() {
-        return Ok(original);
-    }
-    if let Some(c) = b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()) {
-        let c = PathBuf::from(c);
-        if c.is_file() {
-            return Ok(c);
-        }
-    }
-    Err(format!(
-        "não encontro o bruto {} ({}){}",
-        b.nome,
-        b.original.caminho,
-        b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
-    ))
+    super::arquivo::fonte(b).map(super::arquivo::Fonte::caminho)
 }
 
 fn clips_de_video(p: &Projecto) -> Vec<Clip> {

@@ -70,6 +70,7 @@ pub fn run() {
             corte::arquivo::arquivo_fazer,
             corte::arquivo::arquivo_cancelar,
             corte::arquivo::arquivo_pasta,
+            corte::arquivo::brutos_fontes,
             corte::comandos::chaves_estado,
             corte::comandos::chave_guardar,
             corte::comandos::chave_apagar,

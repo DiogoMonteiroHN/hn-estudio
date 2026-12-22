@@ -52,7 +52,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `original.caminho` | caminho absoluto onde foi importado (disco externo do Davi) |
 | `original.disco` | etiqueta do disco, para avisar «liga o disco X» (null se não se souber) |
 | `original.tamanho_bytes`, `original.modificado_em` | para reconhecer o mesmo ficheiro se mudar de caminho |
-| `comprimido` | null, ou a cópia comprimida que sobe ao Drive (só os brutos da linha do tempo, completos; `corte::arquivo`): `caminho` neste computador, `nome` do ficheiro (o mesmo em qualquer computador e no Drive), `drive_id` (null = falta subir), `largura`, `altura`, `tamanho_bytes`, `codec`, `bits`. A cor não é convertida: vale `media.cor` |
+| `comprimido` | null, ou a cópia comprimida que sobe ao Drive (só os brutos da linha do tempo, completos; `corte::arquivo`): `caminho` neste computador, `nome` do ficheiro (o mesmo em qualquer computador e no Drive), `drive_id` (null = falta subir), `largura`, `altura`, `tamanho_bytes`, `codec`, `bits`. A cor não é convertida: vale `media.cor`. Quem lê um bruto usa `arquivo::fonte`: o original se estiver acessível (e tiver o tamanho certo), senão a cópia |
 | `media` | o que o ffprobe leu: `duracao_ms`, `largura`, `altura`, `fps_num`/`fps_den`, `codec_video`, `bits`, `rotacao`, `audio` (`canais`, `taxa_hz`, `codec`) |
 | `media.cor` | `curva` (`s-log3`, `rec709`, `hlg`… ou null), `gamut` (`s-gamut3.cine`…), `fonte` (`xml-sony`, `xml-sony-embutido`, `ffprobe`, `manual`) |
 | `claquete` | null, ou `cena`, `take`, `plano` lidos do QR (F2 escreve aqui) |

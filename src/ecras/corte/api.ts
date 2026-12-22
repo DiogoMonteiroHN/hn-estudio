@@ -132,5 +132,15 @@ export interface ProgressoDoArquivo { bruto_id: string; nome: string; numero: nu
 /** Faz as cópias dos brutos da linha do tempo; as já feitas reaproveitam-se. Gravar cada `comprimido` no projecto. */
 export const arquivoFazer = (projecto: Projecto) => invoke<ResultadoDoArquivo>("arquivo_fazer", { projecto });
 export const arquivoCancelar = () => invoke<void>("arquivo_cancelar");
+/** De onde se lê cada bruto agora: o original, a cópia comprimida (sem o disco, ou com outro vídeo no lugar) ou nada. */
+export interface FonteDoBruto {
+  bruto_id: string;
+  de: "original" | "copia" | "nenhuma";
+  /** no caminho do original está outro vídeo */
+  trocado: boolean;
+  /** a cópia tem menos resolução do que o destino pede */
+  curta: boolean;
+}
+export const brutosFontes = (projecto: Projecto) => invoke<FonteDoBruto[]>("brutos_fontes", { projecto });
 /** Pasta das cópias neste computador: também é para aqui que se descarregam as do Drive. */
 export const arquivoPasta = () => invoke<string>("arquivo_pasta");

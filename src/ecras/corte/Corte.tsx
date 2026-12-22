@@ -18,7 +18,8 @@ import {
   duracao,
   EXTENSOES_VIDEO,
   ferramentasEstado,
-  ficheirosExistem,
+  brutosFontes,
+  type FonteDoBruto,
   fps,
   nomeDaCurva,
   testeGanchos,
@@ -361,15 +362,24 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   const [aImportar, setAImportar] = useState(0);
   const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
   const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
-  const [existem, setExistem] = useState<Record<string, boolean>>({});
+  const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
 
   const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
   useEffect(() => {
-    if (caminhos.length === 0) return;
-    ficheirosExistem(caminhos)
-      .then((r) => setExistem(Object.fromEntries(caminhos.map((c, i) => [c, r[i]]))))
-      .catch(() => undefined);
-  }, [caminhos]);
+    if (projecto.brutos.length === 0) return;
+    let vivo = true;
+    const ver = () =>
+      void brutosFontes(projecto)
+        .then((r) => vivo && setFontes(Object.fromEntries(r.map((f) => [f.bruto_id, f]))))
+        .catch(() => undefined);
+    ver();
+    // Ligar ou desligar o disco faz-se fora do editor: ao voltar à janela, vê-se outra vez.
+    window.addEventListener("focus", ver);
+    return () => {
+      vivo = false;
+      window.removeEventListener("focus", ver);
+    };
+  }, [projecto.brutos, projecto.destino]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const importar = async () => {
     const gancho = (await testeGanchos()).importar; // só nos testes automáticos
@@ -436,7 +446,8 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
     alterar((p) => semBruto(p, b.id));
   };
 
-  const emFalta = projecto.brutos.filter((b) => existem[b.original.caminho] === false);
+  const emFalta = projecto.brutos.filter((b) => fontes[b.id]?.de === "nenhuma");
+  const daCopia = projecto.brutos.filter((b) => fontes[b.id]?.de === "copia");
   const discos = [...new Set(emFalta.map((b) => b.original.disco).filter(Boolean))];
 
   return (
@@ -463,10 +474,22 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
         </p>
       )}
 
+      {daCopia.length > 0 && (
+        <p className="corte-aviso" role="status">
+          {daCopia.length === 1 ? "Um bruto está" : `${daCopia.length} brutos estão`} a usar a cópia comprimida, no visor e na
+          exportação: {daCopia.some((b) => fontes[b.id].trocado)
+            ? "no lugar do original está outro vídeo com o mesmo nome."
+            : "o original não está acessível."}{" "}
+          Quando ligares o disco{[...new Set(daCopia.map((b) => b.original.disco).filter(Boolean))].map((d) => ` ${d}`).join(",")}, o
+          editor volta ao original sozinho.
+          {daCopia.some((b) => fontes[b.id].curta) && " Para este destino, a cópia tem menos resolução do que devia."}
+        </p>
+      )}
+
       {projecto.brutos.length > 0 && (
         <ul className="corte-brutos">
           {projecto.brutos.map((b) => (
-            <LinhaBruto key={b.id} b={b} emFalta={existem[b.original.caminho] === false} mudarCurva={mudarCurva} tirar={tirar} />
+            <LinhaBruto key={b.id} b={b} emFalta={fontes[b.id]?.de === "nenhuma"} daCopia={fontes[b.id]?.de === "copia"} mudarCurva={mudarCurva} tirar={tirar} />
           ))}
         </ul>
       )}
@@ -517,6 +540,7 @@ export function semBruto(p: Projecto, id: string): Projecto {
 function LinhaBruto(props: {
   b: Bruto;
   emFalta: boolean;
+  daCopia: boolean;
   mudarCurva: (id: string, curva: string) => void;
   tirar: (b: Bruto) => void;
 }) {
@@ -543,7 +567,7 @@ function LinhaBruto(props: {
         </div>
         <div className="mut">
           {detalhes.join(" · ")}
-          {b.original.disco ? ` · disco ${b.original.disco}` : ""}
+          {props.daCopia ? " · da cópia comprimida" : b.original.disco ? ` · disco ${b.original.disco}` : ""}
         </div>
       </div>
       <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={

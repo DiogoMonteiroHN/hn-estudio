@@ -26,6 +26,81 @@ const RECEITA: &str = "a1";
 /// HEVC em 10 bits pela placa gráfica; sem ela, por software (o x265 só existe em desenvolvimento, é GPL).
 const DE_10_BITS: [&str; 5] = ["hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265", "libsvtav1"];
 
+/// De onde se lê um bruto neste momento.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fonte {
+    Original(PathBuf),
+    Copia(PathBuf),
+}
+
+impl Fonte {
+    pub fn caminho(self) -> PathBuf {
+        match self {
+            Fonte::Original(c) | Fonte::Copia(c) => c,
+        }
+    }
+}
+
+/// O ficheiro no caminho do original é outro? As câmaras repetem os nomes (C0001…): com outro disco ligado na mesma
+/// letra, o caminho existe e o vídeo é outro. Reconhece-se pelo tamanho.
+fn trocado(b: &Bruto) -> bool {
+    let guardado = b.original.tamanho_bytes;
+    guardado > 0 && std::fs::metadata(&b.original.caminho).is_ok_and(|m| m.is_file() && m.len() != guardado)
+}
+
+/// A regra única para ler um bruto (visor, análise, exportação): o original, se estiver acessível; senão a cópia
+/// comprimida. Decide-se de cada vez, por isso o original volta a usar-se mal o disco se ligue.
+pub fn fonte(b: &Bruto) -> Result<Fonte, String> {
+    let original = PathBuf::from(&b.original.caminho);
+    let copia = b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()).map(PathBuf::from).filter(|c| c.is_file());
+    match copia {
+        Some(c) if !original.is_file() || trocado(b) => Ok(Fonte::Copia(c)),
+        _ if original.is_file() => Ok(Fonte::Original(original)),
+        _ => Err(format!(
+            "não encontro o bruto {} ({}){}",
+            b.nome,
+            b.original.caminho,
+            b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
+        )),
+    }
+}
+
+/// O que o ecrã diz de cada bruto.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EstadoDaFonte {
+    pub bruto_id: String,
+    /// `original`, `copia` ou `nenhuma`.
+    pub de: &'static str,
+    /// No caminho do original está outro vídeo.
+    pub trocado: bool,
+    /// Está a usar-se a cópia e ela tem menos resolução do que o destino de agora pede.
+    pub curta: bool,
+}
+
+pub fn estado_das_fontes(p: &Projecto) -> Vec<EstadoDaFonte> {
+    p.brutos
+        .iter()
+        .map(|b| {
+            let de = match fonte(b) {
+                Ok(Fonte::Original(_)) => "original",
+                Ok(Fonte::Copia(_)) => "copia",
+                Err(_) => "nenhuma",
+            };
+            let c = b.comprimido.as_ref();
+            let curta = de == "copia"
+                && medidas(b, &p.destino).zip(c.and_then(|c| c.largura.zip(c.altura))).is_some_and(|(pede, tem)| tem.0 < pede.0 || tem.1 < pede.1);
+            EstadoDaFonte { bruto_id: b.id.clone(), de, trocado: trocado(b), curta }
+        })
+        .collect()
+}
+
+/// De onde se lê cada bruto do projecto, para o ecrã o dizer.
+#[tauri::command]
+pub async fn brutos_fontes(projecto: Projecto) -> Result<Vec<EstadoDaFonte>, String> {
+    // Um disco externo adormecido pode demorar a responder.
+    tauri::async_runtime::spawn_blocking(move || estado_das_fontes(&projecto)).await.map_err(|e| e.to_string())
+}
+
 /// Os brutos que estão na linha do tempo, pela ordem em que aparecem no projecto.
 pub fn brutos_usados(p: &Projecto) -> Vec<&Bruto> {
     let usados: std::collections::HashSet<&str> = p
@@ -183,6 +258,9 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
         return Ok(Copia { bruto_id: b.id.clone(), comprimido: comprimido(&final_, b)?, em_cache: true, demorou_ms: 0 });
     }
     let original = Path::new(&b.original.caminho);
+    if trocado(b) {
+        return Err(format!("o ficheiro que está em {} não é o bruto deste projecto (tem outro tamanho)", b.original.caminho));
+    }
     if !original.is_file() {
         let disco = b.original.disco.as_ref().map(|d| format!(": liga o disco {d}")).unwrap_or_default();
         return Err(format!("não encontro o original ({}){disco}", b.original.caminho));
@@ -449,12 +527,59 @@ mod testes {
             // Sem o original (disco desligado), exporta-se da cópia.
             std::fs::rename(&p.brutos[0].original.caminho, pasta.join("guardado.MP4")).unwrap();
             let da_copia = exporta(&p, "copia.mp4");
+            // O visor também vive da cópia, com a mesma cor (a LUT aplica-se na mesma).
+            let v = super::super::copias::fazer(&pasta.join("visor"), &p.brutos[0], &|_| {}).unwrap();
+            let v_o = {
+                let mut b = p.brutos[0].clone();
+                b.original.caminho = pasta.join("guardado.MP4").to_string_lossy().into();
+                super::super::copias::fazer(&pasta.join("visor"), &b, &|_| {}).unwrap()
+            };
+            assert_ne!(v.caminho, v_o.caminho);
+            let (m, pior_v) = psnr(Path::new(&v.caminho), Path::new(&v_o.caminho));
+            assert!(pior_v > 28.0, "visor da cópia e do original: PSNR médio {m}, pior {pior_v}");
             let (media, pior) = psnr(&do_original, &da_copia);
             assert_eq!(imagens(&do_original), imagens(&da_copia));
             // Uma imagem ao lado neste vídeo dá ~20 dB.
             assert!(pior > 31.0 && media - pior < 3.0, "taxa {taxa}: PSNR médio {media}, pior {pior}");
             std::fs::remove_dir_all(pasta).unwrap();
         }
+    }
+
+    #[test]
+    fn original_primeiro_copia_se_faltar_ou_se_for_outro_ficheiro() {
+        let pasta = std::env::temp_dir().join(format!("hn-fonte-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let (o, c) = (pasta.join("C0012.MP4"), pasta.join("copia.mp4"));
+        std::fs::write(&o, "0123456789").unwrap(); // 10 bytes, como o projecto diz
+        std::fs::write(&c, "copia").unwrap();
+        let mut b = bruto(3840, 2160, "s-log3");
+        b.original.caminho = o.to_string_lossy().into();
+        let mut p = novo("t", None);
+        let estado = |p: &mut Projecto, b: &Bruto| {
+            p.brutos = vec![b.clone()];
+            let e = estado_das_fontes(p).remove(0);
+            (e.de, e.trocado, e.curta)
+        };
+        assert_eq!(estado(&mut p, &b), ("original", false, false));
+        b.comprimido = Some(Comprimido { caminho: Some(c.to_string_lossy().into()), largura: Some(3414), altura: Some(1920), ..Default::default() });
+        assert_eq!(fonte(&b), Ok(Fonte::Original(o.clone())), "com os dois, o original");
+        // Outro disco na mesma letra, com outro C0012.
+        std::fs::write(&o, "outro video qualquer").unwrap();
+        assert_eq!(fonte(&b), Ok(Fonte::Copia(c.clone())));
+        assert_eq!(estado(&mut p, &b), ("copia", true, false));
+        // Disco desligado; e com um destino maior do que a cópia.
+        std::fs::remove_file(&o).unwrap();
+        assert_eq!(estado(&mut p, &b), ("copia", false, false));
+        (p.destino.largura, p.destino.altura) = (3840, 2160);
+        assert_eq!(estado(&mut p, &b), ("copia", false, true));
+        // O disco voltou.
+        std::fs::write(&o, "0123456789").unwrap();
+        assert_eq!(fonte(&b), Ok(Fonte::Original(o.clone())));
+        std::fs::remove_file(&o).unwrap();
+        std::fs::remove_file(&c).unwrap();
+        assert!(fonte(&b).unwrap_err().contains("não encontro o bruto C0012.MP4"));
+        assert_eq!(estado(&mut p, &b).0, "nenhuma");
+        std::fs::remove_dir_all(pasta).unwrap();
     }
 
     #[test]
