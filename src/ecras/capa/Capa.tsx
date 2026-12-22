@@ -21,6 +21,7 @@ import {
 } from "./marca";
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { CENTRO_4_5, dentro, type Rect } from "../base/zonaSegura";
+import { useProjectoDaCapa } from "./projectoDaCapa";
 import "./capa.css";
 
 const N_MINIATURAS = 12;
@@ -97,6 +98,7 @@ function congelar(fonte: Fonte): Fonte {
 export function Capa() {
   const nav = useNavegacao();
   const peca = nav.peca;
+  const projecto = useProjectoDaCapa(peca);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const capaRef = useRef<HTMLCanvasElement>(null);
@@ -260,10 +262,10 @@ export function Capa() {
       const png = await new Promise<Blob>((ok, falha) =>
         capa.toBlob((b) => (b ? ok(b) : falha(new Error("o canvas não gerou o PNG"))), "image/png"),
       );
-      const nome = peca ? slug(`${peca.tipo}-${peca.titulo}`) : "sem-peca";
+      const nome = peca ? slug(`${peca.tipo}-${peca.titulo}`) : slug(projecto?.titulo ?? "sem-peca");
       const guardada = await guardarCapa(png, {
         peca: nome,
-        projecto: peca?.projecto,
+        projecto: projecto?.caminho,
         tempoMs: imagem ? undefined : tempo * 1000,
         titulo: titulo.replace(/\*/g, "").trim() || undefined,
       });
@@ -515,6 +517,11 @@ export function Capa() {
               Carregar outra imagem
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={escolherImagem} hidden />
             </label>
+            <div className="mut pequeno capa-destino">
+              {projecto
+                ? `Fica no projecto «${projecto.titulo}».`
+                : "Sem projecto no Corte: fica em Documentos › HN Estúdio."}
+            </div>
             <div className="mut pequeno">No Instagram a capa não se muda depois de publicar: confirma-a antes.</div>
             <Botao variante="principal" grande disabled={!podeGuardar} onClick={usarComoCapa}>
               {estado.tipo === "a_guardar" ? "A guardar…" : "Usar como capa"}
