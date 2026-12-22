@@ -237,7 +237,7 @@ mod testes {
     use crate::projecto::{novo, Limpeza};
 
     fn clip(id: &str, ms: i64, cor: Option<AjusteDeCor>) -> Clip {
-        Clip { id: id.into(), bruto_id: "a".into(), entrada_ms: 0, saida_ms: ms, posicao_ms: 0, velocidade: 1.0, cor }
+        Clip { id: id.into(), bruto_id: "a".into(), entrada_ms: 0, saida_ms: ms, posicao_ms: 0, velocidade: 1.0, cor, camara: None }
     }
     fn quente(t: f64) -> Option<AjusteDeCor> {
         Some(AjusteDeCor { temperatura: t, ..Default::default() })

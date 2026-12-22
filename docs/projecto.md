@@ -115,6 +115,20 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
+### `gravacoes[]` (várias câmaras; frente ritmo)
+Uma aula filmada por várias câmaras ao mesmo tempo. **Regra: a linha do tempo está presa ao som.** `clip.bruto_id`, `entrada_ms` e `saida_ms`
+são do ficheiro que dá o som, sempre; `clip.camara` diz só que imagem se vê (sem ele, a da câmara do som). Cortes, legendas, capítulos e som
+não sabem que há câmaras.
+- `confirmada`: enquanto for falso é só uma proposta, e cada bruto continua por si.
+- `som`: `id` da câmara, ou do gravador, que dá o som do princípio ao fim. Só os ficheiros dela se transcrevem e se cortam.
+- `camaras[]` (pela ordem das teclas 1, 2, 3): `id`, `nome`, `cor` (acerto da câmara; a cor posta à mão num plano ganha) e `ficheiros[]`
+  (`bruto_id`, `inicio_ms`, `relogio`, `acerto` = `som`, `hora`, `mao` ou vazio, `aviso`). Tempo da aula = `inicio_ms` + ms do ficheiro × `relogio`.
+
+**Quem lê a imagem** de um plano usa `camaras::imagem(&p, &clip)` (Rust) ou `imagemDoPlano(p, clip)` (ecrã): devolve o mesmo plano a apontar para o
+ficheiro que se vê, com a mesma duração. **Quem lê o som** usa o plano tal como está. `vistas(p, clip)` dá todas as câmaras de um plano, e
+`imagem: null` nas que não gravavam aí. Para trocar: `camarasTrocar(p, trocas)` (ecrã) ou `camaras::com_trocas(&p, &trocas)` (Rust), com o
+trecho em tempos do som; parte os planos e leva os efeitos com eles.
+
 ### `som.ambiente` (frente ritmo)
 Verdadeiro nos projectos novos, falso nos antigos: a sala de cada plano prolonga-se até 0,24 s para cada lado do corte, só com som do
 bruto onde se sabe que não há palavras (`src-tauri/src/ritmo/desenho.rs`).

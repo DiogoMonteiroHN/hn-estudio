@@ -15,7 +15,7 @@ fn bruto(id: &str, dura: i64) -> Bruto {
 }
 
 fn clip(id: &str, bruto: &str, e: i64, s: i64) -> Clip {
-    Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None }
+    Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
 }
 
 fn palavras(v: &[(i64, i64)]) -> Vec<Palavra> {

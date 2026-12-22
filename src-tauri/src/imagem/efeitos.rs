@@ -361,7 +361,7 @@ mod testes {
         Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, chaves, ..Default::default() }
     }
     fn clip() -> Clip {
-        Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 1000, saida_ms: 3000, posicao_ms: 0, velocidade: 1.0, cor: None }
+        Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 1000, saida_ms: 3000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
     }
     fn projecto() -> Projecto {
         let mut p = novo("x", None);

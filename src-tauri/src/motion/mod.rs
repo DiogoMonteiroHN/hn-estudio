@@ -246,7 +246,7 @@ mod testes {
         assert!(ff(&["-f", "lavfi", "-i", "color=c=0x00FF00:s=1080x1920,format=rgba", "-frames:v", "1", "fecho.png"]));
         let mut p = crate::projecto::novo("m", None);
         let b = crate::corte::importar::importar_um(&pasta.join("bruto.mp4")).unwrap();
-        p.linha_do_tempo.faixas[0].clips = vec![crate::projecto::Clip { id: "c".into(), bruto_id: b.id.clone(), entrada_ms: 0, saida_ms: 3710, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![crate::projecto::Clip { id: "c".into(), bruto_id: b.id.clone(), entrada_ms: 0, saida_ms: 3710, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         p.brutos.push(b);
         p.brutos[0].media.cor.curva = Some("rec709".into());
         let com = |n: &str, i: i64, d: i64| ElementoMotion { imagem: Some(pasta.join(format!("{n}.png")).display().to_string()), ..elemento(i, d) };

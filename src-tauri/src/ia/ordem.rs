@@ -56,7 +56,7 @@ mod testes {
     use super::*;
 
     fn clip(b: &str, e: i64, s: i64) -> Clip {
-        Clip { id: crate::projecto::novo_id(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None }
+        Clip { id: crate::projecto::novo_id(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
     }
     fn t(b: &str, i: i64, f: i64) -> TrechoDoBruto {
         TrechoDoBruto { bruto_id: b.into(), inicio_ms: i, fim_ms: f }

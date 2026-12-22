@@ -29,6 +29,37 @@ export interface Projecto {
   imagem: Imagem;
   /** Efeitos sonoros e vozes feitas por IA, presos a um plano (`corte/sons.rs`). */
   sons: SomSolto[];
+  /** Aulas gravadas por várias câmaras ao mesmo tempo (`projecto/camaras.rs`). Não vem quando não há. */
+  gravacoes?: Gravacao[];
+}
+
+export interface Gravacao {
+  id: string;
+  /** Falso = só proposto: cada bruto continua por si. */
+  confirmada: boolean;
+  /** Pela ordem das teclas 1, 2, 3. */
+  camaras: Camara[];
+  /** `id` da câmara (ou do gravador) que dá o som, do princípio ao fim. */
+  som: string;
+}
+
+export interface Camara {
+  id: string;
+  /** «Cara», «Mãos», «Quadro», «Gravador»… */
+  nome: string;
+  /** Acerto de cor da câmara; um plano com cor posta à mão fica com a dele. */
+  cor: AjusteDeCor | null;
+  ficheiros: FicheiroDaCamara[];
+}
+
+/** tempo da aula = inicio_ms + ms do ficheiro × relogio */
+export interface FicheiroDaCamara {
+  bruto_id: string;
+  inicio_ms: number;
+  relogio: number;
+  /** `som`, `hora`, `mao`; vazio = por acertar (não se usa). */
+  acerto: string;
+  aviso: string | null;
 }
 
 /** Um som por cima do vídeo. Preso a um instante de um plano: se os cortes antes dele mudarem, anda com ele. */
@@ -457,6 +488,8 @@ export interface Clip {
   velocidade: number;
   /** Ajuste de cor feito à mão; `null` = só a conversão técnica. */
   cor?: AjusteDeCor | null;
+  /** Que câmara se vê, numa aula com várias; sem isto, a que dá o som. Lê-se com `imagemDoPlano` (ecras/camaras). */
+  camara?: string | null;
 }
 
 /** Ajuste simples de cor, por cima do Rec.709 (contas em corDoClip.ts e corte/cor.rs, iguais). */

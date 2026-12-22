@@ -61,6 +61,9 @@ pub struct Projecto {
     /// Efeitos sonoros e vozes feitas por IA, presos a um plano (`corte::sons`).
     #[serde(default)]
     pub sons: Vec<SomSolto>,
+    /// Aulas gravadas por várias câmaras ao mesmo tempo (`camaras.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gravacoes: Vec<super::camaras::Gravacao>,
 }
 
 /// Um som por cima do vídeo. Fica preso a um instante de um plano: se os cortes antes dele mudarem, anda com ele.
@@ -487,6 +490,9 @@ pub struct Clip {
     /// Ajuste de cor feito à mão. `null` = só a conversão técnica (a cor da unha é a real).
     #[serde(default)]
     pub cor: Option<AjusteDeCor>,
+    /// Que câmara se vê (`camaras.rs`), numa aula com várias. `null` = a que dá o som. Lê-se com `crate::camaras::imagem`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camara: Option<String>,
 }
 
 fn um() -> f64 {

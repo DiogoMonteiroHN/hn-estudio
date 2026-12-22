@@ -15,7 +15,7 @@ fn projecto(clips: &[(&str, i64, i64)], fala: &[(&str, &[(i64, i64)])]) -> Proje
         p.corte.transcricoes.push(Transcricao { bruto_id: id.into(), palavras, ..Default::default() });
     }
     p.linha_do_tempo.faixas[0].clips = clips.iter().enumerate()
-        .map(|(i, (b, e, s))| Clip { id: format!("c{i}"), bruto_id: b.to_string(), entrada_ms: *e, saida_ms: *s, posicao_ms: 0, velocidade: 1.0, cor: None }).collect();
+        .map(|(i, (b, e, s))| Clip { id: format!("c{i}"), bruto_id: b.to_string(), entrada_ms: *e, saida_ms: *s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }).collect();
     p
 }
 fn ver(p: &Projecto) -> Vec<(String, i64, i64, i64, bool)> {

@@ -204,7 +204,7 @@ mod testes {
         b.id = "b".into();
         b.media.cor.curva = Some("rec709".into());
         p.brutos.push(b);
-        let c = |id: &str, e: i64, pos: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: e + 3000, posicao_ms: pos, velocidade: 1.0, cor: None };
+        let c = |id: &str, e: i64, pos: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: e + 3000, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None };
         p.linha_do_tempo.faixas[0].clips = vec![c("c1", 3000, 0), c("c2", 0, 3000)];
         p
     }

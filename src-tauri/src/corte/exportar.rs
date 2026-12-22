@@ -1040,7 +1040,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
-        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None });
+        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None });
         let v = verificar(&p);
         assert!(v.iter().any(|m| m.starts_with("Não encontro o bruto C0009.MP4") && m.contains("liga o disco DAVI")), "{v:?}");
         assert!(v.iter().any(|m| m.contains("cor está «por saber»")), "{v:?}");
@@ -1093,7 +1093,7 @@ mod testes {
             // Um deles volta atrás no bruto e outro vai mais depressa.
             let ent = if i == 9 { 1_000 } else { i * 2_100 + 13 };
             let velocidade = if i == 4 { 1.5 } else { 1.0 };
-            let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + 377 + (i * 37) % 211, posicao_ms: pos, velocidade, cor: None };
+            let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + 377 + (i * 37) % 211, posicao_ms: pos, velocidade, cor: None, camara: None };
             pos += c.duracao_ms();
             clips.push(c);
         }
@@ -1172,7 +1172,7 @@ mod testes {
         for i in 0..40 {
             let ent = i * 1000 + 13;
             let dur = 377 + (i * 37) % 211;
-            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0, cor: None });
+            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None });
             pos += dur;
         }
         p.linha_do_tempo.faixas[0].clips = clips;
@@ -1197,7 +1197,7 @@ mod testes {
         b.media.cor.curva = Some("s-log3".into());
         let mut p = novo("matriz", None);
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         // LUT que transforma tudo em vermelho puro, no sítio da LUT da exportação.
         let mut lut = String::from("LUT_3D_SIZE 2\n");
         for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
@@ -1217,7 +1217,7 @@ mod testes {
     fn projecto_curto(pasta: &std::path::Path) -> Option<Projecto> {
         let mut p = novo("curto", None);
         p.brutos.push(bruto_de_teste(pasta, 30, 1)?);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         Some(p)
     }
 
@@ -1292,7 +1292,7 @@ mod testes {
         b.original.caminho = f.to_string_lossy().into();
         b.media.audio = None;
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         Some((p, rgb))
     }
 
@@ -1378,7 +1378,7 @@ mod testes {
         std::fs::create_dir_all(&pasta).unwrap();
         let Some((mut p, _)) = carta(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
         // Dois clips com contas que não dão imagens certas, e só o segundo com acabamento.
-        let clip = |id: &str, posicao: i64, dura: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: posicao, velocidade: 1.0, cor: None };
+        let clip = |id: &str, posicao: i64, dura: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: posicao, velocidade: 1.0, cor: None, camara: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0, 417), clip("c", 417, 511)];
         let cor = casos().pop().unwrap().2;
         let referencia = {
@@ -1416,7 +1416,7 @@ mod testes {
         let mut p = novo("cancelar", None);
         (p.destino.largura, p.destino.altura) = (270, 480);
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), cantos: 50.0, ..Default::default() }];
         let saida = pasta.join("final.mp4");
         let cancelar = AtomicBool::new(false);
@@ -1503,7 +1503,7 @@ mod testes {
         let mut p = novo("cancelar", None);
         let Some(b) = bruto_de_teste(&pasta, 30, 60) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         let saida = pasta.join("final.mp4");
         std::fs::write(&saida, b"versao anterior").unwrap();
         let cancelar = AtomicBool::new(false);
@@ -1564,7 +1564,7 @@ mod testes {
             b.media.bits = Some(8);
             let mut p = novo("gama", None);
             p.brutos.push(b);
-            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
             let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| Some(0), true, false, &[], 0, "anull");
             let o = Command::new("ffmpeg").current_dir(&pasta)
                 .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
@@ -1661,8 +1661,8 @@ mod testes {
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None, silencios_ms: vec![], claude: None,
             palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });
         p.linha_do_tempo.faixas[0].clips = vec![
-            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None },
-            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0, cor: None },
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0, cor: None, camara: None },
         ];
         let saida = pasta.join("final.mp4");
         // Render a partir do ficheiro do projecto, como faria um computador de render.

@@ -4,6 +4,7 @@
 pub mod comandos;
 pub mod ia;
 pub mod imagem;
+pub mod camaras;
 pub mod modelo;
 pub mod ritmo;
 
@@ -64,6 +65,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         ritmo: Default::default(),
         imagem: Default::default(),
         sons: vec![],
+        gravacoes: vec![],
     }
 }
 
@@ -196,7 +198,7 @@ mod testes {
     }
 
     fn clip(id: &str, bruto: &str) -> Clip {
-        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None }
+        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
     }
 
     fn pasta_de_teste(nome: &str) -> PathBuf {

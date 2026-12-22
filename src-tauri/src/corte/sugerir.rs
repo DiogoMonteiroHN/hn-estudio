@@ -432,7 +432,7 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         let (pausas, mut takes) = (aceites(TipoSugestao::Pausa), aceites(TipoSugestao::TakeRepetido));
         takes.extend(aceites(TipoSugestao::Plano)); // o que a IA deixou de fora também não se cola ao vizinho
         for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &pausas, &takes, a.plano_minimo_ms) {
-            clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0, cor: None });
+            clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0, cor: None, camara: None });
             posicao += f - i;
         }
     }

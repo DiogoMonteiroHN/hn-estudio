@@ -173,7 +173,7 @@ mod testes {
     use super::*;
 
     fn clip(i: usize, entrada: i64, saida: i64) -> Clip {
-        Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms: 0, velocidade: 1.0, cor: None }
+        Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
     }
 
     #[test]

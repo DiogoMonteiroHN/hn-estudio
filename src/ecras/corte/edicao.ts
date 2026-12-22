@@ -247,6 +247,7 @@ const AREAS: Record<string, Area> = {
   }),
   sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
+  gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras
   objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos
   som: area((p) => p.som, (p, som) => ({ ...p, som })),
   imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),

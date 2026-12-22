@@ -406,7 +406,7 @@ mod testes {
             id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
             comprimido: None, media: Media { duracao_ms: 10_040, ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
-        let clip = |id: &str, posicao_ms| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms, velocidade: 1.0, cor: None };
+        let clip = |id: &str, posicao_ms| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms, velocidade: 1.0, cor: None, camara: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0), clip("c", saida - entrada)];
         p.imagem.transicoes = vec![Transicao { clip_id: "c".into(), codigo: "movimento".into(), ..Default::default() }];
         p

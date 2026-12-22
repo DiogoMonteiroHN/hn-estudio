@@ -555,7 +555,7 @@ mod testes {
                 .collect(),
         });
         p.linha_do_tempo.faixas[0].clips =
-            vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 10_000, posicao_ms: 0, velocidade: 1.0, cor: None }];
+            vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 10_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
         definir(&mut p, Some(ler(&mus).unwrap()));
         (pasta, p)
     }

@@ -19,7 +19,7 @@ fn projecto(ordem: &[(&str, i64, i64)]) -> Projecto {
         p.corte.transcricoes.push(Transcricao { bruto_id: id.into(), palavras, ..Default::default() });
     }
     let mut clips: Vec<Clip> = ordem.iter().enumerate()
-        .map(|(i, (b, e, s))| Clip { id: format!("c{i}"), bruto_id: b.to_string(), entrada_ms: *e, saida_ms: *s, posicao_ms: 0, velocidade: 1.0, cor: None }).collect();
+        .map(|(i, (b, e, s))| Clip { id: format!("c{i}"), bruto_id: b.to_string(), entrada_ms: *e, saida_ms: *s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }).collect();
     encostar(&mut clips);
     p.linha_do_tempo.faixas[0].clips = clips;
     let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 60_000 })).unwrap();

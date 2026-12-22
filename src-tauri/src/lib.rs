@@ -4,6 +4,7 @@ pub mod projecto;
 // F2 · lista de planos e claquete QR
 pub mod claquete;
 // F4 · capa e janela principal
+pub mod camaras;
 pub mod capa;
 pub mod entregar;
 pub mod janela;
@@ -107,6 +108,7 @@ pub fn run() {
             ritmo::biblioteca::biblioteca_responder, // ritmo
             ritmo::biblioteca::biblioteca_tirar, // ritmo
             ritmo::biblioteca::biblioteca_ouvir, // ritmo
+            camaras::camaras_trocar,
             ritmo::desenho::desenho_no_visor,
             ritmo::versoes::versoes_planear, // ritmo
             ritmo::versoes::versoes_projecto, // ritmo
