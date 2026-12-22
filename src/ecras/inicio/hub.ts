@@ -126,6 +126,11 @@ export type ResultadoDoTeste = {
 
 export type ProgressoDaSubida = { subida_id: string; enviados: number; total: number };
 
+/** O Hub no navegador. A peça abre na janela dela no Quadro de Marketing (rota do Hub, lida a 22/12/2026). */
+export const HUB_NO_NAVEGADOR = "https://hub.hnhitnails.com";
+export const pecaNoHub = (id: string) =>
+  `${HUB_NO_NAVEGADOR}/marketing?vista=quadro&peca=${encodeURIComponent(id)}`;
+
 // ---- Comandos ----
 export const hub = {
   entrar: (email: string, palavraPasse: string) =>

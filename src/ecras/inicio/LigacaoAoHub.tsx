@@ -10,6 +10,7 @@ import {
   maiorQueCabe,
   NOME_DO_ESTADO,
   ouvirSubidas,
+  pecaNoHub,
   prazoEmPalavras,
   textoDoTempo,
   type PecaNaFila,
@@ -143,6 +144,10 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
               {peca.destino ?? "—"}
               {peca.redes.length > 0 && ` · ${peca.redes.join(", ")}`}
               {peca.contas.length > 0 && ` · contas ${peca.contas.join(", ")}`}
+            </dd>
+            <dt>No Hub</dt>
+            <dd>
+              <a href={pecaNoHub(peca.id)} target="_blank" rel="noreferrer">abrir a peça no Hub</a>
             </dd>
             <dt>Pasta no Drive</dt>
             <dd>
