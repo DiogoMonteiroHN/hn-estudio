@@ -4,10 +4,10 @@
 //
 // Variáveis: HN_APP (caminho do hn-estudio.exe), MSEDGEDRIVER (msedgedriver.exe da versão do
 // WebView2), TAURI_DRIVER (opcional, por omissão «tauri-driver» do PATH), FFMPEG (opcional, para o
-// vídeo de teste da Capa). Nada da empresa: o vídeo é gerado (testsrc + sine).
+// vídeo de teste da Capa). Nada da empresa: os vídeos e a voz são gerados aqui.
 
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,28 +98,60 @@ async function diagnosticar() {
 }
 
 /**
- * Vídeo para o primeiro corte: 9 s, tom com pausas (1,5 s de som, 1,5 s de silêncio) para o editor
- * ter pausas a sugerir. Gerado aqui, nunca um bruto real (o repositório é público).
+ * Voz gerada na hora pelo Windows (System.Speech), uma frase por ficheiro: nunca uma gravação real (o repositório é
+ * público). Usa uma voz portuguesa se houver; senão a que houver, porque aqui interessa ser fala, não a língua.
  */
-function gerarVideoDoCorte() {
-  const ffmpeg = process.env.FFMPEG;
-  if (!ffmpeg || !existsSync(ffmpeg)) return null;
-  const saida = path.join(aqui, "bruto-teste.webm");
+function gerarFrases() {
+  const guiao = `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Speech
+    $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+    $vozes = @($s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo })
+    if ($vozes.Count -eq 0) { throw 'o Windows não tem nenhuma voz instalada' }
+    $voz = @($vozes | Where-Object { $_.Culture.Name -like 'pt*' }) + $vozes | Select-Object -First 1
+    $s.SelectVoice($voz.Name)
+    $frases = if ($voz.Culture.Name -like 'pt*') { 'bom dia a todas as meninas', 'hoje temos uma cor nova', 'até para a semana que vem' }
+              else { 'good morning to all of you', 'today we have a new color', 'see you again next week' }
+    for ($i = 0; $i -lt 3; $i++) { $s.SetOutputToWaveFile("$env:HN_PASTA_VOZ\\frase-$i.wav"); $s.Speak($frases[$i]) }
+    $s.Dispose()
+    Write-Output "$($voz.Name) ($($voz.Culture.Name)); instaladas: $(($vozes | ForEach-Object { $_.Name }) -join ', ')"`;
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(guiao, "utf16le").toString("base64")],
+    { encoding: "utf8", env: { ...process.env, HN_PASTA_VOZ: aqui } });
+  if (r.status !== 0) throw new Error(`não consegui gerar a voz do bruto de teste: ${r.stderr || r.error}`);
+  console.log(`[voz] ${r.stdout.trim()}`);
+  return [0, 1, 2].map((i) => path.join(aqui, `frase-${i}.wav`));
+}
+
+/** Bruto de 9 s, 1080×1920, com o som dado (entradas e filtro do ffmpeg que acaba em [a]). */
+function gerarBruto(nome, entradas, filtro) {
+  const saida = path.join(aqui, nome);
   const r = spawnSync(
-    ffmpeg,
-    ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=25:duration=9",
-      "-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,3),1.5),0.4*sin(2*PI*440*t),0)':s=48000:d=9",
+    process.env.FFMPEG,
+    ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=25:duration=9", ...entradas,
+      "-filter_complex", filtro, "-map", "0:v", "-map", "[a]",
       "-c:v", "libvpx-vp9", "-b:v", "1M", "-deadline", "realtime", "-c:a", "libopus", "-shortest", saida],
     { encoding: "utf8" },
   );
-  if (r.status !== 0) {
-    console.warn("bruto de teste não gerado:", r.stderr || r.error);
-    return null;
-  }
+  if (r.status !== 0) throw new Error(`bruto de teste não gerado: ${r.stderr || r.error}`);
   return saida;
 }
 
-/** Música de teste: 12 s de ruído só de agudos (>4 kHz), para se distinguir do tom de 440 Hz do bruto. */
+/**
+ * Bruto com fala: três frases, uma a cada 3 s, e silêncio até à seguinte (pelo menos 1 s), para haver pausas a sugerir.
+ * A voz fica abaixo de 2 kHz para se distinguir da música de teste, que só tem agudos.
+ */
+function gerarBrutoComFala(frases) {
+  const semPontas = "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse";
+  const cada = frases.map((_, i) =>
+    `[${i + 1}:a]aresample=48000,aformat=channel_layouts=mono,${semPontas},atrim=0:2,aresample=4000,aresample=48000,apad=whole_dur=3[f${i}]`);
+  return gerarBruto("bruto-fala.webm", frases.flatMap((f) => ["-i", f]), `${cada.join(";")};[f0][f1][f2]concat=n=3:v=0:a=1[a]`);
+}
+
+/** Bruto sem fala: só um tom com pausas. O whisper escreve «[bip]», que não é fala. */
+const gerarBrutoSemFala = () =>
+  gerarBruto("bruto-tom.webm", ["-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,3),1.5),0.4*sin(2*PI*440*t),0)':s=48000:d=9"], "[1:a]anull[a]");
+
+/** Música de teste: 12 s de ruído só de agudos (>4 kHz), para se distinguir da voz do bruto. */
 function gerarMusica() {
   const ffmpeg = process.env.FFMPEG;
   if (!ffmpeg || !existsSync(ffmpeg)) return null;
@@ -326,6 +358,10 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       await browser.pause(300);
     }
     await esperarTexto(browser, "0 por decidir", 15_000, "ficaram sugestões por decidir");
+    // O bruto tem fala: tem de haver legendas dela.
+    await browser.waitUntil(async () => (await quantasLegendas(browser)) > 0, {
+      timeout: 15_000, interval: 300, timeoutMsg: "o bruto com fala ficou sem legendas",
+    });
     await foto("925-corte-decidido");
   }))) return;
 
@@ -443,6 +479,58 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   });
 }
 
+/** Número de legendas que o ecrã diz ter verificado; `null` enquanto não o diz. */
+const quantasLegendas = async (browser) => {
+  const n = (await textoDoEcra(browser)).match(/Verificado palavra a palavra: (\d+) legendas/)?.[1];
+  return n === undefined ? null : Number(n);
+};
+
+/** Um bruto sem fala (só um tom): zero sugestões, zero legendas, e exporta-se inteiro. */
+async function testarBrutoSemFala(browser, erros, pastaExportar) {
+  const nome = "corte · bruto sem fala: zero sugestões, zero legendas, exporta";
+  const peca = {
+    id: "teste-sem-fala", tipo: "Reel", titulo: "Sem fala", estado: "em_edicao", prazo: "", resumo: "",
+    destinos: ["reels"], notas: [], faltaFilmar: [],
+  };
+  const erroDaApp = () => browser.execute(() => document.querySelector("main .corte-erro")?.textContent ?? "");
+  try {
+    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
+    await esperarTexto(browser, "1 importado", 60_000, "o bruto não foi importado");
+    await (await browser.$('select[aria-label^="Curva de cor"]')).selectByAttribute("value", "rec709");
+    await browser.pause(500);
+    if ((await clicarBotao(browser, "Analisar")) !== "ok") throw new Error("botão «Analisar» indisponível");
+    await browser.waitUntil(async () => (await quantasLegendas(browser)) !== null || Boolean(await erroDaApp()), {
+      timeout: 300_000, interval: 1000, timeoutMsg: "a análise não chegou às legendas em 5 min",
+    });
+    if (await erroDaApp()) throw new Error(`a análise deu erro: ${await erroDaApp()}`);
+    const legendas = await quantasLegendas(browser);
+    const sugestoes = await browser.execute(() => document.querySelectorAll("main .corte-sugestao").length);
+    if (legendas !== 0 || sugestoes !== 0) throw new Error(`esperava 0 legendas e 0 sugestões, há ${legendas} e ${sugestoes}`);
+    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
+    await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("Feito:") || Boolean(await erroDaApp()), {
+      timeout: 300_000, interval: 1000, timeoutMsg: "a exportação não acabou em 5 min",
+    });
+    if (await erroDaApp()) throw new Error(`a exportação deu erro: ${await erroDaApp()}`);
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-96-sem-fala-exportado.png"));
+    const mp4 = path.join(pastaExportar, "Sem fala.mp4");
+    if (!existsSync(mp4)) throw new Error(`não encontrei ${mp4}`);
+    const m = medidas(mp4);
+    if (!m || m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${JSON.stringify(m)}`);
+    const { ms } = medirSom(mp4);
+    if (!(Math.abs(ms - 9000) < 150)) throw new Error(`o plano sem fala devia ficar inteiro (9000 ms), saiu com ${ms}`);
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar(nome);
+  } catch (err) {
+    falhar(nome, err.message);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-corte-sem-fala.png")).catch(() => undefined);
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+  }
+}
+
 /** O que o visor do Corte está a mostrar (atributos do palco e o vídeo que se vê). */
 const visor = (browser) =>
   browser.execute(() => {
@@ -496,10 +584,15 @@ async function main() {
   if (!existsSync(APP)) throw new Error(`não encontrei a app em ${APP}`);
 
   // Ganchos da F1 (docs/testes-automaticos.md): importar e exportar sem as janelas do Windows.
-  const brutoDoCorte = gerarVideoDoCorte();
+  // O gancho aponta sempre para o mesmo ficheiro; antes de cada importação copia-se para lá o bruto que se quer.
+  const temFfmpeg = Boolean(process.env.FFMPEG && existsSync(process.env.FFMPEG));
+  const brutoDoCorte = temFfmpeg ? path.join(aqui, "bruto-teste.webm") : null;
+  const comFala = temFfmpeg ? gerarBrutoComFala(gerarFrases()) : null;
+  const semFala = temFfmpeg ? gerarBrutoSemFala() : null;
   const pastaExportar = path.join(aqui, "exportado");
   mkdirSync(pastaExportar, { recursive: true });
   if (brutoDoCorte) {
+    copyFileSync(comFala, brutoDoCorte);
     process.env.HN_TESTE_IMPORTAR = brutoDoCorte;
     process.env.HN_TESTE_EXPORTAR = pastaExportar;
   }
@@ -635,6 +728,8 @@ async function main() {
       passar("corte ponta a ponta", "saltado: sem ffmpeg para gerar o bruto de teste");
     } else {
       await testarCorte(browser, erros, pastaExportar, Boolean(musica));
+      copyFileSync(semFala, brutoDoCorte);
+      await testarBrutoSemFala(browser, erros, pastaExportar);
     }
     if (video) await testarCapaDaPeca(browser, erros, video);
     else passar("capa da peça no projecto", "saltado: sem ffmpeg para gerar o vídeo de teste");

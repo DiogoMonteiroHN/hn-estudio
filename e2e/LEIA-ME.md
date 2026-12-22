@@ -18,7 +18,7 @@ Sem conta do Hub: o Início tem de mostrar «Entrar com a conta do Hub». Nenhum
 | `HN_APP` | caminho do executável (por omissão `src-tauri/target/release/hn-estudio.exe`) |
 | `MSEDGEDRIVER` | `msedgedriver.exe` (só Windows) |
 | `TAURI_DRIVER` | `tauri-driver` se não estiver no PATH |
-| `FFMPEG` | ffmpeg para gerar o vídeo de teste da Capa (testsrc + sine, nada da empresa); sem ele, esse teste é saltado |
+| `FFMPEG` | ffmpeg para gerar os vídeos de teste (nada da empresa); sem ele, os testes da Capa e do Corte são saltados |
 
 ## Ganchos na app (`src/ecras/base/teste.ts`)
 - `window.__hnErros` — erros de JavaScript e `console.error` desde o arranque (o WebView2 não dá a consola ao
@@ -31,3 +31,9 @@ e, se quiser, `tambem` (outro texto que tem de aparecer).
 
 ## Por fazer
 - (feito) Importar → primeiro corte (whisper, sem chaves) → exportar, com os ganchos da F1
+
+## Brutos do teste do Corte
+Gerados em cada corrida e fora do git: `bruto-fala.webm` (três frases ditas por uma voz do Windows, com pausas) e
+`bruto-tom.webm` (só um tom: tem de dar zero sugestões e zero legendas). Se o Windows não tiver nenhuma voz instalada, a
+corrida falha e diz porquê. `HN_TESTE_IMPORTAR` aponta sempre para `bruto-teste.webm`: antes de importar, copia-se para lá
+o bruto que se quer.
