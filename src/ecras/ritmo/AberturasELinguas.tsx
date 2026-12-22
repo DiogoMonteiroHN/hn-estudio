@@ -37,7 +37,9 @@ const ouvir = (f: () => void) => {
 /** O projecto da versão, com os textos por cima do vídeo já desenhados na língua dela. */
 async function preparar(p: Projecto, caminho: string, v: Versao, m: DaMarca): Promise<Projecto> {
   let q = await versoesProjecto(p, v);
-  for (const qual of ["abertura", "nome", "fecho"] as Elemento[]) {
+  // Os capítulos e os passos ainda não se traduzem: noutra língua, mais vale sem eles do que em português.
+  if (v.lingua !== "pt" && q.motion.pecas?.length) q = { ...q, motion: { ...q.motion, pecas: [] } };
+  for (const qual of ["abertura", "nome", "fecho"] as const) {
     const e = q.motion[qual];
     if (!e.ligado || e.desenho !== null || p.motion[qual].desenho === null) continue;
     const { imagem } = await desenharEGuardar(qual, e, q, m, caminho);

@@ -481,6 +481,17 @@ export interface Motion {
   abertura: ElementoMotion;
   nome: ElementoMotion;
   fecho: ElementoMotion;
+  /** Aberturas de capítulo e nomes de passo. Não vem quando não há. */
+  pecas?: PecaDoMotion[];
+}
+
+/** Espelho de `PecaDoMotion` em `projecto/modelo.rs`: presa ao bruto, não à linha do tempo. `inicio_ms` não se usa. */
+export interface PecaDoMotion extends ElementoMotion {
+  id: string;
+  tipo: "capitulo" | "passo";
+  bruto_id: string;
+  no_bruto_ms: number;
+  por: string;
 }
 
 export interface ElementoMotion {

@@ -214,6 +214,11 @@ acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por b
 `src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
 versão do formato não sobe.
 
+`pecas[]` (não vem quando não há): aberturas de capítulo e nomes de passo. Cada uma tem `id`, `tipo` (`capitulo` ou `passo`), `bruto_id`,
+`no_bruto_ms` (onde a parte começa, no bruto), `por` e os campos de um elemento, sem usar `inicio_ms` nem `texto_2`. Presas ao bruto, seguem o plano
+quando se remonta ou se troca a ordem. O número conta-se pela ordem no vídeo e uma sozinha não o leva. A que ficar num trecho cortado não se vê. Cada
+uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas).
+
 ### `imagem.clips[]` (cor avançada, acabamento e efeitos; `docs/motor-da-imagem.md`)
 `clip_id` diz de que clip é; sem entrada, o clip não tem nada disto. Aplica-se depois do `cor` do clip. Um clip dividido ou
 montado outra vez herda a entrada do antigo (`edicao.ts`).

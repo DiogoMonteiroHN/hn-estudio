@@ -13,7 +13,8 @@ import { desenharElemento, type Elemento } from "./desenho";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
-const NOMES: Record<Elemento, { titulo: string; detalhe: string; texto: string; texto2: string | null; falta: string }> = {
+type DeSempre = "abertura" | "nome" | "fecho";
+const NOMES: Record<DeSempre, { titulo: string; detalhe: string; texto: string; texto2: string | null; falta: string }> = {
   abertura: {
     titulo: "Título de abertura", detalhe: "Por cima do vídeo, no início",
     texto: "Título (*entre asteriscos* leva a cor)", texto2: null, falta: "Escreve o título.",
@@ -47,7 +48,7 @@ function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
 
 const temTexto = (qual: Elemento, e: ElementoMotion) => qual === "fecho" || e.texto.trim() !== "";
 
-function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca): string | null {
+export function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca): string | null {
   if (!e.ligado || !temTexto(qual, e) || m.estado.tipo === "a_ler") return null;
   const k = chaves(qual, e, p, m);
   // Sem o Hub não se refaz só por faltar a marca: perdia-se o logo que já lá está.
@@ -93,7 +94,7 @@ export function useDaMarca(projecto: Projecto): DaMarca {
 export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
   const m = useDaMarca(projecto);
   const estadoMarca = m.estado;
-  const mudar = (qual: Elemento, parte: Partial<ElementoMotion>) =>
+  const mudar = (qual: DeSempre, parte: Partial<ElementoMotion>) =>
     alterar((p) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...parte } } }));
   return (
     <>
@@ -108,7 +109,7 @@ export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
 }
 
 function CartaoDoElemento({ qual, projecto, caminho, m, mudar }: {
-  qual: Elemento; projecto: Projecto; caminho: string; m: DaMarca; mudar: (x: Partial<ElementoMotion>) => void;
+  qual: DeSempre; projecto: Projecto; caminho: string; m: DaMarca; mudar: (x: Partial<ElementoMotion>) => void;
 }) {
   const e = projecto.motion[qual];
   const n = NOMES[qual];

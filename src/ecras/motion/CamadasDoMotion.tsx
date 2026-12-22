@@ -4,7 +4,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { aparencia, type Camada } from "./tempos";
 
 export function CamadasDoMotion({ camadas, t }: { camadas: Camada[]; t: number }) {
-  return camadas.map((c) => <Imagem key={c.imagem} camada={c} t={t} />);
+  return camadas.map((c) => <Imagem key={`${c.imagem} ${c.inicio_ms}`} camada={c} t={t} />);
 }
 
 function Imagem({ camada, t }: { camada: Camada; t: number }) {

@@ -44,6 +44,7 @@ import { EfeitosEVozes } from "../envato/Sons"; // Envato
 import { CadenciaDoVideo } from "../corte/CadenciaDoVideo"; // imagem
 import { MovimentoProfissional, MovimentoSimples } from "../imagem/MovimentoDeCamara"; // imagem
 import { VelocidadeProfissional, VelocidadeSimples } from "../imagem/VelocidadeDoPlano"; // imagem
+import { DesenharPecas, DetalheNoPlano, PecasNoTexto } from "../motion/PecasEntrePartes"; // imagem
 import { PassagemProfissional, PassagemSimples } from "../imagem/Passagens"; // imagem
 import { CamarasDaAula, CorDaCamara, MesmaAula } from "../camaras/MesmaAula"; // ritmo
 import type { NoMontar } from "../montar/contexto";
@@ -86,6 +87,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
   { onde: "plano", modo: "simples", Componente: MovimentoSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: VelocidadeSimples }, // imagem
+  { onde: "plano", modo: "simples", Componente: DetalheNoPlano }, // imagem
   { onde: "plano", modo: "profissional", Componente: MovimentoProfissional }, // imagem
   { onde: "plano", modo: "profissional", Componente: VelocidadeProfissional }, // imagem
   { onde: "plano", modo: "profissional", Componente: CadenciaDoVideo }, // imagem
@@ -106,6 +108,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "efeitos", modo: "profissional", Componente: PassagemProfissional }, // imagem
   { onde: "efeitos", modo: "profissional", Componente: EfeitosProfissional }, // imagem
   { onde: "linha-do-tempo", Componente: LinhaDosEfeitos }, // imagem
+  { onde: "linha-do-tempo", Componente: DesenharPecas }, // imagem: não mostra nada
   { onde: "som", modo: "simples", Componente: SomParaOObjectivo }, // ritmo
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
@@ -117,6 +120,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "som", modo: "profissional", Componente: MusicaPormenores }, // ritmo
   { onde: "linha-do-tempo", Componente: ResumoDosCortes }, // ritmo
   { onde: "texto", modo: "simples", Componente: IdeiasDeTexto }, // ritmo
+  { onde: "texto", modo: "simples", Componente: PecasNoTexto }, // imagem
   { onde: "texto", modo: "simples", Componente: MotionNoTexto },
   { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
   { onde: "capa", modo: "simples", Componente: CapaNoMontar },

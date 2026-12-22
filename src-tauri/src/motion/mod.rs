@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::ipc::{InvokeBody, Request};
 
-use crate::projecto::{ElementoMotion, Projecto};
+use crate::projecto::{ElementoMotion, PecaDoMotion, Projecto};
 
 /// Quanto demora a entrada e a saída.
 pub const TRANSICAO_MS: i64 = 400;
@@ -21,6 +21,8 @@ pub const TRANSICAO_MS: i64 = 400;
 const SUBIDA_PX: f64 = 40.0;
 /// Menos do que isto no ecrã não se lê.
 const MINIMO_MS: i64 = 2 * TRANSICAO_MS;
+/// Até quanto o corte pode ter tirado ao princípio de uma parte sem a peça dela se perder.
+const CORTADO_MS: i64 = 1500;
 
 /// Um PNG por cima do vídeo, em ms da linha do tempo.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,12 +38,47 @@ pub fn fecho_ms(p: &Projecto) -> i64 {
     if p.motion.fecho.ligado { p.motion.fecho.duracao_ms.max(0) } else { 0 }
 }
 
+/// Onde fica cada peça no vídeo montado: início e fim, por ordem. A que está num trecho que saiu não vem, e cada uma acaba antes
+/// de começar a seguinte: estão as duas no mesmo sítio do ecrã. As mesmas contas de `ondeFicamAsPecas`, em `tempos.ts`.
+fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
+    let clips = crate::corte::exportar::clips_de_video(p);
+    let mut v: Vec<_> = p
+        .motion
+        .pecas
+        .iter()
+        .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo"))
+        .filter_map(|x| {
+            let mut pos = 0;
+            for c in &clips {
+                // Um corte pode ter comido o princípio da parte.
+                if c.bruto_id == x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - CORTADO_MS {
+                    let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
+                    let inicio = pos + ((x.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
+                    return Some((x, inicio, (inicio + x.elemento.duracao_ms).min(clips_ms)));
+                }
+                pos += c.duracao_ms();
+            }
+            None
+        })
+        .collect();
+    v.sort_by_key(|x| x.1);
+    for i in 1..v.len() {
+        v[i - 1].2 = v[i - 1].2.min(v[i].1);
+    }
+    v
+}
+
 /// As camadas ligadas, por ordem. `clips_ms` é a duração da linha do tempo sem o fecho.
 pub fn camadas(p: &Projecto, clips_ms: i64) -> Vec<Camada> {
     let mut v = Vec::new();
     for e in [&p.motion.abertura, &p.motion.nome] {
         let (inicio, fim) = (e.inicio_ms.max(0), (e.inicio_ms.max(0) + e.duracao_ms).min(clips_ms));
         if let (true, Some(i)) = (e.ligado && fim - inicio >= MINIMO_MS, &e.imagem) {
+            v.push(Camada { imagem: i.into(), inicio_ms: inicio, fim_ms: fim, fecho: false });
+        }
+    }
+    for (x, inicio, fim) in pecas(p, clips_ms) {
+        if let (true, Some(i)) = (fim - inicio >= MINIMO_MS, &x.elemento.imagem) {
             v.push(Camada { imagem: i.into(), inicio_ms: inicio, fim_ms: fim, fecho: false });
         }
     }
@@ -76,6 +113,10 @@ pub fn problemas(p: &Projecto, clips_ms: i64) -> Vec<String> {
     ver("O título de abertura", &p.motion.abertura, false);
     ver("O nome em baixo", &p.motion.nome, false);
     ver("O fecho", &p.motion.fecho, true);
+    for (x, inicio, fim) in pecas(p, clips_ms) {
+        let nome = format!("{} «{}»", if x.tipo == "capitulo" { "A abertura do capítulo" } else { "O nome do passo" }, x.elemento.texto.trim());
+        ver(&nome, &ElementoMotion { inicio_ms: inicio, duracao_ms: fim - inicio, ..x.elemento.clone() }, false);
+    }
     v
 }
 
@@ -138,7 +179,7 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
 /// Grava o PNG em `<pasta do projecto>/<nome do projecto>-motion/<elemento>-<resumo>.png`. O nome vem do conteúdo: uma
 /// versão antiga do projecto continua a ter a imagem dela.
 fn gravar(projecto: &Path, elemento: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    if !matches!(elemento, "abertura" | "nome" | "fecho") {
+    if !matches!(elemento, "abertura" | "nome" | "fecho" | "capitulo" | "passo") {
         return Err("elemento do Motion desconhecido".into());
     }
     crate::capa::medidas_png(bytes)?;
@@ -197,6 +238,25 @@ mod testes {
         let g = filtros(&c, 2, 1920, 30.0, 60, 0, Some("ass=x"));
         assert_eq!(g[0], "[vc]tpad=stop_mode=clone:stop=60,setpts=N/30/TB[vf]");
         assert!(g.iter().any(|f| f == "[s1]ass=x[vl]") && g.last().unwrap() == "[s2]null[vout]", "{g:?}");
+    }
+
+    #[test]
+    fn as_pecas_vao_atras_do_que_se_filmou_e_nao_se_tapam() {
+        let mut p = crate::projecto::novo("x", None);
+        let peca = |id: &str, tipo: &str, no_bruto_ms| PecaDoMotion { id: id.into(), tipo: tipo.into(), bruto_id: "b".into(), no_bruto_ms, elemento: elemento(0, 2500), ..Default::default() };
+        p.motion.pecas = vec![peca("2", "passo", 9000), peca("1", "capitulo", 1000), peca("fora", "passo", 30_000), peca("novo", "de-outra-versao", 9000)];
+        let clip = |id: &str, e, s| crate::projecto::Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None };
+        let em = |p: &Projecto, ms| camadas(p, ms).iter().map(|c| (c.inicio_ms, c.fim_ms)).collect::<Vec<_>>();
+        // O corte comeu 0,8 s ao princípio do segundo: fica no início do plano. O primeiro acaba quando ele entra.
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 500, 2500), clip("c", 9800, 14_000)];
+        p.linha_do_tempo.faixas[0].clips[1].posicao_ms = 2000;
+        assert_eq!(em(&p, 6200), vec![(500, 2000), (2000, 4500)]);
+        // Trocada a ordem dos planos, cada peça vai com o dela.
+        p.linha_do_tempo.faixas[0].clips = vec![clip("c", 9800, 14_000), crate::projecto::Clip { posicao_ms: 4200, ..clip("a", 500, 2500) }];
+        assert_eq!(em(&p, 6200), vec![(0, 2500), (4700, 6200)]);
+        // Num ficheiro de antes disto não há peças, e sem elas nada se escreve.
+        p.motion.pecas.clear();
+        assert!(!serde_json::to_string(&p.motion).unwrap().contains("pecas"));
     }
 
     #[test]

@@ -1,0 +1,139 @@
+// Imagem · Peças entre partes, no Montar: capítulos e passos (separador Texto), o detalhe em grande plano (separador Plano), e
+// quem as desenha, que está sempre montado: mudar de separador não pode deixar uma peça por fazer.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Botao } from "../base/componentes";
+import { clipsDeVideo } from "../corte/edicao";
+import { alterarProjecto, type PecaDoMotion } from "../corte/projecto";
+import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
+import { Foto } from "../ia/VerBrutos";
+import type { NoMontar } from "../montar/contexto";
+import { desenharEGuardar, porDesenhar, useDaMarca } from "./Motion";
+import { comDetalhe, comPecas, detalhesPara, mudarPeca, novaPeca, numeros, pecasNoVideo, proporPecas, sitioEm, tirarPeca, type TipoDePeca } from "./pecas";
+import { TRANSICAO_MS } from "./tempos";
+import "./motion.css";
+
+const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo" };
+const erros = new Map<string, string>();
+const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+/** Desenha as peças que estão por desenhar, uma de cada vez. Não mostra nada. */
+export function DesenharPecas({ projecto, caminho }: NoMontar) {
+  const m = useDaMarca(projecto);
+  const nums = useMemo(() => numeros(projecto), [projecto.motion.pecas, projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const comNumero = (x: PecaDoMotion) => ({ ...x, texto_2: nums.get(x.id) ?? "" });
+  const falta = (projecto.motion.pecas ?? []).map((x) => ({ x, chave: porDesenhar(x.tipo, comNumero(x), projecto, m) })).find((q) => q.chave && erros.get(q.x.id) !== q.chave);
+  const agora = useRef({ projecto, falta, m });
+  agora.current = { projecto, falta, m };
+  const chave = falta ? `${falta.x.id}§${falta.chave}` : null;
+  useEffect(() => {
+    if (!chave) return;
+    const espera = setTimeout(() => {
+      const { projecto: p, falta: f, m } = agora.current;
+      if (!f) return;
+      desenharEGuardar(f.x.tipo, comNumero(f.x), p, m, caminho)
+        .then(({ imagem }) => alterarProjecto(caminho, p.id, (q) => {
+          const y = q.motion.pecas?.find((z) => z.id === f.x.id);
+          return y && y.texto === f.x.texto && y.cor === f.x.cor ? mudarPeca(q, y.id, { imagem, desenho: f.chave }) : q;
+        }))
+        // Fica por fazer, e o Entregar diz qual: tentar sem parar não ajudava.
+        .catch((e) => { erros.set(f.x.id, f.chave!); console.warn(e); });
+    }, 350);
+    return () => clearTimeout(espera);
+  }, [chave, caminho]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
+  const [nota, setNota] = useState<string | null>(null);
+  const nums = numeros(projecto);
+  const postas = pecasNoVideo(projecto);
+  const propostas = useMemo(() => proporPecas(projecto), [projecto]);
+  if (clipsDeVideo(projecto).length === 0) return null;
+  const editar = (nome: string, f: Parameters<typeof edicao.editar>[1]) => {
+    setNota(null);
+    return edicao.editar(nome, f).catch((e) => setNota(`Não ficou feito: ${String(e)}`));
+  };
+  const juntar = (tipo: TipoDePeca) => {
+    if (!clip) return;
+    const s = sitioEm(clip, cursorDoVisor()?.t_ms ?? clip.posicao_ms, tipo, tipo === "capitulo" ? "Título do capítulo" : "Nome do passo");
+    void editar(`Juntar ${NOME[tipo].toLowerCase()}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), novaPeca(s, "davi", crypto.randomUUID())]));
+  };
+  const deQue = propostas[0]?.tipo === "capitulo" ? "capítulos" : "passos";
+  return (
+    <section className="cartao corte-pilha" aria-label="Capítulos e passos">
+      <div className="corte-pilha-curta">
+        <h2>Capítulos e passos</h2>
+        <span className="mut pequeno">Por cima do princípio de cada parte. O vídeo não fica mais comprido.</span>
+      </div>
+      {propostas.length > 0 && (
+        <>
+          <p className="pequeno">{propostas.map((x) => `«${x.texto}»`).join(", ")}</p>
+          <div className="corte-linha">
+            <Botao variante="principal" onClick={() => void editar(`Pôr os ${deQue}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...propostas.map((s) => novaPeca(s, "ia", crypto.randomUUID()))]))}>
+              Pôr {propostas.length === 1 ? "este" : `estes ${propostas.length} ${deQue}`}
+            </Botao>
+          </div>
+        </>
+      )}
+      {postas.map(({ peca: x, inicio_ms }) => (
+        <div key={x.id} className="motion-peca">
+          <span className="mut pequeno">{NOME[x.tipo]} {nums.get(x.id) ?? ""} · aos {segundos(inicio_ms)}</span>
+          <Texto valor={x.texto} nome={`${NOME[x.tipo]} aos ${segundos(inicio_ms)}`} mudar={(texto) => void editar(`Mudar ${NOME[x.tipo].toLowerCase()}`, (p) => mudarPeca(p, x.id, { texto, por: "davi", desenho: null }))} />
+          <Botao onClick={() => moverCursorDoVisor(inicio_ms + TRANSICAO_MS + 200)}>Ver</Botao>
+          <Botao variante="fantasma" onClick={() => void editar(`Tirar ${NOME[x.tipo].toLowerCase()}`, (p) => tirarPeca(p, x.id))}>Tirar</Botao>
+        </div>
+      ))}
+      <div className="corte-linha">
+        <Botao disabled={!clip} onClick={() => juntar("capitulo")} title="Começa onde está o cursor">Capítulo aqui</Botao>
+        <Botao disabled={!clip} onClick={() => juntar("passo")} title="Começa onde está o cursor">Passo aqui</Botao>
+      </div>
+      {nota && <p className="corte-aviso" role="status">{nota}</p>}
+    </section>
+  );
+}
+
+/** Guarda ao sair do campo ou com Enter: uma mudança só no «Desfazer», e não uma por letra. Vazio não se guarda. */
+function Texto({ valor, nome, mudar }: { valor: string; nome: string; mudar: (t: string) => void }) {
+  const [escrito, setEscrito] = useState(valor);
+  useEffect(() => setEscrito(valor), [valor]);
+  const aplicar = () => {
+    const t = escrito.trim();
+    if (!t) setEscrito(valor);
+    else if (t !== valor) mudar(t);
+  };
+  return <input className="motion-campo" aria-label={nome} value={escrito} maxLength={60} onChange={(e) => setEscrito(e.target.value)} onBlur={aplicar} onKeyDown={(e) => e.key === "Enter" && aplicar()} />;
+}
+
+export function DetalheNoPlano({ projecto, edicao, clip }: NoMontar) {
+  const [nota, setNota] = useState<string | null>(null);
+  const ha = useMemo(() => (clip ? detalhesPara(projecto, clip) : []), [projecto, clip]);
+  if (!clip || (ha.length === 0 && !nota)) return null; // sem nada que sirva não há o que mostrar
+  return (
+    <section className="cartao corte-pilha" aria-label="Detalhe em grande plano">
+      <div className="corte-pilha-curta">
+        <h2>Detalhe em grande plano</h2>
+        <span className="mut pequeno">Filmado por vocês e ainda fora do vídeo. Entra a seguir a este plano, com a câmara a chegar perto.</span>
+      </div>
+      <ul className="ia-planos">
+        {ha.map((d) => {
+          const b = projecto.brutos.find((x) => x.id === d.plano.bruto_id);
+          return b && (
+            <li key={d.plano.id} className="ia-plano ia-achado">
+              <Foto b={b} ms={Math.round((d.inicio_ms + d.fim_ms) / 2)} />
+              <span className="corte-pilha-curta">
+                <span className="ia-descricao">{d.plano.descricao}</span>
+                <span className="mut pequeno">{b.nome}, {segundos(d.fim_ms - d.inicio_ms)}</span>
+                <Botao onClick={() => {
+                  edicao.editar("Juntar um detalhe", (p) => comDetalhe(p, clip.id, d, crypto.randomUUID()))
+                    .then(() => { setNota("Ficou a seguir a este plano. «Desfazer» tira-o."); moverCursorDoVisor(clip.posicao_ms + (clip.saida_ms - clip.entrada_ms) / clip.velocidade); })
+                    .catch((e) => setNota(`Não ficou feito: ${String(e)}`));
+                }}>Pôr aqui</Botao>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {nota && <p className="pequeno" role="status">{nota}</p>}
+    </section>
+  );
+}

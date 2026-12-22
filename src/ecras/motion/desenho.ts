@@ -5,7 +5,7 @@ import { caixaRedonda, desenharTitulo, encaixar, type Fonte } from "../capa/dese
 import { letraSobre } from "../capa/marca";
 import type { Rect } from "../base/zonaSegura";
 
-export type Elemento = "abertura" | "nome" | "fecho";
+export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo";
 
 export interface OpcoesDoElemento {
   largura: number;
@@ -41,7 +41,7 @@ export function desenharElemento(canvas: HTMLCanvasElement, qual: Elemento, o: O
   ctx.scale(u, u);
   const q = { l: o.largura / u, a: o.altura / u };
   const r =
-    qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
+    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
   return r && { x: r.x * u, y: r.y * u, largura: r.largura * u, altura: r.altura * u };
 }
 
@@ -51,6 +51,95 @@ function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento)
   // No 9:16, abaixo do topo das redes e dentro do 4:5; por cima do terço do meio, onde estão o rosto e a unha.
   const topo = q.a > q.l * 1.5 ? 300 : q.a * 0.08;
   return desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, topo, q.l, 3);
+}
+
+/** No 9:16, abaixo do topo das redes, dentro do 4:5 e por cima do terço do meio, onde estão o rosto e a unha. */
+const topoDasPecas = (q: Quadro) => (q.a > q.l * 1.5 ? 310 : q.a * 0.1);
+
+/** Parte o texto em linhas à letra que estiver posta. */
+function linhasDe(ctx: CanvasRenderingContext2D, texto: string, max: number): string[] {
+  const linhas: string[] = [];
+  for (const p of texto.split(/\s+/)) {
+    const junta = linhas.length > 0 ? `${linhas[linhas.length - 1]} ${p}` : p;
+    if (linhas.length > 0 && ctx.measureText(junta).width <= max) linhas[linhas.length - 1] = junta;
+    else linhas.push(p);
+  }
+  return linhas;
+}
+
+/** «Capítulo 2» numa etiqueta da cor da marca e o título por baixo, à esquerda, com sombra larga para se ler em qualquer imagem. */
+function capitulo(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): Rect | null {
+  const texto = o.texto.trim();
+  if (!texto) return null;
+  const [x, max] = [q.l * 0.09, q.l * 0.74];
+  let y = topoDasPecas(q);
+  const y0 = y;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  let larga = 0;
+  if (o.texto2.trim()) {
+    const etiqueta = `Capítulo ${o.texto2.trim()}`;
+    ctx.font = `700 34px ${letra}`;
+    const l = ctx.measureText(etiqueta).width + 48;
+    ctx.fillStyle = o.cor;
+    caixaRedonda(ctx, x, y, l, 60, 30);
+    ctx.fill();
+    ctx.fillStyle = letraSobre(o.cor);
+    ctx.fillText(etiqueta, x + 24, y + 31);
+    larga = l;
+    y += 60 + 22;
+  }
+  let t = 92;
+  let linhas: string[] = [];
+  for (; t >= 52; t -= 4) {
+    ctx.font = `800 ${t}px ${letra}`;
+    linhas = linhasDe(ctx, texto, max);
+    if (linhas.length <= 2 && linhas.every((s) => ctx.measureText(s).width <= max)) break;
+  }
+  ctx.shadowColor = "rgba(0,0,0,.6)";
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = marca.branco;
+  for (const s of linhas) {
+    // Duas vezes: uma sombra só não chega por cima de uma toalha branca.
+    for (let k = 0; k < 2; k++) ctx.fillText(s, x, y + t * 0.56);
+    larga = Math.max(larga, ctx.measureText(s).width);
+    y += t * 1.12;
+  }
+  ctx.shadowColor = "transparent";
+  return { x, y: y0, largura: larga, altura: y - y0 };
+}
+
+/** O número numa bola da cor da marca e o nome do passo numa caixa branca ao lado. */
+function passo(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): Rect | null {
+  const texto = o.texto.trim();
+  if (!texto) return null;
+  const numero = o.texto2.trim();
+  const [x, y, a] = [q.l * 0.09, topoDasPecas(q), 92];
+  const antes = numero ? a - 14 : 0;
+  ctx.textBaseline = "middle";
+  const t = letraQueCaiba(ctx, texto, 700, 44, q.l * 0.74 - antes - 64);
+  const l = ctx.measureText(texto).width + 64;
+  ctx.shadowColor = "rgba(0,0,0,.28)";
+  ctx.shadowBlur = 24;
+  ctx.fillStyle = marca.branco;
+  caixaRedonda(ctx, x + antes, y + 9, l, a - 18, 18);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = marca.tinta;
+  ctx.fillText(texto, x + antes + 32, y + a / 2 + t * 0.04);
+  if (numero) {
+    ctx.fillStyle = o.cor;
+    ctx.beginPath();
+    ctx.arc(x + a / 2, y + a / 2, a / 2, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = letraSobre(o.cor);
+    ctx.textAlign = "center";
+    const tn = letraQueCaiba(ctx, numero, 800, 52, a - 24);
+    ctx.fillText(numero, x + a / 2, y + a / 2 + tn * 0.05);
+    ctx.textAlign = "left";
+  }
+  return { x, y, largura: antes + l, altura: a };
 }
 
 function nome(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {

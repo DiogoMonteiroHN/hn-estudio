@@ -1,0 +1,124 @@
+// Imagem · Peças entre partes: abertura de capítulo, nome do passo e o detalhe de um plano que ficou de fora. Nada disto se gera:
+// é letra da marca e imagem filmada. Só funções puras; onde cada uma fica é de `tempos.ts` (e `motion/mod.rs`, igual).
+import type { Clip, PecaDoMotion, PlanoVisto, Projecto } from "../corte/projecto";
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
+import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
+import { comPlanoNoVideo, trechoBom } from "../ia/juntar.ts";
+import { vistoEm } from "../imagem/assunto.ts";
+import { comImagem } from "../imagem/doClip.ts";
+import { ondeFicamAsPecas } from "./tempos.ts";
+
+export type TipoDePeca = PecaDoMotion["tipo"];
+const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600 };
+/** Entre dois nomes de passo, pelo menos isto: mais juntos, só se lia texto. */
+const ENTRE_PASSOS_MS = 2500;
+const MAXIMO_DE_PASSOS = 6;
+
+export type Sitio = Pick<PecaDoMotion, "tipo" | "bruto_id" | "no_bruto_ms" | "texto">;
+
+export const novaPeca = (s: Sitio, por: string, id: string): PecaDoMotion => ({
+  ...s, id, por, ligado: true, texto_2: "", inicio_ms: 0, duracao_ms: DURA[s.tipo], cor: null, logo_id: null, imagem: null, desenho: null,
+});
+
+export const comPecas = (p: Projecto, pecas: PecaDoMotion[]): Projecto => ({ ...p, motion: { ...p.motion, pecas } });
+export const mudarPeca = (p: Projecto, id: string, com: Partial<PecaDoMotion>): Projecto => comPecas(p, (p.motion.pecas ?? []).map((x) => (x.id === id ? { ...x, ...com } : x)));
+export const tirarPeca = (p: Projecto, id: string): Projecto => comPecas(p, (p.motion.pecas ?? []).filter((x) => x.id !== id));
+
+const total = (p: Projecto) => clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
+export const pecasNoVideo = (p: Projecto) => ondeFicamAsPecas(p, total(p));
+
+/** O número de cada peça, pela ordem em que aparece no vídeo. Uma sozinha não leva número. */
+export function numeros(p: Projecto): Map<string, string> {
+  const v = pecasNoVideo(p);
+  return new Map((["capitulo", "passo"] as const).flatMap((tipo) => {
+    const dele = v.filter((x) => x.peca.tipo === tipo);
+    return dele.length > 1 ? dele.map((x, i): [string, string] => [x.peca.id, String(i + 1)]) : [];
+  }));
+}
+
+/** O instante do bruto debaixo do cursor, para prender uma peça ali. */
+export const sitioEm = (clip: Clip, t: number, tipo: TipoDePeca, texto: string): Sitio => ({
+  tipo, texto, bruto_id: clip.bruto_id, no_bruto_ms: Math.round(clip.entrada_ms + Math.max(0, Math.min(duracaoDoClip(clip) - 1, t - clip.posicao_ms)) * clip.velocidade),
+});
+
+/** Uma frase curta para ler de relance: sem ponto no fim e, se for comprida, até à primeira vírgula. */
+export function nomeCurto(t: string): string {
+  const s = t.trim().replace(/[.!…]+$/, "");
+  return s.length > 34 && s.indexOf(",") > 6 ? s.slice(0, s.indexOf(",")) : s;
+}
+
+/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica. Nada se põe sozinho. */
+export function proporPecas(p: Projecto): Sitio[] {
+  const clips = clipsDeVideo(p);
+  const ja = pecasNoVideo(p);
+  const a = p.motion.abertura;
+  const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
+  const v: { s: Sitio; aos: number }[] = [];
+  /** Prende-a ao instante `aos` do vídeo; por baixo do título de abertura, espera que ele saia. */
+  const por = (tipo: TipoDePeca, texto: string, aos: number) => {
+    const quando = Math.max(aos, livreDe);
+    const clip = clips.find((c) => quando >= c.posicao_ms && quando < c.posicao_ms + duracaoDoClip(c));
+    if (!clip || !texto || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
+    v.push({ s: sitioEm(clip, quando, tipo, texto), aos: quando });
+  };
+  const capitulos = ondeFicamOsCapitulos(p);
+  if (capitulos.length > 1) {
+    capitulos.forEach((c) => por("capitulo", c.titulo.trim(), c.aos_ms));
+    return v.map((x) => x.s);
+  }
+  if (p.objectivo?.codigo !== "tecnica") return [];
+  let ultimo = "";
+  for (const c of clips) {
+    const x = vistoEm(p, c);
+    const nome = x?.papel === "processo" ? nomeCurto(x.descricao) : "";
+    if (!nome || nome === ultimo || duracaoDoClip(c) < 1500 || (v.length > 0 && c.posicao_ms - v[v.length - 1].aos < ENTRE_PASSOS_MS) || v.length >= MAXIMO_DE_PASSOS) continue;
+    ultimo = nome;
+    por("passo", nome, c.posicao_ms);
+  }
+  return v.length > 1 ? v.map((x) => x.s) : [];
+}
+
+// ── O detalhe em grande plano ──
+
+const DETALHE_MS = 1800;
+const SERVE = new Set(["resultado", "produto", "processo"]);
+
+export interface Detalhe {
+  plano: PlanoVisto;
+  inicio_ms: number;
+  fim_ms: number;
+}
+
+/** Planos bem vistos que ficaram de fora e mostram de perto o mesmo que este plano; o melhor primeiro. */
+export function detalhesPara(p: Projecto, clip: Clip, quantos = 3): Detalhe[] {
+  const clips = clipsDeVideo(p);
+  const aqui = new Set(vistoEm(p, clip)?.etiquetas ?? []);
+  const falado = (bruto: string, i: number, f: number) => (p.corte.transcricoes.find((t) => t.bruto_id === bruto)?.palavras ?? []).some((w) => w.inicio_ms < f && w.fim_ms > i);
+  return (p.ia?.planos ?? [])
+    .flatMap((plano) => {
+      if (!SERVE.has(plano.papel) || !plano.foco || plano.duvida || plano.assunto_desfocado || (plano.marcas_de_outros ?? []).length > 0) return [];
+      const t = trechoBom(plano);
+      if (t.fim_ms - t.inicio_ms < 1200) return [];
+      const meio = (t.inicio_ms + t.fim_ms) / 2;
+      const [inicio_ms, fim_ms] = [Math.round(Math.max(t.inicio_ms, meio - DETALHE_MS / 2)), Math.round(Math.min(t.fim_ms, meio + DETALHE_MS / 2))];
+      if (clips.some((c) => c.bruto_id === plano.bruto_id && c.entrada_ms < plano.fim_ms && c.saida_ms > plano.inicio_ms) || falado(plano.bruto_id, inicio_ms, fim_ms)) return [];
+      const comuns = plano.etiquetas.filter((e) => aqui.has(e)).length;
+      // Sem nada em comum não é o detalhe disto: é outro assunto.
+      if (comuns === 0) return [];
+      return [{ d: { plano, inicio_ms, fim_ms }, vale: 2 * comuns + (plano.papel === "processo" ? 0 : 1) + (plano.foco[2] * plano.foco[3] > 0.12 ? 1 : 0) }];
+    })
+    .sort((a, b) => b.vale - a.vale)
+    .slice(0, quantos)
+    .map((x) => x.d);
+}
+
+/** Põe o detalhe a seguir ao plano, com a câmara a chegar perto devagar (o motor não passa do que o bruto dá). */
+export function comDetalhe(p: Projecto, clipId: string, d: Detalhe, id: string): Projecto {
+  const q = comPlanoNoVideo(p, d.plano.bruto_id, d, clipId, id);
+  if (q === p) return p;
+  const [x, y, l, a] = d.plano.foco!;
+  return comImagem(q, id, (i) => ({
+    ...i,
+    movimento: { tipo: "aproximar", inicio_ms: 0, fim_ms: d.fim_ms - d.inicio_ms, quanto: 1.25, foco: [x + l / 2, y + a / 2], curva: null, desfoque: true, porque: "O detalhe vê-se de perto.", por: "davi" },
+  }));
+}

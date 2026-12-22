@@ -251,6 +251,11 @@ const AREAS: Record<string, Area> = {
     return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x ? [...faixas, x] : faixas } };
   }),
   sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
+  // O desenho das peças não conta: faz-se sozinho a seguir, e refaz-se se o desfazer mudar o texto.
+  pecas: area(
+    (p) => (p.motion?.pecas ?? []).map((x) => ({ ...x, imagem: null, desenho: null })),
+    (p, x) => ({ ...p, motion: { ...p.motion, pecas: x.map((n) => { const a = p.motion.pecas?.find((y) => y.id === n.id); return a && a.texto === n.texto && a.texto_2 === n.texto_2 && a.cor === n.cor ? { ...n, imagem: a.imagem, desenho: a.desenho } : n; }) } }),
+  ),
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras
   objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos

@@ -1,6 +1,6 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
-import type { ElementoMotion, Projecto } from "../corte/projecto";
+import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
 
 export const TRANSICAO_MS = 400;
 /** Quanto sobe ao entrar, em parte da altura do quadro. */
@@ -16,6 +16,27 @@ export interface Camada {
 
 export const fechoMs = (p: Projecto) => (p.motion?.fecho.ligado ? Math.max(0, p.motion.fecho.duracao_ms) : 0);
 
+/** Até quanto o corte pode ter tirado ao princípio de uma parte (`CORTADO_MS`, em `motion/mod.rs`). */
+const CORTADO_MS = 1500;
+
+/** Onde fica cada peça no vídeo montado, por ordem. A de um trecho que saiu não vem; cada uma acaba antes da seguinte. */
+export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMotion; inicio_ms: number; fim_ms: number }[] {
+  const clips = p.linha_do_tempo.faixas.find((f) => f.tipo === "video" && !f.mudo)?.clips ?? [];
+  const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo")).flatMap((peca) => {
+    let pos = 0;
+    for (const c of [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms)) {
+      if (c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS) {
+        const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
+        return [{ peca, inicio_ms, fim_ms: Math.min(clipsMs, inicio_ms + peca.duracao_ms) }];
+      }
+      pos += Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+    }
+    return [];
+  });
+  v.sort((a, b) => a.inicio_ms - b.inicio_ms);
+  return v.map((x, i) => (v[i + 1] ? { ...x, fim_ms: Math.min(x.fim_ms, v[i + 1].inicio_ms) } : x));
+}
+
 export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
   if (!p.motion || clipsMs <= 0) return [];
   const { abertura, nome, fecho } = p.motion;
@@ -24,10 +45,12 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
     const fim_ms = Math.min(clipsMs, inicio_ms + e.duracao_ms);
     return e.ligado && e.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: e.imagem, inicio_ms, fim_ms, fecho: false }] : [];
   });
+  const pecas = ondeFicamAsPecas(p, clipsMs).flatMap(({ peca, inicio_ms, fim_ms }) =>
+    peca.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: peca.imagem, inicio_ms, fim_ms, fecho: false }] : []);
   const noFim = fechoMs(p) > 0 && fecho.imagem
     ? [{ imagem: fecho.imagem, inicio_ms: clipsMs, fim_ms: clipsMs + fechoMs(p), fecho: true }]
     : [];
-  return [...doVideo, ...noFim];
+  return [...doVideo, ...pecas, ...noFim];
 }
 
 /** Opacidade e subida (em % da altura) neste instante; `null` = não se vê. */

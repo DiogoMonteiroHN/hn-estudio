@@ -711,6 +711,22 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     console.log(`[desempenho] visor: ${(instantes / s).toFixed(1)} imagens e ${((m.v.at(-1).desenhos - m.v[0].desenhos) / s).toFixed(1)} desenhos por segundo, tela a ${m.v.at(-1).largura} de largura (cor, cantos, 2 efeitos, luz e câmara) · máquina: conta ${maquina.conta} ms, desenho ${maquina.desenho} ms, ${maquina.placa}`);
   });
 
+  await passo("peças: um nome de passo desenha-se, vê-se no visor e desfaz-se", async () => {
+    await separador(browser, "Texto");
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    await browser.keys("Home");
+    const cartao = 'section[aria-label="Capítulos e passos"]';
+    await (await browser.$(cartao)).waitForExist({ timeout: 10_000 });
+    const carregar = (texto) => browser.execute((c, t) => { const b = [...document.querySelectorAll(`${c} button`)].find((x) => x.textContent === t); if (!b || b.disabled) return false; b.click(); return true; }, cartao, texto);
+    if (!(await carregar("Passo aqui"))) throw new Error("botão «Passo aqui» indisponível");
+    await browser.waitUntil(() => browser.execute(() => Boolean(document.querySelector("img.visor-motion")?.naturalWidth)), { timeout: 20_000, interval: 300, timeoutMsg: "a peça não se desenhou no visor" });
+    if (!(await carregar("Ver"))) throw new Error("botão «Ver» indisponível");
+    await browser.waitUntil(() => browser.execute(() => document.querySelector("img.visor-motion")?.dataset.visivel === "true"), { timeout: 5000, interval: 200, timeoutMsg: "«Ver» não a mostrou" });
+    await foto("92855-passo");
+    await browser.execute(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Desfazer").click());
+    await browser.waitUntil(() => browser.execute(() => !document.querySelector("img.visor-motion")), { timeout: 5000, interval: 200, timeoutMsg: "«Desfazer» não a tirou" });
+  });
+
   // Uma transição para o terceiro plano: o visor junta os dois, e o vídeo tem de sair igual a meio dela.
   let naPassagem = null;
   await passo("transições: pôr uma passagem entre dois planos e vê-la no visor", async () => {

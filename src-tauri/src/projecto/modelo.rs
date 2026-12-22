@@ -100,6 +100,26 @@ pub struct Motion {
     pub nome: ElementoMotion,
     /// Cartão com o logo: acrescenta tempo no fim, não tapa o vídeo.
     pub fecho: ElementoMotion,
+    /// Aberturas de capítulo e nomes de passo, por cima do princípio de uma parte (`motion::pecas`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pecas: Vec<PecaDoMotion>,
+}
+
+/// Uma peça entre partes. Fica presa ao que se filmou e não à linha do tempo: remontar ou trocar planos leva-a atrás.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PecaDoMotion {
+    pub id: String,
+    /// `capitulo` ou `passo`. Um tipo que esta versão não conhece guarda-se e não se vê.
+    pub tipo: String,
+    pub bruto_id: String,
+    /// O instante do bruto onde a parte começa.
+    pub no_bruto_ms: i64,
+    /// `ia` (aceite como se propôs) ou `davi`.
+    pub por: String,
+    /// `texto` é o título ou o nome do passo; `texto_2`, o número. `inicio_ms` não se usa.
+    #[serde(flatten)]
+    pub elemento: ElementoMotion,
 }
 
 impl Default for Motion {
@@ -108,6 +128,7 @@ impl Default for Motion {
             abertura: ElementoMotion::default(),
             nome: ElementoMotion { inicio_ms: 3000, duracao_ms: 3500, ..Default::default() },
             fecho: ElementoMotion { duracao_ms: 2000, ..Default::default() },
+            pecas: vec![],
         }
     }
 }
