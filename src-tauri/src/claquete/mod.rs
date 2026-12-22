@@ -415,11 +415,20 @@ pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaque
         n.mudou();
         return Ok(None);
     };
-    if let Err(e) = n.dados.lock().unwrap().arrumar_bruto(&r, &c) {
-        n.dados.lock().unwrap().juntar_por_arrumar(&c, &e.to_string());
-    }
-    n.mudou();
+    arrumar_lido(&n, &r, &c);
     Ok(Some(r))
+}
+
+/// Arruma um bruto cujo QR já se leu; se o QR não serve (peça ou plano desconhecidos), fica «por arrumar».
+fn arrumar_lido(n: &Nucleo, r: &RefClaquete, caminho: &str) {
+    // Um só lock: em edition 2021 o guard de um `if let x.lock()…` vive até ao fim do bloco, e trancar outra
+    // vez lá dentro bloqueava a importação para sempre.
+    let mut d = n.dados.lock().unwrap();
+    if let Err(e) = d.arrumar_bruto(r, caminho) {
+        d.juntar_por_arrumar(caminho, &e.to_string());
+    }
+    drop(d);
+    n.mudou();
 }
 
 /// Para a F1: a amostra de ruído (silêncio da sala no início) que `ler_e_arrumar` encontrou neste bruto.
@@ -547,6 +556,26 @@ mod testes {
         let n3 = Nucleo::do_ficheiro(f, Box::new(|_| {}));
         assert!(!n3.emparelhamento.lock().unwrap().senha_valida(&senha));
         let _ = std::fs::remove_dir_all(pasta);
+    }
+
+    /// Um QR de peça ou plano que não existe não pode prender a importação (antes: o mesmo Mutex
+    /// trancado duas vezes na mesma linha do `if let` → bloqueio para sempre).
+    #[test]
+    fn qr_de_peca_desconhecida_nao_bloqueia() {
+        let n = Arc::new(Nucleo::em_memoria(modelo::dados_de_exemplo()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let n2 = n.clone();
+        std::thread::spawn(move || {
+            let r = RefClaquete { peca_id: "outra-peca".into(), cena: 1, plano: 1, take: 1 };
+            arrumar_lido(&n2, &r, "/d/C0001.MP4");
+            let r = RefClaquete { peca_id: "exemplo-1".into(), cena: 99, plano: 1, take: 1 };
+            arrumar_lido(&n2, &r, "/d/C0002.MP4");
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(5)).expect("arrumar_lido ficou bloqueado");
+        let d = n.dados.lock().unwrap();
+        assert_eq!(d.por_arrumar.len(), 2);
+        assert!(d.por_arrumar[0].motivo.contains("outra-peca"));
     }
 
     #[test]
