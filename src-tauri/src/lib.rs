@@ -69,6 +69,7 @@ pub fn run() {
             corte::musica::musica_ler, // F2
             corte::musica::musica_no_visor, // F2
             corte::som::som_no_visor, // F2
+            corte::som::som_sala_ruidosa, // F2
             // F2 · cópias comprimidas dos brutos
             corte::arquivo::arquivo_fazer,
             corte::arquivo::arquivo_cancelar,

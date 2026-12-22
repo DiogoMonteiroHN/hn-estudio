@@ -193,6 +193,34 @@ pub fn copia_do_visor(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -
     Ok(Some(final_))
 }
 
+/// Com a sala mais perto da voz do que isto, realçar sem limpar levanta o ruído. Medido a 22/12/2026 com voz e ruído reais:
+/// de 17,8 dB de distância passava a 10,0; com «Muito» ficava em 24,8.
+const SALA_PERTO_DA_VOZ_DB: f64 = 25.0;
+
+/// Neste bruto, o ruído da sala está perto da voz? Mede-se na cópia leve, que se lê depressa. Sem fala não há realce: não.
+pub fn sala_ruidosa(copia: &Path) -> Result<bool, String> {
+    let m = momentos(copia)?;
+    let Some(sala) = ruido(&m) else { return Ok(false) };
+    let fala: Vec<usize> = (0..m.len()).filter(|i| db(m[*i]) > sala + 10.0).collect();
+    Ok(nivel(&m, &fala).is_some_and(|voz| voz - sala < SALA_PERTO_DA_VOZ_DB))
+}
+
+/// Algum destes brutos tem a sala perto da voz? Para o ecrã Áudio sugerir «Limpar» quando só se realça.
+#[tauri::command]
+pub async fn som_sala_ruidosa(app: tauri::AppHandle, brutos: Vec<Bruto>) -> Result<bool, String> {
+    let pasta = copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        for b in brutos.iter().filter(|b| b.media.audio.is_some()) {
+            if sala_ruidosa(Path::new(&copias::fazer(&pasta, b, &|_| {})?.caminho))? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Para o visor tocar com o som tratado: caminho da cópia, ou `null` se não há nada a tratar neste bruto.
 #[tauri::command]
 pub async fn som_no_visor(app: tauri::AppHandle, bruto: Bruto, som: Som) -> Result<Option<String>, String> {
@@ -314,6 +342,22 @@ pub(super) mod testes {
         assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
         b.media.audio = None;
         assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn avisa_so_quando_a_sala_esta_perto_da_voz() {
+        let pasta = std::env::temp_dir().join(format!("hn-som-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        // Voz a cerca de −20 dB dos 2 aos 6 s, com a sala a distâncias diferentes; e um plano só com sala.
+        for (nome, sala, voz, ruidosa) in [("perto", 0.06, 1.0, true), ("longe", 0.004, 1.0, false), ("sem-fala", 0.06, 0.0, false), ("silencio", 0.0, 0.0, false)] {
+            let f = pasta.join(format!("{nome}.wav"));
+            ffmpeg(&["-f", "lavfi", "-i", &format!("sine=f=700:d=8:r=48000,volume='{voz}*between(t,2,6)':eval=frame[v];\
+                      anoisesrc=c=pink:a={sala}:d=8:r=48000:seed=5[r];[v][r]amix=inputs=2:normalize=0"), f.to_str().unwrap()]);
+            let m = momentos(&f).unwrap();
+            eprintln!("{nome}: voz − sala = {:.1}", db(m[40]) - db(m[10]));
+            assert_eq!(sala_ruidosa(&f).unwrap(), ruidosa, "{nome}");
+        }
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

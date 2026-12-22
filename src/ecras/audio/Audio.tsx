@@ -1,6 +1,7 @@
 // F2 · Ecrã Áudio, versão simples: limpar o ruído, realçar a voz, volume da voz e da música. Só filtros do ffmpeg
 // (src-tauri/src/corte/som.rs), tudo desligado por omissão. A música é o mesmo cartão do Corte.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Botao, Cabecalho, Cartao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
@@ -79,9 +80,33 @@ export default function Audio() {
   );
 }
 
+/** Só se realça e a sala está perto da voz: o realce levanta também o ruído (som.rs). Sem medida, não se avisa. */
+function useSalaRuidosa(projecto: Projecto): boolean {
+  const { brutos, linha_do_tempo, som } = projecto;
+  const medir = som.realcar && som.limpar === "nao";
+  const usados = useMemo(() => {
+    const ids = new Set(linha_do_tempo.faixas.filter((f) => f.tipo === "video" && !f.mudo).flatMap((f) => f.clips.map((c) => c.bruto_id)));
+    return ids.size > 0 ? brutos.filter((b) => ids.has(b.id)) : brutos; // ainda sem cortes: o visor toca-os todos
+  }, [brutos, linha_do_tempo]);
+  const [ruidosa, setRuidosa] = useState(false);
+  useEffect(() => {
+    setRuidosa(false);
+    if (!medir) return;
+    let vivo = true;
+    invoke<boolean>("som_sala_ruidosa", { brutos: usados })
+      .then((r) => vivo && setRuidosa(r))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [medir, usados]);
+  return medir && ruidosa;
+}
+
 function SomDaVoz({ projecto, alterar }: { projecto: Projecto; alterar: (f: (p: Projecto) => Projecto) => void }) {
   const { som } = projecto;
   const mudar = (m: Partial<Som>) => alterar((p) => ({ ...p, som: { ...p.som, ...m } }));
+  const ruidosa = useSalaRuidosa(projecto);
   const comMusica = projecto.linha_do_tempo.faixas.some((f) => f.tipo === "audio" && !f.mudo && f.musica);
   return (
     <Cartao titulo="Limpar o som">
@@ -105,6 +130,11 @@ function SomDaVoz({ projecto, alterar }: { projecto: Projecto; alterar: (f: (p: 
           titulo="Realçar a voz"
           detalhe="mais clara, e as frases com volumes mais próximos"
         />
+        {ruidosa && (
+          <p className="corte-aviso" role="status">
+            Há ruído perto da voz, e realçar também o levanta. Experimenta «Limpar o ruído».
+          </p>
+        )}
         {comMusica ? (
           <Regua
             rotulo="Volume da voz"
