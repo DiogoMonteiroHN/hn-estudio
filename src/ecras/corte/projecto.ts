@@ -119,6 +119,8 @@ export interface Corte {
   transcricoes: {
     bruto_id: string;
     motor: string;
+    /** Quando o motor respondeu (RFC 3339); vazio nos projectos antigos. Corrigir texto à mão não o muda. */
+    feita_em: string;
     lingua: string | null;
     palavras: Palavra[];
     silencios_ms: [number, number][];

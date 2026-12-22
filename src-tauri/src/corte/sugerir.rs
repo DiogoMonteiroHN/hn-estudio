@@ -475,7 +475,7 @@ mod testes {
 
     fn projecto_com(b: Bruto, palavras: Vec<Palavra>, silencios_ms: Vec<[i64; 2]>, motor: &str) -> Projecto {
         let mut p = novo("x", None);
-        p.corte.transcricoes = vec![Transcricao { bruto_id: b.id.clone(), motor: motor.into(), lingua: None, palavras, silencios_ms, claude: None }];
+        p.corte.transcricoes = vec![Transcricao { bruto_id: b.id.clone(), motor: motor.into(), feita_em: String::new(), lingua: None, palavras, silencios_ms, claude: None }];
         p.brutos = vec![b];
         p
     }
@@ -667,8 +667,8 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos = vec![bruto("b2", 6000, Some(("2", 1))), bruto("b1", 6000, Some(("1", 1)))];
         p.corte.transcricoes = vec![
-            Transcricao { bruto_id: "b1".into(), motor: "t".into(), lingua: None, palavras: falar("O erro que |1500 estraga a unha."), silencios_ms: vec![], claude: None },
-            Transcricao { bruto_id: "b2".into(), motor: "t".into(), lingua: None, palavras: falar("Primeiro a lima."), silencios_ms: vec![], claude: None },
+            Transcricao { bruto_id: "b1".into(), motor: "t".into(), feita_em: String::new(), lingua: None, palavras: falar("O erro que |1500 estraga a unha."), silencios_ms: vec![], claude: None },
+            Transcricao { bruto_id: "b2".into(), motor: "t".into(), feita_em: String::new(), lingua: None, palavras: falar("Primeiro a lima."), silencios_ms: vec![], claude: None },
         ];
         let a = Afinacao::default();
         p.corte.sugestoes = sugerir(&p, &a);

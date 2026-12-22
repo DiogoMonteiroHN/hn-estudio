@@ -57,6 +57,7 @@ pub fn run() {
             corte::comandos::modelos_estado,
             corte::comandos::modelo_descarregar,
             corte::comandos::corte_analisar,
+            corte::comandos::corte_recuperar,
             corte::comandos::corte_sugerir,
             corte::comandos::corte_montar,
             corte::comandos::corte_exportar,

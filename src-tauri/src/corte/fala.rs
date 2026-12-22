@@ -131,7 +131,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 6000, ..Default::default() }, claquete: None,
             ruido_da_sala: None,
         });
-        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "whisper".into(), lingua: None,
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "whisper".into(), feita_em: String::new(), lingua: None,
             palavras: ws(frase), silencios_ms: vec![], claude: None });
         p.linha_do_tempo = sugerir::montar_linha_do_tempo(&p, &sugerir::Afinacao::default());
         let v = legendas::palavras_na_linha_do_tempo(&p);

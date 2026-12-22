@@ -290,7 +290,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
-        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), lingua: None,
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None,
             palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![], claude: None });
         p.linha_do_tempo.faixas[0].clips = vec![
             Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0 },

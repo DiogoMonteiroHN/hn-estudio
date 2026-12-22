@@ -329,6 +329,9 @@ pub struct Transcricao {
     pub bruto_id: String,
     /// Motor usado (ex.: `whisper.cpp ggml-small`).
     pub motor: String,
+    /// Quando o motor respondeu (RFC 3339, UTC). Corrigir texto à mão não o muda. Vazio nos projectos antigos.
+    #[serde(default)]
+    pub feita_em: String,
     #[serde(default)]
     pub lingua: Option<String>,
     #[serde(default)]

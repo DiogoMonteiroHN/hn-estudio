@@ -73,8 +73,10 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 
 // ───────────────────────── Análise, montagem e exportação ─────────────────────────
 
-use super::{audio, chaves, claude, exportar, modelos, scribe, sugerir, whisper};
-use crate::projecto::{AnaliseClaude, LinhaDoTempo, Projecto, Sugestao, Transcricao, TrechoProposto};
+use super::{audio, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
+use std::future::Future;
+
+use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Projecto, Sugestao, Transcricao, TrechoProposto};
 use tauri::{Emitter, Manager};
 
 #[derive(Serialize, Clone)]
@@ -153,6 +155,7 @@ fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
     b.media.audio.is_none().then(|| Transcricao {
         bruto_id: b.id.clone(),
         motor: "sem som".into(),
+        feita_em: crate::projecto::agora(),
         lingua: None,
         palavras: vec![],
         silencios_ms: vec![],
@@ -175,6 +178,136 @@ async fn pedir_ao_claude(chave: &str, nome: &str, t: &mut Transcricao) -> Result
     Ok(())
 }
 
+/// Pasta das transcrições guardadas (ver `guardadas`).
+fn pasta_guardadas(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("transcricoes"))
+}
+
+/// Guarda já no disco; se não conseguir, a análise continua com um aviso.
+fn guardar_ou_avisar(pasta: &std::path::Path, projecto_id: &str, nome: &str, t: &Transcricao, avisos: &mut Vec<String>) {
+    if let Err(e) = guardadas::guardar(pasta, projecto_id, t) {
+        avisos.push(format!("{nome}: não consegui guardar já a transcrição ({e}). Não feches o editor antes de a análise acabar."));
+    }
+}
+
+/// Quem ouve os brutos e quem lê o texto (nos testes, um a fingir). `i` de `n` é para o progresso.
+trait Motores {
+    fn ouvir(&self, b: &Bruto, i: usize, n: usize) -> impl Future<Output = Result<Transcricao, String>> + Send;
+    fn ler(&self, nome: &str, t: &mut Transcricao, i: usize, n: usize) -> impl Future<Output = Result<(), String>> + Send;
+}
+
+/// Transcreve o que falta com `ouvir` e passa cada texto por `ler` (o Claude), guardando cada passo no disco logo que
+/// chega. O que já estava guardado de uma análise interrompida não volta ao motor (a não ser em «Analisar de novo»).
+async fn transcrever_os_que_faltam(
+    p: &mut Projecto,
+    modo: Modo,
+    pasta: &std::path::Path,
+    motores: &impl Motores,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let (mut erros, mut avisos) = (Vec::new(), Vec::new());
+    if modo != Modo::DeNovo {
+        guardadas::recuperar(pasta, p);
+    }
+    let ja_tem = |p: &Projecto, id: &str| p.corte.transcricoes.iter().any(|t| t.bruto_id == id);
+    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| modo == Modo::DeNovo || !ja_tem(p, &b.id)).cloned().collect();
+    for (i, b) in por_fazer.iter().enumerate() {
+        match motores.ouvir(b, i, por_fazer.len()).await {
+            Ok(mut t) => {
+                if !t.palavras.is_empty() {
+                    guardar_ou_avisar(pasta, &p.id, &b.nome, &t, &mut avisos);
+                    if let Err(e) = motores.ler(&b.nome, &mut t, i, por_fazer.len()).await {
+                        avisos.push(format!("{}: {e}", b.nome));
+                    }
+                    if t.claude.is_some() {
+                        guardar_ou_avisar(pasta, &p.id, &b.nome, &t, &mut avisos);
+                    }
+                }
+                guardadas::por(p, t);
+            }
+            Err(e) if ja_tem(p, &b.id) => erros.push((b.nome.clone(), format!("{e} — ficou a análise anterior"))),
+            Err(e) => erros.push((b.nome.clone(), e)),
+        }
+    }
+    (erros, avisos)
+}
+
+struct MotoresDoEditor {
+    app: tauri::AppHandle,
+    tmp: std::path::PathBuf,
+    /// Com chave usa-se o Scribe; sem ela, o whisper local.
+    chave_scribe: Option<String>,
+    chave_claude: Option<String>,
+    modelo: modelos::Modelo,
+    caminho_modelo: std::path::PathBuf,
+}
+
+impl Motores for MotoresDoEditor {
+    async fn ouvir(&self, b: &Bruto, i: usize, n: usize) -> Result<Transcricao, String> {
+        avisar(&self.app, "transcrever", format!("A ouvir {} ({} de {n})", b.nome, i + 1), Some(i as f64 / n as f64));
+        ouvir_bruto(b, &self.tmp, self.chave_scribe.as_deref(), self.modelo, &self.caminho_modelo).await
+    }
+    async fn ler(&self, nome: &str, t: &mut Transcricao, i: usize, n: usize) -> Result<(), String> {
+        let Some(chave) = &self.chave_claude else { return Ok(()) };
+        avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome}"), Some((i as f64 + 0.5) / n as f64));
+        pedir_ao_claude(chave, nome, t).await
+    }
+}
+
+/// O som de um bruto passa a texto (Scribe ou whisper) e mede-se onde há silêncio.
+async fn ouvir_bruto(
+    b: &Bruto,
+    tmp: &std::path::Path,
+    chave_scribe: Option<&str>,
+    modelo: modelos::Modelo,
+    caminho_modelo: &std::path::Path,
+) -> Result<Transcricao, String> {
+    if let Some(t) = transcricao_sem_som(b) {
+        return Ok(t);
+    }
+    let original = std::path::PathBuf::from(&b.original.caminho);
+    let fonte = if original.is_file() {
+        original
+    } else {
+        b.comprimido.as_ref().and_then(|c| c.caminho.clone()).map(Into::into).ok_or("o original não está acessível")?
+    };
+    let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if chave_scribe.is_some() { "flac" } else { "wav" }));
+    let r = async {
+        let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
+        let silencios = tauri::async_runtime::spawn_blocking(move || {
+            audio::extrair_voz(&fonte, &a2)?;
+            audio::silencios(&a2, dur, sugerir::Afinacao::default().pausa_minima_ms)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let (palavras, lingua, motor) = match chave_scribe {
+            Some(chave) => {
+                let (p, l) = scribe::transcrever(chave, &audio_path).await?;
+                (p, l, "ElevenLabs Scribe v1".to_string())
+            }
+            None => {
+                let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+                let (m, a2) = (caminho_modelo.to_path_buf(), audio_path.clone());
+                let (p, l) = tauri::async_runtime::spawn_blocking(move || whisper::transcrever(&m, &a2, linhas))
+                    .await
+                    .map_err(|e| e.to_string())??;
+                (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
+            }
+        };
+        Ok(Transcricao {
+            bruto_id: b.id.clone(),
+            motor,
+            feita_em: crate::projecto::agora(),
+            lingua,
+            palavras,
+            silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
+            claude: None,
+        })
+    }
+    .await;
+    let _ = std::fs::remove_file(&audio_path);
+    r
+}
+
 /// Transcreve os brutos (Scribe ou whisper), encontra os silêncios e, se houver chave da Anthropic, pede ao Claude
 /// takes, correcções e legendas sobre o texto. Depois sugere os cortes. `modo` diz que brutos (ver `Modo`).
 /// Devolve só `corte.transcricoes` e `corte.sugestoes` (o ecrã junta-os ao projecto) e os avisos.
@@ -188,12 +321,14 @@ pub async fn corte_analisar(
 ) -> Result<Analise, String> {
     let modo = modo.unwrap_or_default();
     let chave_claude = chaves::ler(chaves::Servico::Anthropic);
+    let pasta = pasta_guardadas(&app)?;
     let mut p = projecto;
-    let mut erros: Vec<(String, String)> = Vec::new();
     let mut avisos: Vec<String> = Vec::new();
 
     if modo == Modo::Claude {
         let chave = chave_claude.ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
+        let mut erros: Vec<(String, String)> = Vec::new();
+        guardadas::recuperar(&pasta, &mut p);
         let nomes: std::collections::HashMap<String, String> = p.brutos.iter().map(|b| (b.id.clone(), b.nome.clone())).collect();
         let por_ler: Vec<usize> = (0..p.corte.transcricoes.len())
             .filter(|&i| p.corte.transcricoes[i].claude.is_none() && !p.corte.transcricoes[i].palavras.is_empty())
@@ -202,8 +337,9 @@ pub async fn corte_analisar(
             let t = &mut p.corte.transcricoes[i];
             let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
             avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
-            if let Err(e) = pedir_ao_claude(&chave, &nome, t).await {
-                erros.push((nome, e));
+            match pedir_ao_claude(&chave, &nome, t).await {
+                Ok(()) => guardar_ou_avisar(&pasta, &p.id, &nome, t, &mut avisos),
+                Err(e) => erros.push((nome, e)),
             }
         }
         let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
@@ -224,75 +360,35 @@ pub async fn corte_analisar(
     if chave_claude.is_none() {
         avisos.push("Sem chave da Anthropic: os takes repetidos vêm das regras automáticas e não há correcção de ortografia.".into());
     }
-    let ja_tem = |p: &Projecto, id: &str| p.corte.transcricoes.iter().any(|t| t.bruto_id == id);
-    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| modo == Modo::DeNovo || !ja_tem(&p, &b.id)).cloned().collect();
-    let n = por_fazer.len().max(1) as f64;
-    let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-    for (i, b) in por_fazer.iter().enumerate() {
-        let base = i as f64 / n;
-        avisar(&app, "transcrever", format!("A ouvir {} ({} de {})", b.nome, i + 1, por_fazer.len()), Some(base));
-        let audio_path = tmp.join(format!("{}.{}", b.id, if motor == Motor::Scribe { "flac" } else { "wav" }));
-        let r: Result<Transcricao, String> = async {
-            if let Some(t) = transcricao_sem_som(b) {
-                return Ok(t);
-            }
-            let original = std::path::PathBuf::from(&b.original.caminho);
-            let fonte = if original.is_file() {
-                original
-            } else {
-                b.comprimido.as_ref().and_then(|c| c.caminho.clone()).map(Into::into).ok_or("o original não está acessível")?
-            };
-            let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
-            let silencios = tauri::async_runtime::spawn_blocking(move || {
-                audio::extrair_voz(&fonte, &a2)?;
-                audio::silencios(&a2, dur, sugerir::Afinacao::default().pausa_minima_ms)
-            })
-            .await
-            .map_err(|e| e.to_string())??;
-            let (palavras, lingua, nome_motor) = match &chave_scribe {
-                Some(chave) => {
-                    let (p, l) = scribe::transcrever(chave, &audio_path).await?;
-                    (p, l, "ElevenLabs Scribe v1".to_string())
-                }
-                None => {
-                    let (m, a2) = (caminho_modelo.clone(), audio_path.clone());
-                    let (p, l) = tauri::async_runtime::spawn_blocking(move || whisper::transcrever(&m, &a2, linhas))
-                        .await
-                        .map_err(|e| e.to_string())??;
-                    (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
-                }
-            };
-            let mut t = Transcricao {
-                bruto_id: b.id.clone(),
-                motor: nome_motor,
-                lingua,
-                palavras,
-                silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
-                claude: None,
-            };
-            if let Some(chave) = chave_claude.as_ref().filter(|_| !t.palavras.is_empty()) {
-                avisar(&app, "claude", format!("O Claude a ler o texto de {}", b.nome), Some(base + 0.5 / n));
-                if let Err(e) = pedir_ao_claude(chave, &b.nome, &mut t).await {
-                    avisos.push(format!("{}: {e}", b.nome));
-                }
-            }
-            Ok(t)
-        }
-        .await;
-        let _ = std::fs::remove_file(&audio_path);
-        match r {
-            Ok(t) => match p.corte.transcricoes.iter_mut().find(|x| x.bruto_id == b.id) {
-                Some(antiga) => *antiga = t,
-                None => p.corte.transcricoes.push(t),
-            },
-            Err(e) if ja_tem(&p, &b.id) => erros.push((b.nome.clone(), format!("{e} — ficou a análise anterior"))),
-            Err(e) => erros.push((b.nome.clone(), e)),
-        }
-    }
+    let motores = MotoresDoEditor { app: app.clone(), tmp: tmp.clone(), chave_scribe, chave_claude, modelo, caminho_modelo };
+    let (erros, mais) = transcrever_os_que_faltam(&mut p, modo, &pasta, &motores).await;
+    avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
     avisar(&app, "sugerir", "A procurar pausas e takes repetidos".into(), Some(1.0));
     let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
     Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos })
+}
+
+/// Ao abrir um projecto: o que uma análise interrompida já tinha ouvido e não chegou ao ficheiro. `null` se não há nada.
+/// As que o ficheiro no disco já tem apagam-se da pasta das guardadas.
+#[tauri::command]
+pub fn corte_recuperar(app: tauri::AppHandle, caminho: String, projecto: Projecto) -> Result<Option<Analise>, String> {
+    let pasta = pasta_guardadas(&app)?;
+    if let Ok(no_disco) = crate::projecto::abrir(std::path::Path::new(&caminho)) {
+        guardadas::limpar(&pasta, &no_disco);
+    }
+    Ok(recuperar_de(&pasta, projecto))
+}
+
+fn recuperar_de(pasta: &std::path::Path, mut p: Projecto) -> Option<Analise> {
+    let voltam = guardadas::recuperar(pasta, &mut p);
+    if voltam.is_empty() {
+        return None;
+    }
+    let nomes: Vec<&str> = p.brutos.iter().filter(|b| voltam.contains(&b.id)).map(|b| b.nome.as_str()).collect();
+    let aviso = format!("A última análise ficou a meio. O que já estava transcrito voltou, sem se pagar outra vez: {}.", nomes.join(", "));
+    let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+    Some(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros: vec![], avisos: vec![aviso] })
 }
 
 #[derive(Serialize)]
@@ -464,6 +560,127 @@ mod testes {
         p.corte.transcricoes.push(t);
         assert!(corte_sugerir(p.clone()).is_empty());
         assert_eq!(corte_montar(p).faixas[0].clips.len(), 1);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    fn pasta_nova(nome: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("hn-{nome}-{}", crate::projecto::novo_id()))
+    }
+
+    fn projecto_com_brutos(n: usize) -> Projecto {
+        let mut p = crate::projecto::novo("x", None);
+        for i in 0..n {
+            p.brutos.push(Bruto {
+                id: format!("b{i}"),
+                nome: format!("C000{i}.MP4"),
+                original: crate::projecto::Original { caminho: "x".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+                comprimido: None,
+                media: crate::projecto::Media { duracao_ms: 5000, ..Default::default() },
+                claquete: None,
+                ruido_da_sala: None,
+            });
+        }
+        p
+    }
+
+    fn ouvida(id: &str, texto: &str) -> Transcricao {
+        let palavras = vec![crate::projecto::Palavra { texto: texto.into(), inicio_ms: 100, fim_ms: 400, confianca: None }];
+        Transcricao { bruto_id: id.into(), motor: "ElevenLabs Scribe v1".into(), feita_em: crate::projecto::agora(), palavras, ..Default::default() }
+    }
+
+    fn com_claude(t: &mut Transcricao) {
+        t.claude = Some(AnaliseClaude { modelo: "m".into(), ..Default::default() });
+    }
+
+    /// Motor a fingir, que pára para sempre no bruto `parar_em` (a aplicação fechou-se aí).
+    struct AFingir {
+        parar_em: Option<&'static str>,
+        ouvidos: std::sync::Mutex<Vec<String>>,
+        lidos: std::sync::Mutex<Vec<String>>,
+    }
+    impl Motores for AFingir {
+        async fn ouvir(&self, b: &Bruto, _: usize, _: usize) -> Result<Transcricao, String> {
+            if self.parar_em == Some(b.id.as_str()) {
+                std::future::pending::<()>().await;
+            }
+            self.ouvidos.lock().unwrap().push(b.id.clone());
+            Ok(ouvida(&b.id, "olá"))
+        }
+        async fn ler(&self, _: &str, t: &mut Transcricao, _: usize, _: usize) -> Result<(), String> {
+            self.lidos.lock().unwrap().push(t.bruto_id.clone());
+            com_claude(t);
+            Ok(())
+        }
+    }
+
+    /// Devolve os brutos que o motor ouviu e os que o Claude leu.
+    fn analisar(p: &mut Projecto, modo: Modo, pasta: &std::path::Path, parar_em: Option<&'static str>) -> (Vec<String>, Vec<String>) {
+        let m = AFingir { parar_em, ouvidos: Default::default(), lidos: Default::default() };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let _ = rt.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_millis(200), transcrever_os_que_faltam(p, modo, pasta, &m)).await
+        });
+        (m.ouvidos.into_inner().unwrap(), m.lidos.into_inner().unwrap())
+    }
+
+    #[test]
+    fn fechar_a_meio_nao_obriga_a_pagar_outra_vez() {
+        let pasta = pasta_nova("guardadas");
+        let no_disco = projecto_com_brutos(3);
+        // Fechou-se no 3.º: o ficheiro do projecto não chegou a saber de nada.
+        assert_eq!(analisar(&mut no_disco.clone(), Modo::Novos, &pasta, Some("b2")).0, ["b0", "b1"]);
+
+        // Ao abrir, os dois já ouvidos voltam, com o que o Claude leu.
+        let r = recuperar_de(&pasta, no_disco.clone()).expect("há o que recuperar");
+        assert_eq!(r.transcricoes.len(), 2);
+        assert!(r.transcricoes.iter().all(|t| t.claude.is_some()));
+        assert!(r.avisos[0].contains("C0000.MP4, C0001.MP4"), "{}", r.avisos[0]);
+
+        // E mesmo que o ecrã não os tivesse posto no projecto, analisar só chama o motor para o que falta.
+        let mut p = no_disco;
+        assert_eq!(analisar(&mut p, Modo::Novos, &pasta, None), (vec!["b2".to_string()], vec!["b2".to_string()]));
+        assert_eq!(p.corte.transcricoes.len(), 3);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn analisar_de_novo_interrompido_tambem_se_recupera() {
+        let pasta = pasta_nova("denovo");
+        let mut p = projecto_com_brutos(2);
+        for id in ["b0", "b1"] {
+            guardadas::por(&mut p, Transcricao { feita_em: "2026-01-01T00:00:00.000Z".into(), ..ouvida(id, "antiga") });
+        }
+        assert_eq!(analisar(&mut p.clone(), Modo::DeNovo, &pasta, Some("b1")).0, ["b0"], "de novo é mesmo de novo");
+        let r = recuperar_de(&pasta, p).unwrap();
+        assert_eq!(r.transcricoes.iter().map(|t| t.palavras[0].texto.as_str()).collect::<Vec<_>>(), ["olá", "antiga"]);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn guardada_nunca_passa_por_cima_do_que_o_projecto_ja_tem() {
+        let pasta = pasta_nova("mais-nova");
+        let mut p = projecto_com_brutos(1);
+        let mut t = ouvida("b0", "olá");
+        guardadas::guardar(&pasta, &p.id, &t).unwrap();
+        // O Davi corrigiu o texto à mão: a guardada é a mesma análise e não volta.
+        t.palavras[0].texto = "Olá,".into();
+        guardadas::por(&mut p, t.clone());
+        assert!(recuperar_de(&pasta, p.clone()).is_none());
+        // A mesma análise, mas já lida (e paga) pelo Claude: volta.
+        com_claude(&mut t);
+        guardadas::guardar(&pasta, &p.id, &t).unwrap();
+        assert!(recuperar_de(&pasta, p.clone()).is_some());
+        // Outro computador fez uma mais nova: a guardada aqui fica para trás.
+        p.corte.transcricoes[0].feita_em = "2099-01-01T00:00:00.000Z".into();
+        assert!(recuperar_de(&pasta, p.clone()).is_none());
+        // Já está no disco: apaga-se. Uma que falta fica.
+        guardadas::limpar(&pasta, &projecto_com_brutos(1));
+        assert!(pasta.join(&p.id).join("b0.json").is_file());
+        guardadas::limpar(&pasta, &p);
+        assert!(!pasta.join(&p.id).join("b0.json").exists());
+        // Um id que saia da pasta não se usa.
+        p.id = "../fora".into();
+        assert!(guardadas::guardar(&pasta, &p.id, &t).is_err());
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }

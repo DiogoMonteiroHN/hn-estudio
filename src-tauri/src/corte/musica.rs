@@ -482,7 +482,7 @@ mod testes {
         });
         p.corte.transcricoes.push(Transcricao {
             bruto_id: "b".into(),
-            motor: "t".into(),
+            motor: "t".into(), feita_em: String::new(),
             lingua: None,
             silencios_ms: vec![],
             claude: None,

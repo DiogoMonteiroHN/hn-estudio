@@ -83,6 +83,10 @@ export type ModoAnalise = "novos" | "claude" | "de_novo";
 export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeModelo, modo: ModoAnalise = "novos") =>
   invoke<Analise>("corte_analisar", { projecto, motor, modelo, modo });
 
+/** O que uma análise interrompida já tinha transcrito e não chegou ao ficheiro do projecto (`null` se nada). */
+export const corteRecuperar = (caminho: string, projecto: Projecto) =>
+  invoke<Analise | null>("corte_recuperar", { caminho, projecto });
+
 export type Servico = "elevenlabs" | "anthropic";
 export const chavesEstado = () => invoke<Record<Servico, boolean>>("chaves_estado");
 export const chaveGuardar = (servico: Servico, valor: string) => invoke<void>("chave_guardar", { servico, valor });

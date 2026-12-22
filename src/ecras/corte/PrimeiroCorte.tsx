@@ -19,6 +19,7 @@ import {
   EXPORTACAO_CANCELADA,
   corteLegendasVerificar,
   corteMontar,
+  corteRecuperar,
   corteVerificar,
   duracao,
   megabytes,
@@ -140,6 +141,17 @@ export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projec
     },
     [caminho, id],
   );
+  // O editor fechou-se a meio de uma análise? O que já se tinha transcrito (e pago) volta ao projecto.
+  useEffect(() => {
+    if (analises.get(id)?.aAnalisar) return;
+    corteRecuperar(caminho, projecto)
+      .then(async (r) => {
+        if (!r || analises.get(id)?.aAnalisar) return;
+        await mudarCorte((c, p) => juntarAnalise(c, p, r));
+        mudarAnalise(id, { avisos: r.avisos });
+      })
+      .catch((e) => console.warn("Transcrições guardadas:", e));
+  }, [caminho, id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <Analisar projecto={projecto} mudarCorte={mudarCorte} />

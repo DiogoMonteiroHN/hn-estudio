@@ -13,6 +13,7 @@ pub mod legendas;
 pub mod modelos;
 pub mod musica;
 pub mod scribe;
+pub mod guardadas;
 pub mod importar;
 pub mod sondar;
 pub mod sugerir;
