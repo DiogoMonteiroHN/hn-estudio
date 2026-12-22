@@ -76,3 +76,5 @@
   .montar-painel { order: 3; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
   .montar-ia { order: 4; border-right: 0; border-top: 1px solid var(--border); }
 }
+/* Nas colunas estreitas um botão comprido passa a duas linhas, em vez de alargar a coluna. */
+.montar-lista .botao { white-space: normal; }

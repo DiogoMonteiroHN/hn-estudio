@@ -28,8 +28,8 @@ export type LugarDoMontar = "ia-fez" | "ia-pedir" | "linha-do-tempo";
 
 export type RegistoNoMontar =
   | { onde: Separador; modo: Modo | "ambos"; Componente: ComponentType<NoMontar> }
-  /** `primeiro`: sobe ao topo da coluna enquanto o passo seguinte do Davi for esse (montar/aSeguir.ts). */
-  | { onde: LugarDoMontar; modo?: undefined; primeiro?: Passo; Componente: ComponentType<NoMontar> };
+  /** `primeiro`: sobe ao topo da coluna enquanto o passo seguinte do Davi for esse (ou um desses) (montar/aSeguir.ts). */
+  | { onde: LugarDoMontar; modo?: undefined; primeiro?: Passo | Passo[]; Componente: ComponentType<NoMontar> };
 
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
@@ -37,7 +37,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
-  { onde: "ia-fez", primeiro: "decidir", Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", primeiro: ["decidir", "ver"], Componente: EscolhasDaIa }, // olhos
   { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos

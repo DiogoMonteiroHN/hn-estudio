@@ -5,7 +5,8 @@ import { aSeguir, cortesPorDecidir } from "../src/ecras/montar/aSeguir.ts";
 
 const projecto = (brutos: string[], ouvidos: string[], estados: string[], perguntas: string[][] = []) =>
   ({
-    ia: { planos: [], decisoes: perguntas.map((sugestao_ids) => ({ estado: "pergunta", sugestao_ids })) },
+    ia: { planos: [], decisoes: perguntas.map((sugestao_ids) => ({ area: "corte", estado: "pergunta", sugestao_ids })) },
+    linha_do_tempo: { editada_a_mao: false },
     brutos: brutos.map((id) => ({ id })),
     corte: { transcricoes: ouvidos.map((bruto_id) => ({ bruto_id })), sugestoes: estados.map((estado, i) => ({ id: `s${i}`, estado })) },
   }) as unknown as Parameters<typeof aSeguir>[0];
@@ -29,4 +30,25 @@ test("uma pergunta da IA passa à frente, e o corte dela não se conta duas veze
   assert.deepEqual(cortesPorDecidir(p).map((s) => s.id), ["s1"]);
   // Só com a pergunta por responder ainda não é altura de entregar.
   assert.equal(aSeguir(projecto(["a"], ["a"], ["aceite"], [[]])).passo, "decidir");
+});
+
+test("com os brutos vistos e chave, manda a IA montar; depois de montar, manda ver", () => {
+  const visto = (estados: string[]) => {
+    const p = projecto(["a"], ["a"], estados);
+    (p.ia.planos as unknown[]).push({ id: "v" });
+    return p;
+  };
+  const MONTAR = "Deixa a IA montar o vídeo";
+  assert.equal(aSeguir(visto(["pendente"]), true).titulo, MONTAR);
+  assert.equal(aSeguir(visto([]), true).titulo, MONTAR);
+  // Sem chave, sem brutos vistos ou com os cortes já todos decididos, fica o caminho de sempre.
+  assert.equal(aSeguir(visto(["pendente"]), false).titulo, "Decide 1 corte");
+  assert.equal(aSeguir(projecto(["a"], ["a"], ["pendente"]), true).titulo, "Decide 1 corte");
+  assert.equal(aSeguir(visto(["aceite"]), true).passo, "ver");
+  const mexido = visto(["pendente"]);
+  mexido.linha_do_tempo.editada_a_mao = true;
+  assert.equal(aSeguir(mexido, true).titulo, "Decide 1 corte");
+  const montado = visto(["aceite"]);
+  (montado.ia.decisoes as unknown[]).push({ area: "corte", estado: "feita", sugestao_ids: ["s0"] });
+  assert.equal(aSeguir(montado, true).titulo, "Vê o que a IA montou");
 });

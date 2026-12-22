@@ -17,10 +17,10 @@ import { Visor } from "../corte/Visor";
 import { mostrarTrecho, ouvirTrechos, useCursorDoVisor, type TrechoAVer } from "../corte/visorEventos";
 import { EscolherProjecto } from "../inicio/NoHub"; // F3
 import { useProjectoDaPeca } from "./abrirProjecto";
-import { aSeguir } from "./aSeguir";
 import { ContextoPalco, type NoMontar } from "./contexto";
 import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
+import { useASeguir } from "./useASeguir";
 import "../corte/corte.css";
 import "./montar.css";
 
@@ -177,8 +177,12 @@ const ABAS_DA_IA = [
 
 function ColunaDaIa({ montar }: { montar: NoMontar }) {
   const [aba, setAba] = useState<(typeof ABAS_DA_IA)[number]["id"]>("ia-fez");
+  // Passo novo: a coluna volta ao topo, onde está o botão de que ele fala. Decidir mais um corte não a mexe.
+  const { chave } = useASeguir(montar.projecto);
+  const coluna = useRef<HTMLElement>(null);
+  useEffect(() => coluna.current?.querySelectorAll(".montar-lista").forEach((x) => x.scrollTo({ top: 0 })), [chave]);
   return (
-    <section className="montar-ia" aria-label="IA">
+    <section className="montar-ia" aria-label="IA" ref={coluna}>
       <Separadores rotulo="IA" itens={ABAS_DA_IA} escolhido={aba} escolher={setAba} controla="montar-ia" />
       <ASeguir projecto={montar.projecto} />
       {/* Ficam os dois montados: não se perde o que se estava a escrever ao mudar de aba. */}
@@ -192,7 +196,7 @@ function ColunaDaIa({ montar }: { montar: NoMontar }) {
 }
 
 function ASeguir({ projecto }: { projecto: Projecto }) {
-  const { titulo, texto } = aSeguir(projecto);
+  const { titulo, texto } = useASeguir(projecto);
   return (
     <div className="montar-a-seguir" role="status" aria-label="A seguir">
       <strong>{titulo}</strong>
@@ -250,8 +254,8 @@ const VAZIO_PROFISSIONAL =
   "Por baixo do vídeo tens agora uma imagem de cada vez e as cópias para ver, e na linha do tempo os botões todos. As ferramentas profissionais deste separador ainda não estão prontas: o que já funciona está em Simples.";
 
 function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; modo?: Modo; montar: NoMontar }) {
-  const { passo } = aSeguir(montar.projecto);
-  const agora = (x: RegistoNoMontar) => "primeiro" in x && x.primeiro === passo;
+  const { passo } = useASeguir(montar.projecto);
+  const agora = (x: RegistoNoMontar) => "primeiro" in x && [x.primeiro].flat().includes(passo);
   const doSitio = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
   // As chaves não mudam com a ordem: um cartão que sobe não perde o que tinha aberto.
   const aqui = [...doSitio.filter(agora), ...doSitio.filter((x) => !agora(x))];

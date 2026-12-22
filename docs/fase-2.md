@@ -44,7 +44,7 @@ Uma linha em `src/ecras/base/registo.tsx`; na moldura (`src/App.tsx`, `src/ecras
 - `onde`: um separador (`plano`, `luz`, `cor`, `som`, `efeitos`, `texto`, `capa`), a coluna da IA (`ia-fez` é «O que a IA
   fez», `ia-pedir` é «Pedir mudanças») ou `linha-do-tempo` (por baixo dela: batidas, losangos dos efeitos).
 - `modo` (só nos separadores): `simples`, `profissional` ou `ambos`. Vários no mesmo sítio aparecem pela ordem da lista.
-- Na coluna da IA, `primeiro: "decidir"` faz o cartão subir ao topo enquanto o passo seguinte do Davi for esse. O passo
+- Na coluna da IA, `primeiro: "decidir"` (ou uma lista de passos) faz o cartão subir ao topo enquanto o passo seguinte for esse. O passo
   (`importar`, `analisar`, `decidir`, `ver`) sai de `src/ecras/montar/aSeguir.ts` e está escrito em cima, a rosa. Um cartão que já
   fez o que tinha a fazer encolhe para uma linha: a coluna mostra o que falta, não tudo o que há.
 - Sem ninguém registado aparece um lugar vazio com uma frase; sai sozinho quando se regista o primeiro.

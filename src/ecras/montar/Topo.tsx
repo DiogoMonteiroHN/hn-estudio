@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "../corte/destino";
-import { aSeguir } from "./aSeguir";
+import { useASeguir } from "./useASeguir";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { EstadoGravacao, Projecto } from "../corte/projecto";
 import { EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
@@ -32,6 +32,7 @@ export function Topo(props: {
 }) {
   const { projecto: p, estado, edicao } = props;
   const nav = useNavegacao();
+  const { passo } = useASeguir(p);
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000);
@@ -107,7 +108,7 @@ export function Topo(props: {
         <Botao onClick={() => andar("desfazer")} disabled={!feito} title={feito ? `Desfazer: ${feito.nome} (Ctrl+Z)` : "Nada para desfazer"}>Desfazer</Botao>
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>
         {/* Só chama a atenção quando já não há nada por decidir. */}
-        <Botao variante={aSeguir(p).passo === "ver" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
+        <Botao variante={passo === "ver" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
       </div>
       {props.avisoDestino && <p className="corte-aviso corte-largo">{props.avisoDestino}</p>}
       {nota && <p className="corte-aviso corte-largo" role="status">{nota}</p>}

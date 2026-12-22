@@ -467,7 +467,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
         </div>
       </div>
       {erro && <p className="corte-erro">{erro}</p>}
-      {lista.length === 0 && <p className="mut">{verDecididas ? "Nada decidido ainda." : "Tudo decidido."}</p>}
+      {lista.length === 0 && verDecididas && <p className="mut">Nada decidido ainda.</p>}
       <ul className="corte-sugestoes">
         {lista.map((s) => (
           <li key={s.id} className={"corte-sugestao " + s.estado}>
