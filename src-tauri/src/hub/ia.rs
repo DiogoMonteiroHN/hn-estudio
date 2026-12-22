@@ -87,6 +87,11 @@ async fn via(hub: &ClienteDoHub, servico: Servico) -> Result<Via, String> {
     escolher(estado, servico, chaves::ler(servico))
 }
 
+/// Pode-se usar este serviço agora? `Err` traz a frase que diz porque não (para o ecrã, antes de se carregar no botão).
+pub async fn disponivel(hub: &ClienteDoHub, servico: Servico) -> Result<(), String> {
+    via(hub, servico).await.map(|_| ())
+}
+
 /// O cliente da Anthropic para esta operação: pelo Hub ou, só em teste, com a chave deste computador.
 pub async fn cliente(hub: &ClienteDoHub, operacao: Operacao) -> Result<anthropic::Client, String> {
     match via(hub, Servico::Anthropic).await? {

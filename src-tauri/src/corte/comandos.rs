@@ -76,6 +76,9 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 use super::{audio, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
 use std::future::Future;
 
+use crate::hub::ia::{Operacao, Transcricao as TranscritoPor};
+use crate::ia::ligacao;
+
 use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Projecto, Sugestao, Transcricao, TrechoProposto};
 use tauri::{Emitter, Manager};
 
@@ -164,8 +167,9 @@ fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
 }
 
 /// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda.
-async fn pedir_ao_claude(chave: &str, nome: &str, t: &mut Transcricao) -> Result<(), String> {
-    let resp = claude::analisar(chave, nome, &t.palavras).await?;
+async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao) -> Result<(), String> {
+    let cliente = ligacao::cliente(app, Operacao::Texto).await?;
+    let resp = claude::analisar(&cliente, nome, &t.palavras).await?;
     let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
     t.palavras = ap.palavras_corrigidas;
     t.claude = Some(AnaliseClaude {
@@ -234,9 +238,9 @@ async fn transcrever_os_que_faltam(
 struct MotoresDoEditor {
     app: tauri::AppHandle,
     tmp: std::path::PathBuf,
-    /// Com chave usa-se o Scribe; sem ela, o whisper local.
-    chave_scribe: Option<String>,
-    chave_claude: Option<String>,
+    motor: Motor,
+    /// O Claude pode ler o texto (há IA no Hub ou, em teste, uma chave local).
+    com_claude: bool,
     modelo: modelos::Modelo,
     caminho_modelo: std::path::PathBuf,
 }
@@ -244,20 +248,24 @@ struct MotoresDoEditor {
 impl Motores for MotoresDoEditor {
     async fn ouvir(&self, b: &Bruto, i: usize, n: usize) -> Result<Transcricao, String> {
         avisar(&self.app, "transcrever", format!("A ouvir {} ({} de {n})", b.nome, i + 1), Some(i as f64 / n as f64));
-        ouvir_bruto(b, &self.tmp, self.chave_scribe.as_deref(), self.modelo, &self.caminho_modelo).await
+        let hub = self.app.state::<crate::hub::ClienteDoHub>();
+        let scribe = (self.motor == Motor::Scribe).then_some(&*hub);
+        ouvir_bruto(b, &self.tmp, scribe, self.modelo, &self.caminho_modelo).await
     }
     async fn ler(&self, nome: &str, t: &mut Transcricao, i: usize, n: usize) -> Result<(), String> {
-        let Some(chave) = &self.chave_claude else { return Ok(()) };
+        if !self.com_claude {
+            return Ok(());
+        }
         avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome}"), Some((i as f64 + 0.5) / n as f64));
-        pedir_ao_claude(chave, nome, t).await
+        pedir_ao_claude(&self.app, nome, t).await
     }
 }
 
-/// O som de um bruto passa a texto (Scribe ou whisper) e mede-se onde há silêncio.
+/// O som de um bruto passa a texto (Scribe, se `scribe` trouxer o Hub, ou whisper) e mede-se onde há silêncio.
 async fn ouvir_bruto(
     b: &Bruto,
     tmp: &std::path::Path,
-    chave_scribe: Option<&str>,
+    scribe: Option<&crate::hub::ClienteDoHub>,
     modelo: modelos::Modelo,
     caminho_modelo: &std::path::Path,
 ) -> Result<Transcricao, String> {
@@ -265,7 +273,7 @@ async fn ouvir_bruto(
         return Ok(t);
     }
     let fonte = super::arquivo::fonte(b)?.caminho();
-    let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if chave_scribe.is_some() { "flac" } else { "wav" }));
+    let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if scribe.is_some() { "flac" } else { "wav" }));
     let r = async {
         let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
         let silencios = tauri::async_runtime::spawn_blocking(move || {
@@ -274,9 +282,12 @@ async fn ouvir_bruto(
         })
         .await
         .map_err(|e| e.to_string())??;
-        let (palavras, lingua, motor) = match chave_scribe {
-            Some(chave) => {
-                let (p, l) = scribe::transcrever(chave, &audio_path).await?;
+        let (palavras, lingua, motor) = match scribe {
+            Some(hub) => {
+                let (p, l) = match crate::hub::ia::transcrever(hub, &audio_path).await? {
+                    TranscritoPor::DoHub(json) => scribe::interpretar(&json)?,
+                    TranscritoPor::ComChaveLocal(chave) => scribe::transcrever(&chave, &audio_path).await?,
+                };
                 (p, l, "ElevenLabs Scribe v1".to_string())
             }
             None => {
@@ -315,13 +326,16 @@ pub async fn corte_analisar(
     modo: Option<Modo>,
 ) -> Result<Analise, String> {
     let modo = modo.unwrap_or_default();
-    let chave_claude = chaves::ler(chaves::Servico::Anthropic);
+    let hub = app.state::<crate::hub::ClienteDoHub>();
+    let sem_claude = crate::hub::ia::disponivel(&hub, chaves::Servico::Anthropic).await.err();
     let pasta = pasta_guardadas(&app)?;
     let mut p = projecto;
     let mut avisos: Vec<String> = Vec::new();
 
     if modo == Modo::Claude {
-        let chave = chave_claude.ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
+        if let Some(porque) = sem_claude {
+            return Err(porque);
+        }
         let mut erros: Vec<(String, String)> = Vec::new();
         guardadas::recuperar(&pasta, &mut p);
         let nomes: std::collections::HashMap<String, String> = p.brutos.iter().map(|b| (b.id.clone(), b.nome.clone())).collect();
@@ -332,7 +346,7 @@ pub async fn corte_analisar(
             let t = &mut p.corte.transcricoes[i];
             let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
             avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
-            match pedir_ao_claude(&chave, &nome, t).await {
+            match pedir_ao_claude(&app, &nome, t).await {
                 Ok(()) => guardar_ou_avisar(&pasta, &p.id, &nome, t, &mut avisos),
                 Err(e) => erros.push((nome, e)),
             }
@@ -341,21 +355,18 @@ pub async fn corte_analisar(
         return Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos });
     }
 
-    let chave_scribe = match motor {
-        Motor::Scribe => Some(chaves::ler(chaves::Servico::Elevenlabs).ok_or(
-            "Falta a chave do ElevenLabs: guarda-a nas definições do Corte, ou escolhe o whisper local (sem rede).",
-        )?),
-        Motor::Whisper => None,
-    };
+    if motor == Motor::Scribe {
+        crate::hub::ia::disponivel(&hub, chaves::Servico::Elevenlabs).await.map_err(|e| format!("{e} Ou escolhe o whisper local (sem rede)."))?;
+    }
     let caminho_modelo = modelos::caminho(&app, modelo)?;
     if motor == Motor::Whisper && !modelos::presente(&caminho_modelo, modelo) {
         return Err("o modelo do whisper ainda não foi descarregado".into());
     }
     let tmp = pasta_temporaria(&app, "analise")?;
-    if chave_claude.is_none() {
-        avisos.push("Sem chave da Anthropic: os takes repetidos vêm das regras automáticas e não há correcção de ortografia.".into());
+    if let Some(porque) = &sem_claude {
+        avisos.push(format!("{porque} Sem a IA, as frases repetidas vêm das regras automáticas e não há correcção de ortografia."));
     }
-    let motores = MotoresDoEditor { app: app.clone(), tmp: tmp.clone(), chave_scribe, chave_claude, modelo, caminho_modelo };
+    let motores = MotoresDoEditor { app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none(), modelo, caminho_modelo };
     let (erros, mais) = transcrever_os_que_faltam(&mut p, modo, &pasta, &motores).await;
     avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
