@@ -5,6 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Uma corrida de cada vez. Com vários envios seguidos, só espera o mais recente (já traz os outros); os do meio ficam
+# «cancelled». Antes, um só teste partido repetia-se em todas as corridas em fila (22/12/2026: 13 vezes o mesmo).
+concurrency:
+  group: instalador-windows
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
