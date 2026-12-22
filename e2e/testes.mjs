@@ -298,14 +298,15 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("A analisar"), {
       timeout: 300_000, interval: 2000, timeoutMsg: "a análise não acabou em 5 min",
     });
-    const temExportar = await browser.execute(() =>
-      [...document.querySelectorAll("main h2")].some((h) => h.textContent === "Exportar"),
+    // A exportação passou para o ecrã Entregar: no Corte fica a secção que leva até lá.
+    const temEntregar = await browser.execute(() =>
+      [...document.querySelectorAll("main h2")].some((h) => h.textContent === "Entregar"),
     );
-    if (!temExportar) {
+    if (!temEntregar) {
       const erroDaApp = await browser.execute(() =>
         [...document.querySelectorAll("main .corte-erro, main .corte-aviso")].map((e) => e.textContent).join(" · "),
       );
-      throw new Error(`a análise acabou sem a secção Exportar: ${erroDaApp || "sem mensagem"}`);
+      throw new Error(`a análise acabou sem a secção Entregar: ${erroDaApp || "sem mensagem"}`);
     }
     await browser.pause(800);
     await foto("92-corte-analisado");
