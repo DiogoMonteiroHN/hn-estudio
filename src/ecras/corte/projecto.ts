@@ -333,8 +333,26 @@ export interface Separacao {
   /** Quanto desfoca o fundo, 0 a 100. */
   desfocar: number;
   luzes: LuzDaCamada[];
+  /** O foco por distância; ligado, manda ele e não `desfocar`. */
+  foco?: Foco | null;
   /** `ia` ou `davi`. */
   por: string;
+}
+
+/** O que está nítido ao longo do plano (espelho de `Foco` em `projecto/imagem.rs`). */
+export interface Foco {
+  ligado: boolean;
+  /** Quanto desfoca o que não está nítido, 0 a 100. */
+  abertura: number;
+  /** Por ordem de tempo. Sem nenhuma, o foco está na pessoa. */
+  chaves: ChaveDoFoco[];
+}
+export interface ChaveDoFoco {
+  /** No clip. */
+  tempo_ms: number;
+  /** A distância nítida, de 0 (o mais longe) a 1; `null` = na pessoa, esteja ela onde estiver. */
+  onde: number | null;
+  curva: [number, number, number, number] | null;
 }
 
 /** Uma luz numa só camada. */

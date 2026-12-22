@@ -75,7 +75,7 @@ fn valor(c: &Camada, propriedade: &str, normal: f64, t: f64) -> f64 {
     valor_em(&c.chaves, propriedade, normal, t)
 }
 
-pub(super) fn valor_em(chaves: &[Chave], propriedade: &str, normal: f64, t: f64) -> f64 {
+pub(crate) fn valor_em(chaves: &[Chave], propriedade: &str, normal: f64, t: f64) -> f64 {
     let mut chaves = chaves.iter().filter(|k| k.propriedade == propriedade);
     let Some(mut antes) = chaves.next() else { return normal };
     if t <= antes.tempo_ms as f64 {

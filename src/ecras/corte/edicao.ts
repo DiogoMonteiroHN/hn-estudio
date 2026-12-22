@@ -53,7 +53,8 @@ function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[])
       // A velocidade só passa se o trecho dela ficou inteiro neste: metade de uma câmara lenta não é nada.
       const v = dele.velocidade && { ...dele.velocidade, inicio_ms: dele.velocidade.inicio_ms - passou, fim_ms: dele.velocidade.fim_ms - passou };
       const velocidade = v && v.inicio_ms >= 0 && v.fim_ms <= duracaoDoClip(c) + 1 ? v : null;
-      return [{ ...dele, clip_id: c.id, ...(dele.velocidade && { velocidade }), camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []), ...(dele.movimento && { movimento: { ...dele.movimento, inicio_ms: dele.movimento.inicio_ms - passou, fim_ms: dele.movimento.fim_ms - passou } }) }];
+      return [{ ...dele, clip_id: c.id, ...(dele.velocidade && { velocidade }), camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []), ...(dele.movimento && { movimento: { ...dele.movimento, inicio_ms: dele.movimento.inicio_ms - passou, fim_ms: dele.movimento.fim_ms - passou } }),
+        ...(dele.separacao?.foco && { separacao: { ...dele.separacao, foco: { ...dele.separacao.foco, chaves: dele.separacao.foco.chaves.map((k) => ({ ...k, tempo_ms: k.tempo_ms - passou })) } } }) }];
     });
   const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id)), ...novas];
   return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };

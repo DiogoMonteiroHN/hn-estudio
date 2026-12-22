@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { imagemDoPlano } from "../camaras/camaras";
 import type { Clip, Projecto, Separacao } from "../corte/projecto";
-import { camadasFeitas } from "../imagem/ImagemNoVisor";
+import { camadasFeitas, quadroNaTela } from "../imagem/ImagemNoVisor";
 import { comImagem, imagemDoClip } from "../imagem/doClip";
 import type { NoMontar } from "../montar/contexto";
 import { mascaras } from "./mascaras";
@@ -100,6 +100,15 @@ export function useFalta(p: Projecto, clip: Clip, s: Separacao | null): boolean 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, de, ate]);
   return falta;
+}
+
+/** A distância do que está em `ponto` (0 a 1 no fotograma do bruto) ou, sem ponto, do fundo, em `t` ms do clip. */
+export async function distanciaEm(p: Projecto, doSom: Clip, s: Separacao, t: number, ponto: [number, number] | null): Promise<number> {
+  const clip = imagemDoPlano(p, doSom);
+  const bruto = p.brutos.find((b) => b.id === clip.bruto_id);
+  // O fotograma que está à vista; com o plano ainda por desenhar, pela conta simples.
+  const ms = quadroNaTela()?.separacao?.ms ?? clip.entrada_ms + t * clip.velocidade;
+  return invoke<number>("camadas_distancia", { bruto, deMs: s.de_ms, ateMs: s.ate_ms, ms, ponto });
 }
 
 export const cancelar = () => void invoke("camadas_cancelar");

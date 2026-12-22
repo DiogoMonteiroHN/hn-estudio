@@ -19,6 +19,8 @@ struct Pedido {
     destino: [u32; 2],
     #[serde(default)]
     separacao: Option<Separacao>,
+    /// Imagens por segundo do vídeo; sem isto, as do bruto.
+    fps: Option<f64>,
     #[serde(default)]
     efeitos: Vec<crate::projecto::Camada>,
 }
@@ -55,7 +57,7 @@ fn ensaio_com_video() {
     std::fs::write(x.pasta.join("frente.u8"), g).unwrap();
     let Some(s) = x.separacao else { return };
     let mut p = crate::projecto::novo("ensaio", None);
-    (p.destino.largura, p.destino.altura, p.destino.fps) = (x.destino[0], x.destino[1], fps_do_bruto(&b));
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (x.destino[0], x.destino[1], x.fps.unwrap_or(fps_do_bruto(&b)));
     p.brutos.push(b);
     p.linha_do_tempo.faixas = serde_json::from_value(serde_json::json!([{ "id": "v1", "tipo": "video", "nome": "V", "mudo": false, "clips":
         [{ "id": "c", "bruto_id": "b", "entrada_ms": x.de_ms, "saida_ms": x.ate_ms, "posicao_ms": 0, "velocidade": 1.0 }] }])).unwrap();

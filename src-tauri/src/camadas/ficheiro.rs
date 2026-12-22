@@ -130,11 +130,33 @@ impl Escritor {
         Ok(ler_mascara(&self.reler(b, l * a)?, l, a))
     }
 
-    pub fn acabar(mut self, c: &Cabecalho) -> Result<(), String> {
-        let j = serde_json::to_vec(c).map_err(|e| e.to_string())?;
-        self.f.write_all(&j).and_then(|_| self.f.write_all(&self.onde.to_le_bytes())).and_then(|_| self.f.flush()).map_err(|e| format!("não consegui guardar as camadas: {e}"))?;
-        drop(self.f);
-        std::fs::rename(&self.parcial, &self.destino).map_err(|e| e.to_string())
+    /// O que a segunda passagem substituiu ficou para trás: copia-se só o que se usa.
+    fn sem_sobras(mut self, c: &mut Cabecalho) -> Result<Self, String> {
+        let e = |e: std::io::Error| format!("não consegui guardar as camadas: {e}");
+        self.f.flush().map_err(e)?;
+        let velho = self.destino.with_extension("velho");
+        std::fs::rename(&self.parcial, &velho).map_err(e)?;
+        let mut de = File::open(&velho).map_err(e)?;
+        let mut para = Escritor::novo(&self.destino)?;
+        for b in c.fotogramas.iter_mut().flat_map(|f| [&mut f.assunto, &mut f.frente, &mut f.distancia]).filter(|b| b.tamanho > 0) {
+            let mut v = vec![0u8; b.tamanho as usize];
+            de.seek(SeekFrom::Start(b.onde)).and_then(|_| de.read_exact(&mut v)).map_err(e)?;
+            para.f.write_all(&v).map_err(e)?;
+            b.onde = para.onde;
+            para.onde += b.tamanho as u64;
+        }
+        drop(de);
+        let _ = std::fs::remove_file(velho);
+        Ok(para)
+    }
+
+    pub fn acabar(self, mut c: Cabecalho) -> Result<(), String> {
+        let usados: u64 = c.fotogramas.iter().map(|f| [f.assunto, f.frente, f.distancia].iter().map(|b| b.tamanho as u64).sum::<u64>()).sum();
+        let mut novo = if usados + 8 < self.onde { self.sem_sobras(&mut c)? } else { self };
+        let j = serde_json::to_vec(&c).map_err(|e| e.to_string())?;
+        novo.f.write_all(&j).and_then(|_| novo.f.write_all(&novo.onde.to_le_bytes())).and_then(|_| novo.f.flush()).map_err(|e| format!("não consegui guardar as camadas: {e}"))?;
+        drop(novo.f);
+        std::fs::rename(&novo.parcial, &novo.destino).map_err(|e| e.to_string())
     }
 }
 
@@ -226,8 +248,11 @@ mod testes {
         let mut e = Escritor::novo(&f).unwrap();
         let foto = Fotograma { assunto: e.mascara(&m).unwrap(), distancia: e.distancia(&d).unwrap(), onde_esta: 0.5, confianca: 1.0, ..Default::default() };
         assert!(!f.exists(), "só fica com o nome no fim");
-        e.acabar(&Cabecalho { inicio_ms: 1000.0, fps: 25.0, mascara: [40, 30], distancia: [20, 15], fotogramas: vec![foto.clone(), foto], ..Default::default() }).unwrap();
+        let _ = e.mascara(&m).unwrap(); // Uma sobra, que não fica no ficheiro.
+        e.acabar(Cabecalho { inicio_ms: 1000.0, fps: 25.0, mascara: [40, 30], distancia: [20, 15], fotogramas: vec![foto.clone(), foto], ..Default::default() }).unwrap();
+        assert!(!f.with_extension("velho").exists() && !f.with_extension("parcial").exists());
         let x = Ficheiro::abrir(&f).unwrap();
+        assert_eq!(x.c.fotogramas[0].distancia.onde, 8 + x.c.fotogramas[0].assunto.tamanho as u64);
         let y = x.ler(1).unwrap();
         assert!(y.assunto.v.iter().zip(&m.v).all(|(a, b)| (a - b).abs() < 1e-6) && y.frente.is_none());
         assert!(y.distancia.v.iter().zip(&d.v).all(|(a, b)| (a - b).abs() < 3e-4));

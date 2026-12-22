@@ -12,7 +12,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub use imagem::{Camada, Chave, ImagemDoClip, Luz, LuzDaCamada, MascaraDoEfeito, Movimento, Velocidade, Rodas, Seguimento, Separacao, SomDaTransicao, Transicao, UmaCor};
+pub use imagem::{Camada, Chave, ChaveDoFoco, Foco, ImagemDoClip, Luz, LuzDaCamada, MascaraDoEfeito, Movimento, Velocidade, Rodas, Seguimento, Separacao, SomDaTransicao, Transicao, UmaCor};
 pub use modelo::*;
 
 #[derive(Debug, thiserror::Error)]

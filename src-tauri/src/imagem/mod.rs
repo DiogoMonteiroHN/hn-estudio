@@ -78,7 +78,8 @@ struct CabecalhoDosQuadros<'a> {
 /// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, posições do
 /// rasto (0 = não há), 6 da base no princípio dele, há luz (0/1), 15 da luz (`m` (6),
 /// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), há camadas (0/1) e, se houver, instante no bruto, `m` (6), quanto,
-/// desfocar, onde está a pessoa, os dois desvios do desfoque, quantas luzes e 16 por luz; quantos desenhos; por desenho:
+/// desfocar, onde está a pessoa, os dois desvios do desfoque, quantas luzes e 16 por luz,
+/// há foco (0/1) e, se houver, distância, abertura, quanto está na pessoa e os três desvios; quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6), e a máscara: em que camada se vê (−1 = em tudo), se é
 /// ao contrário e quanto amacia. Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
@@ -118,6 +119,10 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
             v.push(z.luzes.len() as f32);
             for l in &z.luzes {
                 v.extend([l.camada as f32, l.tipo as f32, l.forca].iter().chain(&l.cor).chain(&l.m).chain(&[l.suavidade]).chain(&l.para).chain(&[l.relevo]));
+            }
+            v.push(if z.foco.is_some() { 1.0 } else { 0.0 });
+            if let Some(f) = z.foco {
+                v.extend([f.onde, f.abertura, f.na_pessoa].iter().chain(&crate::camadas::juntar::desvios_do_foco(p.destino.largura as usize, p.destino.altura as usize)));
             }
         }
         v.push(q.desenhos.len() as f32);

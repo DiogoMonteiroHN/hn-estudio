@@ -50,7 +50,7 @@ use crate::projecto::{Bruto, Projecto, Separacao};
 use ficheiro::Ficheiro;
 
 /// Muda quando a análise muda: as antigas refazem-se.
-const VERSAO: u32 = 2;
+const VERSAO: u32 = 3;
 /// O que se analisa a mais de cada lado do plano: dá para o aparar um pouco e para as passagens.
 const FOLGA_MS: i64 = 700;
 /// Um plano maior do que isto demora demais (ver `docs/camadas-ensaio.md`).
@@ -137,7 +137,7 @@ pub fn de_prova(pasta: &Path, b: &Bruto, ate_ms: i64) -> Arc<Ficheiro> {
         })
         .collect();
     let qualidade = Qualidade { estado: "boa".into(), ..Default::default() };
-    e.acabar(&ficheiro::Cabecalho { inicio_ms: 0.0, fps, mascara: [l, a], distancia: [l / 2, a / 2], fotogramas, qualidade, nota: String::new() }).unwrap();
+    e.acabar(ficheiro::Cabecalho { inicio_ms: 0.0, fps, mascara: [l, a], distancia: [l / 2, a / 2], fotogramas, qualidade, nota: String::new() }).unwrap();
     guardado(b, &Separacao { ate_ms, ..Default::default() }).unwrap()
 }
 
@@ -324,6 +324,29 @@ pub fn fotogramas_para_o_visor(f: &Ficheiro, quais: &[usize]) -> Result<Vec<u8>,
         }
     }
     Ok(v)
+}
+
+/// A distância, no instante `ms` do bruto, do que está em `ponto` (de 0 a 1 no fotograma do bruto) ou, sem ponto, do fundo.
+#[tauri::command(async)]
+pub fn camadas_distancia(bruto: Bruto, de_ms: i64, ate_ms: i64, ms: f64, ponto: Option<[f32; 2]>) -> Result<f32, String> {
+    let f = guardado(&bruto, &Separacao { de_ms, ate_ms, ..Default::default() })?;
+    let m = f.ler(f.qual(ms).0)?;
+    Ok(distancia_em(&m, ponto))
+}
+
+fn distancia_em(m: &ficheiro::Mascaras, ponto: Option<[f32; 2]>) -> f32 {
+    let d = &m.distancia;
+    let recorte = m.assunto.mudar(d.l, d.a);
+    let r = d.l.max(d.a) as f32 * 0.02;
+    let mut v: Vec<f32> = (0..d.v.len())
+        .filter(|i| match ponto {
+            Some([x, y]) => ((i % d.l) as f32 + 0.5 - x * d.l as f32).hypot((i / d.l) as f32 + 0.5 - y * d.a as f32) <= r,
+            None => recorte.v[*i] < 0.1,
+        })
+        .map(|i| d.v[i])
+        .collect();
+    v.sort_by(f32::total_cmp);
+    v.get(v.len() / 2).copied().unwrap_or(0.0)
 }
 
 /// Quantas imagens por segundo e onde começam: o visor escolhe a máscara pelo instante do vídeo que está a mostrar.

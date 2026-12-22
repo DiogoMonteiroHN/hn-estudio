@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ImagemDoClip, Separacao } from "../src/ecras/corte/projecto.ts";
 import { nova } from "../src/ecras/imagem/camadas.ts";
 import { mudaAlgumaCoisa, vazia } from "../src/ecras/imagem/doClip.ts";
-import { AMBIENTES, comAmbiente, comLuzDaCamada, comTituloPorTras, cresceu, propor, temCamadas, tituloPorTras } from "../src/ecras/camadas/valores.ts";
+import { AMBIENTES, comAmbiente, comFocoEm, comLuzDaCamada, comMaisUmaLuz, comTituloPorTras, cresceu, FOCO_NOVO, nomeDaLuz, passarOFoco, propor, semLuz, temCamadas, tituloPorTras } from "../src/ecras/camadas/valores.ts";
 
 const base: Separacao = { ligada: true, bruto_id: "b", de_ms: 0, ate_ms: 5000, qualidade: "boa", porque: "", ambiente: "", forca: 0, desfocar: 0, luzes: [], por: "ia" };
 const com = (s: Separacao): ImagemDoClip => ({ ...vazia("c"), separacao: s });
@@ -55,4 +55,21 @@ test("o texto por trás põe-se, muda-se e tira-se, e basta ele para as camadas 
   const dois = comTituloPorTras(um, "JÁ", novo);
   assert.deepEqual(dois.camadas.map((c) => c.texto), ["JÁ"]);
   assert.equal(comTituloPorTras(dois, " ", novo).camadas.length, 0);
+});
+
+test("juntam-se luzes à mesma camada, com nome próprio, até ao máximo que o motor desenha", () => {
+  let s = comAmbiente(base, "suave", "ia");
+  s = comMaisUmaLuz(s, "pessoa", "principal", "nova");
+  assert.deepEqual([s.ambiente, nomeDaLuz(s, s.luzes[0]), nomeDaLuz(s, s.luzes[s.luzes.length - 1])], ["", "Pessoa: luz", "Pessoa: luz 2"]);
+  for (let i = 0; i < 20; i++) s = comMaisUmaLuz(s, "fundo", "cor", `f${i}`);
+  assert.equal(s.luzes.length, 8);
+  assert.ok(semLuz(s, "nova").luzes.every((l) => l.id !== "nova"));
+});
+
+test("o foco nasce na pessoa, marca-se por ordem e passa a meio do plano", () => {
+  assert.ok(temCamadas(com({ ...base, foco: FOCO_NOVO })) && !temCamadas(com({ ...base, foco: { ...FOCO_NOVO, abertura: 0 } })));
+  const f = comFocoEm(comFocoEm(comFocoEm(FOCO_NOVO, 2000, null), 500, 0.1), 2010, 0.3);
+  assert.deepEqual(f.chaves.map((k) => [k.tempo_ms, k.onde]), [[500, 0.1], [2010, 0.3]]);
+  const [a, b] = passarOFoco(f, 4000, 0.1, null).chaves;
+  assert.ok(a.tempo_ms > 1000 && b.tempo_ms < 3000 && b.tempo_ms - a.tempo_ms === 1200 && a.onde === 0.1 && b.onde === null);
 });

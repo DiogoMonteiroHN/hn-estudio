@@ -2,9 +2,9 @@
 //! (`juntar.rs`, `src/ecras/camadas/motor.ts`).
 
 use crate::corte::exportar;
-use super::juntar::{LuzPosta, MascaraPosta, NoQuadro, LUZES};
-use crate::imagem::efeitos::{Plana, Quadro};
-use crate::projecto::{Clip, ImagemDoClip, LuzDaCamada, MascaraDoEfeito, Projecto};
+use super::juntar::{FocoPosto, LuzPosta, MascaraPosta, NoQuadro, LUZES};
+use crate::imagem::efeitos::{valor_em, Plana, Quadro};
+use crate::projecto::{Chave, Clip, Foco, ImagemDoClip, LuzDaCamada, MascaraDoEfeito, Projecto};
 
 /// Quanto a cor da luz, a 100, puxa cada canal (os mesmos números de `imagem/luz.rs`).
 const QUENTE: f64 = 0.15;
@@ -61,6 +61,19 @@ fn posta(l: &LuzDaCamada, forca: f64, (w, h): (f64, f64)) -> Option<LuzPosta> {
     })
 }
 
+/// O foco em `t` ms do clip. Um keyframe sem distância é «na pessoa», esteja ela onde estiver.
+fn foco(f: &Foco, t: f64, onde_esta: f32) -> FocoPosto {
+    let em = |valor: &dyn Fn(Option<f64>) -> f64, normal: f64| {
+        let v: Vec<Chave> = f.chaves.iter().map(|k| Chave { propriedade: "foco".into(), tempo_ms: k.tempo_ms, valor: valor(k.onde), curva: k.curva }).collect();
+        valor_em(&v, "foco", normal, t) as f32
+    };
+    FocoPosto {
+        onde: em(&|x| x.unwrap_or(onde_esta as f64), onde_esta as f64),
+        abertura: (f.abertura / 100.0) as f32,
+        na_pessoa: em(&|x| if x.is_none() { 1.0 } else { 0.0 }, 1.0).clamp(0.0, 1.0),
+    }
+}
+
 /// Põe as camadas nos fotogramas de um clip (`imagens`, como em `efeitos::do_clip`; `desvio_ms`, como em `exportar::Conta`). Sem análise feita não faz nada.
 pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::Range<i64>, desvio_ms: f64, quadros: &mut Vec<Quadro>) {
     let Some(s) = imagem.camadas_separadas().filter(|s| s.bruto_id == clip.bruto_id) else { return };
@@ -97,7 +110,8 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
             ms,
             m,
             quanto: if analisado { foto.confianca } else { 0.0 },
-            desfocar: (s.desfocar / 100.0) as f32,
+            desfocar: if s.foco.as_ref().is_some_and(|f| f.ligado) { 0.0 } else { (s.desfocar / 100.0) as f32 },
+            foco: s.foco.as_ref().filter(|f| f.ligado).map(|f| foco(f, i as f64 * 1000.0 / fps + desvio_ms, foto.onde_esta)),
             onde_esta: foto.onde_esta,
             luzes: luzes.clone(),
         });

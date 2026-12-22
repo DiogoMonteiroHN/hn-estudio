@@ -111,6 +111,7 @@ pub fn run() {
             camadas::camadas_cancelar,
             camadas::camadas_fotogramas,
             camadas::camadas_tempos,
+            camadas::camadas_distancia,
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo

@@ -3,3 +3,5 @@
 .im-seguir progress { width: 100%; accent-color: var(--brand); }
 .im-cartao details, .im-coluna details:not(.im-seccao) { margin: 0; }
 .im-cartao summary, .im-coluna summary { cursor: pointer; }
+.cam-marcas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.cam-marcas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

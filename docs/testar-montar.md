@@ -2,7 +2,7 @@
 
 Para o Diogo, com o instalador final. Cerca de 30 minutos de atenção; a aula trabalha mais tempo sozinha.
 Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros guiões:
-[guardar no Hub](testar-guardar-no-hub.md), [placa e subida](testar-placa-e-subida.md).
+[guardar no Hub](testar-guardar-no-hub.md), [placa e subida](testar-placa-e-subida.md), [pessoa e fundo](testar-camadas.md).
 
 **Antes:** entra no Hub, em «Hoje». Não ponhas as peças de teste no calendário nem as entregues para aprovação.
 

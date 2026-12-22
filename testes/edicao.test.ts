@@ -116,6 +116,10 @@ test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", 
   const aMexer = { ...p, imagem: { clips: [{ ...efeitos("1"), movimento: { inicio_ms: 0, fim_ms: 4000 } }] } } as unknown as Projecto;
   const partido = e.comClips(aMexer, e.dividir(e.clipsDeVideo(aMexer), 1000, () => "n")!, true);
   assert.deepEqual(partido.imagem.clips.map((x) => [x.movimento?.inicio_ms, x.movimento?.fim_ms]), [[0, 4000], [-1000, 3000]]);
+  // E as marcas do foco.
+  const comFoco = { ...p, imagem: { clips: [{ ...efeitos("1"), separacao: { foco: { chaves: [{ tempo_ms: 1500, onde: null }] } } }] } } as unknown as Projecto;
+  const outro = e.comClips(comFoco, e.dividir(e.clipsDeVideo(comFoco), 1000, () => "n")!, true);
+  assert.deepEqual(outro.imagem.clips.map((x) => x.separacao?.foco?.chaves[0].tempo_ms), [1500, 500]);
   // Apagar leva-os; desfazer trá-los de volta.
   const a = e.comClips(p, e.apagar(e.clipsDeVideo(p), "1"), true);
   assert.deepEqual(a.imagem.clips, []);

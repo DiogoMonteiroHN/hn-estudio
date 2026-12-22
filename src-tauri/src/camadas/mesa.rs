@@ -219,6 +219,29 @@ pub fn quem_esta_a_frente(e: &mut Escritor, fotos: &mut [Fotograma], (l, a): (us
     Ok(true)
 }
 
+/// A distância passa devagar da pessoa para o fundo, e a máscara passa depressa: junto ao bordo o fundo parecia mais perto do que
+/// está, e o foco deixava lá um rebordo. Aí, cada ponto fica com a distância do que há para dentro do seu lado.
+pub fn acertar_o_bordo(e: &mut Escritor, fotos: &mut [Fotograma], (l, a): (usize, usize), (dl, da): (usize, usize)) -> Result<(), String> {
+    for f in fotos {
+        let (m, d) = (e.reler_mascara(f.assunto, l, a)?.mudar(dl, da), e.reler_distancia(f.distancia, dl, da)?);
+        let perto = m.borrar(2.0);
+        let lado = |certo: &dyn Fn(f32) -> bool| {
+            let w = perto.cada(|x| if certo(x) { 1.0 } else { 0.0 });
+            (d.com(&w, |d, w| d * w).borrar(4.0), w.borrar(4.0))
+        };
+        let (fora, dentro) = (lado(&|x| x < 0.02), lado(&|x| x > 0.98));
+        let mut s = d.clone();
+        for (i, s) in s.v.iter_mut().enumerate() {
+            if (0.02..=0.98).contains(&perto.v[i]) {
+                let (soma, peso) = if m.v[i] > 0.5 { &dentro } else { &fora };
+                *s += (soma.v[i] / peso.v[i].max(1e-4) - *s) * curva(peso.v[i], 0.0, 0.03);
+            }
+        }
+        f.distancia = e.distancia(&s)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;

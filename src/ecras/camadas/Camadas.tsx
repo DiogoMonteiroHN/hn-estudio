@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { Botao, Interruptor } from "../base/componentes";
 import { imagemDoPlano } from "../camaras/camaras";
 import { duracaoDoClip } from "../corte/edicao";
-import type { Clip, LuzDaCamada, Separacao } from "../corte/projecto";
-import { Cursor, Seccao, useImagemDoClip, type DoClip } from "../imagem/pecas";
+import type { Clip, Foco, LuzDaCamada, Separacao } from "../corte/projecto";
+import { Cursor, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "../imagem/pecas";
+import { ApontarNoVisor } from "../imagem/SobreOVisor";
 import type { NoMontar } from "../montar/contexto";
 import "./camadas.css";
-import { cancelar, separacaoDe, separar, useADecorrer, useErro, useFalta, useModelos, verModelos } from "./separar";
-import { nova } from "../imagem/camadas";
-import { AMBIENTES, comAmbiente, comLuzDaCamada, comTituloPorTras, cresceu, nomes, propor, tituloPorTras } from "./valores";
+import { cancelar, distanciaEm, separacaoDe, separar, useADecorrer, useErro, useFalta, useModelos, verModelos } from "./separar";
+import { nova, noBruto } from "../imagem/camadas";
+import { AMBIENTES, comAmbiente, comLuzDaCamada, comFocoEm, comMaisUmaLuz, comTituloPorTras, cresceu, FOCO_NOVO, LUZES_NO_MAXIMO, nomeDaLuz, nomes, passarOFoco, propor, semFocoEm, semLuz, TIPOS_DE_LUZ, tituloPorTras } from "./valores";
 
 const com = (s: Separacao) => (i: DoClip["imagem"]) => ({ ...i, separacao: s });
 /** Perto do que se mediu sem placa gráfica: 10 s por cada segundo de vídeo (docs/camadas-ensaio.md). */
@@ -85,8 +86,8 @@ function Ligar({ s, d }: { s: Separacao; d: DoClip }) {
 function Gerais({ s, d }: { s: Separacao; d: DoClip }) {
   return (
     <>
-      <Cursor id="cam-desfocar" nome={s.tipo === "mesa" ? "Desfocar a mesa" : "Desfocar o fundo"} valor={s.desfocar} min={0} max={100}
-        aoVer={(v) => d.ver(com({ ...s, desfocar: v }))} aoLargar={(v) => d.guardar("Desfocar o fundo", com({ ...s, desfocar: v, por: "davi" }))} />
+      {s.foco?.ligado ? <p className="mut pequeno">O desfoque está no foco, que se mexe em Profissional.</p> : <Cursor id="cam-desfocar" nome={s.tipo === "mesa" ? "Desfocar a mesa" : "Desfocar o fundo"} valor={s.desfocar} min={0} max={100}
+        aoVer={(v) => d.ver(com({ ...s, desfocar: v }))} aoLargar={(v) => d.guardar("Desfocar o fundo", com({ ...s, desfocar: v, por: "davi" }))} />}
       <Cursor id="cam-forca" nome="Força da luz" valor={s.forca} min={0} max={100} neutro={80}
         aoVer={(v) => d.ver(com({ ...s, forca: v }))} aoLargar={(v) => d.guardar("Força das camadas", com({ ...s, forca: v, por: "davi" }))} />
     </>
@@ -152,8 +153,6 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   );
 }
 
-const TIPOS_DE_LUZ: Record<string, string> = { principal: "luz", contraluz: "contraluz", cor: "cor" };
-const nomeDaLuz = (s: Separacao, l: LuzDaCamada) => `${nomes(s)[l.camada] ?? l.camada}: ${TIPOS_DE_LUZ[l.tipo] ?? l.tipo}`;
 type Numero = "forca" | "temperatura" | "tinta" | "tamanho" | "suavidade" | "x" | "y" | "angulo" | "relevo";
 interface DoCursor {
   id: Numero;
@@ -180,6 +179,88 @@ function cursoresDe(l: LuzDaCamada): DoCursor[] {
   return l.camada !== "fundo" ? [FORCA, { id: "relevo", nome: "Seguir o relevo", min: 0, max: 100 }, DE_ONDE, ...TOM, ...MANCHA] : [FORCA, ...TOM, ...MANCHA];
 }
 
+function JuntarLuz({ s, d }: { s: Separacao; d: DoClip }) {
+  const n = nomes(s);
+  if (s.luzes.length >= LUZES_NO_MAXIMO) return <p className="mut pequeno">Não cabem mais luzes neste plano: o máximo são {LUZES_NO_MAXIMO}.</p>;
+  const camadas = (["pessoa", "frente", "fundo"] as const).filter((c) => c !== "frente" || s.frente);
+  return (
+    <label className="im-escolha">
+      <span>Juntar uma luz</span>
+      <select className="campo cam-juntar" value="" onChange={(e) => {
+        const [camada, tipo] = e.target.value.split("|") as [LuzDaCamada["camada"], LuzDaCamada["tipo"]];
+        if (tipo) d.guardar("Juntar uma luz", com(comMaisUmaLuz(s, camada, tipo, crypto.randomUUID())));
+      }}>
+        <option value="">Escolhe onde e qual…</option>
+        {camadas.flatMap((c) => TIPOS_DE_LUZ.filter((t) => c !== "fundo" || t.id !== "contraluz").map((t) => <option key={`${c}|${t.id}`} value={`${c}|${t.id}`}>{n[c]}: {t.nome.toLowerCase()}</option>))}
+      </select>
+    </label>
+  );
+}
+
+const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+/** O que está nítido, e quando muda. Uma marca vale para o plano todo; com duas ou mais, o foco passa de uma para a outra. */
+function OFoco({ m, clip, s, d }: { m: NoMontar; clip: Clip; s: Separacao; d: DoClip }) {
+  const t = useTempoNoClip(clip);
+  const [aApontar, setAApontar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const f: Foco = s.foco ?? { ...FOCO_NOVO, ligado: false };
+  const n = nomes(s);
+  const guardar = (oque: string, foco: Foco) => d.guardar(oque, com({ ...s, foco, por: "davi" }));
+  // A distância lê-se no fotograma que está à vista.
+  const medir = async (ponto: [number, number] | null, usar: (onde: number) => void) => {
+    setErro(null);
+    try {
+      usar(await distanciaEm(m.projecto, clip, s, t, ponto));
+    } catch (e) {
+      setErro(String(e));
+    }
+  };
+  const { largura, altura } = m.projecto.destino;
+  const visto = imagemDoPlano(m.projecto, clip);
+  const foraDela = f.chaves.some((k) => k.onde !== null);
+  return (
+    <Seccao nome="Foco">
+      <Interruptor ligado={f.ligado} titulo="Escolher o que está nítido" detalhe={f.ligado ? "O resto desfoca conforme a distância." : "Desfoca-se só o que está atrás."}
+        onMudar={(sim) => guardar(sim ? "Ligar o foco" : "Desligar o foco", { ...f, ligado: sim })} />
+      {f.ligado && (
+        <>
+          <Cursor id="cam-abertura" nome="Quanto desfoca o resto" valor={f.abertura} min={0} max={100}
+            aoVer={(v) => d.ver(com({ ...s, foco: { ...f, abertura: v } }))} aoLargar={(v) => guardar("Quanto desfoca o resto", { ...f, abertura: v })} />
+          <p className="mut pequeno">Pôr o foco aos {segundos(t)}:</p>
+          <div className="corte-linha">
+            <Botao onClick={() => guardar(`Foco: ${n.pessoa.toLowerCase()}`, comFocoEm(f, t, null))}>{n.pessoa}</Botao>
+            <Botao onClick={() => void medir(null, (onde) => guardar(`Foco: ${n.fundo.toLowerCase()}`, comFocoEm(f, t, onde)))}>{n.fundo}</Botao>
+            <Botao onClick={() => setAApontar(true)}>Apontar no vídeo</Botao>
+          </div>
+          <div className="corte-linha">
+            <Botao variante="fantasma" onClick={() => void medir(null, (onde) => guardar("Passar o foco", passarOFoco(f, duracaoDoClip(clip), onde, null)))}>Passar de: {n.fundo.toLowerCase()}, para: {n.pessoa.toLowerCase()}</Botao>
+          </div>
+          {f.chaves.length === 0 ? <p className="mut pequeno">Está em: {n.pessoa.toLowerCase()}, no plano todo.</p> : (
+            <ul className="cam-marcas" aria-label="Marcas do foco">
+              {f.chaves.map((k, i) => (
+                <li key={`${k.tempo_ms}-${i}`}>
+                  <span>{segundos(k.tempo_ms)}: {k.onde === null ? n.pessoa.toLowerCase() : "um ponto do vídeo"}</span>
+                  <button type="button" className="im-icone" aria-label={`Tirar a marca dos ${segundos(k.tempo_ms)}`} onClick={() => guardar("Tirar uma marca do foco", semFocoEm(f, i))}>×</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {foraDela && <p className="corte-aviso">Em parte do plano o foco não está em: {n.pessoa.toLowerCase()}. Aí, a unha ou o produto podem ficar desfocados.</p>}
+          {erro && <p className="corte-erro" role="alert">{erro}</p>}
+          {aApontar && (
+            <ApontarNoVisor destino={[largura, altura]} frase="Carrega no que queres nítido" desistir={() => setAApontar(false)}
+              escolher={([x, y]) => {
+                setAApontar(false);
+                void medir(noBruto(m.projecto, visto, x, y), (onde) => guardar("Foco: um ponto do vídeo", comFocoEm(f, t, onde)));
+              }} />
+          )}
+        </>
+      )}
+    </Seccao>
+  );
+}
+
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
   const s = separacaoDe(m.projecto, clip);
@@ -192,9 +273,11 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
       {serve && s.ligada && (
         <>
           <Gerais s={s} d={d} />
+          <OFoco m={m} clip={clip} s={s} d={d} />
           {naPessoa && <p className="corte-aviso">Há uma luz com cor fora do fundo: muda o tom da pele, do verniz ou do produto. Compara com o original.</p>}
           {s.luzes.map((l) => (
             <Seccao key={l.id} nome={nomeDaLuz(s, l)}>
+              <div className="corte-linha"><Botao variante="fantasma" onClick={() => d.guardar("Tirar uma luz", com(semLuz(s, l.id)))}>Tirar esta luz</Botao></div>
               <Interruptor ligado={l.ligada} titulo="Ligada" onMudar={(sim) => d.guardar(`${nomeDaLuz(s, l)}: ${sim ? "ligar" : "desligar"}`, com(comLuzDaCamada(s, l.id, { ligada: sim })))} />
               {l.tipo === "cor" && (
                 <label className="im-escolha">
@@ -209,6 +292,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
               ))}
             </Seccao>
           ))}
+          <JuntarLuz s={s} d={d} />
         </>
       )}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}

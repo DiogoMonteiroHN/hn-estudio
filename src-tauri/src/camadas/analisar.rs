@@ -500,12 +500,15 @@ pub fn analisar(t: &Trabalho, andar: &mut dyn FnMut(f64)) -> Result<Qualidade, S
     } else {
         qualidade.frente = super::mesa::quem_esta_a_frente(&mut e, &mut fotos, (l, a), na_distancia)?;
     }
+    if qualidade.estado != "ma" {
+        super::mesa::acertar_o_bordo(&mut e, &mut fotos, (l, a), na_distancia)?;
+    }
     alisar_onde_esta(&mut fotos);
     let onde = |placa: bool| if placa { "placa gráfica" } else { "processador" };
     let bordo = if qualidade.tipo == "mesa" { "distância menos a mesa".into() } else if usa_bordo { format!("MODNet ({})", onde(bordo_na_placa)) } else { "pela imagem".to_string() };
     let nota = format!("bordo: {bordo} · distância: {}", onde(distancia_na_placa));
     let c = Cabecalho { inicio_ms: primeiro * 1000.0 / t.fps, fps, mascara: [l, a], distancia: [dl / 2, da / 2], fotogramas: fotos, qualidade: qualidade.clone(), nota };
-    e.acabar(&c)?;
+    e.acabar(c)?;
     andar(1.0);
     Ok(qualidade)
 }

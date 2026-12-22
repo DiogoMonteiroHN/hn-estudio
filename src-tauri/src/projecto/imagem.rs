@@ -109,6 +109,9 @@ pub struct Separacao {
     /// Quanto desfoca o fundo, 0 a 100.
     pub desfocar: f64,
     pub luzes: Vec<LuzDaCamada>,
+    /// O foco por distância; ligado, manda ele e não `desfocar`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foco: Option<Foco>,
     /// `ia` ou `davi`.
     pub por: String,
 }
@@ -163,6 +166,28 @@ impl Default for Movimento {
     }
 }
 
+/// O que está nítido ao longo do plano.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Foco {
+    pub ligado: bool,
+    /// Quanto desfoca o que não está nítido, 0 a 100.
+    pub abertura: f64,
+    /// Por ordem de tempo. Sem nenhuma, o foco está na pessoa.
+    pub chaves: Vec<ChaveDoFoco>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ChaveDoFoco {
+    /// No clip, a contar do princípio dele.
+    pub tempo_ms: i64,
+    /// A distância que fica nítida, de 0 (o mais longe) a 1; `null` = na pessoa, esteja ela onde estiver.
+    pub onde: Option<f64>,
+    /// Curva até à seguinte (cubic-bezier); `null` = linear.
+    pub curva: Option<[f64; 4]>,
+}
+
 impl Separacao {
     /// Está ligada e a análise serviu.
     pub fn serve(&self) -> bool {
@@ -170,7 +195,7 @@ impl Separacao {
     }
     /// Serve e muda alguma coisa por si.
     pub fn faz_alguma_coisa(&self) -> bool {
-        self.serve() && (self.desfocar > 0.0 || (self.forca > 0.0 && self.luzes.iter().any(LuzDaCamada::faz_alguma_coisa)))
+        self.serve() && (self.desfocar > 0.0 || self.foco.as_ref().is_some_and(|f| f.ligado && f.abertura > 0.0) || (self.forca > 0.0 && self.luzes.iter().any(LuzDaCamada::faz_alguma_coisa)))
     }
 }
 
@@ -382,6 +407,12 @@ impl ImagemDoClip {
         if let Some(s) = &mut self.separacao {
             s.forca = dentro(s.forca, 0.0, 100.0);
             s.desfocar = dentro(s.desfocar, 0.0, 100.0);
+            if let Some(f) = &mut s.foco {
+                f.abertura = dentro(f.abertura, 0.0, 100.0);
+                f.chaves.retain(|k| k.curva.is_none_or(|b| b.iter().all(|x| x.is_finite())));
+                f.chaves.sort_by_key(|k| k.tempo_ms);
+                f.chaves.iter_mut().for_each(|k| k.onde = k.onde.filter(|x| x.is_finite()).map(|x| x.clamp(-0.25, 1.25)));
+            }
             for l in &mut s.luzes {
                 for (v, min, max) in [
                     (&mut l.forca, -100.0, 100.0), (&mut l.temperatura, -100.0, 100.0), (&mut l.tinta, -100.0, 100.0), (&mut l.tamanho, 0.0, 300.0),

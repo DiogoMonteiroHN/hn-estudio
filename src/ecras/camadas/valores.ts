@@ -1,5 +1,5 @@
 // Camadas · Os ambientes e o que se guarda no projecto. Só funções puras (testes/camadas.test.ts).
-import type { Camada, ImagemDoClip, LuzDaCamada, Separacao } from "../corte/projecto";
+import type { Camada, ChaveDoFoco, Foco, ImagemDoClip, LuzDaCamada, Separacao } from "../corte/projecto";
 
 const serve = (l: LuzDaCamada) => l.ligada && (l.forca !== 0 || l.temperatura !== 0 || l.tinta !== 0);
 
@@ -9,7 +9,7 @@ export const separado = (s: Separacao | null | undefined): s is Separacao => Boo
 /** As camadas contam: têm luz ou desfoque, ou há um efeito que só se vê numa delas (`camadas_separadas` em `projecto/imagem.rs`). */
 export function temCamadas(i: ImagemDoClip | null): boolean {
   const s = i?.separacao;
-  return separado(s) && (s.desfocar > 0 || (s.forca > 0 && s.luzes.some(serve)) || i!.camadas.some((c) => c.ligada && c.mascara));
+  return separado(s) && (s.desfocar > 0 || Boolean(s.foco?.ligado && s.foco.abertura > 0) || (s.forca > 0 && s.luzes.some(serve)) || i!.camadas.some((c) => c.ligada && c.mascara));
 }
 
 /** Como se chama cada camada, conforme o que se separou. */
@@ -90,6 +90,50 @@ export function comAmbiente(s: Separacao, codigo: CodigoDoAmbiente, por: string)
 export const comLuzDaCamada = (s: Separacao, id: string, muda: Partial<LuzDaCamada>): Separacao => ({
   ...s, ambiente: "", por: "davi", luzes: s.luzes.map((l) => (l.id === id ? { ...l, ...muda } : l)),
 });
+
+// ── Várias luzes por camada ──
+
+/** O motor não desenha mais do que isto (`LUZES` em `camadas/juntar.rs`). */
+export const LUZES_NO_MAXIMO = 8;
+const DE_ORIGEM: Record<LuzDaCamada["tipo"], Partial<LuzDaCamada>> = {
+  principal: { forca: 25, tamanho: 60 },
+  contraluz: { forca: 40, angulo: 45 },
+  cor: { forca: 45, tamanho: 90, suavidade: 90, cor: "#E60F7D" },
+};
+export const TIPOS_DE_LUZ: { id: LuzDaCamada["tipo"]; nome: string }[] = [{ id: "principal", nome: "Luz" }, { id: "contraluz", nome: "Contraluz" }, { id: "cor", nome: "Cor" }];
+
+export function comMaisUmaLuz(s: Separacao, camada: LuzDaCamada["camada"], tipo: LuzDaCamada["tipo"], id: string): Separacao {
+  if (s.luzes.length >= LUZES_NO_MAXIMO) return s;
+  return { ...s, ambiente: "", por: "davi", luzes: [...s.luzes, luz(id, { camada, tipo, ...DE_ORIGEM[tipo] })] };
+}
+export const semLuz = (s: Separacao, id: string): Separacao => ({ ...s, ambiente: "", por: "davi", luzes: s.luzes.filter((l) => l.id !== id) });
+/** «Pessoa: luz», «Pessoa: luz 2»… */
+export function nomeDaLuz(s: Separacao, l: LuzDaCamada): string {
+  const iguais = s.luzes.filter((x) => x.camada === l.camada && x.tipo === l.tipo);
+  const n = iguais.indexOf(l);
+  return `${nomes(s)[l.camada] ?? l.camada}: ${(TIPOS_DE_LUZ.find((t) => t.id === l.tipo)?.nome ?? l.tipo).toLowerCase()}${n > 0 ? ` ${n + 1}` : ""}`;
+}
+
+// ── Foco ──
+
+const SUAVE: ChaveDoFoco["curva"] = [0.42, 0, 0.58, 1];
+/** Nasce na pessoa: nada do que interessa desfoca sem se pedir. */
+export const FOCO_NOVO: Foco = { ligado: true, abertura: 60, chaves: [] };
+/** Duas marcas a menos do que isto são a mesma. */
+const MEIA_IMAGEM = 20;
+
+/** Marca o foco neste instante. A primeira marca vale para o plano todo. */
+export function comFocoEm(f: Foco, tempo_ms: number, onde: number | null): Foco {
+  const t = Math.max(0, Math.round(tempo_ms));
+  return { ...f, ligado: true, chaves: [...f.chaves.filter((k) => Math.abs(k.tempo_ms - t) > MEIA_IMAGEM), { tempo_ms: t, onde, curva: SUAVE }].sort((a, b) => a.tempo_ms - b.tempo_ms) };
+}
+export const semFocoEm = (f: Foco, n: number): Foco => ({ ...f, chaves: f.chaves.filter((_, i) => i !== n) });
+/** Começa em `de` e passa para `para`, no meio do plano, em pouco mais de um segundo. */
+export function passarOFoco(f: Foco, dura_ms: number, de: number | null, para: number | null): Foco {
+  const passa = Math.min(1200, dura_ms * 0.4);
+  const comeca = Math.round((dura_ms - passa) / 2);
+  return { ...f, ligado: true, chaves: [{ tempo_ms: comeca, onde: de, curva: SUAVE }, { tempo_ms: Math.round(comeca + passa), onde: para, curva: SUAVE }] };
+}
 
 // ── O texto por trás ──
 

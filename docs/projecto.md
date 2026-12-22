@@ -240,7 +240,8 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `tipo` (`mesa` = mãos e objectos contra a mesa; senão pessoa), `frente` (há quem esteja à frente, como o público),
   `forca` e `desfocar` (0 a 100), `por` (`ia` ou `davi`) e `luzes[]`: `id`, `camada` (`pessoa`, `fundo`, `frente`), `tipo` (`principal`, `contraluz`, `cor`), `ligada`,
   `forca`, `temperatura`, `tinta` (−100 a 100), `cor` (`#RRGGBB`, só no tipo `cor`), `tamanho` (mancha, % da largura; 0 = a camada toda), `suavidade`,
-  `x`, `y` (% a contar do meio), `angulo` (de onde vem: 0 direita, 90 baixo) e `relevo` (0 a 100). As máscaras **não** vão no projecto: ficam na cache
+  `x`, `y` (% a contar do meio), `angulo` (de onde vem: 0 direita, 90 baixo) e `relevo` (0 a 100). `foco` (omitido = não há): `ligado`, `abertura` (0 a 100) e
+  `chaves[]` com `tempo_ms` (no clip), `onde` (a distância nítida, 0 a 1; null = na pessoa) e `curva`; ligado, `desfocar` não conta. As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.
 
 - `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`), `inicio_ms` e `fim_ms` no

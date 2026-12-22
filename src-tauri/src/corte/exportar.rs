@@ -1513,7 +1513,7 @@ mod testes {
 
     /// Os casos que o visor e a exportação têm de fazer igual.
     fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
-        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, LuzDaCamada, MascaraDoEfeito, Movimento, Rodas, Seguimento, Separacao, UmaCor};
+        use imagem_do::{Camada, Chave, ChaveDoFoco, Foco, ImagemDoClip, Luz, LuzDaCamada, MascaraDoEfeito, Movimento, Rodas, Seguimento, Separacao, UmaCor};
         let chave = |propriedade: &str, tempo_ms, valor| Chave { propriedade: propriedade.into(), tempo_ms, valor, curva: Some([0.42, 0.0, 0.58, 1.0]) };
         // Fotograma 3 = 100 ms: tudo a meio do movimento.
         let camada = |tipo: &str, mistura: &str, chaves: Vec<Chave>| Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, texto: "Açaí 12".into(), mistura: mistura.into(), chaves, desfoque: true, ..Default::default() };
@@ -1550,11 +1550,16 @@ mod testes {
             Camada { mascara: so_em("frente", true, 0.0), ..camada("brilho", "ecra", vec![chave("escala", 0, 200.0)]) },
         ];
         let separacao = |desfocar, luzes| Some(Separacao { ligada: true, bruto_id: "b".into(), ate_ms: 500, qualidade: "boa".into(), forca: 100.0, desfocar, luzes, ..Default::default() });
+        let com_foco = |chaves: Vec<(i64, Option<f64>, Option<[f64; 4]>)>, luzes| separacao(50.0, luzes).map(|s| Separacao {
+            foco: Some(Foco { ligado: true, abertura: 90.0, chaves: chaves.into_iter().map(|(tempo_ms, onde, curva)| ChaveDoFoco { tempo_ms, onde, curva }).collect() }), ..s
+        });
         vec![
             ("camadas-desfocar", None, ImagemDoClip { separacao: separacao(80.0, vec![]), ..i.clone() }),
             ("camadas-luzes", None, ImagemDoClip { separacao: separacao(0.0, luzes.clone()), ..i.clone() }),
             ("camadas-com-tudo", Some(ajuste), ImagemDoClip { separacao: separacao(45.0, luzes.clone()), camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), luz: vec![luz.clone()], seguir: seguir.clone(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
             ("camadas-texto", None, ImagemDoClip { separacao: separacao(60.0, luzes.clone()), camadas: com_mascara.clone(), ..i.clone() }),
+            ("camadas-foco", None, ImagemDoClip { separacao: com_foco(vec![(0, Some(0.2), None), (200, None, None)], luzes.clone()), camadas: com_mascara.clone(), ..i.clone() }),
+            ("camadas-foco-atras", None, ImagemDoClip { separacao: com_foco(vec![(0, Some(0.25), None)], vec![]), camadas: com_mascara[..1].to_vec(), ..i.clone() }),
             ("camadas-so-mascara", None, ImagemDoClip { separacao: separacao(0.0, vec![]), camadas: com_mascara, ..i.clone() }),
             ("ajuste", Some(ajuste), i.clone()),
             ("rodas-e-curvas", None, ImagemDoClip { rodas: Some(rodas), curvas: [curva.clone(), vec![], vec![], vec![[0.0, 0.1], [1.0, 0.9]]], ..i.clone() }),

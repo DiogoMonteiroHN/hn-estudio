@@ -27,7 +27,9 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
       const [suavidade, dx, dy, relevo] = v.subarray(k, (k += 4));
       return { camada, tipo, forca, cor: [r, g, b] as [number, number, number], m: mancha, suavidade, para: [dx, dy] as [number, number], relevo };
     });
-    return { ms, m, quanto, desfocar, onde_esta, desvios: [pouco, muito], luzes };
+    const comFoco = v[k++] === 1;
+    const [onde, abertura, na_pessoa, fino, medio, largo] = comFoco ? v.subarray(k, (k += 6)) : [0, 0, 0, 0, 0, 0];
+    return { ms, m, quanto, desfocar, onde_esta, desvios: [pouco, muito], luzes, foco: comFoco ? { onde, abertura, na_pessoa, desvios: [fino, medio, largo] } : null };
   };
   const quadros = Array.from({ length: imagens }, (): Quadro => {
     const tem = v[k++] === 1;

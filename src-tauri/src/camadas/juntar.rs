@@ -54,8 +54,8 @@ impl MascaraPosta {
     }
 }
 
-/// O fundo sozinho, com a luz e o desfoque dele (`gbrp`).
-pub struct Placa(Vec<u8>);
+/// O fundo sozinho, com a luz e o desfoque dele (`gbrp`), e quanto a pessoa tapa em cada ponto.
+pub struct Placa(Vec<u8>, Vec<u8>);
 
 /// O que se faz às camadas num fotograma.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,18 +73,43 @@ pub struct NoQuadro {
     /// A distância da pessoa.
     pub onde_esta: f32,
     pub luzes: Vec<LuzPosta>,
+    /// Com foco, cada ponto desfoca conforme a distância a que está; `desfocar` não conta.
+    pub foco: Option<FocoPosto>,
+}
+
+/// O foco num fotograma.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FocoPosto {
+    /// A distância que está nítida.
+    pub onde: f32,
+    /// 0 a 1: quanto desfoca o que está longe dela.
+    pub abertura: f32,
+    /// 0 a 1: o foco está na pessoa, e ela fica toda nítida, do ombro à ponta da unha.
+    pub na_pessoa: f32,
 }
 
 impl NoQuadro {
     /// Há luzes ou desfoque. Sem isso, as camadas só servem de máscara aos efeitos.
     pub fn muda(&self) -> bool {
-        self.desfocar > 0.0 || !self.luzes.is_empty()
+        self.desfocar > 0.0 || !self.luzes.is_empty() || self.foco.is_some_and(|f| f.abertura > 0.0)
     }
 }
 
 /// Desvio do desfoque, em pontos da imagem pequena, para um vídeo com 1080 de lado menor.
 const POUCO: f32 = 2.4;
 const MUITO: f32 = 8.0;
+/// Com foco há mais um degrau, para o que desfoca só um pouco não parecer duas imagens.
+const FINO: f32 = 0.9;
+/// Os três desvios do foco.
+pub fn desvios_do_foco(l: usize, a: usize) -> [f32; 3] {
+    let [pouco, muito] = desvios(l, a, 1.0);
+    [(FINO * l.min(a) as f32 / 1080.0).max(0.6), pouco, muito]
+}
+/// Da imagem nítida à mais desfocada, passando pelos degraus do meio.
+fn degraus<const N: usize>(q: f32, v: [[f32; N]; 4]) -> [f32; N] {
+    let (k, x) = if q < 0.2 { (0, q / 0.2) } else if q < 0.5 { (1, (q - 0.2) / 0.3) } else { (2, (q - 0.5) / 0.5) };
+    std::array::from_fn(|c| v[k][c] + (v[k + 1][c] - v[k][c]) * x)
+}
 pub fn desvios(l: usize, a: usize, desfocar: f32) -> [f32; 2] {
     let k = l.min(a) as f32 / 1080.0;
     [(POUCO * k).max(0.6), (POUCO * k).max(0.6) + (MUITO - POUCO) * k * desfocar]
@@ -200,9 +225,10 @@ pub fn mascarar(imagem: &mut [u8], placa: &mut Option<Placa>, l: usize, a: usize
     let mut depois = antes.clone();
     desenhar(&mut depois);
     let (ml, ma) = (m.assunto.l as f32, m.assunto.a as f32);
-    let quanto = |px: f32, py: f32| {
+    // `tapa`: quanto a pessoa tapa aqui, se já se souber (desfocada, tapa menos e mais longe).
+    let quanto = |px: f32, py: f32, tapa: Option<f32>| {
         let (u, v) = (z.m[0] * px + z.m[1] * py + z.m[2], z.m[3] * px + z.m[4] * py + z.m[5]);
-        let al = m.assunto.em(u * ml - 0.5, v * ma - 0.5) * z.quanto;
+        let al = tapa.unwrap_or_else(|| m.assunto.em(u * ml - 0.5, v * ma - 0.5) * z.quanto);
         let f = m.frente.as_ref().map_or(0.0, |f| f.em(u * f.l as f32 - 0.5, v * f.a as f32 - 0.5));
         let w = match onde.camada {
             0 => 1.0 - al,
@@ -215,7 +241,7 @@ pub fn mascarar(imagem: &mut [u8], placa: &mut Option<Placa>, l: usize, a: usize
     let macia = (onde.suavizar > 0.0).then(|| {
         let v = (0..sl * sa).map(|k| {
             let (i, j) = ((k % sl * 4) as f32, (k / sl * 4) as f32);
-            [(1.0, 1.0), (3.0, 1.0), (1.0, 3.0), (3.0, 3.0)].iter().map(|(x, y)| quanto(i + x, j + y)).sum::<f32>() * 0.25
+            [(1.0, 1.0), (3.0, 1.0), (1.0, 3.0), (3.0, 3.0)].iter().map(|(x, y)| quanto(i + x, j + y, None)).sum::<f32>() * 0.25
         });
         Pequena { l: sl, a: sa, v: v.map(|w| [w; 4]).collect() }.desfocada((MACIO * l.min(a) as f32 / 1080.0 * onde.suavizar).max(0.6))
     });
@@ -227,7 +253,7 @@ pub fn mascarar(imagem: &mut [u8], placa: &mut Option<Placa>, l: usize, a: usize
             continue;
         }
         let (px, py) = ((i % l) as f32 + 0.5, (i / l) as f32 + 0.5);
-        let mut w = quanto(px, py);
+        let mut w = quanto(px, py, placa.as_ref().map(|p| p.1[i] as f32 / 255.0));
         if let Some(g) = &macia {
             w += (g.em(px * kl, py * ka)[0] - w) * entra;
         }
@@ -244,7 +270,7 @@ pub fn mascarar(imagem: &mut [u8], placa: &mut Option<Placa>, l: usize, a: usize
 
 /// Junta as camadas num fotograma `gbrp`. Com `quer_placa`, devolve também o fundo sozinho.
 pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras, quer_placa: bool) -> Option<Placa> {
-    let mut placa = quer_placa.then(|| Placa(imagem.to_vec()));
+    let mut placa = quer_placa.then(|| Placa(imagem.to_vec(), vec![0; l * a]));
     if z.quanto <= 0.0 || (!z.muda() && !quer_placa) {
         return placa;
     }
@@ -263,7 +289,11 @@ pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras,
     };
 
     let (sl, sa) = (l.div_ceil(4), a.div_ceil(4));
-    let mut p = Pequena { l: sl, a: sa, v: Vec::with_capacity(sl * sa) };
+    let foco = z.foco.filter(|f| f.abertura > 0.0);
+    let nova = || Pequena { l: sl, a: sa, v: Vec::with_capacity(sl * sa) };
+    let mut p = nova();
+    // Com foco, também a pessoa sozinha, e a distância do fundo e da pessoa, cada uma com o seu peso.
+    let (mut so_pessoa, mut longes) = (nova(), nova());
     let quatro = |c: usize, x: usize, y: usize| {
         // A média de 2×2 pontos: o que a placa gráfica lê no canto entre eles.
         let (x1, y1) = ((x + 1).min(l - 1), (y + 1).min(a - 1));
@@ -273,23 +303,37 @@ pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras,
     };
     for j in 0..sa {
         for i in 0..sl {
-            let mut s = [0f32; 4];
+            let (mut s, mut t, mut d) = ([0f32; 4], [0f32; 4], [0f32; 4]);
             for (x, y) in [(4 * i, 4 * j), (4 * i + 2, 4 * j), (4 * i, 4 * j + 2), (4 * i + 2, 4 * j + 2)] {
                 let w = 1.0 - alfa(x as f32 + 1.0, y as f32 + 1.0);
                 // gbrp: verde, azul, vermelho.
                 for (k, c) in [2, 0, 1].into_iter().enumerate() {
                     let v = quatro(c, x, y);
                     s[k] += v * v * w * 0.25;
+                    t[k] += v * v * (1.0 - w) * 0.25;
                 }
                 s[3] += w * 0.25;
+                t[3] += (1.0 - w) * 0.25;
+                if foco.is_some() {
+                    let g = longe(x as f32 + 1.0, y as f32 + 1.0) * 0.25;
+                    d = [d[0] + g * w, d[1] + w * 0.25, d[2] + g * (1.0 - w), d[3] + (1.0 - w) * 0.25];
+                }
             }
             p.v.push(s);
+            if foco.is_some() {
+                so_pessoa.v.push(t);
+                longes.v.push(d);
+            }
         }
     }
     let [pouco, muito] = desvios(l, a, z.desfocar);
     let perto = p.desfocada(pouco);
     let largo = (z.desfocar > 0.0).then(|| p.desfocada(muito));
-    drop(p);
+    let com_foco = foco.map(|f| {
+        let v = desvios_do_foco(l, a);
+        (f, [p.desfocada(v[0]), p.desfocada(v[2])], v.map(|d| so_pessoa.desfocada(d)), longes.desfocada(v[1]))
+    });
+    drop((p, so_pessoa, longes));
     let (kl, ka) = (1.0 / (4 * sl) as f32, 1.0 / (4 * sa) as f32);
     let passo = l as f32 * 0.018;
     let larg = l.min(a) as f32 * 0.02;
@@ -308,7 +352,7 @@ pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras,
             let px = x as f32 + 0.5;
             let i = y * l + x;
             let al = alfa(px, py);
-            if !quer_placa && (al >= 0.999 && !com_pessoa || al <= 0.001 && !com_fundo && largo.is_none()) {
+            if !quer_placa && com_foco.is_none() && (al >= 0.999 && !com_pessoa || al <= 0.001 && !com_fundo && largo.is_none()) {
                 continue;
             }
             let v = [vr[i], vg[i], vb[i]].map(|c| c as f32 / 255.0);
@@ -325,6 +369,27 @@ pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras,
                 let g = entre(limpo, std::array::from_fn(|k| g[k] / g[3].max(1e-3)), f);
                 fundo = entre(fundo, g, entra * curva(0.0, 0.01, b[3]));
             }
+            // Quanto a pessoa tapa: o recorte ou, desfocada, o recorte desfocado com ela.
+            let (mut al, mut pessoa) = (al, pessoa);
+            if let Some((f, [fino, muito], da_pessoa, longes)) = &com_foco {
+                let (u, v) = (px * kl, py * ka);
+                let d = longes.em(u, v);
+                let ao_pe = |soma: f32, peso: f32, senao: f32| senao + (soma / peso.max(1e-3) - senao) * curva(0.0, 0.02, peso);
+                let quanto = |x: f32| f.abertura * curva(0.04, 0.5, (x - f.onde).abs());
+                // Nos fios soltos a distância é a do fundo que se vê entre eles: vale a da pessoa.
+                let ha_quem = curva(0.2, 0.8, d[3]);
+                let longe_dela = z.onde_esta + (d[2] / d[3].max(1e-3) - z.onde_esta) * ha_quem;
+                let (u2, v2) = uv(px, py);
+                let a_frente = m.frente.as_ref().map_or(0.0, |f| f.em(u2 * dl - 0.5, v2 * da - 0.5));
+                let desfoca = quanto(longe_dela) * (1.0 - f.na_pessoa * (1.0 - a_frente));
+                // Com ela desfocada, os fios que o recorte não apanhou não podem ficar nítidos no fundo.
+                fundo = entre(fundo, limpo, (desfoca * 5.0).min(1.0) * curva(0.01, 0.2, 1.0 - b[3]) * curva(0.0, 0.02, b[3]));
+                let limpa = |g: [f32; 4]| entre(fundo, std::array::from_fn(|k| g[k] / g[3].max(1e-3)), curva(0.0, 0.01, g[3]));
+                fundo = degraus(quanto(ao_pe(d[0], d[1], longe(px, py))), [fundo, limpa(fino.em(u, v)), limpa(b), limpa(muito.em(u, v))]);
+                let p = degraus(desfoca, [[pessoa[0] * al, pessoa[1] * al, pessoa[2] * al, al], da_pessoa[0].em(u, v), da_pessoa[1].em(u, v), da_pessoa[2].em(u, v)]);
+                al = p[3];
+                pessoa = std::array::from_fn(|k| (p[k] / al.max(1e-3)).min(1.0));
+            }
             if com_fundo {
                 let c = iluminar(fundo.map(f32::sqrt), 0, &z.luzes, px, py, [0.0; 2], |_| 0.0);
                 fundo = c.map(|c| c * c);
@@ -333,6 +398,7 @@ pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras,
                 for (c, k) in [2usize, 0, 1].into_iter().enumerate() {
                     p.0[k * n + i] = ((v[c] + (fundo[c].max(0.0).sqrt() - v[c]) * z.quanto) * 255.0 + 0.5) as u8;
                 }
+                p.1[i] = (al * z.quanto * 255.0 + 0.5) as u8;
             }
             let mut de_cima = pessoa;
             if com_pessoa && al > 0.001 {
