@@ -65,6 +65,7 @@ export function useMusicaNoVisor(o: {
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
   const { voz_db } = projecto.som;
+  const pista = JSON.stringify(projecto.som.musica);
   const musica = linha_do_tempo.faixas.find((f) => f.tipo === "audio" && !f.mudo && f.musica)?.musica ?? null;
   const comClips = linha_do_tempo.faixas.some((f) => f.tipo === "video" && !f.mudo && f.clips.length > 0);
   const audio = useRef<HTMLAudioElement>(null);
@@ -101,7 +102,7 @@ export function useMusicaNoVisor(o: {
       vivo = false;
       clearTimeout(espera);
     };
-  }, [pedir, brutos, transcricoes, linha_do_tempo, voz_db, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pedir, brutos, transcricoes, linha_do_tempo, voz_db, pista, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const url = useMemo(() => (dados ? convertFileSrc(dados.caminho) : undefined), [dados?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
 

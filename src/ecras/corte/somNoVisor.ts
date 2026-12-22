@@ -4,15 +4,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Bruto, Projecto, Som } from "./projecto";
+import { neutra } from "../ritmo/som"; // ritmo
 
 /** Há alguma coisa a fazer ao som dos brutos? */
-export const trataOSom = (s: Som) => s.limpar !== "nao" || s.realcar;
+export const trataOSom = (s: Som) => s.limpar !== "nao" || s.realcar || !neutra(s.voz);
 
 type Feito = { url: string | null } | { erro: string };
 
 export function useSomNoVisor(o: { projecto: Projecto; usados: string[]; urlDaCopia: (brutoId: string) => string | null }) {
   const { projecto, usados, urlDaCopia } = o;
   const { limpar, realcar } = projecto.som;
+  const pista = JSON.stringify(projecto.som.voz);
   const ligado = trataOSom(projecto.som);
   const [feitos, setFeitos] = useState<Record<string, Feito>>({});
   const [ocupado, setOcupado] = useState(false);
@@ -30,9 +32,9 @@ export function useSomNoVisor(o: { projecto: Projecto; usados: string[]; urlDaCo
   const chaveDe = useCallback(
     (id: string) => {
       const u = urlDaCopia(id);
-      return u && `${u}|${limpar}|${realcar}`;
+      return u && `${u}|${limpar}|${realcar}|${pista}`;
     },
-    [urlDaCopia, limpar, realcar],
+    [urlDaCopia, limpar, realcar, pista],
   );
   const comSom = useMemo(
     () => projecto.brutos.filter((b) => usados.includes(b.id) && b.media.audio),

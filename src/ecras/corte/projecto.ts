@@ -181,6 +181,20 @@ export interface Som {
   realcar: boolean;
   /** volume da voz em relação à música, dB (0); sem música não tem efeito */
   voz_db: number;
+  /** Som profissional da voz (o som dos brutos) e da música; tudo a 0 = não muda */
+  voz: Pista;
+  musica: Pista;
+}
+
+export interface Pista {
+  /** Graves (90 Hz), corpo (350 Hz), presença (2,5 kHz) e brilho (9 kHz), −12 a 12 dB */
+  eq: [number, number, number, number];
+  /** 0 a 100 */
+  comp: number;
+  /** 0 a 100: suaviza os «s»; só na voz */
+  ess: number;
+  /** 0 a 100 */
+  eco: number;
 }
 
 export interface Peca {

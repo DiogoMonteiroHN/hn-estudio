@@ -128,6 +128,36 @@ pub struct Som {
     /// final é sempre o do destino).
     #[serde(default)]
     pub voz_db: f64,
+    /// Som profissional da voz (o som dos brutos) e da música. Neutro por omissão.
+    #[serde(default)]
+    pub voz: Pista,
+    #[serde(default)]
+    pub musica: Pista,
+}
+
+/// Equalizador, compressor, «s» e eco de uma pista (separador Som, Profissional). Tudo a 0 = não muda.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Pista {
+    /// Graves (90 Hz), corpo (350 Hz), presença (2,5 kHz) e brilho (9 kHz), de −12 a 12 dB.
+    pub eq: [f64; 4],
+    /// 0 a 100: aproxima o baixo do alto.
+    pub comp: f64,
+    /// 0 a 100: suaviza os «s». Só na voz.
+    pub ess: f64,
+    /// 0 a 100: o som de uma sala pequena.
+    pub eco: f64,
+}
+
+impl Pista {
+    /// Dentro dos limites (o ficheiro pode vir de fora) e sem lixo.
+    pub fn limitada(self) -> Self {
+        let l = |x: f64, min: f64, max: f64| if x.is_finite() { x.clamp(min, max) } else { 0.0 };
+        Pista { eq: self.eq.map(|g| l(g, -12.0, 12.0)), comp: l(self.comp, 0.0, 100.0), ess: l(self.ess, 0.0, 100.0), eco: l(self.eco, 0.0, 100.0) }
+    }
+    pub fn neutra(&self) -> bool {
+        self.limitada() == Pista::default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]

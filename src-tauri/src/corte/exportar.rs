@@ -502,17 +502,19 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     }
 
     let musica_da_peca = musica::musica_do_projecto(p);
+    // Com equalizador, compressor ou eco na música, entra a tratada: a mesma que se ouve no visor.
+    let ficheiro_da_musica = musica_da_peca.map(|m| musica::a_tocar(sons, m, &p.som.musica, cancelar)).transpose()?;
     let entradas_args = |cmd: &mut std::process::Command| {
         for f in ficheiros.iter().chain(&tratados) {
             cmd.arg("-i").arg(f);
         }
         // A música (se houver) é a última entrada.
-        if let Some(m) = musica_da_peca {
-            cmd.arg("-i").arg(&m.caminho);
+        if let Some(f) = &ficheiro_da_musica {
+            cmd.arg("-i").arg(f);
         }
     };
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
-    let medir_tudo = |entrada: Option<&str>, g: &str| -> Result<Option<(f64, f64)>, String> {
+    let medir_tudo = |entrada: Option<&Path>, g: &str| -> Result<Option<(f64, f64)>, String> {
         let mut c = ferramentas::comando("ffmpeg");
         c.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
         match entrada {
@@ -528,7 +530,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
         }
         Ok(medida_do_loudnorm(&stderr).and_then(|m| Some((m.input_i.parse().ok()?, m.input_tp.parse().ok()?))))
     };
-    let medir = |entrada: Option<&str>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
+    let medir = |entrada: Option<&Path>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
     let com_musica = match musica_da_peca {
         Some(m) => {
             let medir_camara = |antes: &str| {
@@ -544,7 +546,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
                     Some(v) => musica::SomDaCamara::Voz(v),
                     None => musica::SomDaCamara::SemFala(medir_camara("")?),
                 },
-                musica: medir(Some(&m.caminho), &musica::grafo_da_medida(m, duracao_ms))?,
+                musica: medir(ficheiro_da_musica.as_deref(), &musica::grafo_da_medida(m, duracao_ms))?,
             };
             musica::antes_do_volume(m, medidas, p.som.voz_db, entradas.len() + tratados.len(), duracao_ms)
         }

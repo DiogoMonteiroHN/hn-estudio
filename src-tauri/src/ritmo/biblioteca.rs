@@ -223,7 +223,7 @@ pub async fn biblioteca_ouvir(app: tauri::AppHandle, caminho: String) -> Result<
     let pasta = copias::pasta(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let m = musica::ler(Path::new(&caminho))?;
-        musica::copia(&pasta, &m).map(|c| c.to_string_lossy().into_owned())
+        musica::copia(&pasta, &m, &Default::default()).map(|c| c.to_string_lossy().into_owned())
     })
     .await
     .map_err(|e| e.to_string())?

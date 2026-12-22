@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use super::ferramentas;
-use crate::projecto::{Faixa, Musica, Palavra, Projecto, TipoFaixa};
+use crate::projecto::{Faixa, Musica, Palavra, Pista, Projecto, TipoFaixa};
 
 pub const ID_DA_FAIXA: &str = "m1";
 
@@ -247,8 +247,13 @@ pub struct MusicaNoVisor {
     pub baixar_db: f64,
 }
 
-/// Faz (ou reaproveita) a cópia da música em AAC estéreo, em `<cache>/copias/musica-<chave>.mp4`.
-pub(crate) fn copia(pasta: &Path, m: &Musica) -> Result<std::path::PathBuf, String> {
+/// O ficheiro a tocar e a exportar: o do Davi ou, com o som profissional da música ligado, o tratado.
+pub fn a_tocar(pasta: &Path, m: &Musica, pista: &Pista, cancelar: &std::sync::atomic::AtomicBool) -> Result<std::path::PathBuf, String> {
+    Ok(super::som::musica_tratada(pasta, m, &chave(m)?, pista, cancelar)?.unwrap_or_else(|| m.caminho.clone().into()))
+}
+
+/// Que ficheiro é: caminho, tamanho e data.
+fn chave(m: &Musica) -> Result<String, String> {
     let original = Path::new(&m.caminho);
     let meta = std::fs::metadata(original).map_err(|_| format!("não encontro a música «{}»", m.nome))?;
     let modificado = meta
@@ -257,7 +262,16 @@ pub(crate) fn copia(pasta: &Path, m: &Musica) -> Result<std::path::PathBuf, Stri
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let nome = format!("musica-{}", super::copias::chave(&m.caminho, meta.len(), modificado, None, None));
+    Ok(super::copias::chave(&m.caminho, meta.len(), modificado, None, None))
+}
+
+/// Faz (ou reaproveita) a cópia da música em AAC estéreo, em `<cache>/copias/musica-<chave>.mp4`.
+pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path::PathBuf, String> {
+    let original = &a_tocar(pasta, m, pista, &std::sync::atomic::AtomicBool::new(false))?;
+    let nome = match original.file_stem() {
+        Some(n) if original != Path::new(&m.caminho) => format!("visor-{}", n.to_string_lossy()),
+        _ => format!("musica-{}", chave(m)?),
+    };
     let final_ = pasta.join(format!("{nome}.mp4"));
     // Uma de cada vez: dois pedidos seguidos do ecrã não escrevem o mesmo ficheiro parcial.
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -338,7 +352,7 @@ pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>,
     if duracao_ms <= 0 {
         return Ok(None);
     }
-    let caminho = copia(pasta, m)?;
+    let caminho = copia(pasta, m, &p.som.musica)?;
     let volume = medir(&caminho, &grafo_da_medida(m, duracao_ms)).unwrap_or(REFERENCIA_LUFS);
     let fala = trechos_de_fala(&super::legendas::palavras_na_linha_do_tempo(p), duracao_ms);
     let voz = if fala.is_empty() { None } else { e_voz(voz_nas_copias(pasta, p)?) };
@@ -557,6 +571,24 @@ mod testes {
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
+    /// Som profissional da música: o que o equalizador tira no visor falta também, na mesma medida, no vídeo exportado.
+    #[test]
+    fn a_musica_tratada_e_a_mesma_no_visor_e_na_exportacao() {
+        let musica = "anoisesrc=c=pink:a=0.3:d=20:r=48000:seed=7";
+        let (pasta, mut p) = projecto("pista", "sine=f=300:d=10:r=48000,volume='if(between(t,3,7),0.8,0)':eval=frame", musica, &[(3000, 5000), (5000, 7000)]);
+        // Só onde a voz não está. A diferença entre bandas não depende do volume final.
+        let graves = |f: &Path| nivel(f, 0.8, 2.6, "bandpass=f=60:t=q:w=2,bandpass=f=60:t=q:w=2") - nivel(f, 0.8, 2.6, "bandpass=f=1500:t=q:w=2,bandpass=f=1500:t=q:w=2");
+        let cache = pasta.join("copias");
+        let visor = |p: &Projecto| PathBuf::from(para_o_visor(&cache, p).unwrap().unwrap().caminho);
+        let (v0, e0) = (graves(&visor(&p)), graves(&exporta(&pasta, &p, "antes.mp4")));
+        p.som.musica.eq[0] = -12.0;
+        p.som.musica.comp = 30.0;
+        let (v1, e1) = (graves(&visor(&p)), graves(&exporta(&pasta, &p, "depois.mp4")));
+        assert!(v0 - v1 > 8.0, "no visor os graves só desceram {:.1} dB", v0 - v1);
+        assert!(((v0 - v1) - (e0 - e1)).abs() < 1.0, "visor −{:.1} dB, vídeo −{:.1} dB", v0 - v1, e0 - e1);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
     /// Ecrã Áudio: com o som limpo e realçado e a voz mais alta, o vídeo continua certo em tempo e volume, a sala desce,
     /// e a música fica mais abaixo da voz.
     #[test]
@@ -566,7 +598,7 @@ mod testes {
         let (pasta, mut p) = projecto("tratado", voz, MUSICA_AGUDA, &[(3000, 5000), (5000, 7000)]);
         let musica = p.linha_do_tempo.faixas.pop();
         let so_voz = exporta(&pasta, &p, "so-voz.mp4");
-        p.som = Som { limpar: Limpeza::Muito, realcar: true, voz_db: 0.0 };
+        p.som = Som { limpar: Limpeza::Muito, realcar: true, voz_db: 0.0, ..Default::default() };
         let limpo = exporta(&pasta, &p, "limpo.mp4");
         let sala = |f: &Path| nivel(f, 0.5, 2.5, "anull");
         assert!(sala(&so_voz) - sala(&limpo) > 6.0, "a sala desceu de {} para {}", sala(&so_voz), sala(&limpo));

@@ -16,6 +16,7 @@ import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
+import { SomProfissional } from "../ritmo/SomProfissional"; // ritmo
 import type { NoMontar } from "../montar/contexto";
 import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
@@ -44,6 +45,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
   { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo
+  { onde: "som", modo: "profissional", Componente: SomProfissional }, // ritmo
   { onde: "linha-do-tempo", Componente: ResumoDosCortes }, // ritmo
   { onde: "texto", modo: "simples", Componente: MotionNoTexto },
   { onde: "texto", modo: "simples", Componente: LegendasDoCorte },

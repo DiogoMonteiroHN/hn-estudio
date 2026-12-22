@@ -86,7 +86,8 @@ da voz e o volume final continua a −14 LUFS com a música incluída.
 ### `som` (ecrã Áudio)
 `limpar` (`nao` por omissão, `pouco`, `muito`: ruído de fundo), `realcar` (falso: mais presença e frases com volumes mais
 próximos) e `voz_db` (0: volume da voz em relação à música, soma-se à distância entre as duas; sem música não tem efeito,
-porque o volume final é o do destino). Campos novos com `#[serde(default)]`: a versão do formato não sobe. `corte::som` trata
+porque o volume final é o do destino). `voz` e `musica` são o som profissional de cada pista: `eq` (graves 90 Hz, corpo
+350 Hz, presença 2,5 kHz, brilho 9 kHz, −12 a 12 dB), `comp`, `ess` (só na voz) e `eco`, de 0 a 100; tudo a 0 não muda. Campos novos com `#[serde(default)]`: a versão do formato não sobe. `corte::som` trata
 o som inteiro de cada bruto uma vez, na cache das cópias, e o visor e a exportação usam esse mesmo som.
 
 ### `corte`
