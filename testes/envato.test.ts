@@ -56,15 +56,23 @@ test("o custo diz-se antes, e sem créditos que cheguem não se deixa gerar", ()
 
 test("um efeito cai no instante do cursor e anda com o plano", () => {
   const p = projecto();
-  assert.deepEqual(x.ondeCai(p, 500, null), { clip_id: "c1", no_bruto_ms: 5500 });
-  const onde = x.ondeCai(p, 3000, null)!; // a meio do segundo, que vai ao dobro da velocidade
+  assert.deepEqual(x.ondeCai(p, 500, null, 400), { clip_id: "c1", no_bruto_ms: 5500 });
+  const onde = x.ondeCai(p, 3000, null, 400)!; // a meio do segundo, que vai ao dobro da velocidade
   assert.deepEqual(onde, { clip_id: "c2", no_bruto_ms: 3000 });
   assert.equal(x.ondeToca(p, onde), 3000);
   p.linha_do_tempo.faixas[0].clips[1].posicao_ms = 500;
   assert.equal(x.ondeToca(p, onde), 1500);
   assert.equal(x.ondeToca(p, { clip_id: "saiu", no_bruto_ms: 0 }), null);
-  assert.deepEqual(x.ondeCai(p, null, p.linha_do_tempo.faixas[0].clips[1]), { clip_id: "c2", no_bruto_ms: 1000 });
-  assert.equal(x.ondeCai(projecto({ linha_do_tempo: { faixas: [] } }), 0, null), null);
+  assert.deepEqual(x.ondeCai(p, null, p.linha_do_tempo.faixas[0].clips[1], 400), { clip_id: "c2", no_bruto_ms: 1000 });
+  assert.equal(x.ondeCai(projecto({ linha_do_tempo: { faixas: [] } }), 0, null, 400), null);
+});
+
+test("com o cursor no fim do vídeo, o efeito acaba com ele em vez de ficar onde nunca toca", () => {
+  const p = projecto(); // dois planos de 2 s: acaba aos 4000 ms
+  const ultimo = p.linha_do_tempo.faixas[0].clips[1];
+  for (const cursor of [4000, 3967, 9000]) for (const clip of [ultimo, p.linha_do_tempo.faixas[0].clips[0], null]) assert.equal(x.ondeToca(p, x.ondeCai(p, cursor, clip, 800)), 3200, `${cursor}`);
+  assert.equal(x.ondeToca(p, x.ondeCai(p, 3500, null, 800)), 3500, "com vídeo à frente, começa onde se pediu");
+  assert.equal(x.ondeToca(p, x.ondeCai(p, 4000, ultimo, 60_000)), 0, "mais comprido do que o vídeo: desde o princípio");
 });
 
 test("o som leva origem, licença, certificado e «feito com IA», e o Entregar avisa", () => {

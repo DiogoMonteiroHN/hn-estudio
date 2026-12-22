@@ -15,7 +15,7 @@ export function EfeitosEVozes({ projecto, alterar, edicao, clip }: NoMontar) {
   const mudar = (id: string, m: Partial<SomSolto>) => (p: typeof projecto) => ({ ...p, sons: p.sons.map((s) => (s.id === id ? { ...s, ...m } : s)) });
   const porNoCursor = (s: SomSolto) => {
     const c = cursorDoVisor();
-    const onde = ondeCai(projecto, c?.projecto_id === projecto.id ? c.t_ms : null, clip);
+    const onde = ondeCai(projecto, c?.projecto_id === projecto.id ? c.t_ms : null, clip, s.duracao_ms);
     if (onde) void edicao.editar(`Mudar de sítio: ${semExtensao(s.nome)}`, mudar(s.id, onde));
   };
   return (

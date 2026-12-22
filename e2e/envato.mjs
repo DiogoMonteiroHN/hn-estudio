@@ -143,13 +143,16 @@ export async function testarEnvato(browser, passo, foto, e) {
     await diz(SOM, "Não se pode usar: não está incluído no teu plano.");
     if (await browser.execute(() => Boolean(document.querySelector('[aria-label="Usar So noutro plano"]')))) throw new Error("deixa usar o que a conta não pode");
     await carregar(SOM, "Ouvir com o vídeo: Noite de festa");
-    await espera("a amostra não tocou com o vídeo", () => browser.execute(() => {
+    // Ver que toca e carregar em «Parar» é um passo só, dentro da página: o vídeo tem 6 s e numa máquina lenta acabava entre os dois.
+    await espera("a amostra não tocou com o vídeo, ou não deixou parar", () => browser.execute(() => {
       const a = document.querySelector("audio.visor-musica");
-      return document.querySelector(".visor-palco")?.dataset.aTocar === "true" && !a.paused && a.currentTime > 0.3;
+      if (document.querySelector(".visor-palco")?.dataset.aTocar !== "true" || a.paused || !(a.currentTime > 0.3)) return false;
+      const parar = document.querySelector('[aria-label="Parar: Noite de festa"]');
+      parar?.click();
+      return Boolean(parar);
     }), 60_000);
     await diz(SOM, "120 batidas por minuto, uma forte a cada 2,0 s");
     await foto("a2-envato-ouvir");
-    await carregar(SOM, "Parar: Noite de festa");
     await espera("não parou", () => browser.execute(() => document.querySelector(".visor-palco").dataset.aTocar === "false"));
     await browser.pause(1800);
     if (JSON.stringify(musica(await projecto())) !== JSON.stringify(musica(antes))) throw new Error("ouvir mudou a música do projecto");
@@ -162,6 +165,13 @@ export async function testarEnvato(browser, passo, foto, e) {
   });
 
   await passo("envato: um efeito toca onde está o cursor, muda-se e tira-se", async () => {
+    // Com o cursor no fim do vídeo, o efeito acaba com ele: tem de se ouvir na mesma.
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    // Uma imagem para trás e outra vez para o fim: assim o plano escolhido é o último, como quando o vídeo toca até acabar.
+    for (const k of ["End", "ArrowLeft", "End"]) {
+      await browser.keys(k);
+      await browser.pause(400);
+    }
     await carregar(SOM, "Efeito");
     await carregar(SOM, "Passagem");
     await carregar(SOM, "Usar Sino suave");
@@ -169,6 +179,10 @@ export async function testarEnvato(browser, passo, foto, e) {
     await diz("Efeitos e vozes", "Sino suave");
     const p = await gravado("o efeito", (x) => x.sons.length === 1);
     if (!clips(p).some((c) => c.id === p.sons[0].clip_id) || p.sons[0].licenca !== "LIC-TESTE") throw new Error(JSON.stringify(p.sons));
+    const [t, total] = await browser.execute(() => [document.querySelector(".visor-palco").dataset.t, document.querySelector(".visor-palco").dataset.total].map(Number));
+    const c = clips(p).find((x) => x.id === p.sons[0].clip_id);
+    const comeca = c.posicao_ms + (p.sons[0].no_bruto_ms - c.entrada_ms) / c.velocidade;
+    if (!(comeca < total - 200)) throw new Error(`com o cursor aos ${t} de ${total} ms, o efeito começa aos ${comeca} ms: nunca se ouve`);
     await espera("a pista dos efeitos não chegou ao visor", () => browser.execute(() => Boolean(document.querySelector("audio.visor-sons")?.src)));
     await foto("a3-envato-efeito");
     await carregar("Efeitos e vozes", "Pôr no cursor");

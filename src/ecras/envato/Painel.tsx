@@ -19,7 +19,7 @@ import {
 } from "./api";
 import { FaltaAConta } from "./Conta";
 import { useConta, useEnvatoAVista, verConta } from "./ligacao";
-import { comCorDeEcra, ondeCai, somSolto, trechoDeAmbiente, type Direitos } from "./entrar";
+import { comCorDeEcra, ondeCai, ondeToca, somSolto, trechoDeAmbiente, type Direitos } from "./entrar";
 import { experimentar, useAExperimentar } from "./experimentar";
 import { esquecerPedido, usePedidoDeAmbiente } from "./pedido";
 import { pendente, porPendente, tirarPendente, usePendentes, type Pendente } from "./pendentes";
@@ -130,13 +130,13 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
     const c = cursorDoVisor();
     const t = c?.projecto_id === projecto.id ? c.t_ms : null;
     if (eSom(u)) {
-      if (!ondeCai(projecto, t, clip)) throw new Error("Monta primeiro o vídeo: um efeito fica preso a um plano. Este já está guardado, podes pô-lo depois");
+      if (!ondeCai(projecto, t, clip, g.duracao_ms)) throw new Error("Monta primeiro o vídeo: um efeito fica preso a um plano. Este já está guardado, podes pô-lo depois");
       const id = crypto.randomUUID();
       await edicao.editar(`${NOMES[u]}: ${nome}`, (p) => {
-        const onde = ondeCai(p, t, clip);
+        const onde = ondeCai(p, t, clip, g.duracao_ms);
         return onde ? { ...p, sons: [...(p.sons ?? []), somSolto(id, u, g, onde, d)] } : p;
       });
-      return `«${nome}» toca onde estava o cursor. O volume e o sítio mudam-se em «Efeitos e vozes».`;
+      return `«${nome}» toca onde estava o cursor (no fim do vídeo, acaba com ele). O volume e o sítio mudam-se em «Efeitos e vozes».`;
     }
     const [i] = await brutosImportar([g.caminho], projecto.peca.id_hub);
     if (!i?.bruto) throw new Error(`O ficheiro está em ${g.caminho}, mas não o juntei à peça: ${i?.erro ?? "não se leu"}`);
@@ -388,10 +388,10 @@ function useAmostra(id: string, uso: Uso, { projecto, clip }: Pick<NoMontar, "pr
         const m = a.musica;
         experimentar({ id, projecto_id: projecto.id, desde_ms: 0, musica: antes ? { ...antes, caminho: m.caminho, nome: m.nome, duracao_ms: m.duracao_ms, inicio_no_ficheiro_ms: 0 } : m });
       } else {
-        const onde = ondeCai(projecto, c.t_ms, clip);
+        const onde = ondeCai(projecto, c.t_ms, clip, a.musica.duracao_ms);
         if (!onde) return setAVer(true);
         const som = somSolto(id, uso, a.musica, onde, { licenca: null, certificado: null, feito_com_ia: false });
-        experimentar({ id, projecto_id: projecto.id, desde_ms: Math.max(0, c.t_ms - 1000), som });
+        experimentar({ id, projecto_id: projecto.id, desde_ms: Math.max(0, (ondeToca(projecto, onde) ?? 0) - 1000), som });
       }
     } catch (e) {
       falhou(e);

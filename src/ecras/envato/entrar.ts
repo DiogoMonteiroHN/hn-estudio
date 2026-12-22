@@ -1,5 +1,5 @@
 // Envato · Pôr no vídeo o que se escolheu, com a origem, a licença, o certificado e «feito com IA». Só funções puras.
-import { clipEm, clipsDeVideo } from "../corte/edicao.ts";
+import { clipEm, clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Bruto, Clip, Projecto, SomSolto } from "../corte/projecto";
 import type { Guardado, Uso } from "./api";
 
@@ -9,9 +9,17 @@ export interface Direitos {
   feito_com_ia: boolean;
 }
 
-/** O plano e o instante dele debaixo do cursor; sem cursor, o princípio de `clip`. `null` sem vídeo montado. */
-export function ondeCai(p: Projecto, t_ms: number | null, clip: Clip | null): { clip_id: string; no_bruto_ms: number } | null {
+/** Com menos vídeo do que isto à frente do cursor, um som não se chegava a ouvir. */
+const OUVE_SE_MS = 300;
+/**
+ * O plano e o instante dele onde um som de `duracao_ms` começa: debaixo do cursor ou, sem cursor, no princípio de `clip`. No
+ * fim do vídeo recua, para acabar com ele. `null` sem vídeo montado.
+ */
+export function ondeCai(p: Projecto, cursor_ms: number | null, clip: Clip | null, duracao_ms: number): { clip_id: string; no_bruto_ms: number } | null {
   const clips = clipsDeVideo(p);
+  const fim = clips.reduce((x, c) => Math.max(x, c.posicao_ms + duracaoDoClip(c)), 0);
+  const noFim = cursor_ms !== null && fim - cursor_ms < Math.min(duracao_ms, OUVE_SE_MS);
+  const t_ms = noFim ? Math.max(0, fim - duracao_ms) : cursor_ms;
   const c = (t_ms === null ? undefined : clipEm(clips, t_ms)) ?? clips.find((x) => x.id === clip?.id) ?? clips[clips.length - 1];
   if (!c) return null;
   const dentro = t_ms === null ? 0 : Math.max(0, t_ms - c.posicao_ms);
