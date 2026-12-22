@@ -10,7 +10,7 @@ const plano = (id: string, bruto_id: string, mais: Partial<PlanoVisto> = {}): Pl
 });
 const projecto = (brutos: string[], planos: PlanoVisto[]) =>
   ({ brutos: brutos.map((id) => ({ id })), ia: { planos, decisoes: [] } }) as unknown as Projecto;
-const estado = (bruto_id: string, planos: PlanoVisto[]) => ({ bruto_id, preparado: true, por_ver: 0, custo: 0, gasto: 0, planos });
+const estado = (bruto_id: string, planos: PlanoVisto[]) => ({ bruto_id, preparado: true, por_ver: 0, custo: 0, gasto: 0, planos, maior_bom_ms: null });
 
 test("os planos novos trocam os do mesmo bruto e os de brutos tirados saem", () => {
   const p = projecto(["a", "b"], [plano("a1", "a"), plano("b1", "b"), plano("z1", "tirado")]);
@@ -130,4 +130,45 @@ test("um pedido que chega tarde não passa por cima do que se mudou", () => {
   assert.equal(r.som.limpar, "muito");
   assert.equal(estadosDe(r).x1, "recusada");
   assert.equal(comPedido(trancar(p, "tirei"), p, novo), null);
+});
+
+// ── Conferir ──
+import { conferirLista, podeDesmontar, verificacaoFinal } from "../src/ecras/ia/conferir.ts";
+import type { ListaDePlanos } from "../src/ecras/claquete/tipos.ts";
+
+const take = (numero: number, bruto: string | null, gravado_em: number | null = 1) => ({ numero, bruto, gravado_em });
+const lista = (...planos: ReturnType<typeof take>[][]) =>
+  ({ peca_id: "p", peca_titulo: "Flor", cenas: [{ numero: 1, titulo: "Cena", planos: planos.map((takes, i) => ({ numero: i + 1, descricao: `plano ${i + 1}`, takes })) }] }) as unknown as ListaDePlanos;
+const medido = (maior_bom_ms: number) => ({ ...estado("x", []), maior_bom_ms });
+
+test("só se desmonta quando cada plano tem um take que se aproveita", () => {
+  const m = { bom: medido(5000), mau: medido(300), partido: "não abre" };
+  const ver = (l: ListaDePlanos) => conferirLista(l, m).map((x) => x.estado);
+  assert.deepEqual(ver(lista([], [take(1, null)], [take(1, "novo")], [take(1, "bom"), take(2, "mau")], [take(1, "mau")], [take(1, "partido")])),
+    ["falta", "por_importar", "por_ver", "bom", "mau", "mau"]);
+  // Um take mau e outro por medir ainda não é um plano perdido.
+  assert.deepEqual(ver(lista([take(1, "mau"), take(2, "novo")])), ["por_ver"]);
+  const diz = (l: ListaDePlanos) => podeDesmontar(conferirLista(l, m));
+  assert.equal(diz(lista([take(1, "bom")])).sim, true);
+  assert.equal(diz(lista([take(1, "bom")], [])).titulo, "Ainda não desmontes: falta 1 plano");
+  assert.equal(diz(lista([take(1, "bom")], [take(1, "mau")])).titulo, "Ainda não desmontes: 1 plano não se aproveita");
+  assert.equal(diz(lista([take(1, "novo")])).sim, false);
+});
+
+test("a verificação final aponta o sítio no vídeo e nunca dá a cor por certa", () => {
+  const clip = (bruto_id: string, entrada_ms: number, saida_ms: number, posicao_ms: number) => ({ id: bruto_id + entrada_ms, bruto_id, entrada_ms, saida_ms, posicao_ms, velocidade: 1 });
+  const p = {
+    linha_do_tempo: { faixas: [{ tipo: "video", clips: [clip("a", 10_000, 12_000, 0), clip("a", 0, 3000, 2000), clip("c", 0, 1000, 5000)] }] },
+    corte: { sugestoes: [], transcricoes: [{ bruto_id: "a", motor: "ElevenLabs Scribe v1", palavras: [{ texto: "flor", inicio_ms: 2800, fim_ms: 3200 }, { texto: "fim", inicio_ms: 12_020, fim_ms: 12_300 }] }] },
+    ia: { decisoes: [], planos: [plano("Pétala", "a", { inicio_ms: 0, fim_ms: 5000, desfocado: [{ inicio_ms: 1000, fim_ms: 2000 }, { inicio_ms: 4000, fim_ms: 5000 }] }), plano("Mão", "a", { inicio_ms: 9000, fim_ms: 13_000, marcas_de_outros: ["Gelish"] })] },
+  } as unknown as Projecto;
+  const maus = verificacaoFinal(p).filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]);
+  assert.deepEqual(maus, [
+    ["A IA não viu 1 dos vídeos usados: confirma tu o foco e as marcas", undefined],
+    ["«Pétala»: 1,0 s desfocados ou tremidos", 3000],
+    ["Lê-se «Gelish»", 0],
+    ["Um corte apanha a palavra «flor» a meio", 5000],
+    ["A cor do verniz é igual à verdadeira? Compara com o frasco", undefined],
+  ]);
+  assert.deepEqual(verificacaoFinal({ ...p, linha_do_tempo: { faixas: [] } } as unknown as Projecto), []);
 });

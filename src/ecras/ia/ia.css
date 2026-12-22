@@ -22,3 +22,9 @@
 .ia-pedido { align-self: flex-end; max-width: 85%; padding: 8px 10px; border-radius: var(--raio-p); background: var(--chip); border: 1px solid var(--border-campo); }
 .ia-resposta { max-width: 95%; padding: 8px 10px; border-radius: var(--raio-p); background: var(--card); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .ia-conversa textarea { font: inherit; font-size: 13px; color: var(--fg); background: var(--input); border: 1px solid var(--border-campo); border-radius: var(--raio-p); padding: 8px 10px; width: 100%; box-sizing: border-box; resize: vertical; }
+.ia-linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; font-size: 13px; }
+.ia-linha > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.ia-por-conferir { border-color: var(--warn); }
+.ia-ponto::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--warn); }
+.ia-ponto.ok::before { background: var(--ok); }
+.ia-quando { white-space: nowrap; }

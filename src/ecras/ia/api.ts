@@ -12,6 +12,8 @@ export interface EstadoDoBruto {
   /** Quanto já se gastou com este bruto, em todas as peças. */
   gasto: number;
   planos: PlanoVisto[];
+  /** O maior trecho seguido que não está preto nem desfocado; `null` se ainda não se mediu. */
+  maior_bom_ms: number | null;
 }
 
 export interface ProgressoDaIa {
@@ -59,3 +61,6 @@ export const iaPedir = (projecto: Projecto, pedido: string, cursor: Clip | null,
     cursor: cursor && noCursor(cursor),
     antes,
   });
+
+/** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
+export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });

@@ -29,6 +29,28 @@ pub struct EstadoDoBruto {
     /// Quanto já se gastou com este bruto, em todas as peças.
     pub gasto: f64,
     pub planos: Vec<PlanoVisto>,
+    /// O maior trecho seguido que não está preto nem desfocado; `null` se ainda não se mediu.
+    pub maior_bom_ms: Option<i64>,
+}
+
+/// O maior trecho seguido que se aproveita, segundo as medidas e, se já viu, a IA.
+fn maior_bom_ms(planos: &[Plano]) -> i64 {
+    let (mut maior, mut inicio, mut fim) = (0, 0, 0);
+    let mut maus: Vec<(i64, i64)> = Vec::new();
+    for x in planos.iter().map(|x| &x.plano) {
+        fim = fim.max(x.fim_ms);
+        if x.papel == "descartar" || x.assunto_desfocado {
+            maus.push((x.inicio_ms, x.fim_ms));
+        } else {
+            maus.extend(x.desfocado.iter().map(|d| (d.inicio_ms, d.fim_ms)));
+        }
+    }
+    maus.sort_unstable();
+    for (i, f) in maus.into_iter().chain([(fim, fim)]) {
+        maior = maior.max(i - inicio);
+        inicio = inicio.max(f);
+    }
+    maior
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -97,13 +119,13 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         // Já visto noutro computador: o projecto traz os planos e não há nada a pagar.
         let do_projecto: Vec<PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == b.id && !x.papel.is_empty()).cloned().collect();
         if !do_projecto.is_empty() {
-            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, gasto: 0.0, planos: do_projecto };
+            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
         }
         // Um palpite pela duração, até se dividir em planos.
         let segundos = (b.media.duracao_ms.max(1000) / 1000) as usize;
         let n = segundos.div_ceil(8).min(60);
         let imagens = segundos.div_ceil(4).clamp(1, n * 4);
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), gasto: 0.0, planos: vec![] };
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), gasto: 0.0, planos: vec![], maior_bom_ms: None };
     };
     let falta: Vec<&Plano> = g.planos.iter().filter(|x| x.por_ver()).collect();
     let letras: usize = palavras(p, &b.id).map_or(0, |ws| {
@@ -116,7 +138,27 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         custo: custo::estimar(falta.len(), falta.iter().map(|f| f.fotogramas_ms.len()).sum(), por_imagem, letras),
         gasto: g.gasto.dolares,
         planos: g.planos.iter().filter(|x| !x.por_ver()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
+        maior_bom_ms: Some(maior_bom_ms(&g.planos)),
     }
+}
+
+/// Um projecto que não se grava, só com estes vídeos: para os conferir em Filmar, antes de haver projecto da peça. O que se
+/// vir assim já não se paga quando eles entrarem no projecto. Devolve também os que não se conseguiram ler.
+#[tauri::command]
+pub async fn ia_conferir(caminhos: Vec<String>) -> Result<(Projecto, Vec<(String, String)>), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut p = crate::projecto::novo("Conferir", None);
+        let mut erros = Vec::new();
+        for i in crate::corte::importar::importar(&caminhos) {
+            match i.bruto {
+                Some(b) => p.brutos.push(b),
+                None => erros.push((i.caminho, i.erro.unwrap_or_default())),
+            }
+        }
+        (p, erros)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// O que já se sabe de cada bruto do projecto, sem fazer nada de novo.
@@ -407,6 +449,24 @@ mod testes {
         assert!(Ocupado::novo("x").is_err());
         drop(um);
         assert!(Ocupado::novo("x").is_ok());
+    }
+
+    #[test]
+    fn o_maior_trecho_que_se_aproveita() {
+        let x = |i, f, papel: &str, mau: &[(i64, i64)]| Plano {
+            plano: PlanoVisto {
+                inicio_ms: i,
+                fim_ms: f,
+                papel: papel.into(),
+                desfocado: mau.iter().map(|&(i, f)| crate::projecto::Trecho { inicio_ms: i, fim_ms: f }).collect(),
+                ..Default::default()
+            },
+            fotogramas_ms: vec![],
+        };
+        assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(1000, 2000)]), x(5000, 9000, "processo", &[])]), 7000);
+        assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 4500)]), x(5000, 9000, "descartar", &[])]), 500);
+        assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 5000)])]), 0);
+        assert_eq!(maior_bom_ms(&[]), 0);
     }
 
     /// O custo aparece antes de preparar (palpite) e depois (conta); o que já foi visto noutra peça não se paga.

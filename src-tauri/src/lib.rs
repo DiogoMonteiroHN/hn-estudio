@@ -120,6 +120,7 @@ pub fn run() {
             // olhos · ver os brutos
             ia::comandos::ia_estado,
             ia::comandos::ia_preparar,
+            ia::comandos::ia_conferir,
             ia::comandos::ia_ver,
             ia::comandos::ia_cancelar,
             ia::comandos::ia_montar_custo,
