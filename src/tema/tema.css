@@ -112,6 +112,11 @@ textarea {
 button {
   cursor: pointer;
 }
+/* As barras do Windows são grossas e comiam as colunas do Montar. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-campo) transparent;
+}
 /* Campos de escrever: contorno que se vê (3:1). :where() não ganha a quem definir o seu. */
 :where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
   border-color: var(--border-campo);

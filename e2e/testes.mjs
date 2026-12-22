@@ -620,7 +620,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await esperarSom("tratado", 5000);
     await foto("95b-audio");
     const { total } = await visor(browser);
-    await voltarAoCorte(browser);
+    await separador(browser, "Plano");
     rmSync(mp4, { force: true });
     await exportarNoEntregar(browser, mp4);
     const depois = medirSom(mp4);
