@@ -33,7 +33,7 @@ export function Moldura({ sitio, children }: { sitio: Sitio; children: ReactNode
         ))}
       </nav>
       <div className="topo">
-        <span className="topo-marca">HIT NAILS</span>
+        <span className="topo-marca" role="img" aria-label="Hit Nails" />
         <span className="mut">Estúdio</span>
         <span className="cresce" />
         <EstadoHub estado={nav.ligacaoHub} />

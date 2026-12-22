@@ -17,7 +17,8 @@
 
 /* Marca, Hub e tema */
 .topo { grid-area: topo; display: flex; align-items: center; gap: 10px; padding-right: 12px; }
-.topo-marca { font-size: 17px; font-weight: 800; letter-spacing: .01em; color: var(--pri-text); }
+/* O logótipo toma a cor do tema (a imagem só dá a forma). Está no repositório público com o OK do Diogo (22/12/2026). */
+.topo-marca { height: 28px; aspect-ratio: 507 / 154; flex: none; background: var(--pri-text); -webkit-mask: url(../../assets/logo-hit-nails.png) center / contain no-repeat; mask: url(../../assets/logo-hit-nails.png) center / contain no-repeat; }
 .topo-tema { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Ecrã */
