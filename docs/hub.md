@@ -43,7 +43,7 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   fechar o editor não perde o que já subiu (até uma semana). O endereço da subida vale como uma chave: vive no cofre do sistema e
   apaga-se no fim ou ao cancelar (`hub_subida_cancelar`). Nunca sobe a dobrar nem mexe no que lá está.
 - Os pequenos continuam pela `google-drive-upload`. Num Hub sem a função nova, os grandes recusam-se antes de começar, como dantes.
-- 🔴 **Por provar:** só correu contra um Drive a fingir.
+- 🔴 **Por provar:** a função está no Hub desde 22/12/2026, mas só correu contra um Drive a fingir.
 - **O que não cabe diz-se antes de começar**: o espaço livre no Drive ou, sem a função nova, `drive::limite_da_subida`: 375 MB (150 s a 20 Mbit/s), ou mais se uma subida desta
   sessão mostrou uma ligação mais rápida. «Testar a subida» não tem este travão, para poder medir. O cartão «Brutos no Hub» deixa
   de fora, sem os comprimir, os brutos que nunca caberiam (conta 20 MB por minuto, por baixo).
