@@ -1,5 +1,5 @@
 # Corre os testes do Rust no GitHub Actions, optimizados como o instalador: um defeito do compilador pode só aparecer assim
-# (foi o caso com o Rust 1.97.0, a 22/12/2026). Corre depois do `tauri build`, para aproveitar o que ele já compilou.
+# (foi o caso com o Rust 1.97.0, a 22/12/2026).
 # Os vídeos de prova fazem-se com o libx264, que o ffmpeg do instalador não traz: aqui usa-se a versão completa (GPL) da
 # mesma série. Fica só na pasta temporária da máquina e nunca entra no instalador.
 $ErrorActionPreference = 'Stop'

@@ -4,8 +4,11 @@ on:
     branches: [claude/ensaio-testes-rust]
 
 jobs:
-  windows:
+  # Os testes do Rust, ao lado do instalador para não o atrasarem. Optimizados como ele: um defeito do compilador pode só
+  # aparecer assim. Um teste que falhe põe a corrida vermelha; o instalador sai na mesma.
+  testes-rust:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,22 +20,16 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npm test # edição à mão (testes/, F1)
-      - name: ffmpeg LGPL para o instalador (F1)
+      - run: npm run build # o editor leva o ecrã dentro
+      - name: O que o editor leva consigo (ffmpeg, whisper, camadas)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/ffmpeg-windows.ps1
-      - name: whisper.cpp para o instalador (F1)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/whisper-windows.ps1
-      - name: ONNX Runtime e DirectML para o instalador (camadas)
-        shell: pwsh
-        run: ./scripts/camadas-windows.ps1
-      - run: npx tauri build
-      - name: Testes do Rust, optimizados como no instalador
+        run: |
+          ./scripts/ffmpeg-windows.ps1
+          ./scripts/whisper-windows.ps1
+          ./scripts/camadas-windows.ps1
+      - name: Testes do Rust
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
