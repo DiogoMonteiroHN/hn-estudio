@@ -1,0 +1,136 @@
+// F2 · A música a tocar com o visor (F4). O volume final é o da exportação: aqui é uma aproximação com as mesmas
+// regras, que vêm feitas do Rust (`musica_no_visor`): cópia na cache, ganho em relação à voz e trechos com fala.
+// O relógio é o do visor (`t`); a música segue-o e só salta quando se afasta dele.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { Musica, Projecto } from "./projecto";
+
+export interface MusicaNoVisor {
+  caminho: string;
+  ganho_db: number;
+  /** trechos com fala na linha do tempo, [início, fim] em ms */
+  fala: [number, number][];
+  baixar_db: number;
+}
+
+/** A descida e a subida à volta da fala, parecidas com as do compressor do exportar. */
+const DESCER_MS = 80;
+const SUBIR_MS = 400;
+/** Afastamento do relógio a partir do qual se salta (menos do que isto não se nota; saltar ouve-se). */
+const DESVIO_S = 0.2;
+/** O relógio parou de andar (à espera de uma cópia): a música espera também. */
+const RELOGIO_PARADO_MS = 250;
+
+const deDb = (db: number) => 10 ** (db / 20);
+
+/** Quanto do trecho da música toca, em ms: até ao fim da linha do tempo ou do ficheiro. */
+const quantoToca = (m: Musica, total: number) => Math.min(total, m.duracao_ms - m.inicio_no_ficheiro_ms);
+
+/** 1 em plena fala, 0 longe dela. */
+function haFala(fala: [number, number][], t: number): number {
+  let x = 0;
+  for (const [i, f] of fala) {
+    if (t < i - DESCER_MS) break;
+    if (t < i) x = Math.max(x, (t - (i - DESCER_MS)) / DESCER_MS);
+    else if (t < f) return 1;
+    else x = Math.max(x, 1 - (t - f) / SUBIR_MS);
+  }
+  return Math.max(0, x);
+}
+
+/** Volume do <audio> (0 a 1) em `t` ms da linha do tempo; 0 fora do que a música toca. */
+export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" | "baixar_db">, t: number, total: number): number {
+  const toca = quantoToca(m, total);
+  if (t < 0 || t >= toca) return 0;
+  const entrada = Math.min(m.entrada_ms, toca / 2);
+  const saida = Math.min(m.saida_ms, toca / 2);
+  const suave = Math.min(1, entrada > 0 ? t / entrada : 1, saida > 0 ? (toca - t) / saida : 1);
+  return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * haFala(v.fala, t))));
+}
+
+export function useMusicaNoVisor(o: {
+  projecto: Projecto;
+  t: number;
+  total: number;
+  aTocar: boolean;
+  /** Falso ao ver o trecho de uma sugestão: aí não há música. */
+  ligada: boolean;
+  /** As cópias dos brutos da linha do tempo estão todas feitas. */
+  prontas: boolean;
+}) {
+  const { projecto, t, total, aTocar, ligada, prontas } = o;
+  const { brutos, linha_do_tempo } = projecto;
+  const { transcricoes } = projecto.corte;
+  const musica = linha_do_tempo.faixas.find((f) => f.tipo === "audio" && !f.mudo && f.musica)?.musica ?? null;
+  const comClips = linha_do_tempo.faixas.some((f) => f.tipo === "video" && !f.mudo && f.clips.length > 0);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [dados, setDados] = useState<MusicaNoVisor | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const largar = useCallback(() => {
+    const a = audio.current;
+    a?.pause();
+    a?.removeAttribute("src");
+    a?.load();
+    setDados(null);
+  }, []);
+
+  // Pede ao Rust a cópia, o ganho e os trechos com fala. Espera um pouco: ao arrastar o volume vêm muitas mudanças.
+  const pedir = Boolean(musica && comClips && prontas);
+  useEffect(() => {
+    setErro(null);
+    if (!pedir) {
+      largar();
+      return;
+    }
+    let vivo = true;
+    const espera = setTimeout(() => {
+      invoke<MusicaNoVisor | null>("musica_no_visor", { projecto })
+        .then((d) => vivo && setDados(d))
+        .catch((e) => {
+          if (!vivo) return;
+          largar();
+          setErro(String(e));
+        });
+    }, 300);
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [pedir, brutos, transcricoes, linha_do_tempo, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const url = useMemo(() => (dados ? convertFileSrc(dados.caminho) : undefined), [dados?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const a = audio.current;
+    if (!a) return;
+    if (!aTocar || !ligada || !musica || !dados || t >= quantoToca(musica, total)) {
+      a.pause();
+      return;
+    }
+    a.volume = volumeEm(musica, dados, t, total);
+    const alvo = (musica.inicio_no_ficheiro_ms + t) / 1000;
+    if (a.readyState >= 1 && !a.seeking && Math.abs(a.currentTime - alvo) > DESVIO_S) a.currentTime = alvo;
+    if (a.paused) a.play().catch(() => undefined); // interrompido por uma pausa, ou ainda sem gesto: o visor segue
+    const parado = setTimeout(() => a.pause(), RELOGIO_PARADO_MS);
+    return () => clearTimeout(parado);
+  }, [t, total, aTocar, ligada, musica, dados, url]);
+
+  const props = {
+    ref: audio,
+    src: url,
+    preload: "auto" as const,
+    className: "visor-musica",
+    onError: () => url && setErro("a música não abre no visor"),
+  };
+  const nota = !musica || !ligada
+    ? null
+    : erro
+      ? `Sem música no visor: ${erro}.`
+      : !comClips
+        ? "A música ouve-se no visor depois de analisares os brutos."
+        : dados
+          ? "Volume da música aproximado: o final é o da exportação."
+          : "A preparar a música para o visor…";
+  return { props, nota, largar };
+}

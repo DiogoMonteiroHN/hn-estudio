@@ -220,6 +220,135 @@ pub async fn musica_ler(caminho: String) -> Result<Musica, String> {
     tauri::async_runtime::spawn_blocking(move || ler(Path::new(&caminho))).await.map_err(|e| e.to_string())?
 }
 
+// ───────────────────────── Visor ─────────────────────────
+
+/// O que o visor precisa para tocar a música com a linha do tempo. Aproximado (o vídeo final mistura-se no exportar),
+/// mas com as mesmas regras: volume relativo à voz, desce onde há palavras, música principal quando não há fala.
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+pub struct MusicaNoVisor {
+    /// Cópia leve na cache das cópias (o único sítio que o ecrã pode abrir).
+    pub caminho: String,
+    /// Ganho a dar à cópia para ficar certa ao lado do som da câmara, que o visor toca como foi gravado.
+    pub ganho_db: f64,
+    /// Trechos com fala na linha do tempo (ms), onde a música desce `baixar_db`. Vazio = peça sem fala.
+    pub fala: Vec<(i64, i64)>,
+    pub baixar_db: f64,
+}
+
+/// Faz (ou reaproveita) a cópia da música em AAC estéreo, em `<cache>/copias/musica-<chave>.mp4`.
+fn copia(pasta: &Path, m: &Musica) -> Result<std::path::PathBuf, String> {
+    let original = Path::new(&m.caminho);
+    let meta = std::fs::metadata(original).map_err(|_| format!("não encontro a música «{}»", m.nome))?;
+    let modificado = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let nome = format!("musica-{}", super::copias::chave(&m.caminho, meta.len(), modificado, None, None));
+    let final_ = pasta.join(format!("{nome}.mp4"));
+    // Uma de cada vez: dois pedidos seguidos do ecrã não escrevem o mesmo ficheiro parcial.
+    static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
+    if final_.is_file() {
+        return Ok(final_);
+    }
+    std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
+    let parcial = pasta.join(format!("{nome}.parcial.mp4"));
+    let r = ferramentas::comando("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-y", "-i"])
+        .arg(original)
+        .args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"])
+        .arg(&parcial)
+        .output()
+        .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    if !r.status.success() {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(format!("não consegui preparar a música «{}» para o visor", m.nome));
+    }
+    std::fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia da música: {e}"))?;
+    Ok(final_)
+}
+
+/// Volume (LUFS) de um ficheiro da cache depois de um filtro. Fica em memória: pergunta-se a cada corte decidido.
+fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
+    use std::collections::HashMap;
+    static MEDIDAS: std::sync::Mutex<Option<HashMap<String, Option<f64>>>> = std::sync::Mutex::new(None);
+    let chave = format!("{}|{grafo}", ficheiro.display());
+    let trancar = || MEDIDAS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = trancar().get_or_insert_with(HashMap::new).get(&chave) {
+        return *v;
+    }
+    let r = ferramentas::comando("ffmpeg")
+        .args(["-hide_banner", "-nostats", "-nostdin", "-i"])
+        .arg(ficheiro)
+        .args(["-filter_complex", grafo, "-map", "[aout]", "-f", "null", "-"])
+        .output()
+        .ok()?;
+    let t = String::from_utf8_lossy(&r.stderr);
+    let v = t.rfind('{').zip(t.rfind('}')).and_then(|(i, f)| serde_json::from_str::<serde_json::Value>(t.get(i..=f)?).ok());
+    let v = v.and_then(|j| j["input_i"].as_str()?.parse::<f64>().ok()).filter(|v| v.is_finite());
+    if r.status.success() {
+        trancar().get_or_insert_with(HashMap::new).insert(chave, v);
+    }
+    v
+}
+
+/// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala).
+fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
+    let faixa = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video && !f.mudo);
+    let usados: std::collections::BTreeSet<&str> =
+        faixa.iter().flat_map(|f| &f.clips).map(|c| c.bruto_id.as_str()).collect();
+    let (mut potencia, mut tempo) = (0.0, 0.0);
+    for b in p.brutos.iter().filter(|b| usados.contains(b.id.as_str()) && b.media.audio.is_some()) {
+        let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == b.id) else { continue };
+        let Some(so_fala) = so_a_fala(&t.palavras, b.media.duracao_ms) else { continue };
+        let c = super::copias::fazer(pasta, b, &|_| {})?;
+        if let Some(v) = medir(Path::new(&c.caminho), &format!("[0:a]{so_fala}loudnorm=print_format=json[aout]")) {
+            let ms: i64 = trechos_de_fala(&t.palavras, b.media.duracao_ms).iter().map(|(i, f)| f - i).sum();
+            potencia += 10f64.powf(v / 10.0) * ms as f64;
+            tempo += ms as f64;
+        }
+    }
+    Ok((tempo > 0.0).then(|| 10.0 * (potencia / tempo).log10()))
+}
+
+/// `None` = nada a tocar: sem música, em mudo, ou ainda sem linha do tempo (antes da análise não se sabe onde há fala).
+pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>, String> {
+    let Some(m) = musica_do_projecto(p) else { return Ok(None) };
+    let duracao_ms: i64 = p
+        .linha_do_tempo
+        .faixas
+        .iter()
+        .find(|f| f.tipo == TipoFaixa::Video && !f.mudo)
+        .map(|f| f.clips.iter().map(|c| c.duracao_ms()).sum())
+        .unwrap_or(0);
+    if duracao_ms <= 0 {
+        return Ok(None);
+    }
+    let caminho = copia(pasta, m)?;
+    let volume = medir(&caminho, &grafo_da_medida(m, duracao_ms)).unwrap_or(REFERENCIA_LUFS);
+    let fala = trechos_de_fala(&super::legendas::palavras_na_linha_do_tempo(p), duracao_ms);
+    let voz = if fala.is_empty() { None } else { e_voz(voz_nas_copias(pasta, p)?) };
+    Ok(Some(MusicaNoVisor {
+        caminho: caminho.display().to_string(),
+        // O visor não mexe no som da câmara: a música é que se ajusta à voz como ela foi gravada.
+        ganho_db: match voz {
+            Some(v) => v + m.volume_db.min(VOLUME_MAXIMO_DB) - volume,
+            None => REFERENCIA_LUFS - volume,
+        },
+        fala: if voz.is_some() { fala } else { vec![] },
+        baixar_db: m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1),
+    }))
+}
+
+/// A música para o visor tocar com a linha do tempo (o ecrã chama quando as cópias dos brutos estão prontas).
+#[tauri::command]
+pub async fn musica_no_visor(app: tauri::AppHandle, projecto: Projecto) -> Result<Option<MusicaNoVisor>, String> {
+    let pasta = super::copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || para_o_visor(&pasta, &projecto)).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -447,6 +576,37 @@ mod testes {
         let (m_pausa, m_fala) = (musica_em(&f, 1.5, 4.5), musica_em(&f, 5.25, 5.45));
         assert!(m_pausa - m_fala > 8.0, "a música desce só na fala: {m_pausa} / {m_fala}");
         assert!(m_pausa - pausa > 7.0, "nas pausas ouve-se a música, não a sala: {m_pausa} / {pausa}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn visor_toca_uma_copia_na_cache_com_o_volume_relativo_a_voz() {
+        let voz = "sine=f=300:d=10:r=48000,volume='if(between(t,3,7),0.3,0)':eval=frame";
+        let (pasta, mut p) = projecto("visor", voz, MUSICA_AGUDA, &[(3000, 5000), (5000, 7000)]);
+        let cache = pasta.join("copias");
+        let v = para_o_visor(&cache, &p).unwrap().unwrap();
+        assert!(Path::new(&v.caminho).starts_with(&cache) && Path::new(&v.caminho).is_file());
+        assert_eq!(v.fala, vec![(2900, 7100)]);
+        // Com o ganho, a música fica 10 dB abaixo da voz como foi gravada.
+        let voz_gravada = lufs(&pasta.join("C0001.MP4"));
+        let musica = lufs(Path::new(&v.caminho)) + v.ganho_db;
+        assert!((voz_gravada - 10.0 - musica).abs() < 1.5, "voz {voz_gravada}, música {musica}");
+        // Segunda vez: a mesma cópia e nada a sobrar a meio.
+        assert_eq!(para_o_visor(&cache, &p).unwrap().unwrap(), v);
+        assert!(std::fs::read_dir(&cache).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("parcial")));
+        // Sem fala: música principal, sem descidas.
+        p.corte.transcricoes[0].palavras.clear();
+        let s = para_o_visor(&cache, &p).unwrap().unwrap();
+        assert!(s.fala.is_empty() && s.ganho_db > v.ganho_db);
+        // Em mudo ou sem linha do tempo, nada; ficheiro em falta, explica.
+        p.linha_do_tempo.faixas.last_mut().unwrap().mudo = true;
+        assert!(para_o_visor(&cache, &p).unwrap().is_none());
+        p.linha_do_tempo.faixas.last_mut().unwrap().mudo = false;
+        let clips = std::mem::take(&mut p.linha_do_tempo.faixas[0].clips);
+        assert!(para_o_visor(&cache, &p).unwrap().is_none());
+        p.linha_do_tempo.faixas[0].clips = clips;
+        std::fs::remove_file(pasta.join("musica.wav")).unwrap();
+        assert!(para_o_visor(&cache, &p).unwrap_err().contains("não encontro"));
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

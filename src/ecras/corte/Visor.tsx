@@ -7,6 +7,7 @@ import { corteLegendasVerificar, megabytes } from "./api";
 import { useCopias, type EstadoCopia } from "./copias";
 import type { PropsDoExtra } from "./extras";
 import { useLeitor } from "./leitor";
+import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import type { Projecto } from "./projecto";
 import { ouvirTrechos, type TrechoAVer } from "./visorEventos";
 import { andarUmaImagem, duracaoDoPedaco, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
@@ -48,6 +49,8 @@ export function Visor({ projecto }: PropsDoExtra) {
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
   const blocos = useLegendas(projecto);
+  const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
+  const musica = useMusicaNoVisor({ projecto, t, total, aTocar, ligada: !trecho, prontas }); // F2
 
   // O bruto que se está a ver passa à frente na fila das cópias.
   useEffect(() => setPrimeiro(bruto?.id ?? null), [bruto?.id]);
@@ -152,6 +155,7 @@ export function Visor({ projecto }: PropsDoExtra) {
           {([0, 1] as const).map((k) => (
             <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} />
           ))}
+          <audio {...musica.props} />
           {verLegendas && !trecho && <Legenda blocos={blocos} t={t} projecto={projecto} />}
           {verZona && vertical && <GuiaZonaSegura />}
         </div>
@@ -177,8 +181,9 @@ export function Visor({ projecto }: PropsDoExtra) {
           <span className="mono visor-relogio">{relogio(t)} / {relogio(total)}</span>
           {bruto && <span className="mut visor-bruto">{bruto.nome}</span>}
         </div>
-        <Cache copias={copias} largar={leitor.largar} />
+        <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); }} />
       </div>
+      {musica.nota && <p className="mut">{musica.nota}</p>}
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
     </section>
   );
