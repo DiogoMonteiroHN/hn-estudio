@@ -1,13 +1,13 @@
 // F1 · Primeiro corte: analisar os brutos, sugestões para aceitar/recusar, linha do tempo e exportar.
 // Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, type ElementoNoEcra } from "../base/zonaSegura";
 import { avisoDeDuracao } from "../base/destinos";
-import type { EstiloLegendas, Projecto, Sugestao } from "./projecto";
+import type { EstiloLegendas, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
 import {
   chaveApagar,
   chaveGuardar,
@@ -23,7 +23,9 @@ import {
   megabytes,
   modeloDescarregar,
   modelosEstado,
+  type Analise,
   type EstadoModelo,
+  type ModoAnalise,
   type Motor,
   type NomeModelo,
   type Servico,
@@ -54,11 +56,66 @@ function Barra({ fraccao }: { fraccao: number | null }) {
   );
 }
 
+type MudarCorte = (f: (c: Projecto["corte"], p: Projecto) => Projecto["corte"]) => Promise<void>;
+
+/** Troca só a faixa de vídeo: a música e as outras faixas podem ter mudado enquanto o corte se montava. */
+function comVideoDe(actual: LinhaDoTempo, montada: LinhaDoTempo): LinhaDoTempo {
+  const video = montada.faixas.find((f) => f.tipo === "video");
+  const i = actual.faixas.findIndex((f) => f.tipo === "video");
+  if (!video || i < 0) return montada;
+  return { ...actual, faixas: actual.faixas.map((f, j) => (j === i ? { ...f, clips: video.clips } : f)) };
+}
+
+/**
+ * Junta o resultado da análise ao projecto como ele está AGORA: o que se decidiu durante a análise mantém-se, e o que
+ * é de brutos entretanto tirados fica de fora.
+ */
+function juntarAnalise(c: Projecto["corte"], p: Projecto, r: Analise): Projecto["corte"] {
+  const existe = (id: string) => p.brutos.some((b) => b.id === id);
+  const decididas = c.sugestoes.filter((s) => s.estado !== "pendente");
+  // O mesmo trecho, ou quase (≥ 80% em comum) — a mesma régua de `sugerir` no Rust.
+  const jaDecidida = (n: Sugestao) =>
+    decididas.some(
+      (s) =>
+        s.bruto_id === n.bruto_id &&
+        s.tipo === n.tipo &&
+        Math.min(s.fim_ms, n.fim_ms) - Math.max(s.inicio_ms, n.inicio_ms) >=
+          0.8 * (Math.max(s.fim_ms, n.fim_ms) - Math.min(s.inicio_ms, n.inicio_ms)),
+    );
+  return {
+    ...c,
+    transcricoes: [
+      ...r.transcricoes.filter((t) => existe(t.bruto_id)),
+      ...c.transcricoes.filter((t) => !r.transcricoes.some((x) => x.bruto_id === t.bruto_id)),
+    ],
+    // As pendentes vêm da análise; as decididas são as do projecto (também as que se desfizeram entretanto).
+    sugestoes: [
+      ...decididas,
+      ...r.sugestoes.filter((s) => existe(s.bruto_id) && !jaDecidida(s)).map((s) => ({ ...s, estado: "pendente" as const })),
+    ],
+  };
+}
+
 export function PrimeiroCorte({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+  const vez = useRef(0);
+  // Muda o corte e remonta a linha do tempo. Se entretanto houver outra mudança, a montagem atrasada deita-se fora.
+  const mudarCorte = useCallback<MudarCorte>(
+    async (f) => {
+      const guardado: { novo: Projecto | null } = { novo: null };
+      alterar((p) => (guardado.novo = p.id === projecto.id ? { ...p, corte: f(p.corte, p) } : p));
+      const novo = guardado.novo;
+      if (!novo || novo.id !== projecto.id) return;
+      const minha = ++vez.current;
+      const montada = await corteMontar(novo);
+      if (minha !== vez.current) return;
+      alterar((p) => (p.id === novo.id ? { ...p, linha_do_tempo: comVideoDe(p.linha_do_tempo, montada) } : p));
+    },
+    [alterar, projecto.id],
+  );
   return (
     <>
-      <Analisar projecto={projecto} alterar={alterar} />
-      {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} alterar={alterar} />}
+      <Analisar projecto={projecto} mudarCorte={mudarCorte} />
+      {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} mudarCorte={mudarCorte} />}
       {projecto.corte.transcricoes.length > 0 && <Linha projecto={projecto} />}
       {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} />}
       {projecto.corte.transcricoes.length > 0 && <Exportar projecto={projecto} />}
@@ -140,7 +197,7 @@ function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void; chave
   );
 }
 
-function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: MudarCorte }) {
   const [modelos, setModelos] = useState<EstadoModelo[] | null>(null);
   const [aDescarregar, setADescarregar] = useState(false);
   const [aAnalisar, setAAnalisar] = useState(false);
@@ -151,6 +208,7 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   const [motor, setMotor] = useState<Motor>(lerMotor);
   const [chaves, setChaves] = useState<Record<Servico, boolean> | null>(null);
   const [avisos, setAvisos] = useState<string[]>([]);
+  const [confirmar, setConfirmar] = useState(false);
 
   const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
   const actualizarChaves = () => chavesEstado().then(setChaves).catch(() => setChaves(null));
@@ -170,6 +228,9 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
   const modelo = modelos?.find((m) => m.modelo === MODELO);
   const porAnalisar = projecto.brutos.filter((b) => !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
 
+  const semClaude = projecto.corte.transcricoes.filter((t) => !t.claude && t.palavras.length > 0).length;
+  const motorPronto = motor === "scribe" ? Boolean(chaves?.elevenlabs) : Boolean(modelo?.presente);
+
   const descarregar = async () => {
     setErro(null);
     setADescarregar(true);
@@ -183,20 +244,18 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
     }
   };
 
-  const analisar = async () => {
+  const analisar = async (modo: ModoAnalise = "novos") => {
+    setConfirmar(false);
     setErro(null);
     setErros([]);
     setAvisos([]);
     setAAnalisar(true);
     setProgresso({ etapa: "transcrever", texto: "A começar", fraccao: 0 });
     try {
-      const r = await corteAnalisar(projecto, motor, MODELO);
+      const r = await corteAnalisar(projecto, motor, MODELO, modo);
       setErros(r.erros);
       setAvisos(r.avisos);
-      alterar((p) => ({ ...p, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } }));
-      // Linha do tempo inicial: tudo inteiro (nada aceite ainda), pela ordem da claquete.
-      const montada = await corteMontar({ ...projecto, corte: { transcricoes: r.transcricoes, sugestoes: r.sugestoes } });
-      alterar((p) => ({ ...p, linha_do_tempo: montada }));
+      await mudarCorte((c, p) => juntarAnalise(c, p, r));
     } catch (e) {
       setErro(String(e));
     } finally {
@@ -221,7 +280,7 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
             {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
           </Botao>
         ) : (
-          <Botao variante="principal" onClick={analisar} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
+          <Botao variante="principal" onClick={() => analisar()} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
             {aAnalisar
               ? "A analisar…"
               : porAnalisar.length === 0
@@ -240,6 +299,29 @@ function Analisar({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
         <div className="corte-pilha-curta">
           <Barra fraccao={progresso.fraccao} />
           <span className="mut">{progresso.texto}</span>
+        </div>
+      )}
+      {!aAnalisar && projecto.corte.transcricoes.length > 0 && (
+        <div className="corte-linha">
+          {semClaude > 0 && chaves?.anthropic && (
+            <Botao onClick={() => analisar("claude")} title="O Claude lê as transcrições que já existem; não se volta a transcrever">
+              Pedir ao Claude ({semClaude})
+            </Botao>
+          )}
+          {motorPronto && !confirmar && <Botao variante="fantasma" onClick={() => setConfirmar(true)}>Analisar de novo…</Botao>}
+        </div>
+      )}
+      {confirmar && !aAnalisar && (
+        <div className="corte-aviso corte-pilha-curta">
+          <span>
+            Transcrever outra vez {projecto.brutos.length === 1 ? "o bruto" : `os ${projecto.brutos.length} brutos`}?
+            {motor === "scribe" ? " O ElevenLabs volta a cobrar por isso." : ""} O que já decidiste mantém-se, e se algum falhar fica
+            a análise que tinha.
+          </span>
+          <div className="corte-linha">
+            <Botao onClick={() => analisar("de_novo")}>Sim, analisar de novo</Botao>
+            <Botao variante="fantasma" onClick={() => setConfirmar(false)}>Deixar como está</Botao>
+          </div>
         </div>
       )}
       {erro && <p className="corte-erro">{erro}</p>}
@@ -262,7 +344,7 @@ function intervalo(s: Sugestao) {
   return `${duracao(s.inicio_ms)}–${duracao(s.fim_ms)}`;
 }
 
-function Sugestoes({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: MudarCorte }) {
   const [verDecididas, setVerDecididas] = useState(false);
   const nomes = useMemo(() => Object.fromEntries(projecto.brutos.map((b) => [b.id, b.nome])), [projecto.brutos]);
   const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente");
@@ -271,22 +353,13 @@ function Sugestoes({ projecto, alterar }: { projecto: Projecto; alterar: Alterar
     .filter((s) => s.estado === "aceite")
     .reduce((t, s) => t + (s.fim_ms - s.inicio_ms), 0);
 
+  const [erro, setErro] = useState<string | null>(null);
   const decidir = async (ids: string[], estado: Sugestao["estado"]) => {
-    let novo: Projecto | null = null;
-    alterar((p) => {
-      novo = {
-        ...p,
-        corte: { ...p.corte, sugestoes: p.corte.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) },
-      };
-      return novo;
-    });
-    if (novo) {
-      try {
-        const linha = await corteMontar(novo);
-        alterar((p) => ({ ...p, linha_do_tempo: linha }));
-      } catch {
-        /* a linha do tempo volta a montar-se na próxima decisão */
-      }
+    setErro(null);
+    try {
+      await mudarCorte((c) => ({ ...c, sugestoes: c.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) }));
+    } catch (e) {
+      setErro(`A linha do tempo não se montou: ${String(e)}`);
     }
   };
 
@@ -312,6 +385,7 @@ function Sugestoes({ projecto, alterar }: { projecto: Projecto; alterar: Alterar
           )}
         </div>
       </div>
+      {erro && <p className="corte-erro">{erro}</p>}
       {lista.length === 0 && <p className="mut">{verDecididas ? "Nada decidido ainda." : "Tudo decidido."}</p>}
       <ul className="corte-sugestoes">
         {lista.map((s) => (
@@ -416,8 +490,8 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
         <div className="corte-pilha-curta">
           {verif.diferencas.length === 0 ? (
             <p className="corte-ok">
-              Verificado palavra a palavra: {verif.blocos.length} legendas, tudo o que é dito está legendado e nada foi
-              acrescentado.
+              Verificado palavra a palavra: {verif.blocos.length} legendas, tudo o que foi transcrito está legendado e nada
+              foi acrescentado.
             </p>
           ) : (
             <div className="corte-erro">

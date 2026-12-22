@@ -76,8 +76,10 @@ export interface Progresso { etapa: string; texto: string; fraccao: number | nul
 export const modelosEstado = () => invoke<EstadoModelo[]>("modelos_estado");
 export const modeloDescarregar = (modelo: NomeModelo) => invoke<void>("modelo_descarregar", { modelo });
 export type Motor = "scribe" | "whisper";
-export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeModelo) =>
-  invoke<Analise>("corte_analisar", { projecto, motor, modelo });
+/** `novos`: brutos sem transcrição · `claude`: só o Claude, onde ainda não leu · `de_novo`: todos outra vez. */
+export type ModoAnalise = "novos" | "claude" | "de_novo";
+export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeModelo, modo: ModoAnalise = "novos") =>
+  invoke<Analise>("corte_analisar", { projecto, motor, modelo, modo });
 
 export type Servico = "elevenlabs" | "anthropic";
 export const chavesEstado = () => invoke<Record<Servico, boolean>>("chaves_estado");

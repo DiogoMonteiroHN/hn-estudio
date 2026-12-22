@@ -135,8 +135,48 @@ pub enum Motor {
     Whisper,
 }
 
-/// Transcreve os brutos ainda sem transcrição (Scribe ou whisper), encontra os silêncios e, se houver chave da
-/// Anthropic, pede ao Claude takes, correcções e legendas sobre o texto. Depois sugere os cortes.
+/// O que analisar.
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Modo {
+    /// Só os brutos ainda sem transcrição.
+    #[default]
+    Novos,
+    /// Só o Claude, sobre as transcrições que ele ainda não leu. Não repete o Scribe (que custa).
+    Claude,
+    /// Todos os brutos outra vez; se um falhar, fica a transcrição que já tinha.
+    DeNovo,
+}
+
+/// Um bruto sem faixa de som não se transcreve: entra na linha do tempo inteiro, com a transcrição vazia.
+fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
+    b.media.audio.is_none().then(|| Transcricao {
+        bruto_id: b.id.clone(),
+        motor: "sem som".into(),
+        lingua: None,
+        palavras: vec![],
+        silencios_ms: vec![],
+        claude: None,
+    })
+}
+
+/// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda.
+async fn pedir_ao_claude(chave: &str, nome: &str, t: &mut Transcricao) -> Result<(), String> {
+    let resp = claude::analisar(chave, nome, &t.palavras).await?;
+    let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
+    t.palavras = ap.palavras_corrigidas;
+    t.claude = Some(AnaliseClaude {
+        modelo: claude::MODELO.into(),
+        takes: ap.sugestoes.iter().map(|s| TrechoProposto { inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo.clone() }).collect(),
+        inicios_legenda_ms: ap.inicios_de_legenda_ms,
+        correccoes: ap.correccoes,
+        alteracoes: ap.alteracoes,
+    });
+    Ok(())
+}
+
+/// Transcreve os brutos (Scribe ou whisper), encontra os silêncios e, se houver chave da Anthropic, pede ao Claude
+/// takes, correcções e legendas sobre o texto. Depois sugere os cortes. `modo` diz que brutos (ver `Modo`).
 /// Devolve só `corte.transcricoes` e `corte.sugestoes` (o ecrã junta-os ao projecto) e os avisos.
 #[tauri::command]
 pub async fn corte_analisar(
@@ -144,7 +184,32 @@ pub async fn corte_analisar(
     projecto: Projecto,
     motor: Motor,
     modelo: modelos::Modelo,
+    modo: Option<Modo>,
 ) -> Result<Analise, String> {
+    let modo = modo.unwrap_or_default();
+    let chave_claude = chaves::ler(chaves::Servico::Anthropic);
+    let mut p = projecto;
+    let mut erros: Vec<(String, String)> = Vec::new();
+    let mut avisos: Vec<String> = Vec::new();
+
+    if modo == Modo::Claude {
+        let chave = chave_claude.ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
+        let nomes: std::collections::HashMap<String, String> = p.brutos.iter().map(|b| (b.id.clone(), b.nome.clone())).collect();
+        let por_ler: Vec<usize> = (0..p.corte.transcricoes.len())
+            .filter(|&i| p.corte.transcricoes[i].claude.is_none() && !p.corte.transcricoes[i].palavras.is_empty())
+            .collect();
+        for (feitos, &i) in por_ler.iter().enumerate() {
+            let t = &mut p.corte.transcricoes[i];
+            let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
+            avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
+            if let Err(e) = pedir_ao_claude(&chave, &nome, t).await {
+                erros.push((nome, e));
+            }
+        }
+        let sugestoes = sugerir::sugerir(&p, &sugerir::Afinacao::default());
+        return Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos });
+    }
+
     let chave_scribe = match motor {
         Motor::Scribe => Some(chaves::ler(chaves::Servico::Elevenlabs).ok_or(
             "Falta a chave do ElevenLabs: guarda-a nas definições do Corte, ou escolhe o whisper local (sem rede).",
@@ -155,15 +220,12 @@ pub async fn corte_analisar(
     if motor == Motor::Whisper && !modelos::presente(&caminho_modelo, modelo) {
         return Err("o modelo do whisper ainda não foi descarregado".into());
     }
-    let chave_claude = chaves::ler(chaves::Servico::Anthropic);
     let tmp = pasta_temporaria(&app, "analise")?;
-    let mut p = projecto;
-    let mut erros: Vec<(String, String)> = Vec::new();
-    let mut avisos: Vec<String> = Vec::new();
     if chave_claude.is_none() {
         avisos.push("Sem chave da Anthropic: os takes repetidos vêm das regras automáticas e não há correcção de ortografia.".into());
     }
-    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id)).cloned().collect();
+    let ja_tem = |p: &Projecto, id: &str| p.corte.transcricoes.iter().any(|t| t.bruto_id == id);
+    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| modo == Modo::DeNovo || !ja_tem(&p, &b.id)).cloned().collect();
     let n = por_fazer.len().max(1) as f64;
     let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
     for (i, b) in por_fazer.iter().enumerate() {
@@ -171,6 +233,9 @@ pub async fn corte_analisar(
         avisar(&app, "transcrever", format!("A ouvir {} ({} de {})", b.nome, i + 1, por_fazer.len()), Some(base));
         let audio_path = tmp.join(format!("{}.{}", b.id, if motor == Motor::Scribe { "flac" } else { "wav" }));
         let r: Result<Transcricao, String> = async {
+            if let Some(t) = transcricao_sem_som(b) {
+                return Ok(t);
+            }
             let original = std::path::PathBuf::from(&b.original.caminho);
             let fonte = if original.is_file() {
                 original
@@ -205,21 +270,10 @@ pub async fn corte_analisar(
                 silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
                 claude: None,
             };
-            if let Some(chave) = &chave_claude {
+            if let Some(chave) = chave_claude.as_ref().filter(|_| !t.palavras.is_empty()) {
                 avisar(&app, "claude", format!("O Claude a ler o texto de {}", b.nome), Some(base + 0.5 / n));
-                match claude::analisar(chave, &b.nome, &t.palavras).await {
-                    Ok(resp) => {
-                        let ap = claude::aplicar(&b.id, &t.palavras, &resp, 50);
-                        t.palavras = ap.palavras_corrigidas;
-                        t.claude = Some(AnaliseClaude {
-                            modelo: claude::MODELO.into(),
-                            takes: ap.sugestoes.iter().map(|s| TrechoProposto { inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo.clone() }).collect(),
-                            inicios_legenda_ms: ap.inicios_de_legenda_ms,
-                            correccoes: ap.correccoes,
-                            alteracoes: ap.alteracoes,
-                        });
-                    }
-                    Err(e) => avisos.push(format!("{}: {e}", b.nome)),
+                if let Err(e) = pedir_ao_claude(chave, &b.nome, &mut t).await {
+                    avisos.push(format!("{}: {e}", b.nome));
                 }
             }
             Ok(t)
@@ -227,7 +281,11 @@ pub async fn corte_analisar(
         .await;
         let _ = std::fs::remove_file(&audio_path);
         match r {
-            Ok(t) => p.corte.transcricoes.push(t),
+            Ok(t) => match p.corte.transcricoes.iter_mut().find(|x| x.bruto_id == b.id) {
+                Some(antiga) => *antiga = t,
+                None => p.corte.transcricoes.push(t),
+            },
+            Err(e) if ja_tem(&p, &b.id) => erros.push((b.nome.clone(), format!("{e} — ficou a análise anterior"))),
             Err(e) => erros.push((b.nome.clone(), e)),
         }
     }
@@ -374,4 +432,36 @@ pub fn corte_legendas_verificar(projecto: Projecto) -> VerificacaoLegendas {
         .flatten()
         .collect();
     VerificacaoLegendas { blocos, diferencas, alteracoes }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Defeito 6: um vídeo sem faixa de som fazia falhar a extracção da voz e nunca entrava na linha do tempo.
+    #[test]
+    fn bruto_sem_som_entra_inteiro_na_linha_do_tempo() {
+        let pasta = std::env::temp_dir().join(format!("hn-semsom-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let video = pasta.join("mudo.mp4");
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-t", "2", "-pix_fmt", "yuv420p"])
+            .arg(&video)
+            .status();
+        if !matches!(ok, Ok(s) if s.success()) {
+            eprintln!("ffmpeg indisponível: teste ignorado");
+            return;
+        }
+        // A causa: não há som para extrair.
+        assert!(audio::extrair_voz(&video, &pasta.join("v.wav")).is_err());
+        let b = importar::importar_um(&video).unwrap();
+        let t = transcricao_sem_som(&b).expect("sem som");
+        assert_eq!(t.motor, "sem som");
+        let mut p = crate::projecto::novo("x", None);
+        p.brutos.push(b);
+        p.corte.transcricoes.push(t);
+        assert!(corte_sugerir(p.clone()).is_empty());
+        assert_eq!(corte_montar(p).faixas[0].clips.len(), 1);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
 }
