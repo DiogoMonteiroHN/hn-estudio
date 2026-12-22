@@ -108,12 +108,17 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
         let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
         if com_video {
             let mut f = format!("[{k}:v]trim=start={ini}:end={fim},setpts=(PTS-STARTPTS)/{vel}");
-            if b.media.cor.curva.as_deref() == Some("s-log3") {
+            let log = b.media.cor.curva.as_deref() == Some("s-log3");
+            if log {
                 let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-                f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
+                f.push_str(&format!(",scale=in_color_matrix=bt709,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
             }
+            // Matriz explícita: sem isto o ffmpeg volta de RGB para YUV em BT.601 e o ficheiro, marcado BT.709, sai com
+            // as cores desviadas (defeito 3, 22/12/2026). As Sony codificam o S-Log3 com a matriz 709; um bruto que já
+            // é Rec.709 entra e sai em 709, por isso não muda.
+            let matriz = if log { ":out_color_matrix=bt709:out_range=tv" } else { ":in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv" };
             f.push_str(&format!(
-                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,fps={fps},format=yuv420p,\
+                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos{matriz},crop={w}:{h},setsar=1,fps={fps},format=yuv420p,\
                  tpad=stop_mode=clone:stop={imagens},trim=end_frame={imagens},setpts=PTS-STARTPTS[v{i}]",
                 w = d.largura,
                 h = d.altura
@@ -427,6 +432,33 @@ mod testes {
         // Tolerância: 1 imagem a 30 fps no vídeo; o AAC acrescenta até ~1 trama (21 ms) no fim.
         assert!((v - esperado).abs() <= 1.0 / 30.0 + 1e-3, "vídeo {v} vs {esperado}");
         assert!((a - esperado).abs() <= 0.05, "som {a} vs {esperado}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Defeito 3: depois da LUT, a conversão RGB→YUV tem de usar a matriz BT.709 (o ficheiro diz que é 709).
+    /// Vermelho puro em gama limitada: Y ≈ 63 em 709, ≈ 81 em 601.
+    #[test]
+    fn vermelho_puro_sai_em_709() {
+        let pasta = std::env::temp_dir().join(format!("hn-matriz-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut b) = bruto_de_teste(&pasta, 30, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        b.media.cor.curva = Some("s-log3".into());
+        let mut p = novo("matriz", None);
+        p.brutos.push(b);
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
+        // LUT que transforma tudo em vermelho puro, no sítio da LUT da exportação.
+        let mut lut = String::from("LUT_3D_SIZE 2\n");
+        for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
+        std::fs::write(pasta.join("sgamut3cine.cube"), lut).unwrap();
+        let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, "anull");
+        let o = Command::new("ffmpeg").current_dir(&pasta)
+            .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
+                   "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])
+            .output().unwrap();
+        assert!(!o.stdout.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
+        let y = o.stdout[1080 * 960 + 540] as i32;
+        eprintln!("Y do vermelho puro: {y}");
+        assert!((y - 63).abs() <= 2, "Y = {y} (81 seria BT.601)");
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
