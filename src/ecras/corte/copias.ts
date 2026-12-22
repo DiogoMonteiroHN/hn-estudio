@@ -21,7 +21,8 @@ export type EstadoCopia =
   | { tipo: "a_espera" }
   | { tipo: "a_fazer"; fraccao: number }
   | { tipo: "pronta"; url: string }
-  | { tipo: "erro"; mensagem: string };
+  /** `comprimido`: a cópia comprimida que havia quando falhou; se chegar outra, tenta-se de novo sozinho. */
+  | { tipo: "erro"; mensagem: string; comprimido: string | null };
 
 const copiaLeve = (bruto: Bruto) => invoke<CopiaLeve>("corte_copia_leve", { bruto });
 const estadoDaCache = () => invoke<EstadoCache>("corte_copias_estado");
@@ -61,7 +62,10 @@ export function useCopias(projecto: Projecto, primeiro: string | null) {
   // Uma cópia de cada vez.
   useEffect(() => {
     if (ocupado) return;
-    const porFazer = brutos.filter((b) => !estados[chaveDe(b)]);
+    const porFazer = brutos.filter((b) => {
+      const e = estados[chaveDe(b)];
+      return !e || (e.tipo === "erro" && e.comprimido !== (b.comprimido?.caminho ?? null));
+    });
     const b = porFazer.find((x) => x.id === primeiro) ?? porFazer[0];
     if (!b) return;
     const k = chaveDe(b);
@@ -77,7 +81,7 @@ export function useCopias(projecto: Projecto, primeiro: string | null) {
     });
     copiaLeve(b)
       .then((c) => por({ tipo: "pronta", url: convertFileSrc(c.caminho) }))
-      .catch((e) => por({ tipo: "erro", mensagem: String(e) }))
+      .catch((e) => por({ tipo: "erro", mensagem: String(e), comprimido: b.comprimido?.caminho ?? null }))
       .finally(() => {
         void parar.then((f) => f());
         if (!vivo.current) return;
