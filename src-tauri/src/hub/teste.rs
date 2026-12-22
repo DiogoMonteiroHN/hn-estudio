@@ -17,7 +17,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::cliente::ClienteDoHub;
 use super::config::DRIVE_DO_MARKETING;
-use super::drive::enviar_ficheiro;
+use super::drive::{enviar_ficheiro, Acesso};
 
 pub const PASTA_DE_TESTES: &str = "HN Estúdio — testes de subida";
 
@@ -101,7 +101,7 @@ pub async fn testar_subida(
                 let inicio = Instant::now();
                 let nome = format!("teste-de-subida-{mb}MB.bin");
                 let envio = enviar_ficheiro(
-                    hub, app, subida_id, &caminho, total, &pasta.id, &nome, "application/octet-stream",
+                    hub, app, subida_id, &caminho, total, &pasta.id, &nome, "application/octet-stream", Acesso::Link,
                 )
                 .await;
                 r.segundos = (inicio.elapsed().as_secs_f64() * 10.0).round() / 10.0;

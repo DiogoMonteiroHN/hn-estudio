@@ -8,9 +8,9 @@ import type { ResultadoDaSubida } from "./hub";
 import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../corte/projecto";
 
 /**
- * 🔴 DESLIGADO até o Diogo decidir (22/12/2026). A função de subir do Hub dá leitura a quem tiver o link, e o projecto
- * leva as transcrições completas e os caminhos do disco; os brutos têm pessoas. Enquanto estiver desligado, nem o
- * projecto, nem as versões, nem os brutos sobem, e nada aparece no ecrã. Só os testes simulados o ligam.
+ * 🔴 DESLIGADO até o Hub ter no ar as duas funções de que isto precisa (22/12/2026). O Diogo decidiu que projecto, versões
+ * e brutos ficam «só para a equipa»: sobem com `x-acesso: equipa` e abrem-se pela `marketing-ficheiro-da-peca`. Enquanto
+ * estiver desligado nada disto sobe nem aparece no ecrã. Só os testes simulados o ligam.
  */
 export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB === "1";
 
@@ -182,6 +182,15 @@ export function enviarAoSair(caminho: string, pecaId: string | null) {
   void esperarGravacao(caminho).then(() => {
     if (f.estado.tipo === "por_enviar" || f.estado.tipo === "erro") void enviar(caminho, f);
   });
+}
+
+/** Guarda agora e espera; falha se não ficou no Hub. */
+export async function guardarJa(caminho: string, pecaId: string): Promise<void> {
+  const f = ficheiro(caminho, pecaId);
+  await f.emCurso;
+  await enviar(caminho, f);
+  if (f.estado.tipo === "erro") throw new Error(f.estado.mensagem);
+  if (f.estado.tipo === "diferentes") throw new Error("Escolhe primeiro com qual dos dois projectos ficas, em cima.");
 }
 
 /** Ao abrir um projecto: vê se o do Hub é o mesmo. Se não for, o estado fica `diferentes` e o ecrã pergunta. */

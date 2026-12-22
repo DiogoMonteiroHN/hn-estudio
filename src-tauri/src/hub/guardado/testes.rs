@@ -1,8 +1,9 @@
 //! Contra um Hub simulado (axum): as mesmas funções, com pastas, ficheiros e uma peça em memória.
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::extract::{Path as Caminho, State};
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -21,6 +22,7 @@ struct F {
     dados: Vec<u8>,
     ordem: u32,
     lixo: bool,
+    acesso: String,
 }
 
 #[derive(Default)]
@@ -39,6 +41,12 @@ struct Dentro {
     recusar_video: bool,
     /// A gravação na peça falha (o Hub reinicia, a rede cai).
     recusar_gravar: bool,
+    /// O que o Hub responde a «só para a equipa»: `None` = a função antiga (nem o diz).
+    aberto_com_link: Option<Value>,
+    /// Corta cada descarga ao fim destes bytes.
+    cortar: Option<usize>,
+    /// A função de descarregar não aceita continuar de onde parou.
+    sem_continuar: bool,
 }
 
 type M = Arc<Mutex<Dentro>>;
@@ -47,7 +55,7 @@ impl Dentro {
     fn criar(&mut self, pai: &str, nome: &str, pasta: bool, dados: Vec<u8>) -> String {
         self.n += 1;
         let id = format!("f{}", self.n);
-        self.ficheiros.push(F { id: id.clone(), pai: pai.into(), nome: nome.into(), pasta, dados, ordem: self.n, lixo: false });
+        self.ficheiros.push(F { id: id.clone(), pai: pai.into(), nome: nome.into(), pasta, dados, ordem: self.n, lixo: false, acesso: String::new() });
         id
     }
     fn vivos(&self, nome_da_pasta: &str) -> Vec<String> {
@@ -88,10 +96,16 @@ async fn subir_(State(m): State<M>, h: HeaderMap, b: Bytes) -> Response {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Drive cheio"}))).into_response();
     }
     let id = d.criar(&v("x-folder-id"), &nome, false, b.to_vec());
+    let acesso = v("x-acesso");
+    d.ficheiros.last_mut().unwrap().acesso = acesso.clone();
     if std::mem::take(&mut d.perder_resposta) {
         return (StatusCode::GATEWAY_TIMEOUT, "").into_response();
     }
-    Json(json!({"fileId": id, "fileName": nome, "fileUrl": "u", "mimeType": mime, "size": b.len().to_string()})).into_response()
+    let mut r = json!({"fileId": id, "fileName": nome, "fileUrl": "u", "mimeType": mime, "size": b.len().to_string()});
+    if let (Some(a), "equipa") = (&d.aberto_com_link, acesso.as_str()) {
+        r["aberto_com_link"] = a.clone();
+    }
+    Json(r).into_response()
 }
 
 async fn lixo_(State(m): State<M>, Json(c): Json<Value>) -> Json<Value> {
@@ -128,13 +142,23 @@ async fn peca_(State(m): State<M>, metodo: Method, corpo: Bytes) -> Response {
     .into_response()
 }
 
-async fn descarga_(State(m): State<M>, Caminho(id): Caminho<String>) -> Response {
+async fn descarga_(State(m): State<M>, Query(q): Query<HashMap<String, String>>, h: HeaderMap) -> Response {
     let mut d = m.lock().unwrap();
     d.pedidos.push("descarga".into());
-    match d.ficheiros.iter().find(|f| f.id == id) {
-        Some(f) => f.dados.clone().into_response(),
-        None => (StatusCode::NOT_FOUND, "").into_response(),
-    }
+    assert_eq!(h.get("authorization").unwrap(), "Bearer t");
+    let pai_certo = |f: &F| {
+        let pasta = d.pasta_da_peca.as_deref();
+        Some(f.pai.as_str()) == pasta || d.ficheiros.iter().any(|p| p.id == f.pai && Some(p.pai.as_str()) == pasta)
+    };
+    let Some(f) = d.ficheiros.iter().find(|f| f.id == q["ficheiro"] && q["peca"] == PECA && !f.lixo && pai_certo(f)) else {
+        return (StatusCode::NOT_FOUND, Json(json!({"error": "Ficheiro não encontrado"}))).into_response();
+    };
+    let desde = h.get("range").map(|r| r.to_str().unwrap()[6..].trim_end_matches('-').parse::<usize>().unwrap()).unwrap_or(0);
+    let desde = if d.sem_continuar { 0 } else { desde };
+    let resto = f.dados[desde..].to_vec();
+    let estado = if desde > 0 { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
+    let n = d.cortar.unwrap_or(resto.len()).min(resto.len());
+    (estado, resto[..n].to_vec()).into_response()
 }
 
 struct Cena {
@@ -144,7 +168,7 @@ struct Cena {
 }
 
 async fn cena(status: &str) -> Cena {
-    let m: M = Arc::new(Mutex::new(Dentro { status: status.into(), ..Default::default() }));
+    let m: M = Arc::new(Mutex::new(Dentro { status: status.into(), aberto_com_link: Some(json!(false)), ..Default::default() }));
     let app = Router::new()
         .route("/functions/v1/google-drive-list", post(listar_))
         .route("/functions/v1/google-drive-find-or-create-folder", post(pasta_))
@@ -152,7 +176,7 @@ async fn cena(status: &str) -> Cena {
         .route("/functions/v1/google-drive-delete", post(lixo_))
         .route("/rest/v1/marketing_creatives", any(peca_))
         .route("/rest/v1/profiles", get(|| async { Json(json!([{"full_name": "Ana · Teste"}])) }))
-        .route("/descarga/:id", get(descarga_))
+        .route("/functions/v1/marketing-ficheiro-da-peca", get(descarga_))
         .fallback(|u: Uri| async move { (StatusCode::NOT_FOUND, format!("sem rota {u}")) })
         .layer(axum::extract::DefaultBodyLimit::disable())
         .with_state(m.clone());
@@ -258,8 +282,7 @@ async fn abre_noutro_computador_e_volta() {
     let Envio::Diferentes { hub, outro_projecto: false, .. } = c.enviar(&a).await else { panic!("tinha de perguntar") };
     assert_eq!(hub.quem.as_deref(), Some("Ana  Teste"));
     assert!(matches!(situacao(&c.hub, PECA, Some(&a)).await.unwrap(), Situacao::Diferentes { .. }));
-    let texto = descarregar_texto(&c.hub, &hub.ficheiro_id).await.unwrap();
-    assert!(texto.contains("No segundo"));
+    assert_eq!(descarregar_projecto(&c.hub, &hub.ficheiro_id, PECA).await.unwrap().peca.titulo, "No segundo");
 
     // Fica com o do Hub: o deste computador fica numa cópia.
     let t = trazer(&c.hub, PECA, &hub.ficheiro_id, Some(&a), &c.pasta).await.unwrap();
@@ -411,16 +434,59 @@ async fn copias_dos_brutos_sobem_uma_vez_e_descarregam_inteiras() {
     }
     let pasta = c.pasta.join("arquivo");
     let n = Some(bytes.len() as u64);
-    let onde = descarregar_copia(&c.hub, None, "s", &id, &pasta, "C1-abc.mp4", n).await.unwrap();
+    let onde = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C1-abc.mp4", n).await.unwrap();
     assert_eq!(std::fs::read(&onde).unwrap(), bytes);
     let descargas = || c.m.lock().unwrap().pedidos.iter().filter(|p| *p == "descarga").count();
-    descarregar_copia(&c.hub, None, "s", &id, &pasta, "C1-abc.mp4", n).await.unwrap();
+    descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C1-abc.mp4", n).await.unwrap();
     assert_eq!(descargas(), 1, "já cá está");
     // Cortada ou inexistente: erro, e nada fica com ar de completo.
-    assert!(descarregar_copia(&c.hub, None, "s", &id, &pasta, "C2.mp4", Some(9)).await.is_err());
-    assert!(descarregar_copia(&c.hub, None, "s", "naoha", &pasta, "C3.mp4", None).await.is_err());
-    assert!(descarregar_copia(&c.hub, None, "s", &id, &pasta, "../C4.mp4", None).await.is_err());
+    assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C2.mp4", Some(9)).await.is_err());
+    assert!(descarregar_copia(&c.hub, None, "s", PECA, "naoha", &pasta, "C3.mp4", None).await.is_err());
+    assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "../C4.mp4", None).await.is_err());
     assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 1);
+
+    // O Hub corta cada pedido a meio: continua de onde parou, até estar inteira.
+    c.m.lock().unwrap().cortar = Some(1_100_000);
+    let onde = descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C5.mp4", n).await.unwrap();
+    assert_eq!(std::fs::read(&onde).unwrap(), bytes);
+    // Se o Hub não souber continuar, dá erro em vez de um ficheiro estragado.
+    c.m.lock().unwrap().sem_continuar = true;
+    assert!(descarregar_copia(&c.hub, None, "s", PECA, &id, &pasta, "C6.mp4", n).await.is_err());
+    assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 2);
+}
+
+/// As quatro respostas do Hub a «só para a equipa»: só `false` conta como fechado.
+#[tokio::test]
+async fn so_fica_no_hub_o_que_fica_fechado() {
+    for (resposta, so_nesta_peca) in [(Some(json!(true)), true), (Some(Value::Null), false), (None, false)] {
+        let c = cena("draft").await;
+        c.m.lock().unwrap().aberto_com_link = resposta.clone();
+        let (a, p) = c.novo("Um");
+        let e = enviar(&c.hub, PECA, &a, None).await.unwrap_err();
+        assert!(e.contains("quem tiver o link"), "{e}");
+        assert!(c.m.lock().unwrap().vivos("Projecto").is_empty(), "o que ficou aberto vai para o lixo");
+        // Não volta a tentar: nem o projecto, nem um bruto, nem uma versão.
+        let v = c.video(b"bruto");
+        assert_eq!(enviar(&c.hub, PECA, &a, None).await.unwrap_err(), e);
+        assert_eq!(crate::hub::brutos::subir_copia(&c.hub, None, "s", PECA, &v, "C1.mp4").await.unwrap_err(), e);
+        assert_eq!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap_err(), e);
+        let subidas = || c.m.lock().unwrap().pedidos.iter().filter(|p| *p == "subir").count();
+        assert_eq!(subidas(), 1, "{resposta:?}");
+        let onde = c.hub.por_fechar.lock().unwrap()[0].0.clone();
+        assert_eq!(onde.as_deref(), so_nesta_peca.then_some(PECA));
+        // O vídeo final sai para as redes: continua a subir como sempre.
+        drive::subir(&c.hub, None, "s", PECA, &v, TipoDeFicheiro::Final, None).await.unwrap();
+        assert_eq!(c.m.lock().unwrap().ficheiros.last().unwrap().acesso, "link");
+    }
+    let c = cena("draft").await;
+    let (a, p) = c.novo("Um");
+    let v = c.video(b"x");
+    c.enviar(&a).await;
+    crate::hub::brutos::subir_copia(&c.hub, None, "s", PECA, &v, "C1.mp4").await.unwrap();
+    subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap();
+    let d = c.m.lock().unwrap();
+    let acessos: Vec<_> = d.ficheiros.iter().filter(|f| !f.pasta).map(|f| (f.nome.rsplit('.').next().unwrap(), f.acesso.as_str())).collect();
+    assert_eq!(acessos, [("hnestudio", "equipa"), ("mp4", "equipa"), ("hnestudio", "equipa"), ("mp4", "link")]);
 }
 
 #[tokio::test]

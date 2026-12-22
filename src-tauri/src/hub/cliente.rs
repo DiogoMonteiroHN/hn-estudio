@@ -14,8 +14,8 @@ pub struct ClienteDoHub {
     sessao: Mutex<Option<Sessao>>,
     /// Onde fica o Hub (nos testes, um Hub simulado).
     pub(super) base: String,
-    /// De onde se descarrega um ficheiro do Drive partilhado por link; leva o id no fim.
-    pub(super) descarga: String,
+    /// Uma subida «só para a equipa» que não ficou fechada: por peça (`Some`) ou em todas (`None`). Pára as seguintes.
+    pub(super) por_fechar: std::sync::Mutex<Vec<(Option<String>, String)>>,
 }
 
 impl Default for ClienteDoHub {
@@ -29,7 +29,7 @@ impl Default for ClienteDoHub {
             http,
             sessao: Mutex::new(None),
             base: URL_DO_HUB.into(),
-            descarga: "https://drive.usercontent.google.com/download?export=download&confirm=t&id=".into(),
+            por_fechar: Default::default(),
         }
     }
 }
@@ -86,7 +86,6 @@ impl ClienteDoHub {
     pub(super) fn de_teste(base: &str) -> Self {
         Self {
             base: base.into(),
-            descarga: format!("{base}/descarga/"),
             sessao: Mutex::new(Some(Sessao {
                 token: "t".into(),
                 renovacao: "r".into(),
@@ -200,6 +199,38 @@ impl ClienteDoHub {
             return Err("O Hub não gravou nada (a peça não existe ou a tua conta não a pode mudar).".into());
         }
         Ok(linhas)
+    }
+
+    /// Abre um ficheiro da pasta de uma peça (`marketing-ficheiro-da-peca`: só leitura, com a sessão de quem entrou).
+    /// `desde`: continuar a partir deste byte. Dá a resposta por ler, para ficheiros grandes.
+    pub(super) async fn abrir_ficheiro_da_peca(
+        &self,
+        peca_id: &str,
+        ficheiro_id: &str,
+        desde: u64,
+    ) -> Result<reqwest::Response, String> {
+        super::drive::validar_id(peca_id)?;
+        if ficheiro_id.is_empty() || !ficheiro_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err("Identificador de ficheiro do Drive inválido.".into());
+        }
+        let s = self.sessao_valida().await?;
+        let mut pedido = self
+            .http
+            .get(format!("{}/functions/v1/marketing-ficheiro-da-peca?peca={peca_id}&ficheiro={ficheiro_id}", self.base))
+            .header("apikey", CHAVE_PUBLICA)
+            .bearer_auth(&s.token);
+        if desde > 0 {
+            pedido = pedido.header(reqwest::header::RANGE, format!("bytes={desde}-"));
+        }
+        let r = tokio::time::timeout(std::time::Duration::from_secs(60), pedido.send())
+            .await
+            .map_err(|_| "O Hub demorou demasiado a dar o ficheiro. Tenta outra vez.".to_string())?
+            .map_err(|e| sem_resposta(&e))?;
+        let estado = r.status().as_u16();
+        if !r.status().is_success() {
+            return Err(erro_da_funcao(estado, &r.text().await.unwrap_or_default()));
+        }
+        Ok(r)
     }
 
     /// Chama uma função do servidor do Hub (`/functions/v1/<nome>`) com corpo JSON.

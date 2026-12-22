@@ -286,12 +286,13 @@ pub async fn hub_bruto_descarregar(
     app: tauri::AppHandle,
     hub: tauri::State<'_, ClienteDoHub>,
     subida_id: String,
+    peca_id: String,
     drive_id: String,
     pasta: String,
     nome: String,
     tamanho_bytes: Option<u64>,
 ) -> Result<String, String> {
-    brutos::descarregar_copia(&hub, Some(&app), &subida_id, &drive_id, &PathBuf::from(pasta), &nome, tamanho_bytes)
+    brutos::descarregar_copia(&hub, Some(&app), &subida_id, &peca_id, &drive_id, &PathBuf::from(pasta), &nome, tamanho_bytes)
         .await
         .map(|c| c.to_string_lossy().into_owned())
 }

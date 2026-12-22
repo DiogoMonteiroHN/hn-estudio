@@ -1,8 +1,8 @@
 //! O projecto guardado com a peça, na pasta dela no Drive, e as versões entregues.
 //!
 //! Só usa funções que o Hub já tem (regra 15): `google-drive-list`, `google-drive-find-or-create-folder`,
-//! `google-drive-upload` e `google-drive-delete` (para o LIXO do Drive, nunca de vez). O que sobe por essa
-//! função fica legível por quem tiver o link: é por aí que se descarrega, como os logótipos da marca.
+//! `google-drive-upload` e `google-drive-delete` (para o LIXO do Drive, nunca de vez). Sobe com
+//! `x-acesso: equipa` (ninguém o abre só com o link) e lê-se pela `marketing-ficheiro-da-peca`, com a sessão.
 //!
 //! Na pasta da peça:
 //! - `Projecto/projecto · r42 · <quem>.hnestudio` — o projecto; o mais recente é o que vale;
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cliente::ClienteDoHub;
 use super::config::{DRIVE_DO_MARKETING, PASTA_DAS_VERSOES, PASTA_DO_PROJECTO};
-use super::drive::{self, encontrar_ou_criar, enviar_ficheiro, garantir_pasta, ler_peca, validar_id, TipoDeFicheiro};
+use super::drive::{self, encontrar_ou_criar, enviar_so_para_a_equipa, garantir_pasta, ler_peca, validar_id, TipoDeFicheiro};
 use crate::projecto::{self, Projecto, EXTENSAO};
 
 const SEPARADOR: &str = " · ";
@@ -166,32 +166,14 @@ async fn o_do_hub(hub: &ClienteDoHub, pasta_da_peca: Option<&str>) -> Result<Opt
         .max_by(|a, b| a.em.cmp(&b.em)))
 }
 
-/// Descarrega um ficheiro pequeno do Drive (partilhado por link, como a função do Hub os deixa).
-async fn descarregar_texto(hub: &ClienteDoHub, ficheiro_id: &str) -> Result<String, String> {
-    if ficheiro_id.is_empty() || !ficheiro_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("Identificador de ficheiro do Drive inválido.".into());
-    }
-    let r = hub
-        .http
-        .get(format!("{}{ficheiro_id}", hub.descarga))
-        .timeout(std::time::Duration::from_secs(60))
-        .send()
-        .await
-        .map_err(|e| format!("Não consegui descarregar o projecto do Drive: {}", super::cliente::sem_resposta(&e)))?;
-    let estado = r.status().as_u16();
-    let html = r
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|t| t.starts_with("text/html"));
-    if !(200..300).contains(&estado) || html {
-        return Err(format!("O Drive não deu o projecto (resposta {estado}). Tenta daqui a um minuto."));
-    }
-    r.text().await.map_err(|e| format!("O projecto chegou cortado: {e}"))
-}
-
 async fn descarregar_projecto(hub: &ClienteDoHub, ficheiro_id: &str, peca_id: &str) -> Result<Projecto, String> {
-    let p = projecto::de_json(&descarregar_texto(hub, ficheiro_id).await?)
+    let p = projecto::de_json(
+        &hub.abrir_ficheiro_da_peca(peca_id, ficheiro_id, 0)
+            .await?
+            .text()
+            .await
+            .map_err(|e| format!("O projecto chegou cortado: {e}"))?,
+    )
         .map_err(|e| format!("O projecto que está no Hub não abre: {e}"))?;
     if p.peca.id_hub.as_deref() != Some(peca_id) {
         return Err("O projecto que está no Hub é de outra peça.".into());
@@ -204,22 +186,13 @@ async fn quem_sou(hub: &ClienteDoHub) -> String {
 }
 
 /// Sobe o texto de um projecto para uma pasta (por um ficheiro temporário: o do Davi pode mudar a meio).
-async fn subir_projecto(hub: &ClienteDoHub, pasta: &str, nome: &str, p: &Projecto) -> Result<drive::FicheiroNoDrive, String> {
+async fn subir_projecto(hub: &ClienteDoHub, peca_id: &str, pasta: &str, nome: &str, p: &Projecto) -> Result<drive::FicheiroNoDrive, String> {
     let texto = serde_json::to_vec(p).map_err(|e| e.to_string())?;
     let tmp = std::env::temp_dir().join(format!("hn-estudio-{}.json", projecto::novo_id()));
     tokio::fs::write(&tmp, &texto).await.map_err(|e| format!("Não consegui preparar o projecto para subir: {e}"))?;
-    let r = enviar_ficheiro(hub, None, "projecto", &tmp, texto.len() as u64, pasta, nome, MIME).await;
+    let r = enviar_so_para_a_equipa(hub, None, "projecto", peca_id, &tmp, texto.len() as u64, pasta, nome, MIME).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     r
-}
-
-async fn para_o_lixo(hub: &ClienteDoHub, ficheiro_id: &str) -> bool {
-    hub.funcao::<serde_json::Value>(
-        "google-drive-delete",
-        serde_json::json!({ "fileId": ficheiro_id, "department_code": DRIVE_DO_MARKETING, "trash": true }),
-    )
-    .await
-    .is_ok()
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -329,7 +302,7 @@ pub async fn enviar(hub: &ClienteDoHub, peca_id: &str, caminho: &Path, por_cima_
     gravar_ligacao(caminho, &l)?;
 
     let sub = encontrar_ou_criar(hub, PASTA_DO_PROJECTO, Some(&pasta.id)).await?.id;
-    let f = subir_projecto(hub, &sub, &nome_do_projecto(p.revisao, &quem_sou(hub).await), &p).await?;
+    let f = subir_projecto(hub, peca_id, &sub, &nome_do_projecto(p.revisao, &quem_sou(hub).await), &p).await?;
     let em = Some(projecto::agora());
     gravar_ligacao(
         caminho,
@@ -344,7 +317,7 @@ pub async fn enviar(hub: &ClienteDoHub, peca_id: &str, caminho: &Path, por_cima_
     )?;
     // Só vai para o lixo o ficheiro que este mesmo projecto lá tinha posto, e só depois de o novo estar no Hub.
     if let Some(a) = anterior.filter(|a| *a != f.file_id && por_cima_de != Some(a.as_str())) {
-        para_o_lixo(hub, &a).await;
+        drive::para_o_lixo(hub, &a).await;
     }
     Ok(Envio::Guardado { em, enviado_agora: true })
 }
@@ -516,7 +489,7 @@ pub async fn subir_versao(
     let sub = encontrar_ou_criar(hub, PASTA_DAS_VERSOES, Some(&pasta.id)).await?.id;
     let maior = listar(hub, &sub, "files").await?.iter().filter_map(|f| ler_nome_da_versao(&f.name)).map(|v| v.0).max();
     let numero = maior.unwrap_or(0) + 1;
-    let guardado = subir_projecto(hub, &sub, &nome_da_versao(numero, &quem_sou(hub).await), p).await?;
+    let guardado = subir_projecto(hub, peca_id, &sub, &nome_da_versao(numero, &quem_sou(hub).await), p).await?;
 
     let extensao = video.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
     let nome = format!("{} v{numero}.{extensao}", titulo_para_ficheiro(&p.peca.titulo));
@@ -530,7 +503,7 @@ pub async fn subir_versao(
         }
         Err(e) => {
             // Uma versão sem vídeo não é uma versão.
-            para_o_lixo(hub, &guardado.file_id).await;
+            drive::para_o_lixo(hub, &guardado.file_id).await;
             Err(e)
         }
     }

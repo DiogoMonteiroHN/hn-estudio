@@ -51,13 +51,15 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   (a mesma régua do calendário do Hub) e o Davi tem-na (marketing can_edit, medido a 21/12/2026). Não se fez porque o texto se escreve no calendário do Hub; se o Diogo quiser editar no editor, é só escrever na mesma tabela, sem nada novo no Hub.
 
 ## O projecto guardado com a peça (22/12/2026)
-🔴 **Feito mas DESLIGADO** (`GUARDAR_NO_HUB` em `guardado.ts`): a função de subir do Hub dá leitura a quem tiver o link, e o
-projecto leva transcrições e caminhos do disco (e os brutos têm pessoas). Liga-se quando o Diogo decidir. O mesmo para as
-versões e para as cópias dos brutos (`brutos.rs`, `BrutosNoHub.tsx`).
+🔴 **Feito mas DESLIGADO** (`GUARDAR_NO_HUB` em `guardado.ts`) até o Hub ter no ar as duas funções abaixo. Decisão do Diogo:
+projecto, versões e brutos são **só para a equipa**; o vídeo final e a capa ficam legíveis por link, porque saem para as redes.
+- **Subir:** `google-drive-upload` com `x-acesso: equipa`. Só `aberto_com_link: false` na resposta conta como fechado; com
+  `true`, `null` ou sem o campo, o ficheiro vai para o lixo, diz-se porquê e não sobe mais nenhum até reabrir o editor.
+- **Descarregar:** `marketing-ficheiro-da-peca?peca=…&ficheiro=…` (proposta ao Hub, por construir), com `Range` para continuar
+  uma descarga cortada.
 
-Código: `src-tauri/src/hub/guardado.rs` e `src/ecras/inicio/guardado.ts`. Nada novo no Hub: usa `google-drive-list`,
-`google-drive-find-or-create-folder`, `google-drive-upload` e `google-drive-delete` (sempre para o lixo). Descarrega pelo
-link: a função de subir do Hub deixa todos os ficheiros legíveis por quem tiver o link.
+Código: `src-tauri/src/hub/guardado.rs`, `brutos.rs`, `src/ecras/inicio/guardado.ts` e `BrutosNoHub.tsx`. O resto usa o que o
+Hub já tem: `google-drive-list`, `google-drive-find-or-create-folder` e `google-drive-delete` (sempre para o lixo).
 
 | Na pasta da peça | O que é |
 |---|---|

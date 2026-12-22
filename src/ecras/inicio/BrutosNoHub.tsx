@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
 import { arquivoCancelar, arquivoFazer, arquivoPasta, ficheirosExistem, megabytes, type ProgressoDoArquivo } from "../corte/api";
 import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
-import { ePecaDoHub, GUARDAR_NO_HUB } from "./guardado";
+import { ePecaDoHub, guardarJa, GUARDAR_NO_HUB } from "./guardado";
 import { ouvirSubidas } from "./hub";
 
 interface Trabalho {
@@ -58,6 +58,9 @@ async function guardar(p: Projecto, caminho: string, pecaId: string) {
   const erros: string[] = [];
   let subiram = 0;
   try {
+    // Primeiro o projecto, que é pequeno: se o Hub não o deixar fechado à equipa, não se chega a subir um bruto.
+    mudar(id, { texto: "A guardar o projecto no Hub" });
+    await guardarJa(caminho, pecaId);
     const parar = await listen<ProgressoDoArquivo>("arquivo-progresso", ({ payload: x }) =>
       mudar(id, { texto: `A comprimir ${x.nome} (${x.numero} de ${x.total})`, fraccao: x.fraccao }),
     );
@@ -88,7 +91,7 @@ async function guardar(p: Projecto, caminho: string, pecaId: string) {
       }
     }
   } catch (e) {
-    if (!ver(id).cancelado) erros.push(String(e));
+    if (!ver(id).cancelado) erros.push(e instanceof Error ? e.message : String(e));
   }
   const parou = ver(id).cancelado;
   mudar(id, {
@@ -111,7 +114,7 @@ async function descarregar(p: Projecto, caminho: string, brutos: Bruto[]) {
       const c = b.comprimido!;
       try {
         const onde = await comProgresso(id, `A descarregar ${b.nome} (${i + 1} de ${brutos.length})`, (subidaId) =>
-          invoke<string>("hub_bruto_descarregar", { subidaId, driveId: c.drive_id, pasta, nome: c.nome, tamanhoBytes: c.tamanho_bytes ?? null }),
+          invoke<string>("hub_bruto_descarregar", { subidaId, pecaId: p.peca.id_hub, driveId: c.drive_id, pasta, nome: c.nome, tamanhoBytes: c.tamanho_bytes ?? null }),
         );
         await gravarNaCopia(caminho, id, b.id, c.nome!, { caminho: onde });
         n++;

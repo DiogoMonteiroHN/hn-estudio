@@ -58,6 +58,23 @@ pub struct FicheiroNoDrive {
     pub mime_type: Option<String>,
     #[serde(default, deserialize_with = "tamanho_flexivel")]
     pub size: Option<u64>,
+    /// Só em subidas «equipa»: `Some(false)` = fechado. `None` = o Hub não o disse (função antiga: ficou aberto).
+    #[serde(default, rename = "aberto_com_link", deserialize_with = "dito", skip_serializing)]
+    pub(super) aberto_com_link: Option<Option<bool>>,
+}
+
+/// Distingue «veio a null» de «não veio».
+fn dito<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<bool>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
+/// Quem pode abrir o ficheiro no Drive (`x-acesso` da `google-drive-upload`, 22/12/2026, decisão do Diogo).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Acesso {
+    /// Só com a sessão do Hub: brutos, projecto e versões do projecto.
+    Equipa,
+    /// Quem tiver o link, como sempre: o vídeo final e a capa têm de sair para as redes.
+    Link,
 }
 
 /// O Drive devolve o tamanho como texto (`"1234"`); aceita texto ou número.
@@ -231,6 +248,7 @@ pub(super) async fn enviar_ficheiro(
     destino: &str,
     nome: &str,
     mime: &str,
+    acesso: Acesso,
 ) -> Result<FicheiroNoDrive, String> {
     let aberto = tokio::fs::File::open(caminho)
         .await
@@ -267,6 +285,7 @@ pub(super) async fn enviar_ficheiro(
         .header("x-file-type", mime)
         .header("x-folder-id", destino)
         .header("x-department-code", DRIVE_DO_MARKETING)
+        .header("x-acesso", if acesso == Acesso::Equipa { "equipa" } else { "link" })
         .header(reqwest::header::CONTENT_TYPE, mime)
         .header(reqwest::header::CONTENT_LENGTH, total)
         .body(reqwest::Body::wrap_stream(fluxo))
@@ -287,6 +306,53 @@ pub(super) async fn enviar_ficheiro(
         ));
     }
     Ok(ficheiro)
+}
+
+/// Sobe um ficheiro que só a equipa pode abrir. 🔴 Só `aberto_com_link: false` conta como fechado: noutro caso o
+/// ficheiro vai logo para o lixo, dá erro e não sobe mais nenhum (nesta peça, se foi a pasta dela; senão, em todas)
+/// até se voltar a abrir o editor.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn enviar_so_para_a_equipa(
+    hub: &ClienteDoHub,
+    app: Option<&tauri::AppHandle>,
+    subida_id: &str,
+    peca_id: &str,
+    caminho: &Path,
+    total: u64,
+    destino: &str,
+    nome: &str,
+    mime: &str,
+) -> Result<FicheiroNoDrive, String> {
+    let parado = |v: &Vec<(Option<String>, String)>| {
+        v.iter().find(|(p, _)| p.as_deref().is_none_or(|p| p == peca_id)).map(|(_, m)| m.clone())
+    };
+    if let Some(m) = parado(&hub.por_fechar.lock().unwrap()) {
+        return Err(m);
+    }
+    let f = enviar_ficheiro(hub, app, subida_id, caminho, total, destino, nome, mime, Acesso::Equipa).await?;
+    let (onde, porque) = match f.aberto_com_link {
+        Some(Some(false)) => return Ok(f),
+        Some(Some(true)) => (Some(peca_id.to_string()), "a pasta desta peça no Drive está aberta a quem tiver o link"),
+        Some(None) => (None, "o Drive não confirmou que o ficheiro ficou fechado"),
+        None => (None, "o Hub ainda não sabe fechar ficheiros"),
+    };
+    let tirado = para_o_lixo(hub, &f.file_id).await;
+    let m = format!(
+        "Não guardei no Hub, para nada ficar visível a quem tiver o link: {porque}. {} Avisa o Diogo.",
+        if tirado { "O que subiu foi para o lixo do Drive." } else { "O ficheiro que subiu ficou lá: apaga-o na pasta da peça." }
+    );
+    hub.por_fechar.lock().unwrap().push((onde, m.clone()));
+    Err(m)
+}
+
+/// Manda um ficheiro para o lixo do Drive (recuperável 30 dias).
+pub(super) async fn para_o_lixo(hub: &ClienteDoHub, ficheiro_id: &str) -> bool {
+    hub.funcao::<serde_json::Value>(
+        "google-drive-delete",
+        serde_json::json!({ "fileId": ficheiro_id, "department_code": DRIVE_DO_MARKETING, "trash": true }),
+    )
+    .await
+    .is_ok()
 }
 
 /// Uma subida que caiu sem resposta: quase sempre é o limite de tempo da função do Hub
@@ -331,7 +397,14 @@ pub async fn subir(
         TipoDeFicheiro::Projecto | TipoDeFicheiro::Final | TipoDeFicheiro::Capa => pasta.id.clone(),
     };
 
-    let ficheiro = enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime).await?;
+    let ficheiro = match tipo {
+        TipoDeFicheiro::Final | TipoDeFicheiro::Capa => {
+            enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime, Acesso::Link).await?
+        }
+        TipoDeFicheiro::Bruto | TipoDeFicheiro::Projecto => {
+            enviar_so_para_a_equipa(hub, app, subida_id, peca_id, caminho, total, &destino, &nome, mime).await?
+        }
+    };
 
     let ficheiro = FicheiroNoDrive {
         file_name: ficheiro.file_name.or(Some(nome)),
