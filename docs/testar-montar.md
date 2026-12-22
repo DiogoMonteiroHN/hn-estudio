@@ -1,0 +1,42 @@
+# Testar: montar um vídeo, uma promoção e uma aula
+
+Para o Diogo, com o instalador final. Cerca de 30 minutos de atenção; a aula trabalha mais tempo sozinha.
+Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros guiões:
+[guardar no Hub](testar-guardar-no-hub.md), [placa e subida](testar-placa-e-subida.md).
+
+**Antes:** entra no Hub, em «Hoje». Não ponhas as peças de teste no calendário nem as entregues para aprovação.
+
+## 1. Um vídeo curto (10 minutos)
+1. Em «Montar», começa um projecto com um título verdadeiro (por exemplo, com «passo a passo») e importa dois ou três brutos da Sony.
+2. **Certo:** à esquerda há só o objectivo, a música e o botão «Montar com a IA», com o custo e o tempo. Vê se o objectivo proposto bate certo.
+3. Anota o custo e o tempo, e carrega em «Montar com a IA».
+   **Certo:** mostra os três passos (ouvir, ver, montar) e acaba com o vídeo na linha do tempo.
+4. Diz-me quanto demorou e quanto custou. Da primeira vez o tempo é um palpite.
+5. Responde às perguntas da IA, se as houver, e vê o vídeo até ao fim. Diz-me que cortes não farias.
+6. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Refazer» e «Desfazer» funcionam.
+7. «Rever e entregar», «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.
+
+## 2. Uma promoção de formação (5 minutos)
+1. Outro projecto, com «inscrições» ou «formação» no título. **Certo:** o objectivo proposto é «Promoção de formação».
+2. Escolhe uma música antes de montar, e monta.
+3. **Certo:** se a data, o local ou a forma de inscrição não se ouvirem nem se lerem, o editor avisa.
+4. Em «Mais propostas da IA», pede as versões e compara-as. **Certo:** diz o custo antes, e ficas com a que escolheres.
+
+## 3. Se falhar a meio (3 minutos)
+1. Num projecto novo, carrega em «Montar com a IA» e desliga a internet quando estiver em «Ver os vídeos».
+2. **Certo:** diz o que falhou e o botão passa a «Continuar».
+3. Liga a internet e carrega em «Continuar». **Certo:** não volta a «Ouvir», e o custo do que falta é menor do que o do princípio.
+
+## 4. Uma aula com várias câmaras (10 minutos de atenção)
+Bastam uns 10 minutos gravados ao mesmo tempo por duas câmaras, de preferência a mexer as mãos e a falar.
+1. Importa os dois vídeos num projecto com «aula» no título.
+2. **Certo:** pergunta «São da mesma aula?». Dá nome às câmaras, escolhe a que tem o melhor som e confirma.
+3. «Montar com a IA». Antes de carregares, vê a conta: numa aula aparece aberta.
+4. Por baixo do vídeo aparecem as câmaras lado a lado. Com o vídeo parado, carrega em «2»: muda o plano todo.
+5. Toca o vídeo e vai trocando com «1» e «2». **Certo:** a imagem troca dali para a frente e o som nunca pára.
+6. **O mais importante:** olha para a boca e para as mãos em cada câmara. Se a imagem vier antes ou depois do som, diz-me quanto. Acerta-se no
+   separador Plano, em «Câmaras desta aula».
+7. Exporta, carrega em «Cancelar» a meio e exporta outra vez. **Certo:** continua de onde parou. No fim, vê se o som bate certo no último minuto.
+
+## Ainda ninguém provou
+Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. É o que este teste vem ver.
