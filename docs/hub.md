@@ -46,37 +46,29 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
 - As notas de «alterações pedidas» são só texto: o Hub não guarda o tempo do vídeo a que se referem.
 
 ## O que falta no Hub (não construído — decisão do Diogo)
-- **A capa de um reels não chega às redes** — proposta abaixo («Capa do reels nas redes»).
+- **A capa de um reels:** o Hub já a envia; falta o teste e ligar o editor («Capa do reels nas redes», abaixo).
 - **Editar o texto da publicação a partir do editor:** o editor só lê. Escrever pede `linha_editorial_pode_escrever()`
   (a mesma régua do calendário do Hub) e o Davi tem-na (marketing can_edit, medido a 21/12/2026). Não se fez porque o texto se escreve no calendário do Hub; se o Diogo quiser editar no editor, é só escrever na mesma tabela, sem nada novo no Hub.
 
-## Proposta: capa do reels nas redes (22/12/2026 — por aprovar pelo Diogo e pelo Bruno; nada construído)
+## Capa do reels nas redes (22/12/2026 — aprovada pelo Diogo e pelo Bruno; Hub pronto, falta 1 post de teste)
 
-**Como é hoje (lido no código do Hub):** a «capa» de uma peça é o ficheiro da arte (`marketing_creatives.drive_file_id`);
-num reels é o vídeo. `_shared/zernioProgramar.ts` (`montarPedidoProgramado`) manda ao Zernio só `mediaItems` com o
-vídeo; sem capa, o Instagram usa o 1.º fotograma do vídeo. Não há na peça nenhum campo para uma imagem de capa à parte:
-`drive_thumbnail_url` existe mas está vazio nas 350 peças e o Hub volta a pô-lo a `null` a cada ficheiro carregado
-(`CreativeDetailDialog`), por isso não serve para isto sem mexer nesse ecrã.
+A peça tem uma coluna própria para a imagem de capa, `marketing_creatives.capa_drive_file_id` (JPG/PNG na pasta da peça).
+Não é a arte: `drive_file_id` num reels continua a ser o vídeo. Sem capa, tudo sai como antes.
 
-**O que o Zernio aceita (docs.zernio.com, lido a 22/12/2026; não testado com um post real):**
-| Rede | Capa por imagem | Capa por fotograma do vídeo |
-|---|---|---|
-| Instagram Reels | `platformSpecificData.instagramThumbnail` (URL, JPG/PNG, 1080×1920; também `reelCover`) — não se muda depois de publicado | `platformSpecificData.thumbOffset` (ms) |
-| Facebook Reels | `mediaItems[].thumbnail` (JPG/PNG, até 10 MB) | — |
-| TikTok | `platformSpecificData.videoCoverImageUrl` (só lido num resumo da página, não confirmado) | `videoCoverTimestampMs` (idem) |
+**O que o Hub faz (já no ar, inerte enquanto nenhuma peça tiver capa):** num reels com vídeo, `zernio-programar`
+(programados e «Publicar já») manda a capa para o Zernio pelo mesmo caminho do vídeo. Uma capa que não chega é uma falha
+à vista: depois de publicado, a capa já não se muda. A aprovação confere que o ficheiro ainda existe no Drive.
 
-**Opções, pela regra 15:**
-- **(a) Sem mexer no Hub:** o editor exporta o vídeo com o fotograma da capa como 1.º fotograma (o Instagram usa-o por
-  omissão). Contra: a capa com título aparece um instante no início do vídeo; o TikTok usa o fotograma de 1 s, não o 1.º;
-  o Facebook escolhe o seu. Serve como remendo, não como solução.
-- **(b) O mínimo no Hub (recomendado):**
-  1. Uma coluna nova na peça, `capa_drive_file_id` (o ficheiro da capa na pasta da peça). É a única coisa nova na base.
-  2. O editor, ao subir a capa (já sobe, tipo `capa`), grava esse id na peça — o Davi tem permissão de escrita.
-  3. Em `zernioProgramar.ts` e no «Publicar já» (`zernio-publicar`): num reels com capa, a capa vai pelo mesmo caminho que
-     o vídeo já vai para o Zernio e entra como `instagramThumbnail` no Instagram, `mediaItems[0].thumbnail` no Facebook
-     e `videoCoverImageUrl` no TikTok. Sem capa, fica tudo como hoje. Testes em `zernioProgramar.test.ts`.
-  4. Antes de pôr a correr: 1 post de teste numa conta de testes para confirmar os nomes dos campos (a página do
-     Zernio não carregou inteira).
-  Quem: a coluna e as funções são do Hub ⇒ OK do Bruno; deploy pedido ao agente do Lovable sem alterar código, como
-  manda o CLAUDE.md do Hub. Sem ecrã novo no Hub (a janela da peça pode mostrar a capa mais tarde, se o Bruno quiser).
-- **(c) Algo maior** (capa escolhida também no Hub, várias capas por conta): não faz falta para o que o Davi precisa.
+| Rede | Campo na API v2 do Zernio (a que o Hub usa; especificação lida a 22/12/2026) |
+|---|---|
+| Instagram | `platformOptions.thumbnailUrl` |
+| Facebook | `mediaItems[].thumbnail` |
+| TikTok | **não vai:** colaria a capa como 1.º fotograma do vídeo, diferente da pré-visualização que se declara ter visto |
+
+- Trocar a capa de um post já programado volta a programá-lo (entra em `redes_sociais_assinatura`).
+- Numa peça aprovada, a capa não se troca sem «Retirar a aprovação», como o vídeo.
+- Os rascunhos de `zernio-publicar` vão sem capa.
+- Quem aprova não vê a capa na janela da peça, só o ficheiro na pasta: mostrá-la seria mexer no aspecto do Hub (Bruno).
+
+**Falta, por esta ordem:** (1) um post de teste para confirmar que a capa aparece; (2) o editor passar a gravar o id ao
+subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
