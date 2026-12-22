@@ -182,6 +182,18 @@ function gerarMusica() {
   return saida;
 }
 
+/** Música com batida (ritmo): 30 s, um toque grave a cada 0,5 s a partir de 0,25 s, mais forte de 4 em 4. 120 por minuto. */
+function gerarMusicaComBatida() {
+  const ffmpeg = process.env.FFMPEG;
+  if (!ffmpeg || !existsSync(ffmpeg)) return null;
+  const saida = path.join(aqui, "musica-com-batida.wav");
+  const r = spawnSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "lavfi", "-i",
+    "aevalsrc='(0.35+0.45*lt(mod(t-0.25,2),0.5))*gte(t,0.25)*sin(2*PI*70*mod(t-0.25,0.5))*exp(-12*mod(t-0.25,0.5))':s=48000:d=30", "-ac", "2", saida],
+    { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`música com batida não gerada: ${r.stderr || r.error}`);
+  return saida;
+}
+
 /** Som de um MP4 exportado: duração, volume integrado (LUFS) e nível só dos agudos (a música de teste). */
 function medirSom(ficheiro) {
   const correr = (filtro) => {
@@ -690,6 +702,89 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
   });
+  // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
+  await testarRitmo(browser, passo, foto);
+}
+
+const batidasNoEcra = (browser) => browser.execute(() => {
+  const quantas = (s) => document.querySelectorAll(`.ritmo-pista i${s}`).length;
+  return { todas: quantas(""), cortes: quantas(".corte"), pedacos: document.querySelectorAll(".corte-pedaco").length, resumo: document.querySelector(".ritmo-resumo")?.textContent ?? "" };
+});
+
+async function testarRitmo(browser, passo, foto) {
+  // Os testes seguintes contam com o projecto como estava: guarda-se e repõe-se no fim.
+  const projecto = (gravar) => browser.executeAsync((gravar, feito) => {
+    const invocar = window.__TAURI_INTERNALS__.invoke;
+    const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+    invocar("projecto_abrir", { caminho })
+      .then((p) => (gravar ? invocar("projecto_gravar", { caminho, projecto: { ...gravar, revisao: p.revisao } }) : p))
+      .then(feito, (e) => feito({ falhou: String(e) }));
+  }, gravar);
+  await browser.execute(() => window.__hnTeste.ir("hoje"));
+  await browser.pause(1500); // o Montar grava ao sair
+  const antes = await projecto(null);
+
+  await passo("ritmo: escolher música e receita leva os cortes às batidas", async () => {
+    if (antes.falhou) throw new Error(antes.falhou);
+    // Sem cortes à mão, para o ritmo lhes poder mexer.
+    const gravado = await projecto({ ...antes, linha_do_tempo: { ...antes.linha_do_tempo, editada_a_mao: false } });
+    if (gravado.falhou) throw new Error(gravado.falhou);
+    await browser.execute(() => window.__hnTeste.ir("montar/som"));
+    await esperarTexto(browser, "Estilo e música", 15_000, "o Montar não abriu com o cartão do estilo e da música");
+    await browser.execute(() => [...document.querySelectorAll("main section.cartao")].find((x) => x.getAttribute("aria-label") === "Estilo e música").querySelector("button").click());
+    await esperarTexto(browser, "Escolhe o estilo e a música", 10_000, "a escolha não abriu");
+    if ((await clicarBotao(browser, "Juntar do computador")) !== "ok") throw new Error("botão «Juntar do computador» indisponível");
+    await esperarTexto(browser, "120 batidas por minuto, uma forte a cada 2,0 s", 60_000, "não contou as batidas certas");
+    const usou = await browser.execute(() => {
+      const linha = [...document.querySelectorAll(".ritmo-musica")].find((x) => x.textContent.includes("musica-com-batida"));
+      const b = [...(linha?.querySelectorAll("button") ?? [])].find((x) => x.textContent === "Usar esta");
+      b?.click();
+      return Boolean(b);
+    });
+    if (!usou) throw new Error("não há «Usar esta» na música com batida");
+    if ((await clicarBotao(browser, "Só o resultado")) !== "ok") throw new Error("não há a receita «Só o resultado»");
+    await browser.pause(1500);
+    await foto("97-estilo-e-musica");
+    if ((await clicarBotao(browser, "Montar com isto")) !== "ok") throw new Error("não há «Montar com isto»");
+    await browser.waitUntil(async () => (await batidasNoEcra(browser)).cortes > 0, {
+      timeout: 20_000, interval: 300, timeoutMsg: `nenhum corte foi para a batida: ${JSON.stringify(await batidasNoEcra(browser))}`,
+    });
+    console.log(`[ritmo] ${JSON.stringify(await batidasNoEcra(browser))}`);
+    await foto("98-cortes-nas-batidas");
+  });
+
+  await passo("ritmo: a música toca certa com o vídeo", async () => {
+    await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
+    await (await browser.$(".visor-regua")).click();
+    await browser.keys("Home");
+    await browser.pause(500);
+    await browser.keys(" ");
+    const desvios = await browser.executeAsync((feito) => {
+      const p = document.querySelector(".visor-palco");
+      const a = p.querySelector("audio.visor-musica");
+      const v = [];
+      const fim = performance.now() + 12_000;
+      const ver = () => {
+        if (p.dataset.aTocar === "true" && !a.paused && Number(p.dataset.t) > 1000) v.push(a.currentTime * 1000 - Number(p.dataset.t));
+        if (v.length < 180 && performance.now() < fim) requestAnimationFrame(ver);
+        else feito(v);
+      };
+      ver();
+    });
+    await browser.keys(" ");
+    const ordem = desvios.map(Math.abs).sort((x, y) => x - y);
+    const meio = ordem[Math.floor(ordem.length / 2)];
+    console.log(`[ritmo] desvio da música no visor: mediana ${Math.round(meio)} ms, pior ${Math.round(ordem[ordem.length - 1])} ms (${ordem.length} imagens)`);
+    if (!(ordem.length > 30)) throw new Error("a música não tocou com o vídeo");
+    if (!(meio <= 60)) throw new Error(`a música anda a ${Math.round(meio)} ms do vídeo`);
+  });
+
+  await browser.execute(() => window.__hnTeste.ir("hoje"));
+  await browser.pause(1500);
+  const reposto = await projecto(antes);
+  if (reposto?.falhou) falhar("corte · ritmo: repor o projecto", reposto.falhou);
+  await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+  await browser.pause(1000);
 }
 
 
@@ -1091,7 +1186,7 @@ async function main() {
     process.env.HN_TESTE_EXPORTAR = pastaExportar;
   }
   const musica = gerarMusica();
-  if (musica) process.env.HN_TESTE_MUSICA = musica;
+  if (musica) process.env.HN_TESTE_MUSICA = `${musica}|${gerarMusicaComBatida()}`; // a 2.ª é a de «Juntar do computador»
 
   const argsDriver = ["--port", String(PORTA)];
   if (process.env.MSEDGEDRIVER) argsDriver.push("--native-driver", process.env.MSEDGEDRIVER);

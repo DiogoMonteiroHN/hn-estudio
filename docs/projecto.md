@@ -117,8 +117,8 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
 `ficheiro` (a música a que as batidas pertencem: se for outra, voltam a contar-se), `bpm`, `batidas_ms[]` e `fortes_ms[]`
 (tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por
 omissão, `musica`), `encaixar` (falso: os cortes seguem as batidas), `acertos[]` (`clip_id`, `antes` e `depois` =
-[entrada, saída] no bruto: o que a música mudou, para se partir sempre dos cortes de origem), `receita_id`, `origem` e
-`licenca`. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
+[entrada, saída] no bruto: o que a música mudou, para se partir sempre dos cortes de origem), `receita_id`, `visual` (`cor` e `imagem` da
+receita, para os planos que se montarem depois de a escolher; `null` = nada), `origem` e `licenca`. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
 tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
 
 ### `motion`

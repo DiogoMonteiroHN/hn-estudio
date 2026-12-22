@@ -48,8 +48,10 @@ Uma linha em `src/ecras/base/registo.tsx`; na moldura (`src/App.tsx`, `src/ecras
 - O componente recebe `NoMontar` (`src/ecras/montar/contexto.tsx`): `projecto`, `caminho`, `alterar`, `edicao`, `clip` (o
   plano debaixo do cursor), `pecaId`, `vistaDaCor`. **Não abre nem grava o projecto: já está aberto, e é o mesmo em todos os
   separadores.** O que deve entrar no «Desfazer» muda-se com `edicao.editar("Nome", f)`; o resto com `alterar(f)`.
-  `edicao` só repõe a linha do tempo, as legendas e as sugestões: campos de outras áreas têm de entrar em `fatiaDe`
-  (`src/ecras/corte/edicao.ts`).
+  O que ele repõe está em `src/ecras/corte/edicao.ts`: a linha do tempo, as correcções das legendas e as sugestões
+  (`fatiaDe`) e, por área, a música, a receita, o estilo das legendas, o som e a imagem (`AREAS`). Área nova: uma linha em
+  `AREAS`. Uma conta feita no Rust que devolve o projecto mudado: `edicao.transformar("Nome", f)`.
+- Os planos mantêm o id quando se monta outra vez, por isso podem guardar-se coisas por `clip_id`.
 - O visor já está ao meio: não se põe outro. Para o mover ou saber onde está, `src/ecras/corte/visorEventos.ts`. Para pôr
   outra coisa no lugar dele enquanto o separador está aberto (como a Capa), embrulha-se em `<NoPalco>`.
 - A coluna tem entre 300 e 360 px. Os testes falham se alguma coisa sair para o lado.
