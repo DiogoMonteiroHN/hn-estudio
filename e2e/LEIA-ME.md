@@ -30,6 +30,13 @@ Uma linha em `ECRAS` no `testes.mjs`: `id`, `barra` (texto do botão na barra la
 e, se quiser, `tambem` (outro texto que tem de aparecer). Um separador do Montar é uma linha em `SEPARADORES`: percorre-se
 com um projecto já analisado, em Simples e Profissional, nos dois temas, e falha se algo sair do ecrã para o lado.
 
+## O que se conta
+A lista de testes lê-se do próprio código (`passo("…"` e `const nome = "…"`). O que não chega a correr aparece com «–», conta para o total e
+põe a corrida a vermelho. Um nome feito por contas não entra sozinho na lista: junta-o em `previstos()`.
+
+O vídeo de teste tem 6 s e a máquina do GitHub pode ser lenta: o que se vê com ele a tocar observa-se dentro da página, a cada imagem, e não
+com perguntas seguidas do teste.
+
 ## Por fazer
 - (feito) Importar → primeiro corte (whisper, sem chaves) → exportar, com os ganchos da F1
 

@@ -50,6 +50,20 @@ const resultados = [];
 const falhar = (nome, motivo) => resultados.push({ nome, ok: false, motivo });
 const passar = (nome, nota) => resultados.push({ nome, ok: true, motivo: nota ?? "" });
 
+/** Todos os testes que há, lidos do próprio código: um que não chegue a correr não pode desaparecer da conta. */
+function previstos() {
+  const nomes = ["arranque", "tema claro ao arrancar, escuro só por escolha", "capa com vídeo", "capa da peça no projecto"];
+  for (const tema of ["claro", "escuro"]) {
+    nomes.push(...ECRAS.map((e) => `${tema} · ${e.id}`));
+    for (const s of SEPARADORES) for (const modo of ["Profissional", "Simples"]) nomes.push(`${tema} · montar · ${s.nome} · ${modo}`);
+  }
+  for (const f of ["testes.mjs", "envato.mjs"]) {
+    const codigo = readFileSync(path.join(aqui, f), "utf8");
+    nomes.push(...[...codigo.matchAll(/\bpasso\("([^"]+)"/g)].map((m) => `corte · ${m[1]}`), ...[...codigo.matchAll(/const nome = "([^"]+)"/g)].map((m) => m[1]));
+  }
+  return [...new Set(nomes)];
+}
+
 function esperarPorta(porta, ms) {
   const fim = Date.now() + ms;
   return new Promise((ok, erro) => {
@@ -719,38 +733,46 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     : null;
 
   // Música (F2): escolhe-se, toca no visor a acompanhar o relógio, e sai no vídeo exportado.
-  if (!(await passo("música: tocar no visor", async () => {
+  const musicaNoVisor = await passo("música: tocar no visor", async () => {
     await separador(browser, "Som");
     if ((await clicarBotao(browser, "Escolher música")) !== "ok") throw new Error("botão «Escolher música» indisponível");
     await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
     await (await browser.$(".visor-regua")).click();
     await browser.keys("Home");
     await browser.pause(500);
-    await browser.keys(" ");
-    const ver = () => browser.execute(() => {
+    // Observa-se dentro da página, a cada imagem: o vídeo tem 6 s, e numa máquina lenta acabava entre duas perguntas do teste.
+    await browser.execute(() => {
       const p = document.querySelector(".visor-palco");
-      const a = p.querySelector("audio.visor-musica");
-      return { t: Number(p.dataset.t), musica: a.currentTime * 1000, volume: a.volume, parada: a.paused, aTocar: p.dataset.aTocar === "true" };
+      const log = (window.__hnMusica = []);
+      const ver = () => {
+        const a = p.querySelector("audio.visor-musica");
+        if (a && p.dataset.aTocar === "true") log.push([Number(p.dataset.t), a.currentTime * 1000, a.volume, a.paused, performance.now()]);
+        if (log.length < 5000 && window.__hnMusica === log) requestAnimationFrame(ver);
+      };
+      ver();
     });
-    await browser.waitUntil(async () => (await ver()).t > 1500, { timeout: 15_000, interval: 100, timeoutMsg: "o visor não avançou" });
-    const vistas = [];
-    for (let i = 0; i < 6; i++) {
-      const x = await ver();
-      if (x.aTocar) vistas.push(x);
-      await browser.pause(200);
-    }
+    await browser.keys(" ");
+    await browser.waitUntil(() => browser.execute(() => {
+      const d = document.querySelector(".visor-palco").dataset;
+      return window.__hnMusica.length > 0 && d.aTocar === "false" && d.t === d.total;
+    }), { timeout: 45_000, interval: 300, timeoutMsg: "o visor não tocou até ao fim" });
     await foto("94-musica-no-visor");
-    console.log(`[música] ${JSON.stringify(vistas)}`);
-    if (vistas.length < 2) throw new Error("o visor parou cedo demais para ver a música");
-    if (vistas.some((x) => x.parada)) throw new Error("o vídeo tocava e a música não");
-    if (vistas.some((x) => Math.abs(x.musica - x.t) > 350)) throw new Error("a música não acompanha o relógio");
-    if (!vistas.some((x) => x.volume > 0)) throw new Error("a música estava sem volume");
-    await browser.waitUntil(async () => !(await ver()).aTocar, { timeout: 30_000, interval: 300, timeoutMsg: "o visor não chegou ao fim" });
+    // O primeiro segundo e meio é o arranque.
+    const vistas = (await browser.execute(() => window.__hnMusica.splice(0))).filter((x) => x[0] > 1500);
+    const paradas = vistas.filter((x) => x[3]).length;
+    const pior = Math.max(...vistas.map((x) => Math.abs(x[1] - x[0])));
+    const intervalo = Math.max(...vistas.slice(1).map((x, i) => x[4] - vistas[i][4]));
+    console.log(`[música] ${vistas.length} imagens, ${paradas} com a música parada, pior desvio ${Math.round(pior)} ms, maior espera entre imagens ${Math.round(intervalo)} ms`);
+    if (vistas.length < 30) throw new Error(`só se viram ${vistas.length} imagens com o vídeo a tocar`);
+    if (paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${paradas} de ${vistas.length} imagens`);
+    if (pior > 350) throw new Error(`a música não acompanha o relógio: ${Math.round(pior)} ms`);
+    if (!vistas.some((x) => x[2] > 0)) throw new Error("a música estava sem volume");
     await browser.pause(400);
-    if (!(await ver()).parada) throw new Error("a música continuou depois de o visor parar");
-  }))) return;
+    if (!(await browser.execute(() => document.querySelector("audio.visor-musica").paused))) throw new Error("a música continuou depois de o visor parar");
+  });
 
-  await passo("exportar com música", async () => {
+  // Só este precisa da música no visor; os outros testes correm à mesma.
+  if (musicaNoVisor) await passo("exportar com música", async () => {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
     rmSync(mp4, { force: true }); // o da exportação sem música: tem de aparecer um novo
     const { total } = await visor(browser);
@@ -1804,9 +1826,16 @@ async function testarCamaras(browser, erros) {
       ver();
     });
     const antesDaTroca = planos().length;
+    // A tecla carrega-se dentro da página, ainda no primeiro plano: numa máquina lenta o vídeo já ia no fim.
+    await browser.execute(() => {
+      const p = document.querySelector(".visor-palco");
+      const ver = () => {
+        if (p.dataset.aTocar === "true" && Number(p.dataset.t) > 800) window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+        else requestAnimationFrame(ver);
+      };
+      ver();
+    });
     await browser.keys(" ");
-    await browser.pause(1000);
-    await browser.keys("1");
     await browser.waitUntil(() => planos().length > antesDaTroca, { timeout: 10_000, interval: 200, timeoutMsg: "a tocar, a tecla 1 não trocou de câmara" });
     await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 40_000, interval: 300, timeoutMsg: "depois da troca o visor não chegou ao fim" });
     const seguido = (await browser.execute(() => window.__hnSomSeguido.splice(0))).filter((x) => x[1].length === 1);
@@ -2033,13 +2062,17 @@ async function main() {
     driver.kill();
   }
 
+  const corridos = new Set(resultados.map((r) => r.nome));
+  const porCorrer = previstos().filter((n) => !corridos.has(n));
   const linhas = resultados.map((r) => `${r.ok ? "✓" : "✗"} ${r.nome}${r.motivo ? ` — ${r.motivo}` : ""}`);
+  linhas.push(...porCorrer.map((n) => `– ${n} — não corrido`));
   const falhados = resultados.filter((r) => !r.ok).length;
-  const resumo = `# Testes ponta a ponta\n\n${resultados.length - falhados} passaram, ${falhados} falharam.\n\n${linhas.join("\n")}\n`;
+  const resumo = `# Testes ponta a ponta\n\n${resultados.length - falhados} passaram, ${falhados} falharam, ${porCorrer.length} não corridos, em ${resultados.length + porCorrer.length}.\n\n${linhas.join("\n")}\n`;
   writeFileSync(path.join(CAPTURAS, "resumo.md"), resumo);
   console.log(resumo);
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, resumo, { flag: "a" });
-  process.exit(falhados ? 1 : 0);
+  // Sem ffmpeg saltam-se de propósito; com ele, um teste que não correu não é um verde.
+  process.exit(falhados || (porCorrer.length && process.env.FFMPEG) ? 1 : 0);
 }
 
 main().catch((e) => {
