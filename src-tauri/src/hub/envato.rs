@@ -4,7 +4,12 @@
 //! Escondido (`VITE_ENVATO`) e desligado no Hub até a Envato aceitar por escrito uma aplicação nossa.
 //!
 //! Licenciar e gerar gastam: só com `confirmado`, uma vez, e nunca se repetem sozinhos. Guardar o ficheiro é outro passo, e
-//! esse pode repetir-se sem voltar a pagar.
+//! esse pode repetir-se sem voltar a pagar. Uma geração que demora fica no Hub e pergunta-se por ela (`acompanhar`).
+//!
+//! Experimentar descarrega só a amostra daquele item, quando a pessoa carrega: nunca a lista toda.
+//!
+//! `HN_TESTE_ENVATO=http://127.0.0.1:<porta>` (só nos testes automáticos) troca o Hub e a Envato por um servidor a fingir
+//! neste computador. Só aceita este computador: não há maneira de chegar por aqui à Envato verdadeira.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -24,7 +29,10 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::cliente::{erro_da_funcao, sem_resposta, ClienteDoHub};
 use super::config::CHAVE_PUBLICA;
+use crate::corte::{copias, exportar, ferramentas, musica, sondar};
+use crate::projecto::Musica;
 use crate::ritmo::biblioteca::{self, Item as NaBiblioteca, Tipo};
+use crate::ritmo::Contagem;
 
 /// As mesmas portas de `_shared/editorEnvato.ts` no Hub.
 const PORTAS: [u16; 3] = [47811, 47812, 47813];
@@ -32,7 +40,45 @@ const ESPERAR_PELO_NAVEGADOR: Duration = Duration::from_secs(300);
 /// Gerar um vídeo leva minutos; o Hub desiste antes disto.
 const TEMPO: Duration = Duration::from_secs(390);
 const MAXIMO_BYTES: u64 = 4 << 30;
+const MAXIMO_DA_AMOSTRA: u64 = 100 << 20;
+/// Uma imagem entra no vídeo como um plano parado deste tamanho, que se apara.
+const SEGUNDOS_DA_IMAGEM: &str = "6";
 const TALVEZ_FEITO: &str = "A ligação ao Hub caiu e a Envato pode ter feito o pedido. Vê na tua conta Envato antes de o repetires.";
+
+/// O que correu mal: a frase para a pessoa e, se o ecrã tiver um estado próprio para isso, qual (`por_ligar`, `caducada`,
+/// `sem_creditos`, `impedido`, `sem_resposta`, `talvez_feito`, `sem_rede` ou `sem_sessao`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Falha {
+    pub codigo: Option<String>,
+    pub mensagem: String,
+}
+impl Falha {
+    fn de(codigo: &str, mensagem: impl Into<String>) -> Self {
+        Falha { codigo: Some(codigo.into()), mensagem: mensagem.into() }
+    }
+}
+impl From<String> for Falha {
+    fn from(mensagem: String) -> Self {
+        Falha { codigo: None, mensagem }
+    }
+}
+impl From<&str> for Falha {
+    fn from(m: &str) -> Self {
+        m.to_string().into()
+    }
+}
+
+/// O servidor a fingir dos testes automáticos, se o houver.
+fn a_fingir() -> Option<Url> {
+    std::env::var("HN_TESTE_ENVATO").ok().as_deref().and_then(neste_computador)
+}
+fn neste_computador(t: &str) -> Option<Url> {
+    Url::parse(t).ok().filter(|u| u.scheme() == "http" && u.host_str() == Some("127.0.0.1") && u.port().is_some() && u.username().is_empty())
+}
+/// A Envato pode aparecer nesta versão por estar a ser testada?
+pub fn em_teste() -> bool {
+    a_fingir().is_some()
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct EstadoDaEnvato {
@@ -50,6 +96,31 @@ pub struct ItemDaEnvato {
     pub autor: Option<String>,
     pub duracao_s: Option<f64>,
     pub pagina: Option<String>,
+    /// Amostra para experimentar, e miniatura.
+    #[serde(default)]
+    pub previa: Option<String>,
+    #[serde(default)]
+    pub miniatura: Option<String>,
+    #[serde(default)]
+    pub bpm: Option<f64>,
+    /// Porque não se pode usar com esta conta.
+    #[serde(default)]
+    pub impedido: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Custo {
+    /// `None` = a Envato não disse.
+    pub creditos: Option<f64>,
+    pub restam: Option<f64>,
+}
+
+/// O que uma geração devolve: o ficheiro, ou que ainda se está a fazer.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Geracao {
+    Pronta(FicheiroDaEnvato),
+    AFazer { a_fazer: bool },
 }
 
 /// O que se licenciou ou gerou, por descarregar.
@@ -59,25 +130,53 @@ pub struct FicheiroDaEnvato {
     pub nome: String,
     pub licenca: Option<String>,
     pub creditos: Option<f64>,
+    #[serde(default)]
+    pub certificado: Option<String>,
     pub feito_com_ia: bool,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Guardado {
-    pub caminho: String,
-    /// `musica` ou `video`: entrou na biblioteca. `None`: ficou só na pasta.
-    pub tipo: Option<Tipo>,
+/// Para que serve o que se descarregou.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Uso {
+    Musica,
+    Efeito,
+    Voz,
+    Video,
+    Imagem,
 }
 
-async fn pedir<T: DeserializeOwned>(hub: &ClienteDoHub, corpo: Value) -> Result<T, String> {
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct Guardado {
+    /// O que se põe no vídeo (de uma imagem, o plano parado feito dela).
+    pub caminho: String,
+    pub nome: String,
+    pub duracao_ms: i64,
+    /// Falso num ZIP: ficou na pasta, por abrir.
+    pub serve: bool,
+    pub certificado: Option<String>,
+    /// Uma cópia leve que o ecrã pode mostrar.
+    pub previa: Option<String>,
+    pub aviso: Option<String>,
+}
+
+async fn pedir<T: DeserializeOwned>(hub: &ClienteDoHub, corpo: Value) -> Result<T, Falha> {
     let gasta = corpo.get("confirmado").is_some();
-    let caiu = |e: reqwest::Error| if gasta && !e.is_connect() { TALVEZ_FEITO.to_string() } else { sem_resposta(&e) };
-    let s = hub.sessao_valida().await?;
+    let talvez = || Falha::de("talvez_feito", TALVEZ_FEITO);
+    let caiu = |e: reqwest::Error| if gasta && !e.is_connect() { talvez() } else { Falha::de("sem_rede", sem_resposta(&e)) };
+    let (base, token) = match a_fingir() {
+        Some(u) => (u.as_str().trim_end_matches('/').to_string(), "teste".to_string()),
+        None => match hub.sessao_valida().await {
+            Ok(s) => (hub.base.clone(), s.token),
+            // Sem rede a sessão fica; se já não há, é preciso entrar.
+            Err(e) => return Err(Falha::de(if hub.tem_sessao().await { "sem_rede" } else { "sem_sessao" }, e)),
+        },
+    };
     let r = hub
         .http
-        .post(format!("{}/functions/v1/editor-envato", hub.base))
+        .post(format!("{base}/functions/v1/editor-envato"))
         .header("apikey", CHAVE_PUBLICA)
-        .bearer_auth(&s.token)
+        .bearer_auth(&token)
         .timeout(TEMPO)
         .json(&corpo)
         .send()
@@ -88,13 +187,17 @@ async fn pedir<T: DeserializeOwned>(hub: &ClienteDoHub, corpo: Value) -> Result<
     let v: Value = serde_json::from_str(&texto).unwrap_or_default();
     // Um erro que chega tarde vem com estado 200 e o erro no corpo.
     if !estado.is_success() || v.get("error").is_some() {
-        return Err(erro_da_funcao(estado.as_u16(), &texto));
+        let codigo = if estado.as_u16() == 401 { Some("sem_sessao".into()) } else { v.get("codigo").and_then(|c| c.as_str()).map(String::from) };
+        return Err(Falha { codigo, mensagem: erro_da_funcao(estado.as_u16(), &texto) });
     }
-    serde_json::from_value(v).map_err(|_| if gasta { TALVEZ_FEITO.into() } else { "Resposta do Hub inesperada.".into() })
+    serde_json::from_value(v).map_err(|_| if gasta { talvez() } else { "Resposta do Hub inesperada.".into() })
 }
 
 /// Só https e só nos domínios da Envato (o Hub já o conferiu; aqui abre-se ou descarrega-se neste computador).
 fn da_envato(url: &Url) -> bool {
+    if let Some(f) = a_fingir() {
+        return url.origin() == f.origin();
+    }
     let casa = url.host_str().unwrap_or_default();
     url.scheme() == "https" && url.port().is_none() && ["envato.com", "envatousercontent.com"].iter().any(|d| casa == *d || casa.strip_suffix(d).is_some_and(|r| r.ends_with('.')))
 }
@@ -150,7 +253,7 @@ struct Inicio {
 #[derive(Deserialize)]
 struct Qualquer {}
 
-async fn ligar(hub: &ClienteDoHub, portas: &[u16], abrir: impl FnOnce(&Url) -> Result<(), String>) -> Result<(), String> {
+async fn ligar(hub: &ClienteDoHub, portas: &[u16], abrir: impl FnOnce(&Url) -> Result<(), String>) -> Result<(), Falha> {
     let mut porta = None;
     for p in portas {
         porta = TcpListener::bind(("127.0.0.1", *p)).await.ok();
@@ -190,7 +293,13 @@ fn caminho_livre(pasta: &Path, f: &FicheiroDaEnvato) -> Result<PathBuf, String> 
         .ok_or_else(|| "Já há demasiados ficheiros com este nome.".into())
 }
 
-async fn descarregar(http: &reqwest::Client, url: Url, destino: &Path) -> Result<(), String> {
+/// Cliente que só segue desvios para dentro da Envato.
+fn cliente() -> Result<reqwest::Client, String> {
+    let desvios = reqwest::redirect::Policy::custom(|a| if a.previous().len() < 5 && da_envato(a.url()) { a.follow() } else { a.stop() });
+    reqwest::Client::builder().redirect(desvios).connect_timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())
+}
+
+async fn descarregar(http: &reqwest::Client, url: Url, destino: &Path, maximo: u64) -> Result<(), String> {
     const CAIU: &str = "Não consegui descarregar da Envato. Carrega em «Guardar» outra vez: não volta a gastar.";
     let mut r = http.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|_| CAIU)?;
     let no_disco = |e: std::io::Error| format!("Não consegui escrever no disco (cheio?): {e}");
@@ -200,7 +309,7 @@ async fn descarregar(http: &reqwest::Client, url: Url, destino: &Path) -> Result
         let (total, mut tenho) = (r.content_length(), 0u64);
         while let Some(b) = tokio::time::timeout(Duration::from_secs(60), r.chunk()).await.map_err(|_| CAIU)?.map_err(|_| CAIU)? {
             tenho += b.len() as u64;
-            if tenho > MAXIMO_BYTES {
+            if tenho > maximo {
                 return Err("O ficheiro é grande demais.".to_string());
             }
             f.write_all(&b).await.map_err(no_disco)?;
@@ -220,41 +329,133 @@ async fn descarregar(http: &reqwest::Client, url: Url, destino: &Path) -> Result
 }
 
 /// Entra na biblioteca como o que vem da pasta vigiada, mas já com as respostas dadas.
-fn juntar_a_biblioteca(lista: &Path, caminho: &Path, f: &FicheiroDaEnvato) -> Result<Option<Tipo>, String> {
-    let Some(tipo) = biblioteca::tipo_de(caminho) else { return Ok(None) };
+fn juntar_a_biblioteca(lista: &Path, caminho: &Path, f: &FicheiroDaEnvato, certificado: Option<String>) -> Result<(), String> {
     let item = biblioteca::ler_item(caminho)?;
+    let musica = item.tipo == Tipo::Musica;
     let origem = Some("envato".to_string());
-    biblioteca::juntar(lista, vec![NaBiblioteca { origem, licenca: f.licenca.clone(), feito_com_ia: f.feito_com_ia, ..item }])?;
-    if tipo == Tipo::Musica {
+    biblioteca::juntar(lista, vec![NaBiblioteca { origem, licenca: f.licenca.clone(), certificado, feito_com_ia: f.feito_com_ia, ..item }])?;
+    if musica {
         let _ = biblioteca::contagem(lista, caminho); // sem batidas conta-se ao usar
     }
-    Ok(Some(tipo))
+    Ok(())
+}
+
+fn ffmpeg(args: impl FnOnce(&mut std::process::Command), destino: &Path, porque: &str) -> Result<(), String> {
+    let parcial = destino.with_extension("parcial.mp4");
+    let mut c = ferramentas::comando("ffmpeg");
+    c.args(["-v", "error", "-nostdin", "-y"]);
+    args(&mut c);
+    let r = c.args(["-movflags", "+faststart"]).arg(&parcial).output().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
+    if !r.status.success() {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(porque.into());
+    }
+    std::fs::rename(&parcial, destino).map_err(|e| format!("{porque}: {e}"))
+}
+
+/// Um plano parado feito de uma imagem, ao lado dela, com as cores de ecrã (Rec.709).
+fn plano_da_imagem(imagem: &Path) -> Result<PathBuf, String> {
+    let destino = imagem.with_extension("mp4");
+    ffmpeg(
+        |c| {
+            c.args(["-loop", "1", "-framerate", "30", "-t", SEGUNDOS_DA_IMAGEM, "-i"]).arg(imagem);
+            c.args(["-vf", "scale='trunc(min(iw,2160)/2)*2':-2:out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1"]);
+            c.args(exportar::args_codificador(exportar::codificador()));
+            c.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
+        },
+        &destino,
+        "Não consegui abrir esta imagem",
+    )?;
+    Ok(destino)
+}
+
+/// Uma cópia leve na cache das cópias, o único sítio que o ecrã abre.
+fn copia_para_ver(pasta: &Path, de: &Path, som: bool) -> Result<PathBuf, String> {
+    let meta = std::fs::metadata(de).map_err(|e| e.to_string())?;
+    let destino = pasta.join(format!("envato-{:016x}.mp4", copias::fnv1a(&format!("{}|{}", de.display(), meta.len()))));
+    if destino.is_file() {
+        return Ok(destino);
+    }
+    std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
+    ffmpeg(
+        |c| {
+            c.arg("-i").arg(de);
+            if som {
+                c.args(["-map", "0:a:0"]);
+            } else {
+                c.args(["-vf", "scale='trunc(min(iw,540)/2)*2':-2,format=yuv420p"]).args(copias::args_codificador(exportar::codificador(), 30));
+            }
+            c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]);
+        },
+        &destino,
+        "A Envato deu um ficheiro que não se lê",
+    )?;
+    Ok(destino)
+}
+
+/// O que se descarregou, pronto a pôr no vídeo.
+fn preparar(lista: &Path, cache: &Path, caminho: &Path, uso: Uso, f: &FicheiroDaEnvato, certificado: Option<String>) -> Result<Guardado, String> {
+    let nome = |c: &Path| c.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let e = |x: &str| caminho.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
+    let base = Guardado { caminho: caminho.to_string_lossy().into_owned(), nome: nome(caminho), certificado: certificado.clone(), ..Default::default() };
+    if e("zip") {
+        let aviso = format!("Veio num ZIP: abre-o, em {}, e junta o que está lá dentro.", caminho.display());
+        return Ok(Guardado { aviso: Some(aviso), ..base });
+    }
+    let som = matches!(uso, Uso::Musica | Uso::Efeito | Uso::Voz);
+    let fim = if som || biblioteca::tipo_de(caminho).is_some() { caminho.to_path_buf() } else { plano_da_imagem(caminho)? };
+    let duracao_ms = if som { musica::ler(&fim)?.duracao_ms } else { sondar::sondar(&fim)?.duracao_ms };
+    // Os efeitos e as vozes não são músicas: não entram na lista delas.
+    if !matches!(uso, Uso::Efeito | Uso::Voz) {
+        juntar_a_biblioteca(lista, &fim, f, certificado)?;
+    }
+    let previa = copia_para_ver(cache, &fim, som).ok().map(|c| c.to_string_lossy().into_owned());
+    Ok(Guardado { caminho: fim.to_string_lossy().into_owned(), nome: nome(&fim), duracao_ms, serve: true, previa, ..base })
+}
+
+/// O certificado vai para «Certificados», com o nome do ficheiro a que pertence. Se falhar, o ficheiro serve na mesma.
+async fn guardar_certificado(http: &reqwest::Client, url: &str, de: &Path) -> Option<PathBuf> {
+    let url = endereco(url).ok()?;
+    let ext = Path::new(url.path()).extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| ["pdf", "txt"].contains(&e.as_str())).unwrap_or("pdf".into());
+    let pasta = de.parent()?.join("Certificados");
+    tokio::fs::create_dir_all(&pasta).await.ok()?;
+    let destino = pasta.join(format!("{}.{ext}", de.file_stem()?.to_string_lossy()));
+    descarregar(http, url, &destino, 20 << 20).await.ok()?;
+    Some(destino)
 }
 
 // ─── Comandos ───────────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn hub_envato_estado(hub: tauri::State<'_, ClienteDoHub>) -> Result<EstadoDaEnvato, String> {
+pub async fn hub_envato_estado(hub: tauri::State<'_, ClienteDoHub>) -> Result<EstadoDaEnvato, Falha> {
     pedir(&hub, json!({ "accao": "estado" })).await
 }
 
 /// Abre a página da Envato no navegador e espera por ela (até 5 minutos). Chamado outra vez, larga a espera anterior.
 #[tauri::command]
-pub async fn hub_envato_ligar(app: tauri::AppHandle, hub: tauri::State<'_, ClienteDoHub>) -> Result<(), String> {
+pub async fn hub_envato_ligar(app: tauri::AppHandle, hub: tauri::State<'_, ClienteDoHub>) -> Result<(), Falha> {
     static ANTERIOR: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
     let (larga, largada) = oneshot::channel();
     // Substituir o anterior deita-o fora, e a espera dele acaba.
     *ANTERIOR.lock().unwrap_or_else(|e| e.into_inner()) = Some(larga);
     use tauri_plugin_opener::OpenerExt;
+    let abrir = |u: &Url| {
+        if em_teste() {
+            // A fazer de navegador: a página a fingir autoriza e volta logo.
+            tauri::async_runtime::spawn(reqwest::get(u.clone()));
+            return Ok(());
+        }
+        app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| format!("Não consegui abrir o navegador: {e}"))
+    };
     tokio::select! {
-        r = ligar(&hub, &PORTAS, |u| app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| format!("Não consegui abrir o navegador: {e}"))) => r,
+        r = ligar(&hub, &PORTAS, abrir) => r,
         _ = largada => Err("Começaste outra ligação.".into()),
     }
 }
 
 /// `true`: a Envato também anulou a autorização. `false`: apagou-se do Hub, e na Envato acaba por si.
 #[tauri::command]
-pub async fn hub_envato_desligar(hub: tauri::State<'_, ClienteDoHub>) -> Result<bool, String> {
+pub async fn hub_envato_desligar(hub: tauri::State<'_, ClienteDoHub>) -> Result<bool, Falha> {
     #[derive(Deserialize)]
     struct R {
         revogada: bool,
@@ -263,12 +464,64 @@ pub async fn hub_envato_desligar(hub: tauri::State<'_, ClienteDoHub>) -> Result<
 }
 
 #[tauri::command]
-pub async fn hub_envato_procurar(hub: tauri::State<'_, ClienteDoHub>, texto: String, tipo: String) -> Result<Vec<ItemDaEnvato>, String> {
+pub async fn hub_envato_procurar(hub: tauri::State<'_, ClienteDoHub>, texto: String, tipo: String) -> Result<Vec<ItemDaEnvato>, Falha> {
     #[derive(Deserialize)]
     struct R {
         itens: Vec<ItemDaEnvato>,
     }
     pedir::<R>(&hub, json!({ "accao": "procurar", "texto": texto, "tipo": tipo })).await.map(|r| r.itens)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Amostra {
+    /// Cópia na cache, para o ecrã tocar ou mostrar.
+    pub caminho: String,
+    /// Do som: o que o visor precisa para o tocar com o vídeo, e as batidas (só de uma música).
+    pub musica: Option<Musica>,
+    pub contagem: Option<Contagem>,
+}
+
+/// A amostra de um item, para ouvir ou ver antes de licenciar. Um item de cada vez, quando a pessoa carrega.
+#[tauri::command]
+pub async fn hub_envato_amostra(app: tauri::AppHandle, url: String, uso: Uso) -> Result<Amostra, Falha> {
+    let cache = copias::pasta(&app)?;
+    amostra(&cache, &url, uso).await
+}
+
+async fn amostra(cache: &Path, url: &str, uso: Uso) -> Result<Amostra, Falha> {
+    let url = endereco(url)?;
+    tokio::fs::create_dir_all(cache).await.map_err(|e| format!("não consegui criar a cache: {e}"))?;
+    // O nome não pode mudar com a parte que caduca do endereço.
+    let chave = copias::fnv1a(&url.as_str()[..url.as_str().find('?').unwrap_or(url.as_str().len())]);
+    let pronta = cache.join(format!("envato-amostra-{chave:016x}.mp4"));
+    let som = matches!(uso, Uso::Musica | Uso::Efeito | Uso::Voz);
+    if !pronta.is_file() {
+        let bruta = cache.join(format!("envato-amostra-{chave:016x}.bruta"));
+        descarregar(&cliente()?, url, &bruta, MAXIMO_DA_AMOSTRA).await.map_err(|_| Falha::de("sem_rede", "Não consegui ir buscar a amostra à Envato. Tenta outra vez."))?;
+        let (b, p, c) = (bruta.clone(), pronta.clone(), cache.to_path_buf());
+        let feita = tauri::async_runtime::spawn_blocking(move || copia_para_ver(&c, &b, som).and_then(|f| std::fs::rename(f, p).map_err(|e| e.to_string()))).await;
+        let _ = tokio::fs::remove_file(&bruta).await;
+        feita.map_err(|e| e.to_string())??;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let musica = som.then(|| musica::ler(&pronta)).transpose()?;
+        let contagem = (uso == Uso::Musica).then(|| crate::ritmo::contar(&pronta).ok()).flatten();
+        Ok(Amostra { caminho: pronta.to_string_lossy().into_owned(), musica, contagem })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Quanto custa gerar isto. Não gasta.
+#[tauri::command]
+pub async fn hub_envato_custo(hub: tauri::State<'_, ClienteDoHub>, tipo: Uso, texto: String) -> Result<Custo, Falha> {
+    pedir(&hub, json!({ "accao": "custo", "tipo": tipo, "texto": texto })).await
+}
+
+/// Como está uma geração que ficou a fazer-se. Não gasta.
+#[tauri::command]
+pub async fn hub_envato_acompanhar(hub: tauri::State<'_, ClienteDoHub>, pedido: String) -> Result<Geracao, Falha> {
+    pedir(&hub, json!({ "accao": "acompanhar", "pedido": pedido })).await
 }
 
 /// A página de um item, no navegador, para ver ou ouvir antes de licenciar.
@@ -287,7 +540,7 @@ pub async fn hub_envato_licenciar(
     item: String,
     projecto: String,
     peca: Option<String>,
-) -> Result<FicheiroDaEnvato, String> {
+) -> Result<FicheiroDaEnvato, Falha> {
     pedir(&hub, json!({ "accao": "licenciar", "pedido": pedido, "confirmado": confirmado, "item": item, "projecto": projecto, "peca": peca })).await
 }
 
@@ -296,31 +549,37 @@ pub async fn hub_envato_gerar(
     hub: tauri::State<'_, ClienteDoHub>,
     pedido: String,
     confirmado: bool,
-    tipo: String,
+    tipo: Uso,
     texto: String,
     peca: Option<String>,
-) -> Result<FicheiroDaEnvato, String> {
+) -> Result<Geracao, Falha> {
     pedir(&hub, json!({ "accao": "gerar", "pedido": pedido, "confirmado": confirmado, "tipo": tipo, "texto": texto, "peca": peca })).await
 }
 
 /// Descarrega o que já se licenciou ou gerou para «Documentos/HN Estúdio/Envato» (pasta permanente: os projectos guardam o
 /// caminho). Pode repetir-se: não gasta.
 #[tauri::command]
-pub async fn hub_envato_guardar(app: tauri::AppHandle, ficheiro: FicheiroDaEnvato) -> Result<Guardado, String> {
+pub async fn hub_envato_guardar(app: tauri::AppHandle, ficheiro: FicheiroDaEnvato, uso: Uso) -> Result<Guardado, Falha> {
     let pasta = app.path().document_dir().map_err(|e| e.to_string())?.join("HN Estúdio").join("Envato");
     let url = endereco(&ficheiro.url)?;
     tokio::fs::create_dir_all(&pasta).await.map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
     let destino = caminho_livre(&pasta, &ficheiro)?;
-    let desvios = reqwest::redirect::Policy::custom(|a| if a.previous().len() < 5 && da_envato(a.url()) { a.follow() } else { a.stop() });
-    let http = reqwest::Client::builder().redirect(desvios).connect_timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
-    descarregar(&http, url, &destino).await?;
-    let lista = biblioteca::ficheiro(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let tipo = juntar_a_biblioteca(&lista, &destino, &ficheiro)?;
-        Ok(Guardado { caminho: destino.to_string_lossy().into_owned(), tipo })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let http = cliente()?;
+    descarregar(&http, url, &destino, MAXIMO_BYTES).await?;
+    let certificado = match &ficheiro.certificado {
+        Some(u) => guardar_certificado(&http, u, &destino).await,
+        None => None,
+    };
+    let faltou = ficheiro.certificado.is_some() && certificado.is_none();
+    let (lista, cache) = (biblioteca::ficheiro(&app)?, copias::pasta(&app)?);
+    let mut g = tauri::async_runtime::spawn_blocking(move || preparar(&lista, &cache, &destino, uso, &ficheiro, certificado.map(|c| c.to_string_lossy().into_owned())))
+        .await
+        .map_err(|e| e.to_string())??;
+    if faltou {
+        let aviso = "O certificado da licença não veio: está na tua conta Envato.";
+        g.aviso = Some(g.aviso.map_or(aviso.into(), |a| format!("{a} {aviso}")));
+    }
+    Ok(g)
 }
 
 #[cfg(test)]
@@ -337,7 +596,7 @@ mod testes {
         base
     }
     fn ficheiro(nome: &str) -> FicheiroDaEnvato {
-        FicheiroDaEnvato { url: "https://download.envatousercontent.com/x".into(), nome: nome.into(), licenca: Some("LIC/1".into()), creditos: None, feito_com_ia: true }
+        FicheiroDaEnvato { url: "https://download.envatousercontent.com/x".into(), nome: nome.into(), licenca: Some("LIC/1".into()), creditos: None, certificado: None, feito_com_ia: true }
     }
     fn pasta() -> PathBuf {
         let p = std::env::temp_dir().join(format!("hn-envato-{}", crate::projecto::novo_id()));
@@ -399,10 +658,59 @@ mod testes {
 
     #[tokio::test]
     async fn o_erro_que_chega_tarde_e_o_pedido_que_pode_ter_gasto() {
-        let r = Router::new().route("/functions/v1/editor-envato", post(|Json(c): Json<Value>| async move { if c["accao"] == "gerar" { "   lixo" } else { "   {\"error\":\"A Envato recusou o pedido.\"}" } }));
+        let r = Router::new().route("/functions/v1/editor-envato", post(|Json(c): Json<Value>| async move { if c["accao"] == "gerar" { "   lixo" } else { "   {\"error\":\"Já não tens créditos.\",\"codigo\":\"sem_creditos\"}" } }));
         let hub = ClienteDoHub::de_teste(&servir(r).await);
-        assert_eq!(pedir::<Qualquer>(&hub, json!({ "accao": "prever" })).await.err().unwrap(), "A Envato recusou o pedido.");
-        assert_eq!(pedir::<Qualquer>(&hub, json!({ "accao": "gerar", "confirmado": true })).await.err().unwrap(), TALVEZ_FEITO);
+        assert_eq!(pedir::<Qualquer>(&hub, json!({ "accao": "prever" })).await.err().unwrap(), Falha::de("sem_creditos", "Já não tens créditos."));
+        assert_eq!(pedir::<Qualquer>(&hub, json!({ "accao": "gerar", "confirmado": true })).await.err().unwrap(), Falha::de("talvez_feito", TALVEZ_FEITO));
+        // Hub em baixo: sem ligação, nada se gastou.
+        let sem = ClienteDoHub::de_teste("http://127.0.0.1:9");
+        assert_eq!(pedir::<Qualquer>(&sem, json!({ "accao": "gerar", "confirmado": true })).await.err().unwrap().codigo.as_deref(), Some("sem_rede"));
+        let ninguem = ClienteDoHub::default();
+        assert_eq!(pedir::<Qualquer>(&ninguem, json!({ "accao": "estado" })).await.err().unwrap().codigo.as_deref(), Some("sem_sessao"));
+    }
+
+    #[test]
+    fn o_servidor_a_fingir_so_pode_ser_este_computador() {
+        assert!(neste_computador("http://127.0.0.1:4555").is_some());
+        for mau in ["https://app.envato.com", "http://127.0.0.1", "http://127.0.0.1.mau.pt:80", "http://envato.com:4555", "http://127.0.0.1:1@envato.com:4555", ""] {
+            assert!(neste_computador(mau).is_none(), "{mau}");
+        }
+        assert!(!em_teste(), "sem a variável, nada disto existe");
+    }
+
+    #[test]
+    fn a_geracao_le_se_pronta_ou_a_fazer() {
+        assert_eq!(serde_json::from_value::<Geracao>(json!({ "a_fazer": true })).unwrap(), Geracao::AFazer { a_fazer: true });
+        let f = serde_json::to_value(ficheiro("x.wav")).unwrap();
+        assert!(matches!(serde_json::from_value::<Geracao>(f).unwrap(), Geracao::Pronta(_)));
+        assert!(serde_json::from_value::<Geracao>(json!({ "outra": 1 })).is_err());
+    }
+
+    /// Uma imagem entra como plano parado, um efeito não vai para a lista das músicas, um ZIP diz-se.
+    #[test]
+    fn cada_coisa_fica_pronta_para_o_sitio_dela() {
+        let p = pasta();
+        let gerar = |args: &[&str], nome: &str| {
+            let f = p.join(nome);
+            assert!(std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i"]).args(args).arg(&f).status().unwrap().success());
+            f
+        };
+        let (lista, cache) = (p.join("biblioteca.json"), p.join("cache"));
+        let conhecidos = || biblioteca::juntar(&lista, vec![]).unwrap();
+        let imagem = gerar(&["color=c=red:s=301x201:d=1", "-frames:v", "1"], "Neve.png");
+        let g = preparar(&lista, &cache, &imagem, Uso::Imagem, &ficheiro("Neve.png"), Some("c.pdf".into())).unwrap();
+        assert_eq!((g.nome.as_str(), g.serve, g.certificado.as_deref()), ("Neve.mp4", true, Some("c.pdf")));
+        assert!((5900..=6100).contains(&g.duracao_ms), "{}", g.duracao_ms);
+        assert!(Path::new(&g.previa.unwrap()).starts_with(&cache));
+        assert_eq!(sondar::sondar(Path::new(&g.caminho)).unwrap().cor.curva.as_deref(), Some("rec709"));
+        assert_eq!((conhecidos()[0].tipo, conhecidos()[0].certificado.clone()), (Tipo::Video, Some("c.pdf".into())));
+        let efeito = gerar(&["sine=d=0.3"], "Sino.wav");
+        assert!((250..=350).contains(&preparar(&lista, &cache, &efeito, Uso::Efeito, &ficheiro("Sino.wav"), None).unwrap().duracao_ms));
+        assert_eq!(conhecidos().len(), 1);
+        std::fs::write(p.join("x.zip"), b"PK").unwrap();
+        let z = preparar(&lista, &cache, &p.join("x.zip"), Uso::Musica, &ficheiro("x.zip"), None).unwrap();
+        assert!(!z.serve && z.aviso.unwrap().contains("ZIP"));
+        std::fs::remove_dir_all(p).unwrap();
     }
 
     #[test]
@@ -428,11 +736,12 @@ mod testes {
         let http = reqwest::Client::new();
         let f = ficheiro("Leve.wav");
         let destino = caminho_livre(&p, &f).unwrap();
-        assert!(descarregar(&http, Url::parse(&format!("{base}/vazio")).unwrap(), &destino).await.unwrap_err().contains("não volta a gastar"));
+        assert!(descarregar(&http, Url::parse(&format!("{base}/vazio")).unwrap(), &destino, MAXIMO_BYTES).await.unwrap_err().contains("não volta a gastar"));
         assert!(!destino.exists() && !destino.with_extension("parcial").exists());
-        descarregar(&http, Url::parse(&format!("{base}/x")).unwrap(), &destino).await.unwrap();
+        descarregar(&http, Url::parse(&format!("{base}/x")).unwrap(), &destino, 10).await.unwrap_err();
+        descarregar(&http, Url::parse(&format!("{base}/x")).unwrap(), &destino, MAXIMO_BYTES).await.unwrap();
         let lista = p.join("biblioteca.json");
-        assert_eq!(juntar_a_biblioteca(&lista, &destino, &f).unwrap(), Some(Tipo::Musica));
+        juntar_a_biblioteca(&lista, &destino, &f, None).unwrap();
         let v = biblioteca::juntar(&lista, vec![]).unwrap();
         assert_eq!((v[0].origem.as_deref(), v[0].licenca.as_deref(), v[0].feito_com_ia, v[0].por_perguntar), (Some("envato"), Some("LIC/1"), true, false));
         std::fs::remove_dir_all(p).unwrap();

@@ -267,7 +267,7 @@ pub(super) fn experimentar_codificador(c: &str) -> Result<(), String> {
     if r.status.success() { Ok(()) } else { Err(placa::porque_falhou(&String::from_utf8_lossy(&r.stderr))) }
 }
 
-pub(super) fn args_codificador(c: &str) -> Vec<String> {
+pub(crate) fn args_codificador(c: &str) -> Vec<String> {
     let v: &[&str] = match c {
         "libx264" => &["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high"],
         "h264_nvenc" => &["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", "19", "-b:v", "12M", "-maxrate", "16M", "-bufsize", "24M", "-profile:v", "high"],

@@ -107,13 +107,32 @@ Não é a arte: `drive_file_id` num reels continua a ser o vídeo. Sem capa, tud
 **Falta, por esta ordem:** (1) um post de teste para confirmar que a capa aparece; (2) o editor passar a gravar o id ao
 subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 
-## Envato pelo Hub (22/12/2026 — escondida; falta a Envato aceitar por escrito uma aplicação nossa)
-- Cada pessoa liga a sua conta. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
-- **Dois interruptores, ambos desligados:** `VITE_ENVATO=1` ao compilar mostra o cartão; no Hub, `editor_envato_config.ligada`.
+## Envato no editor (22/12/2026 — escondida; falta a Envato aceitar por escrito uma aplicação nossa)
+- Cada pessoa liga a sua conta, em **Hoje**. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
+- **Dois interruptores, ambos desligados:** `VITE_ENVATO=1` ao compilar mostra os cartões; no Hub, `editor_envato_config.ligada`.
 - A volta do navegador chega a `127.0.0.1` (portas 47811 a 47813, `src-tauri/src/hub/envato.rs`) e o editor entrega-a ao Hub com a
   sessão de quem começou: assim, um link começado por outra pessoa não liga a conta de ninguém à dela.
-- Licenciar e gerar: com confirmação, um de cada vez, e nunca se repetem sozinhos. Descarregar é outro passo e pode repetir-se.
-- Os ficheiros ficam em «Documentos/HN Estúdio/Envato». Música e vídeo entram na biblioteca do ritmo já com origem, licença e
-  «feito com IA»; imagens e ZIP ficam só na pasta (os ZIP abrem-se à mão).
-- 🔴 **Por provar:** só foi testada contra uma Envato a fingir. Os nomes e campos das ferramentas verdadeiras não se conhecem; no Hub
-  acertam-se num só ficheiro (`_shared/editorEnvato.ts`).
+- **Onde se usa** (`src/ecras/envato/`): em Som, música, efeitos e voz; em Plano, imagem e vídeo de ambiente. Procura-se por palavras ou pelo
+  que se propõe para o objectivo do vídeo (`termos.ts`). Ouve-se com o vídeo a tocar sem mudar o projecto (`experimentar.ts`).
+- **Amostras:** só a do item em que se carrega, nunca a lista toda (os termos proíbem descargas em massa).
+- **Licenciar e gerar:** com confirmação, um de cada vez, e nunca se repetem sozinhos. Descarregar é outro passo e pode repetir-se. O que
+  já se pediu e ainda não está no vídeo fica neste computador (`pendentes.ts`), mesmo fechando o editor.
+- **Gerar:** vê-se o custo (ou que a Envato não o disse), confirma-se, espera-se, vê-se ou ouve-se, e só então entra. Unhas, produto,
+  resultado, cor e pessoas nunca se geram em imagem nem vídeo: recusa o editor e recusa o Hub. É uma lista de palavras: trava o engano.
+- **O que entra** leva origem, licença, certificado (na pasta «Certificados») e «feito com IA»: música em `ritmo`, efeitos e vozes em
+  `sons`, vídeos e imagens em `ritmo.fontes`. Uma imagem entra como plano parado. Os ficheiros ficam em «Documentos/HN Estúdio/Envato»;
+  um ZIP fica lá, por abrir.
+- **Para a IA que monta** propor ambiente: `pedirAmbiente()` em `src/ecras/envato/pedido.ts`. Preenche o cartão; não gasta nem põe nada.
+- 🔴 **Por provar:** só correu contra uma Envato a fingir. Os nomes e campos das ferramentas verdadeiras não se conhecem.
+
+### Para ligar, por esta ordem
+1. O Diogo recebe a resposta **escrita** da Envato: aceita uma aplicação nossa, o ficheiro vem no pedido, e se cobre anúncios pagos.
+2. Hub: juntar o ramo `claude/editor-envato` ao `main`, aplicar `20261222280000_editor_envato.sql` e publicar a função `editor-envato`.
+3. Compilar uma versão do editor com `VITE_ENVATO=1`, só para quem testa, e pôr `editor_envato_config.ligada = true`.
+4. Uma pessoa liga a conta dela em Hoje: é aí que se regista a nossa aplicação na Envato.
+5. Ver a lista verdadeira das ferramentas (juntar nesse dia uma forma de a ver) e acertar, só em `_shared/editorEnvato.ts`: `MAPA`, `lerItem`,
+   `lerFicheiro`, `lerCusto`, `lerTrabalho` e `porqueRecusou`, com o servidor a fingir dos testes igual a ela. Publicar outra vez.
+6. Provar com um item de cada tipo e uma geração barata: preço dito, créditos gastos, licença, certificado e o vídeo exportado.
+7. Pôr `VITE_ENVATO: "1"` no passo `npx tauri build` de `.github/workflows/windows.yml`: a partir daí aparece a todos.
+
+Para desligar tudo de repente: `editor_envato_config.ligada = false`.

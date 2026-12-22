@@ -12,6 +12,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
+import { envatoAFingir, testarEnvato } from "./envato.mjs";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURAS = path.join(aqui, "capturas");
@@ -41,6 +42,9 @@ const SEPARADORES = [
   { id: "texto", nome: "Texto", tambem: "Legendas" },
   { id: "capa", nome: "Capa", tambem: "Escolher o fotograma" },
 ];
+
+/** A Envato e o Hub a fingir (envato.mjs), se houver ffmpeg para fazer as amostras. */
+let envato = null;
 
 const resultados = [];
 const falhar = (nome, motivo) => resultados.push({ nome, ok: false, motivo });
@@ -803,6 +807,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   await testarLote(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
   await testarRitmo(browser, passo, foto, pastaExportar);
+  if (envato) await testarEnvato(browser, passo, foto, envato);
 }
 
 /** Olhos: dividir e medir um bruto corre no computador; vê-lo com a IA pede uma chave, que aqui não há. */
@@ -1553,6 +1558,11 @@ async function main() {
   }
   const musica = gerarMusica();
   if (musica) process.env.HN_TESTE_MUSICA = `${musica}|${gerarMusicaComBatida()}`; // a 2.ª é a de «Juntar do computador»
+
+  if (temFfmpeg) {
+    envato = await envatoAFingir(path.join(aqui, "envato"));
+    process.env.HN_TESTE_ENVATO = envato.endereco; // só aceita este computador: nunca chega à Envato verdadeira
+  }
 
   const argsDriver = ["--port", String(PORTA)];
   if (process.env.MSEDGEDRIVER) argsDriver.push("--native-driver", process.env.MSEDGEDRIVER);

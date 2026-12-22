@@ -91,11 +91,11 @@ export const corteRecuperar = (caminho: string, projecto: Projecto) =>
   invoke<Analise | null>("corte_recuperar", { caminho, projecto });
 
 
-export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null }
+export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null; envato: boolean }
 let ganchos: Promise<GanchosDeTeste> | null = null;
 /** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR / HN_TESTE_MUSICA); null no uso normal. */
 export const testeGanchos = () =>
-  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null })));
+  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null, envato: false })));
 export const corteSugerir = (projecto: Projecto) => invoke<Sugestao[]>("corte_sugerir", { projecto });
 export const corteMontar = (projecto: Projecto) => invoke<LinhaDoTempo>("corte_montar", { projecto });
 /** Os clips depois de uma decisão (`mudadas`) ou de brutos novos, sem deitar fora o que se editou à mão. */

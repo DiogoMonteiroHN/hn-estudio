@@ -46,6 +46,8 @@
 ## Envato e outros ficheiros descarregados — o que o editor faz e não faz
 - O editor **não descarrega nem entra em sites** pela pasta vigiada. O Davi
   descarrega no navegador e o editor repara no que chegou à pasta que ele escolheu (`src-tauri/src/ritmo/vigia.rs`).
+- Com a conta Envato ligada (ainda escondido; `docs/hub.md`), o editor licencia e descarrega **um** ficheiro de cada vez, sempre com a
+  confirmação da pessoa, e guarda o certificado ao lado.
 - Guarda-se neste computador e no projecto só o caminho do ficheiro, a origem, a licença como o Davi a escreveu e se foi
   feito com IA. Nenhum ficheiro se copia para o repositório nem se apaga.
 - O Artlist saiu do editor a 22/12/2026 (decisão do Diogo). O que já estava gravado com essa origem abre na mesma e

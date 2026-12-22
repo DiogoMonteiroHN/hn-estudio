@@ -108,6 +108,12 @@ export function avisosDasFontes(p: Projecto): string[] {
   const fontes = (p.ritmo.fontes ?? []).filter((f) => usados.has(f.bruto_id));
   const nome = (id: string) => semExtensao(p.brutos.find((b) => b.id === id)?.nome ?? "?");
   for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.licenca);
+  for (const s of p.sons ?? []) licenca(`O ${s.tipo === "voz" ? "som da voz" : "efeito"} «${semExtensao(s.nome)}»`, s.licenca);
+  const somDeIa = [
+    ...(faixa?.musica && p.ritmo.feito_com_ia ? [`a música «${semExtensao(faixa.musica.nome)}»`] : []),
+    ...(p.sons ?? []).filter((s) => s.feito_com_ia).map((s) => `«${semExtensao(s.nome)}»`),
+  ];
+  if (somDeIa.length > 0) avisos.push(`Há som feito com IA (${somDeIa.join(", ")}): põe o rótulo de IA ao publicar.`);
   const deIa = fontes.filter((f) => f.feito_com_ia).map((f) => `«${nome(f.bruto_id)}»`);
   if (deIa.length > 0) {
     avisos.push(`Há imagem feita com IA (${deIa.join(", ")}): põe o rótulo de IA ao publicar. Unhas, resultado e cor do produto têm de ser filmados.`);
@@ -116,24 +122,25 @@ export function avisosDasFontes(p: Projecto): string[] {
 }
 
 /** Os brutos que vieram da pasta vigiada, com o que o Davi disse deles. Devolve o mesmo projecto se não houver nada a mudar. */
-export function comFontes(p: Projecto, itens: { caminho: string; origem: string | null; licenca: string | null; feito_com_ia: boolean }[]): Projecto {
+export function comFontes(p: Projecto, itens: { caminho: string; origem: string | null; licenca: string | null; certificado?: string | null; feito_com_ia: boolean }[]): Projecto {
   const de = new Map(itens.filter((x) => x.origem || x.feito_com_ia).map((x) => [x.caminho, x]));
-  const antes = p.ritmo.fontes ?? [];
+  const so = (x: { origem: string | null; licenca: string | null; certificado?: string | null; feito_com_ia?: boolean }) =>
+    ({ origem: x.origem, licenca: x.licenca, certificado: x.certificado ?? null, feito_com_ia: x.feito_com_ia ?? false });
+  const antes = (p.ritmo.fontes ?? []).map((f) => ({ bruto_id: f.bruto_id, ...so(f) }));
   const ids = new Set(p.brutos.map((b) => b.id));
   const fontes = antes.filter((f) => ids.has(f.bruto_id));
   for (const b of p.brutos) {
     const x = de.get(b.original.caminho);
     if (!x) continue;
-    const nova = { bruto_id: b.id, origem: x.origem, licenca: x.licenca, feito_com_ia: x.feito_com_ia };
+    const nova = { bruto_id: b.id, ...so(x) };
     const i = fontes.findIndex((f) => f.bruto_id === b.id);
     if (i < 0) fontes.push(nova);
     else fontes[i] = nova;
   }
   const m = musicaDe(p);
-  const daMusica = m && de.get(m.caminho);
-  const [origem, licenca] = daMusica ? [daMusica.origem, daMusica.licenca] : [p.ritmo.origem, p.ritmo.licenca];
-  if (JSON.stringify([fontes, origem, licenca]) === JSON.stringify([antes, p.ritmo.origem, p.ritmo.licenca])) return p;
-  return { ...p, ritmo: { ...p.ritmo, fontes, origem, licenca } };
+  const daMusica = so((m && de.get(m.caminho)) || p.ritmo);
+  if (JSON.stringify([fontes, daMusica]) === JSON.stringify([antes, so(p.ritmo)])) return p;
+  return { ...p, ritmo: { ...p.ritmo, fontes, ...daMusica } };
 }
 
 export const semExtensao = (nome: string) => nome.replace(/\.[^.]+$/, "");

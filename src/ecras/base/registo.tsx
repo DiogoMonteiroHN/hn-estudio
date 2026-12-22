@@ -35,6 +35,9 @@ import { SomDasTransicoes } from "../ritmo/SomDasTransicoes"; // ritmo
 import { SomProfissional } from "../ritmo/SomProfissional"; // ritmo
 import { EfeitosProfissional, EfeitosSimples, LinhaDosEfeitos } from "../imagem/Efeitos"; // imagem
 import { LuzProfissional, LuzSimples } from "../imagem/Luz"; // imagem
+import { ContaDaEnvato } from "../envato/Conta"; // Envato
+import { EnvatoNoPlano, EnvatoNoSom } from "../envato/Painel"; // Envato
+import { EfeitosEVozes } from "../envato/Sons"; // Envato
 import type { NoMontar } from "../montar/contexto";
 import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
@@ -64,6 +67,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
   { onde: "plano", modo: "simples", Componente: ProcurarPlanos }, // olhos
+  { onde: "plano", modo: "simples", Componente: EnvatoNoPlano }, // Envato: escondida
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "luz", modo: "simples", Componente: LuzSimples }, // imagem
   { onde: "luz", modo: "profissional", Componente: LuzProfissional }, // imagem
@@ -76,6 +80,8 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "som", modo: "simples", Componente: SomParaOObjectivo }, // ritmo
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
+  { onde: "som", modo: "simples", Componente: EfeitosEVozes }, // Envato: só aparece quando há algum
+  { onde: "som", modo: "simples", Componente: EnvatoNoSom }, // Envato: escondida
   { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo
   { onde: "som", modo: "simples", Componente: SomDasTransicoes }, // ritmo
   { onde: "som", modo: "profissional", Componente: SomProfissional }, // ritmo
@@ -97,6 +103,7 @@ export interface NoSitio {
 export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; Componente: ComponentType<NoSitio> }[] = [
   { onde: "hoje", Componente: MontarEmLote }, // olhos
   { onde: "hoje", Componente: OQueAIaAprendeu }, // olhos
+  { onde: "hoje", Componente: ContaDaEnvato }, // Envato: escondida
   { onde: "filmar", Componente: ConferirAntesDeDesmontar }, // olhos
   { onde: "entregar", Componente: VerificacaoFinal }, // olhos
   { onde: "entregar", Componente: EspectadorCritico }, // olhos

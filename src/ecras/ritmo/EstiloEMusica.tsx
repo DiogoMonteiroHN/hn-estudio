@@ -11,7 +11,6 @@ import type { Musica } from "../corte/projecto";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita, type RespostaDaOrigem } from "./api";
 import { compassoDe, musicaDe, nomeDaOrigem, QUEM_MANDA, semExtensao } from "./ritmo";
-import { Envato } from "../inicio/Envato";
 import { avisarQueMudou, EscolherPasta, Pergunta, useAoMudarABiblioteca } from "./PastaVigiada";
 import { propostaPara } from "./objectivos";
 import "./ritmo.css";
@@ -63,7 +62,7 @@ export function EstiloEMusica(props: NoMontar) {
   );
 }
 
-function Escolher({ projecto, caminho, edicao, fechar }: NoMontar & { fechar: () => void }) {
+function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void }) {
   const [receitas, setReceitas] = useState<Receita[]>([]);
   const [itens, setItens] = useState<ItemDaBiblioteca[] | null>(null);
   const [aLer, setALer] = useState(false);
@@ -167,7 +166,6 @@ function Escolher({ projecto, caminho, edicao, fechar }: NoMontar & { fechar: ()
         ))}
       </ul>
       <EscolherPasta />
-      <Envato projecto={projecto} caminho={caminho} />
 
       <h2>Quem manda nos cortes</h2>
       <div className="segmentos" role="group" aria-label="Quem manda nos cortes">
