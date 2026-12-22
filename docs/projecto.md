@@ -150,6 +150,9 @@ Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trecho
 
 `capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto.
 
+`critica` (null ou): o que o espectador crítico disse (`ia/espectador.rs`). `resumo` e `pontos[]`: `aos_ms`, `o_que`, `porque`, `correccao`, `accoes[]`
+(mudanças presas a trechos dos brutos; vazia = faz-se à mão) e `estado` (vazio, `feito` ou `recusado`; o recusado não volta a ser dito).
+
 `propostas[]`: montagens diferentes do mesmo material (`ia/propostas.rs`). `id`, `nome`, `ideia`, `duracao_ms`, `clips[]` (trechos, para a ver sem a
 escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoes` e `capitulos` que passam a valer se for escolhida. `em_uso` é o
 `id` da que está no vídeo; `propostas_nota` diz porque são menos; `propostas_base` diz de que material saíram (se mudou, não servem).

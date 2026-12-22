@@ -10,6 +10,8 @@ pub struct Ia {
     pub decisoes: Vec<Decisao>,
     /// Onde começa cada assunto, nas aulas. Tempos no bruto.
     pub capitulos: Vec<Capitulo>,
+    /// O que o espectador crítico disse da última vez que viu o vídeo montado (`ia/espectador.rs`).
+    pub critica: Option<Critica>,
     /// Montagens diferentes do mesmo material, para comparar (`ia/propostas.rs`). Ficam depois de se escolher uma.
     pub propostas: Vec<Proposta>,
     /// Porque são menos do que se pediu; vazio = são todas.
@@ -18,6 +20,31 @@ pub struct Ia {
     pub propostas_base: String,
     /// A que está na linha do tempo; vazio = nenhuma.
     pub em_uso: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Critica {
+    pub vista_em: String,
+    /// Como o vídeo se percebe por quem nunca o viu, numa ou duas frases.
+    pub resumo: String,
+    pub pontos: Vec<Ponto>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Ponto {
+    pub id: String,
+    /// No vídeo como estava quando foi visto.
+    pub aos_ms: i64,
+    pub o_que: String,
+    pub porque: String,
+    /// O que se propõe, numa frase; sem `accoes`, é o Davi que o faz.
+    pub correccao: String,
+    /// `ia::espectador::AccaoFixa`: mudanças presas aos trechos dos brutos, para valerem depois de outras.
+    pub accoes: Vec<serde_json::Value>,
+    /// Vazio = por decidir; `feito` ou `recusado`.
+    pub estado: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

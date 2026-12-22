@@ -23,6 +23,7 @@ import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { TresVersoes } from "../ia/TresVersoes"; // olhos
+import { EspectadorCritico } from "../ia/Espectador"; // olhos
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
@@ -92,6 +93,7 @@ export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; 
   { onde: "hoje", Componente: OQueAIaAprendeu }, // olhos
   { onde: "filmar", Componente: ConferirAntesDeDesmontar }, // olhos
   { onde: "entregar", Componente: VerificacaoFinal }, // olhos
+  { onde: "entregar", Componente: EspectadorCritico }, // olhos
   { onde: "entregar", fim: true, Componente: AberturasELinguas }, // ritmo
   { onde: "entregar", fim: true, Componente: GuardarReceita }, // ritmo
 ];

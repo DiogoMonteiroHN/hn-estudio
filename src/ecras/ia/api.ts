@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao } from "../corte/projecto";
+import type { Bruto, Clip, Critica, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -97,6 +97,13 @@ export const iaPropostasCusto = (projecto: Projecto) => invoke<number>("ia_propo
 /** PAGA-SE. Versões diferentes do mesmo material; `nota` diz porque são menos. Não muda o projecto. */
 export const iaPropostas = (projecto: Projecto, duracaoS: [number, number] | null) =>
   invoke<{ propostas: Proposta[]; nota: string; custou: number }>("ia_propostas", { projecto, duracaoS });
+
+export const iaEspectadorCusto = (projecto: Projecto) => invoke<number>("ia_espectador_custo", { projecto });
+/** Exporta o vídeo às escondidas e mostra-o à IA. PAGA-SE. */
+export const iaEspectador = (projecto: Projecto) => invoke<{ critica: Critica; custou: number }>("ia_espectador", { projecto });
+/** Faz a correcção de um ponto. Não custa nada; `projecto` é o mudado, ou `null` se já não encaixa. */
+export const iaEspectadorCorrigir = (projecto: Projecto, ponto: string) =>
+  invoke<{ projecto: Projecto | null; resposta: string }>("ia_espectador_corrigir", { projecto, ponto });
 
 /** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
 export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });

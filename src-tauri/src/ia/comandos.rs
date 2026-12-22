@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, custo, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
+use super::{aprender, custo, espectador, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -412,6 +412,73 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     let mut montado = fechar(montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso);
     Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: false })
+}
+
+// ───────────────────────── Espectador crítico ─────────────────────────
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDoEspectador {
+    pub critica: crate::projecto::ia::Critica,
+    pub custou: f64,
+}
+
+/// Quantas imagens leva e quanto dura o vídeo montado.
+fn para_o_espectador(p: &Projecto) -> Result<(Vec<i64>, i64), String> {
+    let clips: Vec<i64> = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == crate::projecto::TipoFaixa::Video).flat_map(|f| &f.clips).map(|c| c.duracao_ms()).collect();
+    let total = clips.iter().sum();
+    match total {
+        0 => Err("Ainda não há vídeo montado para ver.".into()),
+        t if t > espectador::DURACAO_NO_MAXIMO_MS => Err("O espectador ainda só vê vídeos até 10 minutos.".into()),
+        _ => Ok((espectador::momentos(&clips, total), total)),
+    }
+}
+
+#[tauri::command]
+pub async fn ia_espectador_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (momentos, _) = para_o_espectador(&projecto)?;
+        let (l, a) = medidas_da_imagem(projecto.destino.largura, projecto.destino.altura);
+        let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
+        Ok(custo::estimar(espectador::equivale_a(), momentos.len(), custo::da_imagem(l, a), espectador::texto(&projecto, &m).len()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Exporta o vídeo para uma pasta temporária (é o que se vai publicar, com legendas e tudo) e mostra-o à IA. PAGA-SE.
+#[tauri::command]
+pub async fn ia_espectador(app: tauri::AppHandle, projecto: Projecto) -> Result<ResultadoDoEspectador, String> {
+    let _eu = Ocupado::novo(&format!("espectador {}", projecto.id)).map_err(|_| "o espectador já está a ver este vídeo".to_string())?;
+    let (momentos, total) = para_o_espectador(&projecto)?;
+    ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena exportar
+    let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("espectador").join(crate::projecto::novo_id());
+    std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
+    let video = pasta.join("montado.mp4");
+    let feito = async {
+        crate::corte::comandos::corte_exportar(app.clone(), projecto.clone(), video.to_string_lossy().into_owned()).await?;
+        let v = video.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let (l, a) = medir::medidas_do_video(&v)?;
+            espectador::imagens(&v, &momentos, |v, ms| tirar(v, ms, medidas_da_imagem(l, a)))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&pasta);
+    let imagens = feito?;
+    let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
+    // A exportação pode ter demorado: a sessão do Hub pede-se agora.
+    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
+    let (r, gasto) = espectador::perguntar(&cliente, &projecto.objectivo, espectador::texto(&projecto, &m), &imagens).await?;
+    let r = r.map_err(|e| format!("{} (custou {:.2} $).", maiuscula(&e), gasto.dolares))?;
+    Ok(ResultadoDoEspectador { critica: espectador::fazer(&projecto, &m, r, total), custou: gasto.dolares })
+}
+
+/// Faz a correcção de um ponto da crítica. Sem IA nem custo; o ecrã junta-a num passo do «Desfazer».
+#[tauri::command]
+pub fn ia_espectador_corrigir(projecto: Projecto, ponto: String) -> pedir::Mudado {
+    espectador::corrigir(&projecto, &ponto, &objectivo::afinacao(&projecto))
 }
 
 #[derive(Debug, Serialize)]

@@ -64,7 +64,7 @@ export function comPedido(p: Projecto, base: Projecto, novo: Projecto): Projecto
   return {
     ...p,
     corte: { ...p.corte, sugestoes: novo.corte.sugestoes },
-    ia: { ...p.ia, decisoes: novo.ia.decisoes },
+    ia: { ...p.ia, decisoes: novo.ia.decisoes, critica: novo.ia.critica ?? p.ia.critica },
     linha_do_tempo: novo.linha_do_tempo,
     som: novo.som,
   };

@@ -44,6 +44,8 @@ export interface Ia {
   decisoes: Decisao[];
   /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
   capitulos?: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  /** O que o espectador crítico disse da última vez (`ia/Espectador.tsx`). */
+  critica?: Critica | null;
   /** Montagens diferentes do mesmo material, para comparar (`ia/propostas.ts`). */
   propostas?: Proposta[];
   /** Porque são menos do que se pediu; vazio = são todas. */
@@ -52,6 +54,23 @@ export interface Ia {
   propostas_base?: string;
   /** A que está na linha do tempo; vazio = nenhuma. */
   em_uso?: string;
+}
+
+export interface Critica {
+  vista_em: string;
+  resumo: string;
+  pontos: {
+    id: string;
+    /** No vídeo como estava quando foi visto. */
+    aos_ms: number;
+    o_que: string;
+    porque: string;
+    correccao: string;
+    /** Vazio = é o Davi que o faz. */
+    accoes: unknown[];
+    /** Vazio = por decidir; `feito` ou `recusado`. */
+    estado: string;
+  }[];
 }
 
 export interface Proposta {
