@@ -2,7 +2,6 @@
 // Cada frente acrescenta UMA linha a EXTRAS_DO_CORTE com o seu componente; não se mexe no Corte.tsx.
 //   F4 · Visor (pré-visualização):  { id: "visor",  Componente: Visor }
 //   F4/F1 · Música:                 { id: "musica", Componente: Musica }
-//   F2 · aviso de QR de outra peça: recebe `pecaId` (id da peça no Hub, ou null) nas mesmas props.
 import type { ComponentType } from "react";
 import type { Projecto } from "./projecto";
 import { Musica } from "./Musica"; // F2

@@ -277,6 +277,7 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
   const { projecto, alterar } = props;
   const [aImportar, setAImportar] = useState(0);
   const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
+  const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
   const [existem, setExistem] = useState<Record<string, boolean>>({});
 
   const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
@@ -295,8 +296,11 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
     if (lista.length === 0) return;
     setAImportar(lista.length);
     setErros([]);
+    setAvisos([]);
     try {
-      const r = await brutosImportar(lista);
+      // Com o id da peça, a F2 avisa quando o QR da claquete é de outra peça (e não preenche a cena).
+      const r = await brutosImportar(lista, projecto.peca.id_hub);
+      setAvisos(r.flatMap((i) => (i.aviso ? [{ caminho: i.caminho, aviso: i.aviso }] : [])));
       const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
       setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
       if (novos.length) alterar((p) => ({ ...p, brutos: [...p.brutos, ...novos] }));
@@ -373,6 +377,16 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
             <LinhaBruto key={b.id} b={b} emFalta={existem[b.original.caminho] === false} mudarCurva={mudarCurva} tirar={tirar} />
           ))}
         </ul>
+      )}
+
+      {avisos.length > 0 && (
+        <div className="corte-aviso" role="status">
+          {avisos.map((a, i) => (
+            <div key={i}>
+              <strong>{a.caminho.split(/[\\/]/).pop()}</strong>: {a.aviso}
+            </div>
+          ))}
+        </div>
       )}
 
       {erros.length > 0 && (
