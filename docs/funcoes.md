@@ -1,0 +1,42 @@
+# O que o editor faz e onde está agora
+
+Lista feita antes de mudar o ecrã (775df8d) e confirmada uma a uma na moldura nova. **Prova:** `e2e` = teste no Windows;
+`ensaio` = percorrido no Chromium com o lado do Windows simulado; `código` = mudou só de sítio, com o mesmo código, e não se
+percorreu.
+
+| Função | Antes | Agora | Prova |
+|---|---|---|---|
+| Entrar e sair do Hub, retomar a sessão, tentar outra vez sem rede | Início | Hoje | ensaio, `código` (sair, sem rede) |
+| Fila por prazo, estado, nota de alterações pedidas | Início | Hoje | ensaio |
+| Marca, para onde vai, roteiro, briefing, pasta, tempo de edição de cada peça | Início · No Hub | Hoje, ao abrir a peça na lista | ensaio |
+| Começar e parar a edição (cronómetro do Hub) | Início · No Hub | Hoje, ao abrir a peça na lista | código |
+| Testar a subida para o Drive | Início | Hoje, em «Testar a subida» | código |
+| Confirmar os destinos e as medidas de cada rede | Para onde vai | Montar, «Para onde vai» no topo | e2e |
+| Lista de planos, cenas e planos à mão, claquete QR | Planos | Filmar | e2e (abre), código |
+| Telemóvel do Davi, importar e arrumar pelo QR, falta filmar | Planos | Filmar | código |
+| Começar, abrir e reabrir um projecto; o último aberto | Corte | Montar | e2e |
+| Projecto da peça: o deste computador, o do Hub ou um novo; perguntar quando não se sabe | Corte | Montar | código |
+| Título, destino, «Guardado há…», «Guardado no Hub» | Corte | Montar, no topo | e2e, código (Hub) |
+| Escolher entre duas edições da mesma peça | Corte | Montar, por baixo do topo | código |
+| Importar brutos, curva de cor, tirar, disco desligado, usar a cópia | Corte · Brutos | Montar · Plano | e2e |
+| Guardar e descarregar brutos no Hub | Corte · Brutos no Hub | Montar · Plano | código |
+| Estado do ffmpeg | Corte, em baixo | Montar · Plano, «Estado do editor»; se faltar, avisa | ensaio |
+| Analisar, analisar de novo, pedir ao Claude, motor, chaves, descarregar o modelo | Corte | Montar · «O que a IA fez» | e2e (whisper), código |
+| Recuperar uma análise interrompida | Corte | Montar, ao abrir | código |
+| Ver, aceitar, recusar e desfazer sugestões; aceitar as pausas todas | Corte | Montar · «O que a IA fez» | e2e |
+| Visor: tocar, uma imagem, régua, teclado, legendas, zona segura, cópias | Corte e mais quatro | Montar, ao meio | e2e |
+| Linha do tempo: dividir, aparar, mudar a ordem, apagar, arrastar, zoom, teclas S I O Delete | Corte | Montar, em baixo | e2e |
+| Desfazer e refazer (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) | Corte e Cor | Montar, no topo, em todos os separadores | e2e |
+| Voltar ao corte automático | Corte | Montar, na linha do tempo | código |
+| Legendas: corrigir o texto, aspecto, verificação palavra a palavra | Corte | Montar · Texto | e2e |
+| Cor: cinco ajustes, antes e depois, aplicar a todos, repor | Cor | Montar · Cor | e2e |
+| Escolher o plano na Cor | lista própria | linha do tempo (diz quais têm a cor ajustada) | e2e |
+| Limpar o ruído, realçar, volume da voz, aviso de sala ruidosa, som antes e depois | Áudio | Montar · Som | e2e |
+| Música: escolher, trocar, tirar, mudo, volumes, entrada e saída | Corte e Áudio | Montar · Som | e2e |
+| Título, nome em baixo, fecho com logo | Motion | Montar · Texto | e2e |
+| Capa: fotograma, propostas, modelos, destaque, logo, guia, grelha, guardar | Capa | Montar · Capa | e2e |
+| Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |
+| Exportar, cancelar, verificar, ver o vídeo final, abrir a pasta | Entregar | Entregar | e2e |
+| Texto da publicação, subir, subir outro ficheiro, versões, entregar para aprovação | Entregar | Entregar | ensaio, código |
+
+**Novo no caminho:** no separador Plano, o que se ouve no plano debaixo do cursor, e −1 s, +1 s e «Tirar plano».

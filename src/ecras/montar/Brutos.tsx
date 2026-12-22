@@ -35,6 +35,11 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
   const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
 
+  // Aberta enquanto houver um bruto por analisar ou sem cor escolhida; depois fica como a pessoa a deixar.
+  const porTratar = projecto.brutos.some((b) => !b.media.cor.curva || !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
+  const [aberta, setAberta] = useState(porTratar);
+  useEffect(() => setAberta(porTratar), [porTratar]);
+
   const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
   useEffect(() => {
     if (projecto.brutos.length === 0) return;
@@ -158,11 +163,14 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
       )}
 
       {projecto.brutos.length > 0 && (
+        <details className="corte-definicoes" open={aberta} onToggle={(e) => setAberta(e.currentTarget.open)}>
+        <summary>Ver os brutos e a cor de cada um</summary>
         <ul className="corte-brutos">
           {projecto.brutos.map((b) => (
             <LinhaBruto key={b.id} b={b} emFalta={fontes[b.id]?.de === "nenhuma"} daCopia={fontes[b.id]?.de === "copia"} mudarCurva={mudarCurva} tirar={tirar} />
           ))}
         </ul>
+        </details>
       )}
 
       {avisos.length > 0 && (
@@ -268,16 +276,14 @@ function Ferramentas() {
     ferramentasEstado().then(setEstado).catch(() => setEstado(null));
   }, []);
   if (!estado) return null;
-  const linha = (nome: string, r: EstadoFerramentas["ffmpeg"]) =>
-    "Ok" in r ? (
-      <span className="corte-estado"><span className="ponto ok" />{nome} pronto <span className="mut">({r.Ok.split(" Copyright")[0]})</span></span>
-    ) : (
-      <span className="corte-estado"><span className="ponto erro" />{nome}: {r.Err}</span>
-    );
+  const faltam = Object.entries(estado).flatMap(([nome, r]) => ("Err" in r ? [`${nome}: ${r.Err}`] : []));
+  if (faltam.length > 0) return <p className="corte-erro" role="alert">O editor está incompleto, volta a instalá-lo. {faltam.join(" · ")}</p>;
   return (
-    <div className="corte-linha corte-rodape">
-      {linha("ffmpeg", estado.ffmpeg)}
-      {linha("ffprobe", estado.ffprobe)}
-    </div>
+    <details className="corte-definicoes">
+      <summary>Estado do editor</summary>
+      {Object.entries(estado).map(([nome, r]) => (
+        <div key={nome} className="corte-estado"><span className="ponto ok" />{"Ok" in r ? r.Ok.split(" Copyright")[0].replace(" version", "") : nome}</div>
+      ))}
+    </details>
   );
 }

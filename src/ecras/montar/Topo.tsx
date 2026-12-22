@@ -96,6 +96,7 @@ export function Topo(props: {
           <option key={x.id} value={x.id}>{x.nome}</option>
         ))}
       </select>
+      {nav.peca && <Botao variante="fantasma" className="montar-destinos" onClick={() => nav.ir("destino")}>Para onde vai</Botao>}
       <div className="corte-estado" title={estado.tipo === "erro" ? estado.mensagem : props.caminho}>
         <span className={"ponto" + (estado.tipo === "gravado" ? " ok" : estado.tipo === "erro" ? " erro" : "")} />
         {textoGravacao(estado, agora)}

@@ -11,6 +11,7 @@
 .visor-relogio { font-size: 13px; font-variant-numeric: tabular-nums; }
 .visor-bruto { font-size: 13px; }
 .visor-cache { font-size: 12px; }
+.visor-cache summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .visor-regua { position: relative; height: 40px; border-radius: var(--raio-p); background: var(--lane); cursor: pointer; touch-action: none; }
 .visor-pedaco { position: absolute; top: 0; bottom: 0; background: var(--border-campo); opacity: .55; border-right: 2px solid var(--card); box-sizing: border-box; min-width: 2px; }
 .visor-pedaco:nth-child(even) { opacity: .4; }

@@ -388,8 +388,9 @@ function Cache({ copias, largar }: { copias: ReturnType<typeof useCopias>; larga
   const { cache, ocupado, limpar } = copias;
   if (!cache || cache.copias === 0) return null;
   return (
-    <div className="corte-linha mut visor-cache" title={cache.pasta}>
-      <span>Cópias para ver: {cache.copias} · {megabytes(cache.bytes)}</span>
+    <details className="mut visor-cache" title={cache.pasta}>
+      <summary>Cópias</summary>
+      <span>{cache.copias} para ver · {megabytes(cache.bytes)}</span>
       <Botao
         variante="fantasma"
         disabled={ocupado}
@@ -401,6 +402,6 @@ function Cache({ copias, largar }: { copias: ReturnType<typeof useCopias>; larga
       >
         Limpar
       </Botao>
-    </div>
+    </details>
   );
 }

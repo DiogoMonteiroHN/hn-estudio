@@ -9,6 +9,7 @@ import { CapaNoMontar } from "../capa/Capa";
 import { CorSimples } from "../cor/Cor";
 import { MotionNoTexto } from "../motion/Motion";
 import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
+import { EstePlano } from "../montar/EstePlano";
 import type { NoMontar } from "../montar/contexto";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
@@ -23,12 +24,13 @@ export type RegistoNoMontar =
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: SugestoesDoCorte },
+  { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "cor", modo: "simples", Componente: CorSimples },
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
-  { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
   { onde: "texto", modo: "simples", Componente: MotionNoTexto },
+  { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
   { onde: "capa", modo: "simples", Componente: CapaNoMontar },
 ];
 

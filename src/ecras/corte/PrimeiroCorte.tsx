@@ -255,6 +255,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   const modelo = modelos?.find((m) => m.modelo === MODELO);
   const porAnalisar = projecto.brutos.filter((b) => !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
 
+  const tudoFeito = projecto.brutos.length > 0 && porAnalisar.length === 0 && !aAnalisar;
   const semClaude = projecto.corte.transcricoes.filter((t) => !t.claude && t.palavras.length > 0).length;
   const motorPronto = motor === "scribe" ? Boolean(chaves?.elevenlabs) : Boolean(modelo?.presente);
 
@@ -294,7 +295,9 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
         <div>
           <h2>Primeiro corte automático</h2>
           <div className="mut">
-            Transcreve os brutos, encontra pausas e takes repetidos (o Claude lê o texto) e sugere cortes. Tu aceitas ou recusas cada um.
+            {tudoFeito
+              ? "Os brutos já foram ouvidos. Decide em baixo cada corte proposto."
+              : "A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um."}
           </div>
         </div>
         {motor === "scribe" && chaves && !chaves.elevenlabs ? (
@@ -303,12 +306,12 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
           <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
             {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
           </Botao>
-        ) : (
+        ) : tudoFeito ? null : (
           <Botao variante="principal" onClick={() => analisar()} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
             {aAnalisar
               ? "A analisar…"
               : porAnalisar.length === 0
-                ? projecto.brutos.length === 0 ? "Importa brutos primeiro" : "Tudo analisado"
+                ? "Importa brutos primeiro"
                 : `Analisar ${porAnalisar.length} bruto${porAnalisar.length === 1 ? "" : "s"}`}
           </Botao>
         )}
@@ -470,8 +473,7 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
       <div>
         <h2>Legendas</h2>
         <div className="mut">
-          Queimadas no vídeo, 2 a 4 palavras de cada vez, a aparecer com a fala. Fazem-se do corte decidido e
-          refazem-se sozinhas se o corte mudar.
+          Aparecem com a fala e refazem-se sozinhas se o corte mudar.
         </div>
       </div>
       {pendentes > 0 ? (
@@ -508,36 +510,6 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
           {verif.blocos.length > 0 && <EditarLegendas projecto={projecto} verif={verif} edicao={edicao} />}
         </div>
       ) : null}
-      <div className="corte-linha corte-legendas-campos">
-        <label className="corte-campo">
-          <span>Letra</span>
-          <input value={e.letra} onChange={(x) => mudar({ letra: x.target.value })} />
-        </label>
-        <label className="corte-campo">
-          <span>Tamanho</span>
-          <input type="number" min={24} max={160} value={e.tamanho_px} onChange={(x) => mudar({ tamanho_px: Number(x.target.value) || 64 })} />
-        </label>
-        <label className="corte-campo">
-          <span>Cor</span>
-          <input type="color" value={e.cor} onChange={(x) => mudar({ cor: x.target.value.toUpperCase() })} />
-        </label>
-        <label className="corte-campo">
-          <span>Palavra dita</span>
-          <input type="color" value={e.cor_destaque} onChange={(x) => mudar({ cor_destaque: x.target.value.toUpperCase() })} />
-        </label>
-        <label className="corte-campo">
-          <span>Contorno</span>
-          <input type="color" value={e.cor_contorno} onChange={(x) => mudar({ cor_contorno: x.target.value.toUpperCase() })} />
-        </label>
-        <label className="corte-campo">
-          <span>Palavras por linha</span>
-          <input type="number" min={1} max={8} value={e.max_palavras} onChange={(x) => mudar({ max_palavras: Number(x.target.value) || 4 })} />
-        </label>
-        <label className="corte-campo corte-caixa">
-          <input type="checkbox" checked={e.maiusculas} onChange={(x) => mudar({ maiusculas: x.target.checked })} />
-          <span>Maiúsculas</span>
-        </label>
-      </div>
       <div className="corte-amostra" style={{ fontFamily: e.letra }}>
         {["o", "erro", "que", "estraga"].slice(0, e.max_palavras).map((w, i) => (
           <span
@@ -553,6 +525,39 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
           </span>
         ))}
       </div>
+      <details className="corte-definicoes">
+        <summary>Mudar o aspecto das legendas</summary>
+        <div className="corte-linha corte-legendas-campos">
+          <label className="corte-campo">
+            <span>Letra</span>
+            <input value={e.letra} onChange={(x) => mudar({ letra: x.target.value })} />
+          </label>
+          <label className="corte-campo">
+            <span>Tamanho</span>
+            <input type="number" min={24} max={160} value={e.tamanho_px} onChange={(x) => mudar({ tamanho_px: Number(x.target.value) || 64 })} />
+          </label>
+          <label className="corte-campo">
+            <span>Cor</span>
+            <input type="color" value={e.cor} onChange={(x) => mudar({ cor: x.target.value.toUpperCase() })} />
+          </label>
+          <label className="corte-campo">
+            <span>Palavra dita</span>
+            <input type="color" value={e.cor_destaque} onChange={(x) => mudar({ cor_destaque: x.target.value.toUpperCase() })} />
+          </label>
+          <label className="corte-campo">
+            <span>Contorno</span>
+            <input type="color" value={e.cor_contorno} onChange={(x) => mudar({ cor_contorno: x.target.value.toUpperCase() })} />
+          </label>
+          <label className="corte-campo">
+            <span>Palavras por linha</span>
+            <input type="number" min={1} max={8} value={e.max_palavras} onChange={(x) => mudar({ max_palavras: Number(x.target.value) || 4 })} />
+          </label>
+          <label className="corte-campo corte-caixa">
+            <input type="checkbox" checked={e.maiusculas} onChange={(x) => mudar({ maiusculas: x.target.checked })} />
+            <span>Maiúsculas</span>
+          </label>
+        </div>
+      </details>
     </section>
   );
 }

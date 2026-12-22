@@ -9,10 +9,10 @@ Para o Diogo, com o Hub e o Drive verdadeiros. Cerca de 10 minutos, mais o tempo
 - Um vídeo curto com alguém a falar (menos de 1 minuto), que possa ficar no Drive da equipa.
 
 ## 1. Guardar
-1. Entra no editor com a tua conta do Hub e abre «TESTE editor» na fila.
+1. Entra no editor com a tua conta do Hub e abre «TESTE editor» na lista de Hoje.
 2. Importa o vídeo e carrega em «Analisar». Com o ElevenLabs, a análise é paga (é um vídeo curto).
-3. Espera um minuto sem mexer. **Certo:** no topo do Corte aparece «Guardado no Hub há…».
-4. No cartão «Brutos no Hub», carrega em «Guardar 1 no Hub». **Certo:** «1 bruto guardado no Hub».
+3. Espera um minuto sem mexer. **Certo:** no topo do Montar aparece «Guardado no Hub há…».
+4. No separador Plano, no cartão «Brutos no Hub», carrega em «Guardar 1 no Hub». **Certo:** «1 bruto guardado no Hub».
 
 ## 2. Ver no Drive que está fechado
 1. Abre a pasta da peça no Drive. Tem de ter as pastas «Projecto» e «Brutos», com um ficheiro cada.

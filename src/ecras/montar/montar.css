@@ -32,6 +32,11 @@
 .montar-sem-linha { font-size: 13px; }
 .montar-vazio { border: 1px dashed var(--border-campo); border-radius: var(--raio); padding: 14px; color: var(--mut); font-size: 13px; line-height: 1.5; }
 
+.montar-ficha { margin: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 8px; font-size: 13px; }
+.montar-ficha dt { color: var(--mut); }
+.montar-ficha dd { margin: 0; overflow-wrap: anywhere; }
+.montar-destinos { font-size: 12px; }
+
 /* O visor enche o meio; a linha do tempo não precisa de cartão. */
 .montar-meio > .visor { flex: 1; min-height: 0; border: 0; padding: 0; gap: 8px; }
 .montar-meio > .visor .visor-palco { flex: 1; height: auto; min-height: 180px; }
