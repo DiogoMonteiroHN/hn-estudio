@@ -61,7 +61,11 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 ### `linha_do_tempo.faixas[].clips[]`
 `id`, `bruto_id`, `entrada_ms` e `saida_ms` (no bruto; saída exclusiva), `posicao_ms` (na linha do tempo),
 `velocidade` (1 = normal, 0,5 = câmara lenta a 50%). Duração na linha do tempo = (saída − entrada) / velocidade.
-Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
+Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz». Os clips de vídeo estão sempre encostados (sem buracos).
+
+`linha_do_tempo.editada_a_mao` (falso por omissão): o Davi dividiu, apagou, aparou ou trocou clips. Enquanto é falso, cada
+decisão monta a linha do tempo do zero a partir das sugestões aceites; depois, cada decisão tira ou repõe só o seu trecho e
+um bruto novo entra no fim (`src-tauri/src/corte/edicao.rs`).
 
 ### `linha_do_tempo.faixas[].musica` (faixas de áudio; `null` nas outras)
 A faixa `m1` «Música» (criada quando o Davi escolhe uma música) não tem clips: toca desde o início da linha do tempo
@@ -91,6 +95,8 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
 - `estilo`: `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
   `cor_contorno` (#17171C), `margem_fundo_pct` (25), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por
   omissão da marca Hit Nails; configuráveis.
+- `textos[]`: palavras corrigidas à mão: `bruto_id` e `inicio_ms` (no bruto) dizem qual é a palavra, `ouvido` o que o motor
+  ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
 ## Exemplo mínimo

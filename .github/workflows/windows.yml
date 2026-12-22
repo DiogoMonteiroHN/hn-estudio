@@ -19,6 +19,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm test # edição à mão (testes/, F1)
       - name: ffmpeg LGPL para o instalador (F1)
         shell: pwsh
         env:

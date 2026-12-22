@@ -76,6 +76,8 @@ export interface Media {
 
 export interface LinhaDoTempo {
   faixas: Faixa[];
+  /** O Davi editou os clips à mão: as decisões passam a mexer só no trecho delas, sem remontar tudo. */
+  editada_a_mao: boolean;
 }
 
 export interface Faixa {
@@ -164,6 +166,8 @@ export interface EstiloLegendas {
 export interface Legendas {
   estilo: EstiloLegendas;
   blocos: { inicio_ms: number; fim_ms: number; texto: string; palavras: Palavra[] }[];
+  /** Palavras corrigidas à mão: bruto + início no bruto → o que se escreve (vazio = não se escreve). */
+  textos: { bruto_id: string; inicio_ms: number; ouvido: string; texto: string }[];
 }
 
 export interface Capa {

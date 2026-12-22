@@ -420,6 +420,19 @@ pub fn corte_montar(projecto: Projecto) -> LinhaDoTempo {
     sugerir::montar_linha_do_tempo(&projecto, &sugerir::Afinacao::default())
 }
 
+#[derive(Serialize)]
+pub struct ClipsAcertados {
+    pub clips: Vec<crate::projecto::Clip>,
+    pub avisos: Vec<String>,
+}
+
+/// Os clips de «Vídeo 1» depois de uma decisão ou de uma análise, sem deitar fora o que se editou à mão (ver `edicao`).
+#[tauri::command]
+pub fn corte_acertar(projecto: Projecto, mudadas: Vec<String>, novos: Vec<String>) -> ClipsAcertados {
+    let (clips, avisos) = super::edicao::acertar(&projecto, &mudadas, &novos, &sugerir::Afinacao::default());
+    ClipsAcertados { clips, avisos }
+}
+
 /// Pasta com a letra das legendas (Montserrat): no instalador em `legendas`, em desenvolvimento em `recursos/legendas`.
 fn pasta_fontes(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     let instalada = app.path().resource_dir().ok().map(|r| r.join("legendas"));
@@ -501,6 +514,8 @@ pub fn teste_ganchos() -> GanchosDeTeste {
 pub struct VerificacaoLegendas {
     /// Legendas que vão sair (feitas do corte actual — refazem-se sempre que o corte muda).
     pub blocos: Vec<crate::projecto::BlocoLegenda>,
+    /// De onde vem cada palavra dos blocos, pela mesma ordem (para corrigir o texto à mão).
+    pub origens: Vec<super::legendas::Origem>,
     /// Diferenças entre as legendas e o que é dito (vazio = tudo dito está legendado e nada foi acrescentado).
     pub diferencas: Vec<String>,
     /// Correcções do Claude ao que o Scribe ouviu, para o Davi ver: (bruto, alteração).
@@ -511,7 +526,7 @@ pub struct VerificacaoLegendas {
 #[tauri::command]
 pub fn corte_legendas_verificar(projecto: Projecto) -> VerificacaoLegendas {
     let p = &projecto;
-    let palavras = super::legendas::palavras_na_linha_do_tempo(p);
+    let (palavras, origens) = super::legendas::palavras_das_legendas(p);
     let blocos = super::legendas::blocos(&palavras, &p.legendas.estilo, &super::legendas::quebras_na_linha_do_tempo(p));
     let diferencas = super::legendas::verificar(&palavras, &blocos);
     let alteracoes = p
@@ -524,7 +539,7 @@ pub fn corte_legendas_verificar(projecto: Projecto) -> VerificacaoLegendas {
         })
         .flatten()
         .collect();
-    VerificacaoLegendas { blocos, diferencas, alteracoes }
+    VerificacaoLegendas { blocos, origens, diferencas, alteracoes }
 }
 
 #[cfg(test)]

@@ -61,6 +61,7 @@ pub fn run() {
             corte::comandos::corte_recuperar,
             corte::comandos::corte_sugerir,
             corte::comandos::corte_montar,
+            corte::comandos::corte_acertar,
             corte::comandos::corte_exportar,
             corte::comandos::corte_exportar_cancelar,
             corte::comandos::corte_verificar,

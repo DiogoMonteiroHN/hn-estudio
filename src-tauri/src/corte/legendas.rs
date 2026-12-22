@@ -6,8 +6,16 @@ use std::fmt::Write as _;
 
 use crate::projecto::{BlocoLegenda, EstiloLegendas, Palavra, Projecto, TipoFaixa};
 
+/// De onde vem uma palavra da linha do tempo: o bruto, o início nele e o que o motor ouviu.
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+pub struct Origem {
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    pub ouvido: String,
+}
+
 /// Palavras da transcrição postas no tempo da linha do tempo (só as que caem dentro dos clips de «Vídeo 1»).
-pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
+fn com_origem(p: &Projecto) -> Vec<(Palavra, Origem)> {
     let mut v = Vec::new();
     let Some(v1) = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video) else { return v };
     for c in &v1.clips {
@@ -19,11 +27,34 @@ pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
                 continue;
             }
             let para_ltd = |ms: i64| c.posicao_ms + ((ms.clamp(c.entrada_ms, c.saida_ms) - c.entrada_ms) as f64 / c.velocidade).round() as i64;
-            v.push(Palavra { texto: w.texto.clone(), inicio_ms: para_ltd(w.inicio_ms), fim_ms: para_ltd(w.fim_ms), confianca: w.confianca });
+            v.push((
+                Palavra { texto: w.texto.clone(), inicio_ms: para_ltd(w.inicio_ms), fim_ms: para_ltd(w.fim_ms), confianca: w.confianca },
+                Origem { bruto_id: c.bruto_id.clone(), inicio_ms: w.inicio_ms, ouvido: w.texto.clone() },
+            ));
         }
     }
-    v.sort_by_key(|w| w.inicio_ms);
+    v.sort_by_key(|(w, _)| w.inicio_ms);
     v
+}
+
+/// As palavras como foram ditas (para medir a voz e baixar a música debaixo dela).
+pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
+    com_origem(p).into_iter().map(|(w, _)| w).collect()
+}
+
+/// As palavras como se escrevem nas legendas: com o que o Davi corrigiu à mão, nos mesmos tempos. As que ele apagou não
+/// entram. A `Origem` de cada uma vem na mesma ordem.
+pub fn palavras_das_legendas(p: &Projecto) -> (Vec<Palavra>, Vec<Origem>) {
+    com_origem(p)
+        .into_iter()
+        .map(|(mut w, o)| {
+            if let Some(c) = p.legendas.textos.iter().find(|c| c.bruto_id == o.bruto_id && c.inicio_ms == o.inicio_ms) {
+                w.texto = c.texto.trim().to_string();
+            }
+            (w, o)
+        })
+        .filter(|(w, _)| !w.texto.is_empty())
+        .unzip()
 }
 
 /// Inícios de legenda propostos pelo Claude, levados para o tempo da linha do tempo.
@@ -299,5 +330,27 @@ mod testes {
         let v = palavras_na_linha_do_tempo(&p);
         assert_eq!(v.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), vec!["um", "dois"]);
         assert_eq!((v[0].inicio_ms, v[1].inicio_ms), (500, 2000));
+    }
+
+    #[test]
+    fn correccoes_a_mao_mudam_o_texto_e_nao_os_tempos() {
+        let mut p = novo("x", None);
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(),
+            palavras: vec![w("o", 1000, 1200), w("jel", 1200, 1500), w("hum", 1500, 1700), w("seca", 1700, 2000)], ..Default::default() });
+        let clip = |id: &str, e, s, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0 };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("c", 1000, 2000, 0)];
+        let ditas = palavras_na_linha_do_tempo(&p);
+        let corrigir = |i, ouvido: &str, texto: &str| crate::projecto::TextoCorrigido { bruto_id: "b".into(), inicio_ms: i, ouvido: ouvido.into(), texto: texto.into() };
+        p.legendas.textos = vec![corrigir(1200, "jel", "gel UV"), corrigir(1500, "hum", "")];
+        let (v, o) = palavras_das_legendas(&p);
+        assert_eq!(v.iter().map(|x| (x.texto.as_str(), x.inicio_ms, x.fim_ms)).collect::<Vec<_>>(), [("o", 0, 200), ("gel UV", 200, 500), ("seca", 700, 1000)]);
+        assert_eq!((o[1].inicio_ms, o[1].ouvido.as_str()), (1200, "jel"));
+        let b = blocos(&v, &p.legendas.estilo, &Default::default());
+        assert!(verificar(&v, &b).is_empty() && b[0].texto.contains("gel UV"));
+        // A música continua a ver a palavra apagada: foi dita na mesma.
+        assert_eq!(palavras_na_linha_do_tempo(&p), ditas);
+        // Dividir e trocar a ordem leva a correcção atrás.
+        p.linha_do_tempo.faixas[0].clips = vec![clip("c2", 1700, 2000, 0), clip("c1", 1000, 1700, 300)];
+        assert_eq!(palavras_das_legendas(&p).0.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), ["seca", "o", "gel UV"]);
     }
 }

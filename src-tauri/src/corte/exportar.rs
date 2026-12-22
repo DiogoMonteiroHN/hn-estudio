@@ -396,7 +396,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
     std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
     let blocos = if p.legendas.blocos.is_empty() {
-        legendas::blocos(&legendas::palavras_na_linha_do_tempo(p), &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
+        legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
     } else {
         p.legendas.blocos.clone()
     };

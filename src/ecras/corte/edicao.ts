@@ -1,0 +1,258 @@
+// F1 · Edição à mão: clips da linha do tempo, texto das legendas e o histórico de desfazer.
+// Só funções puras e só tipos importados: correm nos testes com o Node (testes/edicao.test.ts).
+import type { Clip, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
+
+/** Um pedaço nunca fica mais curto do que isto (ms). */
+export const PEDACO_MINIMO_MS = 200;
+
+export const duracaoDoClip = (c: Clip) => Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+
+/** Os clips de «Vídeo 1», pela ordem em que se vêem. */
+export function clipsDeVideo(p: Projecto): Clip[] {
+  const v = p.linha_do_tempo.faixas.find((f) => f.tipo === "video")?.clips ?? [];
+  return [...v].sort((a, b) => a.posicao_ms - b.posicao_ms);
+}
+
+/** Encosta os clips uns aos outros, pela ordem dada (não há buracos na linha do tempo). */
+export function encostar(clips: Clip[]): Clip[] {
+  let posicao_ms = 0;
+  return clips.map((c) => {
+    const novo = c.posicao_ms === posicao_ms ? c : { ...c, posicao_ms };
+    posicao_ms += duracaoDoClip(c);
+    return novo;
+  });
+}
+
+/** Troca os clips de «Vídeo 1». A música e as outras faixas ficam como estão. */
+export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Projecto {
+  const i = p.linha_do_tempo.faixas.findIndex((f) => f.tipo === "video");
+  const faixas: LinhaDoTempo["faixas"] =
+    i < 0
+      ? [{ id: "v1", tipo: "video", nome: "Vídeo 1", clips, mudo: false }, ...p.linha_do_tempo.faixas]
+      : p.linha_do_tempo.faixas.map((f, j) => (j === i ? { ...f, clips } : f));
+  return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+}
+
+/** O clip que está debaixo do cursor. */
+export function clipEm(clips: Clip[], ms: number): Clip | undefined {
+  return clips.find((c) => ms >= c.posicao_ms && ms < c.posicao_ms + duracaoDoClip(c));
+}
+
+/** O ponto do bruto que se vê quando o cursor está em `ms`. */
+const noBruto = (c: Clip, ms: number) => c.entrada_ms + Math.round((ms - c.posicao_ms) * c.velocidade);
+
+/** Divide em dois o clip debaixo do cursor. `null` se o cursor está perto demais de uma ponta. */
+export function dividir(clips: Clip[], ms: number, novoId: () => string): Clip[] | null {
+  const c = clipEm(clips, ms);
+  if (!c) return null;
+  const corte = noBruto(c, ms);
+  if (corte - c.entrada_ms < PEDACO_MINIMO_MS || c.saida_ms - corte < PEDACO_MINIMO_MS) return null;
+  return encostar(clips.flatMap((x) => (x === c ? [{ ...c, saida_ms: corte }, { ...c, id: novoId(), entrada_ms: corte }] : [x])));
+}
+
+export const apagar = (clips: Clip[], id: string): Clip[] => encostar(clips.filter((c) => c.id !== id));
+
+/** Muda a entrada e/ou a saída (tempos do bruto), sem sair do bruto nem encolher demais. */
+export function aparar(clips: Clip[], id: string, para: { entrada_ms?: number; saida_ms?: number }, duracaoDoBruto: number): Clip[] {
+  const entre = (x: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, x)));
+  return encostar(
+    clips.map((c) => {
+      if (c.id !== id) return c;
+      const entrada_ms = para.entrada_ms === undefined ? c.entrada_ms : entre(para.entrada_ms, 0, c.saida_ms - PEDACO_MINIMO_MS);
+      const saida_ms = para.saida_ms === undefined ? c.saida_ms : entre(para.saida_ms, entrada_ms + PEDACO_MINIMO_MS, duracaoDoBruto);
+      return { ...c, entrada_ms, saida_ms };
+    }),
+  );
+}
+
+/** Apara pelo cursor: «começa aqui» ou «acaba aqui», no clip debaixo dele. */
+export function apararNoCursor(clips: Clip[], ms: number, lado: "entrada" | "saida"): Clip[] | null {
+  const c = clipEm(clips, ms);
+  if (!c) return null;
+  const ponto = noBruto(c, ms);
+  const fica = lado === "entrada" ? c.saida_ms - ponto : ponto - c.entrada_ms;
+  if (fica < PEDACO_MINIMO_MS || (lado === "entrada" && ponto === c.entrada_ms)) return null;
+  return encostar(clips.map((x) => (x === c ? { ...c, [lado === "entrada" ? "entrada_ms" : "saida_ms"]: ponto } : x)));
+}
+
+/** Leva o clip para a posição `indice` (contada já sem ele). */
+export function mover(clips: Clip[], id: string, indice: number): Clip[] {
+  const c = clips.find((x) => x.id === id);
+  if (!c) return clips;
+  const resto = clips.filter((x) => x.id !== id);
+  const i = Math.max(0, Math.min(resto.length, indice));
+  return encostar([...resto.slice(0, i), c, ...resto.slice(i)]);
+}
+
+// ── Texto das legendas ──
+
+const normal = (s: string) =>
+  s
+    .toLocaleLowerCase("pt-PT")
+    .normalize("NFD")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+/**
+ * Distribui o texto novo de uma legenda pelas palavras que já lá estavam (`antigas`), para cada uma manter o seu tempo.
+ * As palavras que não mudaram ficam no sítio; as que se acrescentam juntam-se à vizinha; as que se tiram ficam vazias.
+ */
+export function distribuir(antigas: string[], texto: string): string[] {
+  const novas = texto.split(/\s+/).filter(Boolean);
+  if (novas.length === antigas.length && antigas.every((a) => !/\s/.test(a))) return novas;
+  const velhas = antigas.flatMap((a, dono) => a.split(/\s+/).filter(Boolean).map((t) => ({ t: normal(t), dono })));
+  const n = novas.map(normal);
+  // Maior sequência comum: quem não mudou.
+  const m = Array.from({ length: velhas.length + 1 }, () => new Array<number>(n.length + 1).fill(0));
+  for (let i = velhas.length - 1; i >= 0; i--)
+    for (let j = n.length - 1; j >= 0; j--)
+      m[i][j] = velhas[i].t === n[j] ? m[i + 1][j + 1] + 1 : Math.max(m[i + 1][j], m[i][j + 1]);
+  const saida = antigas.map(() => [] as string[]);
+  let i = 0;
+  let j = 0;
+  let ultimo = 0;
+  while (i < velhas.length || j < n.length) {
+    if (i < velhas.length && j < n.length && velhas[i].t === n[j]) {
+      ultimo = velhas[i].dono;
+      saida[ultimo].push(novas[j]);
+      i++;
+      j++;
+      continue;
+    }
+    // Um troço que mudou: vai das palavras velhas i..i2 para as novas j..j2.
+    let i2 = i;
+    let j2 = j;
+    while ((i2 < velhas.length || j2 < n.length) && !(i2 < velhas.length && j2 < n.length && velhas[i2].t === n[j2] && m[i2][j2] === m[i2 + 1][j2 + 1] + 1)) {
+      if (j2 >= n.length || (i2 < velhas.length && m[i2 + 1][j2] >= m[i2][j2 + 1])) i2++;
+      else j2++;
+    }
+    const donos = [...new Set(velhas.slice(i, i2).map((v) => v.dono))];
+    novas.slice(j, j2).forEach((t, k) => {
+      const dono = donos.length > 0 ? donos[Math.min(k, donos.length - 1)] : j === 0 && i2 < velhas.length ? velhas[i2].dono : ultimo;
+      saida[dono].push(t);
+    });
+    if (donos.length > 0) ultimo = donos[donos.length - 1];
+    i = i2;
+    j = j2;
+  }
+  return saida.map((x) => x.join(" "));
+}
+
+export type TextoCorrigido = Projecto["legendas"]["textos"][number];
+export interface Origem {
+  bruto_id: string;
+  inicio_ms: number;
+  ouvido: string;
+}
+
+/** As correcções com o texto novo de uma legenda. Uma palavra que volta a ser a que se ouviu deixa de ser correcção. */
+export function corrigirLegenda(textos: TextoCorrigido[], origens: Origem[], antigas: string[], texto: string): TextoCorrigido[] {
+  const novas = distribuir(antigas, texto);
+  const chave = (o: { bruto_id: string; inicio_ms: number }) => `${o.bruto_id}|${o.inicio_ms}`;
+  const mudam = new Map(origens.map((o, i) => [chave(o), { o, texto: novas[i] }]));
+  return [
+    ...textos.filter((t) => !mudam.has(chave(t))),
+    ...[...mudam.values()]
+      .filter((x) => x.texto !== x.o.ouvido)
+      .map((x) => ({ bruto_id: x.o.bruto_id, inicio_ms: x.o.inicio_ms, ouvido: x.o.ouvido, texto: x.texto })),
+  ];
+}
+
+/**
+ * Depois de uma análise nova, volta a encaixar as correcções à mão nas palavras iguais mais próximas (até 0,5 s).
+ * As que não encaixam saem, e devolvem-se para se avisar o Davi.
+ */
+export function reencaixarTextos(
+  textos: TextoCorrigido[],
+  antes: Projecto["corte"]["transcricoes"],
+  depois: Projecto["corte"]["transcricoes"],
+): { textos: TextoCorrigido[]; perdidas: TextoCorrigido[] } {
+  const perdidas: TextoCorrigido[] = [];
+  const ficam = textos.flatMap((c) => {
+    const velha = antes.find((t) => t.bruto_id === c.bruto_id);
+    const nova = depois.find((t) => t.bruto_id === c.bruto_id);
+    // A mesma audição (o Claude só mexe no texto, não nos tempos), ou nada de novo sobre este bruto.
+    if (!nova || !velha || velha.feita_em === nova.feita_em) return [c];
+    const iguais = nova.palavras
+      .filter((w) => normal(w.texto) === normal(c.ouvido) && Math.abs(w.inicio_ms - c.inicio_ms) <= 500)
+      .sort((a, b) => Math.abs(a.inicio_ms - c.inicio_ms) - Math.abs(b.inicio_ms - c.inicio_ms));
+    if (iguais.length === 0) {
+      perdidas.push(c);
+      return [];
+    }
+    return [{ ...c, inicio_ms: iguais[0].inicio_ms }];
+  });
+  return { textos: ficam, perdidas };
+}
+
+// ── Desfazer e refazer ──
+
+/** O que o desfazer guarda: só o que o Davi decide neste ecrã. */
+export interface Fatia {
+  clips: Clip[];
+  editada: boolean;
+  textos: TextoCorrigido[];
+  estados: Record<string, Sugestao["estado"]>;
+}
+export interface Passo {
+  nome: string;
+  antes: Fatia;
+  depois: Fatia;
+}
+export interface Historico {
+  feitos: Passo[];
+  desfeitos: Passo[];
+}
+export const HISTORICO_VAZIO: Historico = { feitos: [], desfeitos: [] };
+const MAXIMO_DE_PASSOS = 100;
+
+export const fatiaDe = (p: Projecto): Fatia => ({
+  clips: clipsDeVideo(p),
+  editada: p.linha_do_tempo.editada_a_mao,
+  textos: p.legendas.textos,
+  estados: Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado])),
+});
+
+/** Compara pelo conteúdo (o projecto pode ter voltado do disco). As sugestões por decidir não contam: a análise refá-las. */
+export function iguais(a: Fatia, b: Fatia): boolean {
+  const chave = (f: Fatia) =>
+    JSON.stringify([
+      f.clips.map((c) => Object.entries(c).sort(([x], [y]) => (x < y ? -1 : 1))),
+      f.editada,
+      f.textos.map((t) => [t.bruto_id, t.inicio_ms, t.texto]),
+      Object.entries(f.estados).filter(([, e]) => e !== "pendente").sort(([x], [y]) => (x < y ? -1 : 1)),
+    ]);
+  return chave(a) === chave(b);
+}
+
+export function porFatia(p: Projecto, f: Fatia): Projecto {
+  const q = comClips(p, f.clips, f.editada);
+  return {
+    ...q,
+    legendas: { ...q.legendas, textos: f.textos },
+    corte: { ...q.corte, sugestoes: q.corte.sugestoes.map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
+  };
+}
+
+export function registar(h: Historico, passo: Passo): Historico {
+  if (iguais(passo.antes, passo.depois)) return h;
+  return { feitos: [...h.feitos, passo].slice(-MAXIMO_DE_PASSOS), desfeitos: [] };
+}
+
+/**
+ * Anda um passo para trás ou para a frente. `null` se não há passo, ou se o projecto entretanto mudou por outro lado
+ * (tirou-se um bruto, chegou uma análise): repor um estado antigo por cima disso estragava-o.
+ */
+export function andarNoHistorico(p: Projecto, h: Historico, sentido: "desfazer" | "refazer"): { p: Projecto; h: Historico; nome: string } | null {
+  const passo = (sentido === "desfazer" ? h.feitos : h.desfeitos).slice(-1)[0] as Passo | undefined;
+  if (!passo) return null;
+  const [de, para] = sentido === "desfazer" ? [passo.depois, passo.antes] : [passo.antes, passo.depois];
+  if (!iguais(fatiaDe(p), de)) return null;
+  return {
+    p: porFatia(p, para),
+    nome: passo.nome,
+    h:
+      sentido === "desfazer"
+        ? { feitos: h.feitos.slice(0, -1), desfeitos: [...h.desfeitos, passo] }
+        : { feitos: [...h.feitos, passo], desfeitos: h.desfeitos.slice(0, -1) },
+  };
+}

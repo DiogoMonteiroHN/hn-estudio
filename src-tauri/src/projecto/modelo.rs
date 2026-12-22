@@ -226,11 +226,15 @@ pub struct Claquete {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LinhaDoTempo {
     pub faixas: Vec<Faixa>,
+    /// O Davi editou os clips à mão: as decisões passam a mexer só no trecho delas, sem remontar tudo.
+    #[serde(default)]
+    pub editada_a_mao: bool,
 }
 
 impl Default for LinhaDoTempo {
     fn default() -> Self {
         LinhaDoTempo {
+            editada_a_mao: false,
             faixas: vec![
                 Faixa { id: "v1".into(), tipo: TipoFaixa::Video, nome: "Vídeo 1".into(), clips: vec![], mudo: false, musica: None },
                 Faixa { id: "a1".into(), tipo: TipoFaixa::Audio, nome: "Voz".into(), clips: vec![], mudo: false, musica: None },
@@ -432,6 +436,21 @@ pub struct Legendas {
     pub estilo: EstiloLegendas,
     #[serde(default)]
     pub blocos: Vec<BlocoLegenda>,
+    /// Palavras que o Davi corrigiu à mão. A transcrição fica como foi ouvida; isto só muda o que se escreve.
+    #[serde(default)]
+    pub textos: Vec<TextoCorrigido>,
+}
+
+/// O texto que o Davi quer para uma palavra dita. A palavra encontra-se pelo bruto e pelo início (tempo no bruto), por
+/// isso a correcção acompanha os clips quando se cortam, movem ou aparam.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TextoCorrigido {
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    /// O que o motor tinha ouvido (para voltar a encontrar a palavra depois de «Analisar de novo»).
+    pub ouvido: String,
+    /// Pode ter mais do que uma palavra; vazio = não se escreve.
+    pub texto: String,
 }
 
 /// Estilo das legendas queimadas. Letra e cores configuráveis; os valores por omissão são os da marca Hit Nails.

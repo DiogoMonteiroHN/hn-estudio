@@ -1,6 +1,7 @@
 // Chamadas à parte Rust do primeiro corte (src-tauri/src/corte).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
+import type { Origem } from "./edicao";
+import type { Bruto, Clip, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
 
 export interface Importado {
   caminho: string;
@@ -99,6 +100,9 @@ export const testeGanchos = () =>
   (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null })));
 export const corteSugerir = (projecto: Projecto) => invoke<Sugestao[]>("corte_sugerir", { projecto });
 export const corteMontar = (projecto: Projecto) => invoke<LinhaDoTempo>("corte_montar", { projecto });
+/** Os clips depois de uma decisão (`mudadas`) ou de brutos novos, sem deitar fora o que se editou à mão. */
+export const corteAcertar = (projecto: Projecto, mudadas: string[], novos: string[]) =>
+  invoke<{ clips: Clip[]; avisos: string[] }>("corte_acertar", { projecto, mudadas, novos });
 export const corteExportar = (projecto: Projecto, saida: string) =>
   invoke<Relatorio>("corte_exportar", { projecto, saida });
 
@@ -110,6 +114,8 @@ export const corteVerificar = (projecto: Projecto) => invoke<string[]>("corte_ve
 export interface Alteracao { inicio_ms: number; antes: string; depois: string }
 export interface VerificacaoLegendas {
   blocos: Projecto["legendas"]["blocos"];
+  /** De onde vem cada palavra dos blocos, pela mesma ordem. */
+  origens: Origem[];
   diferencas: string[];
   alteracoes: [string, Alteracao][];
 }

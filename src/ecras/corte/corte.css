@@ -37,8 +37,25 @@
 .corte-sugestao .corte-nome { white-space: normal; font-weight: 500; font-size: 13px; }
 .corte-tipo { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: var(--raio-chip); background: var(--chip); color: var(--fg); white-space: nowrap; }
 .corte-tipo.take_repetido { color: var(--pri-text); }
-.corte-ltd { display: flex; height: 36px; border-radius: var(--raio-p); overflow: hidden; background: var(--lane); gap: 2px; }
-.corte-clip { min-width: 2px; height: 100%; opacity: .85; }
+.corte-pista-rolo { overflow-x: auto; padding: 6px 0; }
+.corte-pista { position: relative; height: 48px; min-width: 100%; border-radius: var(--raio-p); background: var(--lane); cursor: pointer; touch-action: none; user-select: none; }
+.corte-pedaco { position: absolute; top: 2px; bottom: 2px; min-width: 3px; box-sizing: border-box; border-radius: 4px; border-right: 2px solid var(--lane); opacity: .85; overflow: hidden; cursor: grab; }
+.corte-pedaco.escolhido { opacity: 1; outline: 2px solid var(--fg); outline-offset: 0; z-index: 1; }
+.corte-pedaco.a-mover { z-index: 3; opacity: .7; cursor: grabbing; }
+.corte-pedaco-nome { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.corte-ponta { position: absolute; top: 0; bottom: 0; width: min(10px, 33%); cursor: ew-resize; }
+.corte-ponta.entrada { left: 0; }
+.corte-ponta.saida { right: 0; }
+.corte-pedaco.escolhido .corte-ponta { background: rgba(255, 255, 255, .45); }
+.corte-marca { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--fg); z-index: 4; pointer-events: none; }
+.corte-cursor { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--fg); z-index: 5; pointer-events: none; }
+.corte-textos { padding-top: 6px; font-size: 13px; }
+.corte-textos summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.corte-textos ul { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.corte-textos li { flex-wrap: nowrap; }
+.corte-textos li input { flex: 1; min-width: 0; padding: 6px 10px; }
+.corte-tempo { border: 0; background: none; color: var(--mut); cursor: pointer; width: 52px; text-align: left; font-size: 13px; flex: none; }
+.corte-tempo:hover { color: var(--fg); }
 .corte-legenda-cor { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mut); }
 .corte-legenda-cor > span { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .corte-legendas-campos { align-items: flex-end; gap: 12px; }

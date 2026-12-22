@@ -7,6 +7,7 @@ pub mod claude;
 pub mod comandos;
 pub mod copias; // F4 · cópias leves para o visor
 pub mod cor;
+pub mod edicao;
 pub mod exportar;
 pub mod fala;
 pub mod ferramentas;

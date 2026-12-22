@@ -393,6 +393,58 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("926-visor-linha-do-tempo");
   });
 
+  // Edição à mão (F1): dividir no cursor, trocar a ordem, desfazer, apagar e corrigir uma legenda. O que se exporta a
+  // seguir já leva isto.
+  await passo("editar a linha do tempo e uma legenda à mão", async () => {
+    const pedacos = () => browser.execute(() => [...document.querySelectorAll(".corte-pedaco")].map((x) => x.getAttribute("aria-label").split(": ")[1]));
+    const carregar = async (t) => {
+      const r = await clicarBotao(browser, t);
+      if (r !== "ok") throw new Error(`botão «${t}» ${r}`);
+      await browser.pause(400);
+    };
+    const quantos = async (n, quando) => {
+      await browser.waitUntil(async () => (await pedacos()).length === n, { timeout: 5000, interval: 100, timeoutMsg: `${quando}: esperava ${n} pedaços` });
+    };
+    const antes = await pedacos();
+    const { total } = await visor(browser);
+    await browser.execute(() => {
+      const p = document.querySelector(".corte-pista");
+      const r = p.getBoundingClientRect();
+      p.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: r.left + r.width * 0.15, clientY: r.top + 5 }));
+    });
+    await browser.waitUntil(async () => Math.abs((await visor(browser)).t - total * 0.15) < 60, {
+      timeout: 5000, interval: 100, timeoutMsg: "carregar na linha do tempo não levou o visor lá",
+    });
+    await carregar("Dividir no cursor");
+    await quantos(antes.length + 1, "dividir");
+    if (Math.abs((await visor(browser)).total - total) > 1) throw new Error("dividir mudou a duração");
+    await browser.keys(["Control", "z"]);
+    await quantos(antes.length, "desfazer");
+    await carregar("Refazer");
+    await quantos(antes.length + 1, "refazer");
+    const divididos = await pedacos();
+    await browser.execute(() => document.querySelector(".corte-pedaco").focus());
+    await carregar("Passar para depois");
+    const trocados = await pedacos();
+    if (trocados[0] !== divididos[1] || trocados[1] !== divididos[0]) throw new Error(`a ordem não mudou: ${JSON.stringify([divididos, trocados])}`);
+    await browser.execute(() => document.querySelector(".corte-pedaco").focus());
+    await carregar("Apagar pedaço");
+    await quantos(antes.length, "apagar");
+    await browser.waitUntil(async () => (await visor(browser)).total < total - 100, { timeout: 5000, interval: 200, timeoutMsg: "o visor não acompanhou o que se apagou" });
+    await carregar("Desfazer");
+    await quantos(antes.length + 1, "desfazer o apagar");
+
+    await browser.execute(() => (document.querySelector(".corte-textos").open = true));
+    const campo = await browser.$(".corte-textos li input");
+    await campo.setValue("Corrigido à mão");
+    await browser.keys("Enter");
+    await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("por ti"), { timeout: 5000, interval: 200, timeoutMsg: "a correcção da legenda não ficou" });
+    await browser.waitUntil(async () => (await (await browser.$(".corte-textos li input")).getValue()).startsWith("Corrigido"), {
+      timeout: 5000, interval: 200, timeoutMsg: "as legendas não levaram a correcção",
+    });
+    await foto("927-editado-a-mao");
+  });
+
   await passo("exportar 1080×1920", async () => {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
     await exportarNoEntregar(browser, mp4);

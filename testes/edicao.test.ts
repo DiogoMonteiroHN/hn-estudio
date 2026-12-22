@@ -1,0 +1,105 @@
+// Testes da edição à mão (node --test, sem dependências): npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as e from "../src/ecras/corte/edicao.ts";
+
+type Clip = Parameters<typeof e.encostar>[0][number];
+type Projecto = Parameters<typeof e.fatiaDe>[0];
+
+const clip = (id: string, entrada_ms: number, saida_ms: number, velocidade = 1): Clip => ({ id, bruto_id: "a", entrada_ms, saida_ms, posicao_ms: 0, velocidade });
+const linha = (...c: Clip[]) => e.encostar(c);
+const ver = (v: Clip[] | null) => v?.map((c) => [c.id, c.entrada_ms, c.saida_ms, c.posicao_ms]) ?? null;
+const projecto = (clips: Clip[]): Projecto =>
+  ({
+    linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", nome: "", clips, mudo: false }, { id: "m1", tipo: "audio", nome: "", clips: [], mudo: false }] },
+    legendas: { textos: [], blocos: [] },
+    corte: { transcricoes: [], sugestoes: [{ id: "s", estado: "pendente" }] },
+  }) as unknown as Projecto;
+
+test("dividir no cursor, também em câmara lenta, e recusar junto às pontas", () => {
+  const v = linha(clip("1", 0, 2000), clip("2", 5000, 7000, 0.5));
+  assert.deepEqual(ver(e.dividir(v, 3000, () => "n")), [["1", 0, 2000, 0], ["2", 5000, 5500, 2000], ["n", 5500, 7000, 3000]]);
+  assert.equal(e.dividir(v, 2050, () => "n"), null);
+  assert.equal(e.dividir(v, 1900, () => "n"), null);
+  assert.equal(e.dividir(v, 99_999, () => "n"), null);
+});
+
+test("apagar e mover não deixam buracos", () => {
+  const v = linha(clip("1", 0, 1000), clip("2", 2000, 4000), clip("3", 5000, 6000));
+  assert.deepEqual(ver(e.apagar(v, "2")), [["1", 0, 1000, 0], ["3", 5000, 6000, 1000]]);
+  assert.deepEqual(ver(e.mover(v, "3", 0)), [["3", 5000, 6000, 0], ["1", 0, 1000, 1000], ["2", 2000, 4000, 2000]]);
+  assert.deepEqual(e.mover(v, "1", 9).map((c) => c.id), ["2", "3", "1"]);
+});
+
+test("aparar fica dentro do bruto e nunca faz um pedaço curto demais", () => {
+  const v = linha(clip("1", 1000, 2000), clip("2", 0, 500));
+  assert.deepEqual(ver(e.aparar(v, "1", { entrada_ms: -500 }, 9000)), [["1", 0, 2000, 0], ["2", 0, 500, 2000]]);
+  assert.deepEqual(ver(e.aparar(v, "1", { saida_ms: 99_000 }, 9000))![0], ["1", 1000, 9000, 0]);
+  assert.deepEqual(ver(e.aparar(v, "1", { entrada_ms: 1990 }, 9000))![0], ["1", 1800, 2000, 0]);
+  assert.deepEqual(ver(e.aparar(v, "1", { saida_ms: 900 }, 9000))![0], ["1", 1000, 1200, 0]);
+  assert.deepEqual(ver(e.apararNoCursor(v, 400, "entrada")), [["1", 1400, 2000, 0], ["2", 0, 500, 600]]);
+  assert.deepEqual(ver(e.apararNoCursor(v, 400, "saida")), [["1", 1000, 1400, 0], ["2", 0, 500, 400]]);
+  assert.equal(e.apararNoCursor(v, 900, "entrada"), null);
+});
+
+test("o texto novo reparte-se pelas palavras, que mantêm os tempos", () => {
+  const d = e.distribuir;
+  assert.deepEqual(d(["o", "jel", "seca"], "o gel seca"), ["o", "gel", "seca"]);
+  assert.deepEqual(d(["o", "jel", "seca"], "o gel UV seca"), ["o", "gel UV", "seca"]);
+  assert.deepEqual(d(["o", "hum", "gel"], "o gel"), ["o", "", "gel"]);
+  assert.deepEqual(d(["o", "gel"], "olha o gel bem"), ["olha o", "gel bem"]);
+  assert.deepEqual(d(["o", "gel UV", "seca"], "o gel seca"), ["o", "gel", "seca"]);
+  assert.deepEqual(d(["um", "dois"], "três"), ["três", ""]);
+  assert.deepEqual(d(["um", "dois"], "  "), ["", ""]);
+  // Nada se perde nem se repete, seja qual for a mudança.
+  const s = ["a", "b", "a", "c", "b", "d"];
+  let x = 7;
+  const acaso = (n: number) => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 2000; k++) {
+    const antigas = Array.from({ length: 1 + acaso(4) }, () => s[acaso(6)]);
+    const novo = Array.from({ length: acaso(6) }, () => s[acaso(6)]).join(" ");
+    const r = d(antigas, novo);
+    assert.equal(r.length, antigas.length);
+    assert.equal(r.filter(Boolean).join(" "), novo, `${antigas} → ${novo}`);
+  }
+});
+
+test("corrigir uma legenda, e voltar ao que se ouviu deixa de ser correcção", () => {
+  const o = ["o", "jel"].map((ouvido, i) => ({ bruto_id: "a", inicio_ms: i * 300, ouvido }));
+  const t = e.corrigirLegenda([{ bruto_id: "b", inicio_ms: 300, ouvido: "x", texto: "y" }], o, ["o", "jel"], "o gel");
+  assert.deepEqual(t.map((c) => [c.bruto_id, c.inicio_ms, c.texto]), [["b", 300, "y"], ["a", 300, "gel"]]);
+  assert.deepEqual(e.corrigirLegenda(t, o, ["o", "gel"], "o jel").map((c) => c.bruto_id), ["b"]);
+});
+
+test("analisar de novo: as correcções reencaixam ou são devolvidas para avisar", () => {
+  const tr = (feita_em: string, ...ps: [string, number][]) =>
+    [{ bruto_id: "a", feita_em, palavras: ps.map(([texto, inicio_ms]) => ({ texto, inicio_ms, fim_ms: inicio_ms + 200, confianca: null })) }] as unknown as Projecto["corte"]["transcricoes"];
+  const cs = [
+    { bruto_id: "a", inicio_ms: 1000, ouvido: "jel", texto: "gel" },
+    { bruto_id: "a", inicio_ms: 5000, ouvido: "onha", texto: "unha" },
+  ];
+  const antes = tr("1", ["jel", 1000], ["onha", 5000]);
+  const r = e.reencaixarTextos(cs, antes, tr("2", ["Jel,", 1080], ["unha", 5000]));
+  assert.deepEqual(r.textos.map((c) => [c.inicio_ms, c.texto]), [[1080, "gel"]]);
+  assert.deepEqual(r.perdidas.map((c) => c.texto), ["unha"]);
+  // O Claude corrigiu o texto da mesma audição: os tempos são os mesmos e nada se perde.
+  assert.equal(e.reencaixarTextos(cs, antes, tr("1", ["gel", 1000], ["unha", 5000])).textos.length, 2);
+});
+
+test("desfazer e refazer repõem clips, textos e decisões", () => {
+  const p0 = projecto(linha(clip("1", 0, 2000), clip("2", 5000, 7000)));
+  const p1 = e.comClips(p0, e.apagar(e.clipsDeVideo(p0), "1"), true);
+  const p2 = { ...p1, corte: { ...p1.corte, sugestoes: p1.corte.sugestoes.map((s) => ({ ...s, estado: "aceite" as const })) } };
+  let h = e.registar(e.HISTORICO_VAZIO, { nome: "apagar", antes: e.fatiaDe(p0), depois: e.fatiaDe(p1) });
+  h = e.registar(h, { nome: "aceitar", antes: e.fatiaDe(p1), depois: e.fatiaDe(p2) });
+  h = e.registar(h, { nome: "nada", antes: e.fatiaDe(p2), depois: e.fatiaDe(p2) });
+  assert.equal(h.feitos.length, 2);
+  const a = e.andarNoHistorico(JSON.parse(JSON.stringify(p2)), h, "desfazer")!;
+  const b = e.andarNoHistorico(a.p, a.h, "desfazer")!;
+  assert.deepEqual(e.fatiaDe(b.p), e.fatiaDe(p0));
+  assert.equal(e.andarNoHistorico(b.p, b.h, "desfazer"), null);
+  const c = e.andarNoHistorico(b.p, b.h, "refazer")!;
+  assert.deepEqual([c.nome, e.clipsDeVideo(c.p).length, c.p.linha_do_tempo.editada_a_mao], ["apagar", 1, true]);
+  // O projecto mudou por outro lado: não se repõe nada por cima.
+  assert.equal(e.andarNoHistorico(e.comClips(b.p, [], true), b.h, "refazer"), null);
+});

@@ -5,14 +5,17 @@ import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
 import { useNavegacao } from "../base/navegacao";
-import { alterarProjecto, type EstiloLegendas, type LinhaDoTempo, type Projecto, type Sugestao } from "./projecto";
+import { reencaixarTextos, type TextoCorrigido } from "./edicao";
+import { useEdicao, type Edicao } from "./edicaoDoProjecto";
+import { EditarLegendas } from "./EditarLegendas";
+import { LinhaDoTempo } from "./LinhaDoTempo";
+import { type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
 import {
   chaveApagar,
   chaveGuardar,
   chavesEstado,
   corteAnalisar,
   corteLegendasVerificar,
-  corteMontar,
   corteRecuperar,
   duracao,
   megabytes,
@@ -49,21 +52,12 @@ function Barra({ fraccao }: { fraccao: number | null }) {
   );
 }
 
-type MudarCorte = (f: (c: Projecto["corte"], p: Projecto) => Projecto["corte"]) => Promise<void>;
-
-/** Troca só a faixa de vídeo: a música e as outras faixas podem ter mudado enquanto o corte se montava. */
-function comVideoDe(actual: LinhaDoTempo, montada: LinhaDoTempo): LinhaDoTempo {
-  const video = montada.faixas.find((f) => f.tipo === "video");
-  const i = actual.faixas.findIndex((f) => f.tipo === "video");
-  if (!video || i < 0) return montada;
-  return { ...actual, faixas: actual.faixas.map((f, j) => (j === i ? { ...f, clips: video.clips } : f)) };
-}
-
 /**
  * Junta o resultado da análise ao projecto como ele está AGORA: o que se decidiu durante a análise mantém-se, e o que
  * é de brutos entretanto tirados fica de fora.
  */
-function juntarAnalise(c: Projecto["corte"], p: Projecto, r: Analise): Projecto["corte"] {
+function juntarAnalise(p: Projecto, r: Analise): { p: Projecto; perdidas: TextoCorrigido[] } {
+  const c = p.corte;
   const existe = (id: string) => p.brutos.some((b) => b.id === id);
   const decididas = c.sugestoes.filter((s) => s.estado !== "pendente");
   // O mesmo trecho, ou quase (≥ 80% em comum) — a mesma régua de `sugerir` no Rust.
@@ -75,22 +69,19 @@ function juntarAnalise(c: Projecto["corte"], p: Projecto, r: Analise): Projecto[
         Math.min(s.fim_ms, n.fim_ms) - Math.max(s.inicio_ms, n.inicio_ms) >=
           0.8 * (Math.max(s.fim_ms, n.fim_ms) - Math.min(s.inicio_ms, n.inicio_ms)),
     );
-  return {
-    ...c,
-    transcricoes: [
-      ...r.transcricoes.filter((t) => existe(t.bruto_id)),
-      ...c.transcricoes.filter((t) => !r.transcricoes.some((x) => x.bruto_id === t.bruto_id)),
-    ],
-    // As pendentes vêm da análise; as decididas são as do projecto (também as que se desfizeram entretanto).
-    sugestoes: [
-      ...decididas,
-      ...r.sugestoes.filter((s) => existe(s.bruto_id) && !jaDecidida(s)).map((s) => ({ ...s, estado: "pendente" as const })),
-    ],
-  };
+  const transcricoes = [
+    ...r.transcricoes.filter((t) => existe(t.bruto_id)),
+    ...c.transcricoes.filter((t) => !r.transcricoes.some((x) => x.bruto_id === t.bruto_id)),
+  ];
+  // As pendentes vêm da análise; as decididas são as do projecto (também as que se desfizeram entretanto).
+  const sugestoes = [
+    ...decididas,
+    ...r.sugestoes.filter((s) => existe(s.bruto_id) && !jaDecidida(s)).map((s) => ({ ...s, estado: "pendente" as const })),
+  ];
+  // As legendas corrigidas à mão voltam a encaixar-se nas palavras; as que não encaixarem dizem-se ao Davi.
+  const { textos, perdidas } = reencaixarTextos(p.legendas.textos, c.transcricoes, transcricoes);
+  return { p: { ...p, corte: { ...c, transcricoes, sugestoes }, legendas: { ...p.legendas, textos } }, perdidas };
 }
-
-// Montagens da linha do tempo pedidas por projecto. Fora do componente: a análise pode acabar já com outro ecrã aberto.
-const montagens = new Map<string, number>();
 
 /** Estado da análise de cada projecto. Fora do componente: a análise continua quando se sai do Corte ou se troca de peça. */
 interface EstadoDaAnalise {
@@ -118,19 +109,23 @@ function useAnalise(id: string): EstadoDaAnalise {
 
 export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projecto; caminho: string; alterar: Alterar }) {
   const id = projecto.id;
-  // Muda o corte e remonta a linha do tempo. Se entretanto houver outra mudança, a montagem atrasada deita-se fora.
-  // Vai pelo ficheiro do projecto: se este ecrã já não o tiver aberto, a mudança grava-se à mesma no projecto certo.
-  const mudarCorte = useCallback<MudarCorte>(
-    async (f) => {
-      const minha = (montagens.get(id) ?? 0) + 1;
-      montagens.set(id, minha);
-      const novo = await alterarProjecto(caminho, id, (p) => ({ ...p, corte: f(p.corte, p) }));
-      if (!novo) throw new Error("O ficheiro do projecto já é de outra peça; esta mudança não ficou gravada.");
-      const montada = await corteMontar(novo);
-      if (minha !== montagens.get(id)) return;
-      await alterarProjecto(caminho, id, (p) => ({ ...p, linha_do_tempo: comVideoDe(p.linha_do_tempo, montada) }));
+  const edicao = useEdicao(caminho, id);
+  const { mudarCorte } = edicao;
+  /** Junta uma análise ao projecto e mostra o que há a dizer sobre ela. */
+  const receberAnalise = useCallback(
+    async (r: Analise) => {
+      let perdidas: TextoCorrigido[] = [];
+      const avisos = await mudarCorte(null, (p) => {
+        const j = juntarAnalise(p, r);
+        perdidas = j.perdidas;
+        return j.p;
+      });
+      if (perdidas.length > 0) {
+        avisos.push(`Estas correcções tuas nas legendas já não encaixam no que se ouviu agora e saíram: ${perdidas.map((t) => `«${t.texto || `(apagado) ${t.ouvido}`}»`).join(", ")}.`);
+      }
+      mudarAnalise(id, { erros: r.erros, avisos: [...r.avisos, ...avisos] });
     },
-    [caminho, id],
+    [mudarCorte, id],
   );
   // O editor fechou-se a meio de uma análise? O que já se tinha transcrito (e pago) volta ao projecto.
   useEffect(() => {
@@ -138,17 +133,16 @@ export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projec
     corteRecuperar(caminho, projecto)
       .then(async (r) => {
         if (!r || analises.get(id)?.aAnalisar) return;
-        await mudarCorte((c, p) => juntarAnalise(c, p, r));
-        mudarAnalise(id, { avisos: r.avisos });
+        await receberAnalise(r);
       })
       .catch((e) => console.warn("Transcrições guardadas:", e));
   }, [caminho, id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <Analisar projecto={projecto} mudarCorte={mudarCorte} />
+      <Analisar projecto={projecto} receberAnalise={receberAnalise} />
       {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} mudarCorte={mudarCorte} />}
-      {projecto.corte.transcricoes.length > 0 && <Linha projecto={projecto} />}
-      {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} />}
+      {projecto.corte.transcricoes.length > 0 && <LinhaDoTempo projecto={projecto} edicao={edicao} />}
+      {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} edicao={edicao} />}
       {projecto.corte.transcricoes.length > 0 && <IrParaEntregar projecto={projecto} />}
     </>
   );
@@ -228,7 +222,7 @@ function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void; chave
   );
 }
 
-function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: MudarCorte }) {
+function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAnalise: (r: Analise) => Promise<void> }) {
   const [modelos, setModelos] = useState<EstadoModelo[] | null>(null);
   const [aDescarregar, setADescarregar] = useState(false);
   const { aAnalisar, erro, erros, avisos } = useAnalise(projecto.id);
@@ -281,8 +275,7 @@ function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Mu
     setProgresso({ etapa: "transcrever", texto: "A começar", fraccao: 0 });
     try {
       const r = await corteAnalisar(projecto, motor, MODELO, modo);
-      mudarAnalise(id, { erros: r.erros, avisos: r.avisos });
-      await mudarCorte((c, p) => juntarAnalise(c, p, r));
+      await receberAnalise(r);
     } catch (e) {
       mudarAnalise(id, { erro: String(e) });
     } finally {
@@ -344,6 +337,10 @@ function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Mu
             Transcrever outra vez {projecto.brutos.length === 1 ? "o bruto" : `os ${projecto.brutos.length} brutos`}?
             {motor === "scribe" ? " O ElevenLabs volta a cobrar por isso." : ""} O que já decidiste mantém-se, e se algum falhar fica
             a análise que tinha.
+            {projecto.linha_do_tempo.editada_a_mao ? " A linha do tempo que editaste à mão fica como está." : ""}
+            {projecto.legendas.textos.length > 0
+              ? " As legendas que corrigiste voltam a encaixar-se nas palavras; se alguma não encaixar, sai e eu digo-te qual."
+              : ""}
           </span>
           <div className="corte-linha">
             <Botao onClick={() => analisar("de_novo")}>Sim, analisar de novo</Botao>
@@ -371,7 +368,7 @@ function intervalo(s: Sugestao) {
   return `${duracao(s.inicio_ms)}–${duracao(s.fim_ms)}`;
 }
 
-function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: MudarCorte }) {
+function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Edicao["mudarCorte"] }) {
   const [verDecididas, setVerDecididas] = useState(false);
   const nomes = useMemo(() => Object.fromEntries(projecto.brutos.map((b) => [b.id, b.nome])), [projecto.brutos]);
   const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente");
@@ -384,7 +381,12 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: M
   const decidir = async (ids: string[], estado: Sugestao["estado"]) => {
     setErro(null);
     try {
-      await mudarCorte((c) => ({ ...c, sugestoes: c.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) }));
+      const nome = estado === "aceite" ? "Aceitar" : estado === "recusada" ? "Recusar" : "Voltar a decidir";
+      const avisos = await mudarCorte(`${nome} ${ids.length === 1 ? "sugestão" : `${ids.length} sugestões`}`, (p) => ({
+        ...p,
+        corte: { ...p.corte, sugestoes: p.corte.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) },
+      }));
+      if (avisos.length > 0) setErro(avisos.join(" "));
     } catch (e) {
       setErro(`A linha do tempo não se montou: ${String(e)}`);
     }
@@ -445,52 +447,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: M
   );
 }
 
-const CORES_CLIPS = ["#E60F7D", "#7C5CFA", "#1F9D8B", "#F29131", "#2F7DE1", "#B0487F"];
-
-function Linha({ projecto }: { projecto: Projecto }) {
-  const v1 = projecto.linha_do_tempo.faixas.find((f) => f.tipo === "video");
-  const clips = v1?.clips ?? [];
-  const total = clips.reduce((t, c) => Math.max(t, c.posicao_ms + (c.saida_ms - c.entrada_ms) / c.velocidade), 0);
-  const indice = Object.fromEntries(projecto.brutos.map((b, i) => [b.id, i]));
-  const brutos = projecto.brutos.filter((b) => clips.some((c) => c.bruto_id === b.id));
-  const original = brutos.reduce((t, b) => t + b.media.duracao_ms, 0);
-  return (
-    <section className="cartao corte-pilha">
-      <div className="corte-linha corte-entre">
-        <div>
-          <h2>Linha do tempo</h2>
-          <div className="mut">
-            {duracao(total)} de {duracao(original)} filmados · {clips.length} pedaço{clips.length === 1 ? "" : "s"}
-          </div>
-        </div>
-      </div>
-      <div className="corte-ltd" aria-label="Linha do tempo">
-        {clips.map((c) => {
-          const dur = (c.saida_ms - c.entrada_ms) / c.velocidade;
-          const cor = CORES_CLIPS[(indice[c.bruto_id] ?? 0) % CORES_CLIPS.length];
-          return (
-            <div
-              key={c.id}
-              className="corte-clip"
-              style={{ width: `${(dur / Math.max(total, 1)) * 100}%`, background: cor }}
-              title={`${projecto.brutos[indice[c.bruto_id]]?.nome} · ${duracao(c.entrada_ms)}–${duracao(c.saida_ms)}`}
-            />
-          );
-        })}
-      </div>
-      <div className="corte-linha">
-        {brutos.map((b) => (
-          <span key={b.id} className="corte-legenda-cor">
-            <span style={{ background: CORES_CLIPS[(indice[b.id] ?? 0) % CORES_CLIPS.length] }} />
-            {b.nome}
-          </span>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
+function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: Alterar; edicao: Edicao }) {
   const e = projecto.legendas.estilo;
   const mudar = (parte: Partial<EstiloLegendas>) =>
     alterar((p) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...parte } } }));
@@ -503,7 +460,7 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
       return;
     }
     corteLegendasVerificar(projecto).then(setVerif).catch(() => setVerif(null));
-  }, [pendentes, projecto.linha_do_tempo, projecto.legendas.estilo, projecto.corte.transcricoes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pendentes, projecto.linha_do_tempo, projecto.legendas.estilo, projecto.legendas.textos, projecto.corte.transcricoes]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="cartao corte-pilha">
       <div>
@@ -523,7 +480,7 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
           {verif.diferencas.length === 0 ? (
             <p className="corte-ok">
               Verificado palavra a palavra: {verif.blocos.length} legendas, tudo o que foi transcrito está legendado e nada
-              foi acrescentado.
+              foi acrescentado{projecto.legendas.textos.length > 0 ? ", tirando o que corrigiste à mão" : ""}.
             </p>
           ) : (
             <div className="corte-erro">
@@ -544,6 +501,7 @@ function Legendas({ projecto, alterar }: { projecto: Projecto; alterar: Alterar 
               </ul>
             </details>
           )}
+          {verif.blocos.length > 0 && <EditarLegendas projecto={projecto} verif={verif} edicao={edicao} />}
         </div>
       ) : null}
       <div className="corte-linha corte-legendas-campos">
