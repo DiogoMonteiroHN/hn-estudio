@@ -79,6 +79,9 @@ export interface Receita {
   origem: string | null;
   licenca: string | null;
   manda: QuemManda;
+  /** Cortar nas batidas; `null` = sim. */
+  encaixar: boolean | null;
+  volume_db: number | null;
   estilo: EstiloLegendas | null;
   som: Som | null;
   visual: Ritmo["visual"];

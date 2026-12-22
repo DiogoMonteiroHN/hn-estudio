@@ -11,11 +11,13 @@ const pasta = mkdtempSync(join(tmpdir(), "hn-ritmo-"));
 let r: any;
 let e: any;
 let m: any;
+let o: any;
 before(async () => {
   const src = (f: string) => fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url));
-  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts"), musica: src("corte/musicaNoVisor.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
+  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts"), musica: src("corte/musicaNoVisor.ts"), objectivos: src("ritmo/objectivos.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
   r = await import(pathToFileURL(join(pasta, "ritmo.mjs")).href);
   e = await import(pathToFileURL(join(pasta, "edicao.mjs")).href);
+  o = await import(pathToFileURL(join(pasta, "objectivos.mjs")).href);
   m = await import(pathToFileURL(join(pasta, "musica.mjs")).href);
 });
 after(() => rmSync(pasta, { recursive: true, force: true }));
@@ -136,4 +138,18 @@ test("a música que arranca 0,1 s atrasada está no sítio ao fim de um segundo,
     assert.ok(Math.abs(falta) <= (Math.abs(inicio) > 0.15 ? 0.06 : 0.03) && falta * inicio >= 0, `de ${inicio} s ficou a ${falta}`);
   }
   assert.equal(m.velocidadeDaMusica(0.01), 1);
+});
+
+test("objectivo: por definir não propõe nada; com objectivo, os planos bons para abrir vêm à frente", () => {
+  const p = { ...projecto([1000, 1000, 1000]), objectivo: { codigo: "", texto: "", por: "" }, som: { limpar: "nao", realcar: false } };
+  const clips = p.linha_do_tempo.faixas[0].clips.map((c: any, i: number) => ({ ...c, entrada_ms: i * 1000, saida_ms: (i + 1) * 1000 }));
+  p.ia = { planos: [{ bruto_id: "a", inicio_ms: 0, fim_ms: 1000, papel: "fala" }, { bruto_id: "a", inicio_ms: 2000, fim_ms: 3000, papel: "resultado" }] };
+  const ordem = (q: any) => o.porInteresse(q, clips).map((x: any) => [x.clip.id, x.bom]);
+  assert.equal(o.propostaPara(p), null);
+  assert.equal(o.propostaPara({ ...p, objectivo: undefined }), null);
+  assert.deepEqual(ordem(p), [["c0", false], ["c1", false], ["c2", false]]);
+  const tecnica = { ...p, objectivo: { codigo: "tecnica" } };
+  assert.deepEqual(ordem(tecnica), [["c2", true], ["c0", false], ["c1", false]]);
+  assert.equal(o.propostaPara({ ...p, objectivo: { codigo: "aula" } }).receita, "casa-aula");
+  assert.ok(o.somPorTocar(p) && !o.somPorTocar({ ...p, som: { limpar: "pouco", realcar: false } }));
 });

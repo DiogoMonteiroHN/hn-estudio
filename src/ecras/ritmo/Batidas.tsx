@@ -6,7 +6,9 @@ import { clipsDeVideo } from "../corte/edicao";
 import { alterarProjecto, type Projecto, type Ritmo } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
-import { bibliotecaLer, ritmoContar } from "./api";
+import { porMusica } from "../corte/Musica";
+import { bibliotecaLer, receitasLer, ritmoContar } from "./api";
+import { propostaPara } from "./objectivos";
 import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA } from "./ritmo";
 import "./ritmo.css";
 
@@ -17,6 +19,8 @@ interface Estado {
   /** Porque é que alguns cortes não foram para a batida. */
   ficaram: string[];
 }
+/** O volume com que uma música entra (modelo.rs): só se muda se ninguém lhe mexeu. */
+const VOLUME_DE_ORIGEM = -10;
 const PARADO: Estado = { aContar: null, erro: null, ficaram: [] };
 const estados = new Map<string, Estado>();
 const ouvintes = new Set<() => void>();
@@ -58,9 +62,15 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
         // A contagem guarda-se à parte dos cortes: desfazer os cortes não a deita fora. Pelo ficheiro, porque entretanto
         // pode ter-se saído do Montar. Se se escolheu outra música, esta contagem já não serve.
         let ligar = false;
+        // A receita escolhida (ou, sem nenhuma, a deste objectivo) pode dizer que não se corta nas batidas, e a que volume fica.
+        const receitas = await receitasLer().catch(() => []);
         const p = await alterarProjecto(ficheiro, id, (p) => {
           if (musicaDe(p)?.caminho !== caminho) return p;
-          ligar = !soContar && (p.ritmo.ficheiro === null || p.ritmo.encaixar);
+          const primeira = p.ritmo.ficheiro === null;
+          const r = receitas.find((x) => x.id === (p.ritmo.receita_id ?? propostaPara(p)?.receita));
+          ligar = !soContar && (primeira ? r?.encaixar !== false : p.ritmo.encaixar);
+          const m = musicaDe(p);
+          if (!soContar && primeira && m && r?.volume_db != null && m.volume_db === VOLUME_DE_ORIGEM) p = porMusica(p, { ...m, volume_db: r.volume_db });
           const de = { origem: item?.origem ?? p.ritmo.origem, licenca: item?.licenca ?? p.ritmo.licenca };
           return { ...p, ritmo: { ...p.ritmo, ...c, ...de, ficheiro: caminho } };
         });
@@ -89,7 +99,7 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
 /** Por baixo da linha do tempo: quantos cortes estão na batida, e porque é que os outros não. */
 export function ResumoDosCortes({ projecto }: NoMontar) {
   const { ficaram } = useEstado(projecto.id);
-  if (!contadas(projecto) || projecto.ritmo.batidas_ms.length === 0) return null;
+  if (!projecto.ritmo.encaixar || !contadas(projecto) || projecto.ritmo.batidas_ms.length === 0) return null;
   const cortes = cortesNaBatida(projecto);
   if (cortes.todos === 0) return null;
   return (

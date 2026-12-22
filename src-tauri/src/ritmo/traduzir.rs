@@ -7,6 +7,7 @@ use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, Beta
 use serde::Deserialize;
 
 use crate::corte::claude::MODELO;
+use crate::projecto::Objectivo;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct Resposta {
@@ -31,7 +32,7 @@ fn nome_da_lingua(codigo: &str) -> Option<&'static str> {
     }
 }
 
-const SISTEMA: &str = "Traduzes os textos de vídeos curtos de uma marca de unhas portuguesa, para se lerem no ecrã. Recebes todas as \
+const SISTEMA: &str = "Traduzes os textos de vídeos de uma marca portuguesa de unhas, para se lerem no ecrã. Recebes todas as \
 frases do vídeo, por ordem e numeradas, e a lista dos números a traduzir.\n\
 \n\
 - As frases marcadas com «legenda» são pedaços seguidos do que alguém diz: lidas de seguida fazem o texto todo. Traduz o \
@@ -39,7 +40,8 @@ sentido do conjunto, com naturalidade, e reparte-o pelos mesmos pedaços: cada l
 - As marcadas com «título» ou «cartão» são textos por cima do vídeo. Uma palavra entre *asteriscos* leva a cor da marca: põe \
 os asteriscos na palavra que lhe corresponde.\n\
 - Tão curto como o original, ou quase: lê-se num telemóvel e desaparece depressa. O mesmo tom, próximo e simples.\n\
-- Usa os termos que as técnicas de unhas usam nessa língua. Nomes de produtos, de cores com nome próprio, de marcas e de pessoas \
+- Usa as palavras que quem trabalha no assunto do vídeo usa nessa língua: se fala de unhas, as das técnicas de unhas; se \
+fala de outra coisa (vendas, gestão, um evento), as dessa área. Não metas unhas onde não estão. Nomes de produtos, de cores com nome próprio, de marcas e de pessoas \
 ficam como estão.\n\
 - Devolve cada número pedido uma vez, só com o texto traduzido, sem aspas nem notas.\n\
 \n\
@@ -60,6 +62,14 @@ fn pedido(lingua: &str, todas: &[(String, String)], quais: &[usize]) -> String {
     s
 }
 
+/// A base e o cuidado que este objectivo pede. Por definir = só a base.
+fn instrucoes(o: &Objectivo) -> String {
+    match super::objectivos::proposta(&o.codigo) {
+        Some(p) => crate::ia::objectivo::instrucoes(SISTEMA, o, &p.traduzir),
+        None => SISTEMA.to_string(),
+    }
+}
+
 /// Os textos pela ordem de `quais`. Erro se falta algum ou vem vazio.
 fn aplicar(quais: &[usize], r: &Resposta) -> Result<Vec<String>, String> {
     let faltou = "a tradução veio incompleta: tenta outra vez";
@@ -75,14 +85,14 @@ fn aplicar(quais: &[usize], r: &Resposta) -> Result<Vec<String>, String> {
 }
 
 /// Traduz `faltam` (que estão em `todas`, o contexto). Devolve os textos pela mesma ordem e quanto custou.
-pub async fn traduzir(cliente: &anthropic::Client, lingua: &str, todas: &[(String, String)], faltam: &[(String, String)]) -> Result<(Vec<String>, f64), String> {
+pub async fn traduzir(cliente: &anthropic::Client, objectivo: &Objectivo, lingua: &str, todas: &[(String, String)], faltam: &[(String, String)]) -> Result<(Vec<String>, f64), String> {
     let lingua = nome_da_lingua(lingua).ok_or("o editor ainda não traduz para essa língua")?;
     let quais: Vec<usize> = faltam.iter().filter_map(|f| todas.iter().position(|t| t == f)).collect();
     let mut gasto = crate::ia::custo::Gasto::default();
     let mut textos = Vec::with_capacity(quais.len());
     for grupo in quais.chunks(POR_PEDIDO) {
         let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido(lingua, todas, grupo))], 16000)
-            .system(SISTEMA)
+            .system(instrucoes(objectivo))
             .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
             .add_beta("server-side-fallback-2026-07-01")
             .fallbacks(BetaFallbacksParam::Default);
@@ -120,5 +130,13 @@ mod testes {
         assert!(aplicar(&[0, 1], &r(vec![f(1, "uno")])).is_err(), "falta uma");
         assert!(aplicar(&[0], &r(vec![f(1, "  ")])).is_err(), "vazia");
         assert!(aplicar(&[0], &r(vec![f(1, "uno"), f(1, "dos")])).is_err(), "repetida");
+    }
+
+    #[test]
+    fn cada_objectivo_leva_o_seu_cuidado_e_por_definir_nao_leva_nenhum() {
+        let o = |codigo: &str| Objectivo { codigo: codigo.into(), ..Default::default() };
+        assert_eq!(instrucoes(&o("")), SISTEMA);
+        assert!(instrucoes(&o("testemunho")).contains("palavras de uma pessoa verdadeira"));
+        assert!(instrucoes(&o("promocao")).starts_with(SISTEMA));
     }
 }

@@ -113,3 +113,12 @@ fn mudar_o_portugues_obriga_a_traduzir_so_isso() {
     assert!(es.legendas.blocos.iter().any(|b| b.texto == "DESPUÉS"));
     assert_eq!(p.ritmo.versoes.traducoes[0].lida_por, None);
 }
+
+#[test]
+fn numa_aula_a_abertura_nunca_toma_o_lugar_do_primeiro_plano() {
+    let mut p = projecto(&[("mudo", 0, 2000), ("fala", 0, 4500), ("outro", 3000, 8000)]);
+    p.objectivo.codigo = "aula".into();
+    let (q, troca) = com_abertura(&p, "c2").unwrap();
+    assert!(!troca);
+    assert_eq!(partes(&q).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["abertura-c2", "c0", "c1", "c2"]);
+}

@@ -13,6 +13,7 @@ import type { Elemento } from "../motion/desenho";
 import { desenharEGuardar, useDaMarca, type DaMarca } from "../motion/Motion";
 import { versoesPlanear, versoesProjecto, versoesTraduzir, type Versao } from "./api";
 import { comTraducao, comVersoes, corrigirFrase, LINGUAS, MAXIMO_DE_ABERTURAS, nomeDaLingua, nomeDaVersao, nomeDoPlano } from "./ritmo";
+import { porInteresse } from "./objectivos";
 import "./ritmo.css";
 
 // A exportação das versões continua quando se sai do Entregar.
@@ -135,11 +136,11 @@ function Versoes({ inicial, caminho }: { inicial: Projecto; caminho: string }) {
           }}
         >
           <option value="">Juntar outra abertura…</option>
-          {livres.map((c) => <option key={c.id} value={c.id}>{nomeDoPlano(p, c.id)}</option>)}
+          {porInteresse(p, livres).map(({ clip: c, bom }) => <option key={c.id} value={c.id}>{nomeDoPlano(p, c.id)}{bom ? " (bom para abrir)" : ""}</option>)}
         </select>
       )}
       {aberturas.length > 0 && troca !== undefined && troca !== null && (
-        <p className="mut pequeno">{troca ? "O plano toma o lugar do primeiro, com a mesma duração." : "O primeiro plano tem fala: a abertura entra antes dele, para não se perder nada."}</p>
+        <p className="mut pequeno">{troca ? "O plano toma o lugar do primeiro, com a mesma duração." : "A abertura entra antes do primeiro plano, para não se perder nada."}</p>
       )}
 
       <span className="forte">Línguas das legendas</span>

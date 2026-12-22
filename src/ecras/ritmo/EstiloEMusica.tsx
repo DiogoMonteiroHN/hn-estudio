@@ -13,6 +13,7 @@ import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, 
 import { compassoDe, musicaDe, nomeDaOrigem, QUEM_MANDA, semExtensao } from "./ritmo";
 import { Envato } from "../inicio/Envato";
 import { avisarQueMudou, EscolherPasta, Pergunta, useAoMudarABiblioteca } from "./PastaVigiada";
+import { propostaPara } from "./objectivos";
 import "./ritmo.css";
 
 export function EstiloEMusica(props: NoMontar) {
@@ -25,6 +26,8 @@ export function EstiloEMusica(props: NoMontar) {
     receitasLer().then(setReceitas).catch(() => undefined);
   }, [projecto.ritmo.receita_id]);
   const receita = receitas.find((r) => r.id === projecto.ritmo.receita_id);
+  const proposta = receita ? undefined : receitas.find((r) => r.id === propostaPara(projecto)?.receita);
+  const [erro, setErro] = useState<string | null>(null);
   return (
     <Cartao titulo="Estilo e música">
       <div className="corte-linha corte-entre">
@@ -37,6 +40,20 @@ export function EstiloEMusica(props: NoMontar) {
         </span>
         <Botao aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? "Fechar" : receita || musica ? "Mudar" : "Escolher"}</Botao>
       </div>
+      {proposta && !aberto && (
+        <div className="corte-linha corte-entre">
+          <span className="mut cresce">Para este vídeo: «{proposta.nome}». {proposta.resumo}</span>
+          <Botao
+            onClick={() => {
+              setErro(null);
+              props.edicao.transformar(`Receita: ${proposta.nome}`, (p) => receitaAplicar(p, proposta)).catch((e) => setErro(String(e)));
+            }}
+          >
+            Usar
+          </Botao>
+        </div>
+      )}
+      {erro && <p className="corte-erro" role="alert">{erro}</p>}
       {aberto && (
         <NoPalco>
           <Escolher {...props} fechar={() => setAberto(false)} />
@@ -67,6 +84,9 @@ function Escolher({ projecto, caminho, edicao, fechar }: NoMontar & { fechar: ()
   // Respondeu-se à pergunta de um ficheiro que chegou: já entra na lista.
   useAoMudarABiblioteca(useCallback(() => void bibliotecaLer().then(setItens).catch(() => undefined), []));
 
+  const proposta = propostaPara(projecto)?.receita;
+  // A deste objectivo à frente; as outras pela ordem de sempre.
+  const porOrdem = [...receitas.filter((r) => r.id === proposta), ...receitas.filter((r) => r.id !== proposta)];
   const usarReceita = (r: Receita) => {
     setErro(null);
     edicao.transformar(`Receita: ${r.nome}`, (p) => receitaAplicar(p, r)).catch(falhou);
@@ -116,10 +136,11 @@ function Escolher({ projecto, caminho, edicao, fechar }: NoMontar & { fechar: ()
 
       <h2>Começar por uma receita</h2>
       <div className="ritmo-receitas">
-        {receitas.map((r) => (
+        {porOrdem.map((r) => (
           <div key={r.id} className="ritmo-receita">
             <button type="button" aria-pressed={projecto.ritmo.receita_id === r.id} onClick={() => usarReceita(r)}>
               <b>{r.nome}</b>
+              {r.id === proposta && <span className="ritmo-proposta">Para este vídeo</span>}
               <span>{r.resumo}</span>
             </button>
             {!r.da_casa && <Botao variante="fantasma" aria-label={`Apagar a receita ${r.nome}`} onClick={() => void apagarReceita(r).catch(falhou)}>Apagar</Botao>}
@@ -154,7 +175,11 @@ function Escolher({ projecto, caminho, edicao, fechar }: NoMontar & { fechar: ()
           <button key={q.id} type="button" aria-pressed={projecto.ritmo.manda === q.id} onClick={() => mudarQuemManda(q.id, q.nome)}>{q.nome}</button>
         ))}
       </div>
-      <p className="mut">{QUEM_MANDA.find((q) => q.id === projecto.ritmo.manda)?.explica}</p>
+      <p className="mut">
+        {projecto.ritmo.batidas_ms.length > 0 && !projecto.ritmo.encaixar
+          ? "Os cortes não seguem as batidas. Liga-se no separador Som, em «Cortar nas batidas»."
+          : QUEM_MANDA.find((q) => q.id === projecto.ritmo.manda)?.explica}
+      </p>
     </div>
   );
 }

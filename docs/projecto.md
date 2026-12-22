@@ -122,6 +122,8 @@ omissão, `musica`), `encaixar` (falso: os cortes seguem as batidas), `acertos[]
 receita, para os planos que se montarem depois de a escolher; `null` = nada), `origem` e `licenca` da
 música (escritas pelo Davi), e `fontes[]` (`bruto_id`, `origem`, `licenca`, `feito_com_ia`): os brutos que não foram
 filmados. O Entregar avisa se faltar uma licença ou se houver no vídeo imagem feita com IA.
+As propostas por objectivo (receita, som, começos, ideias de texto e cuidados da tradução) estão em
+`src-tauri/src/ritmo/objectivos.json`; não se gravam no projecto e só valem quando alguém carrega.
 `versoes`: os outros vídeos que saem do mesmo projecto. `aberturas[]` (ids dos clips que servem de início, além do que está),
 `linguas[]` (além do português; hoje só `es`) e `traducoes[]` (`lingua`, `lida_por` = quem a leu, `null` = ninguém, e `frases[]` com
 `chave`, `original` e `texto`). Uma frase só serve enquanto o `original` for o que está no vídeo; corrigir à mão limpa `lida_por`.

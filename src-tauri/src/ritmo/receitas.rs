@@ -28,12 +28,16 @@ pub struct Receita {
     pub origem: Option<String>,
     pub licenca: Option<String>,
     pub manda: QuemManda,
+    /// Cortar nas batidas; `null` = sim.
+    pub encaixar: Option<bool>,
+    /// Volume a dar à música que a peça tiver (dB em relação à voz); `null` = fica o que está.
+    pub volume_db: Option<f64>,
     pub estilo: Option<EstiloLegendas>,
     pub som: Option<Som>,
     pub visual: Visual,
 }
 
-fn da_casa() -> Vec<Receita> {
+pub fn da_casa() -> Vec<Receita> {
     let r = |id: &str, nome: &str, resumo: &str, manda| Receita {
         id: id.into(), nome: nome.into(), resumo: resumo.into(), da_casa: true, manda, ..Default::default()
     };
@@ -45,6 +49,16 @@ fn da_casa() -> Vec<Receita> {
             visual: Visual { cor: Some(quente), imagem: None },
             ..r("casa-calmo-e-quente", "Calmo e quente", "Manda a voz, com a cor um pouco mais quente. Confirma a cor do verniz.", QuemManda::Voz)
         },
+        Receita {
+            encaixar: Some(false),
+            volume_db: Some(-24.0),
+            ..r("casa-aula", "Aula", "Manda a voz e não se corta nas batidas. Sem música, ou com ela muito baixa.", QuemManda::Voz)
+        },
+        Receita {
+            volume_db: Some(-16.0),
+            ..r("casa-a-voz-primeiro", "A voz primeiro", "Corta-se pelas frases, com a música baixa. Só o fecho cai na batida.", QuemManda::Voz)
+        },
+        r("casa-ao-ritmo", "Ao ritmo da música", "Planos curtos, com os cortes nas batidas fortes.", QuemManda::Musica),
     ]
 }
 
@@ -100,6 +114,9 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
         marca: p.peca.marca.clone(),
         origem: m.as_ref().and(p.ritmo.origem.clone()),
         licenca: m.as_ref().and(p.ritmo.licenca.clone()),
+        // Sem batidas contadas, «cortar nas batidas» está desligado só por ainda não haver nada a seguir.
+        encaixar: (m.is_some() && !p.ritmo.batidas_ms.is_empty()).then_some(p.ritmo.encaixar),
+        volume_db: None,
         musica: m,
         manda: p.ritmo.manda,
         estilo: Some(p.legendas.estilo.clone()),
@@ -143,8 +160,11 @@ pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
         p.ritmo.origem = r.origem.clone();
         p.ritmo.licenca = r.licenca.clone();
     }
+    if let (Some(v), Some(m)) = (r.volume_db, musica::musica_do_projecto(&p).cloned()) {
+        musica::definir(&mut p, Some(Musica { volume_db: v, ..m }));
+    }
     p.ritmo.manda = r.manda;
-    p.ritmo.encaixar = true;
+    p.ritmo.encaixar = r.encaixar.unwrap_or(true);
     p.ritmo.receita_id = Some(r.id.clone());
     if let Some(e) = &r.estilo {
         let actual = p.legendas.estilo.clone();
@@ -294,6 +314,24 @@ mod testes {
         assert_eq!((clips_de_video(&q)[0].saida_ms, q.ritmo.acertos.len()), (2000, 1));
         p.linha_do_tempo.editada_a_mao = true;
         assert_eq!(clips_de_video(&aplicar(&p, &da_casa()[1]))[0].saida_ms, 1700);
+    }
+
+    #[test]
+    fn a_receita_da_aula_baixa_a_musica_e_nao_corta_nas_batidas() {
+        let casa = |id: &str| da_casa().into_iter().find(|r| r.id == id).unwrap();
+        let mut p = peca(vec![clip("1", 1700, None)]);
+        p.brutos = vec![serde_json::from_value(serde_json::json!({ "id": "a", "nome": "a", "original": { "caminho": "a", "tamanho_bytes": 0 }, "media": { "duracao_ms": 9000 } })).unwrap()];
+        let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 9000 })).unwrap();
+        musica::definir(&mut p, Some(m));
+        p.ritmo.ficheiro = Some("m".into());
+        (p.ritmo.batidas_ms, p.ritmo.fortes_ms) = (vec![0, 500, 1000, 1500, 2000], vec![0, 2000]);
+        let ritmo = aplicar(&p, &casa("casa-ao-ritmo"));
+        assert_eq!((clips_de_video(&ritmo)[0].saida_ms, musica::musica_do_projecto(&ritmo).unwrap().volume_db), (2000, -10.0));
+        // Passar para aula devolve o corte de origem.
+        let aula = aplicar(&ritmo, &casa("casa-aula"));
+        assert_eq!((clips_de_video(&aula)[0].saida_ms, aula.ritmo.encaixar, musica::musica_do_projecto(&aula).unwrap().volume_db), (1700, false, -24.0));
+        // Uma receita guardada a partir daqui também não corta nas batidas.
+        assert!(!aplicar(&ritmo, &de_projecto(&aula, "Curso").unwrap()).ritmo.encaixar);
     }
 
     #[test]

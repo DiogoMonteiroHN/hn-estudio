@@ -13,6 +13,7 @@ pub mod disco;
 pub mod encaixe;
 pub mod receitas;
 pub mod traduzir;
+pub mod objectivos;
 pub mod versoes;
 pub mod vigia;
 

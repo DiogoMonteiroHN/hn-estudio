@@ -3,7 +3,7 @@
 //! Uma versão é o projecto com o início trocado e as legendas já escritas; exporta-se como outro qualquer.
 //! - **Início:** se o primeiro plano não tem fala, o plano escolhido toma o lugar dele, com a mesma duração, e tudo o que
 //!   vem depois fica onde estava (também em relação à música). Se tem fala, entra antes dele, para não se perder nada, e
-//!   dura um número certo de compassos.
+//!   dura um número certo de compassos. Numa aula ou num testemunho entra sempre antes: não se perde nem se troca nada.
 //! - **Língua:** só mudam as legendas e os textos por cima do vídeo. A voz continua em português.
 
 use serde::Serialize;
@@ -36,7 +36,7 @@ pub fn com_abertura(p: &Projecto, clip_id: &str) -> Result<(Projecto, bool), Str
     }
     let sem_bruto = "um dos planos é de um bruto que já não está no projecto";
     let (m, fala) = margem_do_clip(p, &clips, i).ok_or(sem_bruto)?;
-    let troca = !margem_do_clip(p, &clips, 0).ok_or(sem_bruto)?.1;
+    let troca = !margem_do_clip(p, &clips, 0).ok_or(sem_bruto)?.1 && !crate::ia::objectivo::do_projecto(p).ordem_fixa;
     let escolhido = clips[i].clone();
     let dura = escolhido.duracao_ms();
     let alvos: Vec<i64> = if troca {
@@ -249,7 +249,7 @@ pub async fn versoes_traduzir(app: tauri::AppHandle, projecto: Projecto, lingua:
         return Ok(Traduzido { traducao: guardada, novas: 0, dolares: 0.0 });
     }
     let cliente = crate::ia::ligacao::cliente(&app, crate::hub::ia::Operacao::Texto).await?;
-    let (textos, dolares) = traduzir::traduzir(&cliente, &lingua, &todas, &faltam).await?;
+    let (textos, dolares) = traduzir::traduzir(&cliente, &projecto.objectivo, &lingua, &todas, &faltam).await?;
     Ok(Traduzido { novas: faltam.len(), traducao: juntar(guardada, &todas, faltam, textos), dolares })
 }
 

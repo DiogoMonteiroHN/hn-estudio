@@ -55,7 +55,7 @@ function SomDaVoz({ projecto, alterar }: { projecto: Projecto; alterar: (f: (p: 
         <div className="corte-linha corte-entre">
           <div className="corte-pilha-curta">
             <span className="forte">Limpar o ruído</span>
-            <span className="mut pequeno">tira o ruído do salão</span>
+            <span className="mut pequeno">tira o ruído de fundo</span>
           </div>
           <div className="corte-linha" role="group" aria-label="Limpar o ruído">
             {LIMPEZAS.map((l) => (
