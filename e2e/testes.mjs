@@ -816,7 +816,7 @@ async function testarOlhos(browser, passo, foto) {
         const brutoId = projecto.brutos[0].id;
         const e = await invocar("ia_preparar", { projecto, brutoId });
         const outra = await invocar("ia_estado", { projecto });
-        const semChave = await invocar("ia_ver", { projecto, brutoId }).then(() => "viu", (x) => String(x));
+        const semChave = await invocar("ia_ver", { projecto, brutoId, rever: false }).then(() => "viu", (x) => String(x));
         return { e, guardado: outra.find((x) => x.bruto_id === brutoId)?.preparado, semChave };
       })().then(feito, (x) => feito({ falhou: String(x) }));
     });
@@ -879,12 +879,24 @@ async function testarOlhos(browser, passo, foto) {
     const lista = await browser.$('select[aria-label="Objectivo"]');
     await lista.waitForDisplayed({ timeout: 10_000 });
     const [antes, quantos] = [await escolhido(), await planos()];
+    // Mudar de objectivo não pode deixar cortes por decidir num vídeo já montado, nem depois do «Desfazer».
+    const porDecidir = async () => {
+      await browser.pause(1500); // grava-se sozinho
+      return browser.executeAsync((feito) => {
+        const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+        window.__TAURI_INTERNALS__.invoke("projecto_abrir", { caminho }).then((p) => feito(p.corte.sugestoes.filter((s) => s.estado === "pendente").length), (x) => feito(String(x)));
+      });
+    };
+    const pendentes = await porDecidir();
     await lista.selectByVisibleText("Aula ou curso");
     await browser.waitUntil(async () => (await escolhido()) === "aula", { timeout: 10_000, interval: 200, timeoutMsg: "o objectivo não mudou" });
     await foto("96f-objectivo");
+    if ((await porDecidir()) !== pendentes) throw new Error("mudar o objectivo deixou cortes por decidir");
     if ((await planos()) !== quantos) throw new Error("mudar o objectivo mexeu nos planos já montados");
     if ((await clicarBotao(browser, "Desfazer")) !== "ok") throw new Error("botão «Desfazer» indisponível");
     await browser.waitUntil(async () => (await escolhido()) === antes, { timeout: 10_000, interval: 200, timeoutMsg: "o objectivo não voltou" });
+    const ficaram = await porDecidir();
+    if (ficaram !== pendentes) throw new Error(`havia ${pendentes} cortes por decidir e agora há ${ficaram}`);
   });
 }
 
@@ -946,7 +958,7 @@ async function testarProcurarEAprender(browser, passo, foto) {
       await esperarTexto(browser, "desfizeste a ordem que a IA escolheu", 10_000, "não perguntou");
       await foto("96e-aprender");
       if ((await clicarBotao(browser, "Sim, passa a ser assim")) !== "ok") throw new Error("botão «Sim» indisponível");
-      await esperarTexto(browser, "Deixar os planos pela ordem em que foram filmados.", 5_000, "não ficou na lista");
+      await esperarTexto(browser, "deixar os planos pela ordem em que foram filmados.", 5_000, "não ficou na lista");
       if ((await clicarBotao(browser, "Esquecer")) !== "ok") throw new Error("botão «Esquecer» indisponível");
       await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("O que a IA aprendeu contigo"), { timeout: 5_000, interval: 200, timeoutMsg: "não esqueceu" });
     });

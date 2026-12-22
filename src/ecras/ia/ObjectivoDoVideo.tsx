@@ -9,13 +9,16 @@ import { iaRelerCusto } from "./api";
 import { useDisponivel } from "./disponivel";
 import { FICHAS } from "./fichas";
 import { dolares } from "./planos";
-import { objectivoProposto } from "./objectivos";
+import { objectivoProposto, porComecar } from "./objectivos";
 import "./ia.css";
 
-/** As pausas a sugerir dependem do objectivo: as que ainda ninguém decidiu fazem-se de novo. */
+/**
+ * As pausas a sugerir dependem do objectivo: num vídeo ainda por decidir, fazem-se de novo. Depois disso não: apareciam
+ * cortes por decidir num vídeo já montado, e o «Desfazer» não os tirava. «Montar outra vez» usa sempre as regras de agora.
+ */
 async function comObjectivo(p: Projecto, objectivo: Objectivo): Promise<Projecto> {
   const q = { ...p, objectivo };
-  return p.corte.transcricoes.length === 0 ? q : { ...q, corte: { ...q.corte, sugestoes: await corteSugerir(q) } };
+  return p.corte.transcricoes.length === 0 || !porComecar(p) ? q : { ...q, corte: { ...q.corte, sugestoes: await corteSugerir(q) } };
 }
 
 export function ObjectivoDoVideo({ projecto, edicao, alterar }: NoMontar) {

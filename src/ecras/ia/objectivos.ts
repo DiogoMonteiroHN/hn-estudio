@@ -39,7 +39,7 @@ export function proporPeloQueSeVe(planos: PlanoVisto[]): string | null {
 }
 
 /** Ainda ninguém decidiu nada neste vídeo: o objectivo pode mudar sozinho. */
-const porComecar = (p: Projecto) =>
+export const porComecar = (p: Projecto) =>
   !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => d.area === "corte") && !p.corte.sugestoes.some((s) => s.estado !== "pendente");
 
 /** O objectivo a pôr no projecto, ou `null` se fica como está. O que o Davi escolheu nunca muda; o título vale mais do que as imagens. */

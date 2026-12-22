@@ -305,7 +305,9 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
         v.iter().filter(|s| s.bruto_id == n.bruto_id && s.tipo == n.tipo).any(|s| {
             let comum = s.fim_ms.min(n.fim_ms) - s.inicio_ms.max(n.inicio_ms);
             let uniao = s.fim_ms.max(n.fim_ms) - s.inicio_ms.min(n.inicio_ms);
-            comum * 10 >= uniao * 8
+            // Uma pausa dentro de outra já decidida é a mesma: o respiro que se deixa muda com o objectivo do vídeo.
+            let menor = (s.fim_ms - s.inicio_ms).min(n.fim_ms - n.inicio_ms);
+            comum * 10 >= uniao * 8 || (n.tipo == TipoSugestao::Pausa && menor > 0 && comum * 10 >= menor * 8)
         })
     };
     let mut novas = takes_entre_brutos(&p.brutos);
@@ -459,6 +461,19 @@ pub fn texto(t: &Transcricao) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// O respiro à volta das pausas depende do objectivo: mudar de objectivo não volta a perguntar pelas já decididas.
+    #[test]
+    fn uma_pausa_decidida_nao_volta_com_outro_respiro() {
+        let mut p = projecto_com(bruto("b", 10_000, None), falar("um |1000 dois"), vec![], "ElevenLabs Scribe v2");
+        let curto = Afinacao::default();
+        let largo = Afinacao { pausa_minima_ms: 900, margem_ms: 250, ..curto };
+        p.corte.sugestoes = sugerir(&p, &curto);
+        p.corte.sugestoes.iter_mut().for_each(|s| s.estado = EstadoSugestao::Aceite);
+        let antes = p.corte.sugestoes.len();
+        assert!(antes > 0);
+        assert_eq!(sugerir(&p, &largo).len(), antes, "{:?}", sugerir(&p, &largo));
+    }
     use crate::projecto::{novo, Claquete, Media, Original};
 
     /// Palavras a partir de texto: cada palavra dura 300 ms; «|N» antes de uma palavra mete N ms de silêncio.
