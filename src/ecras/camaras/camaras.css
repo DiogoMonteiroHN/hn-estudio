@@ -13,3 +13,8 @@
 .camara-numero[data-camara="4"] { background: #8a4b00; }
 .corte-pedaco .camara-numero { position: absolute; left: 4px; top: 4px; pointer-events: none; box-shadow: 0 0 0 1px #fff6; }
 @container (max-width: 24px) { .corte-pedaco .camara-numero { left: 0; top: 0; min-width: 0; width: 100%; height: 5px; padding: 0; border-radius: 0; font-size: 0; box-shadow: none; } }
+/* Confirmar que os vídeos são da mesma aula. */
+.aula-camara { gap: 4px; padding-top: 8px; border-top: 1px solid var(--linha); }
+.aula-nome { width: 9em; min-width: 0; }
+.aula-instante { width: 7em; }
+.aula-acerto { gap: 4px; padding-top: 4px; }

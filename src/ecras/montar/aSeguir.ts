@@ -1,5 +1,5 @@
 // O que o Davi tem a fazer agora no Montar, numa frase. Sem isto a coluna da IA é uma lista de cartões todos iguais.
-import { calados } from "../camaras/camaras.ts"; // ritmo
+import { calados, porConfirmar } from "../camaras/camaras.ts"; // ritmo
 import type { Projecto, Sugestao } from "../corte/projecto";
 
 export type Passo = "importar" | "montar" | "responder" | "analisar" | "decidir" | "ver" | "rever"; // rever: ver o que a IA montou
@@ -45,6 +45,9 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
       titulo: porDecidir === 1 ? "Decide 1 corte" : `Decide ${porDecidir} cortes`,
       texto: "Vê cada um e carrega em «Aceitar» ou «Agora não».",
     };
+  }
+  if (porOuvir > 0 && porConfirmar(p).length > 0) {
+    return { passo: "analisar", titulo: "Diz se são da mesma aula", texto: "Há vídeos que parecem gravados ao mesmo tempo. Se forem, só se ouve um deles." };
   }
   if (porOuvir > 0) {
     return { passo: "analisar", titulo: porOuvir === 1 ? "Há 1 vídeo novo por ouvir" : `Há ${porOuvir} vídeos novos por ouvir`, texto: "Abre «Passo a passo», em baixo, e carrega em «Analisar»." };

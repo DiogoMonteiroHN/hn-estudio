@@ -37,6 +37,8 @@ export interface Gravacao {
   id: string;
   /** Falso = só proposto: cada bruto continua por si. */
   confirmada: boolean;
+  /** Alguém disse que não são da mesma aula: não se volta a propor. */
+  recusada?: boolean;
   /** Pela ordem das teclas 1, 2, 3. */
   camaras: Camara[];
   /** `id` da câmara (ou do gravador) que dá o som, do princípio ao fim. */

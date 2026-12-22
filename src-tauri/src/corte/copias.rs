@@ -237,7 +237,9 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
     let inicio = std::time::Instant::now();
     let nome_das_partes = format!("{PASTA_DAS_PARTES}{k}");
     let pasta_das_partes = pasta_cache.join(&nome_das_partes);
-    let comprido = b.media.duracao_ms >= COMPRIDO_MS;
+    // Um gravador de som não tem imagem: a cópia é só o som, e faz-se depressa.
+    let so_som = !crate::camaras::tem_imagem(b) && crate::camaras::de_som(b);
+    let comprido = b.media.duracao_ms >= COMPRIDO_MS && !so_som;
 
     placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
         if comprido {
@@ -248,6 +250,9 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
         // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
         c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
         c.args(leitores[0].iter().flat_map(|l| &l.args)).arg("-i").arg(&original);
+        if so_som {
+            c.args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]).arg(&parcial);
+        } else {
         c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
         c.arg(format!("{}{},{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut), cor::ETIQUETAS_709));
         c.args(args_codificador(exportar::codificador(), gop));
@@ -261,6 +266,7 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
             ));
         } else {
             c.args(["-movflags", "+faststart"]).arg(&parcial);
+        }
         }
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;

@@ -25,6 +25,8 @@ export const ferramentasEstado = () => invoke<EstadoFerramentas>("ferramentas_es
 export const ficheirosExistem = (caminhos: string[]) => invoke<boolean[]>("ficheiros_existem", { caminhos });
 
 export const EXTENSOES_VIDEO = ["mp4", "MP4", "mov", "MOV", "mxf", "MXF", "m4v", "M4V", "mts", "MTS"];
+/** Um gravador à parte também entra: serve de microfone numa aula (ecras/camaras). */
+export const EXTENSOES_GRAVADOR = ["wav", "WAV", "mp3", "MP3", "m4a", "M4A", "aac", "flac"];
 
 /** 48040 → «0:48». */
 export function duracao(ms: number): string {

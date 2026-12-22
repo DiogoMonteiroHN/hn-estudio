@@ -8,6 +8,9 @@ import { useCopias, type EstadoCopia } from "./copias";
 import { estiloDaCor, FiltroDaCor, useCorDoClip, type VistaDaCor } from "./corNoVisor"; // F1
 import type { NoMontar } from "../montar/contexto";
 import { useLeitor } from "./leitor";
+import { comoSeVe, gravacaoDe, imagemDoPlano } from "../camaras/camaras"; // várias câmaras
+import { useSomDaAula } from "../camaras/somDaAula"; // várias câmaras
+import { clipsDeVideo } from "./edicao";
 import { TelaDaImagem, useImagemNoVisor } from "../imagem/ImagemNoVisor"; // imagem
 import { CamadasDoMotion } from "../motion/CamadasDoMotion";
 import { camadasDoMotion, fechoMs } from "../motion/tempos";
@@ -26,6 +29,8 @@ const SEM_PARTES: Parte[] = [];
 
 /** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
 const LETRA_DO_ASS = 1 / 1.562;
+/** Com várias câmaras, o som toca-se à parte da imagem. */
+const CALADO = () => 0;
 
 export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<NoMontar, "projecto"> & { vistaDaCor?: VistaDaCor; profissional: boolean }) {
   const { brutos } = projecto;
@@ -37,9 +42,17 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
 
   const daLinha = useMemo(() => pedacosDoProjecto(projecto), [projecto.linha_do_tempo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
   const brutoDoTrecho = trecho ? brutos.find((b) => b.id === trecho.bruto_id) : undefined;
-  const pedacos = useMemo<Pedaco[]>(
+  // Os pedaços do som; e os que se vêem, que com várias câmaras podem ser de outro ficheiro.
+  const doSom = useMemo<Pedaco[]>(
     () => (trecho && brutoDoTrecho ? [pedacoDoTrecho(trecho, brutoDoTrecho.media.duracao_ms)] : daLinha),
     [trecho, brutoDoTrecho, daLinha],
+  );
+  const visto = useMemo(() => comoSeVe(projecto), [projecto]); // várias câmaras
+  const camaraDe = useMemo(() => new Map(clipsDeVideo(projecto).map((c) => [c.id, c.camara])), [projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const varias = useMemo(() => doSom.some((p) => gravacaoDe(projecto, p.bruto_id)), [doSom, projecto.gravacoes, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pedacos = useMemo<Pedaco[]>(
+    () => (varias ? doSom.map((p) => imagemDoPlano(projecto, { ...p, camara: p.clip_id && camaraDe.get(p.clip_id) })) : doSom),
+    [varias, doSom, camaraDe, projecto.gravacoes, brutos], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const [primeiro, setPrimeiro] = useState<string | null>(null);
@@ -53,8 +66,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   );
   // F2: com «limpar» ou «realçar» ligados toca-se a cópia com o som tratado; «Antes» volta ao som de origem.
   const [antes, setAntes] = useState(false);
-  const usados = useMemo(() => [...new Set(pedacos.map((p) => p.bruto_id))], [pedacos]);
-  const som = useSomNoVisor({ projecto, usados, urlDaCopia });
+  const usados = useMemo(() => [...new Set([...pedacos, ...doSom].map((p) => p.bruto_id))], [pedacos, doSom]);
+  const usadosNoSom = useMemo(() => [...new Set(doSom.map((p) => p.bruto_id))], [doSom]);
+  const som = useSomNoVisor({ projecto, usados: usadosNoSom, urlDaCopia });
   const somTratado = som.urlDe;
   // Um bruto comprido vê-se à medida que a cópia se faz: `aTocarDe` são os pedaços partidos pelo que já há.
   const partesDe = useCallback(
@@ -74,22 +88,25 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
     },
     [antes, somTratado, urlDaCopia, partesDe],
   );
-  const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
+  const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id)) && pedacos.every((p) => urlDe(p.bruto_id));
   const aOuvir = useProjectoAOuvir(projecto); // Envato: a música ou o efeito que se está a experimentar
   const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas });
   const desenho = useDesenhoNoVisor({ projecto, ligada: !trecho && !antes, prontas }); // ritmo
   // Quanto se ouve da câmara e da música: menos debaixo de uma voz, e calado antes de certos cortes.
   const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
-  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), resto);
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
+
+  const somDaAula = useMemo(() => (varias ? emPartes(doSom, partesDe).pedacos : null), [varias, doSom, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const propsDoSomDaAula = useSomDaAula({ pedacos: somDaAula, urlDe, t, aTocar, volume: resto });
 
   const indice = aTocarDe.de[leitor.indice] ?? 0;
   const pedaco = pedacos[indice] as Pedaco | undefined;
   const comecos = useMemo(() => inicios(pedacos), [pedacos]);
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
-  const imagem = useImagemNoVisor(projecto, pedaco?.clip_id); // imagem: quando há, também faz a cor simples
-  const corSimples = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
+  const imagem = useImagemNoVisor(visto, pedaco?.clip_id); // imagem: quando há, também faz a cor simples
+  const corSimples = useCorDoClip(visto, pedaco?.clip_id, vistaDaCor); // F1
   const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
   const aTocarAgora = aTocarDe.pedacos[leitor.indice] as Pedaco | undefined;
@@ -239,6 +256,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           )}
           <FiltroDaCor cor={cor} vista={vistaDaCor} />
           <audio {...musica.props} />
+          {varias && propsDoSomDaAula.map((x, k) => <audio key={k} {...x} />)}
           <audio {...desenho.props} />
           <audio {...propsDosSons} />
           <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />

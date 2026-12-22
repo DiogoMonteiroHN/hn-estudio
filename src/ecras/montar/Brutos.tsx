@@ -6,6 +6,7 @@ import {
   brutosFontes,
   brutosImportar,
   duracao,
+  EXTENSOES_GRAVADOR,
   EXTENSOES_VIDEO,
   ferramentasEstado,
   fps,
@@ -17,6 +18,7 @@ import {
 import { Botao } from "../base/componentes";
 import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
 import type { NoMontar } from "./contexto";
+import { calados, gravacoesSem, temImagem } from "../camaras/camaras"; // várias câmaras
 
 export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
   return (
@@ -35,8 +37,9 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
   const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
 
+  const soImagem = calados(projecto);
   // Aberta enquanto houver um bruto por analisar ou sem cor escolhida; depois fica como a pessoa a deixar.
-  const porTratar = projecto.brutos.some((b) => !b.media.cor.curva || !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
+  const porTratar = projecto.brutos.some((b) => (temImagem(b) && !b.media.cor.curva) || (!soImagem.has(b.id) && !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id)));
   const [aberta, setAberta] = useState(porTratar);
   useEffect(() => setAberta(porTratar), [porTratar]);
 
@@ -61,7 +64,7 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
     const gancho = (await testeGanchos()).importar; // só nos testes automáticos
     // Vários vídeos separados por «|»: cada clique importa o próximo que ainda não está no projecto.
     const doGancho = gancho?.split("|").filter((c) => !caminhos.includes(c)).slice(0, 1);
-    const escolha = doGancho ?? await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
+    const escolha = doGancho ?? await open({ multiple: true, filters: [{ name: "Vídeo, ou o som de um gravador", extensions: [...EXTENSOES_VIDEO, ...EXTENSOES_GRAVADOR] }] });
     if (!escolha) return;
     const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
     if (lista.length === 0) return;
@@ -202,6 +205,7 @@ export function semBruto(p: Projecto, id: string): Projecto {
   return {
     ...p,
     brutos: p.brutos.filter((b) => b.id !== id),
+    ...(p.gravacoes ? { gravacoes: gravacoesSem(p, id) } : {}),
     corte: {
       ...p.corte,
       transcricoes: p.corte.transcricoes.filter((t) => t.bruto_id !== id),
@@ -245,10 +249,10 @@ function LinhaBruto(props: {
           )}
         </div>
         <div className="mut" title={detalhes.join(" · ")}>
-          {[!m.audio && "sem som", props.daCopia ? "da cópia comprimida" : b.original.disco && `disco ${b.original.disco}`].filter(Boolean).join(" · ")}
+          {[!m.audio && "sem som", !temImagem(b) && "só som", props.daCopia ? "da cópia comprimida" : b.original.disco && `disco ${b.original.disco}`].filter(Boolean).join(" · ")}
         </div>
       </div>
-      <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={
+      {temImagem(b) && <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={
         m.cor.fonte === "xml-sony" ? "Lido do XML da Sony ao lado do ficheiro"
           : m.cor.fonte === "xml-sony-embutido" ? "Lido do XML da Sony dentro do ficheiro"
           : m.cor.fonte === "ffprobe" ? "Lido das etiquetas do ficheiro"
@@ -261,7 +265,7 @@ function LinhaBruto(props: {
           <option value="hlg">HLG</option>
           {curva && !["s-log3", "rec709", "hlg"].includes(curva) && <option value={curva}>{nomeDaCurva(curva)}</option>}
         </select>
-      </label>
+      </label>}
       <Botao variante="fantasma" onClick={() => props.tirar(b)} aria-label={`Tirar ${b.nome} do projecto`} title="Tirar do projecto (o ficheiro original não se apaga)">
         Tirar
       </Botao>

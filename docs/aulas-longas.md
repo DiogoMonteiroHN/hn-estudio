@@ -56,13 +56,27 @@ O ecrã com 675 cortes (tempo em que fica preso, no navegador, com o lado Rust s
 - Saltar para um sítio ainda por copiar espera que a cópia lá chegue: ela faz-se do princípio para o fim.
 - Medir com brutos Sony 4K, com placa gráfica e no computador do Diogo.
 
-## Várias câmaras ou vários ficheiros da mesma aula
-**Vários ficheiros seguidos:** importam-se todos, cada um é transcrito, e a linha do tempo põe-nos pela ordem da claquete ou, sem ela, pela
-de importação. Dá para trocar a ordem à mão. Exportar, legendas, procura e capítulos contam com todos.
+## Várias câmaras da mesma aula
+Uma faixa só: a linha do tempo está presa ao som de uma câmara (ou de um gravador à parte) e cada plano diz que câmara se vê. Trocar de
+câmara nunca muda o som nem o tempo. Os campos estão em `docs/projecto.md`, «gravacoes».
 
-**Várias câmaras ao mesmo tempo** (o Diogo confirmou a 22/12/2026): a linha do tempo está presa ao som de uma delas e cada plano diz só que câmara se
-vê (`docs/projecto.md`, «gravacoes[]»). O ecrã de as ver lado a lado e trocar está em `src/ecras/camaras/`. Em construção: acertá-las pelo
-som, a imagem no visor e a exportação.
+- **Acertar** (`camaras/som.rs`): compara-se o som dos vídeos com mais de um minuto, neste computador e sem gastar nada. Serve com microfones
+  diferentes, câmaras que começam em alturas diferentes, que param e recomeçam, e relógios que se desviam. Sem som, ou com dúvida, não
+  adivinha: usa a hora do ficheiro, avisa, e acerta-se à mão no separador Plano.
+- **Propor e confirmar** (`camaras/propor.rs`, `ecras/camaras/MesmaAula.tsx`): pergunta «São da mesma aula?» antes de analisar. Até haver
+  resposta não se analisa, para não pagar a mesma aula mais do que uma vez. Depois só se ouve, lê e corta o microfone.
+- **Relógio:** corrige-se na velocidade da imagem de cada plano, nunca no som.
+- **Cor:** ajusta-se um plano e passa-se a cor a toda a câmara, no separador Cor. Igualar sozinho as câmaras não existe.
+- **Vários ficheiros seguidos** (não ao mesmo tempo) importam-se todos, cada um é transcrito, e a linha do tempo põe-nos pela ordem da claquete
+  ou, sem ela, pela de importação. Dá para trocar a ordem à mão.
+
+**Medido com câmaras simuladas** (`camaras/ensaio.rs` e `som_testes.rs`), nunca com uma aula a sério:
+
+| Ensaio | Resultado |
+| --- | --- |
+| Acertar 90 min, relógio desviado 60 partes por milhão | erro abaixo de 1 ms, em 2,5 s |
+| Vídeo exportado, câmaras a 25 e 30 imagens, relógio desviado 1000 partes por milhão | pior desvio 33 ms (uma imagem são 33 ms) |
+| O som com e sem trocas de câmara | igual, byte a byte |
 
 ## A IA numa aula (22/12/2026)
 **Tudo estimado; nenhuma aula correu com a IA a sério.** Fala inventada a 140 palavras por minuto, com as contas acertadas pelos

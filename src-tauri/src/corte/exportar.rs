@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::blocos::{self, Bloco};
 use super::{cor, ferramentas, legendas, musica, placa, som, sons as soltos};
+use crate::camaras; // várias câmaras
 use crate::imagem; // frente «imagem»
 use crate::motion; // F4
 use crate::ritmo::desenho; // ritmo
@@ -165,10 +166,11 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
 fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, video: Video, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
     let d = &p.destino;
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
-    let onde = |i: usize| (entradas.iter().position(|e| *e == clips[i].bruto_id).unwrap(), 0);
+    let vistos: Vec<Clip> = clips.iter().map(|c| camaras::imagem(p, c)).collect();
+    let onde = |i: usize| (entradas.iter().position(|e| *e == vistos[i].bruto_id).unwrap(), 0);
     let mut g = match video {
         Video::Nao => Vec::new(),
-        Video::Clips => grafo_do_video(p, clips, &imagens_por_clip(clips, fps), &onde, false, 0),
+        Video::Clips => grafo_do_video(p, &vistos, &imagens_por_clip(clips, fps), &onde, false, 0),
         Video::Motor(k) => vec![do_motor(k, "")],
     };
     let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
@@ -320,8 +322,13 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
     if clips.is_empty() {
         v.push("A linha do tempo está vazia: analisa os brutos e aceita as sugestões (ou monta a linha do tempo).".into());
     }
+    let imagens = camaras::imagens(p);
+    let so_som = |id: &str| camaras::de(p, id).is_some() && p.brutos.iter().any(|b| b.id == id && !camaras::tem_imagem(b));
+    if imagens.iter().any(|c| so_som(&c.bruto_id)) {
+        v.push("Há planos só com som: nenhuma câmara estava a gravar aí. Tira-os da linha do tempo ou acerta as câmaras.".into());
+    }
     let mut vistos = std::collections::HashSet::new();
-    for c in &clips {
+    for c in clips.iter().chain(&imagens) {
         if !vistos.insert(c.bruto_id.clone()) {
             continue;
         }
@@ -333,6 +340,7 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
                 }
                 // Só passam as curvas que o editor sabe tratar: S-Log3 (convertido) e as que já são para ecrã.
                 match b.media.cor.curva.as_deref() {
+                    _ if !imagens.iter().any(|c| c.bruto_id == b.id) => {} // só dá som
                     Some("s-log3" | "rec709" | "s-cinetone") => {}
                     None => v.push(format!("{}: a cor está «por saber» — escolhe S-Log3 ou Rec.709 na lista dos brutos.", b.nome)),
                     Some(outra) => v.push(format!(
@@ -438,7 +446,7 @@ impl Drop for Parcial {
 
 /// Corre o ffmpeg até ao fim, passando cada linha do stdout, e mata-o se `cancelar` passar a verdadeiro.
 /// Devolve (correu bem, stderr).
-pub(super) fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(bool, String), String> {
+pub(crate) fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(bool, String), String> {
     c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
     let (stdout, stderr) = (filho.stdout.take().unwrap(), filho.stderr.take().unwrap());
@@ -505,6 +513,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     }
     recusar_se_for_bruto(p, saida)?;
     let clips = clips_de_video(p);
+    // Com várias câmaras, a imagem de um plano pode vir de outro ficheiro; o som vem sempre do plano.
+    let vistos = camaras::imagens(p);
     let d = &p.destino;
     let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
     // F4: o fecho do Motion acrescenta tempo; a música toca até ao fim dele.
@@ -515,7 +525,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     // Entradas: um -i por bruto usado.
     let mut entradas: Vec<String> = Vec::new();
     let mut ficheiros: Vec<PathBuf> = Vec::new();
-    for c in &clips {
+    for c in clips.iter().chain(&vistos) {
         if !entradas.contains(&c.bruto_id) {
             let b = p.brutos.iter().find(|b| b.id == c.bruto_id).ok_or("clip sem bruto")?;
             ficheiros.push(ficheiro_do_bruto(b)?);
@@ -527,6 +537,10 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let mut onde_esta_o_som: Vec<Option<usize>> = Vec::new();
     for (k, id) in entradas.iter().enumerate() {
         let b = p.brutos.iter().find(|b| &b.id == id).ok_or("clip sem bruto")?;
+        if !clips.iter().any(|c| &c.bruto_id == id) {
+            onde_esta_o_som.push(None); // só dá imagem
+            continue;
+        }
         onde_esta_o_som.push(match som::tratado(sons, b, &p.som, cancelar)? {
             Some(f) => {
                 tratados.push(f);
@@ -540,7 +554,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
     std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
-    for t in clips.iter().filter_map(|c| cor_do_clip(p, c)) {
+    for t in vistos.iter().filter_map(|c| cor_do_clip(p, c)) {
         t.gravar(pasta_tmp).map_err(|e| e.to_string())?;
     }
     let blocos = if p.legendas.blocos.is_empty() {
@@ -568,9 +582,11 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let som_de = |id: &str| com_som(id).and_then(|k| ficheiros.iter().chain(&tratados).nth(k).cloned());
     let cod = codificador();
     // Em blocos, a imagem vai primeiro: é o que demora e o que se guarda. Quem cancela e volta não espera pelo som outra vez.
-    let video_feito = match &blocos_do_video {
+    // As durações são as mesmas na imagem e no som, por isso os blocos também.
+    let partes_da_imagem = blocos_do_video.as_ref().map(|_| blocos::dividir_sempre(&vistos, fps));
+    let video_feito = match &partes_da_imagem {
         Some(partes) => Some(
-            VideoEmBlocos { p, clips: &clips, passagens: imagem::transicoes::janelas(p), partes, legendas: &blocos, camadas: &camadas, fecho_ms, fps, cod, tmp: pasta_tmp }
+            VideoEmBlocos { p, clips: &vistos, passagens: imagem::transicoes::janelas(p), partes, legendas: &blocos, camadas: &camadas, fecho_ms, fps, cod, tmp: pasta_tmp }
                 .fazer(&sons.join("exportar"), cancelar, &|f| progresso(f * VIDEO_FEITO))?,
         ),
         None => None,
@@ -675,7 +691,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let medida = medir_som("")?.filter(|(i, _)| i.is_finite());
     // As entradas do desenho de som vêm depois de todas as outras: dos PNG e dos fotogramas do motor.
     let passagens = imagem::transicoes::janelas(p);
-    let com_motor = !passagens.is_empty() || clips.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
+    let com_motor = !passagens.is_empty() || vistos.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
     let no_fim = if blocos_do_video.is_some() { na_medicao } else { na_medicao + camadas.len() + usize::from(com_motor) };
     let audio_final = match medida {
         Some((volume, pico)) => {
@@ -764,11 +780,11 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
                 c1.args(l.iter().flat_map(|l| &l.args)).arg("-i").arg(f);
             }
             let imagens = imagens_por_clip(&clips, fps);
-            let onde = |i: usize| (entradas.iter().position(|e| *e == clips[i].bruto_id).unwrap(), 0);
-            para_o_motor(&mut c1, &grafo_do_video(p, &clips, &imagens, &onde, true, 0).join(";"), pasta_tmp, "ler.filtro")?;
-            let (trechos, folhas) = imagem::trechos(p, &clips, &imagens);
+            let onde = |i: usize| (entradas.iter().position(|e| *e == vistos[i].bruto_id).unwrap(), 0);
+            para_o_motor(&mut c1, &grafo_do_video(p, &vistos, &imagens, &onde, true, 0).join(";"), pasta_tmp, "ler.filtro")?;
+            let (trechos, folhas) = imagem::trechos(p, &vistos, &imagens);
             let sobras = ler_sobras(p, &passagens, 0..usize::MAX, pasta_tmp)?;
-            let juntas = imagem::transicoes::com_trechos(&passagens, &clips, &trechos);
+            let juntas = imagem::transicoes::com_trechos(&passagens, &vistos, &trechos);
             let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos, folhas).com_passagens(juntas, 0);
             imagem::ponte::correr(c1, sobras, c2, &motor, cancelar, &ao_andar).err()
         } else {

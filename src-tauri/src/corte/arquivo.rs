@@ -103,15 +103,16 @@ pub async fn brutos_fontes(projecto: Projecto) -> Result<Vec<EstadoDaFonte>, Str
 
 /// Os brutos que estão na linha do tempo, pela ordem em que aparecem no projecto.
 pub fn brutos_usados(p: &Projecto) -> Vec<&Bruto> {
-    let usados: std::collections::HashSet<&str> = p
+    let usados: std::collections::HashSet<String> = p
         .linha_do_tempo
         .faixas
         .iter()
         .filter(|f| f.tipo == TipoFaixa::Video)
         .flat_map(|f| &f.clips)
-        .map(|c| c.bruto_id.as_str())
+        // O ficheiro do som e, com várias câmaras, o da imagem que se vê.
+        .flat_map(|c| [c.bruto_id.clone(), crate::camaras::imagem(p, c).bruto_id])
         .collect();
-    p.brutos.iter().filter(|b| usados.contains(b.id.as_str())).collect()
+    p.brutos.iter().filter(|b| usados.contains(&b.id)).collect()
 }
 
 /// Medidas da cópia (já com a rotação aplicada, como o ffmpeg a entrega): o suficiente para encher o destino depois de
@@ -267,7 +268,8 @@ pub struct Copia {
 
 /// Faz (ou reaproveita) a cópia comprimida de um bruto. `progresso` recebe 0..1.
 pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Copia, String> {
-    let dim = medidas(b, d).ok_or("não se sabem as medidas deste bruto")?;
+    let so_som = crate::camaras::de_som(b);
+    let dim = if so_som { (0, 0) } else { medidas(b, d).ok_or("não se sabem as medidas deste bruto")? };
     let final_ = pasta.join(nome_da_copia(b, dim));
     if final_.is_file() {
         return Ok(Copia { bruto_id: b.id.clone(), comprimido: comprimido(&final_, b)?, em_cache: true, demorou_ms: 0 });
@@ -283,6 +285,23 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a pasta das cópias: {e}"))?;
 
     let vez = pesado::vez("Cópia para o Drive", &b.nome, pesado::Peso::Longo, Some(cancelar)).ok_or(super::exportar::CANCELADA)?;
+    if so_som {
+        let parcial = Parcial(final_.with_extension("parte.mp4"));
+        let mut c = ferramentas::comando("ffmpeg");
+        c.args(["-hide_banner", "-nostats", "-y", "-i"]).arg(original).args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart"]).arg(&parcial.0);
+        let inicio = std::time::Instant::now();
+        let (bem, erros) = correr(c, cancelar, &|_| {})?;
+        if !bem {
+            return Err(razao(&erros));
+        }
+        let m = sondar::sondar(&parcial.0)?;
+        if m.audio.is_none() || (m.duracao_ms - b.media.duracao_ms).abs() > 200 {
+            return Err("a cópia do som não ficou como o original".into());
+        }
+        std::fs::rename(&parcial.0, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;
+        progresso(1.0);
+        return Ok(Copia { bruto_id: b.id.clone(), comprimido: comprimido(&final_, b)?, em_cache: false, demorou_ms: inicio.elapsed().as_millis() as u64 });
+    }
     let mut tentativas: Vec<(&str, u32)> = codificadores_de_10_bits().iter().map(|c| (*c, 10)).collect();
     if !exige_10_bits(b) {
         tentativas.push((codificador_h264(), 8));

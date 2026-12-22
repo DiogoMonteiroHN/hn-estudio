@@ -1,5 +1,6 @@
 // F3 · Um botão só: faz as cópias comprimidas dos brutos da linha do tempo (F2) e sobe-as para a pasta da peça; e, num
 // computador sem os originais, descarrega-as. Continua quando se sai do Corte ou se troca de peça.
+import { comoSeVe } from "../camaras/camaras"; // várias câmaras
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -30,7 +31,8 @@ function mudar(id: string, m: Partial<Trabalho>) {
 }
 
 const usados = (p: Projecto): Bruto[] => {
-  const ids = new Set(p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips.map((c) => c.bruto_id)));
+  // Com várias câmaras, sobe o ficheiro do som e também o da imagem que se vê.
+  const ids = new Set([p, comoSeVe(p)].flatMap((x) => x.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips.map((c) => c.bruto_id))));
   return p.brutos.filter((b) => ids.has(b.id));
 };
 

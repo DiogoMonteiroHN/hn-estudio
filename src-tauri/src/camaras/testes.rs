@@ -21,7 +21,7 @@ fn aula() -> Projecto {
     let mut p = novo("aula", None);
     p.brutos = vec![bruto_de("cara", 60_000, true), bruto_de("m1", 25_000, true), bruto_de("m2", 20_000, true), bruto_de("g", 60_000, false)];
     p.gravacoes = vec![Gravacao {
-        id: "a".into(), confirmada: true, som: "cara".into(),
+        id: "a".into(), confirmada: true, recusada: false, som: "cara".into(),
         camaras: vec![camara_de("cara", &[("cara", 0.0, 1.0)]), camara_de("maos", &[("m1", 5_000.0, 1.0), ("m2", 40_000.0, 1.0)]), camara_de("gravador", &[("g", 0.0, 1.0)])],
     }];
     p

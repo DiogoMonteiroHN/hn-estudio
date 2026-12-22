@@ -1,6 +1,7 @@
 // F4 · Contas do visor: que bruto e que instante se vê em cada momento. Sem DOM, para se poder testar sozinho.
 import type { Bruto, Projecto } from "./projecto";
 import type { TrechoAVer } from "./visorEventos";
+import { calados } from "../camaras/camaras.ts";
 
 /** Um pedaço que o visor toca: um intervalo de um bruto (saída exclusiva). */
 export interface Pedaco {
@@ -47,8 +48,9 @@ export function pedacosDoProjecto(p: Projecto): Pedaco[] {
       clip_id: c.id,
     }));
   }
+  const soImagem = calados(p);
   return p.brutos
-    .filter((b) => b.media.duracao_ms > 0)
+    .filter((b) => b.media.duracao_ms > 0 && !soImagem.has(b.id))
     .map((b) => ({ bruto_id: b.id, entrada_ms: 0, saida_ms: b.media.duracao_ms, velocidade: 1 }));
 }
 

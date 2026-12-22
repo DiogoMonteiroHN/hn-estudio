@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { EsteComputador } from "../computador/EsteComputador"; // F3
 import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
+import { calados, porConfirmar } from "../camaras/camaras"; // várias câmaras
 import { semEstesCortes } from "../ia/decisoes"; // olhos
 import { perguntar, useDisponivel } from "../ia/disponivel"; // olhos
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
@@ -215,7 +216,8 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   };
 
   const modelo = modelos?.find((m) => m.modelo === MODELO);
-  const porAnalisar = projecto.brutos.filter((b) => !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
+  const soImagem = calados(projecto); // várias câmaras: só se ouve a do microfone
+  const porAnalisar = projecto.brutos.filter((b) => !soImagem.has(b.id) && !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
 
   const tudoFeito = projecto.brutos.length > 0 && porAnalisar.length === 0 && !aAnalisar;
   const semClaude = projecto.corte.transcricoes.filter((t) => !t.claude && t.palavras.length > 0).length;
@@ -329,7 +331,9 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
             A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um.
           </div>
         </div>
-        {motor === "scribe" && disponivel?.ouvir ? (
+        {porConfirmar(projecto).length > 0 ? (
+          <span className="mut">Primeiro responde se os vídeos são da mesma aula: se forem, só se ouve um deles.</span>
+        ) : motor === "scribe" && disponivel?.ouvir ? (
           <span className="mut">{disponivel.ouvir} Ou escolhe «Neste computador» nas definições da transcrição.</span>
         ) : motor === "whisper" && modelo && !modelo.presente ? (
           <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>

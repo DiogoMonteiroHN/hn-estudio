@@ -44,7 +44,7 @@ pub const CONFIANCA_MINIMA: f64 = 0.12;
 // ───────────────────────── Espectro ─────────────────────────
 
 /// FFT radix-2 no sítio. `re.len()` é potência de 2.
-fn fft(re: &mut [f64], im: &mut [f64], cos_sen: &[(f64, f64)]) {
+pub(crate) fn fft(re: &mut [f64], im: &mut [f64], cos_sen: &[(f64, f64)]) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {

@@ -111,6 +111,10 @@ pub fn run() {
             ritmo::biblioteca::biblioteca_tirar, // ritmo
             ritmo::biblioteca::biblioteca_ouvir, // ritmo
             camaras::camaras_trocar,
+            camaras::comandos::camaras_procurar,
+            camaras::comandos::camaras_confirmar,
+            camaras::comandos::camaras_juntar,
+            camaras::comandos::camaras_separar,
             ritmo::desenho::desenho_no_visor,
             ritmo::versoes::versoes_planear, // ritmo
             ritmo::versoes::versoes_projecto, // ritmo

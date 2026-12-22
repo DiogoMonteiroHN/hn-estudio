@@ -119,7 +119,7 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
 Uma aula filmada por várias câmaras ao mesmo tempo. **Regra: a linha do tempo está presa ao som.** `clip.bruto_id`, `entrada_ms` e `saida_ms`
 são do ficheiro que dá o som, sempre; `clip.camara` diz só que imagem se vê (sem ele, a da câmara do som). Cortes, legendas, capítulos e som
 não sabem que há câmaras.
-- `confirmada`: enquanto for falso é só uma proposta, e cada bruto continua por si.
+- `confirmada`: enquanto for falso é só uma proposta, e cada bruto continua por si. `recusada`: alguém disse que não são da mesma aula.
 - `som`: `id` da câmara, ou do gravador, que dá o som do princípio ao fim. Só os ficheiros dela se transcrevem e se cortam.
 - `camaras[]` (pela ordem das teclas 1, 2, 3): `id`, `nome`, `cor` (acerto da câmara; a cor posta à mão num plano ganha) e `ficheiros[]`
   (`bruto_id`, `inicio_ms`, `relogio`, `acerto` = `som`, `hora`, `mao` ou vazio, `aviso`). Tempo da aula = `inicio_ms` + ms do ficheiro × `relogio`.

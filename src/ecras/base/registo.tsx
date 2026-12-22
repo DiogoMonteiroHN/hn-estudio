@@ -40,6 +40,7 @@ import { ContaDaEnvato } from "../envato/Conta"; // Envato
 import { EnvatoNoPlano, EnvatoNoSom } from "../envato/Painel"; // Envato
 import { EfeitosEVozes } from "../envato/Sons"; // Envato
 import { PassagemProfissional, PassagemSimples } from "../imagem/Passagens"; // imagem
+import { CamarasDaAula, CorDaCamara, MesmaAula } from "../camaras/MesmaAula"; // ritmo
 import type { NoMontar } from "../montar/contexto";
 import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
@@ -62,6 +63,7 @@ export type GrupoDaIa = "preparar" | "propostas" | "passos";
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
+  { onde: "ia-fez", Componente: MesmaAula }, // ritmo: só quando há vídeos gravados ao mesmo tempo
   { onde: "ia-fez", grupo: "preparar", Componente: ObjectivoDoVideo }, // olhos
   { onde: "ia-fez", grupo: "preparar", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: MontarComIa }, // ouve, vê e monta de seguida
@@ -77,11 +79,13 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
   { onde: "plano", modo: "simples", Componente: ProcurarPlanos }, // olhos
   { onde: "plano", modo: "simples", Componente: EnvatoNoPlano }, // Envato: escondida
+  { onde: "plano", modo: "simples", Componente: CamarasDaAula }, // ritmo
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "luz", modo: "simples", Componente: LuzSimples }, // imagem
   { onde: "luz", modo: "profissional", Componente: LuzProfissional }, // imagem
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
+  { onde: "cor", modo: "simples", Componente: CorDaCamara }, // ritmo: só com várias câmaras
   { onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
   { onde: "efeitos", modo: "simples", Componente: PassagemSimples }, // imagem
   { onde: "efeitos", modo: "simples", Componente: EfeitosSimples }, // imagem

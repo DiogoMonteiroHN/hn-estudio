@@ -1,7 +1,8 @@
 // Várias câmaras: as contas do ecrã. Os mesmos casos que em src-tauri/src/camaras/testes.rs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calados, imagemDoPlano, vistas } from "../src/ecras/camaras/camaras.ts";
+import { aMao, calados, comoSeVe, corDoPlano, corParaACamara, dizerInstante, gravacoesSem, imagemDoPlano, lerInstante, porInicio, porProcurar, vistas } from "../src/ecras/camaras/camaras.ts";
+import { corridaEm, corridas } from "../src/ecras/camaras/corridas.ts";
 import type { Projecto } from "../src/ecras/corte/projecto.ts";
 
 const bruto = (id: string, duracao_ms: number, imagem = true) => ({ id, media: { duracao_ms, largura: imagem ? 1920 : null, codec_video: null, audio: {} } });
@@ -33,4 +34,52 @@ test("o relógio desviado vai na velocidade, e só proposta não muda nada", () 
   const c = plano(10_000, 14_000, "maos");
   assert.equal(imagemDoPlano(aula("cara", false), c), c);
   assert.equal(calados({ brutos: [] } as unknown as Projecto).size, 0);
+});
+
+test("trocar de câmara a meio não parte o som; um corte parte", () => {
+  const p = (entrada_ms: number, saida_ms: number) => ({ bruto_id: "g", entrada_ms, saida_ms, velocidade: 1 });
+  const v = corridas([p(0, 4000), p(4000, 9000), p(12_000, 13_000)]);
+  assert.deepEqual(v.map((c) => [c.entrada_ms, c.inicio_ms, c.fim_ms]), [[0, 0, 9000], [12_000, 9000, 10_000]]);
+  assert.deepEqual([0, 8999, 9000, 10_000].map((t) => corridaEm(v, t)), [0, 0, 1, -1]);
+});
+
+test("os instantes lêem-se como se escrevem", () => {
+  for (const ms of [0, 5000, -5000, 65_500, 3_723_040, -3_600_000]) assert.equal(lerInstante(dizerInstante(ms)), ms);
+  assert.deepEqual(["12", "1:30", "-0:05,5", "1.5", "já", ""].map(lerInstante), [12_000, 90_000, -5500, 1500, null, null]);
+});
+
+test("acertar à mão mexe só nesse ficheiro e tira o aviso", () => {
+  const g = porInicio(aula().gravacoes![0], "m2", (x) => x - 40);
+  assert.deepEqual(g.camaras[1].ficheiros.map((f) => [f.inicio_ms, f.acerto]), [[5000, "som"], [39_960, "mao"]]);
+});
+
+test("tirar um bruto tira-o da aula, e sem o microfone já não há aula", () => {
+  assert.deepEqual(gravacoesSem(aula(), "q")![0].camaras.map((c) => c.id), ["cara", "maos", "gravador"]);
+  assert.deepEqual(gravacoesSem(aula(), "m1")![0].camaras[1].ficheiros.map((f) => f.bruto_id), ["m2"]);
+  assert.deepEqual(gravacoesSem(aula(), "cara"), []);
+});
+
+test("procura-se quando há dois vídeos compridos e um ainda não tem resposta", () => {
+  const p = aula();
+  assert.deepEqual(porProcurar(p), []);
+  p.brutos.push(bruto("novo", 90_000) as never);
+  assert.ok(porProcurar(p).some((b) => b.id === "novo"));
+  assert.deepEqual(porProcurar({ ...p, gravacoes: undefined, brutos: p.brutos.slice(0, 2) } as Projecto), []);
+});
+
+test("à mão começa-se pelo gravador, ou pelo mais comprido", () => {
+  const p = { ...aula(), gravacoes: [] } as Projecto;
+  let n = 0;
+  const id = () => `i${n++}`;
+  assert.equal(aMao(p, id)!.camaras[0].ficheiros[0].bruto_id, "g");
+  assert.equal(aMao({ ...p, brutos: p.brutos.filter((b) => b.id !== "g") }, id)!.camaras[0].ficheiros[0].bruto_id, "q");
+});
+
+test("a cor de um plano passa a toda a câmara, e só a ela", () => {
+  const cor = { exposicao: 0.3, contraste: 1, temperatura: 0, tinta: 0, saturacao: 1 };
+  const c = (id: string, entrada_ms: number, camara?: string, dele: unknown = null) => ({ id, ...plano(entrada_ms, entrada_ms + 1000, camara), cor: dele });
+  const p = { ...aula(), linha_do_tempo: { faixas: [{ tipo: "video", clips: [c("1", 10_000, "maos", cor), c("2", 12_000, "maos", { ...cor, exposicao: 1 }), c("3", 14_000)] }] } } as unknown as Projecto;
+  const q = corParaACamara(p, "1");
+  assert.deepEqual(q.linha_do_tempo.faixas[0].clips.map((x) => corDoPlano(q, x)), [cor, cor, null]);
+  assert.deepEqual(comoSeVe(q).linha_do_tempo.faixas[0].clips.map((x) => [x.bruto_id, x.cor]), [["m1", cor], ["m1", cor], ["cara", null]]);
 });

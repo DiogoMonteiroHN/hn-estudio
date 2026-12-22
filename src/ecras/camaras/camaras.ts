@@ -1,6 +1,6 @@
 // Várias câmaras da mesma aula: que imagem se vê em cada plano. As mesmas contas que em `src-tauri/src/camaras/mod.rs`:
 // mudar aqui obriga a mudar lá. Sem DOM nem Tauri, para se poder testar.
-import type { Bruto, Camara, Clip, FicheiroDaCamara, Gravacao, Projecto } from "../corte/projecto";
+import type { AjusteDeCor, Bruto, Camara, Clip, FicheiroDaCamara, Gravacao, Projecto } from "../corte/projecto";
 
 const FOLGA_MS = 20;
 
@@ -19,6 +19,44 @@ export function gravacaoDe(p: Projecto, brutoId: string): { gravacao: Gravacao; 
     }
   }
   return null;
+}
+
+/** Propostas à espera de resposta: ouvir os brutos antes de responder pagava a mesma aula mais do que uma vez. */
+export const porConfirmar = (p: Projecto): Gravacao[] => (p.gravacoes ?? []).filter((g) => !g.confirmada && !g.recusada);
+
+/** Os brutos que podem ser de uma aula com várias câmaras: compridos e ainda sem resposta. */
+export const LONGO_PARA_AULA_MS = 60_000;
+export function porProcurar(p: Projecto): Bruto[] {
+  const com = new Set((p.gravacoes ?? []).flatMap((g) => g.camaras.flatMap((c) => c.ficheiros.map((f) => f.bruto_id))));
+  const v = p.brutos.filter((b) => b.media.duracao_ms >= LONGO_PARA_AULA_MS);
+  return v.length > 1 && v.some((b) => !com.has(b.id)) ? v : [];
+}
+
+/** Só com um microfone por agora: as outras juntam-se uma a uma. O mais comprido com som, de preferência um gravador. */
+export function aMao(p: Projecto, id: () => string): Gravacao | null {
+  const presos = new Set((p.gravacoes ?? []).filter((g) => g.confirmada).flatMap((g) => g.camaras.flatMap((c) => c.ficheiros.map((f) => f.bruto_id))));
+  const b = p.brutos.filter((x) => x.media.audio && !presos.has(x.id)).sort((x, y) => Number(temImagem(x)) - Number(temImagem(y)) || y.media.duracao_ms - x.media.duracao_ms)[0];
+  if (!b) return null;
+  const som = id();
+  return { id: id(), confirmada: false, som, camaras: [{ id: som, nome: temImagem(b) ? "Câmara 1" : "Gravador", cor: null, ficheiros: [{ bruto_id: b.id, inicio_ms: 0, relogio: 1, acerto: "mao", aviso: null }] }] };
+}
+
+/** Este ficheiro começa aos `inicio_ms` da aula, acertado à mão. O som não mexe. */
+export function porInicio(g: Gravacao, brutoId: string, f: (inicioMs: number) => number): Gravacao {
+  return { ...g, camaras: g.camaras.map((c) => ({ ...c, ficheiros: c.ficheiros.map((x) => (x.bruto_id === brutoId ? { ...x, inicio_ms: f(x.inicio_ms), acerto: "mao", aviso: null } : x)) })) };
+}
+
+/** «1:02:03,5», «−0:05» ou «12» (segundos) em ms, e ao contrário. `null` = não se percebe. */
+export function lerInstante(texto: string): number | null {
+  const m = /^([-−+]?)(?:(?:(\d+):)?(\d+):)?(\d+(?:[.,]\d+)?)$/.exec(texto.trim());
+  if (!m) return null;
+  const s = Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4].replace(",", "."));
+  return Math.round(s * 1000) * (m[1] && m[1] !== "+" ? -1 : 1) || 0;
+}
+export function dizerInstante(ms: number): string {
+  const d = Math.round(Math.abs(ms) / 10);
+  const [h, min, s] = [Math.floor(d / 360_000), Math.floor(d / 6000) % 60, (d % 6000) / 100];
+  return `${ms < 0 && d > 0 ? "−" : ""}${h ? `${h}:${String(min).padStart(2, "0")}` : min}:${s.toFixed(2).padStart(5, "0").replace(".", ",")}`;
 }
 
 /** Os brutos que só dão imagem: não se transcrevem nem se cortam por si. */
@@ -68,9 +106,44 @@ export function vista(p: Projecto, c: Trecho & Pick<Clip, "camara">): Vista | nu
   return v.find((x) => x.camara === c.camara) ?? v.find((x) => x.camara === de.camara.id) ?? v[0] ?? null;
 }
 
+/** A cor de um plano: a posta à mão ou, sem ela, a da câmara que se vê. */
+export function corDoPlano(p: Projecto, c: Clip): AjusteDeCor | null {
+  if (c.cor) return c.cor;
+  const id = vista(p, c)?.camara;
+  return (p.gravacoes ?? []).flatMap((g) => g.camaras).find((x) => x.id === id)?.cor ?? null;
+}
+
+/** A cor deste plano passa a ser a da câmara que se vê nele; os outros planos dela largam a sua. */
+export function corParaACamara(p: Projecto, clipId: string): Projecto {
+  const clips = p.linha_do_tempo.faixas.flatMap((f) => (f.tipo === "video" ? f.clips : []));
+  const este = clips.find((c) => c.id === clipId);
+  const id = este && vista(p, este)?.camara;
+  if (!este?.cor || !id) return p;
+  const cor = este.cor;
+  return {
+    ...p,
+    gravacoes: p.gravacoes?.map((g) => ({ ...g, camaras: g.camaras.map((c) => (c.id === id ? { ...c, cor } : c)) })),
+    linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => (vista(p, c)?.camara === id ? { ...c, cor: null } : c)) } : f)) },
+  };
+}
+
+/** Sem este bruto: a câmara dele, se ficar vazia, sai; e sem o microfone já não há aula. */
+export function gravacoesSem(p: Projecto, brutoId: string): Gravacao[] | undefined {
+  return p.gravacoes
+    ?.map((g) => ({ ...g, camaras: g.camaras.map((c) => ({ ...c, ficheiros: c.ficheiros.filter((f) => f.bruto_id !== brutoId) })).filter((c) => c.ficheiros.length > 0) }))
+    .filter((g) => g.camaras.some((c) => c.id === g.som) && (g.confirmada || g.camaras.length > 1));
+}
+
 /** O plano a apontar para o ficheiro de que se lê a IMAGEM, com a mesma duração. O som lê-se sempre do plano original. */
 export function imagemDoPlano<T extends Trecho & Pick<Clip, "camara" | "velocidade">>(p: Projecto, c: T): T {
   const i = vista(p, c)?.imagem;
   if (!i || i.bruto_id === c.bruto_id) return c;
   return { ...c, ...i, velocidade: (c.velocidade * (i.saida_ms - i.entrada_ms)) / Math.max(1, c.saida_ms - c.entrada_ms) };
+}
+
+/** O projecto como se VÊ: cada plano a apontar para o ficheiro da câmara dele e com a cor dela. Sem várias câmaras, é o mesmo. */
+export function comoSeVe(p: Projecto): Projecto {
+  if (!(p.gravacoes ?? []).some((g) => g.confirmada)) return p;
+  const faixas = p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => ({ ...imagemDoPlano(p, c), cor: corDoPlano(p, c) })) } : f));
+  return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } };
 }

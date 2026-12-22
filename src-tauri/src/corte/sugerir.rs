@@ -310,8 +310,12 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
             comum * 10 >= uniao * 8 || (n.tipo == TipoSugestao::Pausa && menor > 0 && comum * 10 >= menor * 8)
         })
     };
-    let mut novas = takes_entre_brutos(&p.brutos);
-    for t in &p.corte.transcricoes {
+    // Duas câmaras a dizer o mesmo não são dois takes.
+    let calados = crate::camaras::calados(p);
+    v.retain(|s| !calados.contains(&s.bruto_id));
+    let com_som: Vec<Bruto> = p.brutos.iter().filter(|b| !calados.contains(&b.id)).cloned().collect();
+    let mut novas = takes_entre_brutos(&com_som);
+    for t in p.corte.transcricoes.iter().filter(|t| !calados.contains(&t.bruto_id)) {
         let Some(b) = p.brutos.iter().find(|b| b.id == t.bruto_id) else { continue };
         match &t.claude {
             // O Claude leu a transcrição: os takes são os dele.
@@ -414,7 +418,9 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
     if !ltd.faixas.iter().any(|f| f.tipo == TipoFaixa::Video) {
         ltd = LinhaDoTempo::default();
     }
-    let com_texto: std::collections::HashSet<&str> = p.corte.transcricoes.iter().map(|t| t.bruto_id.as_str()).collect();
+    // De uma aula com várias câmaras, só entra o que dá o som.
+    let calados = crate::camaras::calados(p);
+    let com_texto: std::collections::HashSet<&str> = p.corte.transcricoes.iter().map(|t| t.bruto_id.as_str()).filter(|id| !calados.contains(*id)).collect();
     let mut clips = Vec::new();
     let mut posicao = 0;
     for b in ordem(&p.brutos) {
@@ -445,6 +451,7 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         let em_comum = |x: &&Clip| x.saida_ms.min(c.saida_ms) - x.entrada_ms.max(c.entrada_ms);
         let antigo = v1.clips.iter().filter(|x| x.bruto_id == c.bruto_id && em_comum(x) > 0).max_by_key(em_comum);
         c.cor = antigo.and_then(|x| x.cor);
+        c.camara = antigo.and_then(|x| x.camara.clone());
         if let Some(id) = antigo.map(|x| &x.id).filter(|id| dados.insert((*id).clone())) {
             c.id = id.clone();
         }

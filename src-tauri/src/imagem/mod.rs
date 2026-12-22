@@ -68,7 +68,7 @@ struct CabecalhoDosQuadros<'a> {
 /// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
-    let clips = crate::corte::exportar::clips_de_video(p);
+    let clips = crate::camaras::imagens(p);
     let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
     let imagens = crate::corte::exportar::imagens_por_clip(&clips, fps);
     let mut caderno = folhas::Caderno::default();

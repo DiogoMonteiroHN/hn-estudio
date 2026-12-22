@@ -219,7 +219,9 @@ async fn transcrever_os_que_faltam(
         guardadas::recuperar(pasta, p);
     }
     let ja_tem = |p: &Projecto, id: &str| p.corte.transcricoes.iter().any(|t| t.bruto_id == id);
-    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| modo == Modo::DeNovo || !ja_tem(p, &b.id)).cloned().collect();
+    // De várias câmaras da mesma aula só se ouve uma: as outras dizem o mesmo e pagavam-se outra vez.
+    let calados = crate::camaras::calados(p);
+    let por_fazer: Vec<_> = p.brutos.iter().filter(|b| !calados.contains(&b.id) && (modo == Modo::DeNovo || !ja_tem(p, &b.id))).cloned().collect();
     for (i, b) in por_fazer.iter().enumerate() {
         match motores.ouvir(b, i, por_fazer.len()).await {
             Ok(mut t) => {
@@ -359,7 +361,9 @@ pub async fn corte_analisar(
         let mut erros: Vec<(String, String)> = Vec::new();
         guardadas::recuperar(&pasta, &mut p);
         let nomes: std::collections::HashMap<String, String> = p.brutos.iter().map(|b| (b.id.clone(), b.nome.clone())).collect();
+        let calados = crate::camaras::calados(&p);
         let por_ler: Vec<usize> = (0..p.corte.transcricoes.len())
+            .filter(|&i| !calados.contains(&p.corte.transcricoes[i].bruto_id))
             .filter(|&i| {
                 let t = &p.corte.transcricoes[i];
                 (t.claude.is_none() && !t.palavras.is_empty()) || (modo == Modo::Reler && objectivo::lido_para_outro(&p, t))

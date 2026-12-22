@@ -7,6 +7,7 @@ import { CONTROLOS, COR_NEUTRA, eNeutra } from "../corte/corDoClip";
 import { porPrevia, type VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo, comClips } from "../corte/edicao";
 import type { AjusteDeCor, Clip, Projecto } from "../corte/projecto";
+import { corDoPlano } from "../camaras/camaras"; // várias câmaras
 import { visualEmTodos } from "../imagem/doClip"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import "./cor.css";
@@ -32,7 +33,7 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
   }
   const clips = clipsDeVideo(projecto);
   const bruto = projecto.brutos.find((b) => b.id === clip.bruto_id);
-  const guardada = clip.cor ?? COR_NEUTRA;
+  const guardada = corDoPlano(projecto, clip) ?? COR_NEUTRA;
 
   /** `resto`: o que mais muda no mesmo passo do «Desfazer». */
   const mudar = (nome: string, f: (c: Clip) => AjusteDeCor | null, resto: (q: Projecto) => Projecto = (q) => q) => {
@@ -42,7 +43,8 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
         resto(q),
         clipsDeVideo(q).map((c) => {
           const cor = f(c);
-          return { ...c, cor: eNeutra(cor) ? null : cor };
+          // Numa câmara com cor própria, «sem ajuste» tem de se dizer: vazio quer dizer a cor da câmara.
+          return { ...c, cor: eNeutra(cor) && !(cor && corDoPlano(q, { ...c, cor: null })) ? null : cor };
         }),
         q.linha_do_tempo.editada_a_mao,
       ),

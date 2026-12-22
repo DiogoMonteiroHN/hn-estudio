@@ -1,6 +1,10 @@
 //! Que imagem se vê em cada plano, quando há várias câmaras (`projecto/camaras.rs`). As mesmas contas estão no ecrã
 //! (`src/ecras/camaras/camaras.ts`): mudar aqui obriga a mudar lá.
 
+pub mod comandos;
+pub mod propor;
+pub mod som;
+
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +22,12 @@ fn bruto<'a>(p: &'a Projecto, id: &str) -> Option<&'a Bruto> {
 /// Tem imagem? Um gravador de som não tem.
 pub fn tem_imagem(b: &Bruto) -> bool {
     b.media.largura.is_some() || b.media.codec_video.is_some() || b.media.audio.is_none()
+}
+
+/// Só som, e sabe-se que é: o ficheiro foi lido e não trazia imagem.
+pub fn de_som(b: &Bruto) -> bool {
+    let e = b.nome.rsplit('.').next().unwrap_or("").to_lowercase();
+    !tem_imagem(b) && ["wav", "mp3", "m4a", "aac", "flac", "ogg", "aif", "aiff"].contains(&e.as_str())
 }
 
 /// A gravação (confirmada), a câmara e o ficheiro de um bruto.
@@ -86,12 +96,20 @@ pub fn vista(p: &Projecto, c: &Clip) -> Option<Vista> {
 /// O mesmo plano, a apontar para o ficheiro de que se lê a IMAGEM: o mesmo `id`, a mesma posição e a mesma duração. A
 /// velocidade leva o desvio dos relógios, para a imagem não fugir do som num plano comprido. O som lê-se sempre do plano original.
 pub fn imagem(p: &Projecto, c: &Clip) -> Clip {
-    let Some(t) = vista(p, c).and_then(|v| v.imagem) else { return c.clone() };
+    let Some(v) = vista(p, c) else { return c.clone() };
+    let Some(t) = v.imagem else { return c.clone() };
+    // A cor posta à mão num plano ganha à da câmara.
+    let cor = c.cor.or_else(|| p.gravacoes.iter().flat_map(|g| &g.camaras).find(|x| x.id == v.camara).and_then(|x| x.cor));
     if t.bruto_id == c.bruto_id {
-        return c.clone();
+        return Clip { cor, ..c.clone() };
     }
     let dura = (c.saida_ms - c.entrada_ms).max(1) as f64;
-    Clip { velocidade: c.velocidade * (t.saida_ms - t.entrada_ms) as f64 / dura, bruto_id: t.bruto_id, entrada_ms: t.entrada_ms, saida_ms: t.saida_ms, ..c.clone() }
+    Clip { velocidade: c.velocidade * (t.saida_ms - t.entrada_ms) as f64 / dura, bruto_id: t.bruto_id, entrada_ms: t.entrada_ms, saida_ms: t.saida_ms, cor, ..c.clone() }
+}
+
+/// A linha do tempo como se VÊ: os mesmos planos, cada um a apontar para o ficheiro da câmara dele.
+pub fn imagens(p: &Projecto) -> Vec<Clip> {
+    crate::corte::exportar::clips_de_video(p).iter().map(|c| imagem(p, c)).collect()
 }
 
 /// Uma troca pedida: neste trecho do som, vê-se esta câmara.
@@ -191,3 +209,6 @@ pub fn camaras_trocar(projecto: Projecto, trocas: Vec<Troca>) -> Projecto {
 #[cfg(test)]
 #[path = "testes.rs"]
 pub(crate) mod testes;
+
+#[cfg(test)]
+mod ensaio;

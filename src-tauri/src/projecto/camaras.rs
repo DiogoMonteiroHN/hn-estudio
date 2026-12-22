@@ -15,6 +15,8 @@ pub struct Gravacao {
     pub id: String,
     /// Falso = só proposto: até alguém confirmar, cada bruto continua por si.
     pub confirmada: bool,
+    /// Alguém disse que não são da mesma aula: não se volta a propor.
+    pub recusada: bool,
     pub camaras: Vec<Camara>,
     /// `Camara::id` da que dá o som, do princípio ao fim.
     pub som: String,
