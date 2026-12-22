@@ -23,8 +23,8 @@ const PORTA = 4444;
  * do Montar percorrem-se depois, com um projecto aberto (`percorrerSeparadores`).
  */
 const ECRAS = [
-  { id: "hoje", barra: "Hoje", titulo: "A tua fila de hoje", tambem: "Entrar com a conta do Hub" },
-  { id: "filmar", barra: "Filmar", titulo: "Lista de planos" },
+  { id: "hoje", barra: "Hoje", titulo: "Hoje", tambem: "Entrar com a conta do Hub" },
+  { id: "filmar", barra: "Filmar", titulo: "Filmar", tambem: "Telemóvel do Davi" },
   { id: "montar", barra: "Montar", titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
   { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
   { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
@@ -523,7 +523,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.waitUntil(async () => (await ver())?.pronto >= 1, { timeout: 20_000, interval: 300, timeoutMsg: "o vídeo final não abriu" });
     const v = await ver();
     if (v.largura !== 1080 || !(v.segundos > 1)) throw new Error(`o vídeo final abriu mal: ${JSON.stringify(v)}`);
-    for (const b of ["Subir", "Para aprovar"]) {
+    for (const b of ["Subir", "Aprovo, entregar"]) {
       const estado = await browser.execute((t) => {
         const x = [...document.querySelectorAll("main button")].find((y) => y.textContent.trim() === t);
         return x ? x.disabled : null;

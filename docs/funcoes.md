@@ -8,10 +8,10 @@ percorreu.
 |---|---|---|---|
 | Entrar e sair do Hub, retomar a sessão, tentar outra vez sem rede | Início | Hoje | ensaio, `código` (sair, sem rede) |
 | Fila por prazo, estado, nota de alterações pedidas | Início | Hoje | ensaio |
-| Marca, para onde vai, roteiro, briefing, pasta, tempo de edição de cada peça | Início · No Hub | Hoje, ao abrir a peça na lista | ensaio |
-| Começar e parar a edição (cronómetro do Hub) | Início · No Hub | Hoje, ao abrir a peça na lista | código |
+| Marca, para onde vai, roteiro, briefing, pasta, tempo de edição de cada peça | Início · No Hub | Hoje, «Ver mais» na peça | ensaio |
+| Começar e parar a edição (cronómetro do Hub) | Início · No Hub | Hoje, «Ver mais» na peça | código |
 | Testar a subida para o Drive | Início | Hoje, em «Testar a subida» | código |
-| Confirmar os destinos e as medidas de cada rede | Para onde vai | Montar, «Para onde vai» no topo | e2e |
+| Confirmar os destinos e as medidas de cada rede | Para onde vai | «Para onde vai»: no topo do Montar e em Hoje, «Ver mais» | e2e |
 | Lista de planos, cenas e planos à mão, claquete QR | Planos | Filmar | e2e (abre), código |
 | Telemóvel do Davi, importar e arrumar pelo QR, falta filmar | Planos | Filmar | código |
 | Começar, abrir e reabrir um projecto; o último aberto | Corte | Montar | e2e |
@@ -37,6 +37,6 @@ percorreu.
 | Capa: fotograma, propostas, modelos, destaque, logo, guia, grelha, guardar | Capa | Montar · Capa | e2e |
 | Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |
 | Exportar, cancelar, verificar, ver o vídeo final, abrir a pasta | Entregar | Entregar | e2e |
-| Texto da publicação, subir, subir outro ficheiro, versões, entregar para aprovação | Entregar | Entregar | ensaio, código |
+| Texto da publicação, subir, subir outro ficheiro, versões, «Aprovo, entregar» | Entregar | Entregar | ensaio, código |
 
 **Novo no caminho:** no separador Plano, o que se ouve no plano debaixo do cursor, e −1 s, +1 s e «Tirar plano».

@@ -3,21 +3,22 @@ import Claquete from "../claquete/Claquete"; // F2
 import InicioComHub from "../inicio/InicioComHub"; // F3
 import { Lugar } from "./Lugar";
 
+/** As peças por prazo e, a seguir, o que está em «hoje» (montar em lote, o que a IA aprendeu). */
 export function Hoje() {
   return (
-    <>
-      <InicioComHub />
+    <InicioComHub>
       <Lugar onde="hoje" />
-    </>
+    </InicioComHub>
   );
 }
 
-/** Lista de planos e claquete QR. */
+/** Lista de planos e claquete QR; por cima o que está em «filmar» (conferir antes de desmontar). */
 export function Filmar() {
   return (
     <div className="ecra">
-      <Lugar onde="filmar" />
-      <Claquete />
+      <Claquete>
+        <Lugar onde="filmar" />
+      </Claquete>
     </div>
   );
 }

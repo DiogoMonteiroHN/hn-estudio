@@ -1,5 +1,4 @@
-// Tipos partilhados pelo ecrã base. A F3 (ligação ao Hub) preenche-os com os dados reais;
-// até lá, o Início usa os dados de exemplo de exemplo.ts.
+// Tipos partilhados pelos ecrãs. A ligação ao Hub (inicio/paraOInicio.ts) preenche-os.
 
 /** Estado da peça como o Hub o conhece. O editor só lê «aprovado» / «alterações pedidas». */
 export type EstadoPeca =
@@ -9,15 +8,6 @@ export type EstadoPeca =
   | "para_aprovar"
   | "alteracoes_pedidas"
   | "aprovado";
-
-export const NOME_ESTADO: Record<EstadoPeca, string> = {
-  por_filmar: "Por filmar",
-  brutos_a_chegar: "Brutos a chegar",
-  em_edicao: "Em edição",
-  para_aprovar: "Para aprovar",
-  alteracoes_pedidas: "Alterações pedidas",
-  aprovado: "Aprovado",
-};
 
 /** Um destino do vídeo. A tabela dos destinos vive no Hub (uma regra, um sítio). */
 export interface Destino {
@@ -66,11 +56,6 @@ export interface PecaNaFila {
   marca?: string | null;
   /** Ficheiro `.hnestudio` do projecto da peça, quando já existe (formato da F1, docs/projecto.md). */
   projecto?: string;
-}
-
-export interface BrutoImportado {
-  descricao: string;
-  detalhe: string;
 }
 
 /** Estado da ligação ao Hub, mostrado sempre no ecrã. */

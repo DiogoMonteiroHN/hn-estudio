@@ -76,30 +76,6 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
 .aviso-erro { padding: 10px 12px; border-radius: var(--raio-p); border: 1px solid var(--erro); color: var(--erro); font-size: 12px; }
 .nota-rodape { margin-top: auto; padding: 12px 14px; border-radius: var(--raio-p); background: var(--pri-soft); color: var(--pri-text); font-size: 12px; line-height: 1.5; }
 
-/* Início */
-.inicio-grelha { flex: 1; display: flex; gap: 16px; min-height: 0; }
-.inicio-fila { flex: 1; }
-.inicio-lado { width: 420px; flex: none; display: flex; flex-direction: column; gap: 16px; }
-.fila { display: flex; flex-direction: column; gap: 10px; }
-.fila-item {
-  display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--raio-p);
-  border: 1px solid var(--border); background: var(--card);
-}
-.fila-item.destaque { border-color: var(--brand); }
-.fila-miniatura { width: 44px; height: 78px; border-radius: var(--raio-p); background: var(--lane); flex: none; }
-.fila-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fila-prazo { width: 70px; text-align: right; font-size: 12px; font-weight: 700; color: var(--mut); }
-.tom-erro { color: var(--erro); }
-.tom-aviso { color: var(--warn); }
-.nota { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--raio-p); background: var(--chip); }
-.nota-tempo { font-weight: 700; color: var(--pri-text); }
-.linha-bruto { display: flex; align-items: center; gap: 10px; }
-
-@media (max-width: 1180px) {
-  .inicio-grelha { flex-direction: column; }
-  .inicio-lado { width: auto; }
-}
-
 /* Destino */
 .destino-grelha { flex: 1; display: flex; gap: 20px; min-height: 0; }
 .destino-lista { width: 520px; flex: none; display: flex; flex-direction: column; gap: 12px; }

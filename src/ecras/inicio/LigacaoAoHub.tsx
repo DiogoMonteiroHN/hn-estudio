@@ -1,12 +1,15 @@
-// F3 · Entrar com a conta do Hub, e o cartão «No Hub» do Início: por peça, o roteiro, a nota e o cronómetro.
+// F3 · Entrar com a conta do Hub, e a lista de Hoje: cada peça abre no Montar (ou no Filmar) e mostra o roteiro, a nota
+// e o cronómetro em «Ver mais».
 // Subir para a peça, o texto da publicação e «Para aprovar» são do ecrã Entregar (F4).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { paraOInicio } from "./paraOInicio";
 import "./hub.css";
 import {
   escolherMarca,
   hub,
+  HUB_NO_NAVEGADOR,
   maiorQueCabe,
   NOME_DO_ESTADO,
   ouvirSubidas,
@@ -58,7 +61,7 @@ export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) =>
   );
 }
 
-function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
+function Peca({ peca, destaque, onMudou }: { peca: PecaNaFila; destaque: boolean; onMudou: () => void }) {
   const [aberta, setAberta] = useState(false);
   const [aFazer, setAFazer] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -81,16 +84,33 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
   const podeEntregar = ["por_fazer", "em_edicao", "alteracoes_pedidas"].includes(peca.estado);
   const prazo = prazoEmPalavras(peca.prazo);
 
+  // O Hub não diz se já foi filmada: numa peça por fazer há os dois caminhos.
+  const porFazer = peca.estado === "por_fazer";
+
   return (
     <li className={`hub-peca ${aberta ? "aberta" : ""}`}>
-      <button className="hub-linha" onClick={() => setAberta(!aberta)} aria-expanded={aberta}>
+      <div className="hub-linha">
         <span className="hub-titulo">
-          <b>{peca.tipo ? `${peca.tipo} · ` : ""}{peca.titulo}</b>
-          {!peca.e_video && <span className="mut"> · não é vídeo</span>}
+          <b>{peca.titulo}</b>
+          <span className="mut">
+            {[peca.tipo, peca.redes.join(", "), !peca.e_video && "não é vídeo"].filter(Boolean).join(" · ")}
+          </span>
+          {peca.nota && <span className="hub-nota-curta">{peca.nota}</span>}
         </span>
-        <span className={`hub-chip estado-${peca.estado}`}>{NOME_DO_ESTADO[peca.estado]}</span>
         <span className={`hub-prazo ${prazo === "hoje" || prazo.startsWith("atrasada") ? "urgente" : ""}`}>{prazo}</span>
-      </button>
+        <span className={`hub-chip estado-${peca.estado}`}>{NOME_DO_ESTADO[peca.estado]}</span>
+        <span className="hub-linha-accoes">
+          {peca.e_video && (
+            <>
+              {porFazer && <Botao onClick={() => nav.ir("filmar", paraOInicio(peca))} aria-label={`Filmar ${peca.titulo}`}>Filmar</Botao>}
+              <Botao variante={destaque ? "principal" : "secundario"} onClick={() => nav.ir("montar", paraOInicio(peca))} aria-label={`Abrir ${peca.titulo}`}>Abrir</Botao>
+            </>
+          )}
+          <Botao variante="fantasma" onClick={() => setAberta(!aberta)} aria-expanded={aberta} aria-label={`${aberta ? "Ver menos" : "Ver mais"} de ${peca.titulo}`}>
+            {aberta ? "Ver menos" : "Ver mais"}
+          </Botao>
+        </span>
+      </div>
       {aberta && (
         <div className="hub-detalhe">
           {peca.nota && (
@@ -175,6 +195,7 @@ function Peca({ peca, onMudou }: { peca: PecaNaFila; onMudou: () => void }) {
                 {aFazer === "edicao" ? "…" : emEdicao ? "Parar a edição" : "Começar a edição"}
               </button>
             )}
+            <button className="hub-botao" onClick={() => nav.ir("destino", paraOInicio(peca))}>Para onde vai</button>
             <button className="hub-botao" onClick={() => nav.ir("entregar", paraOInicio(peca))}>
               Abrir no Entregar
             </button>
@@ -204,8 +225,8 @@ function TestarSubida() {
 
   const rapido = resultados?.filter((r) => r.ok && r.mb_por_segundo).slice(-1)[0]?.mb_por_segundo ?? null;
   return (
-    <div className="hub-subir">
-      <b>Testar a subida para o Drive</b>
+    <details className="hub-subir">
+      <summary>Testar a subida para o Drive</summary>
       <p className="mut">
         Sobe ficheiros de teste de {TAMANHOS_DE_TESTE.join(", ")} MB (sem dados nenhuns) para a pasta «HN Estúdio —
         testes de subida» do Drive do Marketing e manda-os para o lixo a seguir. Pára no primeiro que falhar. Pode
@@ -266,35 +287,42 @@ function TestarSubida() {
         </p>
       )}
       {erro && <p className="hub-erro" role="alert">{erro}</p>}
-    </div>
+    </details>
   );
 }
 
-/** O cartão «No Hub»: as peças da fila com as acções sobre o Hub e o Drive. */
+/** As peças da fila, por prazo, com as acções sobre o Hub e o Drive. */
 export function PecasNoHub({
   quem,
   fila,
   sair,
+  children,
 }: {
   quem: QuemEntrou;
   fila: { pecas: PecaNaFila[]; aCarregar: boolean; erro: string | null; lidaEm: Date | null; recarregar: () => void };
   sair: () => void;
+  /** O que as outras frentes põem em Hoje, a seguir às peças. */
+  children?: ReactNode;
 }) {
   const [soVideos, setSoVideos] = useState(true);
-  const pecas = soVideos ? fila.pecas.filter((p) => p.e_video) : fila.pecas;
+  // Por prazo; as peças sem prazo vão para o fim.
+  const pecas = fila.pecas
+    .filter((p) => p.e_video || !soVideos)
+    .sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
+  /** A mais urgente em que há alguma coisa a fazer agora no editor. */
+  const primeira = pecas.find((p) => p.e_video && ["por_fazer", "em_edicao", "alteracoes_pedidas"].includes(p.estado));
   return (
-    <section className="card hub-fila" aria-label="No Hub">
+    <section className="hub-fila" aria-label="As tuas peças">
       <header>
-        <h2>No Hub</h2>
-        <span className="mut">{quem.nome ?? quem.email}</span>
+        <span className="mut">
+          As tuas peças, a mais urgente primeiro
+          {fila.lidaEm ? `. Lidas do Hub às ${fila.lidaEm.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}.
+        </span>
         <span className="hub-espaco" />
         <label className="mut">
           <input type="checkbox" checked={soVideos} onChange={(e) => setSoVideos(e.target.checked)} /> só vídeos
         </label>
-        <button className="hub-botao" onClick={fila.recarregar} disabled={fila.aCarregar}>
-          {fila.aCarregar ? "A ler…" : "Actualizar"}
-        </button>
-        <button className="hub-botao" onClick={sair}>Sair do Hub</button>
+        <Botao onClick={fila.recarregar} disabled={fila.aCarregar}>{fila.aCarregar ? "A ler…" : "Actualizar"}</Botao>
       </header>
       {fila.erro && <p className="hub-erro" role="alert">{fila.erro}</p>}
       {!fila.aCarregar && pecas.length === 0 && !fila.erro && (
@@ -302,13 +330,15 @@ export function PecasNoHub({
       )}
       <ul className="hub-lista">
         {pecas.map((p) => (
-          <Peca key={p.id} peca={p} onMudou={fila.recarregar} />
+          <Peca key={p.id} peca={p} destaque={p === primeira} onMudou={fila.recarregar} />
         ))}
       </ul>
-      <p className="mut">
-        As tuas peças no Marketing do Hub, por prazo. A aprovação continua no Hub
-        {fila.lidaEm ? ` · lida às ${fila.lidaEm.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}.
-      </p>
+      {children}
+      <footer>
+        <span className="mut">Entraste como {quem.nome ?? quem.email}. A aprovação continua no Hub.</span>
+        <a className="botao botao-secundario" href={`${HUB_NO_NAVEGADOR}/marketing`} target="_blank" rel="noreferrer">Abrir o Hub</a>
+        <Botao variante="fantasma" onClick={sair}>Sair do Hub</Botao>
+      </footer>
       <TestarSubida />
     </section>
   );

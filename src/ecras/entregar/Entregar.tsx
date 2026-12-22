@@ -1,5 +1,5 @@
-// F4 · Ecrã Entregar: tudo o que falta entre o corte decidido e a aprovação, por ordem e num só sítio.
-// Exportar → verificar → ver → capa → texto → subir → «Para aprovar». Aprovar é no Hub.
+// F4 · Entregar: à esquerda o que vai sair (vídeo e capa), à direita o que falta, por ordem: verificar, exportar, texto,
+// subir e «Aprovo, entregar». Nada se entrega sem o Davi carregar aí; a aprovação de quem pediu continua no Hub.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -154,16 +154,13 @@ export default function Entregar() {
   return (
     <div className="ecra entregar">
       <Cabecalho sobre={sobre} titulo="Entregar">
-        <Botao onClick={() => nav.ir("corte")}>Voltar ao Montar</Botao>
+        <Botao onClick={() => nav.ir("montar")}>Voltar ao Montar</Botao>
       </Cabecalho>
-      <div className="entregar-grelha">
-        <div className="entregar-passos">
-          {aberto ? (
-            <>
-              <Lugar onde="entregar" projecto={aberto.projecto} caminho={aberto.caminho} />
-              <Passos aberto={aberto} pecaId={pecaId} noHub={noHub} />
-            </>
-          ) : (
+      {aberto ? (
+        <Passos aberto={aberto} pecaId={pecaId} noHub={noHub} />
+      ) : (
+        <div className="entregar-grelha">
+          <div className="entregar-passos">
             <Cartao>
               {erro ? (
                 <p className="corte-erro" role="alert">{erro}</p>
@@ -176,17 +173,27 @@ export default function Entregar() {
                       : "Nenhum projecto aberto. Escolhe uma peça em Hoje, ou começa uma no Montar."}
                 </p>
               )}
-              {!aLer && <div><Botao variante="principal" onClick={() => nav.ir("corte")}>Ir para o Montar</Botao></div>}
-              {!aLer && <div><Botao onClick={() => nav.ir("capa")}>Fazer a capa</Botao></div>}
+              {!aLer && (
+                <div className="corte-linha">
+                  <Botao variante="principal" onClick={() => nav.ir("montar/plano")}>Ir para o Montar</Botao>
+                  <Botao onClick={() => nav.ir("montar/capa")}>Fazer a capa</Botao>
+                </div>
+              )}
             </Cartao>
-          )}
+            <DoHub pecaId={pecaId} noHub={noHub} />
+          </div>
         </div>
-        <div className="entregar-lado">
-          <NoHub pecaId={pecaId} noHub={noHub} />
-          {noHub.ligado && ePecaDoHub(pecaId) && <Versoes pecaId={pecaId} noHub={noHub} />}
-        </div>
-      </div>
+      )}
     </div>
+  );
+}
+
+function DoHub({ pecaId, noHub }: { pecaId: string | null; noHub: NoHubAgora }) {
+  return (
+    <>
+      <NoHub pecaId={pecaId} noHub={noHub} />
+      {noHub.ligado && ePecaDoHub(pecaId) && <Versoes pecaId={pecaId} noHub={noHub} />}
+    </>
   );
 }
 
@@ -218,69 +225,79 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
   const pronto = Boolean(x && video.ficheiro && !desactualizado);
 
   return (
-    <>
-      <Passo
-        n={1}
-        titulo="Exportar"
-        feito={pronto}
-        nota={`${d.nome} · ${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()} · ${String(d.volume_lufs).replace("-", "−")} LUFS · neste computador`}
-        accao={
-          <>
-            {e.aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
-            <Botao variante={pronto ? "secundario" : "principal"} onClick={() => void exportar(projecto)} disabled={e.aExportar || impedido || !verif}>
-              {e.aExportar ? "A exportar…" : x ? "Exportar outra vez" : "Exportar"}
-            </Botao>
-          </>
-        }
-      >
-        {e.aExportar && <Progresso fraccao={e.progresso?.fraccao ?? null} texto={e.progresso?.texto ?? "A preparar"} />}
-        {e.erro && <p className="corte-erro" role="alert">{e.erro}</p>}
-        {e.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
-        {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} />}
-        {!e.aExportar && video.erro && x && (
-          <p className="corte-aviso">O último vídeo exportado já não está em {x.ficheiro}. Exporta outra vez.</p>
-        )}
-        {!e.aExportar && desactualizado && (
-          <p className="corte-aviso">O projecto mudou depois desta exportação. Exporta outra vez para o vídeo levar as mudanças.</p>
-        )}
-      </Passo>
+    <div className="entregar-grelha">
+      <div className="entregar-lado">
+        <section className="cartao" aria-label="Ver o vídeo final">
+          <div className="cartao-topo">
+            <h2>Ver o vídeo final</h2>
+            {pronto && <span className={`chip ${x?.visto ? "chip-ok" : ""}`}>{x?.visto ? "Visto até ao fim" : "Por ver"}</span>}
+          </div>
+          {video.ficheiro && !e.aExportar && (
+            <video
+              key={video.ficheiro.url}
+              className="entregar-video"
+              style={{ aspectRatio: `${d.largura} / ${d.altura}` }}
+              src={video.ficheiro.url}
+              controls
+              playsInline
+              preload="metadata"
+              onEnded={() => marcarVisto(projecto.id)}
+              aria-label="Vídeo final"
+            />
+          )}
+          {!video.ficheiro && <div className="entregar-sem-video" style={{ aspectRatio: `${d.largura} / ${d.altura}` }}>Aparece aqui depois de exportar.</div>}
+        </section>
+        <Capa projecto={projecto} />
+      </div>
+      <div className="entregar-passos">
+        <Lugar onde="entregar" projecto={projecto} caminho={aberto.caminho} />
+        <Passo
+          n={1}
+          titulo="Verificar"
+          feito={Boolean(verif && !impedido && projecto.capa?.imagem)}
+          nota={
+            !verif ? (erroVerif ? undefined : "A verificar…") : impedido ? "Isto impede exportar:" : "Cortes decididos, brutos e música no sítio."
+          }
+          accao={impedido && <Botao onClick={() => nav.ir("montar")}>Resolver no Montar</Botao>}
+        >
+          {erroVerif && <p className="corte-erro" role="alert">{erroVerif}</p>}
+          {verif?.problemas.map((p) => <p key={p} className="corte-erro">{p}</p>)}
+          {verif?.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
+          {verif && !projecto.capa?.imagem && <p className="corte-aviso">Ainda não há capa.</p>}
+        </Passo>
 
-      <Passo
-        n={2}
-        titulo="Verificar"
-        feito={Boolean(verif && !impedido && projecto.capa?.imagem)}
-        nota={
-          !verif ? (erroVerif ? undefined : "A verificar…") : impedido ? "Isto impede exportar:" : "Cortes decididos, brutos e música no sítio."
-        }
-        accao={impedido && <Botao onClick={() => nav.ir("corte")}>Resolver no Montar</Botao>}
-      >
-        {erroVerif && <p className="corte-erro" role="alert">{erroVerif}</p>}
-        {verif?.problemas.map((p) => <p key={p} className="corte-erro">{p}</p>)}
-        {verif?.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
-        {verif && !projecto.capa?.imagem && <p className="corte-aviso">Ainda não há capa (passo 4).</p>}
-      </Passo>
+        <Passo
+          n={2}
+          titulo="Exportar"
+          feito={pronto}
+          nota={`${d.nome} · ${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()} · ${String(d.volume_lufs).replace("-", "−")} LUFS · neste computador`}
+          accao={
+            <>
+              {e.aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
+              <Botao variante={pronto ? "secundario" : "principal"} onClick={() => void exportar(projecto)} disabled={e.aExportar || impedido || !verif}>
+                {e.aExportar ? "A exportar…" : x ? "Exportar outra vez" : "Exportar"}
+              </Botao>
+            </>
+          }
+        >
+          {e.aExportar && <Progresso fraccao={e.progresso?.fraccao ?? null} texto={e.progresso?.texto ?? "A preparar"} />}
+          {e.erro && <p className="corte-erro" role="alert">{e.erro}</p>}
+          {e.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
+          {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} />}
+          {!e.aExportar && video.erro && x && (
+            <p className="corte-aviso">O último vídeo exportado já não está em {x.ficheiro}. Exporta outra vez.</p>
+          )}
+          {!e.aExportar && desactualizado && (
+            <p className="corte-aviso">O projecto mudou depois desta exportação. Exporta outra vez para o vídeo levar as mudanças.</p>
+          )}
+        </Passo>
 
-      <Passo n={3} titulo="Ver o vídeo final" feito={pronto && Boolean(x?.visto)} nota={x ? undefined : "Aparece aqui depois de exportar."}>
-        {video.ficheiro && !e.aExportar && (
-          <video
-            key={video.ficheiro.url}
-            className="entregar-video"
-            style={{ aspectRatio: `${d.largura} / ${d.altura}` }}
-            src={video.ficheiro.url}
-            controls
-            playsInline
-            preload="metadata"
-            onEnded={() => marcarVisto(projecto.id)}
-            aria-label="Vídeo final"
-          />
-        )}
-      </Passo>
-
-      <Capa projecto={projecto} />
-      <Texto daFila={noHub.daFila} ligado={noHub.ligado} pecaId={pecaId} />
-      <Subir projecto={projecto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
-      <ParaAprovar e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} temCapa={Boolean(projecto.capa?.imagem)} />
-    </>
+        <Texto daFila={noHub.daFila} ligado={noHub.ligado} pecaId={pecaId} />
+        <Subir projecto={projecto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
+        <ParaAprovar e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} visto={Boolean(x?.visto)} temCapa={Boolean(projecto.capa?.imagem)} />
+        <DoHub pecaId={pecaId} noHub={noHub} />
+      </div>
+    </div>
   );
 }
 
@@ -323,16 +340,15 @@ function Capa({ projecto }: { projecto: Projecto }) {
   const imagem = projecto.capa?.imagem ?? null;
   const { ficheiro, erro } = useFicheiro(imagem);
   return (
-    <Passo
-      n={4}
-      titulo="Capa"
-      feito={Boolean(ficheiro)}
-      nota={imagem ? (projecto.capa?.titulo ?? "Sem título") : "De um fotograma do vídeo, com o título e a marca."}
-      accao={<Botao onClick={() => nav.ir("capa")}>{imagem ? "Fazer outra capa" : "Fazer a capa"}</Botao>}
-    >
+    <section className="cartao" aria-label="Capa">
+      <div className="cartao-topo">
+        <h2>Capa</h2>
+        <Botao onClick={() => nav.ir("montar/capa")}>{imagem ? "Fazer outra capa" : "Fazer a capa"}</Botao>
+      </div>
+      <p className="mut pequeno">{imagem ? (projecto.capa?.titulo ?? "Sem título") : "De um fotograma do vídeo, com o título e a marca."}</p>
       {erro && <p className="corte-aviso">A imagem da capa já não está no sítio: {erro}.</p>}
       {ficheiro && <img className="entregar-capa" src={ficheiro.url} alt="Capa da peça" />}
-    </Passo>
+    </section>
   );
 }
 
@@ -340,7 +356,7 @@ function Texto({ daFila, ligado, pecaId }: { daFila: PecaNaFila | null; ligado: 
   const textos = daFila?.textos_da_publicacao ?? [];
   return (
     <Passo
-      n={5}
+      n={3}
       titulo="Texto da publicação"
       feito={textos.length > 0 && textos.every((t) => t.legenda)}
       nota={
@@ -383,7 +399,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
   const podeSubir = Boolean(pecaId && noHub.ligado && noHub.estado && !fechada);
   return (
     <Passo
-      n={6}
+      n={4}
       titulo="Subir para a peça"
       feito={pronto && tudo}
       nota={
@@ -473,7 +489,7 @@ function Versoes({ pecaId, noHub }: { pecaId: string; noHub: NoHubAgora }) {
     setErro(null);
     setAAbrir(v.ficheiro_id);
     try {
-      nav.ir("corte", { ...peca, projecto: await abrirVersao(pecaId, v.ficheiro_id) });
+      nav.ir("montar", { ...peca, projecto: await abrirVersao(pecaId, v.ficheiro_id) });
     } catch (x) {
       setErro(String(x));
     } finally {
@@ -502,8 +518,8 @@ function Versoes({ pecaId, noHub }: { pecaId: string; noHub: NoHubAgora }) {
   );
 }
 
-function ParaAprovar({ e, pecaId, noHub, pronto, temCapa }: {
-  e: EstadoDaEntrega; pecaId: string | null; noHub: NoHubAgora; pronto: boolean; temCapa: boolean;
+function ParaAprovar({ e, pecaId, noHub, pronto, visto, temCapa }: {
+  e: EstadoDaEntrega; pecaId: string | null; noHub: NoHubAgora; pronto: boolean; visto: boolean; temCapa: boolean;
 }) {
   const [confirmar, setConfirmar] = useState(false);
   const [aEntregar, setAEntregar] = useState(false);
@@ -529,25 +545,25 @@ function ParaAprovar({ e, pecaId, noHub, pronto, temCapa }: {
 
   return (
     <Passo
-      n={7}
-      titulo="Para aprovar"
+      n={5}
+      titulo="Entregar para aprovação"
       feito={entregue}
       nota={
         entregue ? `No Hub: ${NOME_DO_ESTADO[estado!]}. A aprovação faz-se lá.`
-        : subiu ? "Passa a peça a «Para aprovar» no Hub. Quem aprova é avisado lá."
+        : subiu ? "Só sai daqui quando carregas em «Aprovo». Depois é aprovado no Hub, como hoje."
         : "Só depois de este vídeo ter subido para a peça."
       }
       accao={
         !entregue && !confirmar && (
           <Botao variante={pode ? "principal" : "secundario"} disabled={!pode || aEntregar} onClick={() => setConfirmar(true)}>
-            {aEntregar ? "A entregar…" : "Para aprovar"}
+            {aEntregar ? "A entregar…" : "Aprovo, entregar"}
           </Botao>
         )
       }
     >
       {confirmar && pode && (
         <div className="corte-aviso entregar-confirmar">
-          <span>Entregar esta peça para aprovação no Hub?{temCapa ? "" : " Ainda não tem capa."}</span>
+          <span>Entregar esta peça para aprovação no Hub?{visto ? "" : " Ainda não viste o vídeo até ao fim."}{temCapa ? "" : " Ainda não tem capa."}</span>
           <div className="corte-linha">
             <Botao variante="principal" onClick={() => void entregar()}>Sim, entregar</Botao>
             <Botao variante="fantasma" onClick={() => setConfirmar(false)}>Ainda não</Botao>

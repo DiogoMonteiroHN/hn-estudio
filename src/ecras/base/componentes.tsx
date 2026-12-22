@@ -110,20 +110,6 @@ export function Interruptor({
   );
 }
 
-/** «hoje», «amanhã», «ontem» ou dd/mm, e a cor do aviso. */
-export function textoPrazo(prazo: string, hoje = new Date()): { texto: string; tom: "erro" | "aviso" | "normal" } {
-  if (!prazo) return { texto: "sem prazo", tom: "normal" };
-  const [a, m, d] = prazo.split("-").map(Number);
-  if (!a || !m || !d) return { texto: prazo, tom: "normal" };
-  const alvo = Date.UTC(a, m - 1, d);
-  const base = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-  const dias = Math.round((alvo - base) / 86_400_000);
-  if (dias < 0) return { texto: dias === -1 ? "ontem" : `há ${-dias} dias`, tom: "erro" };
-  if (dias === 0) return { texto: "hoje", tom: "erro" };
-  if (dias === 1) return { texto: "amanhã", tom: "aviso" };
-  return { texto: `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`, tom: "normal" };
-}
-
 /** 0:05, 1:31 — tempo em segundos como aparece nas notas. */
 export function textoTempo(segundos: number): string {
   const s = Math.max(0, Math.floor(segundos));

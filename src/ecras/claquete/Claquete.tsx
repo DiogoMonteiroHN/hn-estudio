@@ -1,10 +1,11 @@
-// F2 · Ecrã «Lista de planos»: a lista de planos de cada peça, o telemóvel do Davi
+// F2 · Filmar: a lista de planos de cada peça, o telemóvel do Davi
 // (emparelhar pela rede local), importar brutos que se arrumam pelo QR da claquete, e «Falta filmar».
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useNavegacao } from "../base/navegacao";
 import "./claquete.css";
 import { hub, prazoEmPalavras } from "../inicio/hub"; // F3: a fila do Hub traz o roteiro de cada peça
 import {
@@ -28,10 +29,11 @@ function erroEmTexto(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
 }
 
-export default function Claquete() {
+export default function Claquete({ children }: { children?: ReactNode }) {
+  const daFila = useNavegacao().peca?.id ?? null; // «Filmar» em Hoje abre já a lista da peça escolhida
   const [dados, setDados] = useState<Dados | null>(null);
   const [falta, setFalta] = useState<FaltaFilmar[]>([]);
-  const [pecaId, setPecaId] = useState<string | null>(null);
+  const [pecaId, setPecaId] = useState<string | null>(daFila);
   const [verTudo, setVerTudo] = useState(false);
   const [tel, setTel] = useState<InfoTelemovel | null>(null);
   const [resultados, setResultados] = useState<ResultadoBruto[]>([]);
@@ -195,8 +197,8 @@ export default function Claquete() {
     <div className="cq">
       <header className="cq-topo">
         <div>
-          <div className="mut">Claquete QR</div>
-          <h1>Lista de planos</h1>
+          <h1>Filmar{lista ? ` «${lista.peca_titulo}»` : ""}</h1>
+          <div className="mut">A lista de planos de cada peça e a claquete QR que arruma os brutos sozinha.</div>
         </div>
         {dados && dados.listas.filter((l) => !l.fora_da_fila).length > 1 && (
           <div className="cq-pecas" role="tablist" aria-label="Peça">
@@ -215,7 +217,8 @@ export default function Claquete() {
         )}
       </header>
 
-      {erro && <div className="cq-aviso erro">{erro}</div>}
+      {erro && <div className="cq-aviso erro" role="alert">{erro}</div>}
+      {children}
 
       <div className="cq-grelha">
         <section className="card cq-lista">
@@ -468,7 +471,7 @@ function ListaDaPeca({
   return (
     <>
       <div className="cq-titulo">
-        <h2>{lista.peca_titulo}</h2>
+        <h2>Planos</h2>
         <span className="mut">
           {comBruto} de {planos.length} planos com bruto
         </span>
