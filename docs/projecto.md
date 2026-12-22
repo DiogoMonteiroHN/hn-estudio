@@ -113,6 +113,14 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
+### `ritmo` (frente ritmo)
+`ficheiro` (a música a que as batidas pertencem: se for outra, voltam a contar-se), `bpm`, `batidas_ms[]` e `fortes_ms[]`
+(tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por
+omissão, `musica`), `encaixar` (falso: os cortes seguem as batidas), `acertos[]` (`clip_id`, `antes` e `depois` =
+[entrada, saída] no bruto: o que a música mudou, para se partir sempre dos cortes de origem), `receita_id`, `origem` e
+`licenca`. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
+tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
+
 ### `motion`
 `abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:
 `ligado` (não), `texto`, `texto_2` (função; chamada do fecho), `inicio_ms` (na linha do tempo; sem uso no fecho),

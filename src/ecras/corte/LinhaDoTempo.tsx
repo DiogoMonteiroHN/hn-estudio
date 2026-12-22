@@ -7,6 +7,7 @@ import { aparar, apagar, apararNoCursor, clipEm, clipsDeVideo, comClips, dividir
 import { eNeutra } from "./corDoClip";
 import type { Edicao } from "./edicaoDoProjecto";
 import type { Clip, Projecto } from "./projecto";
+import { PistaDasBatidas } from "../ritmo/Batidas"; // ritmo
 import { cursorDoVisor, moverCursorDoVisor, useCursorDoVisor } from "./visorEventos";
 
 const CORES_CLIPS = ["#E60F7D", "#7C5CFA", "#1F9D8B", "#F29131", "#2F7DE1", "#B0487F"];
@@ -214,6 +215,7 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
           {marca !== null && <div className="corte-marca" style={{ left: pct(marcaMs) }} />}
           <Cursor projectoId={projecto.id} total={total} />
         </div>
+        <PistaDasBatidas projecto={projecto} total={total} largura={`${zoom * 100}%`} />
       </div>
 
       {nota && <p className="corte-aviso" role="status">{nota}</p>}

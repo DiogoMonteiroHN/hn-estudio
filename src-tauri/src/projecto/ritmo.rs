@@ -14,11 +14,24 @@ pub struct Ritmo {
     /// As batidas fortes (primeira de cada compasso); estão também em `batidas_ms`.
     pub fortes_ms: Vec<i64>,
     pub manda: QuemManda,
+    /// Os cortes seguem as batidas (`ritmo::encaixe`).
+    pub encaixar: bool,
+    /// O que a música mudou nas pontas dos planos, para se voltar à origem ao trocar de música ou desligar.
+    pub acertos: Vec<Acerto>,
     /// Receita usada para montar, se houver.
     pub receita_id: Option<String>,
     /// `artlist`, `envato`, `hub` ou `null`; e a licença escrita pelo Davi.
     pub origem: Option<String>,
     pub licenca: Option<String>,
+}
+
+/// Um plano que se acertou com a música: entrada e saída no bruto, antes e depois.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Acerto {
+    pub clip_id: String,
+    pub antes: [i64; 2],
+    pub depois: [i64; 2],
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]

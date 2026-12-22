@@ -93,6 +93,7 @@ pub fn run() {
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo
+            ritmo::encaixe::ritmo_encaixar, // ritmo
             // F3 · ligação ao Hub
             hub::hub_entrar,
             hub::hub_retomar_sessao,

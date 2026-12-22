@@ -1,0 +1,239 @@
+use super::*;
+use crate::projecto::ia::{Decisao, PlanoVisto};
+use crate::projecto::{novo, AudioInfo, Media, Musica, Original, Palavra, Transcricao, Trecho};
+
+fn bruto(id: &str, dura: i64) -> Bruto {
+    Bruto {
+        id: id.into(),
+        nome: id.into(),
+        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        comprimido: None,
+        media: Media { duracao_ms: dura, audio: Some(AudioInfo::default()), ..Default::default() },
+        claquete: None,
+        ruido_da_sala: None,
+    }
+}
+
+fn clip(id: &str, bruto: &str, e: i64, s: i64) -> Clip {
+    Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None }
+}
+
+fn palavras(v: &[(i64, i64)]) -> Vec<Palavra> {
+    v.iter().map(|(i, f)| Palavra { texto: "sim".into(), inicio_ms: *i, fim_ms: *f, confianca: None }).collect()
+}
+
+/// Batida a cada 500 ms (forte de 2 em 2 s). `falas`: por bruto, onde há palavras.
+fn projecto(manda: QuemManda, brutos: &[(&str, i64, &[(i64, i64)])], mut clips: Vec<Clip>) -> Projecto {
+    let mut p = novo("x", None);
+    for (id, dura, falas) in brutos {
+        p.brutos.push(bruto(id, *dura));
+        p.corte.transcricoes.push(Transcricao { bruto_id: id.to_string(), palavras: palavras(falas), ..Default::default() });
+    }
+    encostar(&mut clips);
+    p.linha_do_tempo.faixas[0].clips = clips;
+    let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m.mp3", "nome": "m", "duracao_ms": 60_000 })).unwrap();
+    crate::corte::musica::definir(&mut p, Some(m));
+    p.ritmo.ficheiro = Some("m.mp3".into());
+    p.ritmo.batidas_ms = (0..120).map(|i| i * 500).collect();
+    p.ritmo.fortes_ms = (0..30).map(|i| i * 2000).collect();
+    p.ritmo.manda = manda;
+    p.ritmo.encaixar = true;
+    p
+}
+
+fn cortes(e: &Encaixe) -> Vec<i64> {
+    e.clips.iter().map(|c| c.posicao_ms + c.duracao_ms()).collect()
+}
+
+fn aplicar(p: &mut Projecto, e: &Encaixe) {
+    p.linha_do_tempo.faixas[0].clips = e.clips.clone();
+    p.ritmo.acertos = e.acertos.clone();
+}
+
+#[test]
+fn sem_fala_com_a_musica_a_mandar_vao_todos_as_fortes() {
+    let p = projecto(QuemManda::Musica, &[("a", 9000, &[]), ("b", 9000, &[])], vec![clip("1", "a", 1000, 2700), clip("2", "b", 500, 2900), clip("3", "a", 5000, 7200)]);
+    let e = encaixar(&p, false);
+    assert_eq!(cortes(&e), [2000, 4000, 6000]);
+    assert_eq!((e.pedidos, e.na_batida), (3, 3));
+    assert!(e.ficaram.is_empty());
+}
+
+#[test]
+fn a_musica_que_comeca_a_meio_conta_desde_ai() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[])], vec![clip("1", "a", 1000, 2700)]);
+    p.linha_do_tempo.faixas.iter_mut().find_map(|f| f.musica.as_mut()).unwrap().inicio_no_ficheiro_ms = 300;
+    assert_eq!(cortes(&encaixar(&p, false)), [1700]);
+}
+
+#[test]
+fn com_a_voz_a_mandar_so_o_fecho_cai_na_batida() {
+    // Fala até aos 2,4 s; o plano acaba aos 2,9 s e há mais filmado.
+    let p = projecto(QuemManda::Voz, &[("a", 20_000, &[(100, 1300)]), ("b", 20_000, &[(100, 2400)])], vec![clip("1", "a", 0, 1400), clip("2", "b", 0, 2900)]);
+    let e = encaixar(&p, false);
+    assert_eq!(cortes(&e), [1400, 4000]); // 4300 → 4000: ainda sobra fala inteira
+    assert_eq!(e.pedidos, 1);
+}
+
+#[test]
+fn misto_acerta_a_abertura_o_fecho_e_os_planos_sem_fala() {
+    let p = projecto(
+        QuemManda::Misto,
+        &[("a", 20_000, &[(100, 1700)]), ("b", 20_000, &[(100, 1500)]), ("mudo", 20_000, &[]), ("c", 20_000, &[(200, 1800)])],
+        vec![clip("1", "a", 0, 1800), clip("2", "b", 0, 1600), clip("3", "mudo", 3000, 5100), clip("4", "c", 0, 2300)],
+    );
+    let e = encaixar(&p, false);
+    // 1.º nos 2 s; o 2.º fica pela frase (3,6 s); o mudo vai à forte dos 6 s; o fecho aos 8 s.
+    assert_eq!(cortes(&e), [2000, 3600, 6000, 8000]);
+    assert_eq!((e.pedidos, e.na_batida), (3, 3));
+}
+
+#[test]
+fn nao_corta_uma_palavra_nem_traz_outra_de_volta() {
+    // Fala colada aos dois lados do corte: não há para onde andar.
+    let p = projecto(QuemManda::Musica, &[("a", 20_000, &[(0, 2300), (2500, 5000)]), ("b", 9000, &[])], vec![clip("1", "a", 0, 2400), clip("2", "b", 0, 1000)]);
+    let e = encaixar(&p, false);
+    assert_eq!((e.clips[0].entrada_ms, e.clips[0].saida_ms), (0, 2400));
+    assert_eq!(e.ficaram, ["1 corte ficou pela frase, para não cortar uma palavra."]);
+}
+
+#[test]
+fn onde_o_som_nao_e_silencio_conta_como_fala() {
+    // O whisper disse que a palavra acaba aos 1000, mas o som só se cala aos 1450: cortar aos 1000 comia-a.
+    let mut p = projecto(QuemManda::Musica, &[("a", 1600, &[(100, 1000)])], vec![clip("1", "a", 0, 1600)]);
+    p.ritmo.batidas_ms = vec![1100, 1520, 9000];
+    p.ritmo.fortes_ms = vec![1100];
+    p.corte.transcricoes[0].silencios_ms = vec![[0, 90], [1450, 1600]];
+    assert_eq!(cortes(&encaixar(&p, false)), [1520]);
+}
+
+#[test]
+fn um_bruto_por_ouvir_nao_se_mexe() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[])], vec![clip("1", "a", 1000, 2700)]);
+    p.corte.transcricoes.clear();
+    assert_eq!(cortes(&encaixar(&p, false)), [1700]);
+    p.brutos[0].media.audio = None; // sem som não há o que ouvir
+    assert_eq!(cortes(&encaixar(&p, false)), [2000]);
+}
+
+#[test]
+fn nao_entra_no_desfocado_nem_repete_o_que_esta_noutro_plano() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[])], vec![clip("1", "a", 1000, 2700), clip("2", "a", 2800, 5100)]);
+    p.ia.planos = vec![PlanoVisto { bruto_id: "a".into(), desfocado: vec![Trecho { inicio_ms: 0, fim_ms: 1000 }], ..Default::default() }];
+    let e = encaixar(&p, false);
+    // O 1.º quer 300 ms a mais: tem 100 para a frente e nada para trás. Encurta até à batida dos 1,5 s.
+    assert_eq!(cortes(&e)[0], 1500);
+    assert!(e.clips[0].entrada_ms >= 1000 && e.clips[0].saida_ms <= e.clips[1].entrada_ms);
+}
+
+#[test]
+fn um_plano_dividido_a_meio_da_fala_anda_com_o_corte_sem_perder_nada() {
+    let p = projecto(QuemManda::Musica, &[("a", 9000, &[(0, 6000)])], vec![clip("1", "a", 0, 2200), clip("2", "a", 2200, 6000)]);
+    let e = encaixar(&p, false);
+    assert_eq!(cortes(&e), [2000, 6000]);
+    assert_eq!(e.clips[0].saida_ms, e.clips[1].entrada_ms);
+}
+
+#[test]
+fn trocar_de_musica_parte_dos_cortes_de_origem_e_desligar_repoe_nos() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[]), ("b", 9000, &[])], vec![clip("1", "a", 1000, 2700), clip("2", "b", 500, 2900)]);
+    let origem = p.linha_do_tempo.faixas[0].clips.clone();
+    let e = encaixar(&p, false);
+    aplicar(&mut p, &e);
+    assert_eq!(encaixar(&p, false), e, "repetir não muda nada");
+    p.ritmo.batidas_ms = (0..80).map(|i| i * 700).collect();
+    p.ritmo.fortes_ms = (0..20).map(|i| i * 2800).collect();
+    let mut limpo = p.clone();
+    limpo.linha_do_tempo.faixas[0].clips = origem.clone();
+    limpo.ritmo.acertos.clear();
+    let e = encaixar(&p, false);
+    assert_eq!(e.clips, encaixar(&limpo, false).clips);
+    aplicar(&mut p, &e);
+    p.ritmo.encaixar = false;
+    let e = encaixar(&p, false);
+    assert_eq!(e.clips, origem);
+    assert!(e.acertos.is_empty());
+}
+
+#[test]
+fn editado_a_mao_so_a_pedido_e_trancado_nunca() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[]), ("b", 9000, &[])], vec![clip("1", "a", 1000, 2700), clip("2", "b", 500, 2900)]);
+    p.linha_do_tempo.editada_a_mao = true;
+    let e = encaixar(&p, false);
+    assert_eq!(e.clips, p.linha_do_tempo.faixas[0].clips);
+    assert_eq!(e.ficaram, ["Editaste os cortes à mão, por isso não lhes mexi."]);
+    assert_eq!(cortes(&encaixar(&p, true)), [2000, 4000]);
+    p.ia.decisoes = vec![Decisao { trancada: true, clip_ids: vec!["1".into()], ..Default::default() }];
+    let e = encaixar(&p, true);
+    assert_eq!((e.clips[0].entrada_ms, e.clips[0].saida_ms), (1000, 2700));
+    assert_eq!(cortes(&e), [1700, 4000]);
+    assert_eq!(e.ficaram, ["1 corte ficou como estava: o plano está trancado."]);
+}
+
+#[test]
+fn sem_batidas_ou_com_as_de_outra_musica_nao_muda_nada() {
+    let mut p = projecto(QuemManda::Musica, &[("a", 9000, &[])], vec![clip("1", "a", 1000, 2700)]);
+    p.ritmo.ficheiro = Some("outra.mp3".into());
+    let e = encaixar(&p, false);
+    assert_eq!((e.pedidos, cortes(&e)[0]), (0, 1700));
+}
+
+/// Milhares de peças ao acaso: as palavras que se ouvem inteiras são exactamente as mesmas, antes e depois.
+#[test]
+fn ao_acaso_nunca_perde_nem_ganha_palavras() {
+    let mut s: u64 = 42;
+    let mut d = |ate: i64| {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s % ate as u64) as i64
+    };
+    let mut na_batida = 0;
+    for volta in 0..3000 {
+        let mut falas: Vec<Vec<(i64, i64)>> = Vec::new();
+        for b in 0..3 {
+            let (mut t, mut v) = (d(1500), Vec::new());
+            while b != 2 && t < 18_000 {
+                let dura = 120 + d(500);
+                v.push((t, t + dura));
+                t += dura + d(700);
+            }
+            falas.push(v);
+        }
+        let ids = ["a", "b", "c"];
+        let brutos: Vec<(&str, i64, &[(i64, i64)])> = (0..3).map(|i| (ids[i], 20_000, falas[i].as_slice())).collect();
+        let mut clips = Vec::new();
+        for (b, id) in ids.iter().enumerate() {
+            let mut t = d(3000);
+            while t < 17_000 && clips.len() < 12 {
+                let fim = (t + 500 + d(4000)).min(20_000);
+                // Os cortes de origem caem fora das palavras, como os do primeiro corte.
+                let fora = |x: i64| !falas[b].iter().any(|(i, f)| *i < x && x < *f);
+                if fora(t) && fora(fim) {
+                    clips.push(clip(&format!("{volta}-{}", clips.len()), id, t, fim));
+                    t = fim;
+                }
+                t += d(1200);
+            }
+        }
+        if clips.is_empty() {
+            continue;
+        }
+        let p = projecto([QuemManda::Voz, QuemManda::Misto, QuemManda::Musica][volta % 3], &brutos, clips);
+        let ouvem = |c: &[Clip]| -> Vec<(String, i64, i64)> {
+            c.iter().flat_map(|c| {
+                let b = ids.iter().position(|x| *x == c.bruto_id).unwrap();
+                falas[b].iter().filter(|(i, f)| *f > c.entrada_ms && *i < c.saida_ms).map(|(i, f)| (c.bruto_id.clone(), (*i).max(c.entrada_ms), (*f).min(c.saida_ms))).collect::<Vec<_>>()
+            }).collect()
+        };
+        let antes = clips_por_ordem(&p);
+        let e = encaixar(&p, false);
+        assert_eq!(ouvem(&antes), ouvem(&e.clips), "volta {volta}");
+        assert_eq!(antes.iter().map(|c| &c.id).collect::<Vec<_>>(), e.clips.iter().map(|c| &c.id).collect::<Vec<_>>());
+        assert!(e.clips.iter().all(|c| c.saida_ms > c.entrada_ms && c.entrada_ms >= 0 && c.saida_ms <= 20_000));
+        let certos = cortes(&e).iter().filter(|t| (*t % 500).min(500 - *t % 500) <= NA_BATIDA).count();
+        assert!(certos >= e.na_batida, "volta {volta}: diz {} e são {certos}", e.na_batida);
+        na_batida += e.na_batida;
+    }
+    assert!(na_batida > 3000, "{na_batida}");
+}

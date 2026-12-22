@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::corte::ferramentas;
 
 pub mod batidas;
+pub mod encaixe;
 
 /// As batidas de um ficheiro de música, em milissegundos do FICHEIRO.
 #[derive(Debug, Clone, Serialize, PartialEq)]

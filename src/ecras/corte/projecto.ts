@@ -67,11 +67,17 @@ export interface Ritmo {
   bpm: number | null;
   batidas_ms: number[];
   fortes_ms: number[];
-  manda: "voz" | "misto" | "musica";
+  manda: QuemManda;
+  /** Os cortes seguem as batidas (`ritmo/encaixe.rs`). */
+  encaixar: boolean;
+  /** O que a música mudou em cada plano: [entrada, saída] no bruto. */
+  acertos: { clip_id: string; antes: [number, number]; depois: [number, number] }[];
   receita_id: string | null;
   origem: string | null;
   licenca: string | null;
 }
+
+export type QuemManda = "voz" | "misto" | "musica";
 
 /** Cor avançada, luz e efeitos por clip (espelho de `projecto/imagem.rs`). */
 export interface Imagem {

@@ -1,0 +1,89 @@
+// Ritmo · contas do ecrã sobre as batidas, sem React nem Tauri (testes/ritmo.test.ts). Contar as batidas e encaixar os
+// cortes faz-se no Rust (src-tauri/src/ritmo/).
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
+import type { Musica, Projecto, Ritmo } from "../corte/projecto";
+
+/** Um corte a menos disto de uma batida está na batida (meia imagem a 30 por segundo; igual em ritmo/encaixe.rs). */
+export const NA_BATIDA_MS = 17;
+
+export const musicaDe = (p: Projecto): Musica | null =>
+  p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica)?.musica ?? null;
+
+/** As batidas guardadas são as desta música? */
+export const contadas = (p: Projecto): boolean => {
+  const m = musicaDe(p);
+  return m !== null && p.ritmo.ficheiro === m.caminho;
+};
+
+export interface Batida {
+  /** Na linha do tempo. */
+  ms: number;
+  forte: boolean;
+  /** Há um corte aqui. */
+  corte: boolean;
+}
+
+export const totalDaLinha = (p: Projecto) => clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
+
+/** As batidas que se ouvem até ao fim da linha do tempo. */
+export function batidasNaLinha(p: Projecto): Batida[] {
+  const m = musicaDe(p);
+  if (!m || !contadas(p)) return [];
+  const fortes = new Set(p.ritmo.fortes_ms);
+  const total = totalDaLinha(p);
+  const cortes = cortesDaLinha(p);
+  return p.ritmo.batidas_ms
+    .map((b) => ({ ms: b - m.inicio_no_ficheiro_ms, forte: fortes.has(b) }))
+    .filter((b) => b.ms >= 0 && b.ms <= total + NA_BATIDA_MS)
+    .map((b) => ({ ...b, corte: cortes.some((c) => Math.abs(c - b.ms) <= NA_BATIDA_MS) }));
+}
+
+/** Onde cada plano acaba, na linha do tempo (o último é o fecho). */
+export function cortesDaLinha(p: Projecto): number[] {
+  let t = 0;
+  return clipsDeVideo(p).map((c) => (t += duracaoDoClip(c)));
+}
+
+/** Batidas por compasso: quantas há de uma forte à seguinte. */
+export function compassoDe(r: Pick<Ritmo, "batidas_ms" | "fortes_ms">): number {
+  if (r.fortes_ms.length < 2) return 4;
+  const [a, b] = r.fortes_ms;
+  return Math.max(1, r.batidas_ms.filter((x) => x >= a && x < b).length);
+}
+
+const comFortesDesde = (r: Ritmo, batidas_ms: number[], i: number, compasso: number): Ritmo => ({
+  ...r,
+  batidas_ms,
+  fortes_ms: batidas_ms.filter((_, k) => k % compasso === i % compasso),
+});
+
+/** A contagem apanhou o dobro das batidas: fica uma em cada duas, a contar das fortes. */
+export function metade(r: Ritmo): Ritmo {
+  const i = Math.max(0, r.batidas_ms.indexOf(r.fortes_ms[0]));
+  const c = compassoDe(r);
+  const batidas = r.batidas_ms.filter((_, k) => k % 2 === i % 2);
+  return { ...comFortesDesde(r, batidas, Math.max(0, batidas.indexOf(r.fortes_ms[0])), c), bpm: r.bpm && Math.round(r.bpm * 5) / 10 };
+}
+
+/** A contagem apanhou metade das batidas: junta-se uma a meio de cada duas. */
+export function dobro(r: Ritmo): Ritmo {
+  const c = compassoDe(r);
+  const batidas = r.batidas_ms.flatMap((b, k) => (k + 1 < r.batidas_ms.length ? [b, Math.round((b + r.batidas_ms[k + 1]) / 2)] : [b]));
+  return { ...comFortesDesde(r, batidas, Math.max(0, batidas.indexOf(r.fortes_ms[0])), c), bpm: r.bpm && Math.round(r.bpm * 20) / 10 };
+}
+
+/** «A forte é esta»: a batida mais perto de `noFicheiro` (ms no ficheiro da música) passa a primeira do compasso. */
+export function forteAqui(r: Ritmo, noFicheiro: number): Ritmo {
+  if (r.batidas_ms.length === 0) return r;
+  const i = r.batidas_ms.reduce((k, b, j) => (Math.abs(b - noFicheiro) < Math.abs(r.batidas_ms[k] - noFicheiro) ? j : k), 0);
+  return comFortesDesde(r, r.batidas_ms, i, compassoDe(r));
+}
+
+/** O primeiro ponto forte onde a música já toca há pelo menos uma batida: bom sítio para começar o vídeo. */
+export const primeiraForte = (r: Ritmo): number | null => r.fortes_ms[0] ?? null;
+
+export const QUEM_MANDA = [
+  { id: "voz", nome: "Voz", explica: "Corta-se pelas frases. Só o fecho cai na batida." },
+  { id: "misto", nome: "Misto", explica: "Abertura, fecho e planos sem fala na batida. Onde se fala, corta-se pela frase." },
+  { id: "musica", nome: "Música", explica: "Todos os cortes vão para as batidas fortes, sem nunca partir uma palavra." },
+] as const;

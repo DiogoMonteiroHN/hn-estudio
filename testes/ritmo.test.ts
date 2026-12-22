@@ -1,0 +1,84 @@
+// Ritmo · contas das batidas no ecrã e o desfazer dos cortes com a música. Junta-se com o esbuild (vem com o vite).
+import { strict as assert } from "node:assert";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+
+const pasta = mkdtempSync(join(tmpdir(), "hn-ritmo-"));
+let r: any;
+let e: any;
+before(async () => {
+  const src = (f: string) => fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url));
+  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
+  r = await import(pathToFileURL(join(pasta, "ritmo.mjs")).href);
+  e = await import(pathToFileURL(join(pasta, "edicao.mjs")).href);
+});
+after(() => rmSync(pasta, { recursive: true, force: true }));
+
+const batidas = (n: number, de = 100, passo = 500) => Array.from({ length: n }, (_, i) => de + i * passo);
+const ritmo = (m = {}) => ({
+  ficheiro: "m.mp3", bpm: 120, batidas_ms: batidas(17), fortes_ms: batidas(5, 100, 2000), manda: "misto", encaixar: true, acertos: [],
+  receita_id: null, origem: null, licenca: null, ...m,
+});
+const projecto = (duracoes: number[], m = {}, inicio = 0): any => {
+  let t = 0;
+  const clips = duracoes.map((d, i) => ({ id: `c${i}`, bruto_id: "a", entrada_ms: 0, saida_ms: d, posicao_ms: (t += d) - d, velocidade: 1 }));
+  return {
+    linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", clips }, { id: "m1", tipo: "audio", clips: [], musica: { caminho: "m.mp3", inicio_no_ficheiro_ms: inicio } }] },
+    ritmo: ritmo(m), legendas: { textos: [] }, corte: { sugestoes: [] },
+  };
+};
+
+test("as batidas na linha do tempo contam a partir de onde a música começa", () => {
+  const v = r.batidasNaLinha(projecto([1000, 1110], {}, 100));
+  assert.deepEqual(v.map((b: any) => b.ms), [0, 500, 1000, 1500, 2000]);
+  assert.deepEqual(v.map((b: any) => b.forte), [true, false, false, false, true]);
+  assert.deepEqual(v.map((b: any) => b.corte), [false, false, true, false, false], "o corte aos 1000 está na batida; o dos 2110 não");
+  assert.deepEqual(r.batidasNaLinha(projecto([1000], { ficheiro: "outra.mp3" })), [], "as batidas são de outra música");
+});
+
+test("metade, dobro e «a forte é aqui»", () => {
+  const m = r.metade(ritmo());
+  assert.deepEqual([m.bpm, m.batidas_ms.slice(0, 3), m.fortes_ms.slice(0, 2)], [60, [100, 1100, 2100], [100, 4100]]);
+  const d = r.dobro(ritmo());
+  assert.deepEqual([d.bpm, d.batidas_ms.slice(0, 3), d.fortes_ms.slice(0, 2)], [240, [100, 350, 600], [100, 1100]]);
+  assert.deepEqual(r.metade(d).batidas_ms, ritmo().batidas_ms);
+  const f = r.forteAqui(ritmo(), 1130);
+  assert.deepEqual(f.fortes_ms, [1100, 3100, 5100, 7100]);
+  assert.equal(r.compassoDe(f), 4);
+  // A forte não é a primeira batida: a metade continua a passar por ela.
+  assert.ok(r.metade(r.forteAqui(ritmo(), 600)).batidas_ms.includes(600));
+  assert.equal(r.compassoDe({ batidas_ms: batidas(9), fortes_ms: batidas(3, 100, 1500) }), 3);
+});
+
+test("desfazer os cortes com a música não deita fora a contagem, e escolher música não estraga os passos de antes", () => {
+  const antes = projecto([1000, 1000], { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [], encaixar: false });
+  const cortado = { ...antes, linha_do_tempo: projecto([900, 1000]).linha_do_tempo };
+  let h = e.registar(e.HISTORICO_VAZIO, { nome: "Aparar", antes: e.fatiaDe(antes), depois: e.fatiaDe(cortado) });
+  // Chega a contagem (fora do histórico) e depois os cortes com a música.
+  const contado = { ...cortado, ritmo: ritmo({ encaixar: false }) };
+  const encaixado = { ...contado, linha_do_tempo: projecto([600, 1500]).linha_do_tempo, ritmo: ritmo({ acertos: [{ clip_id: "c0", antes: [0, 900], depois: [0, 600] }] }) };
+  h = e.registar(h, { nome: "Cortes com a música", antes: e.fatiaDe(contado), depois: e.fatiaDe(encaixado) });
+  const um = e.andarNoHistorico(encaixado, h, "desfazer");
+  assert.equal(um.nome, "Cortes com a música");
+  assert.deepEqual([um.p.ritmo.encaixar, um.p.ritmo.batidas_ms.length, um.p.ritmo.acertos], [false, 17, []]);
+  const dois = e.andarNoHistorico(um.p, um.h, "desfazer");
+  assert.equal(dois?.nome, "Aparar");
+  assert.equal(dois.p.ritmo.batidas_ms.length, 17);
+});
+
+test("desfazer «Metade» repõe as batidas", () => {
+  const p = projecto([1000]);
+  const q = { ...p, ritmo: r.metade(p.ritmo) };
+  const h = e.registar(e.HISTORICO_VAZIO, { nome: "Metade", antes: e.fatiaDe(p), depois: e.fatiaDe(q) });
+  assert.deepEqual(e.andarNoHistorico(q, h, "desfazer").p.ritmo, p.ritmo);
+});
+
+test("desfazer «Começar na batida» repõe o sítio onde a música começava", () => {
+  const [p, q] = [projecto([1000, 1000], {}, 0), projecto([800, 1200], {}, 100)];
+  const h = e.registar(e.HISTORICO_VAZIO, { nome: "Começar na batida", antes: e.fatiaDe(p), depois: e.fatiaDe(q) });
+  assert.deepEqual(e.andarNoHistorico(q, h, "desfazer").p, p);
+});

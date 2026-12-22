@@ -10,6 +10,7 @@ import { CorSimples } from "../cor/Cor";
 import { MotionNoTexto } from "../motion/Motion";
 import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
 import { EstePlano } from "../montar/EstePlano";
+import { CortesComAMusica, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
 import type { NoMontar } from "../montar/contexto";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
@@ -29,6 +30,8 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "cor", modo: "simples", Componente: CorSimples },
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
+  { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo
+  { onde: "linha-do-tempo", Componente: SeguirAMusica }, // ritmo
   { onde: "texto", modo: "simples", Componente: MotionNoTexto },
   { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
   { onde: "capa", modo: "simples", Componente: CapaNoMontar },

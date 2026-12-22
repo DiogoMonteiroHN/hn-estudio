@@ -192,6 +192,10 @@ export interface Fatia {
   editada: boolean;
   textos: TextoCorrigido[];
   estados: Record<string, Sugestao["estado"]>;
+  /** Quem manda nos cortes e o que a música mudou neles (ecras/ritmo). */
+  ritmo?: Pick<Projecto["ritmo"], "manda" | "encaixar" | "acertos">;
+  /** Só fica num passo que tenha mudado a contagem: escolher uma música não pode estragar os passos de antes. */
+  batidas?: Pick<Projecto["ritmo"], "bpm" | "batidas_ms" | "fortes_ms"> & { inicio: number };
 }
 export interface Passo {
   nome: string;
@@ -205,11 +209,15 @@ export interface Historico {
 export const HISTORICO_VAZIO: Historico = { feitos: [], desfeitos: [] };
 const MAXIMO_DE_PASSOS = 100;
 
+const musicaDe = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica)?.musica;
+
 export const fatiaDe = (p: Projecto): Fatia => ({
   clips: clipsDeVideo(p),
   editada: p.linha_do_tempo.editada_a_mao,
   textos: p.legendas.textos,
   estados: Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado])),
+  ritmo: p.ritmo && { manda: p.ritmo.manda, encaixar: p.ritmo.encaixar, acertos: p.ritmo.acertos },
+  batidas: p.ritmo && { bpm: p.ritmo.bpm, batidas_ms: p.ritmo.batidas_ms, fortes_ms: p.ritmo.fortes_ms, inicio: musicaDe(p)?.inicio_no_ficheiro_ms ?? 0 },
 });
 
 /** Compara pelo conteúdo (o projecto pode ter voltado do disco). As sugestões por decidir não contam: a análise refá-las. */
@@ -220,14 +228,21 @@ export function iguais(a: Fatia, b: Fatia): boolean {
       f.editada,
       f.textos.map((t) => [t.bruto_id, t.inicio_ms, t.texto]),
       Object.entries(f.estados).filter(([, e]) => e !== "pendente").sort(([x], [y]) => (x < y ? -1 : 1)),
+      f.ritmo && [f.ritmo.manda, f.ritmo.encaixar, f.ritmo.acertos.map((a) => [a.clip_id, a.antes, a.depois])],
     ]);
-  return chave(a) === chave(b);
+  return chave(a) === chave(b) && (!a.batidas || !b.batidas || JSON.stringify(a.batidas) === JSON.stringify(b.batidas));
 }
 
 export function porFatia(p: Projecto, f: Fatia): Projecto {
-  const q = comClips(p, f.clips, f.editada);
+  let q = comClips(p, f.clips, f.editada);
+  if (f.batidas) {
+    const { inicio, ...batidas } = f.batidas;
+    const faixas = q.linha_do_tempo.faixas.map((x) => (x.musica ? { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms: inicio } } : x));
+    q = { ...q, linha_do_tempo: { ...q.linha_do_tempo, faixas }, ritmo: { ...q.ritmo, ...batidas } };
+  }
   return {
     ...q,
+    ...(f.ritmo && { ritmo: { ...q.ritmo, ...f.ritmo } }),
     legendas: { ...q.legendas, textos: f.textos },
     corte: { ...q.corte, sugestoes: q.corte.sugestoes.map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
   };
@@ -235,6 +250,10 @@ export function porFatia(p: Projecto, f: Fatia): Projecto {
 
 export function registar(h: Historico, passo: Passo): Historico {
   if (iguais(passo.antes, passo.depois)) return h;
+  if (JSON.stringify(passo.antes.batidas) === JSON.stringify(passo.depois.batidas)) {
+    const sem = ({ batidas: _, ...f }: Fatia): Fatia => f;
+    passo = { ...passo, antes: sem(passo.antes), depois: sem(passo.depois) };
+  }
   return { feitos: [...h.feitos, passo].slice(-MAXIMO_DE_PASSOS), desfeitos: [] };
 }
 

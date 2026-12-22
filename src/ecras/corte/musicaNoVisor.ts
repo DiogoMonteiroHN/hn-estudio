@@ -16,8 +16,11 @@ export interface MusicaNoVisor {
 /** A descida e a subida à volta da fala, parecidas com as do compressor do exportar. */
 const DESCER_MS = 80;
 const SUBIR_MS = 400;
-/** Afastamento do relógio a partir do qual se salta (menos do que isto não se nota; saltar ouve-se). */
+/** Afastamento do relógio a partir do qual se salta (saltar ouve-se). Abaixo disso, anda-se um pouco mais depressa ou mais
+ *  devagar até acertar: com os cortes nas batidas, 0,1 s de atraso já se vê. */
 const DESVIO_S = 0.2;
+const DESVIO_ACEITE_S = 0.02;
+const ACERTO_DA_VELOCIDADE = 0.03;
 /** O relógio parou de andar (à espera de uma cópia): a música espera também. */
 const RELOGIO_PARADO_MS = 250;
 
@@ -111,7 +114,14 @@ export function useMusicaNoVisor(o: {
     }
     a.volume = volumeEm(musica, dados, t, total);
     const alvo = (musica.inicio_no_ficheiro_ms + t) / 1000;
-    if (a.readyState >= 1 && !a.seeking && Math.abs(a.currentTime - alvo) > DESVIO_S) a.currentTime = alvo;
+    const falta = alvo - a.currentTime;
+    // A começar, salta-se logo para o sítio certo: ainda não se ouve nada.
+    const salta = Math.abs(falta) > (a.paused ? DESVIO_ACEITE_S : DESVIO_S);
+    if (a.readyState >= 1 && !a.seeking) {
+      if (salta) a.currentTime = alvo;
+      const certo = salta || Math.abs(falta) < DESVIO_ACEITE_S;
+      a.playbackRate = certo ? 1 : 1 + Math.sign(falta) * ACERTO_DA_VELOCIDADE;
+    }
     if (a.paused) a.play().catch(() => undefined); // interrompido por uma pausa, ou ainda sem gesto: o visor segue
     const parado = setTimeout(() => a.pause(), RELOGIO_PARADO_MS);
     return () => clearTimeout(parado);

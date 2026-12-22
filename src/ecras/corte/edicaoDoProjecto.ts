@@ -3,7 +3,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { corteAcertar, corteMontar } from "./api";
 import { andarNoHistorico, clipsDeVideo, comClips, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
-import { alterarProjecto, type Projecto } from "./projecto";
+import { alterarProjecto, type Clip, type Projecto } from "./projecto";
+import { ritmoEncaixar, type Encaixe } from "../ritmo/api"; // ritmo
 
 const historicos = new Map<string, Historico>();
 const ouvintes = new Set<() => void>();
@@ -21,7 +22,20 @@ function naFila<T>(id: string, f: () => Promise<T>): Promise<T> {
 }
 
 const OUTRA_PECA = "O ficheiro do projecto já é de outra peça; esta mudança não ficou gravada.";
+/** Se isto mudar enquanto se faz a conta, a conta refaz-se. */
+const baseDe = (p: Projecto) => JSON.stringify([p.linha_do_tempo, p.ritmo]);
 const aceites = (p: Projecto) => new Set(p.corte.sugestoes.filter((s) => s.estado === "aceite").map((s) => s.id));
+
+const comEncaixe = (p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto => ({
+  ...comClips(p, e.clips, p.linha_do_tempo.editada_a_mao),
+  ritmo: { ...p.ritmo, acertos: e.acertos },
+});
+
+/** Clips acabados de montar do zero, já nas batidas se a música mandar nisso. */
+async function comAMusica(p: Projecto, clips: Clip[]): Promise<Pick<Encaixe, "clips" | "acertos">> {
+  if (!p.ritmo.encaixar) return { clips, acertos: [] };
+  return ritmoEncaixar({ ...comClips(p, clips, false), ritmo: { ...p.ritmo, acertos: [] } }, false);
+}
 
 export interface Edicao {
   /** Muda o projecto já; entra no desfazer com este nome. */
@@ -33,6 +47,11 @@ export interface Edicao {
   mudarCorte: (nome: string | null, f: (p: Projecto) => Projecto) => Promise<string[]>;
   /** Deita fora a edição dos clips e monta outra vez a partir das sugestões aceites (dá para desfazer). */
   voltarAoAutomatico: () => Promise<void>;
+  /**
+   * Muda o ritmo (música, quem manda, batidas) e volta a encaixar os cortes nas batidas. Sem `aPedido`, uma linha do
+   * tempo editada à mão fica como está. Com `nome` entra no desfazer.
+   */
+  encaixar: (nome: string | null, aPedido: boolean, f: (p: Projecto) => Projecto) => Promise<Encaixe>;
   /** Devolve o nome do que se desfez/refez, ou `null` se não deu. */
   andar: (sentido: "desfazer" | "refazer") => Promise<string | null>;
   historico: Historico;
@@ -87,12 +106,13 @@ export function useEdicao(caminho: string, id: string): Edicao {
         // Se os clips mudarem enquanto se faz a conta (ex.: tirou-se um bruto), refaz-se com os de agora.
         let actual = r.depois;
         for (;;) {
-          const base = JSON.stringify(clipsDeVideo(actual));
+          const base = baseDe(actual);
           const { clips, avisos } = await corteAcertar(actual, mudadas, novos);
+          const feito = actual.linha_do_tempo.editada_a_mao ? { clips, acertos: actual.ritmo.acertos } : await comAMusica(actual, clips);
           let serviu = false;
           const x = await aplicar((p) => {
-            serviu = JSON.stringify(clipsDeVideo(p)) === base;
-            return serviu ? comClips(p, clips, p.linha_do_tempo.editada_a_mao) : p;
+            serviu = baseDe(p) === base;
+            return serviu ? comEncaixe(p, feito) : p;
           });
           if (serviu) {
             if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
@@ -110,8 +130,32 @@ export function useEdicao(caminho: string, id: string): Edicao {
         const agora = (await aplicar((p) => p)).depois;
         const montada = await corteMontar(agora);
         const clips = montada.faixas.find((f) => f.tipo === "video")?.clips ?? [];
-        const r = await aplicar((p) => comClips(p, clips, false));
+        const feito = await comAMusica(agora, clips);
+        const r = await aplicar((p) => ({ ...comClips(p, feito.clips, false), ritmo: { ...p.ritmo, acertos: feito.acertos } }));
         lembrar("Voltar ao corte automático", fatiaDe(r.antes), fatiaDe(r.depois));
+      }),
+    [id, aplicar, lembrar],
+  );
+
+  const encaixar = useCallback<Edicao["encaixar"]>(
+    (nome, aPedido, f) =>
+      naFila(id, async () => {
+        const r = await aplicar(f);
+        let actual = r.depois;
+        for (;;) {
+          const base = baseDe(actual);
+          const e = await ritmoEncaixar(actual, aPedido);
+          let serviu = false;
+          const x = await aplicar((p) => {
+            serviu = baseDe(p) === base;
+            return serviu ? comEncaixe(p, e) : p;
+          });
+          if (serviu) {
+            if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
+            return e;
+          }
+          actual = x.depois;
+        }
       }),
     [id, aplicar, lembrar],
   );
@@ -133,5 +177,5 @@ export function useEdicao(caminho: string, id: string): Edicao {
     [id, aplicar],
   );
 
-  return { editar, mudarCorte, voltarAoAutomatico, andar, historico };
+  return { editar, mudarCorte, voltarAoAutomatico, encaixar, andar, historico };
 }
