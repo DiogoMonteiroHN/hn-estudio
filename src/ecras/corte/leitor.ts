@@ -1,0 +1,242 @@
+// F4 · Leitor do visor: toca os pedaços por ordem, saltando os cortes e passando de bruto para bruto.
+// Há dois <video>: um toca e o outro já está parado na entrada do pedaço seguinte, para a passagem não se notar.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { duracaoDoPedaco, duracaoTotal, inicios, ondeEsta, type Pedaco } from "./visorTempo";
+
+interface Estado {
+  url: string | null;
+  /** Instante pedido ainda por aplicar (s); só o último conta, para arrastar não fazer fila. */
+  alvo: number | null;
+}
+
+/** Avança-se um nada antes da saída: o relógio do vídeo salta de imagem em imagem e podia passar do corte. */
+const MARGEM_MS = 8;
+
+export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null) {
+  const a = useRef<HTMLVideoElement>(null);
+  const b = useRef<HTMLVideoElement>(null);
+  const videos = useMemo(() => [a, b] as const, []);
+  const estados = useRef<[Estado, Estado]>([
+    { url: null, alvo: null },
+    { url: null, alvo: null },
+  ]);
+  const activoRef = useRef<0 | 1>(0);
+  const indiceRef = useRef(0);
+  const tRef = useRef(0);
+  const tocarRef = useRef(false);
+  const [activo, setActivo] = useState<0 | 1>(0);
+  const [t, setT] = useState(0);
+  const [aTocar, setATocar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const chave = useMemo(
+    () => pedacos.map((p) => `${p.bruto_id}:${p.entrada_ms}:${p.saida_ms}:${p.velocidade}`).join("|"),
+    [pedacos],
+  );
+  const ini = useMemo(() => inicios(pedacos), [pedacos]);
+  const total = useMemo(() => duracaoTotal(pedacos), [pedacos]);
+  const dados = useRef({ pedacos, ini, total, urlDe });
+  dados.current = { pedacos, ini, total, urlDe };
+
+  const porTempo = (ms: number) => {
+    tRef.current = ms;
+    setT(ms);
+  };
+  const porATocar = (v: boolean) => {
+    tocarRef.current = v;
+    setATocar(v);
+  };
+
+  /** Aplica o instante pedido quando o vídeo estiver em condições (chamado também por metadata e seeked). */
+  const assentar = useCallback(
+    (k: 0 | 1) => {
+      const v = videos[k].current;
+      const e = estados.current[k];
+      if (!v || e.alvo === null || v.readyState < 1 || v.seeking) return;
+      const alvo = e.alvo;
+      e.alvo = null;
+      if (Math.abs(v.currentTime - alvo) > 0.0005) v.currentTime = alvo;
+    },
+    [videos],
+  );
+
+  const por = useCallback(
+    (k: 0 | 1, url: string, ms: number) => {
+      const v = videos[k].current;
+      if (!v) return;
+      const e = estados.current[k];
+      e.alvo = ms / 1000;
+      if (e.url !== url) {
+        e.url = url;
+        v.src = url;
+        v.load();
+        return;
+      }
+      assentar(k);
+    },
+    [assentar, videos],
+  );
+
+  const tocarVideo = useCallback(
+    (k: 0 | 1) => {
+      const v = videos[k].current;
+      const p = dados.current.pedacos[indiceRef.current];
+      if (!v || !p) return;
+      v.playbackRate = p.velocidade;
+      v.play().catch((x: unknown) => {
+        // Interromper um play com outro pedido não é um erro.
+        if (x instanceof DOMException && x.name === "AbortError") return;
+        porATocar(false);
+        setErro(`o vídeo não toca: ${x instanceof Error ? x.message : String(x)}`);
+      });
+    },
+    [videos],
+  );
+
+  const activar = useCallback(
+    (k: 0 | 1) => {
+      videos[k === 0 ? 1 : 0].current?.pause();
+      activoRef.current = k;
+      setActivo(k);
+    },
+    [videos],
+  );
+
+  const prepararSeguinte = useCallback(() => {
+    const { pedacos: ps, urlDe: url } = dados.current;
+    const p = ps[indiceRef.current + 1];
+    const u = p ? url(p.bruto_id) : null;
+    if (p && u) por(activoRef.current === 0 ? 1 : 0, u, p.entrada_ms);
+  }, [por]);
+
+  const irPara = useCallback(
+    (ms: number) => {
+      const { pedacos: ps, total: fim, urlDe: url } = dados.current;
+      const alvo = Math.min(fim, Math.max(0, ms));
+      porTempo(alvo);
+      const onde = ondeEsta(ps, alvo);
+      if (!onde) return;
+      indiceRef.current = onde.indice;
+      const u = url(ps[onde.indice].bruto_id);
+      if (!u) {
+        // A cópia ainda não está feita: fica à espera e recomeça sozinho quando chegar.
+        videos.forEach((v) => v.current?.pause());
+        return;
+      }
+      const outro = activoRef.current === 0 ? 1 : 0;
+      const k =
+        estados.current[activoRef.current].url !== u && estados.current[outro].url === u ? outro : activoRef.current;
+      activar(k);
+      por(k, u, onde.no_bruto_ms);
+      prepararSeguinte();
+      if (tocarRef.current) tocarVideo(k);
+    },
+    [activar, por, prepararSeguinte, tocarVideo, videos],
+  );
+
+  const parar = useCallback(() => {
+    porATocar(false);
+    videos.forEach((v) => v.current?.pause());
+  }, [videos]);
+
+  const tocar = useCallback(() => {
+    if (dados.current.pedacos.length === 0) return;
+    setErro(null);
+    porATocar(true);
+    irPara(tRef.current >= dados.current.total - 50 ? 0 : tRef.current);
+  }, [irPara]);
+
+  /** Muda de conteúdo (linha do tempo ↔ trecho): a posição e o tocar valem para os pedaços que vêm a seguir. */
+  const preparar = useCallback((ms: number, comecar: boolean) => {
+    setErro(null);
+    porTempo(ms);
+    porATocar(comecar);
+  }, []);
+
+  /** Larga os ficheiros (antes de limpar a cache). */
+  const largar = useCallback(() => {
+    parar();
+    videos.forEach((r, k) => {
+      estados.current[k] = { url: null, alvo: null };
+      r.current?.removeAttribute("src");
+      r.current?.load();
+    });
+  }, [parar, videos]);
+
+  // Outros pedaços, ou a cópia que faltava ficou pronta: volta a pôr a imagem certa.
+  const indiceAgora = ondeEsta(pedacos, t)?.indice ?? 0;
+  const urlAgora = pedacos.length > 0 ? urlDe(pedacos[indiceAgora].bruto_id) : null;
+  const chaveVista = useRef<string | null>(null);
+  useEffect(() => {
+    // Ao tocar, a passagem de bruto para bruto já deixou o vídeo certo no sítio: não se mexe.
+    if (chaveVista.current === chave && estados.current[activoRef.current].url === urlAgora) return;
+    chaveVista.current = chave;
+    irPara(tRef.current);
+  }, [chave, urlAgora, irPara]);
+
+  const urls = pedacos.map((p) => urlDe(p.bruto_id) ?? "").join("|");
+  useEffect(() => {
+    prepararSeguinte();
+  }, [urls, prepararSeguinte]);
+
+  // Enquanto toca: acompanha o vídeo e passa ao pedaço seguinte na saída.
+  useEffect(() => {
+    if (!aTocar) return;
+    let pedido = 0;
+    const ciclo = () => {
+      pedido = requestAnimationFrame(ciclo);
+      const { pedacos: ps, ini: comecos, total: fim, urlDe: url } = dados.current;
+      const k = activoRef.current;
+      const v = videos[k].current;
+      const i = indiceRef.current;
+      const p = ps[i];
+      const e = estados.current[k];
+      if (!v || !p || e.alvo !== null || v.seeking || v.readyState < 2 || e.url !== url(p.bruto_id)) return;
+      const agora = v.currentTime * 1000;
+      if (agora < p.saida_ms - MARGEM_MS && !v.ended) {
+        porTempo(comecos[i] + Math.min(duracaoDoPedaco(p), Math.max(0, (agora - p.entrada_ms) / p.velocidade)));
+        return;
+      }
+      const seguinte = ps[i + 1];
+      if (!seguinte) {
+        parar();
+        porTempo(fim);
+        return;
+      }
+      indiceRef.current = i + 1;
+      porTempo(comecos[i + 1]);
+      const u = url(seguinte.bruto_id);
+      v.pause();
+      if (!u) return; // à espera da cópia: o efeito de cima recomeça
+      const outro = k === 0 ? 1 : 0;
+      por(outro, u, seguinte.entrada_ms);
+      activar(outro);
+      tocarVideo(outro);
+      prepararSeguinte();
+    };
+    pedido = requestAnimationFrame(ciclo);
+    return () => cancelAnimationFrame(pedido);
+  }, [aTocar, activar, parar, por, prepararSeguinte, tocarVideo, videos]);
+
+  // Com a janela escondida o ciclo pára e o vídeo passava dos cortes: pausa-se.
+  useEffect(() => {
+    const ver = () => document.hidden && parar();
+    document.addEventListener("visibilitychange", ver);
+    return () => document.removeEventListener("visibilitychange", ver);
+  }, [parar]);
+
+  const propsDoVideo = (k: 0 | 1) => ({
+    ref: videos[k],
+    preload: "auto" as const,
+    playsInline: true,
+    onLoadedMetadata: () => assentar(k),
+    onSeeked: () => assentar(k),
+    onError: () => {
+      if (!estados.current[k].url) return;
+      setErro("a cópia deste bruto não abre no visor");
+      parar();
+    },
+  });
+
+  return { t, total, activo, aTocar, erro, indice: indiceAgora, inicios: ini, propsDoVideo, irPara, tocar, parar, preparar, largar };
+}

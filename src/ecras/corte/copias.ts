@@ -1,0 +1,107 @@
+// F4 · Cópias leves dos brutos para o visor (src-tauri/src/corte/copias.rs). Uma de cada vez, para não prender o
+// computador; o bruto que se quer ver passa à frente. Os originais só se lêem.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Bruto } from "./projecto";
+
+interface CopiaLeve {
+  bruto_id: string;
+  caminho: string;
+  em_cache: boolean;
+  demorou_ms: number;
+}
+export interface EstadoCache {
+  pasta: string;
+  bytes: number;
+  copias: number;
+}
+
+export type EstadoCopia =
+  | { tipo: "a_espera" }
+  | { tipo: "a_fazer"; fraccao: number }
+  | { tipo: "pronta"; url: string }
+  | { tipo: "erro"; mensagem: string };
+
+const copiaLeve = (bruto: Bruto) => invoke<CopiaLeve>("corte_copia_leve", { bruto });
+const estadoDaCache = () => invoke<EstadoCache>("corte_copias_estado");
+const limparCache = () => invoke<number>("corte_copias_limpar");
+
+/** O que muda a cópia: outro ficheiro, ou outra curva de cor escolhida na lista dos brutos. */
+const chaveDe = (b: Bruto) =>
+  [b.id, b.original.caminho, b.original.tamanho_bytes, b.original.modificado_em, b.media.cor.curva, b.media.cor.gamut].join("|");
+
+const A_ESPERA: EstadoCopia = { tipo: "a_espera" };
+
+export function useCopias(brutos: Bruto[], primeiro: string | null) {
+  const [estados, setEstados] = useState<Record<string, EstadoCopia>>({});
+  const [cache, setCache] = useState<EstadoCache | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const vivo = useRef(true);
+
+  const lerCache = useCallback(() => {
+    estadoDaCache()
+      .then((c) => vivo.current && setCache(c))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    vivo.current = true;
+    lerCache();
+    return () => {
+      vivo.current = false;
+    };
+  }, [lerCache]);
+
+  // Uma cópia de cada vez.
+  useEffect(() => {
+    if (ocupado) return;
+    const porFazer = brutos.filter((b) => !estados[chaveDe(b)]);
+    const b = porFazer.find((x) => x.id === primeiro) ?? porFazer[0];
+    if (!b) return;
+    const k = chaveDe(b);
+    const por = (e: EstadoCopia) => {
+      if (vivo.current) setEstados((m) => ({ ...m, [k]: e }));
+    };
+    setOcupado(true);
+    por({ tipo: "a_fazer", fraccao: 0 });
+    const parar = listen<{ bruto_id: string; fraccao: number }>("copia-progresso", (e) => {
+      if (e.payload.bruto_id === b.id) {
+        setEstados((m) => (m[k]?.tipo === "a_fazer" ? { ...m, [k]: { tipo: "a_fazer", fraccao: e.payload.fraccao } } : m));
+      }
+    });
+    copiaLeve(b)
+      .then((c) => por({ tipo: "pronta", url: convertFileSrc(c.caminho) }))
+      .catch((e) => por({ tipo: "erro", mensagem: String(e) }))
+      .finally(() => {
+        void parar.then((f) => f());
+        if (!vivo.current) return;
+        setOcupado(false);
+        lerCache();
+      });
+  }, [brutos, estados, ocupado, primeiro, lerCache]);
+
+  const porBruto = useMemo(
+    () => Object.fromEntries(brutos.map((b) => [b.id, estados[chaveDe(b)] ?? A_ESPERA])) as Record<string, EstadoCopia>,
+    [brutos, estados],
+  );
+
+  const tentarOutraVez = useCallback((b: Bruto) => {
+    setEstados((m) => {
+      const { [chaveDe(b)]: _, ...resto } = m;
+      return resto;
+    });
+  }, []);
+
+  /** Apaga as cópias; as deste projecto voltam a fazer-se. */
+  const limpar = useCallback(async () => {
+    try {
+      await limparCache();
+    } finally {
+      setEstados({});
+      lerCache();
+    }
+  }, [lerCache]);
+
+  return { porBruto, cache, ocupado, tentarOutraVez, limpar };
+}

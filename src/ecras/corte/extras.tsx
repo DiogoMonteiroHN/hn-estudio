@@ -4,6 +4,7 @@
 //   F4/F1 · Música:                 { id: "musica", Componente: Musica }
 import type { ComponentType } from "react";
 import type { Projecto } from "./projecto";
+import { Visor } from "./Visor"; // F4
 import { Musica } from "./Musica"; // F2
 
 export interface PropsDoExtra {
@@ -14,6 +15,7 @@ export interface PropsDoExtra {
 }
 
 export const EXTRAS_DO_CORTE: { id: string; Componente: ComponentType<PropsDoExtra> }[] = [
+  { id: "visor", Componente: Visor }, // F4
   { id: "musica", Componente: Musica }, // F2
 ];
 

@@ -1,0 +1,343 @@
+// F4 · Visor do Corte: toca a linha do tempo (com os cortes já feitos) e o trecho de uma sugestão antes de decidir.
+// Toca cópias leves (copias.ts); os originais não se tocam. Teclas: espaço toca/pára, setas andam uma imagem.
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { Botao } from "../base/componentes";
+import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
+import { corteLegendasVerificar, megabytes } from "./api";
+import { useCopias, type EstadoCopia } from "./copias";
+import type { PropsDoExtra } from "./extras";
+import { useLeitor } from "./leitor";
+import type { Projecto } from "./projecto";
+import { ouvirTrechos, type TrechoAVer } from "./visorEventos";
+import { andarUmaImagem, duracaoDoPedaco, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
+import "./visor.css";
+
+type Blocos = Projecto["legendas"]["blocos"];
+
+/** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
+const LETRA_DO_ASS = 1 / 1.562;
+
+export function Visor({ projecto }: PropsDoExtra) {
+  const { brutos } = projecto;
+  const [trecho, setTrecho] = useState<TrechoAVer | null>(null);
+  const [verLegendas, setVerLegendas] = useState(true);
+  const [verZona, setVerZona] = useState(false);
+  const caixa = useRef<HTMLElement>(null);
+  const tDaLinha = useRef(0);
+
+  const daLinha = useMemo(() => pedacosDoProjecto(projecto), [projecto.linha_do_tempo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const brutoDoTrecho = trecho ? brutos.find((b) => b.id === trecho.bruto_id) : undefined;
+  const pedacos = useMemo<Pedaco[]>(
+    () => (trecho && brutoDoTrecho ? [pedacoDoTrecho(trecho, brutoDoTrecho.media.duracao_ms)] : daLinha),
+    [trecho, brutoDoTrecho, daLinha],
+  );
+
+  const [primeiro, setPrimeiro] = useState<string | null>(null);
+  const copias = useCopias(brutos, primeiro);
+  const urlDe = useCallback(
+    (id: string) => {
+      const c = copias.porBruto[id];
+      return c?.tipo === "pronta" ? c.url : null;
+    },
+    [copias.porBruto],
+  );
+  const leitor = useLeitor(pedacos, urlDe);
+  const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
+
+  const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
+  const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
+  const copia = bruto ? copias.porBruto[bruto.id] : undefined;
+  const blocos = useLegendas(projecto);
+
+  // O bruto que se está a ver passa à frente na fila das cópias.
+  useEffect(() => setPrimeiro(bruto?.id ?? null), [bruto?.id]);
+
+  // «Ver» numa sugestão: mostra o trecho do bruto, com um segundo de cada lado, e começa a tocar.
+  const emTrecho = useRef(false);
+  const agora = useRef(0);
+  agora.current = t;
+  useEffect(
+    () =>
+      ouvirTrechos((novo) => {
+        if (!emTrecho.current) tDaLinha.current = agora.current;
+        emTrecho.current = true;
+        parar();
+        preparar(0, true);
+        setTrecho({ ...novo });
+        caixa.current?.scrollIntoView({ block: "nearest" });
+      }),
+    [parar, preparar],
+  );
+  // O mesmo trecho pedido outra vez não muda os pedaços: recomeça à mão.
+  useEffect(() => {
+    if (trecho) irPara(0);
+  }, [trecho, irPara]);
+
+  const voltarALinha = useCallback(() => {
+    emTrecho.current = false;
+    parar();
+    preparar(tDaLinha.current, false);
+    setTrecho(null);
+  }, [parar, preparar]);
+
+  // Uma sugestão de um bruto que saiu do projecto: volta à linha do tempo.
+  useEffect(() => {
+    if (trecho && !brutoDoTrecho) voltarALinha();
+  }, [trecho, brutoDoTrecho, voltarALinha]);
+
+  const alternar = useCallback(() => (aTocar ? parar() : tocar()), [aTocar, parar, tocar]);
+  const andar = useCallback(
+    (sentido: 1 | -1) => {
+      parar();
+      irPara(andarUmaImagem(pedacos, agora.current, sentido, umaImagem(bruto)));
+    },
+    [parar, irPara, pedacos, bruto],
+  );
+
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const alvo = e.target instanceof HTMLElement ? e.target : null;
+      if (alvo?.closest("input, select, textarea, [contenteditable]")) return;
+      if (e.key === " ") {
+        // Num botão, o espaço carrega nele.
+        if (alvo?.closest("button, summary, a, label")) return;
+        e.preventDefault();
+        alternar();
+      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        andar(e.key === "ArrowRight" ? 1 : -1);
+      }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [alternar, andar]);
+
+  if (brutos.length === 0) return null;
+
+  const { largura, altura } = projecto.destino;
+  const vertical = altura / Math.max(largura, 1) > 1.7;
+  const nomeDoTrecho = trecho && brutoDoTrecho ? brutoDoTrecho.nome : null;
+
+  return (
+    <section ref={caixa} className="cartao corte-pilha visor" aria-label="Visor">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Visor</h2>
+          <div className="mut">
+            {trecho ? `Sugestão · ${nomeDoTrecho ?? ""}${trecho.motivo ? ` · ${trecho.motivo}` : ""}` : subtitulo(projecto)}
+          </div>
+        </div>
+        <div className="corte-linha">
+          {trecho && <Botao onClick={voltarALinha}>Voltar à linha do tempo</Botao>}
+          {!trecho && blocos.length > 0 && (
+            <Botao className="visor-liga" aria-pressed={verLegendas} onClick={() => setVerLegendas(!verLegendas)}>Legendas</Botao>
+          )}
+          {vertical && (
+            <Botao className="visor-liga" aria-pressed={verZona} onClick={() => setVerZona(!verZona)}>Zona segura</Botao>
+          )}
+        </div>
+      </div>
+
+      <div
+        className="visor-palco"
+        data-t={Math.round(t)}
+        data-total={Math.round(total)}
+        data-pedaco={leitor.indice}
+        data-pedacos={pedacos.length}
+        data-a-tocar={aTocar}
+        data-copia={copia?.tipo}
+      >
+        <div className="visor-quadro" style={{ aspectRatio: `${largura} / ${altura}` }} onClick={alternar}>
+          {([0, 1] as const).map((k) => (
+            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} />
+          ))}
+          {verLegendas && !trecho && <Legenda blocos={blocos} t={t} projecto={projecto} />}
+          {verZona && vertical && <GuiaZonaSegura />}
+        </div>
+        {bruto && copia && copia.tipo !== "pronta" && (
+          <Espera nome={bruto.nome} copia={copia} tentar={() => copias.tentarOutraVez(bruto)} />
+        )}
+      </div>
+
+      <Regua
+        pedacos={pedacos}
+        inicios={leitor.inicios}
+        total={total}
+        t={t}
+        irPara={irPara}
+        sai={trecho && pedaco ? [trecho.inicio_ms - pedaco.entrada_ms, trecho.fim_ms - pedaco.entrada_ms] : null}
+      />
+
+      <div className="corte-linha corte-entre">
+        <div className="corte-linha">
+          <Botao onClick={() => andar(-1)} aria-label="Uma imagem para trás" title="Seta para a esquerda">−1 imagem</Botao>
+          <Botao className="visor-tocar" onClick={alternar} title="Espaço">{aTocar ? "Parar" : "Tocar"}</Botao>
+          <Botao onClick={() => andar(1)} aria-label="Uma imagem para a frente" title="Seta para a direita">+1 imagem</Botao>
+          <span className="mono visor-relogio">{relogio(t)} / {relogio(total)}</span>
+          {bruto && <span className="mut visor-bruto">{bruto.nome}</span>}
+        </div>
+        <Cache copias={copias} largar={leitor.largar} />
+      </div>
+      {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
+    </section>
+  );
+}
+
+function subtitulo(p: Projecto): string {
+  return p.linha_do_tempo.faixas.some((f) => f.tipo === "video" && f.clips.length > 0)
+    ? "A linha do tempo, com os cortes que já aceitaste"
+    : "Os brutos inteiros, por ordem (ainda sem cortes)";
+}
+
+/** As legendas que vão sair: as gravadas no projecto ou, sem elas, as que o exportar vai fazer. */
+function useLegendas(projecto: Projecto): Blocos {
+  const [blocos, setBlocos] = useState<Blocos>([]);
+  const { brutos, corte, linha_do_tempo, legendas } = projecto;
+  useEffect(() => {
+    if (legendas.blocos.length > 0) {
+      setBlocos(legendas.blocos);
+      return;
+    }
+    if (corte.transcricoes.length === 0) {
+      setBlocos([]);
+      return;
+    }
+    let vivo = true;
+    corteLegendasVerificar(projecto)
+      .then((v) => vivo && setBlocos(v.blocos))
+      .catch(() => vivo && setBlocos([]));
+    return () => {
+      vivo = false;
+    };
+  }, [brutos, corte, linha_do_tempo, legendas]); // eslint-disable-line react-hooks/exhaustive-deps
+  return blocos;
+}
+
+/** A legenda do momento, como sai no vídeo: a palavra a ser dita na cor de destaque e um pouco maior. */
+function Legenda({ blocos, t, projecto }: { blocos: Blocos; t: number; projecto: Projecto }) {
+  const b = blocos.find((x) => t >= x.inicio_ms && t < x.fim_ms);
+  if (!b) return null;
+  const e = projecto.legendas.estilo;
+  const { altura } = projecto.destino;
+  const cq = (px: number) => `${(px / altura) * 100}cqh`;
+  const caixa = (s: string) => (e.maiusculas ? s.toLocaleUpperCase("pt-PT") : s);
+  const dita = b.palavras.reduce((k, w, i) => (t >= w.inicio_ms ? i : k), 0);
+  const estilo: CSSProperties = {
+    bottom: `${e.margem_fundo_pct}cqh`,
+    fontFamily: e.letra,
+    fontSize: cq(e.tamanho_px * LETRA_DO_ASS),
+    color: e.cor,
+    WebkitTextStroke: `${cq(2 * Math.max(2, Math.round(e.tamanho_px / 12)))} ${e.cor_contorno}`,
+  };
+  return (
+    <div className="visor-legenda" style={estilo}>
+      {b.palavras.length === 0
+        ? b.texto
+        : b.palavras.map((w, i) => (
+            <span key={i}>
+              {i > 0 && " "}
+              <span style={i === dita ? { color: e.cor_destaque, fontSize: "1.12em" } : undefined}>{caixa(w.texto)}</span>
+            </span>
+          ))}
+    </div>
+  );
+}
+
+function Espera({ nome, copia, tentar }: { nome: string; copia: EstadoCopia; tentar: () => void }) {
+  if (copia.tipo === "erro") {
+    return (
+      <div className="visor-espera" role="alert">
+        <span>Não dá para ver {nome}: {copia.mensagem}</span>
+        <Botao onClick={tentar}>Tentar outra vez</Botao>
+      </div>
+    );
+  }
+  const pct = copia.tipo === "a_fazer" ? Math.round(copia.fraccao * 100) : null;
+  return (
+    <div className="visor-espera">
+      <span>{pct === null ? `${nome} está na fila` : `A preparar ${nome} para ver · ${pct}%`}</span>
+      <div className="corte-barra" role="progressbar" aria-label={`Cópia de ${nome}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0}>
+        <div style={{ width: `${pct ?? 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const Pedacos = memo(function Pedacos({ pedacos, inicios, total }: { pedacos: Pedaco[]; inicios: number[]; total: number }) {
+  return (
+    <>
+      {pedacos.map((p, i) => (
+        <div key={i} className="visor-pedaco" style={{ left: `${(inicios[i] / total) * 100}%`, width: `${(duracaoDoPedaco(p) / total) * 100}%` }} />
+      ))}
+    </>
+  );
+});
+
+function Regua(props: {
+  pedacos: Pedaco[];
+  inicios: number[];
+  total: number;
+  t: number;
+  irPara: (ms: number) => void;
+  /** O que a sugestão tira, em ms do que se está a ver. */
+  sai: [number, number] | null;
+}) {
+  const { pedacos, inicios, total, t, irPara, sai } = props;
+  const regua = useRef<HTMLDivElement>(null);
+  const daPosicao = (e: PointerEvent) => {
+    const r = regua.current?.getBoundingClientRect();
+    if (r && r.width > 0) irPara(((e.clientX - r.left) / r.width) * total);
+  };
+  const pct = (ms: number) => `${(Math.min(total, Math.max(0, ms)) / Math.max(total, 1)) * 100}%`;
+  return (
+    <div
+      ref={regua}
+      className="visor-regua"
+      role="slider"
+      tabIndex={0}
+      aria-label="Posição"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(total)}
+      aria-valuenow={Math.round(t)}
+      aria-valuetext={`${relogio(t)} de ${relogio(total)}`}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        daPosicao(e);
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && daPosicao(e)}
+      onKeyDown={(e) => {
+        if (e.key !== "Home" && e.key !== "End") return;
+        e.preventDefault();
+        irPara(e.key === "Home" ? 0 : total);
+      }}
+    >
+      {total > 0 && <Pedacos pedacos={pedacos} inicios={inicios} total={total} />}
+      {sai && (
+        <div className="visor-sai" style={{ left: pct(sai[0]), width: pct(Math.min(total, sai[1]) - Math.max(0, sai[0])) }}>sai</div>
+      )}
+      <div className="visor-cursor" style={{ left: pct(t) }} />
+    </div>
+  );
+}
+
+function Cache({ copias, largar }: { copias: ReturnType<typeof useCopias>; largar: () => void }) {
+  const { cache, ocupado, limpar } = copias;
+  if (!cache || cache.copias === 0) return null;
+  return (
+    <div className="corte-linha mut visor-cache" title={cache.pasta}>
+      <span>Cópias para ver: {cache.copias} · {megabytes(cache.bytes)}</span>
+      <Botao
+        variante="fantasma"
+        disabled={ocupado}
+        title="Apaga as cópias de todos os projectos; os originais não se tocam. As deste projecto voltam a fazer-se."
+        onClick={() => {
+          largar();
+          void limpar();
+        }}
+      >
+        Limpar
+      </Botao>
+    </div>
+  );
+}
