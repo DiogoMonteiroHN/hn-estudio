@@ -8,13 +8,14 @@
 //! `hub_quem_entrou`, `hub_fila`, `hub_estado_da_peca`, `hub_comecar_edicao`,
 //! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marca`, `hub_marca_ficheiro`,
 //! `hub_projecto_situacao`, `hub_projecto_enviar`, `hub_projecto_trazer`, `hub_versoes`, `hub_subir_versao`,
-//! `hub_abrir_versao`, `hub_guardar_exportacao`, `hub_bruto_subir`, `hub_bruto_descarregar`.
+//! `hub_abrir_versao`, `hub_guardar_exportacao`, `hub_bruto_subir`, `hub_bruto_descarregar`, `hub_envato_*` (ver `envato.rs`).
 //! Evento: `hub://subida` (progresso de uma subida).
 
 pub mod brutos;
 pub mod cliente;
 pub mod config;
 pub mod drive;
+pub mod envato;
 pub mod estado;
 pub mod fila;
 pub mod guardado;

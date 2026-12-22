@@ -159,6 +159,14 @@ pub fn run() {
             hub::hub_abrir_versao,
             hub::hub_bruto_subir,
             hub::hub_bruto_descarregar,
+            hub::envato::hub_envato_estado,
+            hub::envato::hub_envato_ligar,
+            hub::envato::hub_envato_desligar,
+            hub::envato::hub_envato_procurar,
+            hub::envato::hub_envato_ver,
+            hub::envato::hub_envato_licenciar,
+            hub::envato::hub_envato_gerar,
+            hub::envato::hub_envato_guardar,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao arrancar o HN Estúdio");

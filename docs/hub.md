@@ -102,3 +102,14 @@ Não é a arte: `drive_file_id` num reels continua a ser o vídeo. Sem capa, tud
 
 **Falta, por esta ordem:** (1) um post de teste para confirmar que a capa aparece; (2) o editor passar a gravar o id ao
 subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
+
+## Envato pelo Hub (22/12/2026 — escondida; falta a Envato aceitar por escrito uma aplicação nossa)
+- Cada pessoa liga a sua conta. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
+- **Dois interruptores, ambos desligados:** `VITE_ENVATO=1` ao compilar mostra o cartão; no Hub, `editor_envato_config.ligada`.
+- A volta do navegador chega a `127.0.0.1` (portas 47811 a 47813, `src-tauri/src/hub/envato.rs`) e o editor entrega-a ao Hub com a
+  sessão de quem começou: assim, um link começado por outra pessoa não liga a conta de ninguém à dela.
+- Licenciar e gerar: com confirmação, um de cada vez, e nunca se repetem sozinhos. Descarregar é outro passo e pode repetir-se.
+- Os ficheiros ficam em «Documentos/HN Estúdio/Envato». Música e vídeo entram na biblioteca do ritmo já com origem, licença e
+  «feito com IA»; imagens e ZIP ficam só na pasta (os ZIP abrem-se à mão).
+- 🔴 **Por provar:** só foi testada contra uma Envato a fingir. Os nomes e campos das ferramentas verdadeiras não se conhecem; no Hub
+  acertam-se num só ficheiro (`_shared/editorEnvato.ts`).
