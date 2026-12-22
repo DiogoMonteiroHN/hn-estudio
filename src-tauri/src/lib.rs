@@ -97,6 +97,16 @@ pub fn run() {
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
+            ritmo::encaixe::ritmo_acabar, // ritmo
+            ritmo::biblioteca::biblioteca_ler, // ritmo
+            ritmo::biblioteca::biblioteca_juntar, // ritmo
+            ritmo::biblioteca::biblioteca_responder, // ritmo
+            ritmo::biblioteca::biblioteca_tirar, // ritmo
+            ritmo::biblioteca::biblioteca_ouvir, // ritmo
+            ritmo::receitas::receitas_ler, // ritmo
+            ritmo::receitas::receita_guardar, // ritmo
+            ritmo::receitas::receita_apagar, // ritmo
+            ritmo::receitas::receita_aplicar, // ritmo
             // F3 · ligação ao Hub
             hub::hub_entrar,
             hub::hub_retomar_sessao,

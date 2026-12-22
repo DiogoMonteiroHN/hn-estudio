@@ -248,7 +248,7 @@ pub struct MusicaNoVisor {
 }
 
 /// Faz (ou reaproveita) a cópia da música em AAC estéreo, em `<cache>/copias/musica-<chave>.mp4`.
-fn copia(pasta: &Path, m: &Musica) -> Result<std::path::PathBuf, String> {
+pub(crate) fn copia(pasta: &Path, m: &Musica) -> Result<std::path::PathBuf, String> {
     let original = Path::new(&m.caminho);
     let meta = std::fs::metadata(original).map_err(|_| format!("não encontro a música «{}»", m.nome))?;
     let modificado = meta

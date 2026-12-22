@@ -82,6 +82,16 @@ export function forteAqui(r: Ritmo, noFicheiro: number): Ritmo {
 /** O primeiro ponto forte onde a música já toca há pelo menos uma batida: bom sítio para começar o vídeo. */
 export const primeiraForte = (r: Ritmo): number | null => r.fortes_ms[0] ?? null;
 
+export const ORIGENS = [
+  { id: "artlist", nome: "Artlist" },
+  { id: "envato", nome: "Envato" },
+  { id: "hub", nome: "Hub" },
+  { id: "outra", nome: "Outra" },
+] as const;
+export const nomeDaOrigem = (id: string | null) => ORIGENS.find((o) => o.id === id)?.nome ?? null;
+
+export const semExtensao = (nome: string) => nome.replace(/\.[^.]+$/, "");
+
 export const QUEM_MANDA = [
   { id: "voz", nome: "Voz", explica: "Corta-se pelas frases. Só o fecho cai na batida." },
   { id: "misto", nome: "Misto", explica: "Abertura, fecho e planos sem fala na batida. Onde se fala, corta-se pela frase." },

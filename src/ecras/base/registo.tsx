@@ -10,7 +10,9 @@ import { CorSimples } from "../cor/Cor";
 import { MotionNoTexto } from "../motion/Motion";
 import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
 import { EstePlano } from "../montar/EstePlano";
-import { CortesComAMusica, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
+import { CortesComAMusica, ResumoDosCortes, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
+import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
+import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import type { NoMontar } from "../montar/contexto";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
@@ -23,6 +25,8 @@ export type RegistoNoMontar =
   | { onde: LugarDoMontar; modo?: undefined; Componente: ComponentType<NoMontar> };
 
 export const NO_MONTAR: RegistoNoMontar[] = [
+  { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
+  { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: SugestoesDoCorte },
   { onde: "plano", modo: "simples", Componente: EstePlano },
@@ -31,7 +35,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
   { onde: "som", modo: "simples", Componente: MusicaNoSom },
   { onde: "som", modo: "simples", Componente: CortesComAMusica }, // ritmo
-  { onde: "linha-do-tempo", Componente: SeguirAMusica }, // ritmo
+  { onde: "linha-do-tempo", Componente: ResumoDosCortes }, // ritmo
   { onde: "texto", modo: "simples", Componente: MotionNoTexto },
   { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
   { onde: "capa", modo: "simples", Componente: CapaNoMontar },
@@ -43,4 +47,6 @@ export interface NoSitio {
   caminho?: string;
 }
 
-export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; Componente: ComponentType<NoSitio> }[] = [];
+export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; Componente: ComponentType<NoSitio> }[] = [
+  { onde: "entregar", Componente: GuardarReceita }, // ritmo
+];

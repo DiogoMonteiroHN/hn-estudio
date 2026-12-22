@@ -9,7 +9,7 @@ import type { NoMontar } from "../montar/contexto";
 import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
 
 const ID_DA_FAIXA = "m1";
-const EXTENSOES = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aif", "aiff"];
+export const EXTENSOES = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aif", "aiff"];
 
 const faixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.id === ID_DA_FAIXA);
 
@@ -18,7 +18,7 @@ function comFaixas(p: Projecto, faixas: Faixa[]): Projecto {
 }
 
 /** Põe a música na faixa m1 (cria-a se não existir), sem tocar nas outras faixas. */
-function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
+export function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
   const f = p.linha_do_tempo.faixas;
   return comFaixas(
     p,
@@ -27,6 +27,9 @@ function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
       : [...f, { id: ID_DA_FAIXA, tipo: "audio", nome: "Música", clips: [], mudo: false, musica }],
   );
 }
+
+/** Outra música: a origem e a licença eram da anterior (ecras/ritmo volta a preenchê-las). */
+export const semOrigem = (p: Projecto): Projecto => ({ ...p, ritmo: { ...p.ritmo, origem: null, licenca: null } });
 
 export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alterar">) {
   const faixa = faixaDaMusica(projecto);
@@ -52,7 +55,7 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
   const escolher = async () => {
     setErro(null);
     try {
-      const gancho = (await testeGanchos()).musica; // só nos testes automáticos
+      const gancho = (await testeGanchos()).musica?.split("|")[0]; // só nos testes automáticos
       const c = gancho ?? (await open({ multiple: false, filters: [{ name: "Música", extensions: EXTENSOES }] }));
       if (typeof c !== "string") return;
       setALer(true);
@@ -61,7 +64,7 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
       alterar((p) => {
         const antes = faixaDaMusica(p)?.musica;
         return porMusica(
-          p,
+          semOrigem(p),
           antes
             ? { ...antes, caminho: nova.caminho, nome: nova.nome, duracao_ms: nova.duracao_ms, inicio_no_ficheiro_ms: 0 }
             : nova,

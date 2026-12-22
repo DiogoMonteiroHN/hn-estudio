@@ -20,9 +20,19 @@ pub struct Ritmo {
     pub acertos: Vec<Acerto>,
     /// Receita usada para montar, se houver.
     pub receita_id: Option<String>,
+    /// Cor e efeitos da receita, para os planos que se montarem depois de a escolher.
+    pub visual: Visual,
     /// `artlist`, `envato`, `hub` ou `null`; e a licença escrita pelo Davi.
     pub origem: Option<String>,
     pub licenca: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Visual {
+    pub cor: Option<super::AjusteDeCor>,
+    /// Com `clip_id` vazio: serve para qualquer plano.
+    pub imagem: Option<super::imagem::ImagemDoClip>,
 }
 
 /// Um plano que se acertou com a música: entrada e saída no bruto, antes e depois.

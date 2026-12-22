@@ -265,6 +265,25 @@ pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
     Encaixe { clips, acertos, pedidos, na_batida, ficaram: ficaram.into_iter().flatten().collect() }
 }
 
+/// Clips acabados de montar do zero: levam a cor e os efeitos da receita da peça e vão para as batidas. Quem monta sem
+/// ecrã (montar em lote) chama isto a seguir a `sugerir::montar_linha_do_tempo`.
+pub fn acabar(p: &mut Projecto) -> Encaixe {
+    super::receitas::vestir_novos(p);
+    p.ritmo.acertos.clear();
+    let e = encaixar(p, false);
+    if let Some(f) = p.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
+        f.clips = e.clips.clone();
+    }
+    p.ritmo.acertos = e.acertos.clone();
+    e
+}
+
+#[tauri::command]
+pub fn ritmo_acabar(mut projecto: Projecto) -> Projecto {
+    acabar(&mut projecto);
+    projecto
+}
+
 /// Para o ecrã: os clips encaixados e o que se fez.
 #[tauri::command]
 pub fn ritmo_encaixar(projecto: Projecto, a_pedido: bool) -> Encaixe {

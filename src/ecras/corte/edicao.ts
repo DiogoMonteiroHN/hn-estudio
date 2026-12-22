@@ -217,9 +217,38 @@ export interface Fatia {
   estados: Record<string, Sugestao["estado"]>;
   /** Quem manda nos cortes e o que a música mudou neles (ecras/ritmo). */
   ritmo?: Pick<Projecto["ritmo"], "manda" | "encaixar" | "acertos">;
-  /** Só fica num passo que tenha mudado a contagem: escolher uma música não pode estragar os passos de antes. */
-  batidas?: Pick<Projecto["ritmo"], "bpm" | "batidas_ms" | "fortes_ms"> & { inicio: number };
+  /**
+   * O resto do projecto, por área (`AREAS`). Num passo guardado só ficam as áreas que ele mudou: mexer na música ou na cor
+   * fora do desfazer não estraga os passos de antes.
+   */
+  resto?: Partial<Record<string, unknown>>;
 }
+
+interface Area {
+  ler: (p: Projecto) => unknown;
+  por: (p: Projecto, valor: never) => Projecto;
+}
+const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projecto): Area => ({ ler, por });
+const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
+/** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
+const AREAS: Record<string, Area> = {
+  batidas: area(
+    ({ ritmo: r }) => r && { ficheiro: r.ficheiro, bpm: r.bpm, batidas_ms: r.batidas_ms, fortes_ms: r.fortes_ms },
+    (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
+  ),
+  receita: area(
+    ({ ritmo: r }) => r && { receita_id: r.receita_id, visual: r.visual, origem: r.origem, licenca: r.licenca },
+    (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
+  ),
+  musica: area(naFaixaDaMusica, (p, x) => {
+    const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
+    return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x ? [...faixas, x] : faixas } };
+  }),
+  estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
+  som: area((p) => p.som, (p, som) => ({ ...p, som })),
+  imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),
+};
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export interface Passo {
   nome: string;
   antes: Fatia;
@@ -232,8 +261,6 @@ export interface Historico {
 export const HISTORICO_VAZIO: Historico = { feitos: [], desfeitos: [] };
 const MAXIMO_DE_PASSOS = 100;
 
-const musicaDe = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica)?.musica;
-
 export const fatiaDe = (p: Projecto): Fatia => ({
   clips: clipsDeVideo(p),
   editada: p.linha_do_tempo.editada_a_mao,
@@ -241,7 +268,7 @@ export const fatiaDe = (p: Projecto): Fatia => ({
   textos: p.legendas.textos,
   estados: Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado])),
   ritmo: p.ritmo && { manda: p.ritmo.manda, encaixar: p.ritmo.encaixar, acertos: p.ritmo.acertos },
-  batidas: p.ritmo && { bpm: p.ritmo.bpm, batidas_ms: p.ritmo.batidas_ms, fortes_ms: p.ritmo.fortes_ms, inicio: musicaDe(p)?.inicio_no_ficheiro_ms ?? 0 },
+  resto: Object.fromEntries(Object.entries(AREAS).map(([nome, a]) => [nome, a.ler(p)])),
 });
 
 /** O mesmo objecto com as chaves por ordem, a qualquer fundura (o disco pode devolvê-las por outra). */
@@ -263,16 +290,12 @@ export function iguais(a: Fatia, b: Fatia): boolean {
       Object.entries(f.estados).filter(([, e]) => e !== "pendente").sort(([x], [y]) => (x < y ? -1 : 1)),
       f.ritmo && [f.ritmo.manda, f.ritmo.encaixar, f.ritmo.acertos.map((a) => [a.clip_id, a.antes, a.depois])],
     ]);
-  return chave(a) === chave(b) && (!a.batidas || !b.batidas || JSON.stringify(a.batidas) === JSON.stringify(b.batidas));
+  return chave(a) === chave(b) && Object.keys(a.resto ?? {}).every((k) => !(k in (b.resto ?? {})) || igual(a.resto?.[k], b.resto?.[k]));
 }
 
 export function porFatia(p: Projecto, f: Fatia): Projecto {
   let q = comClips(p, f.clips, f.editada);
-  if (f.batidas) {
-    const { inicio, ...batidas } = f.batidas;
-    const faixas = q.linha_do_tempo.faixas.map((x) => (x.musica ? { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms: inicio } } : x));
-    q = { ...q, linha_do_tempo: { ...q.linha_do_tempo, faixas }, ritmo: { ...q.ritmo, ...batidas } };
-  }
+  for (const [nome, valor] of Object.entries(f.resto ?? {})) q = AREAS[nome].por(q, valor as never);
   return {
     ...q,
     ...(f.ritmo && { ritmo: { ...q.ritmo, ...f.ritmo } }),
@@ -284,10 +307,9 @@ export function porFatia(p: Projecto, f: Fatia): Projecto {
 
 export function registar(h: Historico, passo: Passo): Historico {
   if (iguais(passo.antes, passo.depois)) return h;
-  if (JSON.stringify(passo.antes.batidas) === JSON.stringify(passo.depois.batidas)) {
-    const sem = ({ batidas: _, ...f }: Fatia): Fatia => f;
-    passo = { ...passo, antes: sem(passo.antes), depois: sem(passo.depois) };
-  }
+  const mudaram = Object.keys(AREAS).filter((k) => !igual(passo.antes.resto?.[k], passo.depois.resto?.[k]));
+  const so = (f: Fatia): Fatia => ({ ...f, resto: Object.fromEntries(mudaram.map((k) => [k, f.resto?.[k]])) });
+  passo = { ...passo, antes: so(passo.antes), depois: so(passo.depois) };
   return { feitos: [...h.feitos, passo].slice(-MAXIMO_DE_PASSOS), desfeitos: [] };
 }
 

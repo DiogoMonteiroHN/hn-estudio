@@ -73,6 +73,8 @@ export interface Ritmo {
   /** O que a música mudou em cada plano: [entrada, saída] no bruto. */
   acertos: { clip_id: string; antes: [number, number]; depois: [number, number] }[];
   receita_id: string | null;
+  /** Cor e efeitos da receita, para os planos que se montarem depois de a escolher. */
+  visual: { cor: AjusteDeCor | null; imagem: ImagemDoClip | null };
   origem: string | null;
   licenca: string | null;
 }

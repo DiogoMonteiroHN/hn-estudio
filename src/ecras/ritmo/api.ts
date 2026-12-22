@@ -1,15 +1,41 @@
 // Ritmo · chamadas ao Rust (src-tauri/src/ritmo/).
 import { invoke } from "@tauri-apps/api/core";
-import type { Clip, Projecto, Ritmo } from "../corte/projecto";
+import type { Clip, EstiloLegendas, Musica, Projecto, QuemManda, Ritmo, Som } from "../corte/projecto";
 
 export interface Contagem {
   ficheiro: string;
-  bpm: number;
+  bpm: number | null;
+  /** Vazio = não tem batida que se siga. */
   batidas_ms: number[];
   fortes_ms: number[];
+  /** O desenho do som, 0 a 1. */
+  onda: number[];
 }
-/** Conta as batidas do ficheiro; `null` se não tem batida que se siga. */
-export const ritmoContar = (caminho: string) => invoke<Contagem | null>("ritmo_contar", { caminho });
+export const ritmoContar = (caminho: string) => invoke<Contagem>("ritmo_contar", { caminho });
+
+/** Um ficheiro que o editor conhece neste computador (espelho de `ritmo/biblioteca.rs`). */
+export interface ItemDaBiblioteca {
+  id: string;
+  caminho: string;
+  nome: string;
+  tipo: "musica" | "video";
+  duracao_ms: number;
+  /** `artlist`, `envato`, `hub`, `outra`, ou `null` se ainda não se disse. */
+  origem: string | null;
+  licenca: string | null;
+  feito_com_ia: boolean;
+  entrou_em: string;
+  contagem: Contagem | null;
+  existe: boolean;
+}
+export const bibliotecaLer = () => invoke<ItemDaBiblioteca[]>("biblioteca_ler");
+/** Junta uma música do computador e conta-lhe as batidas. */
+export const bibliotecaJuntar = (caminho: string) => invoke<ItemDaBiblioteca[]>("biblioteca_juntar", { caminho });
+export const bibliotecaResponder = (id: string, resposta: Pick<ItemDaBiblioteca, "origem" | "licenca" | "feito_com_ia">) =>
+  invoke<ItemDaBiblioteca[]>("biblioteca_responder", { id, resposta });
+export const bibliotecaTirar = (id: string) => invoke<ItemDaBiblioteca[]>("biblioteca_tirar", { id });
+/** Caminho de uma cópia que o ecrã pode tocar. */
+export const bibliotecaOuvir = (caminho: string) => invoke<string>("biblioteca_ouvir", { caminho });
 
 export interface Encaixe {
   clips: Clip[];
@@ -21,3 +47,25 @@ export interface Encaixe {
 }
 /** Leva os cortes às batidas. Sem `aPedido`, uma linha do tempo editada à mão fica como está. */
 export const ritmoEncaixar = (projecto: Projecto, aPedido: boolean) => invoke<Encaixe>("ritmo_encaixar", { projecto, aPedido });
+/** Clips acabados de montar do zero: dá-lhes a cor e os efeitos da receita e leva-os às batidas. */
+export const ritmoAcabar = (projecto: Projecto) => invoke<Projecto>("ritmo_acabar", { projecto });
+
+/** Espelho de `ritmo/receitas.rs`. */
+export interface Receita {
+  id: string;
+  nome: string;
+  resumo: string;
+  da_casa: boolean;
+  marca: string | null;
+  musica: Musica | null;
+  origem: string | null;
+  licenca: string | null;
+  manda: QuemManda;
+  estilo: EstiloLegendas | null;
+  som: Som | null;
+  visual: Ritmo["visual"];
+}
+export const receitasLer = () => invoke<Receita[]>("receitas_ler");
+export const receitaGuardar = (projecto: Projecto, nome: string) => invoke<Receita>("receita_guardar", { projecto, nome });
+export const receitaApagar = (id: string) => invoke<void>("receita_apagar", { id });
+export const receitaAplicar = (projecto: Projecto, receita: Receita) => invoke<Projecto>("receita_aplicar", { projecto, receita });

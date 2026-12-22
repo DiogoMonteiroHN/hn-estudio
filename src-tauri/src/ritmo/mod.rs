@@ -3,21 +3,36 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::corte::ferramentas;
 
 pub mod batidas;
+pub mod biblioteca;
+pub mod disco;
 pub mod encaixe;
+pub mod receitas;
 
-/// As batidas de um ficheiro de música, em milissegundos do FICHEIRO.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// As batidas de um ficheiro de música, em milissegundos do FICHEIRO. Sem batidas = não tem batida que se siga.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Contagem {
     pub ficheiro: String,
-    pub bpm: f64,
+    pub bpm: Option<f64>,
     pub batidas_ms: Vec<i64>,
     /// A primeira batida de cada compasso; estão também em `batidas_ms`.
     pub fortes_ms: Vec<i64>,
+    /// O desenho do som, do princípio ao fim (0 a 1), para o ecrã.
+    #[serde(default)]
+    pub onda: Vec<f32>,
+}
+
+const TRACOS_DA_ONDA: usize = 110;
+
+fn onda(x: &[f32]) -> Vec<f32> {
+    let tam = x.len().div_ceil(TRACOS_DA_ONDA).max(1);
+    let v: Vec<f32> = x.chunks(tam).map(|c| (c.iter().map(|a| a * a).sum::<f32>() / c.len() as f32).sqrt()).collect();
+    let maximo = v.iter().copied().fold(0.0f32, f32::max);
+    v.iter().map(|a| if maximo > 0.0 { (a / maximo * 100.0).round() / 100.0 } else { 0.0 }).collect()
 }
 
 /// O som de um ficheiro, em mono, à taxa da contagem. O tempo zero é o mesmo da exportação e do visor.
@@ -38,21 +53,28 @@ fn amostras(caminho: &Path) -> Result<Vec<f32>, String> {
     Ok(r.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
 }
 
-/// Conta as batidas de um ficheiro. `None` = não tem batida que se siga (ambiente, voz): os cortes seguem só a voz.
-pub fn contar(caminho: &Path) -> Result<Option<Contagem>, String> {
+/// Conta as batidas de um ficheiro. Sem batida que se siga (ambiente, voz), a lista vem vazia: os cortes seguem a voz.
+pub fn contar(caminho: &Path) -> Result<Contagem, String> {
     let ms = |s: f64| (s * 1000.0).round() as i64;
-    Ok(batidas::contar(&amostras(caminho)?).map(|b| Contagem {
-        ficheiro: caminho.to_string_lossy().into_owned(),
-        bpm: (b.bpm * 10.0).round() / 10.0,
-        fortes_ms: b.fortes.iter().map(|i| ms(b.batidas[*i])).collect(),
-        batidas_ms: b.batidas.iter().copied().map(ms).collect(),
-    }))
+    let x = amostras(caminho)?;
+    let c = Contagem { ficheiro: caminho.to_string_lossy().into_owned(), onda: onda(&x), ..Default::default() };
+    Ok(match batidas::contar(&x) {
+        Some(b) => Contagem {
+            bpm: Some((b.bpm * 10.0).round() / 10.0),
+            fortes_ms: b.fortes.iter().map(|i| ms(b.batidas[*i])).collect(),
+            batidas_ms: b.batidas.iter().copied().map(ms).collect(),
+            ..c
+        },
+        None => c,
+    })
 }
 
-/// Para o ecrã: conta quando se escolhe a música (uns segundos numa música de 4 minutos).
+/// Para o ecrã: conta quando se escolhe a música (uns segundos numa música de 4 minutos). A que já se contou neste
+/// computador vem logo.
 #[tauri::command]
-pub async fn ritmo_contar(caminho: String) -> Result<Option<Contagem>, String> {
-    tauri::async_runtime::spawn_blocking(move || contar(Path::new(&caminho))).await.map_err(|e| e.to_string())?
+pub async fn ritmo_contar(app: tauri::AppHandle, caminho: String) -> Result<Contagem, String> {
+    let lista = biblioteca::ficheiro(&app)?;
+    tauri::async_runtime::spawn_blocking(move || biblioteca::contagem(&lista, Path::new(&caminho))).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -70,8 +92,9 @@ mod testes_do_ficheiro {
             let f = pasta.join(nome);
             let r = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", som, "-c:a", codec]).arg(&f).output().unwrap();
             assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-            let c = contar(&f).unwrap().expect("tem batida");
-            assert_eq!(c.bpm, 120.0, "{nome}");
+            let c = contar(&f).unwrap();
+            assert_eq!(c.bpm, Some(120.0), "{nome}");
+            assert!((100..=TRACOS_DA_ONDA).contains(&c.onda.len()) && c.onda.iter().all(|a| (0.0..=1.0).contains(a)), "{:?}", c.onda);
             let pior = c.batidas_ms.iter().map(|b| ((b - 250).rem_euclid(500)).min((250 - b).rem_euclid(500))).max().unwrap();
             assert!(pior <= 10, "{nome}: erro de {pior} ms, {:?}", &c.batidas_ms[..4]);
             assert!(c.fortes_ms.iter().all(|b| ((b - 250 + 20).rem_euclid(2000)) <= 40), "{nome}: {:?}", c.fortes_ms);

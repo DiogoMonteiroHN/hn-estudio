@@ -6,7 +6,7 @@ import { clipsDeVideo } from "../corte/edicao";
 import { alterarProjecto, type Projecto, type Ritmo } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
-import { ritmoContar } from "./api";
+import { bibliotecaLer, ritmoContar } from "./api";
 import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA } from "./ritmo";
 import "./ritmo.css";
 
@@ -33,7 +33,8 @@ const useEstado = (id: string) => useSyncExternalStore(ouvir, () => estados.get(
 const SEM_BATIDAS: Pick<Ritmo, "ficheiro" | "bpm" | "batidas_ms" | "fortes_ms"> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [] };
 
 /**
- * Sempre montado por baixo da linha do tempo: quando a música muda, conta as batidas e volta a encaixar os cortes.
+ * Não mostra nada. Vive na coluna da IA, que está sempre montada (a linha do tempo esconde-se com a escolha da música
+ * aberta): quando a música muda, conta as batidas e volta a encaixar os cortes.
  * Num projecto já cortado que se abre com música mas sem batidas (feito antes disto existir), só conta: os cortes ficam.
  */
 export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar) {
@@ -41,7 +42,7 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
   const musica = musicaDe(projecto);
   const caminho = musica?.caminho ?? null;
   const porContar = caminho !== null && !contadas(projecto);
-  const { erro, ficaram } = useEstado(id);
+  const { erro } = useEstado(id);
   const falhou = erro?.caminho === caminho;
   const aoAbrir = useRef({ caminho, cortado: clipsDeVideo(projecto).length > 0 });
   const { encaixar } = edicao;
@@ -51,14 +52,17 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
     mudarEstado(id, { aContar: caminho, erro: null, ficaram: [] });
     const soContar = aoAbrir.current.caminho === caminho && aoAbrir.current.cortado;
     ritmoContar(caminho)
-      .then(async (c) => {
+      .then(async ({ onda: _, ...c }) => {
+        // O que se sabe da origem dela; sem nada guardado, vale o que a receita trouxe.
+        const item = (await bibliotecaLer().catch(() => [])).find((x) => x.caminho === caminho);
         // A contagem guarda-se à parte dos cortes: desfazer os cortes não a deita fora. Pelo ficheiro, porque entretanto
         // pode ter-se saído do Montar. Se se escolheu outra música, esta contagem já não serve.
         let ligar = false;
         const p = await alterarProjecto(ficheiro, id, (p) => {
           if (musicaDe(p)?.caminho !== caminho) return p;
           ligar = !soContar && (p.ritmo.ficheiro === null || p.ritmo.encaixar);
-          return { ...p, ritmo: { ...p.ritmo, ...(c ?? SEM_BATIDAS), ficheiro: caminho } };
+          const de = { origem: item?.origem ?? p.ritmo.origem, licenca: item?.licenca ?? p.ritmo.licenca };
+          return { ...p, ritmo: { ...p.ritmo, ...c, ...de, ficheiro: caminho } };
         });
         if (!p || !ligar) return { ficaram: [] };
         return encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } }));
@@ -79,7 +83,13 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
     encaixar(null, false, (p) => (musicaDe(p) ? p : { ...p, ritmo: { ...p.ritmo, ...SEM_BATIDAS } })).catch(() => undefined);
   }, [id, semMusica, encaixar]);
 
-  if (!musica || projecto.ritmo.batidas_ms.length === 0) return null;
+  return null;
+}
+
+/** Por baixo da linha do tempo: quantos cortes estão na batida, e porque é que os outros não. */
+export function ResumoDosCortes({ projecto }: NoMontar) {
+  const { ficaram } = useEstado(projecto.id);
+  if (!contadas(projecto) || projecto.ritmo.batidas_ms.length === 0) return null;
   const cortes = cortesNaBatida(projecto);
   if (cortes.todos === 0) return null;
   return (

@@ -4,3 +4,28 @@
 .ritmo-pista i.forte { width: 2px; height: 9px; margin-left: -1px; background: var(--info); opacity: 1; }
 .ritmo-pista i.corte { width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--brand); opacity: 1; }
 .ritmo-resumo { margin: 0; }
+
+.ritmo-escolher { display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 20px; }
+.ritmo-escolher h1 { margin: 0; font-size: 20px; outline: none; }
+.ritmo-escolher p { margin: 0; }
+.ritmo-receitas { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.ritmo-receita { display: flex; flex-direction: column; align-items: flex-start; }
+.ritmo-receita > button:first-child {
+  flex: 1; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px;
+  border: 1.5px solid var(--border); border-radius: var(--raio-p); background: var(--card);
+}
+.ritmo-receita > button:first-child:hover { border-color: var(--mut); }
+.ritmo-receita > button[aria-pressed="true"] { border-color: var(--brand); background: var(--pri-soft); }
+.ritmo-receita span { color: var(--mut); font-size: 12px; line-height: 1.4; }
+.ritmo-receita > button[aria-pressed="true"] span { color: var(--fg); }
+.ritmo-musicas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ritmo-musica { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: var(--raio-p); }
+.ritmo-musica.escolhida { border-color: var(--brand); }
+.ritmo-musica > .cresce { flex-basis: 200px; }
+.ritmo-ouvir { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 1px solid var(--border-campo); border-radius: 50%; background: var(--card); }
+.ritmo-ouvir svg { width: 16px; height: 16px; fill: currentColor; }
+.ritmo-onda { width: 150px; height: 32px; flex: none; fill: var(--info); opacity: .75; }
+
+.ritmo-recolhido summary { cursor: pointer; font-size: 15px; font-weight: 700; }
+.ritmo-recolhido p { margin: 8px 0; }
+.ritmo-recolhido input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); background: var(--input); }

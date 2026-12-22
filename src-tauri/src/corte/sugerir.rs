@@ -432,11 +432,16 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         }
     }
     let v1 = ltd.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video).unwrap();
-    // A cor que se deu a um trecho fica com ele: cada clip novo herda a do antigo com que mais coincide.
+    // A cor que se deu a um trecho fica com ele: cada clip novo herda a do antigo com que mais coincide. E o nome (id)
+    // também: é por ele que se sabe que planos estão trancados, têm efeitos ou foram acertados com a música.
+    let mut dados = std::collections::HashSet::new();
     for c in &mut clips {
         let em_comum = |x: &&Clip| x.saida_ms.min(c.saida_ms) - x.entrada_ms.max(c.entrada_ms);
         let antigo = v1.clips.iter().filter(|x| x.bruto_id == c.bruto_id && em_comum(x) > 0).max_by_key(em_comum);
         c.cor = antigo.and_then(|x| x.cor);
+        if let Some(id) = antigo.map(|x| &x.id).filter(|id| dados.insert((*id).clone())) {
+            c.id = id.clone();
+        }
     }
     v1.clips = clips;
     ltd
@@ -498,6 +503,21 @@ mod testes {
             bruto(&i.to_string(), 1, if i % 3 == 0 { None } else { Some((cena.as_str(), 1)) })
         }).collect();
         assert_eq!(ordem(&muitos).len(), 60);
+    }
+
+    /// Sem isto, cada decisão dava ids novos a todos os planos, e perdia-se o que estava trancado e os efeitos de cada um.
+    #[test]
+    fn montar_outra_vez_mantem_os_ids_dos_planos() {
+        let mut p = projecto_com(bruto("b", 10_000, None), falar("uma frase inteira"), vec![], "ElevenLabs Scribe v1");
+        p.linha_do_tempo = montar_linha_do_tempo(&p, &Afinacao::default());
+        let antes = p.linha_do_tempo.faixas[0].clips.clone();
+        assert_eq!(antes.len(), 1);
+        p.corte.sugestoes = vec![Sugestao { estado: EstadoSugestao::Aceite, ..sugestao(TipoSugestao::Pausa, "b", 6000, 8000, String::new()) }];
+        let depois = montar_linha_do_tempo(&p, &Afinacao::default()).faixas[0].clips.clone();
+        assert_eq!((depois.len(), &depois[0].id), (2, &antes[0].id));
+        assert_ne!(depois[1].id, antes[0].id);
+        p.linha_do_tempo.faixas[0].clips = depois.clone();
+        assert_eq!(montar_linha_do_tempo(&p, &Afinacao::default()).faixas[0].clips, depois);
     }
 
     /// Defeito 7: um bruto sem fala (plano de pormenor) não é uma pausa gigante.

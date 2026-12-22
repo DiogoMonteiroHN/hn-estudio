@@ -1,0 +1,321 @@
+//! Receitas: música, quem manda nos cortes, legendas, som, cor e efeitos de um vídeo, para começar outro igual.
+//! Há três da casa; as do Davi guardam-se neste computador. Aplicar uma receita não toca nos planos trancados nem na cor
+//! ou nos efeitos que alguém pôs à mão num plano.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use super::disco;
+use crate::corte::musica;
+use crate::projecto::imagem::ImagemDoClip;
+use crate::projecto::ritmo::{QuemManda, Visual};
+use crate::projecto::{AjusteDeCor, Clip, EstiloLegendas, Musica, Projecto, Som, TipoFaixa};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Receita {
+    pub id: String,
+    pub nome: String,
+    /// Uma frase para o ecrã.
+    pub resumo: String,
+    /// Vem com o editor: não se apaga.
+    pub da_casa: bool,
+    /// De que marca eram as cores e a letra das legendas.
+    pub marca: Option<String>,
+    /// `null` = fica a música que a peça já tiver.
+    pub musica: Option<Musica>,
+    pub origem: Option<String>,
+    pub licenca: Option<String>,
+    pub manda: QuemManda,
+    pub estilo: Option<EstiloLegendas>,
+    pub som: Option<Som>,
+    pub visual: Visual,
+}
+
+fn da_casa() -> Vec<Receita> {
+    let r = |id: &str, nome: &str, resumo: &str, manda| Receita {
+        id: id.into(), nome: nome.into(), resumo: resumo.into(), da_casa: true, manda, ..Default::default()
+    };
+    let quente = AjusteDeCor { temperatura: 15.0, ..Default::default() };
+    vec![
+        r("casa-passo-a-passo", "Passo a passo", "Fala com música. Abertura e fecho na batida, explicação pela voz.", QuemManda::Misto),
+        r("casa-so-o-resultado", "Só o resultado", "Todos os cortes nas batidas fortes.", QuemManda::Musica),
+        Receita {
+            visual: Visual { cor: Some(quente), imagem: None },
+            ..r("casa-calmo-e-quente", "Calmo e quente", "Manda a voz, com a cor um pouco mais quente. Confirma a cor do verniz.", QuemManda::Voz)
+        },
+    ]
+}
+
+/// O que mais tempo ocupa no vídeo: a cor de um plano de 6 s conta mais do que a de um de 1 s.
+fn mais_usado<T: Clone + PartialEq>(clips: &[Clip], valor: impl Fn(&Clip) -> T) -> Option<T> {
+    let mut v: Vec<(T, i64)> = Vec::new();
+    for c in clips {
+        let x = valor(c);
+        match v.iter_mut().find(|(y, _)| *y == x) {
+            Some((_, t)) => *t += c.duracao_ms(),
+            None => v.push((x, c.duracao_ms())),
+        }
+    }
+    v.into_iter().max_by_key(|(_, t)| *t).map(|(x, _)| x)
+}
+
+fn imagem_do_clip(p: &Projecto, id: &str) -> Option<ImagemDoClip> {
+    let i = p.imagem.clips.iter().find(|x| x.clip_id == id)?;
+    let sem_dono = ImagemDoClip { clip_id: String::new(), ..i.clone() };
+    (sem_dono != ImagemDoClip::default()).then_some(sem_dono)
+}
+
+fn clips_de_video(p: &Projecto) -> &[Clip] {
+    p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.as_slice()).unwrap_or_default()
+}
+
+/// A receita deste vídeo.
+pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
+    let nome = nome.trim();
+    if nome.is_empty() {
+        return Err("dá um nome à receita".into());
+    }
+    let clips = clips_de_video(p);
+    let m = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == TipoFaixa::Audio).find_map(|f| f.musica.clone());
+    let visual = Visual {
+        cor: mais_usado(clips, Clip::cor_a_aplicar).flatten(),
+        imagem: mais_usado(clips, |c| imagem_do_clip(p, &c.id)).flatten(),
+    };
+    let mut partes = vec![match p.ritmo.manda {
+        QuemManda::Voz => "Manda a voz",
+        QuemManda::Misto => "Voz e música",
+        QuemManda::Musica => "Manda a música",
+    }
+    .to_string()];
+    partes.extend(m.as_ref().map(|m| format!("«{}»", m.nome.rsplit_once('.').map_or(m.nome.as_str(), |(n, _)| n))));
+    partes.extend(visual.cor.map(|_| "com cor".to_string()));
+    partes.extend(visual.imagem.as_ref().map(|_| "com efeitos".to_string()));
+    Ok(Receita {
+        id: crate::projecto::novo_id(),
+        nome: nome.into(),
+        resumo: format!("{}.", partes.join(", ")),
+        da_casa: false,
+        marca: p.peca.marca.clone(),
+        origem: m.as_ref().and(p.ritmo.origem.clone()),
+        licenca: m.as_ref().and(p.ritmo.licenca.clone()),
+        musica: m,
+        manda: p.ritmo.manda,
+        estilo: Some(p.legendas.estilo.clone()),
+        som: Some(p.som.clone()),
+        visual,
+    })
+}
+
+/// Dá a cor e os efeitos da receita aos planos que ainda não têm os seus. `antes` = a receita que lá estava: o que era
+/// dela troca-se, o que alguém mudou fica.
+fn vestir(p: &mut Projecto, antes: &Visual) {
+    let novo = p.ritmo.visual.clone();
+    let trancados: Vec<String> = p.ia.decisoes.iter().filter(|d| d.trancada).flat_map(|d| d.clip_ids.clone()).collect();
+    let ids: Vec<String> = clips_de_video(p).iter().map(|c| c.id.clone()).filter(|id| !trancados.contains(id)).collect();
+    for c in p.linha_do_tempo.faixas.iter_mut().filter(|f| f.tipo == TipoFaixa::Video).flat_map(|f| &mut f.clips) {
+        if ids.contains(&c.id) && (c.cor_a_aplicar().is_none() || c.cor == antes.cor) {
+            c.cor = novo.cor;
+        }
+    }
+    for id in ids {
+        let actual = imagem_do_clip(p, &id);
+        if actual.is_none() || actual == antes.imagem {
+            p.imagem.clips.retain(|x| x.clip_id != id);
+            p.imagem.clips.extend(novo.imagem.clone().map(|i| ImagemDoClip { clip_id: id, ..i }));
+        }
+    }
+}
+
+/// Clips acabados de montar: levam a cor e os efeitos da receita da peça.
+pub fn vestir_novos(p: &mut Projecto) {
+    let v = p.ritmo.visual.clone();
+    if v != Visual::default() {
+        vestir(p, &v);
+    }
+}
+
+pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
+    let mut p = p.clone();
+    if let Some(m) = &r.musica {
+        musica::definir(&mut p, Some(m.clone()));
+        p.ritmo.origem = r.origem.clone();
+        p.ritmo.licenca = r.licenca.clone();
+    }
+    p.ritmo.manda = r.manda;
+    p.ritmo.encaixar = true;
+    p.ritmo.receita_id = Some(r.id.clone());
+    if let Some(e) = &r.estilo {
+        let actual = p.legendas.estilo.clone();
+        // As cores e a letra são da marca: noutra marca ficam as que a peça já tem.
+        p.legendas.estilo = if r.marca == p.peca.marca {
+            e.clone()
+        } else {
+            EstiloLegendas { letra: actual.letra, cor: actual.cor, cor_destaque: actual.cor_destaque, cor_contorno: actual.cor_contorno, ..e.clone() }
+        };
+    }
+    if let Some(s) = &r.som {
+        p.som = s.clone();
+    }
+    let antes = std::mem::replace(&mut p.ritmo.visual, r.visual.clone());
+    vestir(&mut p, &antes);
+    // Mudou quem manda: os cortes voltam a acertar-se (com outra música, só depois de contadas as batidas dela).
+    let e = super::encaixe::encaixar(&p, false);
+    if let Some(f) = p.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
+        f.clips = e.clips;
+    }
+    p.ritmo.acertos = e.acertos;
+    p
+}
+
+fn ficheiro(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(disco::pasta(app)?.join("receitas.json"))
+}
+
+/// As da casa e, a seguir, as do Davi, da mais nova para a mais antiga.
+#[tauri::command]
+pub fn receitas_ler(app: tauri::AppHandle) -> Result<Vec<Receita>, String> {
+    let _t = disco::trancar();
+    Ok(da_casa().into_iter().chain(disco::ler::<Vec<Receita>>(&ficheiro(&app)?)?).collect())
+}
+
+/// Guarda a receita deste vídeo. Com o nome de uma que já existe, troca-a.
+#[tauri::command]
+pub fn receita_guardar(app: tauri::AppHandle, projecto: Projecto, nome: String) -> Result<Receita, String> {
+    let f = ficheiro(&app)?;
+    let mut r = de_projecto(&projecto, &nome)?;
+    let _t = disco::trancar();
+    let mut v: Vec<Receita> = disco::ler(&f)?;
+    if let Some(i) = v.iter().position(|x| x.nome.to_lowercase() == r.nome.to_lowercase()) {
+        r.id = v.remove(i).id;
+    }
+    v.insert(0, r.clone());
+    disco::gravar(&f, &v)?;
+    Ok(r)
+}
+
+#[tauri::command]
+pub fn receita_apagar(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let f = ficheiro(&app)?;
+    let _t = disco::trancar();
+    let mut v: Vec<Receita> = disco::ler(&f)?;
+    v.retain(|r| r.id != id);
+    disco::gravar(&f, &v)
+}
+
+#[tauri::command]
+pub fn receita_aplicar(projecto: Projecto, receita: Receita) -> Projecto {
+    aplicar(&projecto, &receita)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::projecto::ia::Decisao;
+    use crate::projecto::imagem::Camada;
+    use crate::projecto::{novo, Limpeza};
+
+    fn clip(id: &str, ms: i64, cor: Option<AjusteDeCor>) -> Clip {
+        Clip { id: id.into(), bruto_id: "a".into(), entrada_ms: 0, saida_ms: ms, posicao_ms: 0, velocidade: 1.0, cor }
+    }
+    fn quente(t: f64) -> Option<AjusteDeCor> {
+        Some(AjusteDeCor { temperatura: t, ..Default::default() })
+    }
+    fn peca(clips: Vec<Clip>) -> Projecto {
+        let mut p = novo("x", None);
+        p.linha_do_tempo.faixas[0].clips = clips;
+        p
+    }
+    fn cores(p: &Projecto) -> Vec<f64> {
+        clips_de_video(p).iter().map(|c| c.cor.map_or(0.0, |c| c.temperatura)).collect()
+    }
+
+    #[test]
+    fn a_receita_leva_o_que_mais_se_ve_e_aplica_se_noutra_peca() {
+        let mut p = peca(vec![clip("1", 6000, quente(20.0)), clip("2", 1000, quente(-50.0)), clip("3", 2000, None)]);
+        p.peca.marca = Some("hn".into());
+        p.ritmo.manda = QuemManda::Musica;
+        (p.ritmo.origem, p.ritmo.licenca) = (Some("artlist".into()), Some("Pro".into()));
+        p.som.limpar = Limpeza::Pouco;
+        p.legendas.estilo.max_palavras = 2;
+        p.legendas.estilo.cor_destaque = "#123456".into();
+        p.imagem.clips = vec![ImagemDoClip { clip_id: "1".into(), grao: 0.4, camadas: vec![Camada { tipo: "zoom".into(), ..Default::default() }], ..Default::default() }];
+        let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "/m/Leve.mp3", "nome": "Leve.mp3", "duracao_ms": 9000, "volume_db": -6.0 })).unwrap();
+        musica::definir(&mut p, Some(m.clone()));
+        let r = de_projecto(&p, "  Verão ").unwrap();
+        assert_eq!((r.nome.as_str(), r.resumo.as_str()), ("Verão", "Manda a música, «Leve», com cor, com efeitos."));
+        assert_eq!(r.visual.cor, quente(20.0));
+        assert!(de_projecto(&p, " ").is_err());
+
+        // Outra peça da mesma marca: fica tudo. O plano com cor posta à mão fica com ela.
+        let mut q = peca(vec![clip("a", 1000, None), clip("b", 1000, quente(-9.0))]);
+        q.peca.marca = Some("hn".into());
+        let q = aplicar(&q, &r);
+        assert_eq!(cores(&q), [20.0, -9.0]);
+        assert_eq!(musica::musica_do_projecto(&q), Some(&m));
+        assert_eq!((q.ritmo.manda, q.ritmo.encaixar, q.ritmo.licenca.as_deref()), (QuemManda::Musica, true, Some("Pro")));
+        assert_eq!((q.som.limpar, q.legendas.estilo.max_palavras, q.legendas.estilo.cor_destaque.as_str()), (Limpeza::Pouco, 2, "#123456"));
+        assert_eq!(q.imagem.clips.iter().map(|i| (i.clip_id.as_str(), i.grao)).collect::<Vec<_>>(), [("a", 0.4), ("b", 0.4)]);
+
+        // Noutra marca, as cores das legendas são as dela.
+        let mut outra = peca(vec![]);
+        outra.peca.marca = Some("be".into());
+        let outra = aplicar(&outra, &r);
+        assert_eq!((outra.legendas.estilo.max_palavras, outra.legendas.estilo.cor_destaque.as_str()), (2, "#E60F7D"));
+        assert_eq!(crate::projecto::validar(&outra).is_ok(), true);
+    }
+
+    #[test]
+    fn trocar_de_receita_tira_o_que_era_da_primeira_e_respeita_o_trancado() {
+        let casa = da_casa();
+        let (sem_cor, com_cor) = (&casa[0], &casa[2]);
+        let p = aplicar(&peca(vec![clip("1", 1000, None), clip("2", 1000, None)]), com_cor);
+        assert_eq!(cores(&p), [15.0, 15.0]);
+        let mut p = p;
+        p.ia.decisoes = vec![Decisao { trancada: true, clip_ids: vec!["2".into()], ..Default::default() }];
+        assert_eq!(cores(&aplicar(&p, sem_cor)), [0.0, 15.0]);
+        // Um plano que se montou depois também leva a cor da receita.
+        p.linha_do_tempo.faixas[0].clips.push(clip("3", 1000, None));
+        vestir_novos(&mut p);
+        assert_eq!(cores(&p), [15.0, 15.0, 15.0]);
+    }
+
+    #[test]
+    fn com_as_batidas_ja_contadas_os_cortes_vao_logo_para_elas() {
+        let mut p = peca(vec![clip("1", 1700, None)]);
+        p.brutos = vec![serde_json::from_value(serde_json::json!({ "id": "a", "nome": "a", "original": { "caminho": "a", "tamanho_bytes": 0 }, "media": { "duracao_ms": 9000 } })).unwrap()];
+        let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 9000 })).unwrap();
+        musica::definir(&mut p, Some(m));
+        p.ritmo.ficheiro = Some("m".into());
+        p.ritmo.batidas_ms = vec![0, 500, 1000, 1500, 2000];
+        p.ritmo.fortes_ms = vec![0, 2000];
+        let q = aplicar(&p, &da_casa()[1]);
+        assert_eq!((clips_de_video(&q)[0].saida_ms, q.ritmo.acertos.len()), (2000, 1));
+        p.linha_do_tempo.editada_a_mao = true;
+        assert_eq!(clips_de_video(&aplicar(&p, &da_casa()[1]))[0].saida_ms, 1700);
+    }
+
+    #[test]
+    fn uma_receita_sem_musica_deixa_a_que_la_esta() {
+        let mut p = peca(vec![]);
+        let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 1 })).unwrap();
+        musica::definir(&mut p, Some(m));
+        p.ritmo.licenca = Some("minha".into());
+        let q = aplicar(&p, &da_casa()[1]);
+        assert!(musica::musica_do_projecto(&q).is_some());
+        assert_eq!(q.ritmo.licenca.as_deref(), Some("minha"));
+    }
+
+    #[test]
+    fn guarda_no_disco_e_um_ficheiro_estragado_nao_se_perde() {
+        let f = std::env::temp_dir().join(format!("hn-receitas-{}", crate::projecto::novo_id())).join("receitas.json");
+        assert_eq!(disco::ler::<Vec<Receita>>(&f).unwrap(), []);
+        disco::gravar(&f, &da_casa()).unwrap();
+        assert_eq!(disco::ler::<Vec<Receita>>(&f).unwrap(), da_casa());
+        std::fs::write(&f, "{ isto não é uma lista").unwrap();
+        assert_eq!(disco::ler::<Vec<Receita>>(&f).unwrap(), []);
+        assert!(f.with_extension("estragado.json").is_file());
+        std::fs::remove_dir_all(f.parent().unwrap()).unwrap();
+    }
+}
