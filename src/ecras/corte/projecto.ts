@@ -204,6 +204,45 @@ export async function esperarGravacao(caminho: string): Promise<void> {
   for (let p = pendentes.get(caminho); p; p = pendentes.get(caminho)) await p;
 }
 
+/** O ecrã que tem um projecto aberto agora. */
+interface EcraAberto {
+  /** Aplica a mudança ao projecto do ecrã; `null` se o ecrã tem outro projecto. */
+  aplicar: (id: string, mudar: (p: Projecto) => Projecto) => Projecto | null;
+  /** O disco ficou com esta revisão enquanto o ecrã abria: o ecrã passa a gravar a partir dela. */
+  acertar: (gravado: Projecto) => void;
+}
+const abertos = new Map<string, EcraAberto>();
+/** O que se gravou em cada ficheiro sem ecrã aberto: um ecrã que o leu pouco antes ainda traz a versão anterior. */
+const gravadosSemEcra = new Map<string, Projecto>();
+
+/**
+ * Muda o projecto `id` deste ficheiro, esteja ou não aberto: aplica-se ao ecrã que o tem (que o grava sozinho) ou, se
+ * já ninguém o tem, ao ficheiro no disco, na fila das gravações. É para o que acaba tarde (análise, importação):
+ * o `alterar` de um ecrã já fechado, ou que mudou de peça, perdia o resultado.
+ * `mudar` recebe o projecto como está NESSE momento e pode ser chamada mais de uma vez: não pode ter efeitos.
+ * Devolve o projecto mudado, ou `null` se o ficheiro já é de outro projecto.
+ */
+export async function alterarProjecto(
+  caminho: string,
+  id: string,
+  mudar: (p: Projecto) => Projecto,
+): Promise<Projecto | null> {
+  const ecra = abertos.get(caminho);
+  if (ecra) return ecra.aplicar(id, mudar);
+  return porNaFila(caminho, async () => {
+    const entretanto = abertos.get(caminho);
+    if (entretanto) return entretanto.aplicar(id, mudar);
+    const p = await projectoAbrir(caminho);
+    if (p.id !== id) return null;
+    const gravado = await projectoGravar(caminho, mudar(p));
+    gravadosSemEcra.set(caminho, gravado);
+    // Abriu-se um ecrã enquanto se gravava: leu a versão anterior, recebe a mesma mudança.
+    const novo = abertos.get(caminho);
+    if (novo?.aplicar(id, mudar)) novo.acertar(gravado);
+    return gravado;
+  });
+}
+
 /**
  * Projecto com gravação automática: cada alteração grava ~1,5 s depois da última (e nunca duas ao mesmo tempo).
  * `alterar` recebe uma função que devolve o projecto novo.
@@ -216,15 +255,20 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
   const ultimo = useRef<Projecto | null>(inicial);
 
   useEffect(() => {
-    setProjecto(inicial);
-    ultimo.current = inicial;
+    // Entre ler o disco e chegar aqui, uma análise pode ter gravado: vale a versão mais nova.
+    const semEcra = caminho ? gravadosSemEcra.get(caminho) : undefined;
+    const aberto =
+      inicial && semEcra && semEcra.id === inicial.id && semEcra.revisao > inicial.revisao ? semEcra : inicial;
+    setProjecto(aberto);
+    ultimo.current = aberto;
     // Um projecto aberto do disco já está gravado; um novo (revisão 0) ainda não.
-    if (inicial && inicial.revisao > 0) {
-      const em = new Date(inicial.gravado_em);
+    if (aberto && aberto.revisao > 0) {
+      const em = new Date(aberto.gravado_em);
       setEstado({ tipo: "gravado", em: isNaN(em.getTime()) ? new Date() : em });
     } else {
       setEstado({ tipo: "por_gravar" });
     }
+    // `caminho` muda sempre no mesmo passo que `inicial` (Corte.tsx).
   }, [inicial]);
 
   // As gravações fazem fila: cada uma espera pela anterior e usa a revisão que ela devolveu.
@@ -301,6 +345,26 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
     setEstado({ tipo: "por_gravar" });
     setProjecto(novo);
   }, []);
+
+  // Diz aos outros que este ficheiro está aberto aqui (`alterarProjecto`). Fica depois do efeito que grava ao sair:
+  // o que chegar a seguir a fechar vai para o disco, atrás dessa gravação.
+  useEffect(() => {
+    if (!caminho) return;
+    const eu: EcraAberto = {
+      aplicar: (id, mudar) => {
+        if (ultimo.current?.id !== id) return null;
+        alterar(mudar);
+        return ultimo.current;
+      },
+      acertar: (g) => {
+        revisoes.current[caminho] = { revisao: g.revisao, gravado_em: g.gravado_em };
+      },
+    };
+    abertos.set(caminho, eu);
+    return () => {
+      if (abertos.get(caminho) === eu) abertos.delete(caminho);
+    };
+  }, [caminho, alterar]);
 
   return { projecto, alterar, estado, gravarAgora };
 }

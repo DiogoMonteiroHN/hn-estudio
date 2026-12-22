@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import {
+  alterarProjecto,
   esperarGravacao,
   projectoAbrir,
   projectoCaminhoPorOmissao,
@@ -167,9 +168,9 @@ export default function Corte() {
         avisoDestino={avisoDestino}
         mudouDestino={() => setAvisoDestino(null)}
       />
-      <Brutos projecto={projecto} alterar={alterar} />
+      <Brutos projecto={projecto} caminho={caminho} alterar={alterar} />
       <ExtrasDoCorte projecto={projecto} alterar={alterar} />
-      <PrimeiroCorte projecto={projecto} alterar={alterar} />
+      <PrimeiroCorte projecto={projecto} caminho={caminho} alterar={alterar} />
       <Ferramentas />
     </div>
   );
@@ -292,7 +293,7 @@ function Cabecalho(props: {
   );
 }
 
-function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Projecto) => void }) {
+function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: Projecto) => Projecto) => void }) {
   const { projecto, alterar } = props;
   const [aImportar, setAImportar] = useState(0);
   const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
@@ -322,7 +323,13 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
       setAvisos(r.flatMap((i) => (i.aviso ? [{ caminho: i.caminho, aviso: i.aviso }] : [])));
       const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
       setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
-      if (novos.length) alterar((p) => ({ ...p, brutos: [...p.brutos, ...novos] }));
+      // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
+      if (novos.length) {
+        await alterarProjecto(props.caminho, projecto.id, (p) => ({
+          ...p,
+          brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id))],
+        }));
+      }
     } catch (e) {
       setErros([{ caminho: "", erro: String(e) }]);
     } finally {

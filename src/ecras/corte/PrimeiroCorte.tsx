@@ -1,6 +1,6 @@
 // F1 · Primeiro corte: analisar os brutos, sugestões para aceitar/recusar, linha do tempo e exportar.
 // Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
@@ -8,7 +8,7 @@ import { mostrarTrecho } from "./visorEventos";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, type ElementoNoEcra } from "../base/zonaSegura";
 import { avisoDeDuracao } from "../base/destinos";
-import type { EstiloLegendas, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
+import { alterarProjecto, type EstiloLegendas, type LinhaDoTempo, type Projecto, type Sugestao } from "./projecto";
 import {
   chaveApagar,
   chaveGuardar,
@@ -97,21 +97,48 @@ function juntarAnalise(c: Projecto["corte"], p: Projecto, r: Analise): Projecto[
   };
 }
 
-export function PrimeiroCorte({ projecto, alterar }: { projecto: Projecto; alterar: Alterar }) {
-  const vez = useRef(0);
+// Montagens da linha do tempo pedidas por projecto. Fora do componente: a análise pode acabar já com outro ecrã aberto.
+const montagens = new Map<string, number>();
+
+/** Estado da análise de cada projecto. Fora do componente: a análise continua quando se sai do Corte ou se troca de peça. */
+interface EstadoDaAnalise {
+  aAnalisar: boolean;
+  erro: string | null;
+  erros: [string, string][];
+  avisos: string[];
+}
+const SEM_ANALISE: EstadoDaAnalise = { aAnalisar: false, erro: null, erros: [], avisos: [] };
+const analises = new Map<string, EstadoDaAnalise>();
+const ouvintes = new Set<() => void>();
+function mudarAnalise(id: string, e: Partial<EstadoDaAnalise>) {
+  analises.set(id, { ...(analises.get(id) ?? SEM_ANALISE), ...e });
+  ouvintes.forEach((f) => f());
+}
+function useAnalise(id: string): EstadoDaAnalise {
+  return useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f);
+      return () => ouvintes.delete(f);
+    },
+    () => analises.get(id) ?? SEM_ANALISE,
+  );
+}
+
+export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projecto; caminho: string; alterar: Alterar }) {
+  const id = projecto.id;
   // Muda o corte e remonta a linha do tempo. Se entretanto houver outra mudança, a montagem atrasada deita-se fora.
+  // Vai pelo ficheiro do projecto: se este ecrã já não o tiver aberto, a mudança grava-se à mesma no projecto certo.
   const mudarCorte = useCallback<MudarCorte>(
     async (f) => {
-      const guardado: { novo: Projecto | null } = { novo: null };
-      alterar((p) => (guardado.novo = p.id === projecto.id ? { ...p, corte: f(p.corte, p) } : p));
-      const novo = guardado.novo;
-      if (!novo || novo.id !== projecto.id) return;
-      const minha = ++vez.current;
+      const minha = (montagens.get(id) ?? 0) + 1;
+      montagens.set(id, minha);
+      const novo = await alterarProjecto(caminho, id, (p) => ({ ...p, corte: f(p.corte, p) }));
+      if (!novo) throw new Error("O ficheiro do projecto já é de outra peça; esta mudança não ficou gravada.");
       const montada = await corteMontar(novo);
-      if (minha !== vez.current) return;
-      alterar((p) => (p.id === novo.id ? { ...p, linha_do_tempo: comVideoDe(p.linha_do_tempo, montada) } : p));
+      if (minha !== montagens.get(id)) return;
+      await alterarProjecto(caminho, id, (p) => ({ ...p, linha_do_tempo: comVideoDe(p.linha_do_tempo, montada) }));
     },
-    [alterar, projecto.id],
+    [caminho, id],
   );
   return (
     <>
@@ -201,14 +228,12 @@ function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void; chave
 function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: MudarCorte }) {
   const [modelos, setModelos] = useState<EstadoModelo[] | null>(null);
   const [aDescarregar, setADescarregar] = useState(false);
-  const [aAnalisar, setAAnalisar] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [erros, setErros] = useState<[string, string][]>([]);
+  const { aAnalisar, erro, erros, avisos } = useAnalise(projecto.id);
+  const setErro = (e: string | null) => mudarAnalise(projecto.id, { erro: e });
   const [descarga] = useProgresso<{ bytes: number; total: number }>("modelo-progresso");
   const [progresso, setProgresso] = useProgresso("corte-progresso");
   const [motor, setMotor] = useState<Motor>(lerMotor);
   const [chaves, setChaves] = useState<Record<Servico, boolean> | null>(null);
-  const [avisos, setAvisos] = useState<string[]>([]);
   const [confirmar, setConfirmar] = useState(false);
 
   const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
@@ -246,21 +271,19 @@ function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Mu
   };
 
   const analisar = async (modo: ModoAnalise = "novos") => {
+    const id = projecto.id;
+    if (analises.get(id)?.aAnalisar) return; // já está a correr (e o Scribe cobra cada uma)
     setConfirmar(false);
-    setErro(null);
-    setErros([]);
-    setAvisos([]);
-    setAAnalisar(true);
+    mudarAnalise(id, { ...SEM_ANALISE, aAnalisar: true });
     setProgresso({ etapa: "transcrever", texto: "A começar", fraccao: 0 });
     try {
       const r = await corteAnalisar(projecto, motor, MODELO, modo);
-      setErros(r.erros);
-      setAvisos(r.avisos);
+      mudarAnalise(id, { erros: r.erros, avisos: r.avisos });
       await mudarCorte((c, p) => juntarAnalise(c, p, r));
     } catch (e) {
-      setErro(String(e));
+      mudarAnalise(id, { erro: String(e) });
     } finally {
-      setAAnalisar(false);
+      mudarAnalise(id, { aAnalisar: false });
       setProgresso(null);
     }
   };
@@ -296,10 +319,10 @@ function Analisar({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Mu
           <span className="mut">{megabytes(descarga.bytes)} de {megabytes(descarga.total)} · só da primeira vez</span>
         </div>
       )}
-      {aAnalisar && progresso && (
+      {aAnalisar && (
         <div className="corte-pilha-curta">
-          <Barra fraccao={progresso.fraccao} />
-          <span className="mut">{progresso.texto}</span>
+          <Barra fraccao={progresso?.fraccao ?? null} />
+          <span className="mut">{progresso?.texto ?? "A análise continua"}</span>
         </div>
       )}
       {!aAnalisar && projecto.corte.transcricoes.length > 0 && (
