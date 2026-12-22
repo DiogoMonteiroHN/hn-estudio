@@ -191,21 +191,22 @@ fn andar(de: &[Cinza], para: &[Cinza], c: &Caixa) -> Option<Caixa> {
 }
 
 /// Onde está em cada fotograma (0 a 1), ou `None` se não se vê. O primeiro de `ordem` é o de partida.
-fn percorrer(imagens: &[Vec<Cinza>], ordem: impl Iterator<Item = usize>, partida: Caixa) -> Vec<(usize, Option<(f64, f64)>)> {
+fn percorrer(imagens: &[Vec<u8>], (l, a): (usize, usize), ordem: impl Iterator<Item = usize>, partida: Caixa) -> Vec<(usize, Option<(f64, f64)>)> {
     let mut sai = Vec::new();
     let mut c = partida;
-    let mut antes: Option<usize> = None;
+    // As reduções fazem-se à medida: guardadas todas, um minuto de vídeo ocupava 2 GB.
+    let mut antes: Option<Vec<Cinza>> = None;
     // A imagem de partida, e a última certa: o verniz muda a unha a meio do plano.
     let (mut modelo, mut ultimo) = (Vec::new(), Vec::new());
     let mut ha_quanto = 0;
     for n in ordem {
-        let agora = &imagens[n];
-        let achada = match antes {
+        let agora = piramide(l, a, &imagens[n]);
+        let achada = match &antes {
             None => {
                 modelo = recorte(&agora[0], &c);
                 Some((c, modelo.clone()))
             }
-            Some(k) if ha_quanto == 0 => andar(&imagens[k], agora, &c).and_then(|nova| {
+            Some(k) if ha_quanto == 0 => andar(k, &agora, &c).and_then(|nova| {
                 let (acertada, s) = procurar(&agora[0], &nova, &modelo, 2.0, 0.5, &[0.98, 1.0, 1.02]);
                 let nova = if s >= ACERTA { acertada } else { nova };
                 let r = recorte(&agora[0], &nova);
@@ -227,7 +228,7 @@ fn percorrer(imagens: &[Vec<Cinza>], ordem: impl Iterator<Item = usize>, partida
         if let Some((nova, r)) = achada {
             (c, ultimo) = (nova, r);
         }
-        antes = Some(n);
+        antes = Some(agora);
     }
     sai
 }
@@ -298,7 +299,7 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
     let mut b = vec![0u8; l * a];
     let mut saida = filho.stdout.take().unwrap();
     while saida.read_exact(&mut b).is_ok() {
-        imagens.push(piramide(l, a, &b));
+        imagens.push(b.clone());
     }
     drop(saida);
     let _ = filho.wait();
@@ -314,9 +315,9 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
         a: (ca * a as f64).clamp(24.0, a as f64 * 0.5) as f32,
     };
     let n0 = (((partida_ms - de_ms) as f64 / 1000.0 * FPS).round().max(0.0) as usize).min(imagens.len() - 1);
-    let mut todos = percorrer(&imagens, (0..=n0).rev(), partida);
+    let mut todos = percorrer(&imagens, (l, a), (0..=n0).rev(), partida);
     todos.reverse();
-    todos.extend(percorrer(&imagens, n0..imagens.len(), partida).into_iter().skip(1));
+    todos.extend(percorrer(&imagens, (l, a), n0..imagens.len(), partida).into_iter().skip(1));
     let ms = |n: usize| de_ms as f64 + (n as f64 / FPS * 1000.0).round();
     let (caminho, perdidas) = tapar_buracos(&todos);
     let pontos: Vec<[f64; 3]> = todos.iter().zip(caminho).map(|(&(n, _), (x, y))| [ms(n), x, y]).collect();

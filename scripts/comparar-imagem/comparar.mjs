@@ -25,7 +25,7 @@ try {
     cwd: path.join(raiz, "src-tauri"), env: { ...process.env, HN_REFERENCIA: pasta }, stdio: ["ignore", "ignore", "inherit"],
   });
   const { outputFiles } = await build({
-    stdin: { contents: 'export * from "./motor"; export * from "./efeitos";', resolveDir: path.join(raiz, "src/ecras/imagem") },
+    stdin: { contents: 'export * from "./motor"; export * from "./lerEfeitos";', resolveDir: path.join(raiz, "src/ecras/imagem") },
     bundle: true, write: false, format: "iife", globalName: "motor",
   });
   const navegador = await chromium.launch();

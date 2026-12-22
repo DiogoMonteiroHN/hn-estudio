@@ -148,11 +148,12 @@ export function caixaNoBruto(p: Projecto, clip: Clip, x: number, y: number): [nu
   return [x0, y0, x1 - x0, y1 - y0];
 }
 
-/** O que a IA viu neste plano (`ia.planos`), se disse onde olhar: a caixa e um instante do bruto em que ela vale. */
+/**
+ * O que a IA viu neste plano (`ia.planos`), se disse onde olhar: a caixa e o instante do bruto em que ela vale, que é o
+ * meio do plano visto (`ia/ver.rs`) e pode cair fora do clip. Em planos de fala a caixa é uma cara: não serve.
+ */
 export function focoDaIa(p: Projecto, clip: Clip): { caixa: [number, number, number, number]; ms: number } | null {
-  for (const v of p.ia?.planos ?? []) {
-    const [a, b] = [Math.max(v.inicio_ms, clip.entrada_ms), Math.min(v.fim_ms, clip.saida_ms)];
-    if (v.foco && v.bruto_id === clip.bruto_id && b > a) return { caixa: v.foco, ms: Math.round((a + b) / 2) };
-  }
-  return null;
+  const comum = (v: { inicio_ms: number; fim_ms: number }) => Math.min(v.fim_ms, clip.saida_ms) - Math.max(v.inicio_ms, clip.entrada_ms);
+  const [v] = (p.ia?.planos ?? []).filter((x) => x.foco && x.papel !== "fala" && x.bruto_id === clip.bruto_id && comum(x) > 0).sort((a, b) => comum(b) - comum(a));
+  return v?.foco ? { caixa: v.foco, ms: Math.round((v.inicio_ms + v.fim_ms) / 2) } : null;
 }

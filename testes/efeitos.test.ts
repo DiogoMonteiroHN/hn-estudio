@@ -52,6 +52,8 @@ test("do vídeo em pé para o bruto deitado, e o foco da IA que calha neste plan
   assert.ok(Math.abs(x - (0.5 + 0.5 * (1080 / 3413.33))) < 1e-4 && Math.abs(y) < 1e-9);
   const [, , l, a] = c.caixaNoBruto(p, clip, 0.5, 0.5);
   assert.ok(Math.abs(l * 3840 - a * 2160) < 1e-6, "a caixa é quadrada em píxeis");
-  assert.deepEqual(c.focoDaIa(p, clip), { caixa: [0.4, 0.3, 0.1, 0.2], ms: 4000 });
+  assert.deepEqual(c.focoDaIa(p, clip), { caixa: [0.4, 0.3, 0.1, 0.2], ms: 6000 }, "o meio do plano que a IA viu, mesmo fora do clip");
   assert.equal(c.focoDaIa(p, { ...clip, saida_ms: 2500 }), null);
+  p.ia.planos[1].papel = "fala";
+  assert.equal(c.focoDaIa(p, clip), null, "uma cara não é uma unha");
 });

@@ -56,7 +56,7 @@ struct CabecalhoDosQuadros<'a> {
 
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
 /// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, quantos desenhos; por desenho:
-/// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/efeitos.ts`.
+/// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let clips = crate::corte::exportar::clips_de_video(p);
     let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };

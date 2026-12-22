@@ -46,7 +46,7 @@ function useSeguir(m: NoMontar, clip: Clip) {
     if (!bruto) return;
     setEstado({ tipo: "a_seguir" });
     try {
-      const seguir = await invoke<Seguimento>("imagem_seguir", { bruto, deMs: clip.entrada_ms, ateMs: clip.saida_ms, partidaMs: partida_ms, caixa });
+      const seguir = await invoke<Seguimento>("imagem_seguir", { bruto, deMs: Math.min(clip.entrada_ms, partida_ms), ateMs: Math.max(clip.saida_ms, partida_ms + 34), partidaMs: partida_ms, caixa });
       await edicao.editar("Seguir a unha", (p) =>
         comImagem(p, clip.id, (i) => ({ ...i, seguir, camadas: i.camadas.map((c) => (prendeSe(c.tipo) ? { ...c, segue: true } : c)) })),
       );
