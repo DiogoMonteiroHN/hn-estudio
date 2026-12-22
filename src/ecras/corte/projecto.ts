@@ -65,6 +65,10 @@ export interface Decisao {
   estado: string;
   trancada: boolean;
   clip_ids: string[];
+  /** Os trechos de `corte.sugestoes` que esta escolha tirou ou guardou; numa pergunta, os que se tiram se for sim. */
+  sugestao_ids: string[];
+  /** Só na escolha da ordem: os trechos dos brutos, pela ordem em que ficam. */
+  ordem: { bruto_id: string; inicio_ms: number; fim_ms: number }[];
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */
@@ -335,7 +339,8 @@ export interface Corte {
 
 export interface Sugestao {
   id: string;
-  tipo: "pausa" | "take_repetido";
+  /** `plano`: um plano, ou parte dele, que a IA deixou de fora. */
+  tipo: "pausa" | "take_repetido" | "plano";
   bruto_id: string;
   inicio_ms: number;
   fim_ms: number;

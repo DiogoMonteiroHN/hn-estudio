@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { listen } from "@tauri-apps/api/event";
 import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
+import { semEstesCortes } from "../ia/decisoes"; // olhos
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
 import type { Edicao } from "./edicaoDoProjecto";
 import { EditarLegendas } from "./EditarLegendas";
@@ -58,7 +59,8 @@ function Barra({ fraccao }: { fraccao: number | null }) {
 function juntarAnalise(p: Projecto, r: Analise): { p: Projecto; perdidas: TextoCorrigido[] } {
   const c = p.corte;
   const existe = (id: string) => p.brutos.some((b) => b.id === id);
-  const decididas = c.sugestoes.filter((s) => s.estado !== "pendente");
+  // As perguntas da IA (planos por decidir) também ficam: a análise não as refaz.
+  const decididas = c.sugestoes.filter((s) => s.estado !== "pendente" || s.tipo === "plano");
   // O mesmo trecho, ou quase (≥ 80% em comum) — a mesma régua de `sugerir` no Rust.
   const jaDecidida = (n: Sugestao) =>
     decididas.some(
@@ -433,6 +435,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
       const avisos = await mudarCorte(`${nome} ${ids.length === 1 ? "sugestão" : `${ids.length} sugestões`}`, (p) => ({
         ...p,
         corte: { ...p.corte, sugestoes: p.corte.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado } : s)) },
+        ia: semEstesCortes(p.ia, ids), // decidido aqui, já não é da IA: ela não o refaz
       }));
       if (avisos.length > 0) setErro(avisos.join(" "));
     } catch (e) {
@@ -467,7 +470,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
       <ul className="corte-sugestoes">
         {lista.map((s) => (
           <li key={s.id} className={"corte-sugestao " + s.estado}>
-            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : "Frase repetida"}</span>
+            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : s.tipo === "plano" ? "Plano" : "Frase repetida"}</span>
             <div className="corte-pilha-curta corte-cresce">
               <div className="corte-nome">{s.motivo}</div>
               <div className="mut mono">{nomes[s.bruto_id] ?? "?"} · {intervalo(s)}</div>

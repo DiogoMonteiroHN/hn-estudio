@@ -15,6 +15,7 @@ import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
 import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
+import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
 import { SomProfissional } from "../ritmo/SomProfissional"; // ritmo
 import type { NoMontar } from "../montar/contexto";
@@ -35,9 +36,11 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
-  { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
+  { onde: "ia-fez", primeiro: "decidir", Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "plano", modo: "simples", Componente: EstePlano },
+  { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },

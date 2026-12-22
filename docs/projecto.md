@@ -96,9 +96,9 @@ o som inteiro de cada bruto uma vez, na cache das cópias, e o visor e a exporta
   pelo `silencedetect` do ffmpeg; as pausas sugeridas saem daqui porque os tempos por palavra do whisper.cpp são
   imprecisos), e `claude` (`null`, ou `modelo`, `takes[]` com `inicio_ms`/`fim_ms`/`motivo`, `inicios_legenda_ms[]`,
   `correccoes`, `alteracoes[]` com `inicio_ms`/`antes`/`depois` — o que o Claude propôs sobre o texto; as correcções já estão aplicadas em `palavras`, tempos intactos).
-- `sugestoes[]`: `id`, `tipo` (`pausa` ou `take_repetido`), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
-  tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). **Nada é cortado sem o Davi
-  aceitar.**
+- `sugestoes[]`: `id`, `tipo` (`pausa`, `take_repetido` ou `plano`: um plano, ou parte dele, que a IA deixou de fora), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
+  tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). A IA pode
+  aceitá-las ao montar; cada uma fica ligada à escolha que a explica (`ia.decisoes`) e **desfaz-se**.
 
 Cada transcrição tem `feita_em` (quando o motor respondeu). Durante a análise, cada uma fica logo guardada na pasta de dados
 do editor (`transcricoes/<projecto>/<bruto>.json`): se o editor fechar a meio, ao abrir o projecto volta o que já se pagou.
@@ -130,6 +130,14 @@ sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `ambiente`, `
 altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).
 Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trechos em que **nada** está nítido; `assunto_desfocado`
 é a IA que o diz, quando o nítido é outra coisa. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
+
+`decisoes[]`: cada escolha da IA. `id`, `area` (`corte`, `ritmo`, `cor`…), `titulo`, `viu`, `ouviu`, `fez`, `estado` (`feita`,
+`desfeita` ou `pergunta`), `trancada`, `clip_ids[]`, `sugestao_ids[]` e `ordem[]`. Nas de `corte` (`ia/montar.rs`):
+- `sugestao_ids` são os cortes da escolha em `corte.sugestoes`. Desfazer troca-os: o que saiu volta e o que se guardou sai. Numa
+  `pergunta` estão pendentes, e por isso não se exporta sem resposta.
+- `ordem` só existe na escolha «Mudei a ordem»: trechos dos brutos (`bruto_id`, `inicio_ms`, `fim_ms`) pela ordem em que ficam.
+- Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da
+  escolha e deixa de ser da IA. Com `editada_a_mao`, a IA não monta.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
 bruto noutra peça, ou com outro nome, não se paga outra vez.

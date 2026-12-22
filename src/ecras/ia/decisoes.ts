@@ -1,0 +1,67 @@
+// As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
+import type { Decisao, Ia, Projecto, Sugestao } from "../corte/projecto";
+
+type Estado = Sugestao["estado"];
+const comEstado = (p: Projecto, ids: string[], novo: (s: Sugestao) => Estado): Projecto["corte"] => ({
+  ...p.corte,
+  sugestoes: p.corte.sugestoes.map((s) => (ids.includes(s.id) ? { ...s, estado: novo(s) } : s)),
+});
+const comDecisao = (p: Projecto, id: string, mudar: (d: Decisao) => Decisao): Ia => ({
+  ...p.ia,
+  decisoes: p.ia.decisoes.map((d) => (d.id === id ? mudar(d) : d)),
+});
+
+/** Desfaz uma escolha, ou volta a pô-la: o que tinha saído volta, e o que se tinha guardado sai. */
+export function trocar(p: Projecto, id: string): Projecto {
+  const d = p.ia.decisoes.find((x) => x.id === id);
+  if (!d || (d.estado !== "feita" && d.estado !== "desfeita")) return p;
+  return {
+    ...p,
+    corte: comEstado(p, d.sugestao_ids, (s) => (s.estado === "aceite" ? "recusada" : "aceite")),
+    ia: comDecisao(p, id, (x) => ({ ...x, estado: x.estado === "feita" ? "desfeita" : "feita", trancada: false })),
+  };
+}
+
+export const trancar = (p: Projecto, id: string): Projecto => ({ ...p, ia: comDecisao(p, id, (d) => ({ ...d, trancada: !d.trancada })) });
+
+/** Responde a uma pergunta. Fica trancada: a IA não a volta a fazer. */
+export function responder(p: Projecto, id: string, tirar: boolean): Projecto {
+  const d = p.ia.decisoes.find((x) => x.id === id);
+  if (d?.estado !== "pergunta") return p;
+  return {
+    ...p,
+    corte: comEstado(p, d.sugestao_ids, () => (tirar ? "aceite" : "recusada")),
+    ia: comDecisao(p, id, (x) => ({ ...x, estado: "feita", trancada: true, fez: tirar ? "Saiu, como disseste." : "Ficou, como disseste." })),
+  };
+}
+
+/** O Davi decidiu estes cortes um a um: deixam de pertencer às escolhas da IA. Uma escolha que fique sem nada sai. */
+export function semEstesCortes(ia: Ia, ids: string[]): Ia {
+  if (!ia?.decisoes.some((d) => d.sugestao_ids.some((x) => ids.includes(x)))) return ia;
+  return {
+    ...ia,
+    decisoes: ia.decisoes
+      .map((d) => ({ d, sugestao_ids: d.sugestao_ids.filter((x) => !ids.includes(x)) }))
+      .filter(({ d, sugestao_ids }) => sugestao_ids.length > 0 || d.sugestao_ids.length === 0)
+      .map(({ d, sugestao_ids }) => ({ ...d, sugestao_ids })),
+  };
+}
+
+/**
+ * Junta uma montagem que a IA acabou de fazer sobre `base`. `null` se entretanto o corte ou as escolhas mudaram: por
+ * cima disso, a montagem desfazia o que o Davi acabou de decidir.
+ */
+export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[] }): Projecto | null {
+  const chave = (x: Projecto) => JSON.stringify([x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
+  if (chave(p) !== chave(base)) return null;
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes } };
+}
+
+/** As escolhas que mexem neste pedaço de um bruto (para o «Por isso» do plano). */
+export function escolhasDoTrecho(p: Projecto, x: { bruto_id: string; entrada_ms: number; saida_ms: number }): Decisao[] {
+  const toca = (t: { bruto_id: string; inicio_ms: number; fim_ms: number }) =>
+    t.bruto_id === x.bruto_id && t.inicio_ms <= x.saida_ms && t.fim_ms >= x.entrada_ms;
+  return p.ia.decisoes.filter(
+    (d) => d.estado === "feita" && (p.corte.sugestoes.some((s) => d.sugestao_ids.includes(s.id) && toca(s)) || (d.ordem.length > 0 && toca(d.ordem[0]))),
+  );
+}

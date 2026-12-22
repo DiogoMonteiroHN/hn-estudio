@@ -1,0 +1,210 @@
+// «O que a IA fez»: montar, e cada escolha com o que viu, ouviu e fez. Desfaz-se, tranca-se, e as perguntas respondem-se.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { predefinicao } from "../base/destinos";
+import { Botao } from "../base/componentes";
+import { chavesEstado } from "../corte/api";
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
+import type { Edicao } from "../corte/edicaoDoProjecto";
+import type { Decisao, Projecto } from "../corte/projecto";
+import { mostrarTrecho } from "../corte/visorEventos";
+import type { NoMontar } from "../montar/contexto";
+import { iaMontar, iaMontarCusto } from "./api";
+import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
+import { dolares } from "./planos";
+import "./ia.css";
+
+// Fora do componente: montar demora uns segundos e continua ao mudar de separador ou de peça.
+interface Montar {
+  aMontar: boolean;
+  avisos: string[];
+  custou: number | null;
+}
+const NADA: Montar = { aMontar: false, avisos: [], custou: null };
+const estados = new Map<string, Montar>();
+const ouvintes = new Set<() => void>();
+function mudar(id: string, e: Montar) {
+  estados.set(id, e);
+  ouvintes.forEach((f) => f());
+}
+
+export function duracaoDoDestino(p: Projecto): [number, number] | null {
+  const d = predefinicao(p.destino.codigo);
+  return d?.duracaoMaxS == null ? null : [d.duracaoMinS ?? 5, d.duracaoMaxS];
+}
+
+/** Monta e junta ao projecto. Devolve o que há a dizer. */
+export async function montar(projecto: Projecto, edicao: Edicao, comIa: boolean): Promise<void> {
+  const { id } = projecto;
+  if (estados.get(id)?.aMontar) return;
+  mudar(id, { ...NADA, aMontar: true });
+  try {
+    const r = await iaMontar(projecto, duracaoDoDestino(projecto), comIa);
+    let serviu = false;
+    const avisos = await edicao.mudarCorte(r.com_ia ? "Montar com a IA" : "Montar com as regras", (p) => {
+      const novo = comMontagem(p, projecto, r);
+      serviu = novo !== null;
+      return novo ?? p;
+    });
+    if (!serviu) avisos.push("Mudaste os cortes enquanto a IA montava, e ficou o que decidiste. Monta outra vez se quiseres.");
+    mudar(id, { aMontar: false, avisos: serviu ? [...r.avisos, ...avisos] : avisos, custou: r.custou > 0 ? r.custou : null });
+  } catch (e) {
+    mudar(id, { ...NADA, avisos: [String(e)] });
+  }
+}
+
+export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
+  const { id } = projecto;
+  const m = useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f);
+      return () => void ouvintes.delete(f);
+    },
+    () => estados.get(id) ?? NADA,
+  );
+  const [temChave, setTemChave] = useState<boolean | null>(null);
+  const [custo, setCusto] = useState<number | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const actual = useRef(projecto);
+  actual.current = projecto;
+
+  const editada = projecto.linha_do_tempo.editada_a_mao;
+  const ouvidos = projecto.corte.transcricoes.length;
+  const vistos = projecto.ia.planos.length;
+  useEffect(() => {
+    if (ouvidos === 0 || m.aMontar) return;
+    let vivo = true;
+    void chavesEstado().then((c) => vivo && setTemChave(c.anthropic)).catch(() => undefined);
+    void iaMontarCusto(actual.current).then((c) => vivo && setCusto(c)).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [id, ouvidos, vistos, m.aMontar]);
+
+  if (ouvidos === 0) return null; // primeiro ouvem-se os brutos
+  const decisoes = projecto.ia.decisoes.filter((d) => d.area === "corte");
+  const perguntas = decisoes.filter((d) => d.estado === "pergunta");
+  const escolhas = decisoes.filter((d) => d.estado !== "pergunta");
+  const fazer = (nome: string, f: (p: Projecto) => Projecto) => {
+    setErro(null);
+    edicao.mudarCorte(nome, f).then((a) => a.length > 0 && setErro(a.join(" "))).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
+  };
+  const total = clipsDeVideo(projecto).reduce((s, c) => s + duracaoDoClip(c), 0);
+
+  return (
+    <section className="cartao corte-pilha" aria-label="As escolhas da IA">
+      <div className="corte-pilha-curta">
+        <h2>As escolhas da IA</h2>
+        <span className="mut pequeno">
+          {escolhas.length > 0
+            ? `${escolhas.length === 1 ? "Fez 1 escolha" : `Fez ${escolhas.length} escolhas`} e o vídeo ficou com ${Math.round(total / 1000)} s. Abre uma para ver porquê.`
+            : "Monta o vídeo todo sozinha e diz porquê. Desfazes ou trancas cada escolha."}
+        </span>
+      </div>
+
+      {perguntas.map((d) => (
+        <div key={d.id} className="ia-pergunta" role="group" aria-label={d.titulo}>
+          <span className="forte">{d.titulo}</span>
+          {d.viu && <span className="mut pequeno">{d.viu}</span>}
+          <div className="corte-linha">
+            <Botao onClick={() => fazer("Tirar o plano", (p) => responder(p, d.id, true))}>Tirar</Botao>
+            <Botao onClick={() => fazer("Deixar o plano", (p) => responder(p, d.id, false))}>Deixar ficar</Botao>
+            <VerDecisao d={d} projecto={projecto} />
+          </div>
+        </div>
+      ))}
+
+      {escolhas.length > 0 && (
+        <ul className="ia-planos">
+          {escolhas.map((d) => (
+            <Escolha key={d.id} d={d} projecto={projecto} editada={editada} fazer={fazer} trancar={() => void edicao.editar(d.trancada ? "Destrancar" : "Trancar", (p) => trancar(p, d.id))} />
+          ))}
+        </ul>
+      )}
+
+      {m.aMontar ? (
+        <p className="mut pequeno" role="status">A IA está a montar. Demora menos de um minuto.</p>
+      ) : editada ? (
+        <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao automático», na linha do tempo, deixa-a montar outra vez.</p>
+      ) : (
+        <div className="corte-pilha-curta">
+          <div>
+            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temChave === null} onClick={() => void montar(projecto, edicao, temChave === true)}>
+              {escolhas.length > 0 ? "Montar outra vez" : temChave === false ? "Montar com as regras do corte" : "Montar com a IA"}
+            </Botao>
+          </div>
+          <span className="mut pequeno">
+            {temChave === false
+              ? "Sem a chave da Anthropic, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
+              : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}${escolhas.length > 0 ? "O que desfizeste, trancaste ou respondeste fica como está." : vistos === 0 ? "Vê antes os brutos com a IA, para ela escolher também pela imagem." : ""}`}
+          </span>
+        </div>
+      )}
+      {m.custou !== null && <p className="mut pequeno" role="status">Custou {dolares(m.custou)}.</p>}
+      {[...m.avisos, ...(erro ? [erro] : [])].map((a) => <p key={a} className="corte-aviso" role="alert">{a}</p>)}
+    </section>
+  );
+}
+
+function Escolha(props: { d: Decisao; projecto: Projecto; editada: boolean; fazer: (nome: string, f: (p: Projecto) => Projecto) => void; trancar: () => void }) {
+  const { d, projecto, fazer } = props;
+  const desfeita = d.estado === "desfeita";
+  // A ordem só se troca numa linha do tempo que a IA ainda monta.
+  const parada = props.editada && d.ordem.length > 0;
+  return (
+    <li className="ia-plano">
+      <details className={"ia-escolha" + (desfeita ? " desfeita" : "")}>
+        <summary>
+          <span>{d.titulo}</span>
+          {desfeita ? <span className="corte-tipo">Desfeito</span> : d.trancada && <span className="corte-tipo">Trancado</span>}
+        </summary>
+        <dl className="montar-ficha">
+          {d.viu && <><dt>Viu</dt><dd>{d.viu}</dd></>}
+          {d.ouviu && <><dt>Ouviu</dt><dd>{d.ouviu}</dd></>}
+          <dt>Fez</dt>
+          <dd>{d.fez}</dd>
+        </dl>
+        <div className="corte-linha">
+          <Botao disabled={parada} title={parada ? "Já trocaste planos à mão: a ordem é a tua" : undefined} onClick={() => fazer(desfeita ? `Voltar a: ${d.titulo}` : `Desfazer: ${d.titulo}`, (p) => trocar(p, d.id))}>
+            {desfeita ? "Voltar a pôr" : "Desfazer"}
+          </Botao>
+          {!desfeita && <Botao aria-pressed={d.trancada} title="Uma escolha trancada não muda quando a IA montar outra vez" onClick={props.trancar}>{d.trancada ? "Destrancar" : "Trancar"}</Botao>}
+          <VerDecisao d={d} projecto={projecto} />
+        </div>
+      </details>
+    </li>
+  );
+}
+
+/** Mostra no visor o trecho de que a escolha fala; com vários, cada clique passa ao seguinte. */
+function VerDecisao({ d, projecto }: { d: Decisao; projecto: Projecto }) {
+  const vez = useRef(0);
+  const trechos = d.ordem.length > 0 ? d.ordem.slice(0, 1) : projecto.corte.sugestoes.filter((s) => d.sugestao_ids.includes(s.id));
+  if (trechos.length === 0) return null;
+  return (
+    <Botao
+      onClick={() => {
+        const t = trechos[vez.current++ % trechos.length];
+        mostrarTrecho({ bruto_id: t.bruto_id, inicio_ms: t.inicio_ms, fim_ms: t.fim_ms, motivo: d.titulo });
+      }}
+    >
+      {trechos.length > 1 ? `Ver (${trechos.length})` : "Ver"}
+    </Botao>
+  );
+}
+
+/** Separador Plano: o que a IA viu no plano debaixo do cursor e porque é que ele está assim. */
+export function PlanoVistoPelaIa({ projecto, clip }: NoMontar) {
+  if (!clip) return null;
+  const comum = (x: { inicio_ms: number; fim_ms: number }) => Math.min(x.fim_ms, clip.saida_ms) - Math.max(x.inicio_ms, clip.entrada_ms);
+  const ve = projecto.ia.planos.filter((x) => x.bruto_id === clip.bruto_id && comum(x) > 300).sort((a, b) => a.inicio_ms - b.inicio_ms);
+  const porque = escolhasDoTrecho(projecto, clip);
+  if (ve.length === 0 && porque.length === 0) return null;
+  return (
+    <section className="cartao" aria-label="O que a IA diz deste plano">
+      <dl className="montar-ficha">
+        {ve.length > 0 && <><dt>Vê</dt><dd>{ve.map((x) => x.descricao).join("; ")}</dd></>}
+        {porque.length > 0 && <><dt>Fez</dt><dd>{porque.map((d) => d.titulo).join("; ")}</dd></>}
+      </dl>
+    </section>
+  );
+}

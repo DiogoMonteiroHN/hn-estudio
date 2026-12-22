@@ -51,4 +51,24 @@ pub struct Decisao {
     pub trancada: bool,
     /// Clips a que diz respeito; vazio = a peça toda.
     pub clip_ids: Vec<String>,
+    /// Os trechos que esta escolha tirou (aceites) ou guardou (recusadas), em `corte.sugestoes`. Desfazer troca-os. Numa
+    /// `pergunta` estão pendentes: tiram-se se o Davi disser que sim.
+    pub sugestao_ids: Vec<String>,
+    /// Só na escolha da ordem: os trechos, pela ordem em que ficam. Vale enquanto `estado` for `feita`.
+    pub ordem: Vec<TrechoDoBruto>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TrechoDoBruto {
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+}
+
+impl Ia {
+    /// A ordem escolhida para os planos, se houver uma em vigor.
+    pub fn ordem(&self) -> &[TrechoDoBruto] {
+        self.decisoes.iter().rev().find(|d| d.estado == "feita" && !d.ordem.is_empty()).map(|d| d.ordem.as_slice()).unwrap_or_default()
+    }
 }

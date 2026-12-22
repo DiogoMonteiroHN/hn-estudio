@@ -116,6 +116,8 @@ pub fn run() {
             ia::comandos::ia_preparar,
             ia::comandos::ia_ver,
             ia::comandos::ia_cancelar,
+            ia::comandos::ia_montar_custo,
+            ia::comandos::ia_montar,
             ia::comandos::ia_imagem,
             // F3 · ligação ao Hub
             hub::hub_entrar,

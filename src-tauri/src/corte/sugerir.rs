@@ -297,7 +297,9 @@ pub fn takes_entre_brutos(brutos: &[Bruto]) -> Vec<Sugestao> {
 /// Todas as sugestões do projecto, a partir das transcrições. Substitui as pendentes; as que o Davi já aceitou ou
 /// recusou mantêm-se (não se lhe pergunta duas vezes a mesma coisa).
 pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
-    let mut v: Vec<Sugestao> = p.corte.sugestoes.iter().filter(|s| s.estado != EstadoSugestao::Pendente).cloned().collect();
+    // Os planos por decidir são perguntas da IA (`ia::montar`): não saem daqui, por isso também não se refazem aqui.
+    let mut v: Vec<Sugestao> =
+        p.corte.sugestoes.iter().filter(|s| s.estado != EstadoSugestao::Pendente || s.tipo == TipoSugestao::Plano).cloned().collect();
     // A mesma sugestão: o mesmo trecho, ou quase (≥ 80% em comum) — analisar de novo mexe os tempos uns milissegundos.
     let ja_decidida = |n: &Sugestao, v: &[Sugestao]| {
         v.iter().filter(|s| s.bruto_id == n.bruto_id && s.tipo == n.tipo).any(|s| {
@@ -332,7 +334,7 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
 
 /// Ordem dos brutos na linha do tempo: primeiro os que têm claquete (cena, plano, take), depois os outros pela ordem
 /// de importação. A chave é uma só para todos, para a ordem ser total (misturar dois critérios dava ordens erradas).
-fn ordem(brutos: &[Bruto]) -> Vec<&Bruto> {
+pub(crate) fn ordem(brutos: &[Bruto]) -> Vec<&Bruto> {
     let mut v: Vec<&Bruto> = brutos.iter().collect();
     // `sort_by_key` é estável: em empate fica a ordem de importação.
     v.sort_by_key(|b| match &b.claquete {
@@ -425,12 +427,14 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
                 .map(|s| (s.inicio_ms, s.fim_ms))
                 .collect()
         };
-        let (pausas, takes) = (aceites(TipoSugestao::Pausa), aceites(TipoSugestao::TakeRepetido));
+        let (pausas, mut takes) = (aceites(TipoSugestao::Pausa), aceites(TipoSugestao::TakeRepetido));
+        takes.extend(aceites(TipoSugestao::Plano)); // o que a IA deixou de fora também não se cola ao vizinho
         for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &pausas, &takes, a.plano_minimo_ms) {
             clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0, cor: None });
             posicao += f - i;
         }
     }
+    let mut clips = crate::ia::ordem::ordenar(clips, p.ia.ordem());
     let v1 = ltd.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video).unwrap();
     // A cor que se deu a um trecho fica com ele: cada clip novo herda a do antigo com que mais coincide. E o nome (id)
     // também: é por ele que se sabe que planos estão trancados, têm efeitos ou foram acertados com a música.

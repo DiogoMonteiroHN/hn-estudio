@@ -247,6 +247,15 @@ const AREAS: Record<string, Area> = {
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   som: area((p) => p.som, (p, som) => ({ ...p, som })),
   imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),
+  // olhos: as escolhas da IA e os cortes que só existem por causa delas (os outros repõem-se pelos `estados`).
+  ia: area(
+    (p) => ({ decisoes: p.ia?.decisoes ?? [], planos: p.corte.sugestoes.filter((s) => s.tipo === "plano") }),
+    (p, x) => ({
+      ...p,
+      ia: { ...p.ia, decisoes: x.decisoes },
+      corte: { ...p.corte, sugestoes: [...p.corte.sugestoes.filter((s) => s.tipo !== "plano"), ...x.planos] },
+    }),
+  ),
 };
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export interface Passo {

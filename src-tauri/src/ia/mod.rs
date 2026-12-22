@@ -4,5 +4,7 @@ pub mod comandos;
 pub mod custo;
 pub mod guardado;
 pub mod medir;
+pub mod montar;
+pub mod ordem;
 pub mod planos;
 pub mod ver;

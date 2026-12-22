@@ -582,6 +582,8 @@ pub enum TipoSugestao {
     Pausa,
     /// Take repetido ou falhado a tirar (fica o melhor).
     TakeRepetido,
+    /// Um plano, ou parte dele, que a IA escolheu deixar de fora (`ia::montar`).
+    Plano,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

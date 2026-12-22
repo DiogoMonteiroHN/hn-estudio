@@ -42,3 +42,73 @@ test("as notas dizem o que há a rever em cada plano", () => {
   assert.equal(n[1].texto, "1,2 s desfocados ou tremidos");
   assert.equal(notas(plano("x", "a", { desfocado: [{ inicio_ms: 0, fim_ms: 4000 }] }))[0].texto, "Desfocado ou tremido");
 });
+
+// ── As escolhas ──
+import { comMontagem, escolhasDoTrecho, responder, semEstesCortes, trancar, trocar } from "../src/ecras/ia/decisoes.ts";
+import { fatiaDe, HISTORICO_VAZIO, andarNoHistorico, registar } from "../src/ecras/corte/edicao.ts";
+
+const corte = (id: string, tipo: string, estado: string, inicio_ms = 0, fim_ms = 1000) => ({ id, tipo, estado, bruto_id: "a", inicio_ms, fim_ms, motivo: "" });
+const decisao = (id: string, sugestao_ids: string[], mais = {}) => ({
+  id, area: "corte", titulo: id, viu: "", ouviu: "", fez: "", estado: "feita", trancada: false, clip_ids: [], sugestao_ids, ordem: [], ...mais,
+});
+const montada = () =>
+  ({
+    brutos: [{ id: "a" }],
+    linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", nome: "", clips: [], mudo: false }] },
+    legendas: { textos: [], blocos: [] },
+    corte: { transcricoes: [], sugestoes: [corte("p1", "pausa", "aceite"), corte("g1", "pausa", "recusada", 5000, 8000), corte("x1", "plano", "aceite", 9000, 9500), corte("q1", "plano", "pendente")] },
+    ia: { planos: [], decisoes: [decisao("pausas", ["p1"]), decisao("guardei", ["g1"]), decisao("tirei", ["x1"]), decisao("pergunta", ["q1"], { estado: "pergunta" })] },
+  }) as unknown as Projecto;
+const estadosDe = (p: Projecto) => Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado]));
+const escolha = (p: Projecto, id: string) => p.ia.decisoes.find((d) => d.id === id)!;
+
+test("desfazer troca só os cortes dessa escolha, nos dois sentidos", () => {
+  const p = trocar(trocar(montada(), "tirei"), "guardei");
+  assert.deepEqual(estadosDe(p), { p1: "aceite", g1: "aceite", x1: "recusada", q1: "pendente" });
+  assert.equal(escolha(p, "tirei").estado, "desfeita");
+  assert.deepEqual(trocar(trocar(montada(), "tirei"), "tirei"), montada());
+  assert.equal(trocar(trancar(montada(), "tirei"), "tirei").ia.decisoes[2].trancada, false);
+  // Uma pergunta não se desfaz: responde-se.
+  assert.deepEqual(trocar(montada(), "pergunta"), montada());
+});
+
+test("responder a uma pergunta decide o corte e tranca", () => {
+  const sim = responder(montada(), "pergunta", true);
+  assert.equal(estadosDe(sim).q1, "aceite");
+  assert.deepEqual([escolha(sim, "pergunta").estado, escolha(sim, "pergunta").trancada], ["feita", true]);
+  assert.equal(estadosDe(responder(montada(), "pergunta", false)).q1, "recusada");
+  assert.deepEqual(responder(sim, "pergunta", false), sim, "já respondida");
+});
+
+test("um corte decidido à mão deixa de ser da IA", () => {
+  const ia = semEstesCortes(montada().ia, ["p1"]);
+  assert.deepEqual(ia.decisoes.map((d) => d.id), ["guardei", "tirei", "pergunta"]);
+  const so = { planos: [], decisoes: [decisao("ordem", [], { ordem: [{}] }), decisao("duas", ["a", "b"])] } as never;
+  assert.deepEqual(semEstesCortes(so, ["a"]).decisoes.map((d) => [d.id, d.sugestao_ids]), [["ordem", []], ["duas", ["b"]]]);
+});
+
+test("a montagem que chega tarde não passa por cima do que se decidiu entretanto", () => {
+  const base = montada();
+  const r = { sugestoes: [], decisoes: [] };
+  assert.equal(comMontagem(montada(), base, r)?.corte.sugestoes.length, 0);
+  assert.equal(comMontagem(trocar(montada(), "tirei"), base, r), null);
+});
+
+test("o desfazer geral repõe as escolhas e os cortes que vieram com elas", () => {
+  const antes = { ...montada(), ia: { planos: [], decisoes: [] }, corte: { transcricoes: [], sugestoes: [corte("p1", "pausa", "pendente"), corte("g1", "pausa", "pendente", 5000, 8000)] } } as unknown as Projecto;
+  const depois = montada();
+  const h = registar(HISTORICO_VAZIO, { nome: "Montar com a IA", antes: fatiaDe(antes), depois: fatiaDe(depois) });
+  const v = andarNoHistorico(depois, h, "desfazer")!;
+  assert.deepEqual(estadosDe(v.p), { p1: "pendente", g1: "pendente" });
+  assert.equal(v.p.ia.decisoes.length, 0);
+  const r = andarNoHistorico(v.p, v.h, "refazer")!;
+  assert.deepEqual(estadosDe(r.p), estadosDe(depois));
+  assert.equal(r.p.ia.decisoes.length, 4);
+});
+
+test("o porquê de um plano são as escolhas que lhe tocam", () => {
+  const ids = (entrada_ms: number, saida_ms: number) => escolhasDoTrecho(montada(), { bruto_id: "a", entrada_ms, saida_ms }).map((d) => d.id);
+  assert.deepEqual(ids(1000, 4000), ["pausas"]);
+  assert.deepEqual(ids(8500, 9000), ["tirei"]);
+  assert.deepEqual(ids(2000, 4000), []);
+});

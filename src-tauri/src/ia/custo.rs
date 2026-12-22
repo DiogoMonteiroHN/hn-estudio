@@ -39,6 +39,12 @@ pub fn estimar(planos: usize, imagens: usize, por_imagem: u64, letras: usize) ->
     (entrada as f64 * e + saida as f64 * s) / 1e6
 }
 
+/// Estimativa de um pedido só de texto: `letras` que se mandam e quantos pedaços há a arrumar.
+pub fn estimar_texto(letras: usize, pedacos: usize) -> f64 {
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    ((FIXO_POR_PEDIDO + letras as u64 / 3) as f64 * e + (2000 + pedacos as u64 * 30) as f64 * s) / 1e6
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Gasto {

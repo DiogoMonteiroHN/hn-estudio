@@ -785,6 +785,26 @@ async function testarOlhos(browser, passo, foto) {
     await esperarTexto(browser, "Falta a chave da Anthropic", 10_000, "não avisa que falta a chave");
     await foto("96-o-que-a-ia-viu");
   });
+
+  await passo("olhos: sem chave monta com as regras do corte, explica cada escolha e não deixa nada por decidir", async () => {
+    const r = await browser.executeAsync((feito) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+      (async () => {
+        // Só se pede a montagem: o projecto do teste fica como estava.
+        const p = await invocar("projecto_abrir", { caminho });
+        const projecto = { ...p, linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false } };
+        const m = await invocar("ia_montar", { projecto, duracaoS: [7, 60], comIa: true });
+        const linha = await invocar("corte_montar", { projecto: { ...projecto, corte: { ...p.corte, sugestoes: m.sugestoes }, ia: { ...p.ia, decisoes: m.decisoes } } });
+        return { com_ia: m.com_ia, avisos: m.avisos, pendentes: m.sugestoes.filter((s) => s.estado === "pendente").length, escolhas: m.decisoes.map((d) => [d.titulo, d.fez]), clips: linha.faixas[0].clips.length };
+      })().then(feito, (x) => feito({ falhou: String(x) }));
+    });
+    if (r.falhou) throw new Error(r.falhou);
+    console.log(`[olhos] ${JSON.stringify(r)}`);
+    if (r.com_ia || !r.avisos.some((a) => a.includes("falta a chave"))) throw new Error(`sem chave devia dizê-lo: ${JSON.stringify(r)}`);
+    if (r.pendentes > 0 || !(r.clips > 0) || r.escolhas.some(([t, f]) => !t || !f)) throw new Error(`montagem incompleta: ${JSON.stringify(r)}`);
+    await esperarTexto(browser, "As escolhas da IA", 5_000, "falta o cartão «As escolhas da IA»");
+  });
 }
 
 const batidasNoEcra = (browser) => browser.execute(() => {

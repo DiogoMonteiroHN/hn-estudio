@@ -190,7 +190,7 @@ pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], a
 }
 
 /// A frase para o ecrã quando a chamada nem chegou a ter resposta.
-fn erro(e: anthropic::CallError) -> String {
+pub(super) fn erro(e: anthropic::CallError) -> String {
     match e {
         anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::Authentication => {
             "a Anthropic recusou a chave: confirma-a nas definições".into()
