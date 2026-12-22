@@ -283,7 +283,7 @@ const CORTE: Record<VistaDaCor, number> = { depois: 0, metade: 0.5, antes: 1 };
 const PREPARAR_MS = 1500;
 
 /** Abaixo disto a tela passa a metade do tamanho: mais vale fluida do que a tremer. */
-const LENTO_MS = 45;
+const LENTO_MS = 60;
 
 export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVisor; t: number; fps: number; vista: VistaDaCor; destino: [number, number] }) {
   const lugar = useRef<HTMLDivElement>(null);
@@ -318,7 +318,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     let desenhada: { chave: string; tabelas: Tabelas; quadro: Quadro | null; mascara: Mascaras | null; outra: Mascaras | null } | null = null;
     let antes = 0;
     let medido = 0;
-    let lentos = 0;
+    /** Sem placa gráfica desenha-se mais pequeno enquanto toca (1, 2 ou 4 vezes); parado, vê-se sempre inteiro. */
+    let encolhe = 1;
+    let lento = 0;
+    let tocava = false;
     const sombras = [new Sombra(), new Sombra()] as const;
     const porFolhas = (e: QuadrosDoClip | null) =>
       (e?.folhas ?? []).filter((f) => {
@@ -376,14 +379,19 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       const doOutro = pronta ? quadroDe(outro!.efeitos, antesDoCorte ? n - dentro!.janela.corte : n - Math.round((outro!.clip.posicao_ms * fps) / 1000)) : null;
       const outraMascara = pronta ? mascaraDe(doOutro, outro!.camadas, pronta.video) : null;
       sitio.dataset.camadas = !quadro?.separacao ? "nao" : mascara ? "sim" : "a-ler";
+      const tamanho = [l, a].map((x) => Math.round(x / (video.paused ? 1 : encolhe)));
+      if (tela.width !== tamanho[0]) [tela.width, tela.height] = tamanho;
       const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}|${pronta?.video.currentTime}`;
       if (desenhada?.chave === chave && desenhada.tabelas === tab && desenhada.quadro === quadro && desenhada.mascara === mascara && desenhada.outra === outraMascara) return;
       desenhada = { chave, tabelas: tab, quadro, mascara, outra: outraMascara };
       desenhado = quadro;
-      if (!video.paused && tela.width === l) {
-        lentos = agora - antes > LENTO_MS && agora - antes < 1000 ? lentos + 1 : Math.max(0, lentos - 1);
-        if (lentos > 20) [tela.width, tela.height] = [Math.round(l / 2), Math.round(a / 2)];
+      if (!video.paused && tocava) {
+        const passou = agora - antes;
+        lento = passou > LENTO_MS ? lento + Math.min(passou, 500) : Math.max(0, lento - 50);
+        // Conta-se em tempo e não em imagens: a 3 por segundo, esperar por 20 lentas eram 7 segundos aos soluços.
+        if (lento > 700 && encolhe < 4) [encolhe, lento] = [encolhe * 2, 0];
       }
+      tocava = !video.paused;
       antes = agora;
       const este: Plano = { fonte: video, medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro, mascaras: mascara };
       if (dentro && pronta && outro?.tabelas) {
