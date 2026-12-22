@@ -85,9 +85,11 @@ uniform bool comLuz; uniform vec3 luzU, luzV, luz, luzCor;
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
 vec3 ler(vec2 p) {
+  // Quase sempre não há rasto: uma leitura e mais nada.
+  if (posicoes == 1) return texture(imagem, vec2(dot(baseU, vec3(p, 1)), dot(baseV, vec3(p, 1))) / destino).rgb;
   vec3 s = vec3(0);
   for (int i = 0; i < posicoes; i++) {
-    float q = posicoes == 1 ? 1. : float(i) / float(posicoes - 1);
+    float q = float(i) / float(posicoes - 1);
     s += texture(imagem, vec2(dot(mix(antesU, baseU, q), vec3(p, 1)), dot(mix(antesV, baseV, q), vec3(p, 1))) / destino).rgb;
   }
   return s / float(posicoes);

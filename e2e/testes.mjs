@@ -258,6 +258,27 @@ function duracoesDoVideo(ficheiro) {
   return (r.stdout ?? "").trim().split(/\s+/).map(Number);
 }
 
+/** Corre na página: uma conta e um desenho sempre iguais, para se saber quanto vale a máquina nesta corrida. */
+function medirAMaquina() {
+  const melhor = (f) => Math.min(...[0, 1, 2].map(() => { const t = performance.now(); f(); return performance.now() - t; }));
+  let x = 1;
+  const conta = melhor(() => { for (let i = 0; i < 2e7; i++) x = (Math.imul(x, 1103515245) + 12345) | 0; });
+  const gl = Object.assign(document.createElement("canvas"), { width: 540, height: 960 }).getContext("webgl2");
+  if (!gl) return { conta: Math.round(conta), desenho: null, placa: "sem WebGL2" };
+  const p = gl.createProgram();
+  const por = (tipo, s) => { const o = gl.createShader(tipo); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); };
+  por(gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0, 1); }");
+  por(gl.FRAGMENT_SHADER, "#version 300 es\nprecision highp float; out vec4 c; void main() { float s = 0.; for (int i = 0; i < 32; i++) s += sin(gl_FragCoord.x * .01 + float(i)); c = vec4(s); }");
+  gl.linkProgram(p);
+  gl.useProgram(p);
+  const ponto = new Uint8Array(4);
+  const desenho = melhor(() => { for (let i = 0; i < 5; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, ponto); });
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const placa = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "placa por dizer").slice(0, 70);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return { conta: Math.round(conta), desenho: Math.round(desenho), placa };
+}
+
 /** As cores que o visor mostra, em blocos (média ponto a ponto). */
 async function coresNoVisor(browser) {
   // Média ponto a ponto: encolher a imagem com o `drawImage` deu 7,5 de diferença onde há 0,6 (medido a 22/12/2026).
@@ -649,6 +670,45 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     const cores = await coresNoVisor(browser);
     noVisor = { t: (await visor(browser)).t, cores };
     await foto("9285-cor-profissional");
+  });
+
+  // Um número para comparar entre corridas: as imagens por segundo do visor e, ao lado, quanto valia a máquina nesse momento.
+  // Só diz; não falha. O que o plano tem vai na linha: só se comparam corridas com o mesmo.
+  await passo("desempenho do visor, para comparar entre corridas", async () => {
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    await browser.keys("Home");
+    await browser.pause(800);
+    const maquina = await browser.execute(medirAMaquina);
+    await browser.execute(() => {
+      const vezes = (window.__desempenho = []);
+      const de = WebGL2RenderingContext.prototype.texImage2D;
+      let desenhos = 0;
+      WebGL2RenderingContext.prototype.texImage2D = function (...x) {
+        if (x[x.length - 1] instanceof HTMLVideoElement) desenhos++;
+        return de.apply(this, x);
+      };
+      window.__desempenhoFim = () => void (WebGL2RenderingContext.prototype.texImage2D = de);
+      const ver = () => {
+        const v = document.querySelector("video.activo");
+        if (window.__desempenho !== vezes) return;
+        vezes.push({ agora: performance.now(), toca: Boolean(v && !v.paused), desenhos, t: document.querySelector(".visor-palco")?.dataset.t, largura: document.querySelector(".visor-imagem canvas")?.width ?? 0 });
+        requestAnimationFrame(ver);
+      };
+      ver();
+    });
+    if ((await clicarBotao(browser, "Tocar")) !== "ok") throw new Error("botão «Tocar» indisponível");
+    await browser.pause(4000);
+    const m = await browser.execute(() => {
+      const v = window.__desempenho.filter((x) => x.toca);
+      window.__desempenho = null;
+      window.__desempenhoFim();
+      return { v, tem: [...document.querySelectorAll(".visor-imagem")].map((x) => ({ ...x.dataset })) };
+    });
+    await clicarBotao(browser, "Parar");
+    if (m.v.length < 2) return console.log("[desempenho] o vídeo não tocou: sem número");
+    const s = (m.v.at(-1).agora - m.v[0].agora) / 1000;
+    const instantes = new Set(m.v.map((x) => x.t)).size;
+    console.log(`[desempenho] visor: ${(instantes / s).toFixed(1)} imagens e ${((m.v.at(-1).desenhos - m.v[0].desenhos) / s).toFixed(1)} desenhos por segundo, tela a ${m.v.at(-1).largura} de largura (cor, cantos, 2 efeitos, luz e câmara) · máquina: conta ${maquina.conta} ms, desenho ${maquina.desenho} ms, ${maquina.placa}`);
   });
 
   // Uma transição para o terceiro plano: o visor junta os dois, e o vídeo tem de sair igual a meio dela.

@@ -117,3 +117,10 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   o vídeo ter uma imagem filmada por cada uma dele: com 50 num vídeo a 25, até metade; com 25, não abranda, e o ecrã di-lo.
 - **A tocar,** o visor troca de velocidade de uma vez, sem a rampa. Parado e no vídeo, a rampa é a mesma.
 - **Dividir** um plano a meio do trecho: a segunda metade fica à velocidade normal, e pode ver-se um salto no corte.
+
+## O visor sem placa gráfica
+- **Um plano sem acabamento não passa pelo motor:** zero desenhos. A cor simples também não.
+- **Medido a 22/12/2026** no editor inteiro, 1080×1920, sem placa e com o processador travado 4 vezes: sem nada, 41 a 59 imagens por segundo; com
+  acabamento, 8 desenhos por segundo, iguais em `fe98151`, `4ca3b96` e `9ec9f18`; numa passagem de foco, 5 a 6. Desde `95e23a3`, 11 e 10.
+- **No ensaio do Windows,** a linha `[desempenho]` diz as imagens por segundo do visor e, ao lado, uma conta e um desenho sempre iguais. Uma descida com
+  a máquina na mesma é do editor; se a máquina também desceu, é dela.
