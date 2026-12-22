@@ -35,18 +35,10 @@ function Visuais({ c }: { c: DoClip }) {
 export function VisuaisProntos(m: NoMontar) {
   const c = useImagemDoClip(m);
   if (!m.clip) return null;
-  const todos = clipsDeVideo(m.projecto);
   return (
     <section className="cartao im-cartao" aria-label="Visuais prontos">
       <h2>Visual</h2>
       <Visuais c={c} />
-      {todos.length > 1 && (
-        <div>
-          <Botao onClick={c.visualEmTodos}>
-            Pôr este visual em todos
-          </Botao>
-        </div>
-      )}
       {c.nota && <p className="corte-aviso" role="status">{c.nota}</p>}
     </section>
   );

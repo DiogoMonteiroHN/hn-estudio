@@ -6,7 +6,8 @@ import { nomeDaCurva } from "../corte/api";
 import { CONTROLOS, COR_NEUTRA, eNeutra } from "../corte/corDoClip";
 import { porPrevia, type VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo, comClips } from "../corte/edicao";
-import type { AjusteDeCor, Clip } from "../corte/projecto";
+import type { AjusteDeCor, Clip, Projecto } from "../corte/projecto";
+import { visualEmTodos } from "../imagem/doClip"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import "./cor.css";
 
@@ -33,11 +34,12 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
   const bruto = projecto.brutos.find((b) => b.id === clip.bruto_id);
   const guardada = clip.cor ?? COR_NEUTRA;
 
-  const mudar = (nome: string, f: (c: Clip) => AjusteDeCor | null) => {
+  /** `resto`: o que mais muda no mesmo passo do «Desfazer». */
+  const mudar = (nome: string, f: (c: Clip) => AjusteDeCor | null, resto: (q: Projecto) => Projecto = (q) => q) => {
     setNota(null);
     return edicao.editar(nome, (q) =>
       comClips(
-        q,
+        resto(q),
         clipsDeVideo(q).map((c) => {
           const cor = f(c);
           return { ...c, cor: eNeutra(cor) ? null : cor };
@@ -75,7 +77,8 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
         />
       ))}
       <div className="corte-linha">
-        <Botao disabled={clips.length < 2} title="Põe em todos os planos a cor deste" onClick={() => void mudar("Cor em todos os planos", () => clip.cor ?? null)}>
+        <Botao disabled={clips.length < 2} title="Põe em todos os planos o visual e os ajustes deste"
+          onClick={() => void mudar("Cor em todos os planos", () => clip.cor ?? null, (q) => visualEmTodos(q, clip.id, clipsDeVideo(q).map((c) => c.id)))}>
           Aplicar a todos os planos
         </Botao>
         <Botao disabled={eNeutra(clip.cor)} onClick={() => void neste("Repor a cor", null)}>Repor este plano</Botao>
