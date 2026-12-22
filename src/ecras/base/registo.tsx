@@ -26,6 +26,7 @@ import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { TresVersoes } from "../ia/TresVersoes"; // olhos
 import { EspectadorCritico } from "../ia/Espectador"; // olhos
+import { ContaDaAula } from "../ia/ContaDaAula"; // olhos
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
@@ -55,6 +56,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
   { onde: "ia-fez", Componente: ObjectivoDoVideo }, // olhos
+  { onde: "ia-fez", Componente: ContaDaAula }, // olhos: só em vídeos compridos, antes de montar
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos

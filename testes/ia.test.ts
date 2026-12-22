@@ -155,6 +155,7 @@ test("o objectivo propõe-se pelo título, e sem pistas não se inventa", () => 
   assert.equal(de("Testemunho de uma aluna"), "testemunho");
   assert.equal(de("3 erros com a lima"), "falar");
   assert.equal(de("Kit novo de cores"), "produto");
+  assert.equal(de("Promoção de Natal: verniz gel"), "produto");
   assert.equal(de("Natal"), null);
   assert.equal(de("Gelado na praia"), null, "«gel» só como palavra inteira");
 });
@@ -319,4 +320,12 @@ test("usar uma versão troca a montagem toda e desfaz-se; com outro material já
   assert.equal(trazer(p, "v", 0, "novo"), p);
   const semPrimeiro = { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [clip("c2", 6000, 8000, 0)] }] } } as Projecto;
   assert.deepEqual(trazer(semPrimeiro, "v", 0, "novo").linha_do_tempo.faixas[0].clips.map((c) => c.id), ["novo", "c2"]);
+});
+
+test("uma pergunta respondida já não parece por responder", () => {
+  const p = montada() as unknown as Projecto;
+  const com = (titulo: string) => ({ ...p, ia: { ...p.ia, decisoes: p.ia.decisoes.map((d) => (d.id === "pergunta" ? { ...d, titulo } : d)) } }) as Projecto;
+  const diz = (titulo: string, tirar: boolean) => responder(com(titulo), "pergunta", tirar).ia.decisoes.find((d) => d.id === "pergunta")!.titulo;
+  assert.equal(diz("Lê-se «Gelish» em 2 planos. Tiro do vídeo?", true), "Tirei: lê-se «Gelish» em 2 planos");
+  assert.equal(diz("Tiro este plano desfocado?", false), "Deixei ficar («Tiro este plano desfocado?»)");
 });

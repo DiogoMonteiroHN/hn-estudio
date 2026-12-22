@@ -57,6 +57,18 @@ pub fn estimar_leitura(palavras: usize) -> f64 {
     ((partes * 2000.0 + palavras as f64 * 10.0) * e + (partes * 900.0 + palavras as f64 * 3.5) * s) / 1e6
 }
 
+/// Ler o texto de uma aula na forma compacta (`corte/compacto.rs`). ⚠️ Por acertar com a primeira aula paga.
+pub fn estimar_leitura_compacta(palavras: usize) -> f64 {
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    let partes = palavras.div_ceil(crate::corte::compacto::PALAVRAS_POR_PARTE) as f64;
+    ((partes * 2200.0 + palavras as f64 * 2.2) * e + partes * 2000.0 * s) / 1e6
+}
+
+/// Transcrever, pelo preço do primeiro pedido a sério: 73,8 s por 0,0045 $.
+pub fn transcrever(duracao_ms: i64) -> f64 {
+    duracao_ms as f64 / 1000.0 * 0.0045 / 73.8
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Gasto {

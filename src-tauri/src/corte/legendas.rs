@@ -373,4 +373,21 @@ mod testes {
         p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 5000, posicao_ms: 4000, velocidade: 1.0, cor: None, camara: None }];
         assert_eq!(palavras_na_linha_do_tempo(&p)[0].inicio_ms, 500);
     }
+
+    /// Quanto diferem as legendas por regras das que a IA partiu, no mesmo texto: `HN_PROJECTO=<ficheiro .hnestudio> cargo test --lib
+    /// compara_legendas -- --ignored --nocapture`. O projecto tem dados da casa: fica fora do git.
+    #[test]
+    #[ignore = "precisa de um projecto já lido pela IA, em HN_PROJECTO"]
+    fn compara_legendas() {
+        let p = crate::projecto::abrir(std::path::Path::new(&std::env::var("HN_PROJECTO").expect("HN_PROJECTO"))).unwrap();
+        let (palavras, quebras) = (palavras_das_legendas(&p).0, quebras_na_linha_do_tempo(&p));
+        let por_regras = super::super::compacto::inicios_de_legenda(&palavras).into_iter().map(|i| palavras[i as usize].inicio_ms).collect();
+        let (ia, regras) = (blocos(&palavras, &p.legendas.estilo, &quebras), blocos(&palavras, &p.legendas.estilo, &por_regras));
+        let comeca = |v: &[BlocoLegenda]| v.iter().map(|b| b.inicio_ms).collect::<std::collections::BTreeSet<_>>();
+        let iguais = comeca(&ia).intersection(&comeca(&regras)).count();
+        println!("IA {} legendas, regras {}; {iguais} começam no mesmo sítio", ia.len(), regras.len());
+        for (a, b) in ia.iter().zip(&regras).take(40) {
+            println!("{:<40} | {}", a.texto, b.texto);
+        }
+    }
 }

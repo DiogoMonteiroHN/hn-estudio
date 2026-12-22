@@ -24,6 +24,13 @@ export function trocar(p: Projecto, id: string): Projecto {
 
 export const trancar = (p: Projecto, id: string): Projecto => ({ ...p, ia: comDecisao(p, id, (d) => ({ ...d, trancada: !d.trancada })) });
 
+/** «Lê-se «X» em 1 plano. Tiro do vídeo?» → «Tirei: lê-se «X» em 1 plano»: na lista já não parece por responder. */
+function respondida(titulo: string, tirar: boolean): string {
+  const fiz = tirar ? "Tirei" : "Deixei ficar";
+  const t = titulo.replace(/\s*Tiro[^?.]*\?\s*$/, "").replace(/[.?\s]+$/, "");
+  return t ? `${fiz}: ${t[0].toLocaleLowerCase("pt-PT")}${t.slice(1)}` : `${fiz} («${titulo}»)`;
+}
+
 /** Responde a uma pergunta. Fica trancada: a IA não a volta a fazer. */
 export function responder(p: Projecto, id: string, tirar: boolean): Projecto {
   const d = p.ia.decisoes.find((x) => x.id === id);
@@ -31,7 +38,7 @@ export function responder(p: Projecto, id: string, tirar: boolean): Projecto {
   return {
     ...p,
     corte: comEstado(p, d.sugestao_ids, () => (tirar ? "aceite" : "recusada")),
-    ia: comDecisao(p, id, (x) => ({ ...x, estado: "feita", trancada: true, fez: tirar ? "Saiu, como disseste." : "Ficou, como disseste." })),
+    ia: comDecisao(p, id, (x) => ({ ...x, estado: "feita", trancada: true, titulo: respondida(x.titulo, tirar), fez: tirar ? "Saiu, como disseste." : "Ficou, como disseste." })),
   };
 }
 

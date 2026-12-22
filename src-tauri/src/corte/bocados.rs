@@ -18,7 +18,6 @@ const SILENCIO_CERTO_MS: i64 = 500;
 const SOBREPOSICAO_MS: i64 = 10_000;
 
 pub const PALAVRAS_NO_MAXIMO: usize = 1500;
-const PALAVRAS_NO_MINIMO: usize = 1000;
 /// O fim da parte anterior, que a IA também lê: uma frase repetida pode ter ficado dos dois lados.
 const PALAVRAS_DE_ANTES: usize = 80;
 
@@ -73,11 +72,11 @@ pub fn juntar(partes: Vec<(Bocado, Vec<Palavra>)>) -> Vec<Palavra> {
 }
 
 /// Onde partir o texto: na maior pausa. Cada parte é (primeira palavra que se lê, primeira que conta, fim).
-pub fn do_texto(palavras: &[Palavra]) -> Vec<(usize, usize, usize)> {
+pub fn do_texto(palavras: &[Palavra], maximo: usize) -> Vec<(usize, usize, usize)> {
     let mut v = Vec::new();
     let mut de = 0;
-    while palavras.len() - de > PALAVRAS_NO_MAXIMO {
-        let fim = (de + PALAVRAS_NO_MINIMO..=de + PALAVRAS_NO_MAXIMO).max_by_key(|&i| palavras[i].inicio_ms - palavras[i - 1].fim_ms).unwrap_or(de + PALAVRAS_NO_MAXIMO);
+    while palavras.len() - de > maximo {
+        let fim = (de + maximo * 2 / 3..=de + maximo).max_by_key(|&i| palavras[i].inicio_ms - palavras[i - 1].fim_ms).unwrap_or(de + maximo);
         v.push((de.saturating_sub(PALAVRAS_DE_ANTES), de, fim));
         de = fim;
     }
@@ -208,12 +207,12 @@ mod testes {
     #[test]
     fn o_texto_parte_se_na_maior_pausa_e_leva_o_fim_da_parte_anterior() {
         let p: Vec<Palavra> = (0..4000i64).map(|i| w("a", i * 400 + if i >= 1200 { 3000 } else { 0 }, i * 400 + 300 + if i >= 1200 { 3000 } else { 0 })).collect();
-        let v = do_texto(&p);
+        let v = do_texto(&p, PALAVRAS_NO_MAXIMO);
         assert_eq!(v[0], (0, 0, 1200));
         assert_eq!((v[1].0, v[1].1), (1120, 1200));
         assert!(v.iter().all(|x| x.2 - x.1 <= PALAVRAS_NO_MAXIMO) && v.windows(2).all(|x| x[0].2 == x[1].1) && v.last().unwrap().2 == 4000);
-        assert_eq!(do_texto(&p[..10]), [(0, 0, 10)]);
-        assert_eq!(do_texto(&[]), [(0, 0, 0)]);
+        assert_eq!(do_texto(&p[..10], PALAVRAS_NO_MAXIMO), [(0, 0, 10)]);
+        assert_eq!(do_texto(&[], PALAVRAS_NO_MAXIMO), [(0, 0, 0)]);
     }
 
     /// Com o ffmpeg a sério: 31 minutos de som, a rede cai na segunda parte, e à segunda só se pede o que falta.

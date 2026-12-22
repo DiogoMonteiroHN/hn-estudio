@@ -1,6 +1,7 @@
 //! Frente «olhos»: a IA vê os brutos (ver `docs/fase-2.md`).
 
 pub mod aprender;
+pub mod aula;
 pub mod comandos;
 pub mod custo;
 pub mod espectador;

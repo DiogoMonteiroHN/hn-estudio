@@ -32,6 +32,8 @@ pub struct Ficha {
     /// A duração do destino não manda.
     pub sem_limite: bool,
     pub capitulos: bool,
+    /// Material comprido: a fala lê-se numa forma compacta, com as legendas feitas por regras, e monta-se por partes (`aula.rs`).
+    pub por_partes: bool,
     /// As intenções das versões que se propõem do mesmo material (`propostas.rs`).
     pub versoes: Vec<Versao>,
     pub pausa_minima_ms: i64,

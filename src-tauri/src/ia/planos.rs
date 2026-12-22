@@ -13,6 +13,10 @@ const MINIMO_MS: i64 = 2500;
 const PLANOS_NO_MAXIMO: i64 = 45;
 /// Diferença (0–255) abaixo da qual a imagem está parada: um plano parado pode ser três vezes mais comprido.
 const PARADO: f32 = 5.0;
+/// A partir daqui um bruto é uma aula ou parecido: mostra-se à IA só o que muda.
+pub const COMPRIDO_MS: i64 = 10 * 60_000;
+/// Diferença (0–255) num dos 16×9 cantos da imagem a partir da qual já não é a mesma.
+const MUDOU_UM_CANTO: f32 = 8.0;
 /// Amostras de cada lado que se comparam (1 s).
 const LADO: usize = 5;
 /// Um corte a esta distância de outro é um clarão ou uma imagem solta, não um plano.
@@ -111,10 +115,51 @@ pub fn dividir(bruto_id: &str, m: &Medidas, palavras: &[Palavra]) -> Vec<PlanoVi
     v
 }
 
-/// Que momentos mostrar à IA: um por cada 4 s, de 1 a 4, repartidos pelo plano, cada um no ponto mais nítido por perto.
+/// A média do que se vê num plano (`None` sem amostras).
+fn media(m: &Medidas, p: &PlanoVisto) -> Option<Vec<f32>> {
+    let dele: Vec<&Vec<f32>> = m.amostras.iter().zip(&m.quadros).filter(|(a, _)| a.ms >= p.inicio_ms && a.ms < p.fim_ms).map(|(_, q)| q).collect();
+    let n = dele.len() as f32;
+    let mut s = vec![0f32; dele.first()?.len()];
+    dele.iter().for_each(|q| s.iter_mut().zip(q.iter()).for_each(|(a, b)| *a += b / n));
+    Some(s)
+}
+
+/// Vê-se o mesmo: nenhum canto da imagem mudou. Olha-se para o ponto que mais mudou, porque uma frase nova no quadro quase não
+/// mexe na média da imagem toda.
+fn o_mesmo(a: &[f32], b: &[f32]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() < MUDOU_UM_CANTO)
+}
+
+/// A imagem está parada do princípio ao fim do plano.
+fn parado(m: &Medidas, p: &PlanoVisto) -> bool {
+    let Some(tudo) = media(m, p) else { return true };
+    let terco = (p.fim_ms - p.inicio_ms) / 3;
+    [(p.inicio_ms, p.inicio_ms + terco), (p.fim_ms - terco, p.fim_ms)]
+        .into_iter()
+        .filter_map(|(inicio_ms, fim_ms)| media(m, &PlanoVisto { inicio_ms, fim_ms, ..Default::default() }))
+        .all(|x| o_mesmo(&x, &tudo))
+}
+
+/// Num bruto comprido, os planos em que se vê o mesmo que num anterior (o índice dele): mostra-se à IA só o primeiro. Num curto,
+/// nenhum: aí uma diferença pequena pode ser o passo seguinte.
+pub fn iguais(m: &Medidas, planos: &[PlanoVisto]) -> Vec<Option<usize>> {
+    if m.duracao_ms < COMPRIDO_MS {
+        return vec![None; planos.len()];
+    }
+    let medias: Vec<Option<Vec<f32>>> = planos.iter().map(|p| if p.papel.is_empty() && parado(m, p) { media(m, p) } else { None }).collect();
+    let mut v: Vec<Option<usize>> = Vec::with_capacity(planos.len());
+    for i in 0..planos.len() {
+        let igual = medias[i].as_ref().and_then(|x| (0..i).find(|&j| v[j].is_none() && medias[j].as_ref().is_some_and(|y| o_mesmo(x, y))));
+        v.push(igual);
+    }
+    v
+}
+
+/// Que momentos mostrar à IA: um por cada 4 s, de 1 a 4, repartidos pelo plano, cada um no ponto mais nítido por perto. Num bruto
+/// comprido chega um se a imagem está parada, e dois se muda.
 pub fn fotogramas(m: &Medidas, p: &PlanoVisto) -> Vec<i64> {
     let dura = p.fim_ms - p.inicio_ms;
-    let n = ((dura + 2000) / 4000).clamp(1, 4);
+    let n = if m.duracao_ms >= COMPRIDO_MS { if parado(m, p) { 1 } else { 2 } } else { ((dura + 2000) / 4000).clamp(1, 4) };
     let mut v: Vec<i64> = (0..n)
         .map(|k| {
             let alvo = p.inicio_ms + dura * (2 * k + 1) / (2 * n);
@@ -193,5 +238,23 @@ mod testes {
         assert_eq!((f.len(), f[0]), (3, 2600));
         assert!(f.windows(2).all(|x| x[0] < x[1]));
         assert_eq!(fotogramas(&m, &p(3000, 4000)).len(), 1);
+    }
+
+    /// Vinte minutos: quadro A, quadro B, outra vez o A, e o A com uma frase nova num canto.
+    #[test]
+    fn num_bruto_comprido_so_se_mostra_o_que_muda() {
+        let mut m = medidas(&[(300, 60.0, false), (300, 120.0, false), (300, 60.0, false), (300, 60.0, false)]);
+        let n = m.quadros.len();
+        m.quadros[n * 3 / 4..].iter_mut().for_each(|q| q[2] = 75.0);
+        let planos: Vec<PlanoVisto> = (0..4).map(|k| PlanoVisto { id: k.to_string(), inicio_ms: k * 300_000, fim_ms: (k + 1) * 300_000, ..Default::default() }).collect();
+        assert_eq!(iguais(&m, &planos), [None, None, Some(0), None], "a frase nova no canto conta");
+        assert!(planos.iter().all(|p| fotogramas(&m, p).len() == 1), "parado: chega uma imagem");
+        let tudo = PlanoVisto { inicio_ms: 0, fim_ms: 600_000, ..Default::default() };
+        assert_eq!(fotogramas(&m, &tudo).len(), 2);
+        // Num vídeo curto não se poupa.
+        let c = medidas(&[(20, 60.0, false), (20, 60.0, false)]);
+        let p: Vec<PlanoVisto> = (0..2).map(|k| PlanoVisto { inicio_ms: k * 20_000, fim_ms: (k + 1) * 20_000, ..Default::default() }).collect();
+        assert_eq!(iguais(&c, &p), [None, None]);
+        assert_eq!(fotogramas(&c, &p[0]).len(), 4);
     }
 }

@@ -187,7 +187,9 @@ pub async fn perguntar(cliente: &anthropic::Client, o: &Objectivo, texto: String
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
+    let espera = crate::corte::pesado::espera("A IA a ver o vídeo montado");
     let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ligacao::frase)?;
+    drop(espera);
     let mut gasto = Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     let resposta = r.parsed_output.map_err(|e| match e {
@@ -195,6 +197,16 @@ pub async fn perguntar(cliente: &anthropic::Client, o: &Objectivo, texto: String
         e => format!("a resposta da IA veio estragada ({e})"),
     });
     Ok((resposta, gasto))
+}
+
+/// Que bruto se via neste momento do vídeo, e em que tempo dele.
+fn no_bruto(p: &Projecto, aos_ms: i64) -> (String, i64) {
+    let mut clips: Vec<_> = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == crate::projecto::TipoFaixa::Video).flat_map(|f| &f.clips).collect();
+    clips.sort_by_key(|c| c.posicao_ms);
+    match clips.iter().rev().find(|c| c.posicao_ms <= aos_ms) {
+        Some(c) => (c.bruto_id.clone(), (c.entrada_ms + ((aos_ms - c.posicao_ms) as f64 * c.velocidade) as i64).min(c.saida_ms)),
+        None => Default::default(),
+    }
 }
 
 /// A crítica, já validada. `antes`: o que ficou recusado da outra vez continua recusado.
@@ -209,9 +221,13 @@ pub fn fazer(p: &Projecto, m: &Mesa, r: Resposta, total_ms: i64) -> Critica {
             let fixas: Vec<AccaoFixa> = x.accoes.iter().filter_map(|a| fixar(a, m)).collect();
             // Meia correcção pode ser pior do que nenhuma: ou se pode fazer toda, ou fica só escrita.
             let todas = fixas.len() == x.accoes.len();
+            let aos_ms = ((x.aos_s.max(0.0) * 1000.0) as i64).min(total_ms);
+            let (bruto_id, no_bruto_ms) = no_bruto(p, aos_ms);
             Ponto {
                 id: novo_id(),
-                aos_ms: ((x.aos_s.max(0.0) * 1000.0) as i64).min(total_ms),
+                aos_ms,
+                bruto_id,
+                no_bruto_ms,
                 o_que: curto(x.o_que.trim(), 200),
                 porque: curto(x.porque.trim(), 240),
                 correccao: curto(x.correccao.trim(), 240),
@@ -304,6 +320,11 @@ mod testes {
         c.pontos[0].estado = "recusado".into();
         let m = pedir::mesa(&q, &a());
         assert!(texto(&q, &m).contains("Já recusou:\n- A música tapa a voz") && !texto(&q, &m).contains("- Fora"));
+        // O momento fica também preso ao bruto, para a marca andar com o plano.
+        let c = &q.linha_do_tempo.faixas[0].clips;
+        if let Some(c) = c.iter().find(|c| c.posicao_ms <= 2000 && c.posicao_ms + c.duracao_ms() > 2000) {
+            assert_eq!(no_bruto(&q, 2000), (c.bruto_id.clone(), c.entrada_ms + 2000 - c.posicao_ms));
+        }
         // O primeiro plano começa no zero, e o segundo quando ele acaba.
         let t = texto(&q, &m);
         assert!(t.contains("no vídeo: 1 aos 0.0 s; 2 aos 3.0 s"), "{t}");

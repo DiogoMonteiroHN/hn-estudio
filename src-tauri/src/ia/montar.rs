@@ -174,14 +174,14 @@ pub struct Montagem {
     pub capitulos: Vec<CapituloPedido>,
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CapituloPedido {
     /// O pedaço em que o assunto começa.
     pub pedaco: u32,
     pub titulo: String,
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Fora {
     pub pedacos: Vec<u32>,
     /// Título curto da escolha, no passado («Tirei o plano desfocado do frasco»).
@@ -190,7 +190,7 @@ pub struct Fora {
     pub porque: String,
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Aparo {
     pub pedaco: u32,
     /// Segundos a partir do início do pedaço: o que fica vai de `de` até `ate`.
@@ -198,7 +198,7 @@ pub struct Aparo {
     pub ate: f64,
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Pergunta {
     pub pedacos: Vec<u32>,
     /// Uma pergunta de sim ou não sobre tirar estes pedaços do vídeo.
@@ -515,7 +515,7 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         let porque = m.fora.iter().find(|g| g.pedacos.iter().filter_map(indice).any(|k| k == i)).map(|g| frase(&g.porque)).unwrap_or_default();
         (format!("A IA tirava «{}». {porque} Tiro?", curto(&v[i].ouve, 70)).replace("  ", " "), vec![i], String::new())
     });
-    let da_resposta = m.perguntas.iter().take(2).filter(|q| !q.pergunta.trim().is_empty()).map(|q| {
+    let da_resposta = m.perguntas.iter().take(2.max(n / 60)).filter(|q| !q.pergunta.trim().is_empty()).map(|q| {
         (curto(q.pergunta.trim(), 160), q.pedacos.iter().filter_map(indice).filter(|i| ordem.contains(i) && !respondido(&v[*i])).collect::<Vec<_>>(), String::new())
     });
     let mut perguntados: Vec<usize> = Vec::new();
@@ -884,6 +884,13 @@ pub(super) mod testes {
                 v.len(), quando.elapsed(), t.len() / 1024, t.len() / 3000, super::super::custo::estimar_texto(t.len(), v.len()), texto.len() / 1024
             );
             println!("   ver: {:.2} $", super::super::custo::estimar(quantos_planos as usize, quantos_planos as usize * 4, 448, texto.len() / 3));
+            println!(
+                "   agora: ler {:.2} $, montar {:.2} $ em {} partes, transcrever {:.2} $",
+                super::super::custo::estimar_leitura_compacta(p.corte.transcricoes[0].palavras.len()),
+                super::super::aula::custo(&p, &v),
+                super::super::aula::partes(&v).len(),
+                super::super::custo::transcrever(dur)
+            );
             println!("   projecto: {} KB", serde_json::to_vec(&p).unwrap().len() / 1024);
         }
     }

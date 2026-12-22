@@ -54,7 +54,8 @@
     "nome": "Só as mãos",
     "como": "o mais visual possível: gestos e resultado, com o mínimo de fala"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "produto",
@@ -69,7 +70,13 @@
    "kit",
    "cores",
    "swatch",
-   "unboxing"
+   "unboxing",
+   "promocao",
+   "promo",
+   "desconto",
+   "descontos",
+   "campanha",
+   "saldos"
   ],
   "papeis": [
    "produto",
@@ -110,7 +117,8 @@
     "nome": "Explicada",
     "como": "para que serve e a quem interessa, pela voz de quem fala"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "falar",
@@ -164,7 +172,8 @@
     "nome": "Completa",
     "como": "o raciocínio inteiro, com os exemplos"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "aula",
@@ -218,7 +227,8 @@
     "nome": "Excerto",
     "como": "um só assunto da aula, entre 30 e 90 segundos, que se perceba sem ver o resto"
    }
-  ]
+  ],
+  "por_partes": true
  },
  {
   "codigo": "promocao",
@@ -282,7 +292,8 @@
     "nome": "Explicada",
     "como": "o que se aprende e para quem é, com a informação toda"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "evento",
@@ -339,7 +350,8 @@
     "nome": "Contada",
     "como": "segue o evento do princípio ao fim"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "testemunho",
@@ -387,7 +399,8 @@
     "nome": "Completa",
     "como": "tudo o que a pessoa contou, sem as esperas"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "humor",
@@ -443,7 +456,8 @@
     "nome": "A graça primeiro",
     "como": "abre com a reacção e só depois mostra o que aconteceu"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "aviso",
@@ -489,7 +503,8 @@
     "nome": "Explicada",
     "como": "também o porquê e a quem interessa"
    }
-  ]
+  ],
+  "por_partes": false
  },
  {
   "codigo": "outro",
@@ -532,6 +547,7 @@
     "nome": "Explicada",
     "como": "tudo o que é preciso para perceber"
    }
-  ]
+  ],
+  "por_partes": false
  }
 ]

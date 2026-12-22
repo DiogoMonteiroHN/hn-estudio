@@ -64,3 +64,25 @@ ou, sem ela, pela de importação. Dá para trocar a ordem à mão. Exportar, le
 
 **O caminho mais simples, se o Diogo quiser:** acertar pelo som, escolher a câmara de que se usa o som, e cada plano poder trocar de
 câmara num toque, sem mudar de tempo. A linha do tempo continua com uma faixa só, e a exportação quase não muda.
+
+## A IA numa aula (22/12/2026)
+**Tudo estimado; nenhuma aula correu com a IA a sério.** Fala inventada a 140 palavras por minuto, com as contas acertadas pelos
+primeiros pedidos reais (um vídeo de 74 s).
+
+| Uma aula de 60 min | Antes | Agora |
+| --- | --- | --- |
+| Ouvir | 0,22 $ | 0,22 $ |
+| Ler o que se diz | 1,08 $ | 0,22 $ |
+| Ver | 0,80 $ | até 0,55 $ |
+| Montar | 0,73 $, num pedido onde a resposta não cabia | 0,50 $, em 6 partes |
+| **Total** | **2,83 $** | **até 1,49 $** |
+
+- **Ver** (`ia/planos.rs`): num bruto a partir de 10 minutos, um plano em que se vê o mesmo que num anterior não vai à IA e fica com a
+  descrição desse. Compara-se canto a canto, para uma frase nova no quadro contar. Se quem ensina mudar muito de sítio, poupa-se menos.
+- **Ler** (`corte/compacto.rs`): texto corrido, com o número de oito em oito palavras. A IA diz também a palavra, e é por ela que se
+  acerta o sítio; uma repetição só se tira se o que sai se ouvir mesmo ao lado. Os termos técnicos mal ouvidos corrigem-se em todo o
+  lado de uma vez. As legendas partem-se por regras.
+- **Montar** (`ia/aula.rs`): partes de até 160 pedaços, cortadas na maior pausa, com o contexto dos dois lados e um resumo do que vem
+  antes. A ordem nunca muda, e uma fala encostada à fronteira nunca sai.
+- Cada parte guarda-se logo que chega: se cair a meio, continua daí sem pagar outra vez.
+- **Legendas por regras contra as da IA:** falta comparar num texto que a IA já tenha lido (`compara_legendas`, em `corte/legendas.rs`).

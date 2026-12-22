@@ -45,6 +45,17 @@ export interface Montado {
 }
 /** Textos lidos com as regras de outro objectivo, e quanto custa lê-los outra vez. */
 export const iaRelerCusto = (projecto: Projecto) => invoke<{ quantos: number; custo: number }>("ia_reler_custo", { projecto });
+export interface CustoTotal {
+  ouvir: number;
+  ler: number;
+  ver: number;
+  montar: number;
+  total: number;
+  /** O que ainda se pode gastar hoje, de todos; `null` se não se sabe. */
+  resta_hoje: number | null;
+}
+/** A conta toda do que falta, antes de começar. */
+export const iaCustoTotal = (projecto: Projecto) => invoke<CustoTotal>("ia_custo_total", { projecto });
 export const iaMontarCusto = (projecto: Projecto) => invoke<number>("ia_montar_custo", { projecto });
 /** Com `comIa` PAGA-SE (poucos cêntimos). `duracaoS` é a faixa do destino, em segundos. */
 export const iaMontar = (projecto: Projecto, duracaoS: [number, number] | null, comIa: boolean) =>

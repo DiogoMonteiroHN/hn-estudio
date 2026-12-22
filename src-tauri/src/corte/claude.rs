@@ -144,7 +144,10 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
 /// O bruto inteiro. Se for comprido vai por partes, guardadas em `raiz` logo que chegam; cada uma lê também o fim da anterior,
 /// para se achar uma frase repetida que ficou dos dois lados. `andar`: quantas de quantas.
 pub async fn analisar_tudo(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo, raiz: &std::path::Path, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
-    let partes = bocados::do_texto(palavras);
+    if objectivo::ficha(&o.codigo).por_partes {
+        return super::compacto::analisar(cliente, nome_bruto, palavras, o, raiz, andar).await;
+    }
+    let partes = bocados::do_texto(palavras, bocados::PALAVRAS_NO_MAXIMO);
     if partes.len() == 1 {
         return analisar(cliente, nome_bruto, palavras, 0, 0, o).await;
     }

@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, custo, espectador, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
+use super::{aprender, aula, custo, espectador, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -147,7 +147,7 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         rever: rever.len(),
         custo_de_rever: conta(&rever),
         gasto: g.gasto.dolares,
-        planos: g.planos.iter().filter(|x| !x.por_ver()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
+        planos: g.planos.iter().filter(|x| x.visto()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
         maior_bom_ms: Some(maior_bom_ms(&g.planos)),
     }
 }
@@ -195,9 +195,17 @@ fn preparar(pasta: &Path, cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, p
         progresso("A procurar planos e desfoques neste computador", 0.7 + f * 0.3)
     })?;
     drop(vez);
-    let planos = planos::dividir(&b.id, &m, ouvido.unwrap_or_default())
-        .into_iter()
-        .map(|p| Plano { fotogramas_ms: if p.papel.is_empty() { planos::fotogramas(&m, &p) } else { vec![] }, plano: p, visto_para: String::new() })
+    let divididos = planos::dividir(&b.id, &m, ouvido.unwrap_or_default());
+    let iguais = planos::iguais(&m, &divididos);
+    let planos = divididos
+        .iter()
+        .zip(iguais)
+        .map(|(p, igual)| Plano {
+            fotogramas_ms: if p.papel.is_empty() && igual.is_none() { planos::fotogramas(&m, p) } else { vec![] },
+            plano: p.clone(),
+            visto_para: String::new(),
+            igual_a: igual.map(|i| divididos[i].id.clone()).unwrap_or_default(),
+        })
         .collect();
     let g = Guardado::novo(guardado::chave(&fonte)?, b, planos);
     guardado::guardar(pasta, &g)?;
@@ -295,6 +303,8 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
             if let Some(x) = g.planos.iter_mut().find(|x| x.plano.id == v.id) {
                 x.plano = v;
                 x.visto_para = codigo.clone();
+                let id = x.plano.id.clone();
+                g.repetir(&id);
             }
         }
         agora.mais(&r.gasto);
@@ -359,12 +369,7 @@ pub struct ResultadoDeMontar {
 /// Quanto custa pedir a montagem à IA, em dólares.
 #[tauri::command]
 pub async fn ia_montar_custo(projecto: Projecto) -> Result<f64, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let a = objectivo::afinacao(&projecto);
-        let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
-        let v = montar::pedacos(&p, &a);
-        custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len())
-    })
+    tauri::async_runtime::spawn_blocking(move || custo_de_montar(&projecto))
     .await
     .map_err(|e| e.to_string())
 }
@@ -380,7 +385,70 @@ pub struct Reler {
 #[tauri::command]
 pub fn ia_reler_custo(projecto: Projecto) -> Reler {
     let v: Vec<usize> = projecto.corte.transcricoes.iter().filter(|t| objectivo::lido_para_outro(&projecto, t)).map(|t| t.palavras.len()).collect();
-    Reler { quantos: v.len(), custo: v.into_iter().map(custo::estimar_leitura).sum() }
+    let compacta = objectivo::do_projecto(&projecto).por_partes;
+    Reler { quantos: v.len(), custo: v.into_iter().map(|n| if compacta { custo::estimar_leitura_compacta(n) } else { custo::estimar_leitura(n) }).sum() }
+}
+
+/// Uma aula com pedaços a mais para um pedido só.
+fn por_partes(p: &Projecto, v: &[montar::Pedaco]) -> bool {
+    objectivo::do_projecto(p).por_partes && v.len() > aula::PEDACOS_POR_PARTE
+}
+
+fn custo_de_montar(p: &Projecto) -> f64 {
+    let a = objectivo::afinacao(p);
+    let p = montar::sem_o_que_a_ia_pode_refazer(p, &a);
+    let v = montar::pedacos(&p, &a);
+    if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) }
+}
+
+/// O que custa preparar o que falta, passo a passo, em dólares. O que já está feito vale zero.
+#[derive(Debug, Default, Serialize)]
+pub struct CustoTotal {
+    pub ouvir: f64,
+    pub ler: f64,
+    pub ver: f64,
+    pub montar: f64,
+    pub total: f64,
+    /// O que ainda se pode gastar hoje, de todos; `null` se não se sabe.
+    pub resta_hoje: Option<f64>,
+}
+
+/// A conta toda antes de começar. O que ainda não se ouviu é um palpite pela duração.
+#[tauri::command]
+pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result<CustoTotal, String> {
+    let pasta = pasta(&app)?;
+    let mut c = tauri::async_runtime::spawn_blocking(move || {
+        let mut c = CustoTotal::default();
+        let compacta = objectivo::do_projecto(&projecto).por_partes;
+        for b in &projecto.brutos {
+            c.ver += estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref()).custo;
+            let t = projecto.corte.transcricoes.iter().find(|t| t.bruto_id == b.id);
+            if t.is_none() && b.media.audio.is_some() {
+                c.ouvir += custo::transcrever(b.media.duracao_ms);
+            }
+            if t.is_none_or(|t| t.claude.is_none()) && b.media.audio.is_some() {
+                let palavras = t.map_or((b.media.duracao_ms / 1000) as usize * 140 / 60, |t| t.palavras.len());
+                c.ler += if compacta { custo::estimar_leitura_compacta(palavras) } else { custo::estimar_leitura(palavras) };
+            }
+        }
+        c.montar = if projecto.corte.transcricoes.is_empty() {
+            let segundos = projecto.brutos.iter().map(|b| b.media.duracao_ms / 1000).sum::<i64>() as usize;
+            // Um pedaço por cada ~4,5 s, e as partes da aula.
+            let pedacos = segundos * 2 / 9;
+            (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum()
+        } else {
+            custo_de_montar(&projecto)
+        };
+        c.total = c.ouvir + c.ler + c.ver + c.montar;
+        c
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let hub = app.state::<crate::hub::ClienteDoHub>();
+    if hub.tem_sessao().await {
+        c.resta_hoje = crate::hub::ia::estado(&hub).await.ok().map(|e| (e.tecto_dolares_dia - e.gasto_hoje).max(0.0));
+    }
+    Ok(c)
 }
 
 /// A primeira montagem, ou outra: devolve os cortes e as escolhas, que o ecrã junta ao projecto. `duracao_s` é a faixa do
@@ -411,6 +479,23 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     if com_ia {
         let resposta = match ligacao::cliente(&app, Operacao::Montar).await {
             Err(e) => Err(e),
+            Ok(_) if por_partes(&p, &v) => {
+                let raiz = app.path().app_data_dir().map_err(|e| e.to_string())?.join("montagens");
+                let (para_avisar, id) = (app.clone(), projecto.id.clone());
+                let r = aula::montar(
+                    &p,
+                    &v,
+                    &raiz,
+                    |k, de| avisar(&para_avisar, &id, &format!("A IA está a montar a aula: parte {} de {de}", k + 1), k as f64 / de as f64),
+                    // Cada parte pede o seu cliente: a sessão do Hub dura menos do que uma aula.
+                    |texto| async { aula::pedir_parte(&ligacao::cliente(&app, Operacao::Montar).await?, &p.objectivo, texto).await },
+                )
+                .await;
+                // Meia aula montada pela IA e o resto pelas regras enganava: diz-se, e o que está pago fica guardado.
+                let (m, g) = r.map_err(|e| format!("{e}."))?;
+                gasto = g;
+                Ok(m)
+            }
             Ok(cliente) => montar::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
                 gasto = g;
                 r
@@ -621,7 +706,7 @@ mod testes {
                 desfocado: mau.iter().map(|&(i, f)| crate::projecto::Trecho { inicio_ms: i, fim_ms: f }).collect(),
                 ..Default::default()
             },
-            fotogramas_ms: vec![], visto_para: String::new() };
+            fotogramas_ms: vec![], visto_para: String::new(), igual_a: String::new() };
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(1000, 2000)]), x(5000, 9000, "processo", &[])]), 7000);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 4500)]), x(5000, 9000, "descartar", &[])]), 500);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 5000)])]), 0);

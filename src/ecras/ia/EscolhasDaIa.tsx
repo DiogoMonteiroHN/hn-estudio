@@ -9,7 +9,8 @@ import type { Decisao, Projecto } from "../corte/projecto";
 import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { AprenderComEsta } from "./Aprendido";
-import { iaEstado, iaMontar, iaMontarCusto } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { type ProgressoDaIa, iaEstado, iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
 import { fichaDe } from "./fichas";
@@ -71,6 +72,13 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
   const disponivel = useDisponivel();
   const temIa = disponivel === null ? null : disponivel.ia === null;
   const [custo, setCusto] = useState<number | null>(null);
+  const [andamento, setAndamento] = useState(""); // uma aula monta-se por partes
+  useEffect(() => {
+    if (!m.aMontar) return;
+    setAndamento("");
+    const parar = listen<ProgressoDaIa>("ia-progresso", (e) => e.payload.bruto_id === id && setAndamento(e.payload.texto));
+    return () => void parar.then((f) => f());
+  }, [m.aMontar, id]);
   const [erro, setErro] = useState<string | null>(null);
   const actual = useRef(projecto);
   actual.current = projecto;
@@ -137,7 +145,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       )}
 
       {m.aMontar ? (
-        <p className="mut pequeno" role="status">A IA está a montar. Demora menos de um minuto.</p>
+        <p className="mut pequeno" role="status">{andamento || "A IA está a montar. Demora menos de um minuto."}</p>
       ) : editada ? (
         <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao automático», na linha do tempo, deixa-a montar outra vez.</p>
       ) : (

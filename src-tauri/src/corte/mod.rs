@@ -7,6 +7,7 @@ pub mod blocos; // ecrã · exportar em blocos (aulas longas)
 pub mod chaves;
 pub mod claude;
 pub mod comandos;
+pub mod compacto;
 pub mod copias; // F4 · cópias leves para o visor
 pub mod cor;
 pub mod edicao;

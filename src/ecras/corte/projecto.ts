@@ -114,6 +114,9 @@ export interface Critica {
     id: string;
     /** No vídeo como estava quando foi visto. */
     aos_ms: number;
+    /** O mesmo momento no bruto, para a marca andar com o plano; vazio nas críticas antigas. */
+    bruto_id?: string;
+    no_bruto_ms?: number;
     o_que: string;
     porque: string;
     correccao: string;

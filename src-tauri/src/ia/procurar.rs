@@ -69,13 +69,13 @@ fn bruto(g: &Guardado) -> Bruto {
 pub fn procurar(vistos: &[Guardado], texto: &str) -> Procura {
     let mut quer: Vec<String> = palavras(texto).into_iter().filter(|p| !SEM_PESO.contains(&p.as_str())).collect();
     quer.dedup();
-    let brutos = vistos.iter().filter(|g| g.planos.iter().any(|p| !p.por_ver())).count();
+    let brutos = vistos.iter().filter(|g| g.planos.iter().any(|p| p.visto())).count();
     if quer.is_empty() {
         return Procura { brutos, achados: vec![], mais: 0 };
     }
     let mut v: Vec<(bool, u32, &Guardado, &PlanoVisto)> = vistos
         .iter()
-        .flat_map(|g| g.planos.iter().filter(|p| !p.por_ver() && p.plano.papel != "descartar").map(move |p| (g, &p.plano)))
+        .flat_map(|g| g.planos.iter().filter(|p| p.visto() && p.plano.papel != "descartar").map(move |p| (g, &p.plano)))
         .filter_map(|(g, x)| pontos(&quer, x, &g.nome).map(|n| (estragado(x), n, g, x)))
         .collect();
     // Primeiro os que se aproveitam, depois os que respondem melhor, depois os mais recentes.
@@ -111,7 +111,7 @@ mod testes {
             claquete: None,
             ruido_da_sala: None,
         };
-        let planos = planos.into_iter().map(|plano| Plano { plano, fotogramas_ms: vec![], visto_para: String::new() }).collect();
+        let planos = planos.into_iter().map(|plano| Plano { plano, fotogramas_ms: vec![], visto_para: String::new(), igual_a: String::new() }).collect();
         Guardado { visto_em: em.into(), ..Guardado::novo(nome.into(), &b, planos) }
     }
     fn plano(id: &str, descricao: &str, etiquetas: &[&str]) -> PlanoVisto {

@@ -39,17 +39,23 @@ pub struct Plano {
     /// Com que objectivo a IA o viu; vazio = antes de haver objectivos (via-se como técnica de unhas).
     #[serde(default)]
     pub visto_para: String,
+    /// Num bruto comprido: o plano (id) em que se vê o mesmo. Não se mostra à IA: fica com a descrição desse.
+    #[serde(default)]
+    pub igual_a: String,
 }
 
 impl Plano {
     /// Já visto, mas com outro objectivo: a descrição serve, só pode não falar do que agora interessa.
     pub fn visto_para_outro(&self, codigo: &str) -> bool {
         let foi = if self.visto_para.is_empty() { "tecnica" } else { &self.visto_para };
-        !self.por_ver() && !self.fotogramas_ms.is_empty() && foi != codigo
+        self.visto() && self.igual_a.is_empty() && !self.fotogramas_ms.is_empty() && foi != codigo
     }
     /// A IA ainda não o viu (os pretos não precisam de ser vistos).
     pub fn por_ver(&self) -> bool {
-        self.plano.papel.is_empty()
+        self.plano.papel.is_empty() && self.igual_a.is_empty()
+    }
+    pub fn visto(&self) -> bool {
+        !self.plano.papel.is_empty()
     }
 }
 
@@ -64,6 +70,16 @@ impl Guardado {
             visto_em: crate::projecto::agora(),
             planos,
             gasto: Gasto::default(),
+        }
+    }
+
+    /// Os planos em que se vê o mesmo que neste ficam com o que a IA disse dele.
+    pub fn repetir(&mut self, id: &str) {
+        let Some(de) = self.planos.iter().find(|x| x.plano.id == id).cloned() else { return };
+        for x in self.planos.iter_mut().filter(|x| x.igual_a == id) {
+            let (id, i, f, desfocado) = (x.plano.id.clone(), x.plano.inicio_ms, x.plano.fim_ms, std::mem::take(&mut x.plano.desfocado));
+            x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, ..de.plano.clone() };
+            x.visto_para = de.visto_para.clone();
         }
     }
 
@@ -189,8 +205,8 @@ mod testes {
 
         let vistos = pasta.join("vistos");
         let visto = PlanoVisto { papel: "processo".into(), descricao: "Pétala".into(), ..Default::default() };
-        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500], visto_para: String::new() };
-        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1], visto_para: String::new() }, por_ver]);
+        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500], visto_para: String::new(), igual_a: String::new() };
+        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1], visto_para: String::new(), igual_a: String::new() }, por_ver]);
         g.gasto.dolares = 0.1;
         guardar(&vistos, &g).unwrap();
 
@@ -204,5 +220,26 @@ mod testes {
         assert!(do_bruto(&vistos, &desligado).is_some());
         assert!(ler(&vistos, "../../segredo").is_none());
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn os_planos_iguais_ficam_com_a_descricao_do_que_se_mostrou() {
+        let p = |id: &str, i: i64, igual: &str| Plano {
+            plano: PlanoVisto { id: id.into(), inicio_ms: i, fim_ms: i + 10, ..Default::default() },
+            fotogramas_ms: if igual.is_empty() { vec![i] } else { vec![] },
+            visto_para: String::new(),
+            igual_a: igual.into(),
+        };
+        let f = std::env::temp_dir();
+        let b = Bruto { nome: "x".into(), ..bruto(&f) };
+        let mut g = Guardado::novo("k".into(), &b, vec![p("a", 0, ""), p("b", 10, ""), p("c", 20, "a")]);
+        assert_eq!(g.por_ver(), 2, "o repetido não se paga");
+        g.planos[0].plano = PlanoVisto { papel: "quadro".into(), descricao: "Quadro com a lista".into(), ..g.planos[0].plano.clone() };
+        g.planos[0].visto_para = "aula".into();
+        g.repetir("a");
+        let c = &g.planos[2];
+        assert_eq!((c.plano.id.as_str(), c.plano.inicio_ms, c.plano.descricao.as_str(), c.visto()), ("c", 20, "Quadro com a lista", true));
+        assert_eq!(g.por_ver(), 1);
+        assert!(!c.visto_para_outro("humor") && g.planos[0].visto_para_outro("humor"), "ao rever também só se paga um");
     }
 }

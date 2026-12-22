@@ -37,6 +37,9 @@ pub struct Ponto {
     pub id: String,
     /// No vídeo como estava quando foi visto.
     pub aos_ms: i64,
+    /// O mesmo momento no bruto que lá estava, para a marca andar com o plano.
+    pub bruto_id: String,
+    pub no_bruto_ms: i64,
     pub o_que: String,
     pub porque: String,
     /// O que se propõe, numa frase; sem `accoes`, é o Davi que o faz.
