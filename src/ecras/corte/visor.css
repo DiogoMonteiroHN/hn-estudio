@@ -27,3 +27,4 @@
 .visor-regua:not(.com-trecho) .visor-cursor { width: 12px; height: 12px; margin-left: -6px; top: 50%; bottom: auto; transform: translateY(-50%); border-radius: 50%; background: var(--brand); }
 .visor-trecho { background: var(--pri-soft); border-radius: var(--raio-p); padding: 8px 12px; font-size: 13px; }
 .visor-trecho .mut { flex: 1; min-width: 0; color: var(--fg); }
+.visor-notas { font-size: 12px; }

@@ -22,10 +22,10 @@ export class Protegido extends Component<{ children: ReactNode }, { erro: string
 }
 
 /** O que está registado para Hoje, Filmar ou Entregar. Sem ninguém registado não ocupa espaço. */
-export function Lugar({ onde, ...props }: { onde: "hoje" | "filmar" | "entregar" } & NoSitio) {
+export function Lugar({ onde, fim = false, ...props }: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean } & NoSitio) {
   return (
     <>
-      {NOS_SITIOS.filter((x) => x.onde === onde).map(({ Componente }, i) => (
+      {NOS_SITIOS.filter((x) => x.onde === onde && Boolean(x.fim) === fim).map(({ Componente }, i) => (
         <Protegido key={i}><Componente {...props} /></Protegido>
       ))}
     </>

@@ -61,6 +61,7 @@ export interface NoSitio {
   caminho?: string;
 }
 
-export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; Componente: ComponentType<NoSitio> }[] = [
-  { onde: "entregar", Componente: GuardarReceita }, // ritmo
+/** `fim`: no Entregar, depois dos passos (o que se faz com o vídeo já entregue). Sem isso, fica antes deles. */
+export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; Componente: ComponentType<NoSitio> }[] = [
+  { onde: "entregar", fim: true, Componente: GuardarReceita }, // ritmo
 ];

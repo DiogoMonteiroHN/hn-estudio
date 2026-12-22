@@ -296,6 +296,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
         <Subir projecto={projecto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
         <ParaAprovar e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} visto={Boolean(x?.visto)} temCapa={Boolean(projecto.capa?.imagem)} />
         <DoHub pecaId={pecaId} noHub={noHub} />
+        <Lugar onde="entregar" fim projecto={projecto} caminho={aberto.caminho} />
       </div>
     </div>
   );

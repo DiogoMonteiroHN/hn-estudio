@@ -259,8 +259,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); }} />}
         </div>
       </div>
-      {som.nota && <p className="mut">{antes ? "A ouvir o som de origem." : som.nota}</p>}
-      {musica.nota && <p className="mut">{musica.nota}</p>}
+      {(som.nota || musica.nota) && (
+        <p className="mut visor-notas">{[som.nota && (antes ? "A ouvir o som de origem." : som.nota), musica.nota].filter(Boolean).join(" ")}</p>
+      )}
       {imagem.erro && <p className="corte-aviso" role="status">{imagem.erro}</p>}
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
     </section>
