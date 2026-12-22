@@ -5,6 +5,7 @@
 //   F2 · aviso de QR de outra peça: recebe `pecaId` (id da peça no Hub, ou null) nas mesmas props.
 import type { ComponentType } from "react";
 import type { Projecto } from "./projecto";
+import { Musica } from "./Musica"; // F2
 
 export interface PropsDoExtra {
   projecto: Projecto;
@@ -13,7 +14,9 @@ export interface PropsDoExtra {
   pecaId: string | null;
 }
 
-export const EXTRAS_DO_CORTE: { id: string; Componente: ComponentType<PropsDoExtra> }[] = [];
+export const EXTRAS_DO_CORTE: { id: string; Componente: ComponentType<PropsDoExtra> }[] = [
+  { id: "musica", Componente: Musica }, // F2
+];
 
 export function ExtrasDoCorte(props: Omit<PropsDoExtra, "pecaId">) {
   const pecaId = props.projecto.peca.id_hub;

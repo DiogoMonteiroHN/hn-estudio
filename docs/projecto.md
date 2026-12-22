@@ -38,7 +38,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `peca` | objecto | `id_hub` (id da peça no Hub ou null), `titulo`, `marca`, `drive_pasta_id` |
 | `destino` | objecto | `codigo`, `nome`, `largura`, `altura`, `fps`, `codec_video`, `volume_lufs`, `pico_real_dbtp` (por omissão −1). Por omissão: Reels 1080×1920, 30 fps, h264, −14 LUFS |
 | `brutos[]` | lista | ficheiros filmados (abaixo) |
-| `linha_do_tempo.faixas[]` | lista | `id`, `tipo` (`video`/`audio`), `nome`, `mudo`, `clips[]` |
+| `linha_do_tempo.faixas[]` | lista | `id`, `tipo` (`video`/`audio`), `nome`, `mudo`, `clips[]`, `musica` (abaixo) |
 | `corte` | objecto | `transcricoes[]` e `sugestoes[]` (abaixo) |
 | `legendas` | objecto | `estilo` e `blocos[]` (abaixo) |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
@@ -61,6 +61,14 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 `id`, `bruto_id`, `entrada_ms` e `saida_ms` (no bruto; saída exclusiva), `posicao_ms` (na linha do tempo),
 `velocidade` (1 = normal, 0,5 = câmara lenta a 50%). Duração na linha do tempo = (saída − entrada) / velocidade.
 Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
+
+### `linha_do_tempo.faixas[].musica` (faixas de áudio; `null` nas outras)
+A faixa `m1` «Música» (criada quando o Davi escolhe uma música) não tem clips: toca desde o início da linha do tempo
+até ao fim (ou até acabar o ficheiro). Campos: `caminho` (ficheiro no computador — o repositório nunca leva músicas),
+`nome`, `duracao_ms`, `inicio_no_ficheiro_ms` (0), `volume_db` (−10), `entrada_ms` (1000, entrada suave),
+`saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz).
+Campo novo com `#[serde(default)]`: a versão do formato não sobe. A mistura (`corte::musica`) baixa a música debaixo
+da voz e o volume final continua a −14 LUFS com a música incluída.
 
 ### `corte`
 - `transcricoes[]`: `bruto_id`, `motor` (ex.: `whisper.cpp ggml-small`), `lingua`, `palavras[]` com `texto`,

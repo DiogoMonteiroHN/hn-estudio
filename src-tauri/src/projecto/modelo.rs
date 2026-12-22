@@ -222,11 +222,49 @@ impl Default for LinhaDoTempo {
     fn default() -> Self {
         LinhaDoTempo {
             faixas: vec![
-                Faixa { id: "v1".into(), tipo: TipoFaixa::Video, nome: "Vídeo 1".into(), clips: vec![], mudo: false },
-                Faixa { id: "a1".into(), tipo: TipoFaixa::Audio, nome: "Voz".into(), clips: vec![], mudo: false },
+                Faixa { id: "v1".into(), tipo: TipoFaixa::Video, nome: "Vídeo 1".into(), clips: vec![], mudo: false, musica: None },
+                Faixa { id: "a1".into(), tipo: TipoFaixa::Audio, nome: "Voz".into(), clips: vec![], mudo: false, musica: None },
             ],
         }
     }
+}
+
+/// Música de uma faixa de áudio (ver `corte::musica`). A voz fica sempre por cima.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Musica {
+    /// Caminho do ficheiro no computador (mp3, wav, m4a…). O repositório nunca leva músicas.
+    pub caminho: String,
+    pub nome: String,
+    /// Duração do ficheiro (ffprobe).
+    pub duracao_ms: i64,
+    /// Ponto do ficheiro onde a música começa a tocar.
+    #[serde(default)]
+    pub inicio_no_ficheiro_ms: i64,
+    /// Ganho da música antes da mistura (dB; negativo = mais baixa).
+    #[serde(default = "musica_volume_db")]
+    pub volume_db: f64,
+    /// Entrada suave (fade in), ms.
+    #[serde(default = "musica_entrada_ms")]
+    pub entrada_ms: i64,
+    /// Saída suave (fade out), ms.
+    #[serde(default = "musica_saida_ms")]
+    pub saida_ms: i64,
+    /// Quanto a música baixa debaixo da voz (dB, aproximado: depende do volume da voz).
+    #[serde(default = "musica_baixar_db")]
+    pub baixar_db: f64,
+}
+
+fn musica_volume_db() -> f64 {
+    -10.0
+}
+fn musica_entrada_ms() -> i64 {
+    1000
+}
+fn musica_saida_ms() -> i64 {
+    2000
+}
+fn musica_baixar_db() -> f64 {
+    12.0
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -245,6 +283,10 @@ pub struct Faixa {
     pub clips: Vec<Clip>,
     #[serde(default)]
     pub mudo: bool,
+    /// Faixa de áudio com música (ficheiro escolhido pelo Davi). Não tem clips: toca desde o início da
+    /// linha do tempo. `null` nas outras faixas.
+    #[serde(default)]
+    pub musica: Option<Musica>,
 }
 
 /// Um pedaço de um bruto colocado na linha do tempo.

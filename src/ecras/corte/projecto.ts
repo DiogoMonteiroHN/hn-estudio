@@ -79,6 +79,24 @@ export interface Faixa {
   nome: string;
   clips: Clip[];
   mudo: boolean;
+  /** Faixa de música (só em faixas de áudio; sem clips, toca desde o início). */
+  musica?: Musica | null;
+}
+
+/** Música de uma faixa de áudio (src-tauri/src/projecto/modelo.rs · corte/musica.rs). */
+export interface Musica {
+  caminho: string;
+  nome: string;
+  duracao_ms: number;
+  inicio_no_ficheiro_ms: number;
+  /** ganho antes da mistura, dB (por omissão −10) */
+  volume_db: number;
+  /** entrada suave, ms (1000) */
+  entrada_ms: number;
+  /** saída suave, ms (2000) */
+  saida_ms: number;
+  /** quanto baixa debaixo da voz, dB aproximados (12) */
+  baixar_db: number;
 }
 
 export interface Clip {

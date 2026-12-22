@@ -9,6 +9,7 @@ pub mod exportar;
 pub mod ferramentas;
 pub mod legendas;
 pub mod modelos;
+pub mod musica;
 pub mod scribe;
 pub mod importar;
 pub mod sondar;
