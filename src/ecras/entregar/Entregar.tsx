@@ -181,7 +181,7 @@ export default function Entregar() {
                 </div>
               )}
             </Cartao>
-            <DoHub pecaId={pecaId} noHub={noHub} />
+            {pecaId && <DoHub pecaId={pecaId} noHub={noHub} />}
           </div>
         </div>
       )}
@@ -453,7 +453,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
           </Botao>
         )}
         <Botao
-          variante={pronto && (!subida || subida.por_gravar) ? "principal" : "secundario"}
+          variante={pecaId && pronto && (!subida || subida.por_gravar) ? "principal" : "secundario"}
           disabled={!podeSubir || !pronto || tudo || Boolean(e.aSubir)}
           onClick={() => {
             setAviso(null);
