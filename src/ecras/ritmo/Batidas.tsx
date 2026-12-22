@@ -94,7 +94,7 @@ export function ResumoDosCortes({ projecto }: NoMontar) {
   if (cortes.todos === 0) return null;
   return (
     <p className="mut pequeno ritmo-resumo">
-      {cortes.certos} de {cortes.todos} cortes caem na batida: são os traços rosa. {ficaram.join(" ")}
+      {cortes.certos} de {cortes.todos} cortes {cortes.certos === 1 ? "cai na batida: é o traço rosa" : "caem na batida: são os traços rosa"}. {ficaram.join(" ")}
     </p>
   );
 }
@@ -184,19 +184,7 @@ export function CortesComAMusica({ projecto, edicao }: NoMontar) {
           titulo="Cortar nas batidas"
           detalhe="só se mexe no silêncio: nenhuma palavra fica a meio"
         />
-        {ritmo.encaixar && (
-          <>
-            <span className="forte" id="ritmo-manda">Quem manda nos cortes</span>
-            <div className="segmentos" role="group" aria-labelledby="ritmo-manda">
-              {QUEM_MANDA.map((q) => (
-                <button key={q.id} type="button" aria-pressed={ritmo.manda === q.id} onClick={() => mudar(`Manda: ${q.nome.toLowerCase()}`, (r) => ({ ...r, manda: q.id }))}>
-                  {q.nome}
-                </button>
-              ))}
-            </div>
-            <p className="mut">{QUEM_MANDA.find((q) => q.id === ritmo.manda)?.explica}</p>
-          </>
-        )}
+        {ritmo.encaixar && <p className="mut">{QUEM_MANDA.find((q) => q.id === ritmo.manda)?.explica} Muda-se em «Mudar», na música.</p>}
         {editada && ritmo.encaixar && (
           <div className="corte-aviso">
             <p>Editaste os cortes à mão, por isso não lhes mexo sozinho.</p>

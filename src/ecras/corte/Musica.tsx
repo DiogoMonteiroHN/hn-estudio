@@ -31,6 +31,37 @@ export function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
 /** Outra música: a origem e a licença eram da anterior (ecras/ritmo volta a preenchê-las). */
 export const semOrigem = (p: Projecto): Projecto => ({ ...p, ritmo: { ...p.ritmo, origem: null, licenca: null } });
 
+const mudarMusica = (p: Projecto, m: Partial<DadosDaMusica>): Projecto => {
+  const atual = faixaDaMusica(p)?.musica;
+  return atual ? porMusica(p, { ...atual, ...m }) : p;
+};
+
+/** Trocar de música faz-se onde ela se escolheu: em «Escolhe o estilo e a música» (ecras/ritmo). */
+const ABRIR_ESCOLHA = "hn:escolher-musica";
+const abrirEscolha = () => void window.dispatchEvent(new Event(ABRIR_ESCOLHA));
+export function useAoAbrirEscolha(f: () => void) {
+  useEffect(() => {
+    window.addEventListener(ABRIR_ESCOLHA, f);
+    return () => window.removeEventListener(ABRIR_ESCOLHA, f);
+  }, [f]);
+}
+
+/** Som · Profissional: como a música entra, sai e baixa debaixo da voz. */
+export function MusicaPormenores({ projecto, alterar }: NoMontar) {
+  const musica = faixaDaMusica(projecto)?.musica;
+  if (!musica) return null;
+  const mudar = (m: Partial<DadosDaMusica>) => alterar((p) => mudarMusica(p, m));
+  return (
+    <Cartao titulo="Entrada e saída da música">
+      <div className="corte-linha">
+          <Regua rotulo="Baixar debaixo da voz" valor={musica.baixar_db} min={6} max={20} passo={1} texto={(v) => `cerca de ${v} dB`} onMudar={(baixar_db) => mudar({ baixar_db })} />
+          <Regua rotulo="Entrada suave" valor={musica.entrada_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ entrada_ms: Math.round(s * 1000) })} />
+          <Regua rotulo="Saída suave" valor={musica.saida_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ saida_ms: Math.round(s * 1000) })} />
+      </div>
+    </Cartao>
+  );
+}
+
 export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alterar">) {
   const faixa = faixaDaMusica(projecto);
   const musica = faixa?.musica ?? null;
@@ -77,11 +108,7 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
     }
   };
 
-  const mudar = (m: Partial<DadosDaMusica>) =>
-    alterar((p) => {
-      const atual = faixaDaMusica(p)?.musica;
-      return atual ? porMusica(p, { ...atual, ...m }) : p;
-    });
+  const mudar = (m: Partial<DadosDaMusica>) => alterar((p) => mudarMusica(p, m));
   const tirar = () => alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.filter((f) => f.id !== ID_DA_FAIXA)));
   const mudo = () =>
     alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.map((f) => (f.id === ID_DA_FAIXA ? { ...f, mudo: !f.mudo } : f))));
@@ -110,9 +137,7 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
               </div>
               <div className="corte-linha">
                 <Botao onClick={mudo}>{faixa?.mudo ? "Ligar o som" : "Pôr em mudo"}</Botao>
-                <Botao onClick={escolher} disabled={aLer}>
-                  {aLer ? "A ler…" : "Trocar"}
-                </Botao>
+                <Botao onClick={abrirEscolha}>Mudar</Botao>
                 <Botao onClick={tirar}>Tirar</Botao>
               </div>
             </div>
@@ -121,9 +146,6 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
             )}
             <div className="corte-linha">
               <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={0} passo={1} texto={(v) => distanciaAVoz(v, projecto.som.voz_db)} onMudar={(volume_db) => mudar({ volume_db })} />
-              <Regua rotulo="Baixar debaixo da voz" valor={musica.baixar_db} min={6} max={20} passo={1} texto={(v) => `cerca de ${v} dB`} onMudar={(baixar_db) => mudar({ baixar_db })} />
-              <Regua rotulo="Entrada suave" valor={musica.entrada_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ entrada_ms: Math.round(s * 1000) })} />
-              <Regua rotulo="Saída suave" valor={musica.saida_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ saida_ms: Math.round(s * 1000) })} />
             </div>
           </>
         )}

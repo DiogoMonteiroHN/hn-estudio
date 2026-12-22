@@ -5,7 +5,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { duracao, testeGanchos } from "../corte/api";
-import { EXTENSOES, porMusica, semOrigem } from "../corte/Musica";
+import { EXTENSOES, porMusica, semOrigem, useAoAbrirEscolha } from "../corte/Musica";
+import { clipsDeVideo } from "../corte/edicao";
 import type { Musica } from "../corte/projecto";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita, type RespostaDaOrigem } from "./api";
@@ -17,6 +18,7 @@ export function EstiloEMusica(props: NoMontar) {
   const [aberto, setAberto] = useState(false);
   const { projecto } = props;
   const musica = musicaDe(projecto);
+  useAoAbrirEscolha(useCallback(() => setAberto(true), []));
   const [receitas, setReceitas] = useState<Receita[]>([]);
   useEffect(() => {
     receitasLer().then(setReceitas).catch(() => undefined);
@@ -28,7 +30,9 @@ export function EstiloEMusica(props: NoMontar) {
         <span className="mut cresce">
           {receita || musica
             ? [receita?.nome, musica && `«${semExtensao(musica.nome)}»`].filter(Boolean).join(" · ")
-            : "Escolhe-os primeiro: o vídeo corta-se nas batidas da música."}
+            : clipsDeVideo(projecto).length > 0
+              ? "Sem música. Podes juntar uma."
+              : "Escolhe-os primeiro: o vídeo corta-se nas batidas da música."}
         </span>
         <Botao aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? "Fechar" : receita || musica ? "Mudar" : "Escolher"}</Botao>
       </div>
