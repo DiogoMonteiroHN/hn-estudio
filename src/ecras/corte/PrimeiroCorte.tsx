@@ -357,7 +357,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
       )}
       {erro && <p className="corte-erro">{erro}</p>}
       {avisos.map((a) => (
-        <p key={a} className="corte-aviso">{a}</p>
+        <Aviso key={a} texto={a} />
       ))}
       <Definicoes motor={motor} mudarMotor={mudarMotor} chaves={chaves} actualizar={actualizarChaves} />
       {erros.length > 0 && (
@@ -368,6 +368,17 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
         </div>
       )}
     </section>
+  );
+}
+
+/** O aviso de não haver chave vem do Rust com os nomes técnicos: aqui diz-se o que muda para quem edita. */
+function Aviso({ texto }: { texto: string }) {
+  if (!texto.startsWith("Sem chave da Anthropic")) return <p className="corte-aviso">{texto}</p>;
+  return (
+    <details className="corte-definicoes">
+      <summary>A IA ouviu, mas não leu o texto</summary>
+      <p className="mut">Vê com mais atenção as frases repetidas e a ortografia das legendas. {texto} A chave põe-se nas definições, em baixo.</p>
+    </details>
   );
 }
 
@@ -485,8 +496,7 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
         <div className="corte-pilha-curta">
           {verif.diferencas.length === 0 ? (
             <p className="corte-ok">
-              Verificado palavra a palavra: {verif.blocos.length} legendas, tudo o que foi transcrito está legendado e nada
-              foi acrescentado{projecto.legendas.textos.length > 0 ? ", tirando o que corrigiste à mão" : ""}.
+              Verificado palavra a palavra: {verif.blocos.length} legendas, sem faltar nem sobrar nada{projecto.legendas.textos.length > 0 ? ", tirando o que corrigiste à mão" : ""}.
             </p>
           ) : (
             <div className="corte-erro">

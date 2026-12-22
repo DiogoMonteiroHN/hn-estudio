@@ -91,7 +91,7 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
         ia={<ColunaDaIa montar={montar} />}
-        visor={<Visor projecto={projecto} vistaDaCor={vistaDaCor} />}
+        visor={<Visor projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />}
         semVisor={projecto.brutos.length === 0 && "Importa os brutos, à direita, para os veres aqui."}
         aoPedirTrecho={() => mudarSeparador("plano")}
         painel={
@@ -118,7 +118,7 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
         baixo={
           <>
             {projecto.corte.transcricoes.length > 0 ? (
-              <LinhaDoTempo projecto={projecto} edicao={edicao} />
+              <LinhaDoTempo projecto={projecto} edicao={edicao} profissional={modo === "profissional"} />
             ) : (
               <p className="mut montar-sem-linha">A linha do tempo aparece aqui depois do primeiro corte.</p>
             )}
@@ -234,7 +234,8 @@ const VAZIO: Partial<Record<Separador | LugarDoMontar, string>> = {
   efeitos: "Aqui vais pôr brilhos, zoom na batida e nomes presos à unha. Ainda não está pronto.",
   "ia-pedir": "Aqui vais escrever o que queres mudar e a IA faz. Ainda não está pronto.",
 };
-const VAZIO_PROFISSIONAL = "As ferramentas profissionais deste separador ainda não estão prontas. O que já funciona está em Simples.";
+const VAZIO_PROFISSIONAL =
+  "Por baixo do vídeo tens agora uma imagem de cada vez e as cópias para ver, e na linha do tempo os botões todos. As ferramentas profissionais deste separador ainda não estão prontas: o que já funciona está em Simples.";
 
 function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; modo?: Modo; montar: NoMontar }) {
   const aqui = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));

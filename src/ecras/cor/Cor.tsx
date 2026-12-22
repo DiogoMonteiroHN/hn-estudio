@@ -82,6 +82,8 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
         <Botao variante="fantasma" disabled={ajustados === 0} onClick={() => void mudar("Repor a cor de todos", () => null)}>Repor todos</Botao>
       </div>
       {nota && <p className="corte-aviso" role="status">{nota}</p>}
+      <details className="corte-definicoes">
+      <summary>Ver mais</summary>
       <dl className="cor-ficha">
         <dt>Ficheiro da câmara</dt>
         <dd>{nomeDaCurva(curva)}{curva === "s-log3" && gama ? ` · ${GAMAS[gama] ?? gama}` : ""}</dd>
@@ -89,6 +91,7 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
         <dd>Rec.709</dd>
       </dl>
       <p className="mut pequeno">Sem ajustes, a cor é a que a câmara gravou. Baixar a exposição não recupera um branco que já saiu queimado.</p>
+      </details>
     </section>
   );
 }

@@ -3,20 +3,11 @@
 import { useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import { aparar, apagar, clipsDeVideo, comClips, duracaoDoClip } from "../corte/edicao";
-import type { Clip, Projecto } from "../corte/projecto";
+import { falaDoPlano } from "../corte/nomeDoPlano";
+import type { Clip } from "../corte/projecto";
 import type { NoMontar } from "./contexto";
 
 const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
-
-/** As palavras ditas neste pedaço do bruto, como ficaram nas legendas. */
-export function falaDoPlano(p: Projecto, c: Clip): string {
-  const palavras = p.corte.transcricoes.find((t) => t.bruto_id === c.bruto_id)?.palavras ?? [];
-  return palavras
-    .filter((w) => (w.inicio_ms + w.fim_ms) / 2 >= c.entrada_ms && (w.inicio_ms + w.fim_ms) / 2 < c.saida_ms)
-    .map((w) => p.legendas.textos.find((t) => t.bruto_id === c.bruto_id && t.inicio_ms === w.inicio_ms)?.texto ?? w.texto)
-    .filter(Boolean)
-    .join(" ");
-}
 
 export function EstePlano({ projecto, edicao, clip }: NoMontar) {
   const [erro, setErro] = useState<string | null>(null);

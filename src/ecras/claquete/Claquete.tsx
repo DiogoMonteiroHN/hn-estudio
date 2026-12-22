@@ -144,6 +144,8 @@ export default function Claquete({ children }: { children?: ReactNode }) {
   }, [lerBrutos]);
 
   const lista = dados?.listas.find((l) => l.peca_id === pecaId) ?? null;
+  // O que falta na peça aberta já se vê na lista dela.
+  const faltaNasOutras = falta.filter((f) => f.peca_id !== pecaId);
 
   async function telemovel(acao: "ligar" | "desligar" | "esquecer") {
     try {
@@ -371,18 +373,17 @@ export default function Claquete({ children }: { children?: ReactNode }) {
 
           <section className="card cq-bloco">
             <div className="cq-titulo">
-              <h2>Falta filmar</h2>
-              <span className="mut">{falta.length}</span>
+              <h2>Falta filmar noutras peças</h2>
+              <span className="mut">{faltaNasOutras.length}</span>
             </div>
-            {falta.length === 0 && <p className="mut">Todos os planos têm bruto.</p>}
-            {falta.length > 0 && <p className="mut">De todas as peças da tua fila, prazo mais próximo primeiro.</p>}
-            {(verTudo ? falta : falta.slice(0, 8)).map((f) => {
+            {faltaNasOutras.length === 0 && <p className="mut">Nada em falta.</p>}
+            {(verTudo ? faltaNasOutras : faltaNasOutras.slice(0, 4)).map((f) => {
               const prazo = prazoEmPalavras(f.prazo);
               const urgente = /hoje|atrasada/.test(prazo);
               return (
                 <button
                   key={`${f.peca_id}|${f.cena}|${f.plano}`}
-                  className={"cq-falta" + (f.peca_id === pecaId ? " atual" : "")}
+                  className="cq-falta"
                   onClick={() => setPecaId(f.peca_id)}
                   title="Abrir a lista de planos desta peça"
                 >
@@ -398,9 +399,9 @@ export default function Claquete({ children }: { children?: ReactNode }) {
                 </button>
               );
             })}
-            {falta.length > 8 && (
+            {faltaNasOutras.length > 4 && (
               <button className="cq-ligacao" onClick={() => setVerTudo((v) => !v)}>
-                {verTudo ? "Mostrar menos" : `Mostrar os ${falta.length}`}
+                {verTudo ? "Mostrar menos" : `Mostrar os ${faltaNasOutras.length}`}
               </button>
             )}
           </section>
@@ -466,22 +467,27 @@ function ListaDaPeca({
 }: { lista: ListaDePlanos; amostras: Record<string, Trecho>; onQr: (r: RefClaquete) => void } & Edicao) {
   const [aEditar, setAEditar] = useState<string | null>(null); // "cena-nova" | "titulo-2" | "plano-novo-2" | "plano-2-1"
   const peca_id = lista.peca_id;
+  const [aMexer, setAMexer] = useState(false);
+  useEffect(() => {
+    setAMexer(false);
+    setAEditar(null);
+  }, [peca_id]);
   const planos = lista.cenas.flatMap((c) => c.planos);
   const comBruto = planos.filter((p) => p.takes.some((t) => t.bruto)).length;
   return (
     <>
       <div className="cq-titulo">
-        <h2>Planos</h2>
-        <span className="mut">
-          {comBruto} de {planos.length} planos com bruto
-        </span>
+        <h2>{comBruto} de {planos.length} planos filmados</h2>
+        <button className="cq-mini" aria-pressed={aMexer} onClick={() => { setAMexer(!aMexer); setAEditar(null); }}>
+          {aMexer ? "Acabei de editar" : "Editar lista"}
+        </button>
       </div>
       <div className="cq-barra">
         <div style={{ width: planos.length ? `${(100 * comBruto) / planos.length}%` : 0 }} />
       </div>
       {lista.cenas.every((c) => c.titulo === TITULO_APOIO) && (
         <p className="mut">
-          Esta peça não tem roteiro no Hub (ou está vazio). Acrescenta as cenas à mão
+          Esta peça não tem roteiro no Hub (ou está vazio). Acrescenta as cenas em «Editar lista»
           {lista.cenas.length > 0 && "; os planos de apoio já cá estão"}.
         </p>
       )}
@@ -501,8 +507,8 @@ function ListaDaPeca({
                 <span>
                   {c.numero} · {c.titulo}
                 </span>
-                <button className="cq-ligacao" onClick={() => setAEditar(`titulo-${c.numero}`)}>mudar</button>
-                {semTakes && (
+                {aMexer && <button className="cq-ligacao" onClick={() => setAEditar(`titulo-${c.numero}`)}>mudar</button>}
+                {aMexer && semTakes && (
                   <button className="cq-ligacao" onClick={() => editar(ed, "claquete_remover", { pecaId: peca_id, cena: c.numero, plano: null })}>
                     apagar cena
                   </button>
@@ -523,6 +529,7 @@ function ListaDaPeca({
                   amostras={amostras}
                   key={p.numero}
                   plano={p}
+                  aMexer={aMexer}
                   onQr={() => onQr({ peca_id, cena: c.numero, plano: p.numero, take: proximoTake(p) })}
                   onMudar={() => setAEditar(`plano-${c.numero}-${p.numero}`)}
                   onApagar={
@@ -539,7 +546,7 @@ function ListaDaPeca({
                 onGravar={(descricao) => editar(ed, "claquete_adicionar_plano", { pecaId: peca_id, cena: c.numero, descricao })}
                 onFechar={() => setAEditar(null)}
               />
-            ) : (
+            ) : aMexer && (
               <button className="cq-ligacao cq-mais" onClick={() => setAEditar(`plano-novo-${c.numero}`)}>
                 + plano
               </button>
@@ -553,7 +560,7 @@ function ListaDaPeca({
           onGravar={(titulo) => editar(ed, "claquete_adicionar_cena", { pecaId: peca_id, titulo })}
           onFechar={() => setAEditar(null)}
         />
-      ) : (
+      ) : aMexer && (
         <button className="cq-secundario" onClick={() => setAEditar("cena-nova")}>
           Acrescentar cena
         </button>
@@ -567,12 +574,14 @@ const proximoTake = (p: Plano) => p.takes.reduce((m, t) => Math.max(m, t.numero)
 function LinhaDoPlano({
   plano,
   amostras,
+  aMexer,
   onQr,
   onMudar,
   onApagar,
 }: {
   plano: Plano;
   amostras: Record<string, Trecho>;
+  aMexer: boolean;
   onQr: () => void;
   onMudar: () => void;
   onApagar?: () => void;
@@ -584,33 +593,40 @@ function LinhaDoPlano({
       <span className={"cq-caixa" + (temBruto ? " ok" : gravado ? " meio" : "")} aria-hidden="true">
         {temBruto ? "✓" : gravado ? "•" : ""}
       </span>
-      <span className="cq-plano-desc">
-        {plano.numero}. {plano.descricao}
-      </span>
-      <span className="cq-takes">
-        {plano.takes.map((t) => (
-          <span
-            key={t.numero}
-            className={"cq-take" + (t.bruto ? " ok" : "")}
-            title={
-              t.bruto
-                ? t.bruto + (amostras[t.bruto] ? ` · silêncio da sala ${trechoEmTexto(amostras[t.bruto])} (amostra de ruído)` : "")
-                : "gravado no telemóvel, bruto por importar"
-            }
-          >
-            {t.bruto && amostras[t.bruto] && "🎙 "}
-            T{t.numero}
-            {t.bruto ? ` · ${nomeDoFicheiro(t.bruto)}` : ""}
+      <span className="cq-plano-desc">{plano.descricao}</span>
+      {aMexer ? (
+        <>
+          <span className="cq-takes">
+            {plano.takes.map((t) => (
+              <span
+                key={t.numero}
+                className={"cq-take" + (t.bruto ? " ok" : "")}
+                title={
+                  t.bruto
+                    ? t.bruto + (amostras[t.bruto] ? ` · silêncio da sala ${trechoEmTexto(amostras[t.bruto])} (amostra de ruído)` : "")
+                    : "gravado no telemóvel, bruto por importar"
+                }
+              >
+                {t.bruto && amostras[t.bruto] && "🎙 "}
+                T{t.numero}
+                {t.bruto ? ` · ${nomeDoFicheiro(t.bruto)}` : ""}
+              </span>
+            ))}
           </span>
-        ))}
-      </span>
-      <button className="cq-ligacao" onClick={onMudar}>mudar</button>
-      {onApagar && (
-        <button className="cq-ligacao" onClick={onApagar}>apagar</button>
+          <button className="cq-ligacao" onClick={onMudar}>mudar</button>
+          {onApagar && <button className="cq-ligacao" onClick={onApagar}>apagar</button>}
+        </>
+      ) : (
+        <>
+          <span className={"cq-estado" + (temBruto ? " ok" : gravado ? " meio" : "")}>
+            {temBruto ? "Filmado" : gravado ? "Gravado, falta o bruto" : "Por filmar"}
+            {plano.takes.length > 1 ? `, ${plano.takes.length} takes` : ""}
+          </span>
+          <button className="cq-mini" onClick={onQr} title="Mostra neste ecrã a claquete do próximo take, com o QR">
+            {gravado ? "Repetir" : "Claquete"}
+          </button>
+        </>
       )}
-      <button className="cq-mini" onClick={onQr} title="Mostrar a claquete do próximo take neste ecrã">
-        QR
-      </button>
     </div>
   );
 }

@@ -70,3 +70,24 @@ export function ouvirMover(fn: (ms: number) => void): () => void {
   window.addEventListener(EVENTO_MOVER, ouvir);
   return () => window.removeEventListener(EVENTO_MOVER, ouvir);
 }
+
+// ── As cópias leves prontas, para quem precisa de uma imagem do vídeo (as miniaturas da linha do tempo) ──
+
+let prontas: Record<string, string> = {};
+const aOuvirAsCopias = new Set<() => void>();
+
+/** Só o visor chama isto: bruto → endereço da cópia. */
+export function publicarCopias(c: Record<string, string>) {
+  if (JSON.stringify(c) === JSON.stringify(prontas)) return;
+  prontas = c;
+  aOuvirAsCopias.forEach((f) => f());
+}
+
+export const useCopiasProntas = () =>
+  useSyncExternalStore(
+    (f) => {
+      aOuvirAsCopias.add(f);
+      return () => void aOuvirAsCopias.delete(f);
+    },
+    () => prontas,
+  );

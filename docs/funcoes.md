@@ -12,7 +12,7 @@ percorreu.
 | Começar e parar a edição (cronómetro do Hub) | Início · No Hub | Hoje, «Ver mais» na peça | código |
 | Testar a subida para o Drive | Início | Hoje, em «Testar a subida» | código |
 | Confirmar os destinos e as medidas de cada rede | Para onde vai | «Para onde vai»: no topo do Montar e em Hoje, «Ver mais» | e2e |
-| Lista de planos, cenas e planos à mão, claquete QR | Planos | Filmar | e2e (abre), código |
+| Lista de planos, claquete QR; mudar, juntar e apagar cenas e planos | Planos | Filmar; mexer na lista é em «Editar lista» | e2e (abre), código |
 | Telemóvel do Davi, importar e arrumar pelo QR, falta filmar | Planos | Filmar | código |
 | Começar, abrir e reabrir um projecto; o último aberto | Corte | Montar | e2e |
 | Projecto da peça: o deste computador, o do Hub ou um novo; perguntar quando não se sabe | Corte | Montar | código |
@@ -24,8 +24,9 @@ percorreu.
 | Analisar, analisar de novo, pedir ao Claude, motor, chaves, descarregar o modelo | Corte | Montar · «O que a IA fez» | e2e (whisper), código |
 | Recuperar uma análise interrompida | Corte | Montar, ao abrir | código |
 | Ver, aceitar, recusar e desfazer sugestões; aceitar as pausas todas | Corte | Montar · «O que a IA fez» | e2e |
-| Visor: tocar, uma imagem, régua, teclado, legendas, zona segura, cópias | Corte e mais quatro | Montar, ao meio | e2e |
-| Linha do tempo: dividir, aparar, mudar a ordem, apagar, arrastar, zoom, teclas S I O Delete | Corte | Montar, em baixo | e2e |
+| Visor: tocar, régua, teclado, legendas, zona segura | Corte e mais quatro | Montar, ao meio | e2e |
+| Visor: botões de uma imagem, tempo exacto, limpar as cópias | Corte e mais quatro | Montar, em Profissional (as setas do teclado servem sempre) | ensaio |
+| Linha do tempo: dividir, aparar, mudar a ordem, apagar, arrastar, zoom, teclas S I O Delete | Corte | Montar, em baixo; ordem e apagar aparecem com um plano escolhido, aparar e zoom em «Mais» | e2e |
 | Desfazer e refazer (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) | Corte e Cor | Montar, no topo, em todos os separadores | e2e |
 | Voltar ao corte automático | Corte | Montar, na linha do tempo | código |
 | Legendas: corrigir o texto, aspecto, verificação palavra a palavra | Corte | Montar · Texto | e2e |
@@ -36,6 +37,7 @@ percorreu.
 | Título, nome em baixo, fecho com logo | Motion | Montar · Texto | e2e |
 | Capa: fotograma, propostas, modelos, destaque, logo, guia, grelha, guardar | Capa | Montar · Capa | e2e |
 | Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |
+| Ficheiro, volume e codificador do vídeo exportado | Entregar | Entregar, em «Ver mais» | ensaio |
 | Exportar, cancelar, verificar, ver o vídeo final, abrir a pasta | Entregar | Entregar | e2e |
 | Texto da publicação, subir, subir outro ficheiro, versões, «Aprovo, entregar» | Entregar | Entregar | ensaio, código |
 

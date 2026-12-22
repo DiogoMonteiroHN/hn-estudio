@@ -36,15 +36,17 @@
 .corte-tipo { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: var(--raio-chip); background: var(--chip); color: var(--fg); white-space: nowrap; }
 .corte-tipo.take_repetido { color: var(--pri-text); }
 .corte-pista-rolo { overflow-x: auto; padding: 6px 0; }
-.corte-pista { position: relative; height: 48px; min-width: 100%; border-radius: var(--raio-p); background: var(--lane); cursor: pointer; touch-action: none; user-select: none; }
-.corte-pedaco { position: absolute; top: 2px; bottom: 2px; min-width: 3px; box-sizing: border-box; border-radius: 4px; border-right: 2px solid var(--lane); opacity: .85; overflow: hidden; cursor: grab; }
-.corte-pedaco.escolhido { opacity: 1; outline: 2px solid var(--fg); outline-offset: 0; z-index: 1; }
+.corte-pista { position: relative; height: 60px; min-width: 100%; border-radius: var(--raio-p); background: var(--lane); cursor: pointer; touch-action: none; user-select: none; }
+.corte-pedaco { position: absolute; top: 2px; bottom: 2px; min-width: 3px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--card); background: var(--pri-soft); overflow: hidden; cursor: grab; container-type: inline-size; }
+.corte-miniaturas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.corte-pedaco-cor { position: absolute; right: 6px; top: 6px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #fff; background: conic-gradient(#f33, #fe3, #3d5, #35f, #f33); box-shadow: 0 0 0 1px #0006; }
+.corte-pedaco.escolhido { outline: 3px solid var(--brand); outline-offset: -1px; z-index: 1; }
 .corte-pedaco.a-mover { z-index: 3; opacity: .7; cursor: grabbing; }
-.corte-pedaco-nome { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.corte-pedaco-nome { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); box-sizing: border-box; padding: 1px 6px; border-radius: 5px; background: #17171cd9; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .corte-ponta { position: absolute; top: 0; bottom: 0; width: min(10px, 33%); cursor: ew-resize; }
 .corte-ponta.entrada { left: 0; }
 .corte-ponta.saida { right: 0; }
-.corte-pedaco.escolhido .corte-ponta { background: rgba(255, 255, 255, .45); }
+.corte-pedaco.escolhido .corte-ponta { background: var(--brand); opacity: .75; }
 .corte-marca { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--fg); z-index: 4; pointer-events: none; }
 .corte-cursor { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--fg); z-index: 5; pointer-events: none; }
 .corte-textos { padding-top: 6px; font-size: 13px; }
@@ -54,8 +56,6 @@
 .corte-textos li input { flex: 1; min-width: 0; padding: 6px 10px; }
 .corte-tempo { border: 0; background: none; color: var(--mut); cursor: pointer; width: 52px; text-align: left; font-size: 13px; flex: none; }
 .corte-tempo:hover { color: var(--fg); }
-.corte-legenda-cor { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mut); }
-.corte-legenda-cor > span { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .corte-legendas-campos { align-items: flex-end; gap: 12px; }
 .corte-legendas-campos input[type="number"] { width: 72px; }
 .corte-legendas-campos input[type="color"] { width: 48px; height: 34px; padding: 2px; }
@@ -72,4 +72,7 @@
 .corte-bruto .corte-cresce { flex-basis: calc(100% - 60px); }
 .corte-bruto .corte-chip { margin-left: 46px; }
 .corte-sugestao .corte-cresce { flex-basis: 100%; }
-.corte-sugestao .botao { min-height: 32px; padding: 0 12px; }
+.corte-sugestao { column-gap: 6px !important; }
+.corte-sugestao .corte-linha { gap: 6px; }
+.corte-sugestao .botao { min-height: 32px; padding: 0 9px; font-size: 12px; }
+@container (max-width: 36px) { .corte-pedaco-nome, .corte-pedaco-cor { display: none; } }

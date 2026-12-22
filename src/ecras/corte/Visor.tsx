@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Botao } from "../base/componentes";
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
-import { corteLegendasVerificar, megabytes } from "./api";
+import { corteLegendasVerificar, duracao, megabytes } from "./api";
 import { useCopias, type EstadoCopia } from "./copias";
 import { estiloDaCor, FiltroDaCor, useCorDoClip, type VistaDaCor } from "./corNoVisor"; // F1
 import type { NoMontar } from "../montar/contexto";
@@ -14,7 +14,7 @@ import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import { useSomNoVisor } from "./somNoVisor"; // F2
 import type { Projecto } from "./projecto";
-import { ouvirMover, ouvirTrechos, publicarCursor, type TrechoAVer } from "./visorEventos";
+import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
 import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, ondeEsta, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
@@ -23,7 +23,7 @@ type Blocos = Projecto["legendas"]["blocos"];
 /** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
 const LETRA_DO_ASS = 1 / 1.562;
 
-export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "projecto"> & { vistaDaCor?: VistaDaCor }) {
+export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<NoMontar, "projecto"> & { vistaDaCor?: VistaDaCor; profissional: boolean }) {
   const { brutos } = projecto;
   const [trecho, setTrecho] = useState<TrechoAVer | null>(null);
   const [verLegendas, setVerLegendas] = useState(true);
@@ -66,6 +66,14 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
   const blocos = useLegendas(projecto);
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
   const musica = useMusicaNoVisor({ projecto, t, total, aTocar, ligada: !trecho, prontas }); // F2
+
+  // As miniaturas da linha do tempo tiram-se das mesmas cópias.
+  useEffect(() => {
+    publicarCopias(Object.fromEntries(brutos.flatMap((b) => {
+      const url = urlDaCopia(b.id);
+      return url ? [[b.id, url]] : [];
+    })));
+  }, [brutos, urlDaCopia]);
 
   // O bruto que se está a ver passa à frente na fila das cópias.
   useEffect(() => setPrimeiro(bruto?.id ?? null), [bruto?.id]);
@@ -169,29 +177,14 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
 
   return (
     <section ref={caixa} className="cartao corte-pilha visor" aria-label="Visor">
-      <div className="corte-linha corte-entre">
-        <div>
-          <h2>Visor</h2>
-          <div className="mut">
-            {trecho ? `Sugestão · ${nomeDoTrecho ?? ""}${trecho.motivo ? ` · ${trecho.motivo}` : ""}` : subtitulo(projecto)}
-          </div>
+      {trecho && (
+        <div className="corte-linha corte-entre visor-trecho">
+          <span className="mut">
+            <strong>A ver uma sugestão.</strong> {nomeDoTrecho}{trecho.motivo ? `: ${trecho.motivo}` : ""}
+          </span>
+          <Botao onClick={voltarALinha}>Voltar à linha do tempo</Botao>
         </div>
-        <div className="corte-linha">
-          {trecho && <Botao onClick={voltarALinha}>Voltar à linha do tempo</Botao>}
-          {som.ligado && (
-            <div className="corte-linha" role="group" aria-label="Som antes e depois">
-              <Botao className="visor-liga" aria-pressed={antes} onClick={() => setAntes(true)}>Som antes</Botao>
-              <Botao className="visor-liga" aria-pressed={!antes} onClick={() => setAntes(false)}>Depois</Botao>
-            </div>
-          )}
-          {!trecho && blocos.length > 0 && (
-            <Botao className="visor-liga" aria-pressed={verLegendas} onClick={() => setVerLegendas(!verLegendas)}>Legendas</Botao>
-          )}
-          {vertical && (
-            <Botao className="visor-liga" aria-pressed={verZona} onClick={() => setVerZona(!verZona)}>Zona segura</Botao>
-          )}
-        </div>
-      </div>
+      )}
 
       <div
         className="visor-palco"
@@ -236,15 +229,35 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
         sai={trecho && pedaco ? [trecho.inicio_ms - pedaco.entrada_ms, trecho.fim_ms - pedaco.entrada_ms] : null}
       />
 
-      <div className="corte-linha corte-entre">
+      <div className="corte-linha corte-entre visor-comandos">
         <div className="corte-linha">
-          <Botao onClick={() => andar(-1)} aria-label="Uma imagem para trás" title="Seta para a esquerda">−1 imagem</Botao>
-          <Botao className="visor-tocar" onClick={alternar} title="Espaço">{aTocar ? "Parar" : "Tocar"}</Botao>
-          <Botao onClick={() => andar(1)} aria-label="Uma imagem para a frente" title="Seta para a direita">+1 imagem</Botao>
-          <span className="mono visor-relogio">{relogio(t)} / {relogio(total)}</span>
-          {bruto && <span className="mut visor-bruto">{bruto.nome}</span>}
+          <Botao variante="principal" className="visor-tocar" onClick={alternar} title="Espaço. As setas andam uma imagem.">{aTocar ? "Parar" : "Tocar"}</Botao>
+          {profissional ? (
+            <>
+              <Botao onClick={() => andar(-1)} aria-label="Uma imagem para trás" title="Seta para a esquerda">−1 imagem</Botao>
+              <Botao onClick={() => andar(1)} aria-label="Uma imagem para a frente" title="Seta para a direita">+1 imagem</Botao>
+              <span className="mono visor-relogio">{relogio(t)} / {relogio(total)}</span>
+              {bruto && <span className="mut visor-bruto">{bruto.nome}</span>}
+            </>
+          ) : (
+            <span className="visor-relogio">{duracao(t)} de {duracao(total)}</span>
+          )}
         </div>
-        <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); }} />
+        <div className="corte-linha">
+          {som.ligado && (
+            <div className="corte-linha" role="group" aria-label="Som antes e depois">
+              <Botao className="visor-liga" aria-pressed={antes} onClick={() => setAntes(true)}>Som antes</Botao>
+              <Botao className="visor-liga" aria-pressed={!antes} onClick={() => setAntes(false)}>Depois</Botao>
+            </div>
+          )}
+          {!trecho && blocos.length > 0 && (
+            <Botao className="visor-liga" aria-pressed={verLegendas} onClick={() => setVerLegendas(!verLegendas)}>Legendas</Botao>
+          )}
+          {vertical && (
+            <Botao className="visor-liga" aria-pressed={verZona} onClick={() => setVerZona(!verZona)} title="Onde a rede põe os botões e o texto dela">Zona segura</Botao>
+          )}
+          {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); }} />}
+        </div>
       </div>
       {som.nota && <p className="mut">{antes ? "A ouvir o som de origem." : som.nota}</p>}
       {musica.nota && <p className="mut">{musica.nota}</p>}
@@ -252,12 +265,6 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
     </section>
   );
-}
-
-function subtitulo(p: Projecto): string {
-  return p.linha_do_tempo.faixas.some((f) => f.tipo === "video" && f.clips.length > 0)
-    ? "A linha do tempo, com os cortes que já aceitaste"
-    : "Os brutos inteiros, por ordem (ainda sem cortes)";
 }
 
 /** As legendas que vão sair: as gravadas no projecto ou, sem elas, as que o exportar vai fazer. */
@@ -363,7 +370,7 @@ function Regua(props: {
   return (
     <div
       ref={regua}
-      className="visor-regua"
+      className={`visor-regua ${sai ? "com-trecho" : ""}`}
       role="slider"
       tabIndex={0}
       aria-label="Posição"

@@ -40,13 +40,11 @@
 /* O visor enche o meio; a linha do tempo não precisa de cartão. */
 .montar-meio > .visor { flex: 1; min-height: 0; border: 0; padding: 0; gap: 8px; }
 .montar-meio > .visor .visor-palco { flex: 1; height: auto; min-height: 180px; }
-.montar-meio > .visor .visor-regua { flex: none; height: 14px; }
+.montar-meio > .visor .visor-regua { flex: none; height: 6px; margin: 4px 6px; }
+.montar-meio > .visor .visor-regua.com-trecho { height: 22px; }
 .montar-baixo > .cartao { border: 0; padding: 0; gap: 6px; }
 .montar-baixo .botao { min-height: 32px; padding: 0 10px; font-size: 12px; }
 
-.montar-meio > .visor > .corte-entre:first-child { flex-wrap: nowrap; }
-.montar-meio > .visor > .corte-entre:first-child > div:first-child { min-width: 0; overflow: hidden; }
-.montar-meio > .visor > .corte-entre:first-child > div:last-child { flex: none; }
 .montar-meio > .visor .botao { min-height: 32px; padding: 0 10px; font-size: 12px; }
 .montar-meio > .visor .visor-tocar { min-width: 68px; }
 .montar-baixo h2 { display: inline; font-size: 14px; }
@@ -60,11 +58,10 @@
   .montar-topo .montar-destino { max-width: 150px; }
   .montar-meio { padding: 8px 12px; }
   .montar-meio > .visor .visor-palco { min-height: 120px; }
-  .montar-meio > .visor .corte-entre:first-child h2, .visor-bruto, .montar-baixo .corte-legenda-cor { display: none; }
-  .montar-meio > .visor .corte-entre:first-child .mut { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 12px; }
+  .visor-bruto { display: none; }
   .montar-baixo { padding: 6px 12px; gap: 4px; }
   .montar-baixo .botao { min-height: 28px; padding: 0 8px; }
-  .montar-baixo .corte-pista { height: 40px; }
+  .montar-baixo .corte-pista { height: 50px; }
   .montar-baixo .corte-linha { gap: 5px; }
 }
 

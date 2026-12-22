@@ -6,11 +6,12 @@ import { duracao } from "./api";
 import { aparar, apagar, apararNoCursor, clipEm, clipsDeVideo, comClips, dividir, duracaoDoClip, mover } from "./edicao";
 import { eNeutra } from "./corDoClip";
 import type { Edicao } from "./edicaoDoProjecto";
+import { Miniaturas } from "./Miniaturas";
+import { nomeDoPlano } from "./nomeDoPlano";
 import type { Clip, Projecto } from "./projecto";
 import { PistaDasBatidas } from "../ritmo/Batidas"; // ritmo
-import { cursorDoVisor, moverCursorDoVisor, useCursorDoVisor } from "./visorEventos";
+import { cursorDoVisor, moverCursorDoVisor, useCopiasProntas, useCursorDoVisor } from "./visorEventos";
 
-const CORES_CLIPS = ["#E60F7D", "#7C5CFA", "#1F9D8B", "#F29131", "#2F7DE1", "#B0487F"];
 const ZOOMS = [1, 2, 4, 8, 16];
 /** Menos do que isto (px) é um clique, não um arrasto. */
 const ARRASTO_MINIMO = 4;
@@ -20,9 +21,11 @@ type Arrasto = { id: string; tipo: "entrada" | "saida" | "mover"; x0: number; dx
 /** «0:07,4»: os pedaços são curtos e o segundo inteiro não chega para aparar. */
 const decimos = (ms: number) => `${duracao(Math.floor(ms / 1000) * 1000)},${Math.floor((ms % 1000) / 100)}`;
 
-export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao: Edicao }) {
+export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Projecto; edicao: Edicao; profissional: boolean }) {
   const { editar, voltarAoAutomatico } = edicao;
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
+  const [mais, setMais] = useState(false);
+  const copias = useCopiasProntas();
   const [zoom, setZoom] = useState(1);
   const [arrasto, setArrasto] = useState<Arrasto | null>(null);
   const [nota, setNota] = useState<string | null>(null);
@@ -146,24 +149,33 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
         <div>
           <h2>Linha do tempo</h2>
           <div className="mut">
-            {duracao(clips.length ? total : 0)} de {duracao(filmado)} filmados · {clips.length} pedaço{clips.length === 1 ? "" : "s"}
-            {projecto.linha_do_tempo.editada_a_mao ? " · editada à mão" : ""}
+            {clips.length} plano{clips.length === 1 ? "" : "s"}, {duracao(clips.length ? total : 0)} de {duracao(filmado)} filmados
+            {projecto.linha_do_tempo.editada_a_mao ? ". Mexeste tu nos cortes." : ""}
           </div>
         </div>
         <div className="corte-linha">
-          <Botao onClick={accoes.dividir} disabled={clips.length === 0} title="Divide o pedaço no cursor do visor (S)">Dividir no cursor</Botao>
-          <Botao onClick={() => accoes.aparar("entrada")} disabled={clips.length === 0} title="O pedaço passa a começar no cursor (I)">Começa aqui</Botao>
-          <Botao onClick={() => accoes.aparar("saida")} disabled={clips.length === 0} title="O pedaço passa a acabar no cursor (O)">Acaba aqui</Botao>
-          <Botao onClick={() => accoes.mover(-1)} disabled={!clip || clips[0] === clip} title="Troca o pedaço escolhido com o anterior">Passar para antes</Botao>
-          <Botao onClick={() => accoes.mover(1)} disabled={!clip || clips[clips.length - 1] === clip} title="Troca o pedaço escolhido com o seguinte">Passar para depois</Botao>
-          <Botao onClick={accoes.apagar} disabled={!clip} title="Tira o pedaço escolhido; o bruto não se apaga (Delete)">Apagar pedaço</Botao>
-          {projecto.linha_do_tempo.editada_a_mao && (
-            <Botao variante="fantasma" onClick={() => { setNota(null); voltarAoAutomatico().catch(falhou); }} title="Monta outra vez só com as sugestões que aceitaste. Dá para desfazer.">
-              Voltar ao corte automático
-            </Botao>
+          {clip && (
+            <>
+              <Botao onClick={() => accoes.mover(-1)} disabled={clips[0] === clip} title="Troca o pedaço escolhido com o anterior">Passar para antes</Botao>
+              <Botao onClick={() => accoes.mover(1)} disabled={clips[clips.length - 1] === clip} title="Troca o pedaço escolhido com o seguinte">Passar para depois</Botao>
+              <Botao onClick={accoes.apagar} title="Tira o pedaço escolhido; o bruto não se apaga (Delete)">Apagar pedaço</Botao>
+            </>
           )}
-          <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} disabled={zoom === ZOOMS[0]} aria-label="Ver mais tempo" title="Ver mais tempo">−</Botao>
-          <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Ver de mais perto" title="Ver de mais perto">+</Botao>
+          <Botao onClick={accoes.dividir} disabled={clips.length === 0} title="Divide o pedaço no cursor do visor (S)">Dividir no cursor</Botao>
+          {(mais || profissional) && (
+            <>
+              <Botao onClick={() => accoes.aparar("entrada")} disabled={clips.length === 0} title="O pedaço passa a começar no cursor (I)">Começa aqui</Botao>
+              <Botao onClick={() => accoes.aparar("saida")} disabled={clips.length === 0} title="O pedaço passa a acabar no cursor (O)">Acaba aqui</Botao>
+              <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} disabled={zoom === ZOOMS[0]} aria-label="Ver mais tempo" title="Ver mais tempo">−</Botao>
+              <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Ver de mais perto" title="Ver de mais perto">+</Botao>
+              {projecto.linha_do_tempo.editada_a_mao && (
+                <Botao variante="fantasma" onClick={() => { setNota(null); voltarAoAutomatico().catch(falhou); }} title="Monta outra vez só com as sugestões que aceitaste. Dá para desfazer.">
+                  Voltar ao corte automático
+                </Botao>
+              )}
+            </>
+          )}
+          {!profissional && <Botao variante="fantasma" aria-expanded={mais} onClick={() => setMais(!mais)}>{mais ? "Menos" : "Mais"}</Botao>}
         </div>
       </div>
 
@@ -187,7 +199,6 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
               style={{
                 left: pct(c.posicao_ms),
                 width: pct(duracaoDoClip(c)),
-                background: CORES_CLIPS[(indice[c.bruto_id] ?? 0) % CORES_CLIPS.length],
                 transform: c.id === aMover?.id ? `translateX(${aMover.dx}px)` : undefined,
               }}
               title={`${brutoDe(c)?.nome ?? "?"} · ${decimos(c.entrada_ms)}–${decimos(c.saida_ms)}`}
@@ -197,6 +208,7 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
               onPointerUp={largar}
               onPointerCancel={() => setArrasto(null)}
             >
+              <Miniaturas url={copias[c.bruto_id]} entrada_ms={c.entrada_ms} saida_ms={c.saida_ms} />
               {(["entrada", "saida"] as const).map((lado) => (
                 <span
                   key={lado}
@@ -209,7 +221,8 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
                   }}
                 />
               ))}
-              <span className="corte-pedaco-nome">{brutoDe(c)?.nome.replace(/\.[^.]+$/, "")}{eNeutra(c.cor) ? "" : " · cor ajustada"}</span>
+              <span className="corte-pedaco-nome">{nomeDoPlano(projecto, c)}</span>
+              {!eNeutra(c.cor) && <span className="corte-pedaco-cor" title="Com a cor ajustada" />}
             </div>
           ))}
           {marca !== null && <div className="corte-marca" style={{ left: pct(marcaMs) }} />}
@@ -219,16 +232,6 @@ export function LinhaDoTempo({ projecto, edicao }: { projecto: Projecto; edicao:
       </div>
 
       {nota && <p className="corte-aviso" role="status">{nota}</p>}
-      {brutos.length > 1 && (
-        <div className="corte-linha">
-          {brutos.map((b) => (
-            <span key={b.id} className="corte-legenda-cor">
-              <span style={{ background: CORES_CLIPS[(indice[b.id] ?? 0) % CORES_CLIPS.length] }} />
-              {b.nome}
-            </span>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

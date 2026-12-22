@@ -28,3 +28,4 @@
   .entregar-lado { width: auto; }
 }
 .entregar p a { color: var(--pri-text); font-weight: 600; }
+.entregar-detalhe p { margin: 2px 0; overflow-wrap: anywhere; }

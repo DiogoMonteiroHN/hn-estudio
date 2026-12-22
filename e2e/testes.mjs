@@ -329,6 +329,14 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   }))) return;
 
   await percorrerSeparadores(browser, erros);
+  await passo("linha do tempo: as miniaturas aparecem", async () => {
+    // Ler um píxel do canvas não dá (o vídeo vem de outra origem): vê-se na captura; aqui, que o canvas foi desenhado.
+    await browser.waitUntil(() => browser.execute(() => {
+      const c = [...document.querySelectorAll(".corte-pedaco canvas")];
+      return c.length > 0 && c.every((x) => x.dataset.imagens && Number(x.dataset.imagens) > 0);
+    }), { timeout: 30_000, interval: 300, timeoutMsg: "as miniaturas não apareceram" });
+    await foto("920-miniaturas");
+  });
 
   // «Ver» numa sugestão: o trecho do bruto, com ~1 s de cada lado, antes de decidir.
   await passo("visor: ver uma sugestão antes de decidir", async () => {

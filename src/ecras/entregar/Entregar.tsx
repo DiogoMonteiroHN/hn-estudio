@@ -270,7 +270,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
           n={2}
           titulo="Exportar"
           feito={pronto}
-          nota={`${d.nome} · ${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()} · ${String(d.volume_lufs).replace("-", "−")} LUFS · neste computador`}
+          nota={`${d.nome}. O vídeo fica neste computador.`}
           accao={
             <>
               {e.aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
@@ -283,9 +283,9 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
           {e.aExportar && <Progresso fraccao={e.progresso?.fraccao ?? null} texto={e.progresso?.texto ?? "A preparar"} />}
           {e.erro && <p className="corte-erro" role="alert">{e.erro}</p>}
           {e.avisos.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
-          {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} />}
+          {!e.aExportar && x && !video.erro && <UltimoVideo x={x} bytes={video.ficheiro?.bytes ?? null} formato={`${d.largura}×${d.altura} · ${d.codec_video.toUpperCase()}`} />}
           {!e.aExportar && video.erro && x && (
-            <p className="corte-aviso">O último vídeo exportado já não está em {x.ficheiro}. Exporta outra vez.</p>
+            <p className="corte-aviso">O último vídeo exportado já não está no sítio. Exporta outra vez.</p>
           )}
           {!e.aExportar && desactualizado && (
             <p className="corte-aviso">O projecto mudou depois desta exportação. Exporta outra vez para o vídeo levar as mudanças.</p>
@@ -313,7 +313,7 @@ function Progresso({ fraccao, texto }: { fraccao: number | null; texto: string }
   );
 }
 
-function UltimoVideo({ x, bytes }: { x: NonNullable<EstadoDaEntrega["ultima"]>; bytes: number | null }) {
+function UltimoVideo({ x, bytes, formato }: { x: NonNullable<EstadoDaEntrega["ultima"]>; bytes: number | null; formato: string }) {
   const r = x.relatorio;
   const quando = new Date(x.em).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const pasta = x.ficheiro.replace(/[\\/][^\\/]*$/, "");
@@ -322,14 +322,18 @@ function UltimoVideo({ x, bytes }: { x: NonNullable<EstadoDaEntrega["ultima"]>; 
     <>
       <div className="corte-linha corte-entre">
         <p className="corte-ok entregar-feito">
-          Feito: {x.ficheiro} · {duracao(x.duracao_ms)}{bytes ? ` · ${megabytes(bytes)}` : ""} · {quando}
+          Feito: vídeo de {duracao(x.duracao_ms)}{r.legendas > 0 ? " com legendas" : ""}, a {quando}.
         </p>
         <Botao variante="fantasma" onClick={() => void abrirPasta(pasta).catch(() => undefined)}>Abrir a pasta</Botao>
       </div>
-      <p className="mut pequeno sem-margem">
-        {r.legendas} legendas · volume {r.volume_original_lufs != null ? `${lufs(r.volume_original_lufs, 1)} → ` : ""}
-        {lufs(r.volume_alvo_lufs, 0)} LUFS · {r.codificador}
-      </p>
+      <details className="corte-definicoes entregar-detalhe">
+        <summary>Ver mais</summary>
+        <p className="mut pequeno">{x.ficheiro}</p>
+        <p className="mut pequeno">
+          {formato}{bytes ? ` · ${megabytes(bytes)}` : ""} · {r.legendas} legendas · volume {r.volume_original_lufs != null ? `${lufs(r.volume_original_lufs, 1)} → ` : ""}
+          {lufs(r.volume_alvo_lufs, 0)} LUFS · {r.codificador}
+        </p>
+      </details>
       {r.aviso && <p className="corte-aviso">{r.aviso}</p>}
     </>
   );

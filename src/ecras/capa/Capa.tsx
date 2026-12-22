@@ -394,7 +394,7 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
           aria-label="Posição no vídeo"
         />
         <div className="mut pequeno">
-          Usa o vídeo já exportado (Rec.709): um bruto em S-Log3 aparece lavado.
+          Usa o vídeo já exportado: um bruto da câmara aparece sem cor.
         </div>
 
         <video
@@ -420,7 +420,7 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
       </Cartao>
 
         <div className="capa-palco">
-          <span className="capa-palco-rotulo">Capa 9:16 · 1080×1920</span>
+          <span className="capa-palco-rotulo">Capa</span>
           <div className="capa-quadro">
             <canvas ref={capaRef} width={LARGURA} height={ALTURA} className="capa-canvas" role="img" aria-label="Pré-visualização da capa" />
             <div className="capa-zona-grelha" aria-hidden="true" />
@@ -540,7 +540,7 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
             {estado.tipo === "guardada" && (
               <div className="capa-guardada" role="status">
                 <span className="forte">Capa guardada{estado.capa.versao ? ` (v${estado.capa.versao})` : ""}</span>
-                <span className="mut pequeno capa-caminho">{estado.capa.caminho}</span>
+                <details className="mut pequeno capa-caminho"><summary>Onde ficou</summary>{estado.capa.caminho}</details>
                 {estado.capa.projecto_actualizado && <span className="pequeno">Ligada ao projecto da peça.</span>}
                 {estado.capa.aviso && <span className="pequeno tom-aviso">{estado.capa.aviso}</span>}
                 {estado.capa.pasta && (
@@ -579,7 +579,7 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
             ))}
           </div>
           <div className="mut pequeno">
-            Corte 4:5 do perfil (1080×1350 ao centro): o título tem de se ler aqui. As outras publicações da conta
+            O título tem de se ler aqui. As outras publicações da conta
             aparecem quando o editor estiver ligado ao Hub.
           </div>
         </Cartao>

@@ -49,7 +49,8 @@
   --info-soft: #e8eefd;
   --erro: #b72b2b; /* 4,5:1 também sobre o fundo rosa */
   --border-campo: #8a8a93; /* contorno dos campos: 3:1 (WCAG 1.4.11) */
-  --palco: #0e0e11;
+  --palco: #0e0e11; /* por trás das legendas e do vídeo final */
+  --palco-claro: #f4f4f5; /* à volta do visor e da capa */
 
   --raio: 14px;
   --raio-p: 10px;
@@ -85,6 +86,7 @@
   --info-soft: #1c2c4a;
   --erro: #f58a8a;
   --border-campo: #71717a;
+  --palco-claro: #131318;
   color-scheme: dark;
 }
 

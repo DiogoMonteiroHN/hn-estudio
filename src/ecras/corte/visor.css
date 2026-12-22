@@ -1,6 +1,6 @@
 /* F4 · Visor do Corte. Mesmo palco escuro da Capa; cantos 8/6 px, sem sombras. */
-.visor-palco { position: relative; background: var(--palco); border-radius: var(--raio-p); height: clamp(280px, 46vh, 580px); display: flex; justify-content: center; align-items: center; overflow: hidden; }
-.visor-quadro { position: relative; height: 100%; max-width: 100%; background: #000; overflow: hidden; container-type: size; cursor: pointer; }
+.visor-palco { position: relative; background: var(--palco-claro); border-radius: var(--raio); height: clamp(280px, 46vh, 580px); display: flex; justify-content: center; align-items: center; overflow: hidden; }
+.visor-quadro { position: relative; height: calc(100% - 20px); border-radius: var(--raio-p); max-width: 100%; background: #000; overflow: hidden; container-type: size; cursor: pointer; }
 .visor-quadro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
 .visor-quadro video.activo { visibility: visible; }
 .visor-imagem { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
@@ -15,10 +15,15 @@
 .visor-bruto { font-size: 13px; }
 .visor-cache { font-size: 12px; }
 .visor-cache summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.visor-regua { position: relative; height: 40px; border-radius: var(--raio-p); background: var(--lane); cursor: pointer; touch-action: none; }
+.visor-regua { position: relative; border-radius: 99px; background: var(--lane); cursor: pointer; touch-action: none; }
 .visor-pedaco { position: absolute; top: 0; bottom: 0; background: var(--border-campo); opacity: .55; border-right: 2px solid var(--card); box-sizing: border-box; min-width: 2px; }
 .visor-pedaco:nth-child(even) { opacity: .4; }
 .visor-sai { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--fg); background: var(--card); border: 2px dashed var(--warn); box-sizing: border-box; pointer-events: none; }
 .visor-cursor { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fg); pointer-events: none; }
 .visor-motion { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .visor > p { margin: 0; }
+/* Em baixo já estão os planos com imagens: aqui basta uma linha, e mostra os pedaços só ao ver uma sugestão. */
+.visor-regua:not(.com-trecho) .visor-pedaco { opacity: 0; }
+.visor-regua:not(.com-trecho) .visor-cursor { width: 12px; height: 12px; margin-left: -6px; top: 50%; bottom: auto; transform: translateY(-50%); border-radius: 50%; background: var(--brand); }
+.visor-trecho { background: var(--pri-soft); border-radius: var(--raio-p); padding: 8px 12px; font-size: 13px; }
+.visor-trecho .mut { flex: 1; min-width: 0; color: var(--fg); }

@@ -12,22 +12,24 @@
 .cq-lista { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .cq-coluna { width: clamp(300px, 32vw, 420px); flex: none; display: flex; flex-direction: column; gap: 16px; }
 .cq-bloco { display: flex; flex-direction: column; gap: 10px; }
-.cq-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.cq-titulo { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .cq-nota { margin-top: 6px !important; font-size: 12px; }
 .cq-barra { height: 6px; border-radius: 3px; background: var(--chip); }
 .cq-barra > div { height: 100%; border-radius: 3px; background: var(--ok); transition: width .2s; }
 .cq-cena { display: flex; flex-direction: column; }
 .cq-cena-titulo { font-size: 12px; font-weight: 700; color: var(--mut); margin: 8px 0 2px; display: flex; gap: 10px; align-items: baseline; }
-.cq-plano { display: flex; align-items: center; gap: 10px; padding: 7px 0; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
-.cq-cena .cq-plano:last-child { border-bottom: 0; }
+.cq-plano { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-top: 8px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--raio); box-shadow: var(--sombra); }
 .cq-caixa { width: 20px; height: 20px; flex: none; border-radius: var(--raio-chip); border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
 .cq-caixa.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
 .cq-caixa.meio { border-color: var(--ok); color: var(--ok); }
-.cq-plano-desc { font-weight: 600; font-size: 13px; min-width: 180px; }
+.cq-plano-desc { flex: 1 1 180px; font-weight: 600; font-size: 14px; }
+.cq-estado { padding: 4px 10px; border-radius: 99px; background: var(--chip); color: var(--mut); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cq-estado.ok { background: var(--ok-soft); color: var(--ok); }
+.cq-estado.meio { background: var(--warn-soft); color: var(--warn); }
 .cq-takes { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .cq-take { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: var(--chip); color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 .cq-take.ok { color: var(--fg); }
-.cq-mini { height: 26px; padding: 0 10px; border-radius: var(--raio-chip); border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.cq-mini { min-height: 34px; padding: 0 14px; border-radius: var(--raio-chip); border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .cq-principal { height: 40px; border: 0; border-radius: var(--raio-chip); background: var(--brand); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .cq-secundario { height: 34px; padding: 0 14px; border-radius: var(--raio-chip); border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; align-self: flex-start; }
 .cq-emparelhar { display: flex; gap: 14px; align-items: center; }
@@ -47,7 +49,6 @@
 .cq-por-arrumar { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .cq-por-arrumar select { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: var(--raio-chip); border: 1px solid var(--border); background: var(--card); color: var(--fg); }
 .cq-falta { padding: 10px 12px; border-radius: var(--raio-chip); background: var(--chip); display: flex; flex-direction: column; gap: 3px; border: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
-.cq-falta.atual { border-color: var(--border); }
 .cq-falta-topo { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
 .cq-prazo { font-size: 12px; font-weight: 700; color: var(--mut); white-space: nowrap; }
 .cq-prazo.urgente { color: var(--erro); }
