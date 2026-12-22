@@ -31,15 +31,15 @@ export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Proj
       ? [{ id: "v1", tipo: "video", nome: "Vídeo 1", clips, mudo: false }, ...p.linha_do_tempo.faixas]
       : p.linha_do_tempo.faixas.map((f, j) => (j === i ? { ...f, clips } : f));
   const imagem = herdarImagem(p.imagem, i < 0 ? [] : p.linha_do_tempo.faixas[i].clips, clips);
-  return { ...p, imagem, linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+  return { ...p, ...(imagem && { imagem }), linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
 }
 
 /**
  * A cor avançada e os efeitos (`imagem`) guardam-se por clip. Um clip com id novo (dividido, ou montado outra vez) fica
  * com os do clip antigo que mostrava mais do mesmo trecho; os keyframes acertam-se ao início novo.
  */
-function herdarImagem(imagem: Imagem, antes: Clip[], depois: Clip[]): Imagem {
-  if (imagem.clips.length === 0) return imagem;
+function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[]): Imagem | undefined {
+  if (!imagem?.clips.length) return imagem;
   const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
   const novas = depois
     .filter((c) => !antes.some((a) => a.id === c.id))
@@ -212,7 +212,7 @@ export interface Fatia {
   clips: Clip[];
   editada: boolean;
   /** Cor avançada, luz e efeitos por clip. */
-  imagem: Imagem;
+  imagem?: Imagem;
   textos: TextoCorrigido[];
   estados: Record<string, Sugestao["estado"]>;
   /** Quem manda nos cortes e o que a música mudou neles (ecras/ritmo). */
@@ -276,7 +276,7 @@ export function porFatia(p: Projecto, f: Fatia): Projecto {
   return {
     ...q,
     ...(f.ritmo && { ritmo: { ...q.ritmo, ...f.ritmo } }),
-    imagem: f.imagem,
+    ...(f.imagem && { imagem: f.imagem }),
     legendas: { ...q.legendas, textos: f.textos },
     corte: { ...q.corte, sugestoes: q.corte.sugestoes.map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
   };

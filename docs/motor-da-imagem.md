@@ -34,6 +34,17 @@ diferença média passar de 0,6 (em 255) ou se um ponto diferir mais de 6. Corre
 `motor.rs` ou `motor.ts`. Precisa do Playwright, que não é dependência do editor. Os testes do Rust cobrem as contas e o
 vídeo gravado.
 
+## Quanto demora
+6 s de vídeo 4K vertical de 10 bits para 1080×1920, computador de 4 núcleos sem placa gráfica, libx264 (22/12/2026):
+
+| O que o plano tem | Tempo |
+|---|---|
+| nada | 11,1 s |
+| ajuste simples | 13,4 s (só a imagem, sem o som: 16,3 s como se fazia antes, 12,7 s agora) |
+| + rodas e «mudar só uma cor» | 13,8 s |
+| + nitidez e cantos | 15,6 s |
+| + grão a 20 | 22,2 s, e o ficheiro fica 3 a 4 vezes maior: o grão é difícil de comprimir |
+
 ## Limites conhecidos
 - O visor toca cópias de 720 px: a nitidez vê-se nele mais suave do que no vídeo feito a partir do original.
 - Sem WebGL2 o visor mostra só o ajuste simples e di-lo; o vídeo sai completo.
