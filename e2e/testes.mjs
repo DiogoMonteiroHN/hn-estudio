@@ -535,7 +535,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   // Imagem: com acabamento profissional o visor passa a ser desenhado pela placa gráfica e o vídeo pelo motor. Guarda-se
   // o que o visor mostra num instante, para comparar com o mesmo instante do vídeo exportado.
   let noVisor = null;
-  await passo("cor profissional: rodas, gráficos, cantos escuros e efeitos no visor", async () => {
+  await passo("cor profissional: rodas, gráficos, cantos escuros, efeitos e luz no visor", async () => {
     if ((await clicarBotao(browser, "Profissional")) !== "ok") throw new Error("botão «Profissional» indisponível");
     await esperarTexto(browser, "Rodas de cor", 5000, "a Cor não mostrou as ferramentas profissionais");
     await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento").click());
@@ -560,6 +560,18 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
         timeout: 5000, interval: 100, timeoutMsg: `o efeito «${n}» não ficou ligado`,
       });
     }
+    // A luz que segue a unha: carrega-se no meio do vídeo, segue-se e acende-se. Também tem de sair igual.
+    await separador(browser, "Luz");
+    await esperarTexto(browser, "Luz na unha", 5000, "o separador Luz não abriu");
+    const comLuz = () => browser.execute(() => document.querySelector('main button[role="switch"]')?.getAttribute("aria-checked"));
+    if ((await clicarBotao(browser, "Luz na unha")) !== "ok") throw new Error("não deixou ligar a luz");
+    await (await browser.$(".im-apontar")).waitForExist({ timeout: 5000 });
+    await (await browser.$(".im-apontar")).click();
+    await browser.waitUntil(async () => (await comLuz()) === "true", { timeout: 60_000, interval: 300, timeoutMsg: "a luz não ficou ligada depois de escolher a unha" });
+    await browser.waitUntil(() => browser.execute(() => document.querySelector(".im-oval")?.hidden === false), {
+      timeout: 10_000, interval: 200, timeoutMsg: "o visor não desenhou a luz",
+    });
+    await foto("9284-luz");
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
     for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");

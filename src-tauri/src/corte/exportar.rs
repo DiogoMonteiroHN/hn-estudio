@@ -835,7 +835,7 @@ mod testes {
 
     /// Os casos que o visor e a exportação têm de fazer igual.
     fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
-        use imagem_do::{Camada, Chave, ImagemDoClip, Rodas, UmaCor};
+        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, Rodas, Seguimento, UmaCor};
         let chave = |propriedade: &str, tempo_ms, valor| Chave { propriedade: propriedade.into(), tempo_ms, valor, curva: Some([0.42, 0.0, 0.58, 1.0]) };
         // Fotograma 3 = 100 ms: tudo a meio do movimento.
         let camada = |tipo: &str, mistura: &str, chaves: Vec<Chave>| Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, texto: "Açaí 12".into(), mistura: mistura.into(), chaves, desfoque: true, ..Default::default() };
@@ -848,6 +848,8 @@ mod testes {
             camada("nome", "sobrepor", vec![chave("y", 0, 30.0), chave("opacidade", 0, 80.0)]),
             camada("po", "ecra", vec![]),
         ];
+        let luz = Luz { ligada: true, forca: 90.0, escurecer: 60.0, temperatura: 50.0, tinta: -30.0, tamanho: 50.0, forma: 140.0, angulo: 25.0, x: 5.0, ..Default::default() };
+        let seguir = Some(Seguimento { pontos: vec![[0.0, 0.4, 0.45], [500.0, 0.6, 0.5]], ..Default::default() });
         let ajuste = AjusteDeCor { exposicao: 0.4, contraste: 1.2, temperatura: 30.0, tinta: -20.0, saturacao: 1.2 };
         let rodas = Rodas { sombras: [-0.2, 0.0, 0.2, 0.1], meios: [0.2, 0.0, -0.1, -0.2], luzes: [0.2, 0.1, -0.2, 0.1] };
         let curva = vec![[0.0, 0.03], [0.25, 0.2], [0.5, 0.55], [0.75, 0.84], [1.0, 0.97]];
@@ -862,7 +864,9 @@ mod testes {
             ("grao", None, ImagemDoClip { grao: 60.0, ..i.clone() }),
             ("zoom", None, ImagemDoClip { camadas: vec![zoom.clone()], nitidez: 30.0, ..i.clone() }),
             ("efeitos", None, ImagemDoClip { camadas: mistura_toda.clone(), ..i.clone() }),
-            ("flash", None, ImagemDoClip { camadas: vec![zoom, camada("flash", "normal", vec![chave("opacidade", 0, 90.0), chave("opacidade", 400, 0.0)])], grao: 30.0, ..i.clone() }),
+            ("flash", None, ImagemDoClip { camadas: vec![zoom.clone(), camada("flash", "normal", vec![chave("opacidade", 0, 90.0), chave("opacidade", 400, 0.0)])], grao: 30.0, ..i.clone() }),
+            ("luz", None, ImagemDoClip { luz: vec![luz.clone()], seguir: seguir.clone(), ..i.clone() }),
+            ("luz-com-tudo", Some(ajuste), ImagemDoClip { luz: vec![luz], seguir, camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
             ("tudo", Some(ajuste), ImagemDoClip { rodas: Some(rodas), curvas: [curva, vec![], vec![], vec![]], uma_cor: Some(uma_cor), nitidez: 40.0, cantos: 40.0, grao: 30.0, ..i }),
         ]
     }

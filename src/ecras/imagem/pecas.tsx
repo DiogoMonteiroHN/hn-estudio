@@ -1,9 +1,11 @@
 // Imagem · Peças dos ecrãs desta frente: cursor, secção que abre e fecha, e o que liga um plano ao projecto e ao visor.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { clipsDeVideo } from "../corte/edicao";
-import type { ImagemDoClip } from "../corte/projecto";
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
+import type { Clip, ImagemDoClip, Propriedade } from "../corte/projecto";
+import { useCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
-import { comImagem, imagemDoClip, vazia, visualEmTodos as comVisualEmTodos } from "./doClip";
+import { chaveEm, chavesDe, type ComChaves } from "./camadas";
+import { comImagem, imagemDoClip, vazia } from "./doClip";
 import { porPreviaDaImagem } from "./ImagemNoVisor";
 import "./imagem.css";
 
@@ -34,15 +36,9 @@ export function useImagemDoClip({ projecto, edicao, clip }: NoMontar) {
     (nome: string, f: (i: ImagemDoClip) => ImagemDoClip) => void editar(nome, clipsDeVideo(projecto).map((c) => c.id), f),
     [editar, projecto],
   );
-  const visualEmTodos = useCallback(() => {
-    setNota(null);
-    void edicao
-      .editar("Visual em todos os planos", (p) => comVisualEmTodos(p, id, clipsDeVideo(p).map((c) => c.id)))
-      .catch((e) => setNota(`Não ficou feito: ${String(e)}`));
-  }, [edicao, id]);
   // Mudar de plano ou de separador a meio: a prévia não pode ficar presa ao visor.
   useEffect(() => () => porPreviaDaImagem(null), [id]);
-  return { imagem: actual, ver, parar, guardar, emTodos, visualEmTodos, nota, isolar };
+  return { imagem: actual, ver, parar, guardar, emTodos, nota, isolar };
 }
 export type DoClip = ReturnType<typeof useImagemDoClip>;
 
@@ -119,5 +115,23 @@ export function Escolher<T extends string>({ rotulo, itens, valor, escolher }: {
         <button key={x.id} type="button" aria-pressed={valor === x.id} onClick={() => escolher(x.id)}>{x.nome}</button>
       ))}
     </div>
+  );
+}
+
+/** O instante do cursor dentro deste plano (ms). A tocar, muda dez vezes por segundo: chega para ler. */
+export function useTempoNoClip(clip: Clip): number {
+  const c = useCursorDoVisor();
+  const dentro = Math.max(0, Math.min(duracaoDoClip(clip), (c?.na_linha ? c.t_ms : 0) - clip.posicao_ms));
+  return c?.a_tocar ? Math.round(dentro / 100) * 100 : dentro;
+}
+
+/** Põe ou tira um keyframe neste instante. */
+export function Losango({ camada, p, nome, t, imagem_ms, carregar }: { camada: ComChaves; p: Propriedade; nome: string; t: number; imagem_ms: number; carregar: () => void }) {
+  const aqui = Boolean(chaveEm(camada, p, t, imagem_ms));
+  const texto = `${aqui ? "Tirar" : "Pôr"} keyframe em ${nome.toLowerCase()}`;
+  return (
+    <button type="button" className="im-losango" data-aqui={aqui} data-tem={chavesDe(camada, p).length > 0} aria-label={texto} title={texto} onClick={carregar}>
+      <i />
+    </button>
   );
 }

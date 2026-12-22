@@ -131,6 +131,31 @@ export interface ImagemDoClip {
   grao: number;
   camadas: Camada[];
   seguir: Seguimento | null;
+  /** Uma por zona; hoje só há a da `unha`. */
+  luz: Luz[];
+}
+
+/** Uma luz numa zona do plano (espelho de `Luz` em `projecto/imagem.rs`, onde estão os limites). */
+export interface Luz {
+  zona: string;
+  ligada: boolean;
+  forca: number;
+  /** Quanto escurece fora da zona. */
+  escurecer: number;
+  /** −100 (fria) a 100 (quente). */
+  temperatura: number;
+  /** −100 (verde) a 100 (magenta). */
+  tinta: number;
+  /** Largura da oval, em % da largura do vídeo; `forma` = altura, em % da largura. */
+  tamanho: number;
+  forma: number;
+  angulo: number;
+  suavidade: number;
+  /** Desvio a contar da unha, em % do quadro. */
+  x: number;
+  y: number;
+  /** Só `opacidade`: a força ao longo do tempo, em %. */
+  chaves: Chave[];
 }
 
 /** Onde está a unha: `[ms no bruto, x, y]`, com x e y de 0 a 1 no fotograma do bruto (`imagem/seguir.rs`). */
@@ -138,6 +163,10 @@ export interface Seguimento {
   pontos: [number, number, number][];
   /** Instantes do bruto em que deixou de se ver. */
   perdida_ms: number[];
+  /** De quando a quando não se viu: aí a luz apaga-se. */
+  sem_ver_ms: [number, number][];
+  /** De que bruto é este caminho: noutro não vale. Vazio = não se sabe. */
+  bruto_id: string;
 }
 
 export type Ponto = [number, number];

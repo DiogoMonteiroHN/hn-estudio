@@ -65,13 +65,18 @@ export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: bo
 
 // ── Keyframes ──
 
-export const chavesDe = (c: Camada, p: Propriedade) => c.chaves.filter((k) => k.propriedade === p).sort((a, b) => a.tempo_ms - b.tempo_ms);
+/** O que tem keyframes: uma camada dos efeitos, ou a luz. */
+export interface ComChaves {
+  chaves: Chave[];
+}
+
+export const chavesDe = (c: ComChaves, p: Propriedade) => c.chaves.filter((k) => k.propriedade === p).sort((a, b) => a.tempo_ms - b.tempo_ms);
 
 /** Uma chave só é um valor fixo; com duas ou mais, a propriedade anima-se. */
-export const anima = (c: Camada, p: Propriedade) => chavesDe(c, p).length > 1;
+export const anima = (c: ComChaves, p: Propriedade) => chavesDe(c, p).length > 1;
 
 /** A chave que está neste instante (com menos de meia imagem de diferença). */
-export const chaveEm = (c: Camada, p: Propriedade, t: number, imagem_ms = 34) => chavesDe(c, p).find((k) => Math.abs(k.tempo_ms - t) <= imagem_ms / 2);
+export const chaveEm = (c: ComChaves, p: Propriedade, t: number, imagem_ms = 34) => chavesDe(c, p).find((k) => Math.abs(k.tempo_ms - t) <= imagem_ms / 2);
 
 function bezier(b: Curva, x: number): number {
   if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x));
@@ -86,7 +91,7 @@ function bezier(b: Curva, x: number): number {
 }
 
 /** O valor neste instante, para o mostrar no cursor (a conta que vai para o vídeo é a de `imagem/efeitos.rs`, igual). */
-export function valorEm(c: Camada, p: Propriedade, t: number): number {
+export function valorEm(c: ComChaves, p: Propriedade, t: number): number {
   const ks = chavesDe(c, p);
   if (ks.length === 0) return normalDe(p);
   if (t <= ks[0].tempo_ms) return ks[0].valor;
@@ -97,12 +102,12 @@ export function valorEm(c: Camada, p: Propriedade, t: number): number {
   return a.valor + (b.valor - a.valor) * (a.curva ? bezier(a.curva, x) : x);
 }
 
-const curvaDa = (c: Camada): Curva | null => (c.chaves.length > 0 ? c.chaves[0].curva : SUAVE);
-const com = (c: Camada, chaves: Chave[]): Camada => ({ ...c, chaves });
-const semEsta = (c: Camada, k: Chave | undefined) => c.chaves.filter((x) => x !== k);
+const curvaDa = (c: ComChaves): Curva | null => (c.chaves.length > 0 ? c.chaves[0].curva : SUAVE);
+const com = <T extends ComChaves>(c: T, chaves: Chave[]): T => ({ ...c, chaves });
+const semEsta = (c: ComChaves, k: Chave | undefined) => c.chaves.filter((x) => x !== k);
 
 /** Muda um valor. Fixo muda para o plano todo; animado, põe (ou muda) a chave deste instante. */
-export function comValor(c: Camada, p: Propriedade, t: number, valor: number): Camada {
+export function comValor<T extends ComChaves>(c: T, p: Propriedade, t: number, valor: number): T {
   const ks = chavesDe(c, p);
   if (ks.length <= 1) return com(c, [...semEsta(c, ks[0]), { propriedade: p, tempo_ms: ks[0]?.tempo_ms ?? 0, valor, curva: ks[0]?.curva ?? curvaDa(c) }]);
   const aqui = chaveEm(c, p, t);
@@ -110,7 +115,7 @@ export function comValor(c: Camada, p: Propriedade, t: number, valor: number): C
 }
 
 /** O losango: põe uma chave neste instante com o valor que lá está, ou tira a que lá está. */
-export function trocarChave(c: Camada, p: Propriedade, t: number): Camada {
+export function trocarChave<T extends ComChaves>(c: T, p: Propriedade, t: number): T {
   const aqui = chaveEm(c, p, t);
   if (aqui) return com(c, semEsta(c, aqui));
   return com(c, [...c.chaves, { propriedade: p, tempo_ms: Math.max(0, Math.round(t)), valor: valorEm(c, p, t), curva: curvaDa(c) }]);

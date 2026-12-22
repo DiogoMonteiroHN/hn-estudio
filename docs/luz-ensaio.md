@@ -25,3 +25,23 @@ fotograma; o modelo leva a escolha para os outros. Processador de 4 núcleos a 2
 2. **Luz geral** do plano, que já existe na Cor.
 3. As quatro camadas ficam por fazer até haver um modelo que escolha sozinho as unhas e o pincel, ou uma placa gráfica no
    computador do Davi. O ecrã não promete o que não faz.
+
+## Segundo ensaio: modelos leves, no processador
+Pergunta: dá para três zonas estáveis (Fundo, Mão e Unha), com o pincel a contar como mão, sem ninguém clicar?
+**Resposta curta: a Unha não. Mão e Fundo talvez, mas só como luz muito suave, e com o plano inteiro à vista.**
+
+Os mesmos dois planos, 100 fotogramas seguidos cada, unhas pintadas e sem pulso à vista. MediaPipe 1.5.0, 4 núcleos, sem placa.
+
+| Modelo | Pesos | Imagem inteira | Recorte vertical apertado | Tempo por fotograma |
+|---|---|---|---|---|
+| Hand Landmarker | Apache-2.0 (ficha do modelo) | **Falhou:** no limiar normal achou mão em 13 e em 1 de 100; no mais baixo, em 100 e 82, mas as pontas saltam 38 a 45 px por fotograma e caem fora das unhas | **Falhou:** 0 e 1 de 100 | 16 a 37 ms |
+| Selfie Multiclass | Apache-2.0 (ficha do modelo) | **Mão/Fundo quase:** 98 e 99 % certo dentro da mão; num plano 8 % do fundo (até 11 %) passou por mão, e mancha um frasco cor-de-rosa | **Falhou:** buracos na mão que aparecem e desaparecem | 130 ms |
+
+- As percentagens são de caixas escolhidas a olho, não da imagem toda. Unhas, pincel e «outros» contaram como mão.
+- Alisar no tempo baixa a parte da imagem que muda de zona por fotograma de 2,6 para 0,8 a 1,0 % (valor mediano).
+- A ficha do Hand Landmarker exclui mãos tapadas ou a segurar objectos, que é o caso de quem pinta unhas.
+- Os 130 ms dão perto de 100 s para 30 s de vídeo. Teria de correr no bruto inteiro, antes do recorte para o destino.
+- **Por ensaiar:** brutos do Davi, mais planos, e se a mancha no fundo incomoda com o vídeo a andar.
+
+**Fica a luz oval que segue a unha.** Escurecer o fundo fora da mão pode juntar-se depois como zona, se estes números se
+confirmarem com brutos verdadeiros.

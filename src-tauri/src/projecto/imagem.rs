@@ -23,8 +23,51 @@ pub struct ImagemDoClip {
     pub cantos: f64,
     pub grao: f64,
     pub camadas: Vec<Camada>,
-    /// O caminho do que se segue (a unha), para as camadas com `segue`; `null` = nada se segue.
+    /// O caminho do que se segue (a unha), para as camadas com `segue` e para a luz; `null` = nada se segue.
     pub seguir: Option<Seguimento>,
+    /// Uma luz por zona. Hoje só há a da `unha`; uma zona que esta versão não conhece guarda-se e não se desenha.
+    pub luz: Vec<Luz>,
+}
+
+/// Uma luz numa zona do plano. A da `unha` é uma oval suave que vai atrás do caminho em `seguir`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Luz {
+    pub zona: String,
+    pub ligada: bool,
+    /// 0 a 100: quanto clareia a zona, e quanto escurece o que está fora dela.
+    pub forca: f64,
+    pub escurecer: f64,
+    /// Cor da luz, de −100 a 100: fria a quente, e verde a magenta. Zero não mexe no tom do verniz.
+    pub temperatura: f64,
+    pub tinta: f64,
+    /// Largura da oval, em % da largura do vídeo; e a altura dela, em % da largura.
+    pub tamanho: f64,
+    pub forma: f64,
+    /// Graus.
+    pub angulo: f64,
+    /// 0 (contorno marcado) a 100 (a luz espalha-se).
+    pub suavidade: f64,
+    /// Desvio a contar da unha, em % do quadro.
+    pub x: f64,
+    pub y: f64,
+    /// Só `opacidade`: a força ao longo do tempo, em % da força posta.
+    pub chaves: Vec<Chave>,
+}
+
+impl Default for Luz {
+    fn default() -> Self {
+        Luz {
+            zona: "unha".into(), ligada: false, forca: 0.0, escurecer: 0.0, temperatura: 0.0, tinta: 0.0, tamanho: 26.0, forma: 120.0,
+            angulo: 0.0, suavidade: 60.0, x: 0.0, y: 0.0, chaves: vec![],
+        }
+    }
+}
+
+impl Luz {
+    fn faz_alguma_coisa(&self) -> bool {
+        self.ligada && self.zona == "unha" && (self.forca > 0.0 || self.escurecer > 0.0 || self.temperatura != 0.0 || self.tinta != 0.0)
+    }
 }
 
 /// Onde está a unha em cada instante. Fica guardado no projecto: o vídeo sai igual em qualquer computador.
@@ -35,6 +78,32 @@ pub struct Seguimento {
     pub pontos: Vec<[f64; 3]>,
     /// Instantes do bruto em que se deixou de ver (fica parado no último sítio certo). Para avisar o Davi.
     pub perdida_ms: Vec<i64>,
+    /// De quando a quando não se viu, em ms do bruto: aí a luz apaga-se. Um por cada `perdida_ms`.
+    pub sem_ver_ms: Vec<[i64; 2]>,
+    /// De que bruto é o caminho: noutro (uma receita, um plano trocado) não vale. Vazio = não se sabe.
+    pub bruto_id: String,
+}
+
+impl Seguimento {
+    pub fn serve(&self, bruto_id: &str) -> bool {
+        !self.pontos.is_empty() && (self.bruto_id.is_empty() || self.bruto_id == bruto_id)
+    }
+}
+
+/// Dentro dos limites e por ordem.
+fn limitar_chaves(chaves: &mut Vec<Chave>) {
+    chaves.retain(|k| k.valor.is_finite() && k.curva.is_none_or(|b| b.iter().all(|x| x.is_finite())));
+    chaves.sort_by_key(|k| k.tempo_ms);
+    for k in chaves {
+        let (min, max) = match k.propriedade.as_str() {
+            "escala" => (0.0, 400.0),
+            "rotacao" => (-720.0, 720.0),
+            "opacidade" => (0.0, 100.0),
+            _ => (-100.0, 100.0),
+        };
+        k.valor = k.valor.clamp(min, max);
+        k.curva = k.curva.map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-2.0, 3.0), c.clamp(0.0, 1.0), d.clamp(-2.0, 3.0)]);
+    }
 }
 
 /// Muda uma cor e deixa as outras. `centro`, `largura` e `minimo` dizem qual é; `tom`, `forca` e `luz` o que lhe acontece.
@@ -98,18 +167,17 @@ impl ImagemDoClip {
         });
         for c in &mut self.camadas {
             c.pulsar = dentro(c.pulsar, 0.0, 40.0);
-            c.chaves.retain(|k| k.valor.is_finite() && k.curva.is_none_or(|b| b.iter().all(|x| x.is_finite())));
-            c.chaves.sort_by_key(|k| k.tempo_ms);
-            for k in &mut c.chaves {
-                let (min, max) = match k.propriedade.as_str() {
-                    "escala" => (0.0, 400.0),
-                    "rotacao" => (-720.0, 720.0),
-                    "opacidade" => (0.0, 100.0),
-                    _ => (-100.0, 100.0),
-                };
-                k.valor = k.valor.clamp(min, max);
-                k.curva = k.curva.map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-2.0, 3.0), c.clamp(0.0, 1.0), d.clamp(-2.0, 3.0)]);
+            limitar_chaves(&mut c.chaves);
+        }
+        for l in &mut self.luz {
+            for (v, min, max) in [
+                (&mut l.forca, 0.0, 100.0), (&mut l.escurecer, 0.0, 100.0), (&mut l.temperatura, -100.0, 100.0), (&mut l.tinta, -100.0, 100.0),
+                (&mut l.tamanho, 5.0, 150.0), (&mut l.forma, 40.0, 250.0), (&mut l.angulo, -180.0, 180.0), (&mut l.suavidade, 0.0, 100.0),
+                (&mut l.x, -100.0, 100.0), (&mut l.y, -100.0, 100.0),
+            ] {
+                *v = dentro(*v, min, max);
             }
+            limitar_chaves(&mut l.chaves);
         }
         if let Some(s) = &mut self.seguir {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
@@ -127,7 +195,13 @@ impl ImagemDoClip {
 
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
-        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos()
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some()
+    }
+
+    /// A luz da unha, se estiver ligada e se souber onde está a unha: sem isso não se ilumina ao acaso.
+    pub fn luz_da_unha(&self) -> Option<&Luz> {
+        self.seguir.as_ref().filter(|s| !s.pontos.is_empty())?;
+        self.luz.iter().find(|l| l.faz_alguma_coisa())
     }
 
     pub fn tem_efeitos(&self) -> bool {

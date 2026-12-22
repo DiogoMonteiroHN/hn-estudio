@@ -48,7 +48,8 @@ function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[])
       const dele = pai && imagem.clips.find((x) => x.clip_id === pai.id);
       if (!pai || !dele) return [];
       const passou = Math.round((c.entrada_ms - pai.entrada_ms) / c.velocidade);
-      return [{ ...dele, clip_id: c.id, camadas: dele.camadas.map((k) => ({ ...k, chaves: k.chaves.map((x) => ({ ...x, tempo_ms: x.tempo_ms - passou })) })) }];
+      const acertar = <T extends { chaves: { tempo_ms: number }[] }>(v: T[]) => v.map((k) => ({ ...k, chaves: k.chaves.map((x) => ({ ...x, tempo_ms: x.tempo_ms - passou })) }));
+      return [{ ...dele, clip_id: c.id, camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []) }];
     });
   const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id)), ...novas];
   return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };

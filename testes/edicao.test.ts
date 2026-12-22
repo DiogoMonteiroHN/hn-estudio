@@ -106,7 +106,7 @@ test("desfazer e refazer repõem clips, textos e decisões", () => {
 });
 
 test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", () => {
-  const efeitos = (clip_id: string, tempo_ms = 0) => ({ clip_id, nitidez: 10, camadas: [{ id: "k", chaves: [{ tempo_ms }] }] });
+  const efeitos = (clip_id: string, tempo_ms = 0) => ({ clip_id, nitidez: 10, camadas: [{ id: "k", chaves: [{ tempo_ms }] }], luz: [{ zona: "unha", chaves: [{ tempo_ms }] }] });
   const com = (p: Projecto) => ({ ...p, imagem: { clips: [efeitos("1", 1500)] } }) as unknown as Projecto;
   const p = com(projecto(linha(clip("1", 0, 4000), clip("2", 5000, 7000))));
   // Dividir: a segunda metade fica com o mesmo, e o keyframe continua no mesmo instante do vídeo.

@@ -174,6 +174,10 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   clip), `valor` e `curva` (cubic-bezier até à chave seguinte; null = linear). Uma chave só é um valor fixo.
 - `seguir` (null ou): `pontos[]` `[ms no bruto, x, y]`, de 0 a 1 no fotograma do bruto, e `perdida_ms[]`. Parte de `ia.planos[].foco`
   (caixa x, y, largura, altura, de 0 a 1 no fotograma do bruto) ou de onde o Davi carregou.
+  `sem_ver_ms[]` diz de quando a quando não se viu a unha (ms do bruto) e `bruto_id` de que bruto é o caminho.
+- `luz[]` (uma por `zona`; hoje só `unha`, as outras guardam-se e não se desenham): `ligada`, `forca`, `escurecer` (0 a 100),
+  `temperatura` e `tinta` (−100 a 100), `tamanho` (largura da oval, % do vídeo), `forma` (altura, % da largura), `angulo`,
+  `suavidade`, `x`, `y` (% do quadro, a contar da unha) e `chaves[]` só com `opacidade` (a força ao longo do tempo).
 
 ## Exemplo mínimo
 ```json

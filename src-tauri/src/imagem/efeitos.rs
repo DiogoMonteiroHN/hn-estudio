@@ -2,7 +2,8 @@
 //! fotograma, ONDE e COMO se desenha cada coisa; quem desenha é o visor (`motor.ts`) e a exportação (`motor.rs`), a partir
 //! da mesma lista. Os desenhos (estrela, nome…) também nascem aqui, uma vez (`folhas.rs`).
 
-use crate::projecto::{Camada, Clip, ImagemDoClip, Projecto, Seguimento};
+use super::luz::{self, LuzNoQuadro};
+use crate::projecto::{Camada, Chave, Clip, ImagemDoClip, Projecto, Seguimento};
 
 /// Uma transformação plana: `x' = a·x + b·y + c`, `y' = d·x + e·y + f`.
 pub type Plana = [f32; 6];
@@ -38,6 +39,7 @@ pub enum Mistura {
 pub struct Quadro {
     /// Do píxel do vídeo para o píxel do plano (zoom); `None` = o plano como está.
     pub base: Option<Plana>,
+    pub luz: Option<LuzNoQuadro>,
     pub desenhos: Vec<Desenho>,
 }
 
@@ -63,7 +65,11 @@ fn bezier(b: [f64; 4], x: f64) -> f64 {
 
 /// O valor de uma propriedade em `t` ms do clip.
 fn valor(c: &Camada, propriedade: &str, normal: f64, t: f64) -> f64 {
-    let mut chaves = c.chaves.iter().filter(|k| k.propriedade == propriedade);
+    valor_em(&c.chaves, propriedade, normal, t)
+}
+
+pub(super) fn valor_em(chaves: &[Chave], propriedade: &str, normal: f64, t: f64) -> f64 {
+    let mut chaves = chaves.iter().filter(|k| k.propriedade == propriedade);
     let Some(mut antes) = chaves.next() else { return normal };
     if t <= antes.tempo_ms as f64 {
         return antes.valor;
@@ -220,7 +226,9 @@ pub trait Folhas {
 /// O que se desenha em cada fotograma de um clip. `inicio_ms` é onde o clip começa na linha do tempo.
 pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64, imagens: usize, folhas: &mut dyn Folhas) -> Vec<Quadro> {
     let ligadas: Vec<(usize, &Camada)> = imagem.camadas.iter().enumerate().filter(|(_, c)| c.ligada).collect();
-    if ligadas.is_empty() {
+    let seguir = imagem.seguir.as_ref().filter(|s| s.serve(&clip.bruto_id));
+    let luz = imagem.luz_da_unha().zip(seguir);
+    if ligadas.is_empty() && luz.is_none() {
         return Vec::new();
     }
     let d = &p.destino;
@@ -234,7 +242,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
         bruto: (bw * encher, bh * encher),
         clip,
         inicio_ms: inicio_ms as f64,
-        seguir: imagem.seguir.as_ref(),
+        seguir,
         batidas: crate::ritmo::encaixe::batidas_na_linha(p).iter().map(|b| b.0 as f64).collect(),
     };
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
@@ -247,6 +255,12 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
             let zooms = |t: f64| ligadas.iter().filter(|(_, c)| c.tipo == "zoom").map(|(_, c)| Zoom::novo(&cena, c, t)).filter(|z| !z.parado()).last();
             let zoom = zooms(t);
             q.base = zoom.map(|z| z.inversa(&cena));
+            q.luz = luz.map(|(l, s)| {
+                let unha = cena.ancora(true, t);
+                let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));
+                let no_bruto = clip.entrada_ms as f64 + t * clip.velocidade;
+                luz::no_quadro(l, luz::visivel(s, no_bruto), t, (w, h), unha, escala, roda)
+            });
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom") {
                 desenhar(&cena, n, c, t, quadro_ms, &zooms, folhas, &mut q.desenhos);
             }
@@ -379,7 +393,7 @@ mod testes {
         let mut c = camada("brilho", vec![]);
         c.segue = true;
         // Bruto deitado 16:9 num vídeo em pé: o quadro só apanha o meio. A unha anda do centro para a direita.
-        let seguir = Some(Seguimento { pontos: vec![[1000.0, 0.5, 0.5], [2000.0, 0.6, 0.25]], perdida_ms: vec![] });
+        let seguir = Some(Seguimento { pontos: vec![[1000.0, 0.5, 0.5], [2000.0, 0.6, 0.25]], perdida_ms: vec![], ..Default::default() });
         let q = fazer(&projecto(), ImagemDoClip { camadas: vec![c.clone()], seguir: seguir.clone(), ..Default::default() });
         let (x, y) = centro(&q[0].desenhos[0]);
         assert!((x - 540.0).abs() < 0.1 && (y - 960.0).abs() < 0.1, "{x} {y}");
@@ -390,7 +404,7 @@ mod testes {
         assert!((x - 881.3).abs() < 0.5, "depois do último ponto fica lá");
         // O nome encosta à borda em vez de sair (a folha dos testes tem 200 píxeis).
         let nome = Camada { segue: true, texto: "x".into(), ..camada("nome", vec![]) };
-        let longe = Some(Seguimento { pontos: vec![[1000.0, 0.3, 0.5]], perdida_ms: vec![] });
+        let longe = Some(Seguimento { pontos: vec![[1000.0, 0.3, 0.5]], perdida_ms: vec![], ..Default::default() });
         let q = fazer(&projecto(), ImagemDoClip { camadas: vec![nome], seguir: longe, ..Default::default() });
         assert!((centro(&q[0].desenhos[0]).0 - 100.0).abs() < 0.1);
         // Com zoom a 200%, a unha afasta-se do centro para o dobro e o brilho vai com ela.

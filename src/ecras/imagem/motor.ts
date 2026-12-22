@@ -1,5 +1,5 @@
 // Imagem · O motor no visor (WebGL2): aplica ao fotograma as tabelas de cor feitas no Rust (`imagem/tabelas.rs`), o zoom e
-// os desenhos dos efeitos (`imagem/efeitos.rs`) e o acabamento (nitidez, cantos, grão) com as mesmas contas da exportação
+// os desenhos dos efeitos (`imagem/efeitos.rs`), a luz da unha (`imagem/luz.rs`) e o acabamento (nitidez, cantos, grão) com as mesmas contas da exportação
 // (`imagem/motor.rs`). **Mudar um obriga a mudar
 // o outro**; `scripts/comparar-imagem` compara os dois ponto a ponto. Aqui não se inventa cor nenhuma: só se aplica.
 
@@ -75,15 +75,16 @@ void main() {
   sai = vec4(c, 1);
 }`;
 
-// Segunda volta: zoom, nitidez e cantos, em píxeis do vídeo final (`destino`).
+// Segunda volta: zoom, nitidez, cantos e a luz que segue a unha (as contas de `imagem/luz.rs`), em píxeis do vídeo final (`destino`).
 const FORMA = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform vec3 baseU, baseV; uniform float nitidez, cantos, corte;
+uniform bool comLuz; uniform vec3 luzU, luzV, luz, luzCor;
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
 vec2 onde(vec2 p) { return vec2(dot(baseU, vec3(p, 1)), dot(baseV, vec3(p, 1))) / destino; }
 // Na borda repete-se o último píxel do vídeo, como na exportação.
-float luz(vec2 p) { return dot(texture(imagem, onde(clamp(p, vec2(.5), destino - .5))).rgb, LUMA); }
+float brilho(vec2 p) { return dot(texture(imagem, onde(clamp(p, vec2(.5), destino - .5))).rgb, LUMA); }
 void main() {
   vec2 uv = gl_FragCoord.xy / tamanho, p = uv * destino;
   if (uv.x < corte) { sai = vec4(texture(imagem, uv).rgb, 1); return; }
@@ -92,11 +93,18 @@ void main() {
     // Binomial 5×5 em nove leituras: entre dois píxeis a placa dá a média pesada dos dois.
     float borrado = 0.;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-      borrado += luz(p + vec2(x, y) * 1.2) * (x == 0 ? .375 : .3125) * (y == 0 ? .375 : .3125);
+      borrado += brilho(p + vec2(x, y) * 1.2) * (x == 0 ? .375 : .3125) * (y == 0 ? .375 : .3125);
     c = clamp(c + (dot(c, LUMA) - borrado) * nitidez * 1.5, 0., 1.);
   }
   vec2 q = (uv - .5) * 2.;
   c *= 1. - cantos * .75 * smoothstep(.35, 1., sqrt(dot(q, q) * .5));
+  if (comLuz) {
+    // «luz» leva força, escurecer e suavidade. Os três canais multiplicam-se pelo mesmo: o tom do verniz fica.
+    float raio = length(vec2(dot(luzU, vec3(p, 1)), dot(luzV, vec3(p, 1)))), dentro = 1. - smoothstep(1. - luz.z, 1. + luz.z, raio);
+    c *= 1. + (luzCor - 1.) * dentro;
+    float m = max(c.r, max(c.g, c.b)), g = luz.x * dentro;
+    c *= min((1. + g) / (1. + g * min(m, 1.)), 1. / max(m, 1e-4)) * (1. - luz.y * (1. - dentro));
+  }
   sai = vec4(c, 1);
 }`;
 
@@ -166,8 +174,21 @@ export interface Desenho {
   de: Plana;
   ate: Plana;
 }
+/** A luz que segue a unha, num fotograma (`LuzNoQuadro` em `luz.rs`). */
+export interface LuzNoQuadro {
+  /** Do píxel do vídeo para a oval: centro em (0, 0), contorno à distância 1. */
+  m: Plana;
+  forca: number;
+  escurecer: number;
+  suavidade: number;
+  cor: [number, number, number];
+  /** Onde está a unha no vídeo, em píxeis, e quanto se vê (0 = perdida). */
+  unha: [number, number];
+  visivel: number;
+}
 export interface Quadro {
   base: Plana | null;
+  luz: LuzNoQuadro | null;
   desenhos: Desenho[];
 }
 export interface Folha {
@@ -304,7 +325,7 @@ export class MotorDoVisor {
    * no vídeo; à esquerda de `corte` (0 a 1) fica como estava. Uma folha que ainda não chegou não se desenha.
    */
   desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null) {
-    const { gl, cor, forma, fim, tex, quadros } = this.partes;
+    const { gl, cor, fim, tex, quadros } = this.partes;
     const t = this.t;
     if (!t || medidas[0] === 0) return;
     const [w, h] = [gl.canvas.width, gl.canvas.height];
@@ -340,18 +361,7 @@ export class MotorDoVisor {
     gl.uniform1f(cor.u.corte, corte);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[1]);
-    gl.useProgram(forma.p);
-    gl.uniform1i(forma.u.imagem, 3);
-    gl.uniform2f(forma.u.tamanho, w, h);
-    gl.uniform2f(forma.u.destino, destino[0], destino[1]);
-    const b = quadro?.base ?? [1, 0, 0, 0, 1, 0];
-    gl.uniform3f(forma.u.baseU, b[0], b[1], b[2]);
-    gl.uniform3f(forma.u.baseV, b[3], b[4], b[5]);
-    gl.uniform1f(forma.u.nitidez, t.nitidez / 100);
-    gl.uniform1f(forma.u.cantos, t.cantos / 100);
-    gl.uniform1f(forma.u.corte, corte);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.darForma(t, destino, corte, quadro, quadro?.luz ?? null);
     if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -363,6 +373,57 @@ export class MotorDoVisor {
     gl.uniform1f(fim.u.corte, corte);
     gl.uniform1ui(fim.u.n, n);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Zoom, nitidez, cantos e luz: da imagem com a cor feita para a imagem feita. */
+  private darForma(t: Tabelas, destino: [number, number], corte: number, quadro: Quadro | null, luz: LuzNoQuadro | null) {
+    const { gl, forma, quadros } = this.partes;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[1]);
+    gl.useProgram(forma.p);
+    gl.uniform1i(forma.u.imagem, 3);
+    gl.uniform2f(forma.u.tamanho, gl.canvas.width, gl.canvas.height);
+    gl.uniform2f(forma.u.destino, destino[0], destino[1]);
+    const b = quadro?.base ?? [1, 0, 0, 0, 1, 0];
+    gl.uniform3f(forma.u.baseU, b[0], b[1], b[2]);
+    gl.uniform3f(forma.u.baseV, b[3], b[4], b[5]);
+    gl.uniform1f(forma.u.nitidez, t.nitidez / 100);
+    gl.uniform1f(forma.u.cantos, t.cantos / 100);
+    gl.uniform1f(forma.u.corte, corte);
+    gl.uniform1i(forma.u.comLuz, luz ? 1 : 0);
+    if (luz) {
+      gl.uniform3f(forma.u.luzU, luz.m[0], luz.m[1], luz.m[2]);
+      gl.uniform3f(forma.u.luzV, luz.m[3], luz.m[4], luz.m[5]);
+      gl.uniform3f(forma.u.luz, luz.forca, luz.escurecer, luz.suavidade);
+      gl.uniform3f(forma.u.luzCor, ...luz.cor);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * A cor média da unha (0 a 255) sem a luz e com ela, no fotograma acabado de desenhar. Chama-se logo a seguir a
+   * `desenhar`. `null` se a unha não se vê ou está fora do quadro.
+   */
+  medirNaUnha(destino: [number, number], quadro: Quadro): { antes: number[]; depois: number[] } | null {
+    const { gl } = this.partes;
+    const luz = quadro.luz;
+    if (!this.t || !luz || luz.visivel < 0.99) return null;
+    const [w, h] = [gl.canvas.width, gl.canvas.height];
+    const lado = Math.max(4, Math.round(w * 0.035));
+    const [x, y] = [Math.round((luz.unha[0] / destino[0]) * w - lado / 2), Math.round((luz.unha[1] / destino[1]) * h - lado / 2)];
+    if (x < 0 || y < 0 || x + lado > w || y + lado > h) return null;
+    const pontos = new Uint8Array(lado * lado * 4);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(x, y, lado, lado);
+    const [antes, depois] = [null, luz].map((z) => {
+      this.darForma(this.t!, destino, 0, quadro, z);
+      gl.readPixels(x, y, lado, lado, gl.RGBA, gl.UNSIGNED_BYTE, pontos);
+      const soma = [0, 0, 0];
+      pontos.forEach((v, i) => i % 4 < 3 && (soma[i % 4] += v));
+      return soma.map((v) => v / (lado * lado));
+    });
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { antes, depois };
   }
 
   /** As folhas por cima da imagem já feita. As misturas são as mesmas de `desenhar` em `motor.rs`. */

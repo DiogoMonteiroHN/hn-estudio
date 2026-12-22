@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Desenho, Plana } from "./motor";
+import { cursorDoVisor } from "../corte/visorEventos";
 import { quadroNaTela } from "./ImagemNoVisor";
 
 function NoQuadro({ children }: { children: ReactNode }) {
@@ -46,8 +47,14 @@ function centroDe(d: Desenho): [number, number] {
   return [(f * (0.5 - c) - b * (0.5 - g)) / det, (-e * (0.5 - c) + a * (0.5 - g)) / det];
 }
 
-/** A pega para arrastar a camada escolhida no vídeo. `aoVer` e `aoLargar` recebem quanto andou, em % do quadro. */
-export function PegaNoVisor({ camada, destino, nome, aoVer, aoLargar }: { camada: number; destino: [number, number]; nome: string; aoVer: (dx: number, dy: number) => void; aoLargar: (dx: number, dy: number) => void }) {
+/** Onde está uma camada no fotograma à vista, em píxeis do vídeo. */
+export const centroDaCamada = (camada: number): [number, number] | null => {
+  const d = quadroNaTela()?.desenhos.find((x) => x.camada === camada);
+  return d ? centroDe(d) : null;
+};
+
+/** A pega para arrastar no vídeo o que está em `onde` (tem de ser sempre a mesma função). `aoVer` e `aoLargar` recebem quanto andou, em % do quadro. */
+export function PegaNoVisor({ onde, destino, nome, aoVer, aoLargar }: { onde: () => [number, number] | null; destino: [number, number]; nome: string; aoVer: (dx: number, dy: number) => void; aoLargar: (dx: number, dy: number) => void }) {
   const pega = useRef<HTMLDivElement>(null);
   const partida = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -57,16 +64,16 @@ export function PegaNoVisor({ camada, destino, nome, aoVer, aoLargar }: { camada
       pedido = requestAnimationFrame(ciclo);
       const p = pega.current;
       if (!p) return;
-      const d = quadroNaTela()?.desenhos.find((x) => x.camada === camada);
-      p.hidden = !d && !partida.current;
-      if (!d) return;
-      const [x, y] = centroDe(d);
+      const c = onde();
+      p.hidden = !c && !partida.current;
+      if (!c) return;
+      const [x, y] = c;
       p.style.left = `${(x / destino[0]) * 100}%`;
       p.style.top = `${(y / destino[1]) * 100}%`;
     };
     pedido = requestAnimationFrame(ciclo);
     return () => cancelAnimationFrame(pedido);
-  }, [camada, destino]);
+  }, [onde, destino]);
   const andou = (e: PointerEvent<HTMLElement>): [number, number] => {
     const r = pega.current!.parentElement!.getBoundingClientRect();
     const p = partida.current!;
@@ -96,6 +103,50 @@ export function PegaNoVisor({ camada, destino, nome, aoVer, aoLargar }: { camada
           aoLargar(0, 0);
         }}
       />
+    </NoQuadro>
+  );
+}
+
+/** Centro da oval da luz, em píxeis do vídeo; `null` se neste fotograma não há luz. */
+export const centroDaLuz = (): [number, number] | null => {
+  const z = quadroNaTela()?.luz;
+  if (!z || z.visivel <= 0) return null;
+  const [a, b, c, e, f, g] = z.m;
+  const det = a * f - b * e;
+  return [(b * g - f * c) / det, (e * c - a * g) / det];
+};
+
+/** Mostra em que unha está a luz: um ponto na unha e o contorno da oval. Com o vídeo a tocar esconde-se. */
+export function MarcaDaLuz({ destino }: { destino: [number, number] }) {
+  const ponto = useRef<HTMLDivElement>(null);
+  const oval = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let pedido = 0;
+    const ciclo = () => {
+      pedido = requestAnimationFrame(ciclo);
+      const [p, o] = [ponto.current, oval.current];
+      if (!p || !o) return;
+      const z = quadroNaTela()?.luz;
+      const c = centroDaLuz();
+      p.hidden = o.hidden = !z || !c || Boolean(cursorDoVisor()?.a_tocar);
+      if (!z || !c) return;
+      const por = (e: HTMLElement, [x, y]: [number, number]) => {
+        e.style.left = `${(x / destino[0]) * 100}%`;
+        e.style.top = `${(y / destino[1]) * 100}%`;
+      };
+      por(p, z.unha);
+      por(o, c);
+      o.style.width = `${(200 / Math.hypot(z.m[0], z.m[1])) / destino[0]}%`;
+      o.style.height = `${(200 / Math.hypot(z.m[3], z.m[4])) / destino[1]}%`;
+      o.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(z.m[1], z.m[0])}rad)`;
+    };
+    pedido = requestAnimationFrame(ciclo);
+    return () => cancelAnimationFrame(pedido);
+  }, [destino]);
+  return (
+    <NoQuadro>
+      <div ref={oval} className="im-oval" hidden aria-hidden="true" />
+      <div ref={ponto} className="im-ponto" hidden aria-hidden="true" />
     </NoQuadro>
   );
 }

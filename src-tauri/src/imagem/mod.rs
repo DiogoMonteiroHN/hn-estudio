@@ -4,12 +4,14 @@
 //!
 //! - `tabelas.rs`: a cor de um clip em tabelas. O ffmpeg lê-as em `.cube`, o visor recebe os mesmos números.
 //! - `efeitos.rs`: onde e como se desenha cada efeito em cada fotograma; `folhas.rs`: os desenhos deles.
-//! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, efeitos, grão), fotograma a fotograma, na exportação.
+//! - `luz.rs`: a luz que segue a unha.
+//! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, luz, efeitos, grão), fotograma a fotograma, na exportação.
 //! - `seguir.rs`: segue a unha entre fotogramas, no computador.
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
 pub mod efeitos;
 pub mod folhas;
+pub mod luz;
 pub mod motor;
 pub mod ponte;
 pub mod seguir;
@@ -55,7 +57,8 @@ struct CabecalhoDosQuadros<'a> {
 }
 
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
-/// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, quantos desenhos; por desenho:
+/// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, há luz (0/1), 15 da luz (`m` (6),
+/// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let clips = crate::corte::exportar::clips_de_video(p);
@@ -76,6 +79,9 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     for q in &quadros {
         v.push(if q.base.is_some() { 1.0 } else { 0.0 });
         v.extend(q.base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]));
+        v.push(if q.luz.is_some() { 1.0 } else { 0.0 });
+        let z = q.luz.unwrap_or_default();
+        v.extend(z.m.iter().chain(&[z.forca, z.escurecer, z.suavidade]).chain(&z.cor).chain(&z.unha).chain(&[z.visivel]));
         v.push(q.desenhos.len() as f32);
         for d in &q.desenhos {
             v.extend([d.folha as f32, d.opacidade, d.mistura as u8 as f32, d.nivel as f32, d.amostras as f32, d.camada as f32]);
@@ -100,7 +106,8 @@ pub async fn imagem_seguir(app: tauri::AppHandle, bruto: Bruto, de_ms: i64, ate_
     tauri::async_runtime::spawn_blocking(move || {
         let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
         let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
-        seguir::seguir(std::path::Path::new(&copia.caminho), medidas, de_ms, ate_ms, partida_ms, caixa)
+        let caminho = seguir::seguir(std::path::Path::new(&copia.caminho), medidas, de_ms, ate_ms, partida_ms, caixa)?;
+        Ok(Seguimento { bruto_id: bruto.id, ..caminho })
     })
     .await
     .map_err(|e| e.to_string())?

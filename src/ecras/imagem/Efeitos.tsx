@@ -1,7 +1,7 @@
 // Imagem · Separador Efeitos. Simples: carrega-se num efeito e fica feito. Profissional: camadas, keyframes, curva do
 // movimento, seguir a unha, mistura, pulsar e desfoque. Tudo por plano; onde cada coisa se desenha sai do Rust
 // (`imagem/efeitos.rs`), igual para o visor e para o vídeo.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Botao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
@@ -16,89 +16,11 @@ import {
   type Curva, type TipoDeEfeito,
 } from "./camadas";
 import { comImagem, imagemDoClip } from "./doClip";
-import { Cursor, Escolher, Seccao, useImagemDoClip, type DoClip } from "./pecas";
-import { ApontarNoVisor, PegaNoVisor } from "./SobreOVisor";
+import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
+import { SeguirAUnha, useSeguir, type Seguir } from "./Seguir";
+import { centroDaCamada, PegaNoVisor } from "./SobreOVisor";
 
 const SEM_PLANOS = <div className="montar-vazio"><p>Primeiro o corte: os efeitos põem-se plano a plano, e ainda não há nenhum.</p></div>;
-
-/** O instante do cursor dentro deste plano (ms). A tocar, muda dez vezes por segundo: chega para ler. */
-function useTempoNoClip(clip: Clip): number {
-  const c = useCursorDoVisor();
-  const dentro = Math.max(0, Math.min(duracaoDoClip(clip), (c?.na_linha ? c.t_ms : 0) - clip.posicao_ms));
-  return c?.a_tocar ? Math.round(dentro / 100) * 100 : dentro;
-}
-
-// ── Seguir a unha ──
-
-type EstadoDoSeguir = { tipo: "parado" } | { tipo: "a_apontar" } | { tipo: "a_seguir" } | { tipo: "erro"; mensagem: string };
-
-/** Segue a unha neste plano e guarda o caminho. Acaba mesmo que se mude de plano ou de separador. */
-function useSeguir(m: NoMontar, clip: Clip) {
-  const { projecto, edicao } = m;
-  const [estado, setEstado] = useState<EstadoDoSeguir>({ tipo: "parado" });
-  const vivo = useRef(true);
-  useEffect(() => {
-    vivo.current = true;
-    return () => void (vivo.current = false);
-  }, []);
-  const correr = async (caixa: [number, number, number, number], partida_ms: number) => {
-    const bruto = projecto.brutos.find((b) => b.id === clip.bruto_id);
-    if (!bruto) return;
-    setEstado({ tipo: "a_seguir" });
-    try {
-      const seguir = await invoke<Seguimento>("imagem_seguir", { bruto, deMs: Math.min(clip.entrada_ms, partida_ms), ateMs: Math.max(clip.saida_ms, partida_ms + 34), partidaMs: partida_ms, caixa });
-      await edicao.editar("Seguir a unha", (p) =>
-        comImagem(p, clip.id, (i) => ({ ...i, seguir, camadas: i.camadas.map((c) => (prendeSe(c.tipo) ? { ...c, segue: true } : c)) })),
-      );
-      if (vivo.current) setEstado({ tipo: "parado" });
-    } catch (e) {
-      if (vivo.current) setEstado({ tipo: "erro", mensagem: String(e) });
-    }
-  };
-  return {
-    estado,
-    apontar: () => setEstado({ tipo: "a_apontar" }),
-    desistir: () => setEstado({ tipo: "parado" }),
-    /** Onde se carregou no vídeo (0 a 1 do quadro), no fotograma que se está a ver. */
-    aqui: (x: number, y: number) => {
-      const c = cursorDoVisor();
-      const ms = c?.bruto_id === clip.bruto_id ? Math.min(clip.saida_ms, Math.max(clip.entrada_ms, c.no_bruto_ms)) : clip.entrada_ms;
-      void correr(caixaNoBruto(projecto, clip, x, y), Math.round(ms));
-    },
-    pelaIa: () => {
-      const f = focoDaIa(projecto, clip);
-      if (f) void correr(f.caixa, f.ms);
-      return Boolean(f);
-    },
-  };
-}
-type Seguir = ReturnType<typeof useSeguir>;
-
-function SeguirAUnha({ m, clip, c, s }: { m: NoMontar; clip: Clip; c: DoClip; s: Seguir }) {
-  const { seguir } = c.imagem;
-  const { largura, altura } = m.projecto.destino;
-  const destino = useMemo<[number, number]>(() => [largura, altura], [largura, altura]);
-  const naLinha = (ms: number) => ((clip.posicao_ms + (ms - clip.entrada_ms) / clip.velocidade) / 1000).toFixed(1).replace(".", ",");
-  const perdida = seguir?.perdida_ms.filter((x) => x >= clip.entrada_ms && x < clip.saida_ms) ?? [];
-  return (
-    <div className="im-seguir">
-      {s.estado.tipo === "a_apontar" && <ApontarNoVisor destino={destino} frase="Carrega em cima da unha" escolher={s.aqui} desistir={s.desistir} />}
-      <p className="pequeno" role="status">
-        {s.estado.tipo === "a_seguir" ? "A seguir a unha neste plano…"
-          : s.estado.tipo === "a_apontar" ? "Carrega na unha, no vídeo. Esc desiste."
-          : seguir ? "Está a seguir a unha."
-          : "Ainda não sabe onde está a unha: fica ao centro."}
-      </p>
-      {perdida.length > 0 && s.estado.tipo === "parado" && (
-        <p className="corte-aviso">Deixou de ver a unha aos {perdida.map(naLinha).join(" s, ")} s. Vê se fica bem; se não, escolhe-a outra vez noutro momento.</p>
-      )}
-      {s.estado.tipo === "erro" && <p className="corte-erro" role="alert">Não consegui seguir: {s.estado.mensagem}</p>}
-      <div className="corte-linha">
-        <Botao disabled={s.estado.tipo === "a_seguir"} onClick={s.apontar}>{seguir ? "Escolher outra vez" : "Escolher a unha no vídeo"}</Botao>
-      </div>
-    </div>
-  );
-}
 
 // ── Pôr e tirar ──
 
@@ -275,6 +197,8 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
     : camada.tipo === "zoom" ? PROPRIEDADES.filter((p) => p.id !== "opacidade") : PROPRIEDADES;
   const arrastada = (dx: number, dy: number) => (c: Camada) => comValor(comValor(c, "x", t, valorEm(c, "x", t) + dx), "y", t, valorEm(c, "y", t) + dy);
   const curva = curvaActual(camada);
+  const indice = d.imagem.camadas.indexOf(camada);
+  const onde = useCallback(() => centroDaCamada(indice), [indice]);
   return (
     <>
       <div className="corte-linha">
@@ -283,7 +207,7 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
       </div>
       {camada.tipo === "nome" && <TextoDoNome camada={camada} d={d} />}
       {solta && camada.ligada && (
-        <PegaNoVisor camada={d.imagem.camadas.indexOf(camada)} destino={destino} nome={nome} aoVer={(dx, dy) => ver(arrastada(dx, dy))}
+        <PegaNoVisor onde={onde} destino={destino} nome={nome} aoVer={(dx, dy) => ver(arrastada(dx, dy))}
           aoLargar={(dx, dy) => (dx || dy ? guardar(arrastada(dx, dy), `Mover: ${nome.toLowerCase()}`) : d.parar())} />
       )}
       <Seccao nome="Propriedades" aberta>
@@ -324,16 +248,6 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
         {solta && <Interruptor ligado={camada.desfoque} onMudar={(sim) => guardar((c) => ({ ...c, desfoque: sim }), "Desfoque de movimento")} titulo="Desfoque de movimento" />}
       </Seccao>
     </>
-  );
-}
-
-function Losango({ camada, p, nome, t, imagem_ms, carregar }: { camada: Camada; p: Propriedade; nome: string; t: number; imagem_ms: number; carregar: () => void }) {
-  const aqui = Boolean(chaveEm(camada, p, t, imagem_ms));
-  const texto = `${aqui ? "Tirar" : "Pôr"} keyframe em ${nome.toLowerCase()}`;
-  return (
-    <button type="button" className="im-losango" data-aqui={aqui} data-tem={chavesDe(camada, p).length > 0} aria-label={texto} title={texto} onClick={carregar}>
-      <i />
-    </button>
   );
 }
 

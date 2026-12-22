@@ -9,6 +9,7 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
 |---|---|---|---|
 | Cor (ajuste simples, rodas, curvas, mudar só uma cor) | `imagem/tabelas.rs`: tabelas de cor por clip | WebGL2, `ecras/imagem/motor.ts` | ffmpeg: `lut1d`, `colorchannelmixer`, `lut3d` |
 | Efeitos (zoom, brilho, nome, pó, flash) | `imagem/efeitos.rs`: por fotograma, onde e como se desenha cada coisa; `folhas.rs`: os desenhos | o mesmo programa WebGL2 | `imagem/motor.rs` |
+| Luz na unha | `imagem/luz.rs`: a oval e a força em cada fotograma, presa ao caminho da unha | o mesmo programa WebGL2 | `imagem/luz.rs`, depois dos cantos e antes dos efeitos |
 | Seguir a unha | `imagem/seguir.rs`, uma vez; o caminho fica no projecto | lê o caminho | lê o caminho |
 | Acabamento (nitidez, cantos, grão) | números do clip | o mesmo programa WebGL2 | `imagem/motor.rs`, fotograma a fotograma |
 
@@ -56,3 +57,12 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - Num computador sem placa gráfica o Chromium converte mal o azul das cópias (até 12 em 255); o vídeo sai certo.
 - O visor toca cópias de 720 px: a nitidez vê-se nele mais suave do que no vídeo feito a partir do original.
 - Sem WebGL2 o visor mostra só o ajuste simples e di-lo; o vídeo sai completo.
+
+## Luz que segue a unha
+- **O tom do verniz não muda com a força nem com o escurecer:** os três canais multiplicam-se pelo mesmo número, que baixa perto do branco para
+  nenhum queimar primeiro. Só a cor da luz mexe no tom. O separador Luz mede a unha no visor, sem a luz e com ela, e avisa
+  (`ecras/imagem/verniz.ts`); num vídeo de produto aceita menos.
+- **Nunca ilumina ao acaso:** sem se saber onde está a unha não há luz. Se a unha se perde mais de 0,7 s, apaga-se nos 0,4 s
+  antes e volta a acender nos 0,4 s depois de reaparecer. Um caminho seguido noutro bruto não vale.
+- **Tempo:** 6 s de 4K passaram de 12,3–12,7 s para 13,6–14,8 s (4 núcleos, sem placa, duas medições de cada).
+- **Zonas novas** (mão, fundo) entram como mais um elemento em `luz[]`, sem mudar o formato do projecto.

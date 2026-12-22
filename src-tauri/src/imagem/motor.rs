@@ -1,4 +1,4 @@
-//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, efeitos (a lista de
+//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, luz (`luz.rs`), efeitos (a lista de
 //! desenhos vem de `efeitos.rs`) e grão, por esta ordem. O visor faz as mesmas
 //! contas num programa da placa gráfica (`src/ecras/imagem/motor.ts`): **mudar aqui obriga a mudar lá**, e
 //! `scripts/comparar-imagem` compara os dois ponto a ponto.
@@ -8,6 +8,7 @@
 
 use super::efeitos::{Desenho, Mistura, Plana, Quadro};
 use super::folhas::Folha;
+use super::luz;
 use crate::projecto::ImagemDoClip;
 
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
@@ -109,11 +110,15 @@ impl Motor {
             }
         }
         let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
-        if desenhos.is_empty() {
+        let com_luz = quadro.and_then(|q| q.luz).filter(|z| z.muda());
+        if desenhos.is_empty() && com_luz.is_none() {
             return self.acabar(t, n, imagem, r, true, true);
         }
-        // Os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
+        // A luz e os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
         self.acabar(t, n, imagem, r, true, false);
+        if let Some(z) = &com_luz {
+            luz::iluminar(imagem, l, a, z);
+        }
         for d in desenhos {
             desenhar(imagem, l, a, d, &self.folhas[d.folha]);
         }
@@ -374,7 +379,7 @@ mod testes {
                 f[k * l * a + y * l + x] = 220;
             }
         }
-        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, desenhos }], ..Trecho::default() };
+        let quadro = |base, desenhos| Trecho { imagens: 1, quadros: vec![Quadro { base, luz: None, desenhos }], ..Trecho::default() };
         let mut v = f.clone();
         Motor::novo(l, a, vec![quadro(Some([0.5, 0.0, 16.0, 0.0, 0.5, 16.0]), vec![])], vec![]).tratar(0, &mut v, &mut Rascunho::default());
         assert!(v[32 * l + 48] > 200 && v[32 * l + 40] < 40, "{:?}", &v[32 * l + 36..32 * l + 54]);

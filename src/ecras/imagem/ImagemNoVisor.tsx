@@ -7,6 +7,7 @@ import { usePreviaDaCor, type VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { imagemDoClip, mudaAlgumaCoisa } from "./doClip";
+import { temLuz } from "./luz";
 import { lerFolha, lerQuadros, type QuadrosDoClip } from "./lerEfeitos";
 import { lerTabelas, MotorDoVisor, type Folha, type Quadro, type Tabelas } from "./motor";
 
@@ -75,7 +76,7 @@ interface PedidoDoClip {
   imagem: ImagemDoClip | null;
   isolar: boolean;
   chaveDaCor: string;
-  /** Vazia sem efeitos. */
+  /** Vazia sem efeitos nem luz. */
   chaveDosEfeitos: string;
 }
 
@@ -137,8 +138,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
       return [{
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao], isolar]),
-        chaveDosEfeitos: imagem?.camadas.some((x) => x.ligada)
-          ? JSON.stringify([imagem.camadas, imagem.seguir, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas])
+        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem))
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas])
           : "",
       }];
     });
@@ -180,6 +181,30 @@ export function ouvirImagem(f: (tela: HTMLCanvasElement) => void): () => void {
 let desenhado: Quadro | null = null;
 export const quadroNaTela = () => desenhado;
 
+// A cor da unha sem a luz e com ela, enquanto o separador Luz estiver aberto (`verniz.ts` diz se mudou).
+export interface MedidaDaUnha {
+  antes: number[];
+  depois: number[];
+}
+let medida: MedidaDaUnha | null = null;
+let aMedir = 0;
+const MEDIR_A_TOCAR_MS = 500;
+const porMedida = (m: MedidaDaUnha | null) => {
+  if (JSON.stringify(m) === JSON.stringify(medida)) return;
+  medida = m;
+  ouvintes.forEach((f) => f());
+};
+export function useMedidaDaUnha(): MedidaDaUnha | null {
+  useEffect(() => {
+    aMedir++;
+    return () => {
+      aMedir--;
+      if (aMedir === 0) medida = null;
+    };
+  }, []);
+  return useSyncExternalStore(ouvir, () => medida);
+}
+
 /** Até onde se vê a imagem sem cor, a contar da esquerda. */
 const CORTE: Record<VistaDaCor, number> = { depois: 0, metade: 0.5, antes: 1 };
 
@@ -217,6 +242,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     let pedido = 0;
     let desenhada: { chave: string; tabelas: Tabelas; quadro: Quadro | null } | null = null;
     let antes = 0;
+    let medido = 0;
     let lentos = 0;
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
@@ -236,7 +262,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         if (folha) postas++;
         if (folha) m.porFolha(f, folha);
       }
-      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}`;
+      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}`;
       if (desenhada?.chave === chave && desenhada.tabelas === tab && desenhada.quadro === quadro) return;
       desenhada = { chave, tabelas: tab, quadro };
       desenhado = quadro;
@@ -247,6 +273,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       antes = agora;
       m.porTabelas(tab);
       m.desenhar(video, [video.videoWidth, video.videoHeight], [l, a], n, corte, quadro);
+      if (aMedir > 0 && (video.paused || agora - medido > MEDIR_A_TOCAR_MS)) {
+        medido = agora;
+        porMedida(quadro?.luz ? m.medirNaUnha([l, a], quadro) : null);
+      }
       sitio.dataset.pronta = "sim";
       naTela = tela;
       aVer.forEach((f) => f(tela));

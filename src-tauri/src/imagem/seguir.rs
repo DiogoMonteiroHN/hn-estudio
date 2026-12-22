@@ -27,6 +27,8 @@ const RECORTE: usize = 24;
 const ACERTA: f32 = 0.75;
 const PERDE: f32 = 0.6;
 const REENCONTRA: f32 = 0.75;
+/// Diferença de cor (0 a 255, média das nove partes da caixa) até à qual ainda pode ser a mesma unha.
+const MESMA_COR: f32 = 9.0;
 /// Tapada até este tempo não se avisa: um pincel a passar é normal.
 const TAPADA_MS: f64 = 700.0;
 
@@ -58,7 +60,7 @@ impl Cinza {
 
 /// A imagem e as reduções dela, da maior para a mais pequena.
 fn piramide(l: usize, a: usize, bytes: &[u8]) -> Vec<Cinza> {
-    let mut v = vec![Cinza { l, a, p: bytes.iter().map(|&b| f32::from(b)).collect() }];
+    let mut v = vec![Cinza { l, a, p: bytes[..l * a].iter().map(|&b| f32::from(b)).collect() }];
     for _ in 1..NIVEIS {
         v.push(v.last().unwrap().metade());
     }
@@ -137,8 +139,50 @@ fn recorte(i: &Cinza, c: &Caixa) -> Vec<f32> {
     v
 }
 
+/// A cor (sem a luz) em nove partes da caixa. `b` é um fotograma `yuv420p`: a cor vem com metade das medidas.
+fn cores(b: &[u8], (l, a): (usize, usize), c: &Caixa) -> [f32; 18] {
+    let (cl, ca) = (l / 2, a / 2);
+    let mut soma = [0.0; 18];
+    for k in 0..81 {
+        let (i, j) = (k % 9, k / 9);
+        let em = |k: usize| (k as f32 + 0.5) / 9.0 - 0.5;
+        let x = ((c.x + em(i) * c.l * 0.8) / 2.0).clamp(0.0, (cl - 1) as f32) as usize;
+        let y = ((c.y + em(j) * c.a * 0.8) / 2.0).clamp(0.0, (ca - 1) as f32) as usize;
+        let parte = (j / 3 * 3 + i / 3) * 2;
+        soma[parte] += b[l * a + y * cl + x] as f32 / 9.0;
+        soma[parte + 1] += b[l * a + cl * ca + y * cl + x] as f32 / 9.0;
+    }
+    soma
+}
+
+fn outra_cor(a: &[f32; 18], b: &[f32; 18]) -> f32 {
+    a.chunks(2).zip(b.chunks(2)).map(|(p, q)| (p[0] - q[0]).hypot(p[1] - q[1])).sum::<f32>() / 9.0
+}
+
 fn parecenca(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// Procura a unha perdida no fotograma, até `raio` do último sítio. Só conta onde a cor é a dela: em tons de cinzento há
+/// sempre um bocado de fundo parecido, e a luz ia parar-lhe em cima.
+fn reencontrar(b: &[u8], i: &Cinza, c: &Caixa, modelo: &[f32], cor: &[f32; 18], raio: f32) -> Option<(Caixa, Vec<f32>)> {
+    let medidas = (i.l, i.a);
+    let passo = (c.l.min(c.a) / 10.0).max(3.0);
+    let n = (raio / passo).ceil() as i32;
+    let mut melhor: Option<(Caixa, f32)> = None;
+    for k in 0..(2 * n + 1).pow(2) {
+        let x = Caixa { x: c.x + (k % (2 * n + 1) - n) as f32 * passo, y: c.y + (k / (2 * n + 1) - n) as f32 * passo, ..*c };
+        if x.x < 0.0 || x.y < 0.0 || x.x > i.l as f32 || x.y > i.a as f32 || outra_cor(&cores(b, medidas, &x), cor) > MESMA_COR * 1.5 {
+            continue;
+        }
+        let s = parecenca(&recorte(i, &x), modelo);
+        if melhor.is_none_or(|m| s > m.1) {
+            melhor = Some((x, s));
+        }
+    }
+    let (fina, s) = procurar(i, &melhor?.0, modelo, passo, 1.0, &[0.95, 1.0, 1.05]);
+    let d = outra_cor(&cores(b, medidas, &fina), cor);
+    (s >= REENCONTRA && d <= MESMA_COR).then(|| (fina, recorte(i, &fina)))
 }
 
 /// Procura à volta da caixa o sítio (e o tamanho) mais parecido com `modelo`.
@@ -198,6 +242,7 @@ fn percorrer(imagens: &[Vec<u8>], (l, a): (usize, usize), ordem: impl Iterator<I
     let mut antes: Option<Vec<Cinza>> = None;
     // A imagem de partida, e a última certa: o verniz muda a unha a meio do plano.
     let (mut modelo, mut ultimo) = (Vec::new(), Vec::new());
+    let mut cor = [0.0; 18];
     let mut ha_quanto = 0;
     for n in ordem {
         let agora = piramide(l, a, &imagens[n]);
@@ -213,11 +258,9 @@ fn percorrer(imagens: &[Vec<u8>], (l, a): (usize, usize), ordem: impl Iterator<I
                 (parecenca(&r, &ultimo).max(s) >= PERDE).then_some((nova, r))
             }),
             Some(_) => {
-                // Primeiro largo e em passos grandes, cada vez mais longe; depois fino.
-                let raio = c.l.max(c.a) * (0.5 + 0.15 * ha_quanto as f32).min(2.0);
-                let (perto, _) = procurar(&agora[0], &c, &ultimo, raio, (c.l.min(c.a) / 10.0).max(raio / 12.0), &[1.0]);
-                let (fina, s) = procurar(&agora[0], &perto, &ultimo, (c.l.min(c.a) / 10.0).max(3.0), 1.0, &[0.95, 1.0, 1.05]);
-                (s >= REENCONTRA).then(|| (fina, recorte(&agora[0], &fina)))
+                // Cada vez mais longe: a mão pode ter andado enquanto não se via.
+                let raio = c.l.max(c.a) * (0.5 + 0.15 * ha_quanto as f32).min(4.0);
+                reencontrar(&imagens[n], &agora[0], &c, &ultimo, &cor, raio)
             }
         };
         let (l, a) = (agora[0].l as f32, agora[0].a as f32);
@@ -227,14 +270,16 @@ fn percorrer(imagens: &[Vec<u8>], (l, a): (usize, usize), ordem: impl Iterator<I
         sai.push((n, achada.as_ref().map(|(c, _)| ((c.x / l) as f64, (c.y / a) as f64))));
         if let Some((nova, r)) = achada {
             (c, ultimo) = (nova, r);
+            cor = cores(&imagens[n], (agora[0].l, agora[0].a), &c);
         }
         antes = Some(agora);
     }
     sai
 }
 
-/// Faz a direito o caminho dos fotogramas em que não se viu; nas pontas fica parada. Devolve também onde se perdeu.
-fn tapar_buracos(v: &[(usize, Option<(f64, f64)>)]) -> (Vec<(f64, f64)>, Vec<usize>) {
+/// Faz a direito o caminho dos fotogramas em que não se viu; nas pontas fica parada. Devolve também de onde a onde se
+/// perdeu (o segundo é o primeiro fotograma em que voltou, ou o fim).
+fn tapar_buracos(v: &[(usize, Option<(f64, f64)>)]) -> (Vec<(f64, f64)>, Vec<[usize; 2]>) {
     let vista = |i: &usize| v[*i].1.is_some();
     let mut perdidas = Vec::new();
     let caminho = (0..v.len())
@@ -243,7 +288,7 @@ fn tapar_buracos(v: &[(usize, Option<(f64, f64)>)]) -> (Vec<(f64, f64)>, Vec<usi
             if v[i].1.is_none() && (i == 0 || v[i - 1].1.is_some()) {
                 let dura = b.unwrap_or(v.len()) - a.map_or(0, |a| a + 1);
                 if a.is_none() || b.is_none() || dura as f64 / FPS * 1000.0 > TAPADA_MS {
-                    perdidas.push(i);
+                    perdidas.push([i, b.unwrap_or(v.len())]);
                 }
             }
             let em = |i: usize| v[i].1.unwrap_or((0.5, 0.5));
@@ -289,14 +334,14 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
     let mut filho = ferramentas::comando("ffmpeg")
         .args(["-v", "error", "-ss", &format!("{:.3}", de_ms.max(0) as f64 / 1000.0), "-t", &format!("{dura:.3}"), "-i"])
         .arg(ficheiro)
-        .args(["-an", "-vf", &format!("fps={FPS},scale={l}:{a}:flags=area,format=gray"), "-f", "rawvideo", "-"])
+        .args(["-an", "-vf", &format!("fps={FPS},scale={l}:{a}:flags=area:out_range=pc,format=yuv420p"), "-f", "rawvideo", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
     let mut imagens = Vec::new();
-    let mut b = vec![0u8; l * a];
+    let mut b = vec![0u8; l * a * 3 / 2];
     let mut saida = filho.stdout.take().unwrap();
     while saida.read_exact(&mut b).is_ok() {
         imagens.push(b.clone());
@@ -321,7 +366,8 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
     let ms = |n: usize| de_ms as f64 + (n as f64 / FPS * 1000.0).round();
     let (caminho, perdidas) = tapar_buracos(&todos);
     let pontos: Vec<[f64; 3]> = todos.iter().zip(caminho).map(|(&(n, _), (x, y))| [ms(n), x, y]).collect();
-    Ok(Seguimento { pontos: alisar(&pontos), perdida_ms: perdidas.into_iter().map(|i| ms(todos[i].0) as i64).collect() })
+    let sem_ver_ms: Vec<[i64; 2]> = perdidas.into_iter().map(|p| p.map(|i| ms(i) as i64)).collect();
+    Ok(Seguimento { pontos: alisar(&pontos), perdida_ms: sem_ver_ms.iter().map(|p| p[0]).collect(), sem_ver_ms, bruto_id: String::new() })
 }
 
 #[cfg(test)]
@@ -380,19 +426,53 @@ mod testes {
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
+    /// Tapada e reaparecida noutro sítio: encontra-se pela forma E pela cor. Um sítio igual em cinzento mas de outra cor não
+    /// é a unha: fica perdida (a luz não pode ir parar ao fundo).
+    #[test]
+    fn so_se_reencontra_com_a_cor_dela() {
+        let (l, a) = (200usize, 300usize);
+        let quadro = |centro: Option<(f64, f64)>, cor: (u8, u8)| {
+            let mut b = vec![128u8; l * a * 3 / 2];
+            let Some((cx, cy)) = centro else { return b };
+            let dentro = |x: f64, y: f64| ((x - cx) / 26.0).powi(2) + ((y - cy) / 34.0).powi(2) < 1.0;
+            for (k, z) in b[..l * a].iter_mut().enumerate() {
+                let (x, y) = ((k % l) as f64, (k / l) as f64);
+                *z = if dentro(x, y) { manchas(x - cx, y - cy, 1.7) + 20.0 } else { manchas(x + 900.0, y, 1.0) - 20.0 }.clamp(0.0, 255.0) as u8;
+            }
+            for k in 0..l * a / 4 {
+                if dentro((k % (l / 2) * 2) as f64, (k / (l / 2) * 2) as f64) {
+                    (b[l * a + k], b[l * a * 5 / 4 + k]) = cor;
+                }
+            }
+            b
+        };
+        let vermelho = (100, 190);
+        for (cor, volta) in [(vermelho, true), ((150, 110), false)] {
+            let mut v = vec![quadro(Some((70.0, 100.0)), vermelho); 6];
+            v.extend(vec![quadro(None, vermelho); 6]);
+            v.extend(vec![quadro(Some((130.0, 190.0)), cor); 8]);
+            let s = percorrer(&v, (l, a), 0..v.len(), Caixa { x: 70.0, y: 100.0, l: 44.0, a: 56.0 });
+            assert!(s[5].1.is_some() && s[6..12].iter().all(|x| x.1.is_none()));
+            match s[19].1 {
+                Some((x, y)) => assert!(volta && (x * 200.0 - 130.0).abs() < 2.0 && (y * 300.0 - 190.0).abs() < 2.0, "{x} {y}"),
+                None => assert!(!volta),
+            }
+        }
+    }
+
     /// Quando sai de vez, fica parada no último sítio e diz-se quando foi.
     #[test]
     fn se_sai_do_quadro_avisa() {
         let ver = |i: usize| (i < 40).then_some((0.2 + i as f64 * 0.01, 0.5));
         let v: Vec<_> = (0..60).map(|i| (i, ver(i))).collect();
         let (c, p) = tapar_buracos(&v);
-        assert_eq!((c[59], p), ((0.2 + 39.0 * 0.01, 0.5), vec![40]));
+        assert_eq!((c[59], p), ((0.2 + 39.0 * 0.01, 0.5), vec![[40, 60]]));
         // Um buraco curto liga-se a direito e não se avisa; um comprido liga-se e avisa-se.
         let v: Vec<_> = (0..60).map(|i| (i, ((i < 10) || i >= 15).then_some((i as f64 / 60.0, 0.5)))).collect();
         let (c, p) = tapar_buracos(&v);
         assert!((c[12].0 - 0.2).abs() < 1e-9 && p.is_empty());
         let v: Vec<_> = (0..60).map(|i| (i, ((i < 10) || i >= 45).then_some((i as f64 / 60.0, 0.5)))).collect();
-        assert_eq!(tapar_buracos(&v).1, vec![10]);
+        assert_eq!(tapar_buracos(&v).1, vec![[10, 45]]);
     }
 
     #[test]

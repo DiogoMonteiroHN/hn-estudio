@@ -53,7 +53,7 @@ export function CorProfissional(m: NoMontar) {
   useEffect(() => () => mudarVistaDaCor("depois"), [mudarVistaDaCor]);
   if (!m.clip) return <div className="montar-vazio"><p>Primeiro o corte: a cor ajusta-se plano a plano, e ainda não há nenhum.</p></div>;
   const clips = clipsDeVideo(m.projecto);
-  const limpa = (i: ImagemDoClip): ImagemDoClip => ({ ...vazia(i.clip_id), camadas: i.camadas, seguir: i.seguir });
+  const limpa = (i: ImagemDoClip): ImagemDoClip => ({ ...vazia(i.clip_id), camadas: i.camadas, seguir: i.seguir, luz: i.luz });
   return (
     <div className="im-coluna" key={m.clip.id}>
       <p className="mut pequeno">Plano {clips.findIndex((x) => x.id === m.clip!.id) + 1} de {clips.length}. Soma-se aos ajustes de Simples.</p>
@@ -79,8 +79,8 @@ export function CorProfissional(m: NoMontar) {
         <p className="mut pequeno">O visor toca uma cópia leve: no vídeo final a nitidez nota-se um pouco mais. O grão faz o ficheiro maior e a exportação mais lenta.</p>
       </Seccao>
       <div className="corte-linha">
-        <Botao disabled={clips.length < 2} onClick={() => c.emTodos("Cor profissional em todos os planos", (i) => ({ ...c.imagem, clip_id: i.clip_id, camadas: i.camadas, seguir: i.seguir }))}>Aplicar a todos</Botao>
-        <Botao variante="fantasma" disabled={!mudaAlgumaCoisa({ ...c.imagem, camadas: [] })} onClick={() => c.guardar("Repor a cor profissional", limpa)}>Repor este plano</Botao>
+        <Botao disabled={clips.length < 2} onClick={() => c.emTodos("Cor profissional em todos os planos", (i) => ({ ...c.imagem, clip_id: i.clip_id, camadas: i.camadas, seguir: i.seguir, luz: i.luz }))}>Aplicar a todos</Botao>
+        <Botao variante="fantasma" disabled={!mudaAlgumaCoisa({ ...c.imagem, camadas: [], luz: [] })} onClick={() => c.guardar("Repor a cor profissional", limpa)}>Repor este plano</Botao>
       </div>
       {c.nota && <p className="corte-aviso" role="status">{c.nota}</p>}
     </div>

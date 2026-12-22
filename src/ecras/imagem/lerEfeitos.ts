@@ -1,6 +1,6 @@
 // Imagem · Lê o que o Rust manda sobre os efeitos: o que se desenha em cada fotograma e as folhas. Formatos em
 // `imagem/mod.rs` (`quadros_para_o_visor`, `folha_para_o_visor`).
-import type { Desenho, Folha, Plana, Quadro } from "./motor";
+import type { Desenho, Folha, LuzNoQuadro, Plana, Quadro } from "./motor";
 
 export interface QuadrosDoClip {
   /** Chaves das folhas que este clip usa. */
@@ -17,11 +17,15 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
   const quadros = Array.from({ length: imagens }, (): Quadro => {
     const tem = v[k++] === 1;
     const base = plana();
+    const comLuz = v[k++] === 1;
+    const m = plana();
+    const [forca, escurecer, suavidade, r, g, b, ux, uy, visivel] = v.subarray(k, (k += 9));
+    const luz: LuzNoQuadro | null = comLuz ? { m, forca, escurecer, suavidade, cor: [r, g, b], unha: [ux, uy], visivel } : null;
     const desenhos = Array.from({ length: v[k++] }, (): Desenho => {
       const [folha, opacidade, mistura, nivel, amostras, camada] = v.subarray(k, (k += 6));
       return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de: plana(), ate: plana() };
     });
-    return { base: tem ? base : null, desenhos };
+    return { base: tem ? base : null, luz, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
   return { folhas, quadros };
