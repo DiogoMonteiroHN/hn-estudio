@@ -18,7 +18,7 @@ Aprovada pelo Diogo a 22/12/2026. A maquete é a referência do ecrã; o endere�
 |---|---|---|
 | **olhos** | ver os brutos, decisões, pedidos por palavras, conferir antes de desmontar, montar em lote, aprender, procurar, verificação final | `src-tauri/src/ia/`, `projecto/ia.rs`, `src/ecras/ia/` |
 | **ecrã** | a moldura nova e os quatro sítios, com os ecrãs que já existem lá dentro | `src/App.tsx`, `src/ecras/base/`, `src/ecras/montar/`, `src/tema/` |
-| **ritmo** | música primeiro, batidas, receitas, pasta do Artlist/Envato, som profissional, aberturas e línguas | `src-tauri/src/ritmo/`, `projecto/ritmo.rs`, `src/ecras/ritmo/`, `corte/musica.rs`, `corte/som.rs` |
+| **ritmo** | música primeiro, batidas, receitas, pasta vigiada (Envato e outros ficheiros), som profissional, aberturas e línguas | `src-tauri/src/ritmo/`, `projecto/ritmo.rs`, `src/ecras/ritmo/`, `corte/musica.rs`, `corte/som.rs` |
 | **imagem** | cor profissional e gráficos, luz, efeitos com camadas e keyframes, no visor e na exportação | `src-tauri/src/imagem/`, `projecto/imagem.rs`, `src/ecras/imagem/`, `corte/cor.rs` |
 
 Ficheiros de todos (`corte/exportar.rs`, `Visor.tsx`, `lib.rs`, `projecto/modelo.rs`, `projecto.ts`, `e2e/testes.mjs`):

@@ -1,5 +1,5 @@
-//! A pasta vigiada: o Davi descarrega no site do Artlist ou do Envato, como sempre, e o editor repara no que lá apareceu.
-//! O editor não descarrega nada nem fala com esses sites: as regras deles não deixam. Os ficheiros não se mexem.
+//! A pasta vigiada: o Davi descarrega no site da Envato ou noutro sítio, como sempre, e o editor repara no que lá
+//! apareceu. Por aqui não se descarrega nada nem se fala com site nenhum. Os ficheiros não se mexem.
 //!
 //! Só contam os que chegarem DEPOIS de se escolher a pasta: numa pasta de transferências há muita coisa que não é para aqui.
 
@@ -14,7 +14,7 @@ use super::disco;
 
 /// Um ficheiro parado há menos do que isto (s) pode ainda estar a ser escrito.
 const ASSENTAR_S: u64 = 3;
-/// Os ZIP do Envato abrem-se numa pasta com outra lá dentro.
+/// Os ZIP da Envato abrem-se numa pasta com outra lá dentro.
 const FUNDO: usize = 3;
 const MAXIMO: usize = 5000;
 
@@ -62,7 +62,7 @@ fn endereco(caminho: &Path) -> String {
 
 fn palpite(endereco: &str, nome: &str) -> Option<String> {
     let t = format!("{endereco} {nome}").to_lowercase();
-    ["artlist", "envato"].into_iter().find(|s| t.contains(s)).map(String::from)
+    t.contains("envato").then(|| "envato".into())
 }
 
 /// Escolhe (ou larga) a pasta. O que já lá está fica como visto.
@@ -199,17 +199,17 @@ mod testes {
         mudar(&estado, Some(&pasta)).unwrap();
         assert_eq!(ver(&estado, &lista).unwrap(), [], "o que já lá estava não é para aqui");
 
-        gerar(&pasta.join("Artlist - Neve.mp4"), true);
+        gerar(&pasta.join("Envato - Neve.mp4"), true);
         gerar(&pasta.join("Pacote do Envato/Áudio/Leve.wav"), false);
         std::fs::write(pasta.join("documento.pdf"), b"x").unwrap();
         std::fs::write(pasta.join("a-descarregar.mp3.crdownload"), b"x").unwrap();
         std::fs::write(pasta.join("a-meio.mp3"), b"lixo").unwrap(); // acabado de escrever e ilegível
         let v = ver(&estado, &lista).unwrap();
-        assert_eq!(nomes(&v), ["Artlist - Neve.mp4", "Leve.wav"]);
+        assert_eq!(nomes(&v), ["Envato - Neve.mp4", "Leve.wav"]);
         let neve = v.iter().find(|x| x.tipo == Tipo::Video).unwrap();
-        assert_eq!((neve.palpite.as_deref(), neve.origem.clone()), (Some("artlist"), None), "o palpite não é resposta");
+        assert_eq!((neve.palpite.as_deref(), neve.origem.clone()), (Some("envato"), None), "o palpite não é resposta");
 
-        responder(&lista, &neve.id, Resposta { origem: Some("artlist".into()), licenca: None, feito_com_ia: true }).unwrap();
+        responder(&lista, &neve.id, Resposta { origem: Some("envato".into()), licenca: None, feito_com_ia: true }).unwrap();
         assert_eq!(nomes(&ver(&estado, &lista).unwrap()), ["Leve.wav"]);
         // «Não é para aqui»: sai da lista e não volta a aparecer.
         let _t = disco::trancar();
@@ -228,8 +228,7 @@ mod testes {
 
     #[test]
     fn o_endereco_diz_de_onde_veio() {
-        assert_eq!(palpite("[ZoneTransfer]\r\nReferrerUrl=https://artlist.io/song/1\r\n", "x.mp3").as_deref(), Some("artlist"));
-        assert_eq!(palpite("HostUrl=https://elements.envato.com/", "x.wav").as_deref(), Some("envato"));
+        assert_eq!(palpite("[ZoneTransfer]\r\nHostUrl=https://elements.envato.com/\r\n", "x.wav").as_deref(), Some("envato"));
         assert_eq!(palpite("", "ferias.mp4"), None);
     }
 }

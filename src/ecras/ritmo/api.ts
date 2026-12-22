@@ -20,7 +20,7 @@ export interface ItemDaBiblioteca {
   nome: string;
   tipo: "musica" | "video";
   duracao_ms: number;
-  /** `artlist`, `envato`, `hub`, `outra`, ou `null` se ainda não se disse. */
+  /** `envato`, `hub`, `outra` (ou `artlist`, só em coisas antigas), ou `null` se ainda não se disse. */
   origem: string | null;
   licenca: string | null;
   feito_com_ia: boolean;

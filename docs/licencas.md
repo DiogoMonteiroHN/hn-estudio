@@ -43,12 +43,13 @@
   Dynamic Programming», 2007), sem código dele. O ficheiro da música lê-se com o ffmpeg que já vai no instalador.
 - As músicas dos testes são geradas pelo próprio teste; nenhum som de terceiros entra no repositório.
 
-## Artlist e Envato — o que o editor faz e não faz
-- O editor **não descarrega nem entra nesses sites**: as condições deles não deixam que um programa o faça. O Davi
+## Envato e outros ficheiros descarregados — o que o editor faz e não faz
+- O editor **não descarrega nem entra em sites** pela pasta vigiada. O Davi
   descarrega no navegador e o editor repara no que chegou à pasta que ele escolheu (`src-tauri/src/ritmo/vigia.rs`).
 - Guarda-se neste computador e no projecto só o caminho do ficheiro, a origem, a licença como o Davi a escreveu e se foi
   feito com IA. Nenhum ficheiro se copia para o repositório nem se apaga.
-- O aviso de que a licença «Social» do Artlist não cobre anúncios pagos vem da página da licença, lida a 22/12/2026.
+- O Artlist saiu do editor a 22/12/2026 (decisão do Diogo). O que já estava gravado com essa origem abre na mesma e
+  continua a mostrar a origem e a licença.
 
 ## fontdue (nome do produto nos efeitos) — MIT, Apache-2.0 ou Zlib, à escolha
 - Crate `fontdue` 0.9 (com `ttf-parser`, MIT ou Apache-2.0): desenha as letras com a Montserrat que já vai no programa.

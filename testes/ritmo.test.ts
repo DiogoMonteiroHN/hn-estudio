@@ -101,15 +101,22 @@ test("avisa da licença por escrever e da imagem feita com IA, só do que está 
   const q = r.comFontes(p, itens);
   assert.deepEqual([q.ritmo.origem, q.ritmo.licenca, q.ritmo.fontes.length], ["artlist", "Social", 2]);
   const avisos = r.avisosDasFontes(q);
-  assert.equal(avisos.length, 2);
-  assert.match(avisos[0], /não cobre anúncios pagos/);
-  assert.match(avisos[1], /imagem feita com IA \(«Neve»\).*rótulo/);
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /imagem feita com IA \(«Neve»\).*rótulo/);
   assert.equal(r.comFontes(q, itens), q, "sem nada a mudar devolve o mesmo projecto");
   // Saiu um bruto do projecto: a fonte dele também.
   assert.deepEqual(r.comFontes({ ...q, brutos: [q.brutos[0]] }, itens).ritmo.fontes.map((f: any) => f.bruto_id), ["a"]);
   // Com a música em mudo não há licença a pedir.
+  q.ritmo.licenca = null;
+  assert.equal(r.avisosDasFontes(q).length, 2);
   q.linha_do_tempo.faixas[1].mudo = true;
   assert.equal(r.avisosDasFontes(q).length, 1);
+});
+
+test("uma origem que já não se escolhe continua à vista no ficheiro que a tem, e só nele", () => {
+  assert.equal(r.nomeDaOrigem("artlist"), "Artlist");
+  assert.deepEqual(r.origensPara("artlist").map((o) => o.id), ["artlist", "envato", "hub", "outra"]);
+  for (const g of [null, "envato"]) assert.deepEqual(r.origensPara(g).map((o) => o.id), ["envato", "hub", "outra"]);
 });
 
 test("aberturas e línguas: o nome do ficheiro diz qual é e avisa quando ninguém leu", () => {

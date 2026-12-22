@@ -22,7 +22,7 @@ pub struct Ritmo {
     pub receita_id: Option<String>,
     /// Cor e efeitos da receita, para os planos que se montarem depois de a escolher.
     pub visual: Visual,
-    /// `artlist`, `envato`, `hub` ou `null`; e a licença escrita pelo Davi.
+    /// `envato`, `hub`, `outra` (ou `artlist`, só em projectos antigos) ou `null`; e a licença escrita pelo Davi.
     pub origem: Option<String>,
     pub licenca: Option<String>,
     /// Os brutos que não foram filmados: vieram de um banco de vídeos ou foram feitos por IA.

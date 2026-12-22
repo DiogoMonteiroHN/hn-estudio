@@ -28,9 +28,9 @@ pub struct Item {
     /// Se mudarem, o ficheiro é outro e as batidas voltam a contar-se.
     pub tamanho: u64,
     pub modificado_s: u64,
-    /// `artlist`, `envato`, `hub`, `outra`, ou `null` se ainda não se perguntou.
+    /// `envato`, `hub`, `outra` (ou `artlist`, só em coisas antigas), ou `null` se ainda não se perguntou.
     pub origem: Option<String>,
-    /// Como o Davi a escreveu (ex.: «Pro, até 12/2027»).
+    /// Como o Davi a escreveu (ex.: «comercial, até 12/2027»).
     pub licenca: Option<String>,
     pub feito_com_ia: bool,
     /// Quando entrou (RFC 3339).

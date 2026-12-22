@@ -1,5 +1,5 @@
-// Ritmo · A pasta onde o Davi descarrega do Artlist e do Envato. O editor não descarrega nada (as regras deles não
-// deixam): repara no que chegou, pergunta de onde veio e guarda a licença.
+// Ritmo · A pasta onde o Davi descarrega, da Envato ou de outro sítio. O editor repara no que chegou, pergunta de onde
+// veio e guarda a licença; não descarrega nada por aqui.
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
@@ -7,7 +7,7 @@ import { brutosImportar, duracao } from "../corte/api";
 import { alterarProjecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { bibliotecaLer, bibliotecaResponder, bibliotecaTirar, ritmoContar, vigiaLer, vigiaMudar, vigiaVer, type ItemDaBiblioteca, type PastaVigiada, type RespostaDaOrigem } from "./api";
-import { comFontes, ORIGENS, semExtensao } from "./ritmo";
+import { comFontes, origensPara, semExtensao } from "./ritmo";
 
 const DE_QUANTO_EM_QUANTO_MS = 8000;
 
@@ -86,7 +86,9 @@ export function ChegouDaPasta({ projecto, caminho }: NoMontar) {
 
 /** De onde veio, com que licença e se foi feito com IA. */
 export function Pergunta({ item, guardar, ignorar }: { item: ItemDaBiblioteca; guardar: (r: RespostaDaOrigem, juntar: boolean) => Promise<void> | void; ignorar?: () => void }) {
-  const [origem, setOrigem] = useState(item.origem ?? item.palpite);
+  const origens = origensPara(item.origem);
+  // Um palpite gravado antes pode ser de uma origem que já não se escolhe.
+  const [origem, setOrigem] = useState(item.origem ?? origens.find((o) => o.id === item.palpite)?.id ?? null);
   const [licenca, setLicenca] = useState(item.licenca ?? "");
   const [ia, setIa] = useState<boolean | null>(item.origem ? item.feito_com_ia : null);
   const [aGuardar, setAGuardar] = useState(false);
@@ -106,11 +108,11 @@ export function Pergunta({ item, guardar, ignorar }: { item: ItemDaBiblioteca; g
       </div>
       <span className="forte">De onde veio?</span>
       <div className="segmentos" role="group" aria-label="De onde veio">
-        {ORIGENS.map((o) => <button key={o.id} type="button" aria-pressed={origem === o.id} onClick={() => setOrigem(o.id)}>{o.nome}</button>)}
+        {origens.map((o) => <button key={o.id} type="button" aria-pressed={origem === o.id} onClick={() => setOrigem(o.id)}>{o.nome}</button>)}
       </div>
       <label className="corte-campo">
         <span>Licença <span className="mut">como está na tua conta</span></span>
-        <input value={licenca} onChange={(e) => setLicenca(e.target.value)} placeholder={origem === "envato" ? "Ex.: projecto Reel de Natal" : "Ex.: Pro, até 12/2027"} />
+        <input value={licenca} onChange={(e) => setLicenca(e.target.value)} placeholder={origem === "envato" ? "Ex.: projecto Reel de Natal" : "Ex.: comercial, até 12/2027"} />
       </label>
       <span className="forte">Foi feito com IA?</span>
       <div className="segmentos" role="group" aria-label="Foi feito com IA">
@@ -147,7 +149,7 @@ export function EscolherPasta() {
   return (
     <div className="ritmo-pasta">
       <div className="cresce">
-        <b>Artlist e Envato</b>
+        <b>Envato e outros ficheiros</b>
         <p className="mut">
           {v?.pasta
             ? "Descarrega no site como sempre. O que chegar a esta pasta aparece no Montar, e o editor pergunta-te a origem e a licença."

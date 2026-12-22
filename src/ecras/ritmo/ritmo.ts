@@ -82,13 +82,16 @@ export function forteAqui(r: Ritmo, noFicheiro: number): Ritmo {
 /** O primeiro ponto forte onde a música já toca há pelo menos uma batida: bom sítio para começar o vídeo. */
 export const primeiraForte = (r: Ritmo): number | null => r.fortes_ms[0] ?? null;
 
-export const ORIGENS = [
-  { id: "artlist", nome: "Artlist" },
+const ORIGENS = [
   { id: "envato", nome: "Envato" },
   { id: "hub", nome: "Hub" },
   { id: "outra", nome: "Outra" },
-] as const;
-export const nomeDaOrigem = (id: string | null) => ORIGENS.find((o) => o.id === id)?.nome ?? null;
+];
+/** Já não se escolhe, mas há projectos, músicas e receitas gravados com ela: continuam a mostrar de onde vieram. */
+const ANTIGAS = [{ id: "artlist", nome: "Artlist" }];
+export const nomeDaOrigem = (id: string | null) => [...ORIGENS, ...ANTIGAS].find((o) => o.id === id)?.nome ?? null;
+/** As que se podem escolher; uma antiga só aparece no ficheiro que já a tem, para não a perder ao mexer na licença. */
+export const origensPara = (gravada: string | null) => [...ANTIGAS.filter((o) => o.id === gravada), ...ORIGENS];
 
 /**
  * O que confirmar antes de publicar: a licença da música e dos vídeos que não foram filmados, e os planos feitos com IA.
@@ -97,15 +100,14 @@ export const nomeDaOrigem = (id: string | null) => ORIGENS.find((o) => o.id === 
 export function avisosDasFontes(p: Projecto): string[] {
   const avisos: string[] = [];
   const faixa = p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica && !f.mudo);
-  const licenca = (oQue: string, origem: string | null, licenca: string | null) => {
+  const licenca = (oQue: string, licenca: string | null) => {
     if (!licenca) avisos.push(`${oQue} não tem licença escrita. Escreve-a em «Estilo e música» antes de publicar.`);
-    else if (origem === "artlist" && /social/i.test(licenca)) avisos.push(`${oQue} tem a licença «${licenca}» do Artlist, que não cobre anúncios pagos.`);
   };
-  if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.origem, p.ritmo.licenca);
+  if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.licenca);
   const usados = new Set(clipsDeVideo(p).map((c) => c.bruto_id));
   const fontes = (p.ritmo.fontes ?? []).filter((f) => usados.has(f.bruto_id));
   const nome = (id: string) => semExtensao(p.brutos.find((b) => b.id === id)?.nome ?? "?");
-  for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.origem, f.licenca);
+  for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.licenca);
   const deIa = fontes.filter((f) => f.feito_com_ia).map((f) => `«${nome(f.bruto_id)}»`);
   if (deIa.length > 0) {
     avisos.push(`Há imagem feita com IA (${deIa.join(", ")}): põe o rótulo de IA ao publicar. Unhas, resultado e cor do produto têm de ser filmados.`);
