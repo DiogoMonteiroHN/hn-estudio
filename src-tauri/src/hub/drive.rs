@@ -320,6 +320,10 @@ pub async fn subir(
     });
     let mime = tipo_mime(caminho);
 
+    if tipo == TipoDeFicheiro::Capa && !matches!(mime, "image/jpeg" | "image/png") {
+        return Err("A capa tem de ser JPG ou PNG.".into());
+    }
+
     let pasta = garantir_pasta(hub, peca_id).await?;
     let destino = match tipo {
         TipoDeFicheiro::Bruto => encontrar_ou_criar(hub, PASTA_DOS_BRUTOS, Some(&pasta.id)).await?.id,
@@ -350,6 +354,16 @@ pub async fn subir(
                 .await?;
             passou = true;
         }
+    }
+    // A peça fica a saber qual é a imagem de capa: é por este id que o Hub a manda com o reels.
+    if tipo == TipoDeFicheiro::Capa {
+        hub.escrever::<Gravado>(
+            reqwest::Method::PATCH,
+            &format!("marketing_creatives?id=eq.{peca_id}&select=id"),
+            serde_json::json!({ "capa_drive_file_id": ficheiro.file_id }),
+        )
+        .await
+        .map_err(|e| format!("A capa subiu para a pasta da peça, mas não ficou ligada a ela: {e}"))?;
     }
     Ok(ResultadoDaSubida { ficheiro, pasta, passou_a_arte_da_peca: passou })
 }
