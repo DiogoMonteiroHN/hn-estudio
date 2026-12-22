@@ -1,6 +1,7 @@
 import { Botao, Cabecalho, Cartao, textoPrazo, textoTempo } from "./componentes";
 import { BRUTOS_EXEMPLO, FILA_EXEMPLO } from "./exemplo";
 import { useNavegacao } from "./navegacao";
+import { HUB_NO_NAVEGADOR } from "../inicio/hub";
 import { NOME_ESTADO, type BrutoImportado, type PecaNaFila } from "./tipos";
 
 function saudacao(agora = new Date()): string {
@@ -37,9 +38,9 @@ export function Inicio({
   return (
     <div className="ecra">
       <Cabecalho sobre={saudacao()} titulo="A tua fila de hoje" estadoHub={nav.ligacaoHub}>
-        <Botao disabled title="Fica activo quando o Hub estiver ligado">
+        <a className="botao botao-secundario" href={`${HUB_NO_NAVEGADOR}/marketing`} target="_blank" rel="noreferrer">
           Abrir o Hub
-        </Botao>
+        </a>
       </Cabecalho>
 
       {exemplo && (

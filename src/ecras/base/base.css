@@ -53,6 +53,7 @@
   height: 34px; padding: 0 14px; border-radius: var(--raio-p); font-size: 12px; font-weight: 600;
   border: 1px solid var(--border); background: var(--card); color: var(--fg); white-space: nowrap;
 }
+a.botao { display: inline-flex; align-items: center; box-sizing: border-box; text-decoration: none; }
 .botao:hover:not(:disabled) { border-color: var(--mut); }
 .campo { border-color: var(--border-campo); }
 .botao:disabled { opacity: 0.5; }
