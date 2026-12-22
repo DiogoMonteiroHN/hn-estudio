@@ -133,7 +133,8 @@ export default function Corte() {
   }, [projecto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!projecto || !caminho) {
-    return <SemProjecto erro={erro} criar={criar} abrir={abrirCaminho} />;
+    // Criar daqui mantém a ligação à peça escolhida na fila (se houver).
+    return <SemProjecto erro={erro} criar={(t) => criar(t, nav.peca)} abrir={abrirCaminho} />;
   }
 
   return (
