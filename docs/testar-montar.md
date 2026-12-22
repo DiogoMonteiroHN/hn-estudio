@@ -40,5 +40,18 @@ Bastam uns 10 minutos gravados ao mesmo tempo por duas câmaras, de preferência
    separador Plano, em «Câmaras desta aula».
 7. Exporta, carrega em «Cancelar» a meio e exporta outra vez. **Certo:** continua de onde parou. No fim, vê se o som bate certo no último minuto.
 
+## 5. As escolhas da IA (10 minutos)
+No projecto do ponto 1, já montado, abre «Mais propostas da IA». Cada pedido diz o custo antes.
+1. Em «Transições e movimento», carrega em «Escolher transições e movimentos com a IA». Uns cêntimos.
+   **Certo:** propõe poucas coisas, ou nenhuma, e diz porquê em cada uma. Um vídeo curto cheio de transições está errado.
+2. Abre cada uma e carrega em «Ver». Diz-me: ajuda, ou só enfeita? O que ela diz que «viu» está mesmo lá?
+3. Desfaz uma e tranca outra. Carrega em «Escolher outra vez». **Certo:** a desfeita não volta e a trancada fica.
+4. Se disser que falta um plano («Punha aqui…»), carrega em «Pôr no vídeo». **Certo:** entra nesse sítio e desfaz-se.
+5. Em «Entregar», no cartão «Espectador crítico», carrega em «Pedir a um espectador». Concordas com o que ele diz do vídeo?
+6. Com vídeos a 50 imagens por segundo e sem fala, vê se propõe abrandar algum gesto. **Certo:** a imagem abranda sem tremer e o plano dura o mesmo.
+7. Na aula do ponto 4, troca de câmara à mão num plano. Depois, em «Que câmara se vê», carrega em «Escolher as câmaras com a IA».
+   **Certo:** mostra as mãos ou o quadro quando se fala deles, não anda sempre a trocar, e o plano que escolheste fica como o deixaste.
+8. Na mesma aula, vê se há transições fora da mudança de capítulo. **Certo:** não há nenhuma.
+
 ## Ainda ninguém provou
 Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. É o que este teste vem ver.
