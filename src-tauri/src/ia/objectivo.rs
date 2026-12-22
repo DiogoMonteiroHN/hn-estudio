@@ -40,6 +40,8 @@ pub struct Ficha {
     pub passagens: Passagens,
     /// Que movimentos de câmara se podem propor (`movimentos.rs`).
     pub movimentos: Movimentos,
+    /// Se se pode abrandar ou acelerar dentro de um plano (`velocidades.rs`).
+    pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
 }
@@ -128,6 +130,7 @@ mod testes {
             assert!((2..=3).contains(&f.versoes.len()), "{}", f.codigo);
             assert!(f.passagens.quais.iter().all(|q| crate::imagem::transicoes::Codigo::de(q).is_some()) && !f.passagens.como.is_empty(), "{}", f.codigo);
             assert!(f.movimentos.quais.iter().all(|q| super::super::movimentos::TIPOS.contains(&q.as_str())) && !f.movimentos.como.is_empty(), "{}", f.codigo);
+            assert!(f.velocidades.quais.iter().all(|q| super::super::velocidades::TIPOS.contains(&q.as_str())) && !f.velocidades.como.is_empty(), "{}", f.codigo);
             assert_eq!(FICHAS.iter().filter(|x| x.codigo == f.codigo).count(), 1);
         }
         assert_eq!((ficha("").codigo.as_str(), ficha("de-uma-versao-nova").codigo.as_str()), ("outro", "outro"));

@@ -51,7 +51,7 @@ fn quer(corte: u32, qual: &str) -> Escolhida {
     Escolhida { corte, qual: qual.into(), porque: "muda o sítio".into() }
 }
 fn faz(p: &Projecto, passagens: Vec<Escolhida>, faltas: Vec<Pedida>) -> Projecto {
-    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas, movimentos: vec![] })
+    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas, movimentos: vec![], velocidades: vec![] })
 }
 fn sairam(p: &Projecto) -> Vec<(String, String)> {
     p.imagem.transicoes.iter().map(|t| (t.clip_id.clone(), t.codigo.clone())).collect()
@@ -194,7 +194,7 @@ fn o_movimento_so_vai_onde_a_imagem_ja_anda() {
     m.cortes[1].anda = Some(None);
     let t = texto(&p, &m);
     assert!(t.contains("anda para baixo") && t.contains("a imagem está parada"));
-    let q = aplicar(&p, &m, &Resposta { passagens: vec![quer(1, "movimento"), quer(2, "movimento"), quer(3, "movimento")], faltas: vec![], movimentos: vec![] });
+    let q = aplicar(&p, &m, &Resposta { passagens: vec![quer(1, "movimento"), quer(2, "movimento"), quer(3, "movimento")], faltas: vec![], movimentos: vec![], velocidades: vec![] });
     assert_eq!(q.imagem.transicoes.iter().map(|t| (t.clip_id.as_str(), t.direcao)).collect::<Vec<_>>(), [("1", 90.0), ("3", 180.0)]);
 }
 
@@ -226,7 +226,7 @@ fn mexer(plano: u32, tipo: &str, palavra: &str) -> Mexer {
     Mexer { plano, tipo: tipo.into(), quanto: Quanto::Normal, palavra: palavra.into(), porque: "vê-se melhor a cutícula".into() }
 }
 fn mexe(p: &Projecto, passagens: Vec<Escolhida>, movimentos: Vec<Mexer>) -> Projecto {
-    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas: vec![], movimentos })
+    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas: vec![], movimentos, velocidades: vec![] })
 }
 fn mexem(p: &Projecto) -> Vec<(String, String)> {
     p.imagem.clips.iter().filter_map(|x| Some((x.clip_id.clone(), x.movimento.as_ref()?.tipo.clone()))).collect()
@@ -307,4 +307,72 @@ fn os_movimentos_do_davi_ficam_e_os_da_ia_refazem_se() {
     let mut t = q.clone();
     t.imagem.clips[0].movimento.as_mut().unwrap().por = "davi".into();
     assert_eq!(mexem(&mexe(&t, vec![], vec![])), mexem(&q));
+}
+
+// ── Abrandar e acelerar (`velocidades.rs`) ──
+
+use crate::ia::velocidades::Pedido as Tempo;
+
+/// O mesmo vídeo a 25, com os brutos filmados a 50 (ou a 25, os de `lentos`).
+fn a_25(p: &mut Projecto, lentos: &[&str]) {
+    p.destino.fps = 25.0;
+    for b in &mut p.brutos {
+        (b.media.fps_num, b.media.fps_den) = (Some(if lentos.contains(&b.id.as_str()) { 25 } else { 50 }), Some(1));
+    }
+}
+fn tempo(plano: u32, tipo: &str, de: f64, ate: f64) -> Tempo {
+    Tempo { plano, tipo: tipo.into(), de, ate, porque: "o gesto é rápido".into() }
+}
+fn com_tempo(p: &Projecto, passagens: Vec<Escolhida>, velocidades: Vec<Tempo>) -> Projecto {
+    aplicar(p, &material(p, &a()), &Resposta { passagens, faltas: vec![], movimentos: vec![], velocidades })
+}
+fn tempos(p: &Projecto) -> Vec<(String, i64, i64, f64)> {
+    p.imagem.clips.iter().filter_map(|x| x.velocidade.as_ref().map(|v| (x.clip_id.clone(), v.inicio_ms, v.fim_ms, v.quanto))).collect()
+}
+
+#[test]
+fn so_abranda_com_imagens_e_sem_fala() {
+    let mut p = video("tecnica", &[("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000)]);
+    a_25(&mut p, &["b"]);
+    p.brutos[2].media.audio = Some(Default::default());
+    p.corte.transcricoes = vec![fala("c", &[(6000, "olha aqui.")])];
+    let t = texto(&p, &material(&p, &a()));
+    let lista = &t[t.find("mexer no tempo").unwrap()..];
+    assert!(lista.contains("aguenta: abrandar, acelerar") && lista.contains("aguenta: acelerar\n") && !lista.contains("\n3 |"), "{lista}");
+    let q = com_tempo(&p, vec![], vec![tempo(2, "abrandar", 0.0, 1.0), tempo(1, "abrandar", 1.0, 9.0)]);
+    assert_eq!(tempos(&q), [("0".to_string(), 1000, 3000, 0.5)], "um gesto abrandado não passa de 2 s");
+    assert_eq!(clips_de_video(&q), clips_de_video(&p), "o plano dura o mesmo");
+    assert_eq!((q.ia.decisoes[0].area.as_str(), q.ia.decisoes[0].titulo.as_str()), ("velocidade", "Abranda o gesto"));
+    crate::projecto::validar(&q).unwrap();
+    // Curto demais, ou num objectivo em que nunca se mexe.
+    assert!(tempos(&com_tempo(&p, vec![], vec![tempo(1, "abrandar", 1.0, 1.3), tempo(1, "acelerar", 0.0, 1.0)])).is_empty());
+    p.objectivo.codigo = "aviso".into();
+    assert!(material(&p, &a()).planos_do_tempo.is_empty());
+}
+
+#[test]
+fn acelerar_precisa_de_imagem_que_sobre() {
+    // O 0 tem 11 s a mais até à cena seguinte; o 1 acaba com a cena.
+    let mut p = video("tecnica", &[("a", 5000, 9000), ("b", 16_000, 20_000), ("c", 5000, 9000)]);
+    a_25(&mut p, &[]);
+    let quer_as = || vec![tempo(1, "acelerar", 0.0, 3.0), tempo(2, "acelerar", 0.0, 3.0)];
+    assert_eq!(tempos(&com_tempo(&p, vec![], quer_as())), [("0".to_string(), 0, 3000, 2.0)]);
+    // Com uma transição à saída, essa imagem é dela.
+    let q = com_tempo(&p, vec![quer(1, "foco")], quer_as());
+    assert_eq!((sairam(&q).len(), tempos(&q).len()), (1, 0));
+}
+
+#[test]
+fn o_fim_do_resultado_e_o_que_o_davi_fez_ficam() {
+    let mut p = video("tecnica", &[("a", 45_000, 49_000), ("b", 5000, 9000)]);
+    a_25(&mut p, &[]);
+    assert_eq!(tempos(&com_tempo(&p, vec![], vec![tempo(1, "abrandar", 2.5, 4.0)])), [("0".to_string(), 2500, 3500, 0.5)]);
+    let q = com_tempo(&p, vec![], vec![tempo(2, "abrandar", 1.0, 2.0)]);
+    assert!(tempos(&com_tempo(&q, vec![], vec![])).is_empty(), "pedir outra vez refaz as da IA");
+    let mut t = q.clone();
+    t.ia.decisoes[0].trancada = true;
+    assert_eq!(tempos(&com_tempo(&t, vec![], vec![])), tempos(&q));
+    let mut t = q.clone();
+    t.imagem.clips[0].velocidade = None;
+    assert_eq!(material(&t, &a()).planos_do_tempo.len(), 1, "o que ele tirou em Efeitos não volta");
 }

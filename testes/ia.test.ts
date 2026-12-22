@@ -331,7 +331,7 @@ test("uma pergunta respondida já não parece por responder", () => {
 });
 
 // ── Entre os planos ──
-import { clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarMovimento, trocarPassagem } from "../src/ecras/ia/passagens.ts";
+import { clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarNoPlano, trocarPassagem } from "../src/ecras/ia/passagens.ts";
 
 function comPassagens(): Projecto {
   const p = montada() as unknown as Projecto;
@@ -395,7 +395,19 @@ test("um movimento da IA desfaz-se e volta sem mexer na cor do plano", () => {
     ...base, imagem: { ...base.imagem, clips: [{ clip_id: "c1", curvas: [[], [], [], []], camadas: [], luz: [], nitidez: 20, cantos: 0, grao: 0, movimento }] },
     ia: { ...base.ia, decisoes: [{ ...decisao("m", []), area: "movimento", movimento: { clip_id: "c1", movimento } }] },
   } as unknown as Projecto;
-  const q = trocarMovimento(p, "m");
+  const q = trocarNoPlano(p, "m");
   assert.deepEqual([ver(p, "m"), ver(q, "m"), q.imagem.clips[0].movimento, q.imagem.clips[0].nitidez], ["feita", "desfeita", null, 20]);
-  assert.deepEqual(trocarMovimento(q, "m").imagem.clips[0].movimento, movimento);
+  assert.deepEqual(trocarNoPlano(q, "m").imagem.clips[0].movimento, movimento);
+});
+
+test("uma mudança de tempo da IA desfaz-se e volta", () => {
+  const velocidade = { inicio_ms: 0, fim_ms: 1000, quanto: 0.5, porque: "x", por: "ia" };
+  const base = comPassagens();
+  const p = {
+    ...base, imagem: { ...base.imagem, clips: [{ clip_id: "c1", curvas: [[], [], [], []], camadas: [], luz: [], nitidez: 0, cantos: 0, grao: 0, velocidade }] },
+    ia: { ...base.ia, decisoes: [{ ...decisao("v", []), area: "velocidade", velocidade: { clip_id: "c1", velocidade } }] },
+  } as unknown as Projecto;
+  const q = trocarNoPlano(p, "v");
+  assert.deepEqual([ver(p, "v"), ver(q, "v"), q.imagem.clips.length], ["feita", "desfeita", 0]);
+  assert.deepEqual(trocarNoPlano(q, "v").imagem.clips[0].velocidade, velocidade);
 });

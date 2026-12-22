@@ -1,0 +1,7 @@
+# A versão do Rust com que todos compilam: os computadores de quem programa e o GitHub (que a lê daqui). Fixa de propósito: a
+# 1.97.0 trocava uma comparação ao optimizar, e uma versão que muda sozinha pode trazer outro defeito sem ninguém dar por isso.
+# Para subir: mudar só este número, num envio à parte, e esperar que a corrida «Instalador Windows» fique verde, com os
+# testes do Rust.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"

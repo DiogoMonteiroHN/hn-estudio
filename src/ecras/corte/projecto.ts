@@ -166,7 +166,7 @@ export interface PlanoVisto {
 
 export interface Decisao {
   id: string;
-  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento` ou `falta`. */
+  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `velocidade` ou `falta`. */
   area: string;
   titulo: string;
   viu: string;
@@ -191,6 +191,8 @@ export interface Decisao {
   passagem?: Transicao;
   /** Área `movimento`: o movimento escolhido. O que vale é o de `imagem.clips`. */
   movimento?: { clip_id: string; movimento: Movimento };
+  /** Área `velocidade`: o trecho abrandado ou acelerado. O que vale é o de `imagem.clips`. */
+  velocidade?: { clip_id: string; velocidade: Velocidade };
   /** Área `falta`: o que a IA punha entre dois planos; `estado` é `proposta` até o Davi decidir. */
   falta?: { clip_id: string; que: string; trecho: { bruto_id: string; inicio_ms: number; fim_ms: number } | null; texto: string };
 }

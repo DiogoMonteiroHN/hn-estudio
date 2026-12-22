@@ -665,7 +665,7 @@ pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<p
         return Ok(passagens::Feito { projecto: None, transicoes: 0, movimentos: 0, faltas: 0, custou: 0.0 });
     }
     let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
-    let (r, gasto) = passagens::pedir(&cliente, &p.objectivo, passagens::texto(&p, &m), !m.planos.is_empty()).await?;
+    let (r, gasto) = passagens::pedir(&cliente, &p.objectivo, passagens::texto(&p, &m), passagens::partes(&m)).await?;
     let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(passagens::contar(passagens::aplicar(&p, &m, &r), gasto.dolares))
 }

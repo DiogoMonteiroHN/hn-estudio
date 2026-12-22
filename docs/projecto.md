@@ -197,6 +197,7 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`), por `area`:
 - `passagem`: `passagem` é a transição como a IA a escolheu; a que vale é a de `imagem.transicoes[]` (`por: "ia"`). Se lá não está, o Davi tirou-a.
 - `movimento`: `movimento` = `{ clip_id, movimento }`, como a IA o escolheu (`ia/movimentos.rs`); o que vale é o de `imagem.clips[]`.
+- `velocidade`: `velocidade` = `{ clip_id, velocidade }` (`ia/velocidades.rs`); o que vale é o de `imagem.clips[]`.
 - `camara`: `trocas[]` (o que se passou a ver) e `antes[]` (o que se via; `camara` vazia = a do som), em tempos do bruto do som.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
 

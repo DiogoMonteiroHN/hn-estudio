@@ -18,7 +18,7 @@ const comEstado = (p: Projecto, id: string, estado: string): Projecto["ia"] => (
 
 /** A que clip diz respeito, se ainda está no vídeo. */
 export const clipDaEscolha = (p: Projecto, d: Decisao): Clip | undefined => {
-  const id = d.passagem?.clip_id ?? d.movimento?.clip_id ?? d.falta?.clip_id;
+  const id = d.passagem?.clip_id ?? d.movimento?.clip_id ?? d.velocidade?.clip_id ?? d.falta?.clip_id;
   return clipsDeVideo(p).find((c) => c.id === id);
 };
 
@@ -26,7 +26,9 @@ export type ComoEsta = "feita" | "mudada" | "tirada" | "desfeita";
 /** Uma transição ou um movimento da IA, como está no vídeo: o Davi pode tê-la mudado ou tirado em Efeitos. */
 export function comoEsta(p: Projecto, d: Decisao): ComoEsta {
   if (d.estado !== "feita") return "desfeita";
-  const t = d.movimento ? imagemDoClip(p, d.movimento.clip_id)?.movimento : p.imagem.transicoes.find((x) => x.clip_id === d.passagem?.clip_id);
+  const t = d.movimento
+    ? imagemDoClip(p, d.movimento.clip_id)?.movimento
+    : d.velocidade ? imagemDoClip(p, d.velocidade.clip_id)?.velocidade : p.imagem.transicoes.find((x) => x.clip_id === d.passagem?.clip_id);
   return !t ? "tirada" : t.por === "ia" ? "feita" : "mudada";
 }
 
@@ -39,13 +41,14 @@ export function trocarPassagem(p: Projecto, id: string): Projecto {
   return { ...p, imagem: { ...p.imagem, transicoes: pondo ? [...outras, d.passagem] : outras }, ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
 }
 
-/** O mesmo, para um movimento de câmara: tira-o (a câmara fica parada), ou volta a pô-lo. */
-export function trocarMovimento(p: Projecto, id: string): Projecto {
+/** O mesmo, para um movimento de câmara ou uma mudança de tempo: tira-se, ou volta a pôr-se. */
+export function trocarNoPlano(p: Projecto, id: string): Projecto {
   const d = p.ia.decisoes.find((x) => x.id === id);
-  if (!d?.movimento) return p;
+  const que = d?.movimento ?? d?.velocidade;
+  if (!d || !que) return p;
   const pondo = comoEsta(p, d) !== "feita";
-  const { clip_id, movimento } = d.movimento;
-  return { ...comImagem(p, clip_id, (i) => ({ ...i, movimento: pondo ? movimento : null })), ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
+  const novo = d.movimento ? { movimento: pondo ? d.movimento.movimento : null } : { velocidade: pondo ? d.velocidade!.velocidade : null };
+  return { ...comImagem(p, que.clip_id, (i) => ({ ...i, ...novo })), ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
 }
 
 /** O plano a seguir ao qual entra o que falta. */

@@ -77,6 +77,15 @@
    "por_minuto": 4,
    "no_maximo": 0,
    "como": "Aproxima devagar do pormenor que se explica, e recua para mostrar o resultado inteiro. Enquanto o gesto se copia, a câmara fica quieta."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar",
+    "acelerar"
+   ],
+   "por_minuto": 3,
+   "no_maximo": 0,
+   "como": "Abranda o gesto difícil para se perceber; acelera a espera na lâmpada ou a mesma passagem em cada unha."
   }
  },
  {
@@ -162,6 +171,14 @@
    "por_minuto": 5,
    "no_maximo": 0,
    "como": "Aproxima até ao rótulo ou ao acabamento; recua do pormenor para o conjunto."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar"
+   ],
+   "por_minuto": 3,
+   "no_maximo": 0,
+   "como": "Abranda a textura, o brilho ou o verniz a cair."
   }
  },
  {
@@ -235,6 +252,12 @@
    "por_minuto": 3,
    "no_maximo": 0,
    "como": "Um aproximar lento na frase que conta mais; um golpe, se tanto, numa palavra que surpreende."
+  },
+  "velocidades": {
+   "quais": [],
+   "por_minuto": 0,
+   "no_maximo": 0,
+   "como": "Sempre como se filmou."
   }
  },
  {
@@ -307,6 +330,14 @@
    "por_minuto": 1,
    "no_maximo": 0,
    "como": "Quase sempre parada. Só para mostrar de perto o que se está a explicar."
+  },
+  "velocidades": {
+   "quais": [
+    "acelerar"
+   ],
+   "por_minuto": 1,
+   "no_maximo": 0,
+   "como": "Só acelera esperas em que nada se ensina."
   }
  },
  {
@@ -393,6 +424,15 @@
    "por_minuto": 6,
    "no_maximo": 0,
    "como": "Dá energia, mas nunca com o preço ou a data a serem lidos."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar",
+    "acelerar"
+   ],
+   "por_minuto": 4,
+   "no_maximo": 0,
+   "como": "Acelera a preparação e abranda o momento da revelação."
   }
  },
  {
@@ -471,6 +511,15 @@
    "por_minuto": 4,
    "no_maximo": 0,
    "como": "Recua para mostrar o sítio cheio; aproxima de uma reacção."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar",
+    "acelerar"
+   ],
+   "por_minuto": 4,
+   "no_maximo": 0,
+   "como": "Abranda uma reacção; acelera uma sala a encher."
   }
  },
  {
@@ -537,6 +586,12 @@
    "por_minuto": 1,
    "no_maximo": 1,
    "como": "No máximo um, muito lento, na frase que mais conta. Tem de quase não se notar."
+  },
+  "velocidades": {
+   "quais": [],
+   "por_minuto": 0,
+   "no_maximo": 0,
+   "como": "Sempre como se filmou."
   }
  },
  {
@@ -612,6 +667,15 @@
    "por_minuto": 4,
    "no_maximo": 0,
    "como": "O golpe serve a piada: na palavra ou na cara que a faz, nunca antes dela."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar",
+    "acelerar"
+   ],
+   "por_minuto": 3,
+   "no_maximo": 0,
+   "como": "Só se servir a piada."
   }
  },
  {
@@ -674,6 +738,12 @@
    "por_minuto": 1,
    "no_maximo": 1,
    "como": "Parada, ou um aproximar lento enquanto se diz o essencial."
+  },
+  "velocidades": {
+   "quais": [],
+   "por_minuto": 0,
+   "no_maximo": 0,
+   "como": "Sempre como se filmou."
   }
  },
  {
@@ -739,6 +809,15 @@
    "por_minuto": 3,
    "no_maximo": 0,
    "como": "Poucos e lentos, só onde ajudam a ver."
+  },
+  "velocidades": {
+   "quais": [
+    "abrandar",
+    "acelerar"
+   ],
+   "por_minuto": 2,
+   "no_maximo": 0,
+   "como": "Raramente."
   }
  }
 ]

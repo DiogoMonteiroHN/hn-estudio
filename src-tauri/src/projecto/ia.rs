@@ -106,7 +106,7 @@ pub struct PlanoVisto {
 #[serde(default)]
 pub struct Decisao {
     pub id: String,
-    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento` ou `falta`.
+    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `velocidade` ou `falta`.
     pub area: String,
     pub titulo: String,
     pub viu: String,
@@ -137,6 +137,9 @@ pub struct Decisao {
     /// Área `movimento`: o movimento de câmara escolhido e o clip onde se faz. O que vale é o de `imagem.clips`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub movimento: Option<MovimentoDoClip>,
+    /// Área `velocidade`: o mesmo, para um trecho abrandado ou acelerado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub velocidade: Option<VelocidadeDoClip>,
     /// Área `falta`: o que a IA punha entre dois planos. Só se faz se o Davi quiser (`estado` = `proposta` até lá).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub falta: Option<Falta>,
@@ -147,6 +150,13 @@ pub struct Decisao {
 pub struct MovimentoDoClip {
     pub clip_id: String,
     pub movimento: super::imagem::Movimento,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VelocidadeDoClip {
+    pub clip_id: String,
+    pub velocidade: super::imagem::Velocidade,
 }
 
 /// O que falta entre dois planos. Primeiro procura-se no que foi filmado, depois no que se desenha, e só no fim se gera.
