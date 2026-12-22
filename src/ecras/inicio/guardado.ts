@@ -351,7 +351,7 @@ export function useTextoNoHub(caminho: string | null): { texto: string; motivo: 
     case "guardado":
       return { texto: `Guardado no Hub ${haQuantoTempo(estado.em, Math.max(agora, Date.now()))}`.trim(), motivo: null, ok: true };
     case "por_enviar":
-      return { texto: "Por guardar no Hub", motivo: "Sobe sozinho quando parares de mexer um minuto, ou ao saíres do Corte.", ok: true };
+      return { texto: "Por guardar no Hub", motivo: "Sobe sozinho quando parares de mexer um minuto, ou ao saíres do Montar.", ok: true };
     case "a_enviar":
       return { texto: "A guardar no Hub…", motivo: null, ok: true };
     case "erro":

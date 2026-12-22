@@ -2,7 +2,7 @@
 
 Abrem o `hn-estudio.exe` compilado, percorrem os ecrãs em tema claro e escuro, confirmam o título de cada um e
 que não há erros na consola, e guardam uma captura PNG por ecrã em `e2e/capturas/` (com `resumo.md`).
-Sem conta do Hub: o Início tem de mostrar «Entrar com a conta do Hub». Nenhuma credencial entra aqui.
+Sem conta do Hub: o Hoje tem de mostrar «Entrar com a conta do Hub». Nenhuma credencial entra aqui.
 
 ## Como corre
 - **Windows (GitHub Actions):** `tauri-driver` + `msedgedriver` da versão do WebView2 da máquina
@@ -23,11 +23,12 @@ Sem conta do Hub: o Início tem de mostrar «Entrar com a conta do Hub». Nenhum
 ## Ganchos na app (`src/ecras/base/teste.ts`)
 - `window.__hnErros` — erros de JavaScript e `console.error` desde o arranque (o WebView2 não dá a consola ao
   WebDriver).
-- `window.__hnTeste.ir(ecra)` / `.tema("claro"|"escuro")` — ecrãs fora da barra lateral (Capa, Destino).
+- `window.__hnTeste.ir(ecra)` / `.tema("claro"|"escuro")` — ecrãs fora da barra lateral; um separador do Montar é `montar/cor`.
 
 ## Acrescentar um ecrã
 Uma linha em `ECRAS` no `testes.mjs`: `id`, `barra` (texto do botão na barra lateral, se tiver), `titulo` (o h1)
-e, se quiser, `tambem` (outro texto que tem de aparecer).
+e, se quiser, `tambem` (outro texto que tem de aparecer). Um separador do Montar é uma linha em `SEPARADORES`: percorre-se
+com um projecto já analisado, em Simples e Profissional, nos dois temas, e falha se algo sair do ecrã para o lado.
 
 ## Por fazer
 - (feito) Importar → primeiro corte (whisper, sem chaves) → exportar, com os ganchos da F1

@@ -37,7 +37,7 @@ export function Inicio({
 
   return (
     <div className="ecra">
-      <Cabecalho sobre={saudacao()} titulo="A tua fila de hoje" estadoHub={nav.ligacaoHub}>
+      <Cabecalho sobre={saudacao()} titulo="A tua fila de hoje">
         <a className="botao botao-secundario" href={`${HUB_NO_NAVEGADOR}/marketing`} target="_blank" rel="noreferrer">
           Abrir o Hub
         </a>

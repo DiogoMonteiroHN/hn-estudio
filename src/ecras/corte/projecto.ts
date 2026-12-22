@@ -411,6 +411,22 @@ export async function alterarProjecto(
 }
 
 /**
+ * Para quem escreve no ficheiro do projecto sem ser por aqui (`capa_guardar`): espera a vez na fila das gravações e, se
+ * houver um ecrã com o projecto aberto, junta-lhe o que ficou no disco e fá-lo gravar a partir da revisão nova.
+ */
+export async function gravarPorFora<T>(caminho: string, gravar: () => Promise<T>, juntar: (p: Projecto, noDisco: Projecto) => Projecto): Promise<T> {
+  return porNaFila(caminho, async () => {
+    const r = await gravar();
+    const ecra = abertos.get(caminho);
+    if (ecra) {
+      const noDisco = await projectoAbrir(caminho);
+      if (ecra.aplicar(noDisco.id, (p) => juntar(p, noDisco))) ecra.acertar(noDisco);
+    }
+    return r;
+  });
+}
+
+/**
  * Projecto com gravação automática: cada alteração grava ~1,5 s depois da última (e nunca duas ao mesmo tempo).
  * `alterar` recebe uma função que devolve o projecto novo.
  */

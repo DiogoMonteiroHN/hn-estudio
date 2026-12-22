@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { LigacaoHub } from "./tipos";
 
 // Peças de ecrã reutilizáveis. Regra do aspecto: rosa só na acção principal
-// (variante "principal"), tudo o resto neutro; cantos 6–8 px; sem sombras.
+// (variante "principal"), tudo o resto neutro, como na maquete de 22/12/2026.
 
 type VarianteBotao = "principal" | "secundario" | "fantasma";
 
@@ -49,7 +49,7 @@ const TEXTO_HUB: Record<LigacaoHub, string> = {
   sem_rede: "Sem ligação ao Hub",
 };
 
-/** A ligação ao Hub aparece sempre no ecrã (regra do plano). */
+/** A ligação ao Hub aparece sempre no ecrã, no topo da moldura (regra do plano). */
 export function EstadoHub({ estado }: { estado: LigacaoHub }) {
   return (
     <span className={`estado-hub estado-hub-${estado}`} role="status">
@@ -63,12 +63,10 @@ export function Cabecalho({
   sobre,
   titulo,
   children,
-  estadoHub,
 }: {
   sobre?: ReactNode;
   titulo: string;
   children?: ReactNode;
-  estadoHub?: LigacaoHub;
 }) {
   return (
     <header className="cabecalho">
@@ -76,7 +74,6 @@ export function Cabecalho({
         {sobre && <div className="cabecalho-sobre">{sobre}</div>}
         <h1>{titulo}</h1>
       </div>
-      {estadoHub && <EstadoHub estado={estadoHub} />}
       <div className="cabecalho-accoes">{children}</div>
     </header>
   );

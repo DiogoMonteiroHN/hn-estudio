@@ -31,3 +31,34 @@ alterações pequenas, em commits só delas, depois de `git fetch` e de ler o qu
   documento, no mesmo commit.
 - Campo que mude o vídeo final entra também na `assinatura` de `src/ecras/entregar/entrega.ts`; se não, o Davi pode
   entregar um vídeo antigo sem o editor avisar.
+
+## Como se põe um componente no ecrã
+Uma linha em `src/ecras/base/registo.tsx`; na moldura (`src/App.tsx`, `src/ecras/montar/`) não se mexe.
+
+**Em Montar**, na lista `NO_MONTAR`:
+
+```tsx
+{ onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
+```
+
+- `onde`: um separador (`plano`, `luz`, `cor`, `som`, `efeitos`, `texto`, `capa`), a coluna da IA (`ia-fez` é «O que a IA
+  fez», `ia-pedir` é «Pedir mudanças») ou `linha-do-tempo` (por baixo dela: batidas, losangos dos efeitos).
+- `modo` (só nos separadores): `simples`, `profissional` ou `ambos`. Vários no mesmo sítio aparecem pela ordem da lista.
+- Sem ninguém registado aparece um lugar vazio com uma frase; sai sozinho quando se regista o primeiro.
+- O componente recebe `NoMontar` (`src/ecras/montar/contexto.tsx`): `projecto`, `caminho`, `alterar`, `edicao`, `clip` (o
+  plano debaixo do cursor), `pecaId`, `vistaDaCor`. **Não abre nem grava o projecto: já está aberto, e é o mesmo em todos os
+  separadores.** O que deve entrar no «Desfazer» muda-se com `edicao.editar("Nome", f)`; o resto com `alterar(f)`.
+  `edicao` só repõe a linha do tempo, as legendas e as sugestões: campos de outras áreas têm de entrar em `fatiaDe`
+  (`src/ecras/corte/edicao.ts`).
+- O visor já está ao meio: não se põe outro. Para o mover ou saber onde está, `src/ecras/corte/visorEventos.ts`. Para pôr
+  outra coisa no lugar dele enquanto o separador está aberto (como a Capa), embrulha-se em `<NoPalco>`.
+- A coluna tem entre 300 e 360 px. Os testes falham se alguma coisa sair para o lado.
+
+**Em Hoje, Filmar e Entregar**, na lista `NOS_SITIOS`: `{ onde: "hoje", Componente: MontarEmLote }`. No Entregar recebe
+`projecto` e `caminho`; a peça escolhida lê-se de `useNavegacao()`.
+
+**Ir para um sítio:** `useNavegacao().ir("montar/cor", peca)`. Os nomes antigos (`corte`, `audio`, `motion`…) ainda servem.
+Um componente que rebente mostra um aviso no lugar dele e o resto do editor continua a funcionar.
+
+**Cores e medidas:** as variáveis de `src/tema/tema.css` (claro e escuro), `Botao`, `Cartao` e `Interruptor` de
+`src/ecras/base/componentes.tsx`, e a classe `segmentos` para escolher uma de duas ou três opções.

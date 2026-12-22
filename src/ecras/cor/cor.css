@@ -1,20 +1,15 @@
-/* F1 · Ecrã Cor (maquete v2, só com o que existe). Cantos 8/6 px, sem sombras. */
-.cor-planos { display: flex; gap: 8px; overflow-x: auto; padding: 2px; }
-.cor-plano { flex: none; min-width: 104px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; text-align: left; font: inherit; font-size: 12px; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: var(--raio-p); cursor: pointer; }
-.cor-plano[aria-pressed="true"] { border-color: var(--fg); outline: 1px solid var(--fg); }
-.cor-grelha { display: flex; gap: 16px; align-items: flex-start; }
-.cor-visor { flex: 1; min-width: 0; max-width: none; gap: 10px; }
-.cor-vistas { display: inline-flex; align-self: flex-start; padding: 3px; border-radius: var(--raio-p); background: var(--chip); }
-.cor-vistas button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--raio-p); font: inherit; font-size: 12px; background: none; color: var(--mut); cursor: pointer; }
+/* F1 · Separador Cor, em Simples */
+.cor-vistas { display: flex; padding: 3px; border-radius: var(--raio-p); background: var(--chip); }
+.cor-vistas button { flex: 1; height: 32px; padding: 0 4px; white-space: nowrap; border: 0; border-radius: var(--raio-p); font: inherit; font-size: 12px; background: none; color: var(--mut); cursor: pointer; }
 .cor-vistas button[aria-pressed="true"] { background: var(--card); color: var(--fg); font-weight: 600; }
-.cor-painel { width: 320px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+.cor-painel { display: flex; flex-direction: column; gap: 16px; }
 .cor-painel h2 { margin: 0; font-size: 15px; }
 .cor-painel p { margin: 0; }
 .cor-cursor { display: flex; flex-direction: column; gap: 6px; }
 .cor-cursor label { font-size: 12px; font-weight: 600; }
 .cor-cursor button { border: 0; background: none; padding: 0; font-size: 12px; color: var(--fg); cursor: pointer; }
 .cor-cursor button:disabled { color: var(--mut); cursor: default; }
-.cor-trilho { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 4px 0; border-radius: 3px; background: var(--border-campo); cursor: pointer; }
+.cor-trilho { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; height: 6px; margin: 5px 0; border-radius: 3px; background: var(--border-campo); cursor: pointer; }
 .cor-trilho.temperatura { background: linear-gradient(90deg, #4f7cff, #ddd, #ff9a3c); }
 .cor-trilho.tinta { background: linear-gradient(90deg, #3cc46b, #ddd, #d94fd0); }
 .cor-trilho::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid var(--fg); box-sizing: border-box; }
@@ -24,4 +19,3 @@
 .cor-metade { position: absolute; inset: 0; pointer-events: none; display: flex; justify-content: space-between; align-items: flex-start; padding: 8px; }
 .cor-metade::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; }
 .cor-metade span { padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-weight: 600; }
-@media (max-width: 1100px) { .cor-grelha { flex-direction: column; align-items: stretch; } .cor-painel { width: auto; } }

@@ -6,7 +6,7 @@ import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { corteLegendasVerificar, megabytes } from "./api";
 import { useCopias, type EstadoCopia } from "./copias";
 import { estiloDaCor, FiltroDaCor, useCorDoClip, type VistaDaCor } from "./corNoVisor"; // F1
-import type { PropsDoExtra } from "./extras";
+import type { NoMontar } from "../montar/contexto";
 import { useLeitor } from "./leitor";
 import { CamadasDoMotion } from "../motion/CamadasDoMotion";
 import { camadasDoMotion, fechoMs } from "../motion/tempos";
@@ -22,7 +22,7 @@ type Blocos = Projecto["legendas"]["blocos"];
 /** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
 const LETRA_DO_ASS = 1 / 1.562;
 
-export function Visor({ projecto, vistaDaCor = "depois" }: PropsDoExtra & { vistaDaCor?: VistaDaCor }) {
+export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "projecto"> & { vistaDaCor?: VistaDaCor }) {
   const { brutos } = projecto;
   const [trecho, setTrecho] = useState<TrechoAVer | null>(null);
   const [verLegendas, setVerLegendas] = useState(true);

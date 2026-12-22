@@ -27,7 +27,7 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
   if (!peca) {
     return (
       <div className="ecra">
-        <Cabecalho titulo="Para onde vai este vídeo" estadoHub={nav.ligacaoHub} />
+        <Cabecalho titulo="Para onde vai este vídeo" />
         <Cartao>
           <p className="mut">Abre uma peça da fila para ver o destino que vem do criativo.</p>
           <div>
@@ -51,19 +51,18 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
   return (
     <div className="ecra">
       <Cabecalho
-        sobre={`Novo corte · ${peca.tipo} · ${peca.titulo}`}
+        sobre={`${peca.tipo} · ${peca.titulo}`}
         titulo="Para onde vai este vídeo"
-        estadoHub={nav.ligacaoHub}
       >
         <Botao onClick={() => nav.ir("inicio", null)}>Voltar à fila</Botao>
         <Botao variante="principal" grande onClick={() => nav.ir("corte", peca)}>
-          {escolhidos.length ? "Confirmar e começar o corte" : "Começar o corte"}
+          {escolhidos.length ? "Confirmar e montar" : "Montar"}
         </Botao>
       </Cabecalho>
       <p className="mut sem-margem">
         {escolhidos.length
           ? "Vem fechado do criativo no Hub. Só confirmas; mudar é excepção e a alteração volta à peça."
-          : "A peça não diz no Hub para onde vai. O corte começa em Reels (1080×1920); podes mudar no topo do Corte."}
+          : "A peça não diz no Hub para onde vai. O projecto começa em Reels (1080×1920); podes mudar no topo do Montar."}
       </p>
 
       <div className="destino-grelha">

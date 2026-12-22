@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Botao, Cabecalho, Cartao, Interruptor, textoTempo } from "../base/componentes";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Botao, Cartao, Interruptor, textoTempo } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import {
   ALTURA,
@@ -22,7 +22,8 @@ import {
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { CENTRO_4_5, dentro, type Rect } from "../base/zonaSegura";
 import { proporFotogramas, type Proposta } from "./fotogramas";
-import { useProjectoDaCapa } from "./projectoDaCapa";
+import type { ProjectoDaCapa } from "./projectoDaCapa";
+import { NoPalco, type NoMontar } from "../montar/contexto";
 import { lerVideoExportado } from "../entregar/entrega";
 import "./capa.css";
 
@@ -97,10 +98,13 @@ function congelar(fonte: Fonte): Fonte {
  * Capa a partir de um fotograma: escolher o fotograma, título com modelo da marca,
  * pré-visualização na grelha do perfil, exportar PNG 1080×1920 para o projecto.
  */
-export function Capa() {
-  const nav = useNavegacao();
-  const peca = nav.peca;
-  const projecto = useProjectoDaCapa(peca);
+export const CapaNoMontar = ({ projecto, caminho }: NoMontar) => <Capa aberto={{ id: projecto.id, caminho, titulo: projecto.peca.titulo }} />;
+
+/** Sem `aberto` (nenhum projecto no Montar) a capa faz-se à mesma, com qualquer vídeo ou imagem. */
+export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
+  const { peca } = useNavegacao();
+  const { id, caminho, titulo: tituloDaPeca } = aberto ?? {};
+  const projecto = useMemo(() => (id && caminho ? { id, caminho, titulo: tituloDaPeca ?? "" } : null), [id, caminho, tituloDaPeca]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const capaRef = useRef<HTMLCanvasElement>(null);
@@ -238,7 +242,7 @@ export function Capa() {
     return () => {
       vivo = false;
     };
-  }, [projecto]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function escolherVideo(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -307,14 +311,9 @@ export function Capa() {
   const podeGuardar = Boolean(fonte) && (modelo !== "antesDepois" || Boolean(antes)) && estado.tipo !== "a_guardar";
 
   return (
-    <div className="ecra capa">
-      <Cabecalho
-        sobre={peca ? `${peca.tipo} · ${peca.titulo} · Entregar` : "Entregar"}
-        titulo="Capa"
-        estadoHub={nav.ligacaoHub}
-      >
-        <Botao onClick={() => nav.ir("entregar")}>Voltar ao Entregar</Botao>
-      </Cabecalho>
+    <>
+      <NoPalco>
+      <div className="capa">
 
       <Cartao className="capa-fita" rotulo="Escolher o fotograma">
         <div className="capa-fita-topo">
@@ -420,7 +419,6 @@ export function Capa() {
         />
       </Cartao>
 
-      <div className="capa-baixo">
         <div className="capa-palco">
           <span className="capa-palco-rotulo">Capa 9:16 · 1080×1920</span>
           <div className="capa-quadro">
@@ -431,19 +429,8 @@ export function Capa() {
           </div>
           <span className="capa-palco-nota">tracejado: o que aparece na grelha do perfil</span>
         </div>
-
-        <Cartao titulo="Na grelha do perfil" className="capa-grelha">
-          <div className="capa-grelha-mosaico">
-            <canvas ref={grelhaRef} width={216} height={270} className="capa-grelha-esta" role="img" aria-label="A capa na grelha do perfil" />
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="capa-grelha-outra" aria-hidden="true" />
-            ))}
-          </div>
-          <div className="mut pequeno">
-            Corte 4:5 do perfil (1080×1350 ao centro): o título tem de se ler aqui. As outras publicações da conta
-            aparecem quando o editor estiver ligado ao Hub.
-          </div>
-        </Cartao>
+      </div>
+      </NoPalco>
 
         <Cartao titulo="Texto e marca" className="capa-texto">
           <input
@@ -575,7 +562,7 @@ export function Capa() {
             <div className="mut pequeno capa-destino">
               {projecto
                 ? `Fica no projecto «${projecto.titulo}».`
-                : "Sem projecto no Corte: fica em Documentos › HN Estúdio."}
+                : "Sem projecto aberto: fica em Documentos › HN Estúdio."}
             </div>
             <div className="mut pequeno">No Instagram a capa não se muda depois de publicar: confirma-a antes.</div>
             <Botao variante="principal" grande disabled={!podeGuardar} onClick={usarComoCapa}>
@@ -583,7 +570,19 @@ export function Capa() {
             </Botao>
           </div>
         </Cartao>
-      </div>
-    </div>
+
+        <Cartao titulo="Na grelha do perfil" className="capa-grelha">
+          <div className="capa-grelha-mosaico">
+            <canvas ref={grelhaRef} width={216} height={270} className="capa-grelha-esta" role="img" aria-label="A capa na grelha do perfil" />
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="capa-grelha-outra" aria-hidden="true" />
+            ))}
+          </div>
+          <div className="mut pequeno">
+            Corte 4:5 do perfil (1080×1350 ao centro): o título tem de se ler aqui. As outras publicações da conta
+            aparecem quando o editor estiver ligado ao Hub.
+          </div>
+        </Cartao>
+    </>
   );
 }

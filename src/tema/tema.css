@@ -1,8 +1,6 @@
 /*
- * Tema do HN Estúdio — claro e escuro, como nas maquetes v2.
- * Cores do Hub (src/index.css do Hub) e do Manual de Marca Hit Nails (#E60F7D, #FBB3CB, #FFE3EC).
- * Regras do aspecto (sem «cara de IA»): cantos 6–8 px, sem sombras, rosa só na acção principal.
- * Os mesmos valores vivem em tokens.ts para quem desenha em canvas (Capa).
+ * Tema do HN Estúdio, claro e escuro: as cores e as medidas da maquete aprovada a 22/12/2026 (estilo do Hub, fundo rosa).
+ * O rosa forte é só da acção principal. Quem desenha em canvas (Capa, Motion) usa tokens.ts.
  */
 
 /* Montserrat (SIL Open Font License 1.1 — ver fontes/OFL.txt), incluída no instalador. */
@@ -27,58 +25,65 @@
 
 :root,
 :root[data-tema="claro"] {
-  --bg: #f6f6f7;
-  --rail: #ffffff;
+  --bg: #ffe3ec;
+  --rail: #fafafa;
   --card: #ffffff;
   --lane: #f4f4f5;
   --chip: #f4f4f5;
   --input: #ffffff;
   --border: #e4e4e7;
   --fg: #17171c;
-  --mut: #68686f; /* 4,5:1 também sobre os cinzentos (era #71717a, 4,4:1 sobre --chip) */
+  --mut: #5f5f68; /* 4,5:1 também sobre o fundo rosa */
   --pri: #e60f7d;
   --pri-fg: #ffffff;
-  --pri-soft: #f1f1f3;
+  --pri-soft: #ffe3ec;
   --pri-text: #b30b61;
   --brand: #e60f7d;
-  --nav-act: #ededf0;
-  --nav-act-fg: #17171c;
-  --ok: #0f7a5c;
-  --ok-soft: #e6f6f0;
-  --warn: #a8580b;
-  --erro: #c53030; /* 4,5:1 sobre --chip */
+  --nav-act: #ffffff;
+  --nav-act-fg: #b30b61;
+  --ok: #0b7452;
+  --ok-soft: #e6fbf4;
+  --warn: #9e560a;
+  --warn-soft: #fef0e1;
+  --info: #1f55e0;
+  --info-soft: #e8eefd;
+  --erro: #b72b2b; /* 4,5:1 também sobre o fundo rosa */
   --border-campo: #8a8a93; /* contorno dos campos: 3:1 (WCAG 1.4.11) */
   --palco: #0e0e11;
 
-  --raio: 8px;
-  --raio-p: 6px;
-  --raio-chip: 4px;
+  --raio: 14px;
+  --raio-p: 10px;
+  --raio-chip: 8px;
+  --sombra: 0 1px 2px #14141e0d, 0 4px 14px #14141e0d;
   --letra: "Montserrat", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
   color-scheme: light;
 }
 
 :root[data-tema="escuro"] {
-  --bg: #17171c;
-  --rail: #1a1a20;
-  --card: #1e1e24;
-  --lane: #26262c;
-  --chip: #27272a;
+  --bg: #1a1418;
+  --rail: #18181b;
+  --card: #1e1e25;
+  --lane: #28282d;
+  --chip: #28282d;
   --input: #17171c;
-  --border: #2e2e35;
+  --border: #33333b;
   --fg: #fafafa;
-  --mut: #a1a1aa;
-  --pri: #f48bae;
+  --mut: #a5a5ae;
+  --pri: #f7a1c0;
   --pri-fg: #17171c;
-  --pri-soft: #2a2a30;
-  --pri-text: #f48bae;
+  --pri-soft: #3a1426;
+  --pri-text: #f7a1c0;
   --brand: #e60f7d;
-  --nav-act: #2a2a30;
-  --nav-act-fg: #fafafa;
+  --nav-act: #1e1e25;
+  --nav-act-fg: #f7a1c0;
   --ok: #22bf90;
-  --ok-soft: rgba(34, 191, 144, 0.14);
+  --ok-soft: #1a3d32;
   --warn: #f29131;
-  --erro: #f06a6a;
+  --warn-soft: #3f2b18;
+  --info: #8dadf5;
+  --info-soft: #1c2c4a;
+  --erro: #f58a8a;
   --border-campo: #71717a;
   color-scheme: dark;
 }

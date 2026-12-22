@@ -1,0 +1,262 @@
+// Montar: à esquerda a IA, ao meio o visor, à direita os separadores, em baixo a linha do tempo (maquete de 22/12/2026).
+// O que aparece em cada sítio regista-se em base/registo.tsx.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Botao } from "../base/componentes";
+import { Protegido } from "../base/Lugar";
+import { useNavegacao } from "../base/navegacao";
+import { NO_MONTAR, type LugarDoMontar } from "../base/registo";
+import { SEPARADORES, type Modo, type Separador } from "../base/separadores";
+import { Capa } from "../capa/Capa";
+import type { VistaDaCor } from "../corte/corNoVisor";
+import { clipEm, clipsDeVideo } from "../corte/edicao";
+import { useEdicao } from "../corte/edicaoDoProjecto";
+import { LinhaDoTempo } from "../corte/LinhaDoTempo";
+import { useRecuperarAnalise } from "../corte/PrimeiroCorte";
+import type { Projecto } from "../corte/projecto";
+import { Visor } from "../corte/Visor";
+import { mostrarTrecho, ouvirTrechos, useCursorDoVisor, type TrechoAVer } from "../corte/visorEventos";
+import { EscolherProjecto } from "../inicio/NoHub"; // F3
+import { useProjectoDaPeca } from "./abrirProjecto";
+import { ContextoPalco, type NoMontar } from "./contexto";
+import { PerguntarAntes, SemProjecto } from "./SemProjecto";
+import { Topo } from "./Topo";
+import "../corte/corte.css";
+import "./montar.css";
+
+export default function Montar() {
+  const nav = useNavegacao();
+  const a = useProjectoDaPeca();
+
+  if (a.semSaber) return <div className="ecra corte"><PerguntarAntes {...a.semSaber} /></div>;
+  if (a.projecto && a.caminho) return <Aberto key={a.caminho} a={a} projecto={a.projecto} caminho={a.caminho} />;
+  // Enquanto abre não se mostra «Começar uma peça»: um clique ali criava um projecto repetido.
+  if (a.aAbrir || a.caminho) return <div className="ecra corte"><p className="mut" role="status">A abrir o projecto…</p></div>;
+  if (nav.separador === "capa") {
+    return (
+      <div className="montar corte">
+        <header className="montar-topo">
+          <h1>Capa</h1>
+          <span className="mut">Sem projecto aberto</span>
+          <div className="montar-accoes"><Botao onClick={() => nav.mudarSeparador("plano")}>Começar uma peça</Botao></div>
+        </header>
+        <Corpo painel={<Capa />} />
+      </div>
+    );
+  }
+  return (
+    <div className="ecra corte">
+      <SemProjecto erro={a.erro} criar={a.criar} abrir={a.abrirCaminho} />
+      <div><Botao variante="fantasma" onClick={() => nav.mudarSeparador("capa")}>Fazer só uma capa</Botao></div>
+    </div>
+  );
+}
+
+function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPeca>; projecto: Projecto; caminho: string }) {
+  const { alterar } = a;
+  const nav = useNavegacao();
+  const { separador, mudarSeparador } = nav;
+  const edicao = useEdicao(caminho, projecto.id);
+  const [vistaDaCor, mudarVistaDaCor] = useState<VistaDaCor>("depois");
+  const [clipId, setClipId] = useState<string | null>(null);
+  /** Abre sempre em Simples; cada separador lembra-se do seu enquanto a peça estiver aberta. */
+  const [profissionais, setProfissionais] = useState<Partial<Record<Separador, boolean>>>({});
+  const modo: Modo = profissionais[separador] ? "profissional" : "simples";
+  useRecuperarAnalise({ projecto, caminho, edicao });
+
+  const clips = clipsDeVideo(projecto);
+  const montar: NoMontar = {
+    projecto,
+    caminho,
+    alterar,
+    edicao,
+    clip: clips.find((c) => c.id === clipId) ?? clips[0] ?? null,
+    pecaId: projecto.peca.id_hub,
+    vistaDaCor,
+    mudarVistaDaCor,
+  };
+
+  return (
+    <div className="montar corte">
+      <SeguirOCursor projecto={projecto} aoMudar={setClipId} />
+      <Topo
+        projecto={projecto}
+        estado={a.estado}
+        caminho={caminho}
+        alterar={alterar}
+        edicao={edicao}
+        reabrir={() => void a.abrirCaminho(caminho)}
+        avisoDestino={a.avisoDestino}
+        mudouDestino={a.esquecerAvisoDestino}
+      />
+      <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
+      <Corpo
+        ia={<ColunaDaIa montar={montar} />}
+        visor={<Visor projecto={projecto} vistaDaCor={vistaDaCor} />}
+        semVisor={projecto.brutos.length === 0 && "Importa os brutos, à direita, para os veres aqui."}
+        aoPedirTrecho={() => mudarSeparador("plano")}
+        painel={
+          <>
+            <Separadores
+              rotulo="Partes do editor"
+              itens={SEPARADORES}
+              escolhido={separador}
+              escolher={mudarSeparador}
+              controla="montar-separador"
+            />
+            <div className="montar-separador" id="montar-separador" role="tabpanel" aria-labelledby={`montar-separador-${separador}`} key={separador}>
+              <div className="segmentos" role="group" aria-label="Modo">
+                {(["simples", "profissional"] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={modo === m} onClick={() => setProfissionais((x) => ({ ...x, [separador]: m === "profissional" }))}>
+                    {m === "simples" ? "Simples" : "Profissional"}
+                  </button>
+                ))}
+              </div>
+              <Registados onde={separador} modo={modo} montar={montar} />
+            </div>
+          </>
+        }
+        baixo={
+          <>
+            {projecto.corte.transcricoes.length > 0 ? (
+              <LinhaDoTempo projecto={projecto} edicao={edicao} />
+            ) : (
+              <p className="mut montar-sem-linha">A linha do tempo aparece aqui depois do primeiro corte.</p>
+            )}
+            <Registados onde="linha-do-tempo" montar={montar} />
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+/** A grelha: IA | visor | separadores, e a linha do tempo por baixo dos dois últimos. */
+function Corpo(props: { ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode; painel: ReactNode; baixo?: ReactNode; aoPedirTrecho?: () => void }) {
+  const [meio, setMeio] = useState<HTMLElement | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const palco = useMemo(() => ({ meio, ocupar: setOcupado }), [meio]);
+
+  // «Ver» numa sugestão com a Capa no lugar do visor: volta-se ao visor e só depois se mostra o trecho.
+  const porMostrar = useRef<TrechoAVer | null>(null);
+  const { aoPedirTrecho } = props;
+  const pedir = useRef(aoPedirTrecho);
+  pedir.current = aoPedirTrecho;
+  useEffect(() => {
+    if (ocupado) {
+      return ouvirTrechos((t) => {
+        porMostrar.current = t;
+        pedir.current?.();
+      });
+    }
+    const t = porMostrar.current;
+    porMostrar.current = null;
+    if (t) mostrarTrecho(t); // o visor já está montado: os efeitos dele correm antes deste
+  }, [ocupado]);
+
+  return (
+    <ContextoPalco.Provider value={palco}>
+      <div className={"montar-corpo" + (props.ia ? "" : " sem-ia") + (ocupado ? " ocupado" : "")}>
+        {props.ia}
+        <div className="montar-meio">
+          {/* O sítio do `NoPalco`: tem de existir sempre, para haver onde o pôr. */}
+          <div className="montar-palco" ref={setMeio} hidden={!ocupado} />
+          {!ocupado && (props.semVisor ? <p className="mut montar-sem-visor">{props.semVisor}</p> : props.visor)}
+        </div>
+        <section className="montar-painel" aria-label="Partes do editor">{props.painel}</section>
+        {props.baixo && !ocupado && <div className="montar-baixo">{props.baixo}</div>}
+      </div>
+    </ContextoPalco.Provider>
+  );
+}
+
+const ABAS_DA_IA = [
+  { id: "ia-fez", nome: "O que a IA fez" },
+  { id: "ia-pedir", nome: "Pedir mudanças" },
+] as const;
+
+function ColunaDaIa({ montar }: { montar: NoMontar }) {
+  const [aba, setAba] = useState<(typeof ABAS_DA_IA)[number]["id"]>("ia-fez");
+  return (
+    <section className="montar-ia" aria-label="IA">
+      <Separadores rotulo="IA" itens={ABAS_DA_IA} escolhido={aba} escolher={setAba} controla="montar-ia" />
+      {/* Ficam os dois montados: não se perde o que se estava a escrever ao mudar de aba. */}
+      {ABAS_DA_IA.map(({ id }) => (
+        <div key={id} className="montar-lista" id={aba === id ? "montar-ia" : undefined} role="tabpanel" aria-labelledby={`montar-ia-${id}`} hidden={aba !== id}>
+          <Registados onde={id} montar={montar} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Separadores acessíveis: um só no Tab, as setas mudam (e não chegam ao visor, que anda com elas). */
+function Separadores<T extends string>(props: {
+  rotulo: string;
+  itens: readonly { id: T; nome: string }[];
+  escolhido: T;
+  escolher: (id: T) => void;
+  controla: string;
+}) {
+  const { itens, escolhido, escolher, controla } = props;
+  const lista = useRef<HTMLDivElement>(null);
+  const tecla = (e: KeyboardEvent) => {
+    const n = itens.length;
+    const i = itens.findIndex((x) => x.id === escolhido);
+    const novo = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+    if (novo === undefined) return;
+    e.preventDefault();
+    escolher(itens[novo].id);
+    (lista.current?.children[novo] as HTMLElement | undefined)?.focus();
+  };
+  return (
+    <div className="separadores" role="tablist" aria-label={props.rotulo} ref={lista} onKeyDown={tecla}>
+      {itens.map((x) => (
+        <button
+          key={x.id}
+          id={`${controla}-${x.id}`}
+          type="button"
+          role="tab"
+          aria-selected={x.id === escolhido}
+          aria-controls={x.id === escolhido ? controla : undefined}
+          tabIndex={x.id === escolhido ? 0 : -1}
+          onClick={() => escolher(x.id)}
+        >
+          {x.nome}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** O que falta em cada sítio, dito ao Davi sem prometer datas. */
+const VAZIO: Partial<Record<Separador | LugarDoMontar, string>> = {
+  luz: "Aqui vais acertar a luz das unhas, das mãos e do fundo em separado. Ainda não está pronto.",
+  efeitos: "Aqui vais pôr brilhos, zoom na batida e nomes presos à unha. Ainda não está pronto.",
+  "ia-pedir": "Aqui vais escrever o que queres mudar e a IA faz. Ainda não está pronto.",
+};
+const VAZIO_PROFISSIONAL = "As ferramentas profissionais deste separador ainda não estão prontas. O que já funciona está em Simples.";
+
+function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; modo?: Modo; montar: NoMontar }) {
+  const aqui = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
+  if (aqui.length === 0) {
+    const texto = modo === "profissional" ? VAZIO_PROFISSIONAL : VAZIO[onde];
+    return texto ? <div className="montar-vazio"><p>{texto}</p></div> : null;
+  }
+  return (
+    <>
+      {aqui.map(({ Componente }) => (
+        <Protegido key={NO_MONTAR.findIndex((x) => x.Componente === Componente)}><Componente {...montar} /></Protegido>
+      ))}
+    </>
+  );
+}
+
+/** Diz que plano está debaixo do cursor. À parte, porque a tocar o cursor muda a cada imagem. */
+function SeguirOCursor({ projecto, aoMudar }: { projecto: Projecto; aoMudar: (id: string) => void }) {
+  const c = useCursorDoVisor();
+  const id = c?.na_linha && c.projecto_id === projecto.id ? clipEm(clipsDeVideo(projecto), c.t_ms)?.id : undefined;
+  useEffect(() => {
+    if (id) aoMudar(id);
+  }, [id, aoMudar]);
+  return null;
+}

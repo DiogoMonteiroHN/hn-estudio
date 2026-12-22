@@ -1,0 +1,41 @@
+// REGISTO DOS COMPONENTES — cada frente põe o seu aqui, numa linha, e não mexe na moldura (docs/fase-2.md).
+//  • Em Montar: uma linha em NO_MONTAR. Vários no mesmo sítio aparecem pela ordem da lista.
+//  • Em Hoje, Filmar e Entregar: uma linha em NOS_SITIOS.
+// Um sítio sem ninguém mostra um lugar vazio. Um componente que rebente fica sozinho: o resto do editor continua.
+import type { ComponentType } from "react";
+import { AnalisarBrutos, LegendasDoCorte, SugestoesDoCorte } from "../corte/PrimeiroCorte";
+import { BrutosDoProjecto } from "../montar/Brutos";
+import { CapaNoMontar } from "../capa/Capa";
+import { CorSimples } from "../cor/Cor";
+import { MotionNoTexto } from "../motion/Motion";
+import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
+import type { NoMontar } from "../montar/contexto";
+import type { Modo, Separador } from "./separadores";
+import type { Projecto } from "../corte/projecto";
+
+/** Os outros sítios do Montar: a coluna da IA e por baixo da linha do tempo (batidas, losangos dos efeitos). */
+export type LugarDoMontar = "ia-fez" | "ia-pedir" | "linha-do-tempo";
+
+export type RegistoNoMontar =
+  | { onde: Separador; modo: Modo | "ambos"; Componente: ComponentType<NoMontar> }
+  | { onde: LugarDoMontar; modo?: undefined; Componente: ComponentType<NoMontar> };
+
+export const NO_MONTAR: RegistoNoMontar[] = [
+  { onde: "ia-fez", Componente: AnalisarBrutos },
+  { onde: "ia-fez", Componente: SugestoesDoCorte },
+  { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
+  { onde: "cor", modo: "simples", Componente: CorSimples },
+  { onde: "som", modo: "simples", Componente: SomDaVozNoSom },
+  { onde: "som", modo: "simples", Componente: MusicaNoSom },
+  { onde: "texto", modo: "simples", Componente: LegendasDoCorte },
+  { onde: "texto", modo: "simples", Componente: MotionNoTexto },
+  { onde: "capa", modo: "simples", Componente: CapaNoMontar },
+];
+
+/** `projecto` e `caminho` só existem no Entregar, com um projecto aberto. A peça escolhida lê-se de `useNavegacao()`. */
+export interface NoSitio {
+  projecto?: Projecto;
+  caminho?: string;
+}
+
+export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; Componente: ComponentType<NoSitio> }[] = [];

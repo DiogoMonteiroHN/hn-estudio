@@ -1,13 +1,38 @@
 import { createContext, useContext } from "react";
 import type { NomeTema } from "../../tema/tokens";
+import { SEPARADORES, type Separador } from "./separadores";
 import type { LigacaoHub, PecaNaFila } from "./tipos";
 
+export type Sitio = "hoje" | "filmar" | "montar" | "entregar";
+
 /**
- * Navegação entre ecrãs. Cada ecrã tem um nome (o id registado em App.tsx).
+ * Os nomes dos ecrãs antigos continuam a servir em `ir()`: levam ao sítio (e ao separador) onde isso está agora.
+ * Também se pode ir directo a um separador: `ir("montar/cor")`.
+ */
+const NOMES_ANTIGOS: Record<string, string> = {
+  inicio: "hoje",
+  planos: "filmar",
+  corte: "montar/plano",
+  cor: "montar/cor",
+  audio: "montar/som",
+  motion: "montar/texto",
+  capa: "montar/capa",
+};
+
+export function paraOnde(destino: string): { ecra: string; separador?: Separador } {
+  const [ecra, separador] = (NOMES_ANTIGOS[destino] ?? destino).split("/");
+  return { ecra, separador: SEPARADORES.find((s) => s.id === separador)?.id };
+}
+
+/**
+ * Navegação entre os quatro sítios (e «destino», que é de Hoje).
  * `peca` é a peça aberta (vem da fila); os ecrãs da peça lêem-na daqui.
  */
 export interface Navegacao {
   ecra: string;
+  /** O separador do Montar; fica lembrado enquanto se anda pelos outros sítios. */
+  separador: Separador;
+  mudarSeparador: (s: Separador) => void;
   peca: PecaNaFila | null;
   ir: (ecra: string, peca?: PecaNaFila | null) => void;
   tema: NomeTema;

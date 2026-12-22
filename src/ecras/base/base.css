@@ -1,41 +1,35 @@
-/* Ecrã base: barra lateral, cartões, botões, Início e Destino. Cores em src/tema/tema.css. */
+/* Moldura (os quatro sítios), cartões, botões, Hoje e Destino. Cores em src/tema/tema.css. */
 
-.moldura { height: 100vh; display: flex; overflow: hidden; }
-.area { flex: 1; min-width: 0; overflow: auto; }
+.moldura { height: 100vh; display: grid; grid-template: "barra topo" 52px "barra area" minmax(0, 1fr) / 96px minmax(0, 1fr); overflow: hidden; }
+.area { grid-area: area; min-width: 0; overflow: auto; margin: 0 12px 12px 0; background: var(--card); border-radius: 16px; box-shadow: var(--sombra); }
 
-/* Barra lateral */
+/* Os quatro sítios */
 .barra {
-  width: 88px; flex: none; background: var(--rail); border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 0;
-}
-.barra-logo {
-  width: 40px; height: 40px; border-radius: var(--raio-p); background: var(--brand); color: #fff;
-  font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
+  grid-area: barra; background: var(--rail); border-right: 1px solid var(--border); width: 84px; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px;
 }
 .barra-item {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 10px 0;
-  border: 0; border-radius: var(--raio-p); background: transparent; color: var(--mut);
-  font-size: 11px; font-weight: 600;
+  display: grid; place-items: center; align-content: center; gap: 3px; width: 70px; min-height: 58px; padding: 6px 0;
+  border: 0; border-radius: var(--raio-p); background: transparent; color: var(--mut); font-size: 12px; font-weight: 600;
 }
 .barra-item:hover { color: var(--fg); }
-.barra-item.activo { background: var(--nav-act); color: var(--nav-act-fg); }
-.barra-breve { font-size: 10px; font-weight: 500; color: var(--mut); }
-.barra-tema {
-  margin-top: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
-  background: var(--card); color: var(--mut); display: flex; align-items: center; justify-content: center;
-}
-.barra-tema:hover { color: var(--fg); }
+.barra-item.activo { background: var(--nav-act); color: var(--nav-act-fg); box-shadow: var(--sombra); }
+
+/* Marca, Hub e tema */
+.topo { grid-area: topo; display: flex; align-items: center; gap: 10px; padding-right: 12px; }
+.topo-marca { font-size: 17px; font-weight: 800; letter-spacing: .01em; color: var(--pri-text); }
+.topo-tema { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Ecrã */
-.ecra { min-height: 100%; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.ecra { min-height: 100%; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 .cabecalho { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.cabecalho h1 { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+.cabecalho h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
 .cabecalho-sobre { font-size: 12px; color: var(--mut); font-weight: 500; }
 .cabecalho-accoes { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 
 .estado-hub {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--raio-chip);
-  background: var(--chip); color: var(--mut); font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px;
+  background: var(--card); color: var(--mut); font-size: 12px; font-weight: 600;
 }
 .estado-hub-ligado { background: var(--ok-soft); color: var(--ok); }
 .estado-hub-sem_rede { color: var(--erro); }
@@ -50,7 +44,7 @@
 .cartao h2, .destino-lista h2 { margin: 0; font-size: 15px; font-weight: 700; }
 
 .botao {
-  height: 34px; padding: 0 14px; border-radius: var(--raio-p); font-size: 12px; font-weight: 600;
+  min-height: 36px; padding: 0 14px; border-radius: var(--raio-p); font-size: 13px; font-weight: 600;
   border: 1px solid var(--border); background: var(--card); color: var(--fg); white-space: nowrap;
 }
 a.botao { display: inline-flex; align-items: center; box-sizing: border-box; text-decoration: none; }
@@ -60,9 +54,9 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
 .botao-principal { border: 0; background: var(--brand); color: #fff; font-weight: 700; }
 .botao-principal:hover:not(:disabled) { filter: brightness(1.06); }
 .botao-fantasma { border-color: transparent; background: transparent; }
-.botao-grande { height: 42px; padding: 0 20px; font-size: 13px; }
+.botao-grande { min-height: 42px; padding: 0 20px; font-size: 13px; }
 
-.chip { padding: 4px 10px; border-radius: var(--raio-chip); background: var(--chip); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.chip { padding: 4px 10px; border-radius: 99px; background: var(--chip); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .bloco-chip { padding: 12px; border-radius: var(--raio-p); background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
 .bloco-chip.linha { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; }
 
@@ -91,7 +85,7 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
   display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--raio-p);
   border: 1px solid var(--border); background: var(--card);
 }
-.fila-item.destaque { border: 1.5px solid var(--fg); }
+.fila-item.destaque { border-color: var(--brand); }
 .fila-miniatura { width: 44px; height: 78px; border-radius: var(--raio-p); background: var(--lane); flex: none; }
 .fila-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fila-prazo { width: 70px; text-align: right; font-size: 12px; font-weight: 700; color: var(--mut); }
@@ -130,17 +124,25 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
   .destino-lista { width: auto; }
 }
 
-/* Em breve */
-.em-breve { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.em-breve p { margin: 0; }
-
 /* Interruptor */
 .interruptor {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--raio-p);
   background: var(--chip); border: 0; text-align: left; width: 100%;
 }
 .interruptor-texto { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.interruptor-trilho { width: 36px; height: 20px; border-radius: var(--raio-p); background: var(--border); position: relative; flex: none; }
+.interruptor-trilho { width: 36px; height: 20px; border-radius: 99px; background: var(--border-campo); position: relative; flex: none; }
 .interruptor-trilho.ligado { background: var(--pri); }
 .interruptor-bola { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.12s; }
 .interruptor-trilho.ligado .interruptor-bola { left: 18px; }
+
+/* Escolha entre duas ou três opções, lado a lado (Simples | Profissional) */
+.segmentos, .separadores { display: flex; background: var(--lane); border-radius: 11px; padding: 3px; }
+.segmentos button, .separadores button {
+  flex: 1 1 auto; min-height: 34px; padding: 0 4px; border: 0; border-radius: var(--raio-chip); background: none; color: var(--mut);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.segmentos button:hover, .separadores button:hover { color: var(--fg); }
+.segmentos button[aria-pressed="true"], .separadores button[aria-selected="true"] { background: var(--card); color: var(--fg); box-shadow: var(--sombra); }
+
+/* Só para leitores de ecrã */
+.so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,0 +1,74 @@
+/* Montar: IA | visor | separadores, e a linha do tempo por baixo. Cabe sem rolar a partir de 1100×700. */
+.montar { height: 100%; min-height: 560px; display: flex; flex-direction: column; }
+.montar p { margin: 0; }
+.montar-topo { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; }
+.montar-topo h1 { margin: 0; font-size: 20px; }
+.montar-topo .corte-titulo { flex: 0 1 300px; width: 200px; min-width: 120px; text-overflow: ellipsis; }
+.montar .montar-destino { border-radius: 99px; padding: 5px 10px; border-color: transparent; background: var(--info-soft); color: var(--info); font-size: 12px; font-weight: 600; }
+.montar-topo .corte-estado { font-size: 12px; color: var(--mut); }
+.montar-accoes { margin-left: auto; display: flex; gap: 8px; }
+.montar > .cartao { margin: 0 16px 12px; }
+.montar > .corte-aviso { margin: 0 16px 12px; }
+
+.montar-corpo {
+  flex: 1; min-height: 0; border-top: 1px solid var(--border); display: grid;
+  grid-template: "ia meio painel" minmax(0, 1fr) "ia baixo baixo" auto / clamp(250px, 23vw, 330px) minmax(0, 1fr) clamp(300px, 25vw, 360px);
+}
+.montar-corpo.sem-ia { grid-template: "meio painel" minmax(0, 1fr) "baixo baixo" auto / minmax(0, 1fr) clamp(300px, 27vw, 380px); }
+.montar-ia { grid-area: ia; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.montar-ia .separadores, .montar-painel > .separadores { margin: 12px 12px 4px; }
+.montar-lista { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.montar-lista[hidden], .montar-palco[hidden] { display: none; }
+.montar-painel { grid-area: painel; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 0; min-height: 0; overflow: auto; }
+.montar-painel > .separadores button { font-size: 12px; padding: 0 2px; }
+.montar-painel > .cartao { margin: 12px 12px 0; }
+.montar-separador { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.montar-separador > *, .montar-lista > *, .montar-painel > * { flex-shrink: 0; }
+.montar-separador .cartao, .montar-lista .cartao { padding: 14px; }
+.montar-meio { grid-area: meio; min-width: 0; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; }
+.montar-palco { flex: 1; min-height: 0; }
+.montar-sem-visor { margin: auto !important; padding: 24px; text-align: center; }
+.montar-baixo { grid-area: baixo; border-top: 1px solid var(--border); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; max-height: 42vh; overflow: auto; }
+.montar-sem-linha { font-size: 13px; }
+.montar-vazio { border: 1px dashed var(--border-campo); border-radius: var(--raio); padding: 14px; color: var(--mut); font-size: 13px; line-height: 1.5; }
+
+/* O visor enche o meio; a linha do tempo não precisa de cartão. */
+.montar-meio > .visor { flex: 1; min-height: 0; border: 0; padding: 0; gap: 8px; }
+.montar-meio > .visor .visor-palco { flex: 1; height: auto; min-height: 180px; }
+.montar-meio > .visor .visor-regua { flex: none; height: 14px; }
+.montar-baixo > .cartao { border: 0; padding: 0; gap: 6px; }
+.montar-baixo .botao { min-height: 32px; padding: 0 10px; font-size: 12px; }
+
+.montar-meio > .visor > .corte-entre:first-child { flex-wrap: nowrap; }
+.montar-meio > .visor > .corte-entre:first-child > div:first-child { min-width: 0; overflow: hidden; }
+.montar-meio > .visor > .corte-entre:first-child > div:last-child { flex: none; }
+.montar-meio > .visor .botao { min-height: 32px; padding: 0 10px; font-size: 12px; }
+.montar-meio > .visor .visor-tocar { min-width: 68px; }
+.montar-baixo h2 { display: inline; font-size: 14px; }
+.montar-baixo h2 + .mut { display: inline; margin-left: 8px; font-size: 12px; }
+
+/* Janela baixa ou estreita (1280×720, 1100×700): o visor e o «Tocar» ficam sempre à vista. */
+@media (max-height: 800px), (max-width: 1280px) {
+  .montar-topo { padding: 6px 12px; gap: 8px; }
+  .montar-topo .corte-titulo { flex-basis: 200px; font-size: 16px !important; }
+  .montar-topo .botao { min-height: 32px; padding: 0 10px; font-size: 12px; }
+  .montar-topo .montar-destino { max-width: 150px; }
+  .montar-meio { padding: 8px 12px; }
+  .montar-meio > .visor .visor-palco { min-height: 120px; }
+  .montar-meio > .visor .corte-entre:first-child h2, .visor-bruto, .montar-baixo .corte-legenda-cor { display: none; }
+  .montar-meio > .visor .corte-entre:first-child .mut { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 12px; }
+  .montar-baixo { padding: 6px 12px; gap: 4px; }
+  .montar-baixo .botao { min-height: 28px; padding: 0 8px; }
+  .montar-baixo .corte-pista { height: 40px; }
+  .montar-baixo .corte-linha { gap: 5px; }
+}
+
+/* Janelas muito estreitas (o ecrã com muita ampliação): tudo por baixo, primeiro o visor. */
+@media (max-width: 1000px) {
+  .montar { height: auto; }
+  .montar-corpo, .montar-corpo.sem-ia { display: flex; flex-direction: column; }
+  .montar-meio { order: 1; min-height: 460px; }
+  .montar-baixo { order: 2; max-height: none; }
+  .montar-painel { order: 3; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+  .montar-ia { order: 4; border-right: 0; border-top: 1px solid var(--border); }
+}

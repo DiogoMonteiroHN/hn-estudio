@@ -1,7 +1,7 @@
 // Ganchos para os testes ponta a ponta (e2e/). Não mudam nada para quem usa a app:
 // - window.__hnErros: erros de JavaScript e console.error desde o arranque (o WebView2 não dá
 //   os registos da consola ao WebDriver, por isso recolhem-se aqui);
-// - window.__hnTeste.ir(ecra, peca?) e .tema(nome): navegar e mudar o tema sem depender de cliques.
+// - window.__hnTeste.ir(ecra, peca?), .ecra() («montar/cor») e .tema(nome): navegar e mudar o tema sem depender de cliques.
 
 import type { NomeTema } from "../../tema/tokens";
 import type { PecaNaFila } from "./tipos";

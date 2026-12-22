@@ -1,15 +1,11 @@
-// F2 · Ecrã Áudio, versão simples: limpar o ruído, realçar a voz, volume da voz e da música. Só filtros do ffmpeg
-// (src-tauri/src/corte/som.rs), tudo desligado por omissão. A música é o mesmo cartão do Corte.
+// F2 · Separador Som, em Simples: limpar o ruído, realçar a voz, volume da voz e da música. Só filtros do ffmpeg
+// (src-tauri/src/corte/som.rs), tudo desligado por omissão.
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Botao, Cabecalho, Cartao, Interruptor } from "../base/componentes";
-import { useNavegacao } from "../base/navegacao";
-import { caminhoDoProjecto } from "../capa/projectoDaCapa";
+import { Botao, Cartao, Interruptor } from "../base/componentes";
 import { Musica, Regua } from "../corte/Musica";
-import { esperarGravacao, projectoAbrir, useProjecto, type Limpeza, type Projecto, type Som } from "../corte/projecto";
-import { Visor } from "../corte/Visor";
-import "../corte/corte.css";
-import "./audio.css";
+import type { Limpeza, Projecto, Som } from "../corte/projecto";
+import type { NoMontar } from "../montar/contexto";
 
 const LIMPEZAS: { id: Limpeza; nome: string }[] = [
   { id: "nao", nome: "Não" },
@@ -17,68 +13,13 @@ const LIMPEZAS: { id: Limpeza; nome: string }[] = [
   { id: "muito", nome: "Muito" },
 ];
 
-export default function Audio() {
-  const nav = useNavegacao();
-  const [aberto, setAberto] = useState<{ caminho: string; projecto: Projecto } | null>(null);
-  const [aLer, setALer] = useState(() => Boolean(caminhoDoProjecto(nav.peca)));
-  const [erro, setErro] = useState<string | null>(null);
+const SEM_BRUTOS = <Cartao titulo="Som"><p className="mut">Importa primeiro os brutos, no separador Plano.</p></Cartao>;
 
-  useEffect(() => {
-    let vivo = true;
-    const caminho = caminhoDoProjecto(nav.peca);
-    setAberto(null);
-    setErro(null);
-    setALer(Boolean(caminho));
-    if (!caminho) return;
-    esperarGravacao(caminho)
-      .then(() => projectoAbrir(caminho))
-      .then((projecto) => vivo && setAberto({ caminho, projecto }))
-      .catch((e) => vivo && setErro(`O projecto não abriu: ${String(e)}`))
-      .finally(() => vivo && setALer(false));
-    return () => {
-      vivo = false;
-    };
-  }, [nav.peca]);
+export const SomDaVozNoSom = ({ projecto, alterar }: NoMontar) =>
+  projecto.brutos.length > 0 ? <SomDaVoz projecto={projecto} alterar={alterar} /> : SEM_BRUTOS;
 
-  const { projecto, alterar, estado } = useProjecto(aberto?.caminho ?? null, aberto?.projecto ?? null);
-  const sobre = nav.peca ? `${nav.peca.tipo} · ${nav.peca.titulo}` : projecto?.peca.titulo;
-
-  return (
-    <div className="ecra corte audio">
-      <Cabecalho sobre={sobre} titulo="Áudio" estadoHub={nav.ligacaoHub}>
-        <Botao onClick={() => nav.ir("corte")}>Voltar ao Corte</Botao>
-      </Cabecalho>
-      {estado.tipo === "erro" && <p className="corte-erro" role="alert">O projecto não gravou: {estado.mensagem}</p>}
-      {!aberto || !projecto ? (
-        <Cartao>
-          {erro ? (
-            <p className="corte-erro" role="alert">{erro}</p>
-          ) : (
-            <p className="mut" role="status">
-              {aLer
-                ? "A abrir o projecto…"
-                : nav.peca
-                  ? "Esta peça ainda não tem projecto. Começa no Corte: importa os brutos e decide os cortes."
-                  : "Nenhum projecto aberto. Escolhe uma peça no Início, ou começa uma no Corte."}
-            </p>
-          )}
-        </Cartao>
-      ) : projecto.brutos.length === 0 ? (
-        <Cartao>
-          <p className="mut">Este projecto ainda não tem brutos. Importa-os no Corte.</p>
-        </Cartao>
-      ) : (
-        <div className="audio-grelha">
-          <Visor projecto={projecto} alterar={alterar} pecaId={projecto.peca.id_hub} />
-          <div className="corte-pilha audio-lado">
-            <SomDaVoz projecto={projecto} alterar={alterar} />
-            <Musica projecto={projecto} alterar={alterar} pecaId={projecto.peca.id_hub} />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+/** Também sem brutos: a música pode escolher-se primeiro. */
+export const MusicaNoSom = ({ projecto, alterar }: NoMontar) => <Musica projecto={projecto} alterar={alterar} />;
 
 /** Só se realça e a sala está perto da voz: o realce levanta também o ruído (som.rs). Sem medida, não se avisa. */
 function useSalaRuidosa(projecto: Projecto): boolean {

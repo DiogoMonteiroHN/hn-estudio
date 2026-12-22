@@ -18,17 +18,28 @@ const CAPTURAS = path.join(aqui, "capturas");
 const APP = process.env.HN_APP ?? path.join(aqui, "..", "src-tauri", "target", "release", "hn-estudio.exe");
 const PORTA = 4444;
 
-/** Ecrãs a percorrer: como se chega lá e o título (h1) que tem de aparecer. */
+/**
+ * Ecrãs a percorrer ainda sem projecto: como se chega lá, o título (h1) e outro texto que tem de aparecer. Os separadores
+ * do Montar percorrem-se depois, com um projecto aberto (`percorrerSeparadores`).
+ */
 const ECRAS = [
-  { id: "inicio", barra: "Início", titulo: "A tua fila de hoje", tambem: "Entrar com a conta do Hub" },
-  { id: "planos", barra: "Planos", titulo: "Lista de planos" },
-  { id: "corte", barra: "Corte", titulo: "Começar uma peça" },
-  { id: "cor", barra: "Cor", titulo: "Cor", tambem: "Nenhum projecto aberto" },
-  { id: "motion", barra: "Motion", titulo: "Motion", tambem: "Título de abertura" },
-  { id: "audio", barra: "Áudio", titulo: "Áudio", tambem: "Nenhum projecto aberto" },
+  { id: "hoje", barra: "Hoje", titulo: "A tua fila de hoje", tambem: "Entrar com a conta do Hub" },
+  { id: "filmar", barra: "Filmar", titulo: "Lista de planos" },
+  { id: "montar", barra: "Montar", titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
   { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
-  { id: "capa", titulo: "Capa", tambem: "Escolher o fotograma" },
+  { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
+];
+
+/** Os separadores do Montar e um texto que cada um tem de mostrar em Simples, com um projecto já analisado. */
+const SEPARADORES = [
+  { id: "plano", nome: "Plano", tambem: "Importar brutos" },
+  { id: "luz", nome: "Luz", tambem: "Simples" },
+  { id: "cor", nome: "Cor", tambem: "Ajustes deste plano" },
+  { id: "som", nome: "Som", tambem: "Limpar o ruído" },
+  { id: "efeitos", nome: "Efeitos", tambem: "Simples" },
+  { id: "texto", nome: "Texto", tambem: "Legendas" },
+  { id: "capa", nome: "Capa", tambem: "Escolher o fotograma" },
 ];
 
 const resultados = [];
@@ -244,11 +255,11 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     window.__hnTeste.tema("claro");
     localStorage.setItem("hn-estudio.corte.motor", "whisper"); // sem chaves: whisper neste computador
   });
-  await browser.execute(() => window.__hnTeste.ir("inicio"));
+  await browser.execute(() => window.__hnTeste.ir("hoje"));
   await browser.pause(300);
 
   if (!(await passo("novo projecto", async () => {
-    await browser.execute(() => window.__hnTeste.ir("corte"));
+    await browser.execute(() => window.__hnTeste.ir("montar/plano"));
     const campo = await browser.$("main input");
     await campo.waitForExist({ timeout: 10_000 });
     await campo.setValue("Teste automatico");
@@ -306,19 +317,18 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("A analisar"), {
       timeout: 300_000, interval: 2000, timeoutMsg: "a análise não acabou em 5 min",
     });
-    // A exportação passou para o ecrã Entregar: no Corte fica a secção que leva até lá.
-    const temEntregar = await browser.execute(() =>
-      [...document.querySelectorAll("main h2")].some((h) => h.textContent === "Entregar"),
-    );
-    if (!temEntregar) {
+    // Análise feita: a linha do tempo aparece por baixo do visor.
+    if (!(await browser.execute(() => Boolean(document.querySelector("main .corte-pista"))))) {
       const erroDaApp = await browser.execute(() =>
         [...document.querySelectorAll("main .corte-erro, main .corte-aviso")].map((e) => e.textContent).join(" · "),
       );
-      throw new Error(`a análise acabou sem a secção Entregar: ${erroDaApp || "sem mensagem"}`);
+      throw new Error(`a análise acabou sem linha do tempo: ${erroDaApp || "sem mensagem"}`);
     }
     await browser.pause(800);
     await foto("92-corte-analisado");
   }))) return;
+
+  await percorrerSeparadores(browser, erros);
 
   // «Ver» numa sugestão: o trecho do bruto, com ~1 s de cada lado, antes de decidir.
   await passo("visor: ver uma sugestão antes de decidir", async () => {
@@ -374,10 +384,12 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     }
     await esperarTexto(browser, "0 por decidir", 15_000, "ficaram sugestões por decidir");
     // O bruto tem fala: tem de haver legendas dela.
+    await separador(browser, "Texto");
     await browser.waitUntil(async () => (await quantasLegendas(browser)) > 0, {
       timeout: 15_000, interval: 300, timeoutMsg: "o bruto com fala ficou sem legendas",
     });
     await foto("925-corte-decidido");
+    await separador(browser, "Plano");
   }))) return;
 
   // Com cortes aceites, o visor toca a linha do tempo e nunca mostra o que foi cortado.
@@ -443,6 +455,8 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await carregar("Desfazer");
     await quantos(antes.length + 1, "desfazer o apagar");
 
+    await separador(browser, "Texto");
+    await (await browser.$(".corte-textos")).waitForExist({ timeout: 10_000 });
     await browser.execute(() => (document.querySelector(".corte-textos").open = true));
     const campo = await browser.$(".corte-textos li input");
     // Como uma pessoa: o `setValue` limpa o campo e sai dele antes de escrever, o que apagava a legenda.
@@ -459,8 +473,8 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
 
   // Cor (F1): tira-se a cor a todos os planos; vê-se no visor e tem de sair assim no vídeo exportado.
   const semCor = await passo("cor: ajustar um plano, ver e aplicar a todos", async () => {
-    await browser.execute(() => window.__hnTeste.ir("cor"));
-    await esperarTexto(browser, "Ajustes deste plano", 15_000, "o ecrã Cor não abriu o projecto");
+    await separador(browser, "Cor");
+    await esperarTexto(browser, "Ajustes deste plano", 15_000, "o separador Cor não mostrou os ajustes");
     await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "o visor não ficou pronto na Cor" });
     await browser.execute(() => {
       const c = document.querySelector("#cor-saturacao");
@@ -473,15 +487,17 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     });
     if ((await clicarBotao(browser, "Aplicar a todos os planos")) !== "ok") throw new Error("botão «Aplicar a todos os planos» indisponível");
     await browser.waitUntil(
-      () => browser.execute(() => [...document.querySelectorAll(".cor-plano")].every((x) => x.textContent.includes("ajustado"))),
+      () => browser.execute(() => {
+        const p = [...document.querySelectorAll(".corte-pedaco")];
+        return p.length > 1 && p.every((x) => x.dataset.cor === "ajustada");
+      }),
       { timeout: 5000, interval: 100, timeoutMsg: "não ficou em todos os planos" },
     );
     if ((await clicarBotao(browser, "Antes | depois")) !== "ok") throw new Error("botão «Antes | depois» indisponível");
     await browser.pause(300);
     await foto("928-cor");
   });
-  await browser.execute(() => window.__hnTeste.ir("corte"));
-  await esperarTexto(browser, "Importar brutos", 15_000, "não voltou ao Corte");
+  await separador(browser, "Plano");
 
   await passo("exportar 1080×1920", async () => {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
@@ -519,8 +535,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 60_000, interval: 500, timeoutMsg: "a Capa não abriu sozinha o vídeo exportado",
     });
     await foto("931-capa-do-exportado");
-    if ((await clicarBotao(browser, "Voltar ao Entregar")) !== "ok") throw new Error("botão «Voltar ao Entregar» indisponível");
-    await voltarAoCorte(browser);
+    await separador(browser, "Plano");
   });
 
   if (!comMusica) return;
@@ -530,6 +545,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
 
   // Música (F2): escolhe-se, toca no visor a acompanhar o relógio, e sai no vídeo exportado.
   if (!(await passo("música: tocar no visor", async () => {
+    await separador(browser, "Som");
     if ((await clicarBotao(browser, "Escolher música")) !== "ok") throw new Error("botão «Escolher música» indisponível");
     await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
     await (await browser.$(".visor-regua")).click();
@@ -586,8 +602,8 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       const r = await clicarBotao(browser, texto);
       if (r !== "ok") throw new Error(`botão «${texto}»: ${r}`);
     };
-    await browser.execute(() => window.__hnTeste.ir("audio"));
-    await esperarTexto(browser, "Limpar o ruído", 20_000, "o Áudio não abriu o projecto");
+    await browser.execute(() => window.__hnTeste.ir("montar/som"));
+    await esperarTexto(browser, "Limpar o ruído", 20_000, "o separador Som não abriu");
     if ((await somDoVisor()) !== "origem") throw new Error("o tratamento devia vir desligado");
     const inicio = Date.now();
     await carregar("Muito");
@@ -612,16 +628,16 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     if (!(Math.abs(depois.ms - total) < 150)) throw new Error(`o vídeo tem ${depois.ms} ms e a linha do tempo ${total}`);
     if (!(Math.abs(depois.lufs + 14) <= 1)) throw new Error(`o volume final é ${depois.lufs} LUFS, esperava −14 ±1`);
     // Volta a ficar desligado, como estava.
-    await browser.execute(() => window.__hnTeste.ir("audio"));
-    await esperarTexto(browser, "Limpar o ruído", 20_000, "o Áudio não voltou a abrir");
+    await browser.execute(() => window.__hnTeste.ir("montar/som"));
+    await esperarTexto(browser, "Limpar o ruído", 20_000, "o separador Som não voltou a abrir");
     await carregar("Não");
     await carregar("Realçar a voz");
     await esperarSom("origem", 5000);
   });
   // Cópias comprimidas (F2): fazem-se, e com os originais fora do sítio o editor vive delas; quando voltam, usa-os.
   await passo("sem o original: usa a cópia comprimida", async () => {
-    await browser.execute(() => window.__hnTeste.ir("inicio"));
-    await browser.pause(1500); // o Corte grava ao sair
+    await browser.execute(() => window.__hnTeste.ir("hoje"));
+    await browser.pause(1500); // o Montar grava ao sair
     await browser.execute(() => {
       const invocar = window.__TAURI_INTERNALS__.invoke;
       window.__hnArquivo = null;
@@ -647,8 +663,8 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
     for (const o of r.originais) renameSync(o, `${o}.fora`);
     try {
-      await browser.execute(() => window.__hnTeste.ir("corte"));
-      await esperarTexto(browser, "a usar a cópia comprimida", 20_000, "o Corte não disse que estava a usar a cópia");
+      await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+      await esperarTexto(browser, "a usar a cópia comprimida", 20_000, "o Montar não disse que estava a usar a cópia");
       await foto("96-da-copia-comprimida");
       const { total } = await visor(browser);
       rmSync(mp4, { force: true });
@@ -663,23 +679,67 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     }
     await browser.execute(() => window.dispatchEvent(new Event("focus")));
     await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("a usar a cópia comprimida"), {
-      timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Corte continuou na cópia",
+      timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
   });
 }
 
 
+/** Carrega num separador do Montar (ou da coluna da IA) e espera que fique escolhido. */
+async function separador(browser, nome) {
+  const escolhido = () => browser.execute((n) => {
+    const b = [...document.querySelectorAll('main [role="tab"]')].find((x) => x.textContent.trim() === n);
+    if (b && b.getAttribute("aria-selected") !== "true") b.click();
+    return b?.getAttribute("aria-selected") === "true";
+  }, nome);
+  await browser.waitUntil(escolhido, { timeout: 10_000, interval: 100, timeoutMsg: `o separador «${nome}» não abriu` });
+}
+
+/** Com o projecto aberto: cada separador, em Simples e Profissional, nos dois temas, com captura e sem nada a sair do ecrã. */
+async function percorrerSeparadores(browser, erros) {
+  for (const tema of ["claro", "escuro"]) {
+    await browser.execute((t) => window.__hnTeste.tema(t), tema);
+    for (const [i, s] of SEPARADORES.entries()) {
+      for (const modo of ["Profissional", "Simples"]) {
+        const nome = `${tema} · montar · ${s.nome} · ${modo}`;
+        try {
+          await separador(browser, s.nome);
+          if ((await clicarBotao(browser, modo)) !== "ok") throw new Error(`não há botão «${modo}»`);
+          await browser.pause(400);
+          if (modo === "Simples" && !(await textoDoEcra(browser)).includes(s.tambem)) throw new Error(`falta «${s.tambem}»`);
+          const sobra = await browser.execute(() =>
+            [document.documentElement, ...document.querySelectorAll(".montar-separador, .montar-lista, .montar-meio, .montar-baixo")]
+              .filter((e) => e.scrollWidth > e.clientWidth + 1)
+              .map((e) => `${e.className || "página"} (${e.scrollWidth - e.clientWidth} px)`),
+          );
+          if (sobra.length) throw new Error(`sai do ecrã para o lado: ${sobra.join(", ")}`);
+          await browser.saveScreenshot(path.join(CAPTURAS, `${tema}-2${i + 1}-montar-${s.id}-${modo.toLowerCase()}.png`));
+          const novos = await erros();
+          if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+          passar(nome);
+        } catch (err) {
+          falhar(nome, err.message);
+          await browser.saveScreenshot(path.join(CAPTURAS, `FALHOU-${tema}-montar-${s.id}-${modo}.png`)).catch(() => undefined);
+        }
+      }
+    }
+  }
+  await browser.execute(() => window.__hnTeste.tema("claro"));
+  await separador(browser, "Plano");
+}
+
 async function irParaEntregar(browser) {
-  if ((await clicarBotao(browser, "Ir para o Entregar")) !== "ok") throw new Error("botão «Ir para o Entregar» indisponível");
+  if ((await clicarBotao(browser, "Rever e entregar")) !== "ok") throw new Error("botão «Rever e entregar» indisponível");
   await esperarTexto(browser, "Ver o vídeo final", 15_000, "o Entregar não abriu o projecto");
 }
 
 async function voltarAoCorte(browser) {
-  if ((await clicarBotao(browser, "Voltar ao Corte")) !== "ok") throw new Error("botão «Voltar ao Corte» indisponível");
-  await esperarTexto(browser, "Importar brutos", 15_000, "não voltou ao Corte");
+  if ((await clicarBotao(browser, "Voltar ao Montar")) !== "ok") throw new Error("botão «Voltar ao Montar» indisponível");
+  await separador(browser, "Plano");
+  await esperarTexto(browser, "Importar brutos", 15_000, "não voltou ao Montar");
 }
 
-/** Do Corte vai ao Entregar, exporta e espera pelo ficheiro. Fica no Entregar. */
+/** Do Montar vai ao Entregar, exporta e espera pelo ficheiro. Fica no Entregar. */
 async function exportarNoEntregar(browser, mp4) {
   const erroDaApp = () => browser.execute(() => document.querySelector("main .corte-erro")?.textContent ?? "");
   await irParaEntregar(browser);
@@ -709,13 +769,14 @@ async function testarBrutoSemFala(browser, erros, pastaExportar) {
   };
   const erroDaApp = () => browser.execute(() => document.querySelector("main .corte-erro")?.textContent ?? "");
   try {
-    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
-    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    await browser.execute((p) => window.__hnTeste.ir("montar/plano", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Montar não abriu um projecto para a peça");
     if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
     await esperarTexto(browser, "1 importado", 60_000, "o bruto não foi importado");
     await (await browser.$('select[aria-label^="Curva de cor"]')).selectByAttribute("value", "rec709");
     await browser.pause(500);
     if ((await clicarBotao(browser, "Analisar")) !== "ok") throw new Error("botão «Analisar» indisponível");
+    await separador(browser, "Texto");
     await browser.waitUntil(async () => (await quantasLegendas(browser)) !== null || Boolean(await erroDaApp()), {
       timeout: 300_000, interval: 1000, timeoutMsg: "a análise não chegou às legendas em 5 min",
     });
@@ -737,7 +798,7 @@ async function testarBrutoSemFala(browser, erros, pastaExportar) {
     falhar(nome, err.message);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-corte-sem-fala.png")).catch(() => undefined);
   } finally {
-    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+    await browser.execute(() => window.__hnTeste.ir("hoje", null));
   }
 }
 
@@ -763,7 +824,7 @@ async function testarMotion(browser, erros, pastaExportar) {
     [...document.querySelectorAll('main [role="switch"]')].find((x) => x.textContent.startsWith(t)).click();
   }, rotulo);
   try {
-    await browser.execute((p) => window.__hnTeste.ir("motion", p), peca);
+    await browser.execute((p) => window.__hnTeste.ir("montar/texto", p), peca);
     await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "o visor não abriu no Motion" });
     const antes = (await visor(browser)).total;
     await ligar("Título de abertura");
@@ -799,11 +860,11 @@ async function testarMotion(browser, erros, pastaExportar) {
     falhar(nome, err.message);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-motion.png")).catch(() => undefined);
   } finally {
-    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+    await browser.execute(() => window.__hnTeste.ir("hoje", null));
   }
 }
 
-/** O que o visor do Corte está a mostrar (atributos do palco e o vídeo que se vê). */
+/** O que o visor está a mostrar (atributos do palco e o vídeo que se vê). */
 const visor = (browser) =>
   browser.execute(() => {
     const p = document.querySelector(".visor-palco");
@@ -878,8 +939,8 @@ async function testarDoisBrutos(browser, erros) {
   };
   try {
     await vigiarVideos(browser);
-    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
-    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    await browser.execute((p) => window.__hnTeste.ir("montar/plano", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Montar não abriu um projecto para a peça");
     for (const quantos of ["1 importado", "2 importados"]) {
       if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
       await esperarTexto(browser, quantos, 60_000, `não chegou a «${quantos}»`);
@@ -933,7 +994,7 @@ async function testarDoisBrutos(browser, erros) {
     console.log(`[visor] dois brutos, porque falhou: ${await porquePrendeu(browser).catch(String)}`);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-visor-dois-brutos.png")).catch(() => undefined);
   } finally {
-    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+    await browser.execute(() => window.__hnTeste.ir("hoje", null));
   }
 }
 
@@ -968,19 +1029,19 @@ async function testarTirarEVoltar(browser, erros) {
   }
 }
 
-/** A Capa de uma peça da fila grava-se no projecto que o Corte abriu para ela. */
+/** A Capa de uma peça da fila grava-se no projecto que o Montar abriu para ela. */
 async function testarCapaDaPeca(browser, erros, video) {
   const peca = {
     id: "teste-capa", tipo: "Reel", titulo: "Peca inventada", estado: "em_edicao", prazo: "", resumo: "",
     destinos: ["reels"], notas: [], faltaFilmar: [],
   };
   try {
-    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
-    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    await browser.execute((p) => window.__hnTeste.ir("montar/plano", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Montar não abriu um projecto para a peça");
     await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("Guardado"), {
       timeout: 15_000, interval: 300, timeoutMsg: "o projecto da peça não se gravou",
     });
-    await browser.execute((p) => window.__hnTeste.ir("capa", p), peca);
+    await browser.execute((p) => window.__hnTeste.ir("montar/capa", p), peca);
     await esperarTexto(browser, "Fica no projecto «Peca inventada»", 10_000, "a Capa não encontrou o projecto da peça");
     await browser.execute(() => {
       document.querySelector('input[type="file"][accept="video/*"]').hidden = false;
@@ -998,7 +1059,7 @@ async function testarCapaDaPeca(browser, erros, video) {
     falhar("capa da peça no projecto", err.message);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-capa-da-peca.png")).catch(() => undefined);
   } finally {
-    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+    await browser.execute(() => window.__hnTeste.ir("hoje", null));
   }
 }
 
@@ -1059,6 +1120,8 @@ async function main() {
       const aplicado = await browser.execute(() => document.documentElement.dataset.tema);
       if (aplicado !== tema) falhar(`tema ${tema}`, `ficou «${aplicado}»`);
 
+      await browser.execute(() => window.__hnTeste.ir("montar/plano")); // o Montar lembra-se do último separador
+
       let n = 0;
       for (const e of ECRAS) {
         n += 1;
@@ -1067,11 +1130,7 @@ async function main() {
           if (e.barra) {
             // Clique a sério no botão da barra lateral.
             const clicou = await browser.execute((rotulo) => {
-              // Pelo title do botão («Cor» ou «Cor — em breve»), para «Cor» não apanhar «Corte».
-              const b = [...document.querySelectorAll("nav.barra button")].find((x) => {
-                const t = x.getAttribute("title") ?? "";
-                return t === rotulo || t.startsWith(`${rotulo} —`);
-              });
+              const b = [...document.querySelectorAll("nav.barra button")].find((x) => x.getAttribute("title") === rotulo);
               b?.click();
               return Boolean(b);
             }, e.barra);
@@ -1088,14 +1147,14 @@ async function main() {
             const texto = await browser.execute(() => document.querySelector("main")?.innerText ?? "");
             if (!texto.includes(e.tambem)) throw new Error(`falta «${e.tambem}» no ecrã`);
           }
-          await browser.saveScreenshot(path.join(CAPTURAS, `${tema}-${String(n).padStart(2, "0")}-${e.id}.png`));
+          await browser.saveScreenshot(path.join(CAPTURAS, `${tema}-${String(n).padStart(2, "0")}-${e.id.replace("/", "-")}.png`));
           const novos = await erros();
           if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
           passar(nome);
         } catch (err) {
           falhar(nome, err.message);
           try {
-            await browser.saveScreenshot(path.join(CAPTURAS, `FALHOU-${tema}-${e.id}.png`));
+            await browser.saveScreenshot(path.join(CAPTURAS, `FALHOU-${tema}-${e.id.replace("/", "-")}.png`));
           } catch {
             /* sem captura */
           }
@@ -1110,7 +1169,7 @@ async function main() {
     } else {
       try {
         await browser.execute(() => window.__hnTeste.tema("claro"));
-        await browser.execute(() => window.__hnTeste.ir("capa"));
+        await browser.execute(() => window.__hnTeste.ir("montar/capa"));
         // O campo de ficheiro está escondido atrás do botão «Escolher o vídeo»; o WebDriver só escreve
         // em campos visíveis.
         await browser.execute(() => {
@@ -1138,7 +1197,7 @@ async function main() {
         await browser.execute(() => {
           (document.activeElement)?.blur?.();
         }).catch(() => undefined);
-        await browser.execute(() => document.querySelector("main.area")?.scrollTo(0, 0));
+        await browser.execute(() => document.querySelector(".montar-separador, .montar-painel")?.scrollTo(0, 0));
         // Propostas de fotograma: aparecem, e carregar numa leva o vídeo para lá.
         await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".capa-proposta").length > 0), {
           timeout: 60_000, interval: 500, timeoutMsg: "não apareceram propostas de fotograma",

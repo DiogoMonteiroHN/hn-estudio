@@ -1,14 +1,13 @@
-// F1 · Primeiro corte: analisar os brutos, sugestões para aceitar/recusar, linha do tempo e exportar.
+// F1 · Primeiro corte: analisar os brutos, sugestões para aceitar ou recusar, e legendas. O Montar põe cada um no seu sítio.
 // Regra do plano: o agente sugere; nada é cortado sem o Davi aceitar.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Botao } from "../base/componentes";
+import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
-import { useNavegacao } from "../base/navegacao";
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
-import { useEdicao, type Edicao } from "./edicaoDoProjecto";
+import type { Edicao } from "./edicaoDoProjecto";
 import { EditarLegendas } from "./EditarLegendas";
-import { LinhaDoTempo } from "./LinhaDoTempo";
+import type { NoMontar } from "../montar/contexto";
 import { type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
 import {
   chaveApagar,
@@ -83,7 +82,7 @@ function juntarAnalise(p: Projecto, r: Analise): { p: Projecto; perdidas: TextoC
   return { p: { ...p, corte: { ...c, transcricoes, sugestoes }, legendas: { ...p.legendas, textos } }, perdidas };
 }
 
-/** Estado da análise de cada projecto. Fora do componente: a análise continua quando se sai do Corte ou se troca de peça. */
+/** Estado da análise de cada projecto. Fora do componente: a análise continua quando se sai do Montar ou se troca de peça. */
 interface EstadoDaAnalise {
   aAnalisar: boolean;
   erro: string | null;
@@ -107,12 +106,9 @@ function useAnalise(id: string): EstadoDaAnalise {
   );
 }
 
-export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projecto; caminho: string; alterar: Alterar }) {
-  const id = projecto.id;
-  const edicao = useEdicao(caminho, id);
-  const { mudarCorte } = edicao;
-  /** Junta uma análise ao projecto e mostra o que há a dizer sobre ela. */
-  const receberAnalise = useCallback(
+/** Junta uma análise ao projecto e mostra o que há a dizer sobre ela. */
+function useReceberAnalise({ projecto: { id }, edicao: { mudarCorte } }: Pick<NoMontar, "projecto" | "edicao">) {
+  return useCallback(
     async (r: Analise) => {
       let perdidas: TextoCorrigido[] = [];
       const avisos = await mudarCorte(null, (p) => {
@@ -127,7 +123,12 @@ export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projec
     },
     [mudarCorte, id],
   );
-  // O editor fechou-se a meio de uma análise? O que já se tinha transcrito (e pago) volta ao projecto.
+}
+
+/** O editor fechou-se a meio de uma análise? O que já se tinha transcrito (e pago) volta ao projecto. */
+export function useRecuperarAnalise({ projecto, caminho, edicao }: Pick<NoMontar, "projecto" | "caminho" | "edicao">) {
+  const { id } = projecto;
+  const receberAnalise = useReceberAnalise({ projecto, edicao });
   useEffect(() => {
     if (analises.get(id)?.aAnalisar) return;
     corteRecuperar(caminho, projecto)
@@ -137,15 +138,18 @@ export function PrimeiroCorte({ projecto, caminho, alterar }: { projecto: Projec
       })
       .catch((e) => console.warn("Transcrições guardadas:", e));
   }, [caminho, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <>
-      <Analisar projecto={projecto} receberAnalise={receberAnalise} />
-      {projecto.corte.sugestoes.length > 0 && <Sugestoes projecto={projecto} mudarCorte={mudarCorte} />}
-      {projecto.corte.transcricoes.length > 0 && <LinhaDoTempo projecto={projecto} edicao={edicao} />}
-      {projecto.corte.transcricoes.length > 0 && <Legendas projecto={projecto} alterar={alterar} edicao={edicao} />}
-      {projecto.corte.transcricoes.length > 0 && <IrParaEntregar projecto={projecto} />}
-    </>
-  );
+}
+
+// ── Os três bocados que o Montar arruma (base/registo.tsx) ──
+export function AnalisarBrutos({ projecto, edicao }: NoMontar) {
+  return <Analisar projecto={projecto} receberAnalise={useReceberAnalise({ projecto, edicao })} />;
+}
+export function SugestoesDoCorte({ projecto, edicao }: NoMontar) {
+  return projecto.corte.sugestoes.length > 0 ? <Sugestoes projecto={projecto} mudarCorte={edicao.mudarCorte} /> : null;
+}
+export function LegendasDoCorte({ projecto, alterar, edicao }: NoMontar) {
+  if (projecto.corte.transcricoes.length > 0) return <Legendas projecto={projecto} alterar={alterar} edicao={edicao} />;
+  return <Cartao titulo="Legendas"><p className="mut">Aparecem depois do primeiro corte, a partir do que se ouve nos brutos.</p></Cartao>;
 }
 
 const MODELO: NomeModelo = "small";
@@ -549,25 +553,6 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
           </span>
         ))}
       </div>
-    </section>
-  );
-}
-
-/** Exportar, ver e subir é tudo no Entregar (F4): aqui só se vai para lá. */
-function IrParaEntregar({ projecto }: { projecto: Projecto }) {
-  const nav = useNavegacao();
-  const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente").length;
-  return (
-    <section className="cartao corte-linha corte-entre corte-entregar">
-      <div>
-        <h2>Entregar</h2>
-        <div className="mut">
-          {pendentes > 0
-            ? `Primeiro decide ${pendentes === 1 ? "a sugestão que falta" : `as ${pendentes} sugestões que faltam`}.`
-            : "Corte decidido: exporta, vê o vídeo final, faz a capa e sobe para a peça."}
-        </div>
-      </div>
-      <Botao variante={pendentes > 0 ? "secundario" : "principal"} onClick={() => nav.ir("entregar")}>Ir para o Entregar</Botao>
     </section>
   );
 }

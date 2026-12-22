@@ -1,6 +1,6 @@
-/* Ecrã Capa (maquete CapaV2). */
+/* Separador Capa: o fotograma e a capa ao meio, os controlos no painel. */
 
-.capa { height: 100%; min-height: 680px; }
+.capa { height: 100%; display: flex; flex-direction: column; gap: 12px; }
 .capa-fita { flex: none; gap: 10px; padding: 14px; }
 .capa-fita-topo { display: flex; align-items: center; gap: 10px; }
 .capa-fita-topo h2 { margin: 0; font-size: 15px; font-weight: 700; }
@@ -10,19 +10,17 @@
 
 .capa-miniaturas { display: flex; gap: 6px; }
 .capa-miniatura {
-  flex: 1; height: 96px; border-radius: var(--raio-p); border: 0; padding: 0;
+  flex: 1; min-width: 0; height: 64px; border-radius: var(--raio-p); border: 0; padding: 0;
   background: var(--lane) center / cover no-repeat;
 }
 .capa-miniatura.vazia { background: var(--lane); }
 .capa-miniatura.escolhida { outline: 3px solid var(--pri); outline-offset: 2px; }
-.capa-arrastar { width: 100%; accent-color: var(--brand); }
+.capa-arrastar { width: 100%; margin: 0; box-sizing: border-box; accent-color: var(--brand); }
 .capa-video-escondido { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-.capa-baixo { flex: 1; display: flex; gap: 16px; min-height: 0; }
-
 .capa-palco {
-  flex: 1; min-width: 0; border-radius: var(--raio); background: var(--palco); position: relative;
-  display: flex; align-items: center; justify-content: center; padding: 40px 16px; box-sizing: border-box;
+  flex: 1; min-height: 260px; border-radius: var(--raio); background: var(--palco); position: relative;
+  display: flex; align-items: center; justify-content: center; padding: 36px 16px; box-sizing: border-box;
 }
 .capa-palco-rotulo {
   position: absolute; left: 14px; top: 12px; padding: 4px 10px; border-radius: var(--raio-chip);
@@ -41,13 +39,12 @@
   padding: 16px; color: rgba(255, 255, 255, 0.75); font-size: 12px;
 }
 
-.capa-grelha { width: 240px; flex: none; gap: 10px; padding: 14px; }
+.capa-grelha { gap: 10px; }
 .capa-grelha-mosaico { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
 .capa-grelha-esta { width: 100%; aspect-ratio: 4 / 5; height: auto; border-radius: 3px; outline: 2px solid var(--pri); }
 .capa-grelha-outra { aspect-ratio: 4 / 5; border-radius: 3px; background: var(--lane); }
 
-.capa-texto { width: 320px; flex: none; gap: 10px; padding: 14px; overflow: auto; }
-.capa-texto > * { flex-shrink: 0; }
+.capa-texto { gap: 10px; }
 .capa-texto .campo { min-height: 38px; }
 .campo {
   height: 38px; padding: 0 12px; border: 1px solid var(--border-campo); border-radius: var(--raio-p);
@@ -65,10 +62,6 @@
 .capa-guardada { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--raio-p); background: var(--ok-soft); }
 .capa-caminho { word-break: break-all; }
 
-@media (max-width: 1240px) {
-  .capa-baixo { flex-wrap: wrap; }
-  .capa-palco { flex-basis: 100%; min-height: 520px; }
-}
 
 .capa-cores { display: flex; flex-wrap: wrap; gap: 8px; }
 .capa-cor { width: 28px; height: 28px; border-radius: var(--raio-p); border: 1px solid var(--border); padding: 0; }

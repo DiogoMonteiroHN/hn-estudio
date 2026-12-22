@@ -16,7 +16,7 @@ export default function InicioComHub() {
   if (!sessao.quem) {
     return (
       <div className="ecra">
-        <Cabecalho titulo="A tua fila de hoje" estadoHub={nav.ligacaoHub} />
+        <Cabecalho titulo="A tua fila de hoje" />
         {sessao.aVerificar ? (
           <p className="mut">A ligar ao Hub…</p>
         ) : sessao.semRede ? (

@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { duracao, ficheirosExistem, testeGanchos } from "./api";
-import type { PropsDoExtra } from "./extras";
+import type { NoMontar } from "../montar/contexto";
 import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
 
 const ID_DA_FAIXA = "m1";
@@ -28,7 +28,7 @@ function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
   );
 }
 
-export function Musica({ projecto, alterar }: PropsDoExtra) {
+export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alterar">) {
   const faixa = faixaDaMusica(projecto);
   const musica = faixa?.musica ?? null;
   const [erro, setErro] = useState<string | null>(null);

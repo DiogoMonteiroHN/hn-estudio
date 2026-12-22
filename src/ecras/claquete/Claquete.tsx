@@ -228,7 +228,7 @@ export default function Claquete() {
             {doHub === "a_ler"
               ? "A ler a fila do Hub…"
               : doHub === "sem_hub"
-                ? "Sem ligação ao Hub: entra no Início para ver as tuas peças. "
+                ? "Sem ligação ao Hub: entra no Hub, em Hoje, para ver as tuas peças. "
                 : "As cenas saem do roteiro da peça no Hub, uma por parágrafo; acrescenta ou corrige à mão. "}
             {lista?.peca_id.startsWith("exemplo-") && "Esta peça é um exemplo inventado. "}
             {doHub !== "a_ler" && (

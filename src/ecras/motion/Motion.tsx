@@ -1,85 +1,17 @@
-// F4 · Ecrã Motion, versão simples: título de abertura, nome em baixo e fecho com logo, com a letra e as cores da marca.
+// F4 · Separador Texto, em Simples: título de abertura, nome em baixo e fecho com logo, com a letra e as cores da marca.
 // Cada elemento desenha-se num PNG (desenho.ts) que o visor mostra e a exportação sobrepõe.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Botao, Cabecalho, Cartao, Interruptor } from "../base/componentes";
+import { Botao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, escalar, type Rect } from "../base/zonaSegura";
 import { carregarLogo, coresDeDestaque, logosDesenhaveis, useMarcaDaPeca, type EstadoDaMarca } from "../capa/marca";
-import { caminhoDoProjecto } from "../capa/projectoDaCapa";
-import {
-  alterarProjecto,
-  esperarGravacao,
-  projectoAbrir,
-  useProjecto,
-  type ElementoMotion,
-  type Projecto,
-} from "../corte/projecto";
-import { Visor } from "../corte/Visor";
+import { alterarProjecto, type ElementoMotion, type Projecto } from "../corte/projecto";
+import type { NoMontar } from "../montar/contexto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { desenharElemento, type Elemento } from "./desenho";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
-import "../corte/corte.css";
 import "./motion.css";
-
-export default function Motion() {
-  const nav = useNavegacao();
-  const [caminho, setCaminho] = useState<string | null>(null);
-  const [inicial, setInicial] = useState<Projecto | null>(null);
-  const [aLer, setALer] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
-  const { projecto, alterar, estado } = useProjecto(caminho, inicial);
-
-  useEffect(() => {
-    let vivo = true;
-    const c = caminhoDoProjecto(nav.peca);
-    setErro(null);
-    setALer(Boolean(c));
-    setCaminho(null);
-    setInicial(null);
-    if (!c) return;
-    esperarGravacao(c)
-      .then(() => projectoAbrir(c))
-      .then((p) => {
-        if (!vivo) return;
-        setCaminho(c);
-        setInicial(p);
-      })
-      .catch((e) => vivo && setErro(`O projecto não abriu: ${String(e)}`))
-      .finally(() => vivo && setALer(false));
-    return () => {
-      vivo = false;
-    };
-  }, [nav.peca]);
-
-  return (
-    <div className="ecra motion">
-      <Cabecalho
-        sobre={nav.peca ? `${nav.peca.tipo} · ${nav.peca.titulo}` : projecto?.peca.titulo}
-        titulo="Motion"
-        estadoHub={nav.ligacaoHub}
-      >
-        {projecto && estado.tipo === "erro" && <span className="corte-erro">Não gravou: {estado.mensagem}</span>}
-        <Botao onClick={() => nav.ir("corte")}>Voltar ao Corte</Botao>
-        {projecto && <Botao onClick={() => nav.ir("entregar")}>Ir para o Entregar</Botao>}
-      </Cabecalho>
-      {projecto && caminho ? (
-        <Editar projecto={projecto} caminho={caminho} alterar={alterar} marcaDaPeca={nav.peca?.marca ?? projecto.peca.marca} />
-      ) : (
-        <Cartao>
-          {erro ? (
-            <p className="corte-erro" role="alert">{erro}</p>
-          ) : (
-            <p className="mut" role="status">
-              {aLer ? "A abrir o projecto…" : "Título de abertura, nome em baixo e fecho com logo. Primeiro começa a peça no Corte."}
-            </p>
-          )}
-          {!aLer && <div><Botao variante="principal" onClick={() => nav.ir("corte")}>Ir para o Corte</Botao></div>}
-        </Cartao>
-      )}
-    </div>
-  );
-}
 
 const NOMES: Record<Elemento, { titulo: string; detalhe: string; texto: string; texto2: string | null; falta: string }> = {
   abertura: {
@@ -151,10 +83,9 @@ async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, 
   return { imagem, rect };
 }
 
-function Editar({ projecto, caminho, alterar, marcaDaPeca }: {
-  projecto: Projecto; caminho: string; alterar: (f: (p: Projecto) => Projecto) => void; marcaDaPeca: string | null;
-}) {
-  const estadoMarca = useMarcaDaPeca(marcaDaPeca);
+export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
+  const { peca } = useNavegacao();
+  const estadoMarca = useMarcaDaPeca(peca?.marca ?? projecto.peca.marca);
   const m = useMemo<DaMarca>(
     () => ({ estado: estadoMarca, cor: coresDeDestaque(estadoMarca.tipo === "lida" ? estadoMarca.marca : null)[0].hex }),
     [estadoMarca],
@@ -166,17 +97,9 @@ function Editar({ projecto, caminho, alterar, marcaDaPeca }: {
       {estadoMarca.tipo === "indisponivel" && (
         <p className="corte-aviso">A marca não se leu do Hub: um elemento novo sai com o rosa Hit Nails e o nome em texto, sem logo.</p>
       )}
-      <div className="motion-grelha">
-        <div className="motion-elementos">
-          {(["abertura", "nome", "fecho"] as const).map((q) => (
-            <CartaoDoElemento key={q} qual={q} projecto={projecto} caminho={caminho} m={m} mudar={(x) => mudar(q, x)} />
-          ))}
-        </div>
-        <div className="motion-visor corte">
-          <Visor projecto={projecto} alterar={alterar} pecaId={projecto.peca.id_hub} />
-          {projecto.brutos.length === 0 && <Cartao><p className="mut">Importa os brutos no Corte para veres isto por cima do vídeo.</p></Cartao>}
-        </div>
-      </div>
+      {(["abertura", "nome", "fecho"] as const).map((q) => (
+        <CartaoDoElemento key={q} qual={q} projecto={projecto} caminho={caminho} m={m} mudar={(x) => mudar(q, x)} />
+      ))}
     </>
   );
 }

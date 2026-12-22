@@ -1,5 +1,4 @@
-/* F1 · Ecrã «Corte». Cores do styles.css (tema claro e escuro); cantos 8/6 px, sem sombras (maquete v2). */
-.corte { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
+/* F1 · Peças do Montar que vieram do ecrã Corte. A grelha está em montar/montar.css. */
 .corte h2 { margin: 0; font-size: 16px; }
 .corte-pilha { display: flex; flex-direction: column; gap: 12px; }
 .corte-pilha-curta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -8,8 +7,7 @@
 .corte-cresce { flex: 1; }
 .corte-largo { flex-basis: 100%; }
 .corte-campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
-.corte input, .corte select { font: inherit; color: var(--fg); background: var(--input); border: 1px solid var(--border); border-radius: var(--raio-p); padding: 8px 10px; }
-.cartao.corte-cabecalho { flex-direction: row; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.corte :where(input:not([type="range"], [type="checkbox"], [type="radio"]), select) { font: inherit; color: var(--fg); background: var(--input); border: 1px solid var(--border-campo); border-radius: var(--raio-p); padding: 8px 10px; box-sizing: border-box; max-width: 100%; }
 .corte-titulo { font-size: 18px !important; font-weight: 700; border-color: transparent !important; padding: 2px 6px !important; margin-left: -6px; }
 .corte-titulo:hover, .corte-titulo:focus { border-color: var(--border) !important; }
 .corte-estado { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -19,9 +17,9 @@
 .corte-erro { color: var(--erro); font-size: 13px; margin: 0; }
 .corte-aviso { margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--warn); color: var(--fg); }
 .corte-brutos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.corte-bruto { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.corte-bruto { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--border); }
 .corte-bruto.em-falta { opacity: .55; }
-.corte-duracao { width: 56px; font-size: 13px; color: var(--mut); }
+.corte-duracao { width: 36px; font-size: 13px; color: var(--mut); }
 .corte .mono { font-family: var(--mono); }
 .corte-nome { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .corte-chip select { font-size: 12px !important; font-weight: 600; padding: 4px 8px !important; border-radius: 6px; }
@@ -33,7 +31,7 @@
 .corte-barra > div.indeterminada { animation: corte-vai 1.2s ease-in-out infinite; }
 @keyframes corte-vai { from { margin-left: -30%; } to { margin-left: 100%; } }
 .corte-sugestoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.corte-sugestao { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.corte-sugestao { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
 .corte-sugestao .corte-nome { white-space: normal; font-weight: 500; font-size: 13px; }
 .corte-tipo { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: var(--raio-chip); background: var(--chip); color: var(--fg); white-space: nowrap; }
 .corte-tipo.take_repetido { color: var(--pri-text); }
@@ -71,3 +69,7 @@
 .corte-chave-nome { font-weight: 600; min-width: 90px; }
 .corte-chave input[type="password"] { min-width: 260px; }
 .corte-alteracoes { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--mut); }
+.corte-bruto .corte-cresce { flex-basis: calc(100% - 60px); }
+.corte-bruto .corte-chip { margin-left: 46px; }
+.corte-sugestao .corte-cresce { flex-basis: 100%; }
+.corte-sugestao .botao { min-height: 32px; padding: 0 12px; }

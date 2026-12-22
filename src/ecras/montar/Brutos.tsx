@@ -1,0 +1,283 @@
+// Separador Plano: os brutos do projecto (importar, curva de cor, tirar), as cópias no Hub e o estado do ffmpeg.
+import { useEffect, useMemo, useState } from "react";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
+import {
+  brutosFontes,
+  brutosImportar,
+  duracao,
+  EXTENSOES_VIDEO,
+  ferramentasEstado,
+  fps,
+  nomeDaCurva,
+  testeGanchos,
+  type EstadoFerramentas,
+  type FonteDoBruto,
+} from "../corte/api";
+import { Botao } from "../base/componentes";
+import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
+import type { NoMontar } from "./contexto";
+
+export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
+  return (
+    <>
+      <Brutos projecto={projecto} caminho={caminho} alterar={alterar} />
+      <BrutosNoHub projecto={projecto} caminho={caminho} />
+      <Ferramentas />
+    </>
+  );
+}
+
+function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: Projecto) => Projecto) => void }) {
+  const { projecto, alterar } = props;
+  const [aImportar, setAImportar] = useState(0);
+  const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
+  const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
+  const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
+
+  const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
+  useEffect(() => {
+    if (projecto.brutos.length === 0) return;
+    let vivo = true;
+    const ver = () =>
+      void brutosFontes(projecto)
+        .then((r) => vivo && setFontes(Object.fromEntries(r.map((f) => [f.bruto_id, f]))))
+        .catch(() => undefined);
+    ver();
+    // Ligar ou desligar o disco faz-se fora do editor: ao voltar à janela, vê-se outra vez.
+    window.addEventListener("focus", ver);
+    return () => {
+      vivo = false;
+      window.removeEventListener("focus", ver);
+    };
+  }, [projecto.brutos, projecto.destino]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const importar = async () => {
+    const gancho = (await testeGanchos()).importar; // só nos testes automáticos
+    // Vários vídeos separados por «|»: cada clique importa o próximo que ainda não está no projecto.
+    const doGancho = gancho?.split("|").filter((c) => !caminhos.includes(c)).slice(0, 1);
+    const escolha = doGancho ?? await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
+    if (!escolha) return;
+    const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
+    if (lista.length === 0) return;
+    setAImportar(lista.length);
+    setErros([]);
+    setAvisos([]);
+    try {
+      // Com o id da peça, a F2 avisa quando o QR da claquete é de outra peça (e não preenche a cena).
+      const r = await brutosImportar(lista, projecto.peca.id_hub);
+      setAvisos(r.flatMap((i) => (i.aviso ? [{ caminho: i.caminho, aviso: i.aviso }] : [])));
+      const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
+      setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
+      // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
+      if (novos.length) {
+        await alterarProjecto(props.caminho, projecto.id, (p) => ({
+          ...p,
+          brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id))],
+        }));
+      }
+    } catch (e) {
+      setErros([{ caminho: "", erro: String(e) }]);
+    } finally {
+      setAImportar(0);
+    }
+  };
+
+  const mudarCurva = (id: string, curva: string) =>
+    alterar((p) => ({
+      ...p,
+      brutos: p.brutos.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              media: {
+                ...b.media,
+                cor: {
+                  curva: curva || null,
+                  gamut: curva === "s-log3" ? "s-gamut3.cine" : curva === "rec709" ? "rec709" : null,
+                  fonte: "manual",
+                },
+              },
+            }
+          : b,
+      ),
+    }));
+
+  // Tirar do projecto um bruto importado por engano. Sai também das transcrições, sugestões e clips; as legendas
+  // fazem-se de novo se ele estava na linha do tempo. O ficheiro original NUNCA se apaga (o editor só guarda o caminho).
+  const tirar = async (b: Bruto) => {
+    const naLinha = projecto.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === b.id));
+    const emTeste = Boolean((await testeGanchos()).importar); // os testes não chegam à janela do Windows
+    const ok = emTeste || await ask(
+      `Tirar «${b.nome}» deste projecto?\n\nO ficheiro original fica onde está, não se apaga.` +
+        (naLinha ? "\nSai também da linha do tempo, e as legendas terão de ser feitas de novo." : ""),
+      { title: "Tirar bruto do projecto", kind: "warning", okLabel: "Tirar do projecto", cancelLabel: "Cancelar" },
+    ).catch(() => window.confirm(`Tirar «${b.nome}» deste projecto? O ficheiro original não se apaga.`));
+    if (!ok) return;
+    alterar((p) => semBruto(p, b.id));
+  };
+
+  const emFalta = projecto.brutos.filter((b) => fontes[b.id]?.de === "nenhuma");
+  const daCopia = projecto.brutos.filter((b) => fontes[b.id]?.de === "copia");
+  const discos = [...new Set(emFalta.map((b) => b.original.disco).filter(Boolean))];
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Brutos</h2>
+          <div className="mut">
+            {projecto.brutos.length === 0
+              ? "Ainda nenhum. Os originais ficam onde estão (disco externo); o editor só guarda o caminho."
+              : `${projecto.brutos.length} importado${projecto.brutos.length === 1 ? "" : "s"}`}
+          </div>
+        </div>
+        <Botao variante={projecto.brutos.length === 0 ? "principal" : "secundario"} onClick={importar} disabled={aImportar > 0}>
+          {aImportar > 0 ? `A ler ${aImportar}…` : "Importar brutos"}
+        </Botao>
+      </div>
+
+      {emFalta.length > 0 && (
+        <p className="corte-aviso">
+          {emFalta.length} bruto{emFalta.length === 1 ? "" : "s"} não está{emFalta.length === 1 ? "" : "ão"} acessível
+          {emFalta.length === 1 ? "" : "is"}
+          {discos.length > 0 ? ` — liga o disco ${discos.join(", ")}.` : " — o disco onde estavam não está ligado?"}
+        </p>
+      )}
+
+      {daCopia.length > 0 && (
+        <p className="corte-aviso" role="status">
+          {daCopia.length === 1 ? "Um bruto está" : `${daCopia.length} brutos estão`} a usar a cópia comprimida, no visor e na
+          exportação: {daCopia.some((b) => fontes[b.id].trocado)
+            ? "no lugar do original está outro vídeo com o mesmo nome."
+            : "o original não está acessível."}{" "}
+          Quando ligares o disco{[...new Set(daCopia.map((b) => b.original.disco).filter(Boolean))].map((d) => ` ${d}`).join(",")}, o
+          editor volta ao original sozinho.
+          {daCopia.some((b) => fontes[b.id].curta) && " Para este destino, a cópia tem menos resolução do que devia."}
+        </p>
+      )}
+
+      {projecto.brutos.length > 0 && (
+        <ul className="corte-brutos">
+          {projecto.brutos.map((b) => (
+            <LinhaBruto key={b.id} b={b} emFalta={fontes[b.id]?.de === "nenhuma"} daCopia={fontes[b.id]?.de === "copia"} mudarCurva={mudarCurva} tirar={tirar} />
+          ))}
+        </ul>
+      )}
+
+      {avisos.length > 0 && (
+        <div className="corte-aviso" role="status">
+          {avisos.map((a, i) => (
+            <div key={i}>
+              <strong>{a.caminho.split(/[\\/]/).pop()}</strong>: {a.aviso}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {erros.length > 0 && (
+        <div className="corte-erro">
+          {erros.map((e, i) => (
+            <div key={i}>
+              <strong>{e.caminho.split(/[\\/]/).pop()}</strong>: {e.erro}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** O projecto sem o bruto `id`: sai dos brutos, das transcrições, das sugestões e dos clips. */
+export function semBruto(p: Projecto, id: string): Projecto {
+  const tinhaClips = p.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === id));
+  return {
+    ...p,
+    brutos: p.brutos.filter((b) => b.id !== id),
+    corte: {
+      ...p.corte,
+      transcricoes: p.corte.transcricoes.filter((t) => t.bruto_id !== id),
+      sugestoes: p.corte.sugestoes.filter((s) => s.bruto_id !== id),
+    },
+    linha_do_tempo: {
+      ...p.linha_do_tempo,
+      faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => c.bruto_id !== id) })),
+    },
+    // As legendas são da linha do tempo decidida; sem os clips dele ficariam com frases que já não estão lá.
+    legendas: tinhaClips ? { ...p.legendas, blocos: [] } : p.legendas,
+  };
+}
+
+function LinhaBruto(props: {
+  b: Bruto;
+  emFalta: boolean;
+  daCopia: boolean;
+  mudarCurva: (id: string, curva: string) => void;
+  tirar: (b: Bruto) => void;
+}) {
+  const { b } = props;
+  const m = b.media;
+  const detalhes = [
+    m.largura && m.altura ? `${m.largura}×${m.altura}` : null,
+    fps(b),
+    m.bits ? `${m.bits} bits` : null,
+    m.codec_video?.toUpperCase(),
+    m.audio ? `som ${m.audio.canais === 1 ? "mono" : m.audio.canais === 2 ? "estéreo" : `${m.audio.canais} canais`}` : "sem som",
+  ].filter(Boolean);
+  const curva = m.cor.curva;
+  const q = b.claquete;
+  return (
+    <li className={"corte-bruto" + (props.emFalta ? " em-falta" : "")}>
+      <div className="corte-duracao mono">{duracao(m.duracao_ms)}</div>
+      <div className="corte-pilha-curta corte-cresce">
+        <div className="corte-nome">
+          {b.nome}
+          {q && (q.cena || q.take) && (
+            <span className="mut"> · Cena {q.cena ?? "?"}{q.plano ? ` · plano ${q.plano}` : ""}{q.take ? ` · take ${q.take}` : ""} · QR</span>
+          )}
+        </div>
+        <div className="mut">
+          {detalhes.join(" · ")}
+          {props.daCopia ? " · da cópia comprimida" : b.original.disco ? ` · disco ${b.original.disco}` : ""}
+        </div>
+      </div>
+      <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={
+        m.cor.fonte === "xml-sony" ? "Lido do XML da Sony ao lado do ficheiro"
+          : m.cor.fonte === "xml-sony-embutido" ? "Lido do XML da Sony dentro do ficheiro"
+          : m.cor.fonte === "ffprobe" ? "Lido das etiquetas do ficheiro"
+          : m.cor.fonte === "manual" ? "Escolhido à mão" : "O ficheiro não diz: escolhe à mão"
+      }>
+        <select value={curva ?? ""} onChange={(e) => props.mudarCurva(b.id, e.target.value)} aria-label={`Curva de cor de ${b.nome}`}>
+          <option value="">{nomeDaCurva(null)}</option>
+          <option value="s-log3">S-Log3</option>
+          <option value="rec709">Rec.709</option>
+          <option value="hlg">HLG</option>
+          {curva && !["s-log3", "rec709", "hlg"].includes(curva) && <option value={curva}>{nomeDaCurva(curva)}</option>}
+        </select>
+      </label>
+      <Botao variante="fantasma" onClick={() => props.tirar(b)} aria-label={`Tirar ${b.nome} do projecto`} title="Tirar do projecto (o ficheiro original não se apaga)">
+        Tirar
+      </Botao>
+    </li>
+  );
+}
+
+function Ferramentas() {
+  const [estado, setEstado] = useState<EstadoFerramentas | null>(null);
+  useEffect(() => {
+    ferramentasEstado().then(setEstado).catch(() => setEstado(null));
+  }, []);
+  if (!estado) return null;
+  const linha = (nome: string, r: EstadoFerramentas["ffmpeg"]) =>
+    "Ok" in r ? (
+      <span className="corte-estado"><span className="ponto ok" />{nome} pronto <span className="mut">({r.Ok.split(" Copyright")[0]})</span></span>
+    ) : (
+      <span className="corte-estado"><span className="ponto erro" />{nome}: {r.Err}</span>
+    );
+  return (
+    <div className="corte-linha corte-rodape">
+      {linha("ffmpeg", estado.ffmpeg)}
+      {linha("ffprobe", estado.ffprobe)}
+    </div>
+  );
+}

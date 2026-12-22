@@ -1,4 +1,0 @@
-/* F2 · Ecrã Áudio: visor de um lado, controlos do outro; em janelas estreitas, por baixo. */
-.audio-grelha { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
-.audio-lado { gap: 16px; }
-@media (max-width: 1100px) { .audio-grelha { grid-template-columns: minmax(0, 1fr); } }

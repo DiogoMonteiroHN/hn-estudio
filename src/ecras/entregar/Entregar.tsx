@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cabecalho, Cartao } from "../base/componentes";
+import { Lugar } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
 import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
@@ -46,7 +47,7 @@ interface Aberto {
   projecto: Projecto;
 }
 
-/** O projecto da peça (ou o último aberto no Corte), lido do disco ao entrar no ecrã. */
+/** O projecto da peça (ou o último aberto no Montar), lido do disco ao entrar no ecrã. */
 function useProjectoAEntregar() {
   const { peca } = useNavegacao();
   const [aberto, setAberto] = useState<Aberto | null>(null);
@@ -152,13 +153,16 @@ export default function Entregar() {
 
   return (
     <div className="ecra entregar">
-      <Cabecalho sobre={sobre} titulo="Entregar" estadoHub={nav.ligacaoHub}>
-        <Botao onClick={() => nav.ir("corte")}>Voltar ao Corte</Botao>
+      <Cabecalho sobre={sobre} titulo="Entregar">
+        <Botao onClick={() => nav.ir("corte")}>Voltar ao Montar</Botao>
       </Cabecalho>
       <div className="entregar-grelha">
         <div className="entregar-passos">
           {aberto ? (
-            <Passos aberto={aberto} pecaId={pecaId} noHub={noHub} />
+            <>
+              <Lugar onde="entregar" projecto={aberto.projecto} caminho={aberto.caminho} />
+              <Passos aberto={aberto} pecaId={pecaId} noHub={noHub} />
+            </>
           ) : (
             <Cartao>
               {erro ? (
@@ -168,11 +172,11 @@ export default function Entregar() {
                   {aLer
                     ? "A abrir o projecto…"
                     : nav.peca
-                      ? "Esta peça ainda não tem projecto. Começa no Corte: importa os brutos e decide os cortes."
-                      : "Nenhum projecto aberto. Escolhe uma peça no Início, ou começa uma no Corte."}
+                      ? "Esta peça ainda não tem projecto. Começa no Montar: importa os brutos e decide os cortes."
+                      : "Nenhum projecto aberto. Escolhe uma peça em Hoje, ou começa uma no Montar."}
                 </p>
               )}
-              {!aLer && <div><Botao variante="principal" onClick={() => nav.ir("corte")}>Ir para o Corte</Botao></div>}
+              {!aLer && <div><Botao variante="principal" onClick={() => nav.ir("corte")}>Ir para o Montar</Botao></div>}
               {!aLer && <div><Botao onClick={() => nav.ir("capa")}>Fazer a capa</Botao></div>}
             </Cartao>
           )}
@@ -248,7 +252,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
         nota={
           !verif ? (erroVerif ? undefined : "A verificar…") : impedido ? "Isto impede exportar:" : "Cortes decididos, brutos e música no sítio."
         }
-        accao={impedido && <Botao onClick={() => nav.ir("corte")}>Resolver no Corte</Botao>}
+        accao={impedido && <Botao onClick={() => nav.ir("corte")}>Resolver no Montar</Botao>}
       >
         {erroVerif && <p className="corte-erro" role="alert">{erroVerif}</p>}
         {verif?.problemas.map((p) => <p key={p} className="corte-erro">{p}</p>)}
@@ -343,7 +347,7 @@ function Texto({ daFila, ligado, pecaId }: { daFila: PecaNaFila | null; ligado: 
         daFila
           ? textos.length ? "Do calendário do Hub. Muda-se lá." : "Sem publicações no calendário do Hub para esta peça."
           : !pecaId ? "Este projecto não está ligado a uma peça do Hub."
-          : ligado ? "A peça não está na tua fila do Hub." : "Entra no Hub, no Início, para o ler."
+          : ligado ? "A peça não está na tua fila do Hub." : "Entra no Hub, em Hoje, para o ler."
       }
     >
       {textos.map((t) => (
@@ -384,7 +388,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
       feito={pronto && tudo}
       nota={
         !pecaId ? "Este projecto não está ligado a uma peça do Hub."
-        : !noHub.ligado ? "Entra no Hub, no Início, para subir."
+        : !noHub.ligado ? "Entra no Hub, em Hoje, para subir."
         : !noHub.estado ? (noHub.erro ?? "A ler a peça no Hub…")
         : tudo ? "Está tudo na pasta da peça, no Drive."
         : fechada ? fechada
@@ -560,8 +564,8 @@ function NoHub({ pecaId, noHub }: { pecaId: string | null; noHub: NoHubAgora }) 
   const nota = estado?.nota ?? daFila?.nota ?? null;
   return (
     <Cartao titulo="No Hub">
-      {!pecaId && <p className="mut pequeno">Projecto sem peça do Hub. Escolhe a peça no Início para o ligar.</p>}
-      {pecaId && !ligado && <p className="mut pequeno">Sem sessão: entra no Hub, no Início.</p>}
+      {!pecaId && <p className="mut pequeno">Projecto sem peça do Hub. Escolhe a peça em Hoje para o ligar.</p>}
+      {pecaId && !ligado && <p className="mut pequeno">Sem sessão: entra no Hub, em Hoje.</p>}
       {pecaId && ligado && !estado && <p className="mut pequeno">{erro ?? "A ler a peça…"}</p>}
       {estado && (
         <>
