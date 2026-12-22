@@ -26,6 +26,7 @@ import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import type { PecaNaFila } from "../base/tipos";
 import { PrimeiroCorte } from "./PrimeiroCorte";
+import { ExtrasDoCorte } from "./extras";
 import "./corte.css";
 
 const CHAVE_ULTIMO = "hn-estudio.corte.ultimo-projecto";
@@ -125,6 +126,7 @@ export default function Corte() {
     <div className="ecra corte">
       <Cabecalho projecto={projecto} estado={estado} caminho={caminho} alterar={alterar} reabrir={() => abrirCaminho(caminho)} />
       <Brutos projecto={projecto} alterar={alterar} />
+      <ExtrasDoCorte projecto={projecto} alterar={alterar} />
       <PrimeiroCorte projecto={projecto} alterar={alterar} />
       <Ferramentas />
     </div>
