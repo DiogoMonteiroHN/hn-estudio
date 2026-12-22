@@ -481,6 +481,10 @@ async fn exportar_agora(
     let sons = super::copias::pasta(&app)?;
     let fontes = pasta_fontes(&app);
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(f) = super::espaco::falta(&projecto, std::path::Path::new(&saida).parent().unwrap_or(&tmp), &sons) {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(f);
+        }
         avisar(&app, "exportar", "A acabar o que estava a fazer antes de exportar".into(), None);
         let Some(vez) = pesado::vez("Exportação", "", pesado::Peso::Urgente, Some(&cancelar)) else {
             let _ = std::fs::remove_dir_all(&tmp);
@@ -513,6 +517,14 @@ pub fn corte_exportar_cancelar() {
 #[tauri::command]
 pub fn corte_verificar(projecto: Projecto) -> Vec<String> {
     exportar::verificar(&projecto)
+}
+
+/// Quanto disco vai ocupar a exportação e quanto há, para o ecrã o dizer antes de começar.
+#[tauri::command(async)]
+pub fn corte_exportar_espaco(app: tauri::AppHandle, projecto: Projecto) -> Result<super::espaco::Espaco, String> {
+    let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let (video, temporario) = super::espaco::preciso(&projecto);
+    Ok(super::espaco::Espaco { video, temporario, livre: super::espaco::livre(&pasta) })
 }
 
 #[derive(Serialize)]

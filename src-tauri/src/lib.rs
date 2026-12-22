@@ -72,6 +72,7 @@ pub fn run() {
             corte::comandos::corte_exportar,
             corte::comandos::corte_exportar_cancelar,
             corte::comandos::corte_verificar,
+            corte::comandos::corte_exportar_espaco,
             corte::musica::musica_ler, // F2
             corte::musica::musica_no_visor, // F2
             corte::som::som_no_visor, // F2

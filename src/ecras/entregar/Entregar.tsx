@@ -1,6 +1,6 @@
 // F4 · Entregar: à esquerda o que vai sair (vídeo e capa), à direita o que falta, por ordem: verificar, exportar, texto,
 // subir e «Aprovo, entregar». Nada se entrega sem o Davi carregar aí; a aprovação de quem pediu continua no Hub.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cabecalho, Cartao } from "../base/componentes";
@@ -8,7 +8,7 @@ import { Lugar } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
 import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
-import { corteExportarCancelar, duracao, megabytes } from "../corte/api";
+import { corteExportarCancelar, corteExportarEspaco, duracao, megabytes } from "../corte/api";
 import { esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { ABRIR_DO_HUB, abrirVersao, ePecaDoHub, lerVersoes, type Versao } from "../inicio/guardado";
 import { paraOInicio } from "../inicio/paraOInicio";
@@ -219,6 +219,23 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
     };
   }, [projecto, vaiAoFeed]);
 
+  // Só num vídeo que vai em blocos (aulas, muitos cortes): nos curtos o espaço não é assunto.
+  const [espaco, setEspaco] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setEspaco(null);
+    corteExportarEspaco(projecto)
+      .then((q) => {
+        if (!vivo || q.temporario === 0) return;
+        const ha = q.livre === null ? "" : `; há ${megabytes(q.livre)} livres`;
+        setEspaco(`Ocupa até ${megabytes(q.video)} e usa outros ${megabytes(q.temporario)} enquanto exporta${ha}. Podes cancelar: da próxima vez continua daí.`);
+      })
+      .catch(() => undefined); // sem isto exporta-se à mesma, e quem exporta volta a ver se cabe
+    return () => {
+      vivo = false;
+    };
+  }, [projecto]);
+
   const d = projecto.destino;
   const desactualizado = Boolean(x && x.assinatura !== assinatura(projecto));
   const impedido = Boolean(verif && verif.problemas.length > 0);
@@ -270,7 +287,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
           n={2}
           titulo="Exportar"
           feito={pronto}
-          nota={`${d.nome}. O vídeo fica neste computador.`}
+          nota={`${d.nome}. O vídeo fica neste computador.${espaco ? ` ${espaco}` : ""}`}
           accao={
             <>
               {e.aExportar && <Botao onClick={() => void corteExportarCancelar()}>Cancelar</Botao>}
@@ -304,12 +321,19 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
 
 function Progresso({ fraccao, texto }: { fraccao: number | null; texto: string }) {
   const pct = fraccao === null ? undefined : Math.round(fraccao * 100);
+  // Pelo ritmo desde que se começou a ver andar; o que já vinha feito de uma exportação cancelada não conta.
+  const inicio = useRef<{ em: number; fraccao: number } | null>(null);
+  if (fraccao === null) inicio.current = null;
+  else inicio.current ??= { em: Date.now(), fraccao };
+  const passou = inicio.current ? Date.now() - inicio.current.em : 0;
+  const andou = inicio.current && fraccao !== null ? fraccao - inicio.current.fraccao : 0;
+  const minutos = fraccao !== null && passou > 20_000 && andou > 0.005 ? Math.round(((1 - fraccao) * passou) / andou / 60_000) : 0;
   return (
     <div className="corte-pilha-curta">
       <div className="corte-barra" role="progressbar" aria-label={texto} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <div className={pct === undefined ? "indeterminada" : ""} style={{ width: pct === undefined ? "30%" : `${pct}%` }} />
       </div>
-      <span className="mut pequeno">{texto}{pct === undefined ? "" : ` · ${pct}%`}</span>
+      <span className="mut pequeno">{texto}{pct === undefined ? "" : ` · ${pct}%`}{minutos >= 2 ? ` · faltam uns ${minutos} min` : ""}</span>
     </div>
   );
 }

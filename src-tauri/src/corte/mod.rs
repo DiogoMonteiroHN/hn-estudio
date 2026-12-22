@@ -3,12 +3,16 @@
 pub mod arquivo; // F2 · cópias comprimidas dos brutos para o Drive
 pub mod audio;
 pub mod bocados;
+pub mod blocos; // ecrã · exportar em blocos (aulas longas)
 pub mod chaves;
 pub mod claude;
 pub mod comandos;
 pub mod copias; // F4 · cópias leves para o visor
 pub mod cor;
 pub mod edicao;
+#[cfg(test)]
+mod ensaio_longo; // ecrã · 90 minutos (só a pedido)
+pub mod espaco; // ecrã · espaço em disco para exportar
 pub mod exportar;
 pub mod fala;
 pub mod ferramentas;

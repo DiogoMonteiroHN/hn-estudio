@@ -119,6 +119,9 @@ export interface VerificacaoLegendas {
 }
 export const corteLegendasVerificar = (projecto: Projecto) =>
   invoke<VerificacaoLegendas>("corte_legendas_verificar", { projecto });
+/** Bytes que a exportação ocupa. `temporario`: a mais, só enquanto exporta (0 num vídeo curto). */
+export const corteExportarEspaco = (projecto: Projecto) =>
+  invoke<{ video: number; temporario: number; livre: number | null }>("corte_exportar_espaco", { projecto });
 /** Pára a exportação a correr (o `corteExportar` em curso falha com `EXPORTACAO_CANCELADA`). */
 export const corteExportarCancelar = () => invoke<void>("corte_exportar_cancelar");
 export const EXPORTACAO_CANCELADA = "exportação cancelada";

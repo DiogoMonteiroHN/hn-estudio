@@ -232,6 +232,14 @@ function compararComOVideo(ficheiro, { t, cores }) {
   return { media: d.reduce((x, y) => x + y, 0) / d.length, pior: Math.max(...d) };
 }
 
+/** Segundos do vídeo e do som de um MP4, pelo ffprobe do instalador. */
+function duracoesDoVideo(ficheiro) {
+  const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
+  if (!existsSync(ffprobe)) return null;
+  const r = spawnSync(ffprobe, ["-v", "error", "-show_entries", "stream=duration", "-of", "csv=p=0", ficheiro], { encoding: "utf8" });
+  return (r.stdout ?? "").trim().split(/\s+/).map(Number);
+}
+
 /** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
 function medidas(ficheiro) {
   const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
@@ -789,6 +797,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
   });
+  await testarMuitosCortes(browser, passo, pastaExportar);
   await testarOlhos(browser, passo, foto);
   await testarProcurarEAprender(browser, passo, foto);
   await testarLote(browser, passo, foto);
@@ -948,6 +957,43 @@ async function testarProcurarEAprender(browser, passo, foto) {
     await browser.execute(() => window.__hnTeste.ir("montar/plano"));
     await browser.pause(1000);
   }
+}
+
+/**
+ * Muitos cortes (aulas): a partir de uns 66 as instruções ao ffmpeg não cabiam na linha de comando do Windows. Agora vai em
+ * blocos. Pede-se a exportação directamente, com um projecto que não se grava.
+ */
+async function testarMuitosCortes(browser, passo, pastaExportar) {
+  await passo("exportar um vídeo com 80 cortes", async () => {
+    const saida = path.join(pastaExportar, "Muitos cortes.mp4");
+    await browser.execute((saida) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      window.__hnMuitos = null;
+      (async () => {
+        const p = await invocar("projecto_abrir", { caminho: localStorage.getItem("hn-estudio.corte.ultimo-projecto") });
+        const b = p.brutos[0];
+        const clips = Array.from({ length: 80 }, (_, i) => {
+          const entrada_ms = (i * 730) % (b.media.duracao_ms - 200);
+          return { id: `m${i}`, bruto_id: b.id, entrada_ms, saida_ms: entrada_ms + 100, posicao_ms: i * 100, velocidade: 1, cor: null };
+        });
+        const projecto = {
+          ...p, id: `${p.id}-muitos`, imagem: { ...p.imagem, clips: [] }, corte: { ...p.corte, sugestoes: [] },
+          linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").map((f) => ({ ...f, clips })) },
+        };
+        const espaco = await invocar("corte_exportar_espaco", { projecto });
+        const inicio = performance.now();
+        const r = await invocar("corte_exportar", { projecto, saida });
+        return { r, espaco, ms: Math.round(performance.now() - inicio) };
+      })().then((x) => (window.__hnMuitos = x), (e) => (window.__hnMuitos = { falhou: String(e) }));
+    }, saida);
+    await browser.waitUntil(() => browser.execute(() => window.__hnMuitos !== null), { timeout: 180_000, interval: 1000, timeoutMsg: "a exportação não acabou" });
+    const x = await browser.execute(() => window.__hnMuitos);
+    if (x.falhou) throw new Error(x.falhou);
+    console.log(`[aulas] 80 cortes em ${x.ms} ms com ${x.r.codificador}; livres ${Math.round((x.espaco.livre ?? 0) / 1e9)} GB, temporário ${Math.round(x.espaco.temporario / 1e6)} MB`);
+    if (!x.espaco.livre || !x.espaco.temporario) throw new Error(`não soube dizer o espaço em disco: ${JSON.stringify(x.espaco)}`);
+    const dura = duracoesDoVideo(saida);
+    if (dura && dura.some((s) => Math.abs(s - 8) > 0.15)) throw new Error(`o vídeo e o som deviam ter 8 s e têm ${dura.join(" e ")} s`);
+  });
 }
 
 /** Olhos: monta-se em lote a partir de Hoje. A primeira peça não tem vídeo; a segunda monta-se à mesma. */

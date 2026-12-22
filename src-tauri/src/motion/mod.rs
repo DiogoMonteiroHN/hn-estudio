@@ -94,13 +94,13 @@ pub fn entradas(c: &mut std::process::Command, camadas: &[Camada], fps: f64) {
 }
 
 /// Filtros de `[vc]` a `[vout]`: abertura e nome, legendas (`legendas`, se houver) e fecho. `primeira` é o índice da
-/// primeira entrada dos PNG. Sem camadas dá exactamente o que se fazia antes de haver Motion.
-pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, imagens_do_fecho: i64, legendas: Option<&str>) -> Vec<String> {
+/// primeira entrada dos PNG; `desde`, quantas imagens já ficaram para trás (só num bloco). Sem camadas dá exactamente o que se fazia antes de haver Motion.
+pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, imagens_do_fecho: i64, desde: usize, legendas: Option<&str>) -> Vec<String> {
     let mut g = Vec::new();
     let mut actual = "vc".to_string();
     if imagens_do_fecho > 0 {
         // O `tpad` começa a contar no fim do último pedaço, que pode cair uma imagem à frente: renumera-se a seguir.
-        g.push(format!("[{actual}]tpad=stop_mode=clone:stop={imagens_do_fecho},setpts=N/{fps}/TB[vf]"));
+        g.push(format!("[{actual}]tpad=stop_mode=clone:stop={imagens_do_fecho},setpts={}/{fps}/TB[vf]", if desde > 0 { format!("(N+{desde})") } else { "N".into() }));
         actual = "vf".into();
     }
     let subida = SUBIDA_PX * altura as f64 / 1920.0;
@@ -181,8 +181,8 @@ mod testes {
     fn desligado_nao_muda_nada() {
         let p = crate::projecto::novo("x", None);
         assert!(camadas(&p, 5000).is_empty() && problemas(&p, 5000).is_empty() && fecho_ms(&p) == 0);
-        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, None), vec!["[vc]null[vout]"]);
-        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, Some("ass=filename=l.ass")), vec!["[vc]ass=filename=l.ass[vout]"]);
+        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, 0, None), vec!["[vc]null[vout]"]);
+        assert_eq!(filtros(&[], 3, 1920, 30.0, 0, 0, Some("ass=filename=l.ass")), vec!["[vc]ass=filename=l.ass[vout]"]);
     }
 
     #[test]
@@ -194,7 +194,7 @@ mod testes {
         let c = camadas(&p, 6000);
         assert_eq!(c.iter().map(|x| (x.inicio_ms, x.fim_ms, x.fecho)).collect::<Vec<_>>(), vec![(0, 2500, false), (4000, 6000, false), (6000, 8000, true)]);
         // As legendas ficam por cima da abertura e por baixo do fecho.
-        let g = filtros(&c, 2, 1920, 30.0, 60, Some("ass=x"));
+        let g = filtros(&c, 2, 1920, 30.0, 60, 0, Some("ass=x"));
         assert_eq!(g[0], "[vc]tpad=stop_mode=clone:stop=60,setpts=N/30/TB[vf]");
         assert!(g.iter().any(|f| f == "[s1]ass=x[vl]") && g.last().unwrap() == "[s2]null[vout]", "{g:?}");
     }
