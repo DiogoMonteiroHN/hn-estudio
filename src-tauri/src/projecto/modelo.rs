@@ -240,7 +240,7 @@ pub struct Musica {
     /// Ponto do ficheiro onde a música começa a tocar.
     #[serde(default)]
     pub inicio_no_ficheiro_ms: i64,
-    /// Ganho da música antes da mistura (dB; negativo = mais baixa).
+    /// Volume da música em relação à voz (dB; −10 = 10 dB abaixo; acima de 0 conta como 0).
     #[serde(default = "musica_volume_db")]
     pub volume_db: f64,
     /// Entrada suave (fade in), ms.

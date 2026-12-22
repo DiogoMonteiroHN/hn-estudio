@@ -13,7 +13,7 @@ das legendas, e podem afinar-se.
 | Fecho | A última palavra acaba inteira e ficam **~0,5 s** com a pessoa em cena. | `fecho_ms` 500 |
 | Cor | S-Log3 → Rec.709 **só técnico** (fórmulas da Sony + ombro nas altas luzes). Nenhum filtro de estilo por omissão: a cor da unha tem de ser a real. | `cor.rs` |
 | Exportação | MP4, H.264, **30 fps** (do destino), som AAC 48 kHz, −14 LUFS / −1 dBTP. | `exportar.rs` |
-| Voz e música | A voz fica sempre acima da música. ⚠️ Ainda não há faixa de música no editor: quando houver, a mistura baixa a música debaixo da voz. | por fazer |
+| Voz e música | A voz fica sempre acima da música. As duas põem-se ao mesmo volume antes de misturar; a música fica 10 dB abaixo e desce mais ~12 dB enquanto se fala (afinável, nunca acima da voz). | `musica.rs` |
 
 ⚠️ Afinado sem brutos reais do Davi: as margens (sobretudo os 0,1 s de cada lado de um corte) confirmam-se com o
 primeiro bruto verdadeiro.

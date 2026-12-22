@@ -65,7 +65,7 @@ Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz».
 ### `linha_do_tempo.faixas[].musica` (faixas de áudio; `null` nas outras)
 A faixa `m1` «Música» (criada quando o Davi escolhe uma música) não tem clips: toca desde o início da linha do tempo
 até ao fim (ou até acabar o ficheiro). Campos: `caminho` (ficheiro no computador — o repositório nunca leva músicas),
-`nome`, `duracao_ms`, `inicio_no_ficheiro_ms` (0), `volume_db` (−10), `entrada_ms` (1000, entrada suave),
+`nome`, `duracao_ms`, `inicio_no_ficheiro_ms` (0), `volume_db` (−10, em relação à voz; nunca acima de 0), `entrada_ms` (1000, entrada suave),
 `saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz).
 Campo novo com `#[serde(default)]`: a versão do formato não sobe. A mistura (`corte::musica`) baixa a música debaixo
 da voz e o volume final continua a −14 LUFS com a música incluída.

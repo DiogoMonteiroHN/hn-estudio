@@ -1,5 +1,5 @@
 //! Regras (docs/regras-de-edicao.md): MP4 H.264, imagens por segundo do destino (Reels: 30), AAC 48 kHz,
-//! −14 LUFS. Ainda não há música: quando houver, a voz fica sempre por cima (a música baixa debaixo da voz).
+//! −14 LUFS. Com música, a voz fica sempre por cima (`musica.rs`: a música baixa debaixo da voz).
 //!
 //! Exportar a linha do tempo para o ficheiro do destino (fase 1: 1080×1920, H.264, AAC, −14 LUFS) no próprio
 //! computador, com o ffmpeg que vem no instalador.
@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::{cor, ferramentas, legendas};
+use super::{cor, ferramentas, legendas, musica};
 use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 
 #[derive(Debug, Clone, Serialize)]
@@ -245,6 +245,9 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
             }
         }
     }
+    if let Some(m) = musica::musica_do_projecto(p) {
+        v.extend(musica::problemas(m));
+    }
     let d = &p.destino;
     if d.largura == 0 || d.altura == 0 || d.largura % 2 == 1 || d.altura % 2 == 1 {
         v.push(format!("O destino tem medidas inválidas ({}×{}).", d.largura, d.altura));
@@ -379,15 +382,47 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
         }
     }
 
+    let musica_da_peca = musica::musica_do_projecto(p);
     let entradas_args = |cmd: &mut std::process::Command| {
         for f in &ficheiros {
             cmd.arg("-i").arg(f);
         }
+        // A música (se houver) é a última entrada.
+        if let Some(m) = musica_da_peca {
+            cmd.arg("-i").arg(&m.caminho);
+        }
+    };
+    // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
+    let medir = |entrada: Option<&str>, g: &str| -> Result<Option<f64>, String> {
+        let mut c = ferramentas::comando("ffmpeg");
+        c.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
+        match entrada {
+            Some(f) => {
+                c.arg("-i").arg(f);
+            }
+            None => entradas_args(&mut c),
+        }
+        c.args(["-filter_complex", g, "-map", "[aout]", "-f", "null", "-"]);
+        let (bem, stderr) = correr(c, cancelar, &|_| {})?;
+        if !bem {
+            return Err(format!("a medição da voz e da música falhou: {}", stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
+        }
+        Ok(medida_do_loudnorm(&stderr).and_then(|m| m.input_i.parse().ok()))
+    };
+    let com_musica = match musica_da_peca {
+        Some(m) => {
+            let medidas = musica::Medidas {
+                voz: medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, "loudnorm=print_format=json"))?,
+                musica: medir(Some(&m.caminho), &musica::grafo_da_medida(m, duracao_ms))?,
+            };
+            musica::antes_do_volume(m, medidas, entradas.len(), duracao_ms)
+        }
+        None => String::new(),
     };
 
     // 1.ª passagem: medir o volume.
     let alvo = format!("I={:.1}:TP={:.1}:LRA=11", d.volume_lufs, d.pico_real_dbtp);
-    let g1 = grafo(p, &clips, &entradas, &com_som, false, false, &format!("loudnorm={alvo}:print_format=json"));
+    let g1 = grafo(p, &clips, &entradas, &com_som, false, false, &format!("{com_musica}loudnorm={alvo}:print_format=json"));
     let mut c1 = ferramentas::comando("ffmpeg");
     c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y"]);
     entradas_args(&mut c1);
@@ -408,7 +443,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
 
     // 2.ª passagem: tudo.
     let cod = codificador();
-    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &audio_final);
+    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &format!("{com_musica}{audio_final}"));
     let mut c2 = ferramentas::comando("ffmpeg");
     c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
     entradas_args(&mut c2);

@@ -11,9 +11,6 @@ import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
 const ID_DA_FAIXA = "m1";
 const EXTENSOES = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aif", "aiff"];
 
-/** Passar a `true` quando o exportar.rs juntar a música (espera os acertos de sincronia e cor da F1). */
-const EXPORTAR_JA_LEVA_MUSICA = false;
-
 const faixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.id === ID_DA_FAIXA);
 
 function comFaixas(p: Projecto, faixas: Faixa[]): Projecto {
@@ -119,14 +116,11 @@ export function Musica({ projecto, alterar }: PropsDoExtra) {
               <p className="corte-erro">Não encontro este ficheiro. Liga o disco onde está ou escolhe outra música.</p>
             )}
             <div className="corte-linha">
-              <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={6} passo={1} texto={(v) => `${v} dB`} onMudar={(volume_db) => mudar({ volume_db })} />
+              <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={0} passo={1} texto={(v) => (v === 0 ? "igual à voz" : `${-v} dB abaixo da voz`)} onMudar={(volume_db) => mudar({ volume_db })} />
               <Regua rotulo="Baixar debaixo da voz" valor={musica.baixar_db} min={6} max={20} passo={1} texto={(v) => `cerca de ${v} dB`} onMudar={(baixar_db) => mudar({ baixar_db })} />
               <Regua rotulo="Entrada suave" valor={musica.entrada_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ entrada_ms: Math.round(s * 1000) })} />
               <Regua rotulo="Saída suave" valor={musica.saida_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ saida_ms: Math.round(s * 1000) })} />
             </div>
-            {!EXPORTAR_JA_LEVA_MUSICA && (
-              <p className="corte-aviso">A música fica guardada no projecto, mas ainda não sai no vídeo exportado.</p>
-            )}
           </>
         )}
         {erro && <p className="corte-erro">{erro}</p>}

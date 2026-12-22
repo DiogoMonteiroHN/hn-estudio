@@ -89,7 +89,7 @@ export interface Musica {
   nome: string;
   duracao_ms: number;
   inicio_no_ficheiro_ms: number;
-  /** ganho antes da mistura, dB (por omissão −10) */
+  /** volume em relação à voz, dB (por omissão −10; nunca acima de 0) */
   volume_db: number;
   /** entrada suave, ms (1000) */
   entrada_ms: number;
