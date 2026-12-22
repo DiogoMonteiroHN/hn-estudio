@@ -9,8 +9,8 @@ import type { PropsDoExtra } from "./extras";
 import { useLeitor } from "./leitor";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import type { Projecto } from "./projecto";
-import { ouvirTrechos, type TrechoAVer } from "./visorEventos";
-import { andarUmaImagem, duracaoDoPedaco, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
+import { ouvirMover, ouvirTrechos, publicarCursor, type TrechoAVer } from "./visorEventos";
+import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, ondeEsta, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
 type Blocos = Projecto["legendas"]["blocos"];
@@ -82,6 +82,36 @@ export function Visor({ projecto }: PropsDoExtra) {
     preparar(tDaLinha.current, false);
     setTrecho(null);
   }, [parar, preparar]);
+
+  // O cursor para quem edita a linha do tempo (visorEventos.ts).
+  const tNaLinha = trecho ? tDaLinha.current : t;
+  useEffect(() => {
+    const onde = ondeEsta(daLinha, tNaLinha);
+    publicarCursor(
+      onde && {
+        projecto_id: projecto.id,
+        t_ms: tNaLinha,
+        total_ms: duracaoTotal(daLinha),
+        bruto_id: daLinha[onde.indice].bruto_id,
+        no_bruto_ms: onde.no_bruto_ms,
+        a_tocar: aTocar,
+        na_linha: !trecho,
+      },
+    );
+  }, [projecto.id, daLinha, tNaLinha, aTocar, trecho]);
+  useEffect(() => () => publicarCursor(null), []);
+  useEffect(
+    () =>
+      ouvirMover((ms) => {
+        if (emTrecho.current) {
+          tDaLinha.current = ms;
+          voltarALinha();
+        } else {
+          irPara(ms);
+        }
+      }),
+    [irPara, voltarALinha],
+  );
 
   // Uma sugestão de um bruto que saiu do projecto: volta à linha do tempo.
   useEffect(() => {
