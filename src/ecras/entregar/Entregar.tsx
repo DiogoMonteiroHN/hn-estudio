@@ -9,6 +9,8 @@ import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
 import { corteExportarCancelar, duracao, megabytes } from "../corte/api";
 import { esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { abrirVersao, ePecaDoHub, GUARDAR_NO_HUB, lerVersoes, type Versao } from "../inicio/guardado";
+import { paraOInicio } from "../inicio/paraOInicio";
 import {
   hub,
   NOME_DO_ESTADO,
@@ -22,9 +24,11 @@ import {
 } from "../inicio/hub";
 import {
   assinatura,
+  capaSubiu,
   entregarParaAprovar,
   exportar,
   marcarVisto,
+  motivoFechada,
   subirEntrega,
   subirOutro,
   useEntrega,
@@ -173,7 +177,10 @@ export default function Entregar() {
             </Cartao>
           )}
         </div>
-        <NoHub pecaId={pecaId} noHub={noHub} />
+        <div className="entregar-lado">
+          <NoHub pecaId={pecaId} noHub={noHub} />
+          {GUARDAR_NO_HUB && noHub.ligado && ePecaDoHub(pecaId) && <Versoes pecaId={pecaId} noHub={noHub} />}
+        </div>
       </div>
     </div>
   );
@@ -267,7 +274,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
 
       <Capa projecto={projecto} />
       <Texto daFila={noHub.daFila} ligado={noHub.ligado} pecaId={pecaId} />
-      <Subir aberto={aberto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
+      <Subir projecto={projecto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
       <ParaAprovar e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} temCapa={Boolean(projecto.capa?.imagem)} />
     </>
   );
@@ -355,23 +362,21 @@ function Texto({ daFila, ligado, pecaId }: { daFila: PecaNaFila | null; ligado: 
 const NOME_DO_PASSO: Record<PassoDaSubida, string> = {
   final: "A subir o vídeo",
   capa: "A subir a capa",
-  projecto: "A subir o projecto",
   outro: "A subir o ficheiro",
 };
 
-function Subir({ aberto, e, pecaId, noHub, pronto }: {
-  aberto: Aberto; e: EstadoDaEntrega; pecaId: string | null; noHub: NoHubAgora; pronto: boolean;
+function Subir({ projecto, e, pecaId, noHub, pronto }: {
+  projecto: Projecto; e: EstadoDaEntrega; pecaId: string | null; noHub: NoHubAgora; pronto: boolean;
 }) {
-  const { projecto, caminho } = aberto;
-  const [outro, setOutro] = useState<TipoDeFicheiro>("bruto");
+  const [outro, setOutro] = useState<TipoDeFicheiro>("final");
   const [aviso, setAviso] = useState<string | null>(null);
   const x = e.ultima;
-  const videoSubiu = Boolean(x?.subida && x.subida.peca_id === pecaId);
-  const faltaCapa = Boolean(projecto.capa?.imagem && x?.capa_subida !== projecto.capa.imagem);
-  const faltaProjecto = x?.projecto_subido !== projecto.revisao;
-  const tudo = videoSubiu && !faltaCapa && !faltaProjecto;
-  const falta = [!videoSubiu && "o vídeo final", faltaCapa && "a capa", faltaProjecto && "o ficheiro do projecto"].filter(Boolean);
-  const podeSubir = Boolean(pecaId && noHub.ligado && noHub.estado);
+  const subida = x?.subida && x.subida.peca_id === pecaId ? x.subida : null;
+  const imagem = projecto.capa?.imagem;
+  const falta = [!subida && "o vídeo final", imagem && !capaSubiu(x, pecaId, imagem) && "a capa"].filter(Boolean);
+  const tudo = Boolean(subida && !subida.por_gravar) && falta.length === 0;
+  const fechada = motivoFechada(noHub.estado?.estado);
+  const podeSubir = Boolean(pecaId && noHub.ligado && noHub.estado && !fechada);
   return (
     <Passo
       n={6}
@@ -381,32 +386,35 @@ function Subir({ aberto, e, pecaId, noHub, pronto }: {
         !pecaId ? "Este projecto não está ligado a uma peça do Hub."
         : !noHub.ligado ? "Entra no Hub, no Início, para subir."
         : !noHub.estado ? (noHub.erro ?? "A ler a peça no Hub…")
-        : !x ? "Exporta o vídeo primeiro."
         : tudo ? "Está tudo na pasta da peça, no Drive."
-        : `Falta subir ${falta.join(", ").replace(/, ([^,]*)$/, " e $1")}.`
+        : fechada ? fechada
+        : !x ? "Exporta o vídeo primeiro."
+        : subida?.por_gravar ? "Falta gravar o vídeo na peça."
+        : `Falta subir ${falta.join(" e ")}.`
       }
       accao={
         <Botao
-          variante={pronto && !videoSubiu ? "principal" : "secundario"}
+          variante={pronto && (!subida || subida.por_gravar) ? "principal" : "secundario"}
           disabled={!podeSubir || !pronto || tudo || Boolean(e.aSubir)}
           onClick={() => {
             setAviso(null);
-            void subirEntrega(projecto, caminho, pecaId!).then(noHub.actualizar);
+            void subirEntrega(projecto, pecaId!).then(noHub.actualizar);
           }}
         >
-          {e.aSubir && e.aSubir !== "outro" ? "A subir…" : "Subir"}
+          {e.aSubir && e.aSubir !== "outro" ? "A subir…" : subida?.por_gravar ? "Tentar gravar outra vez" : "Subir"}
         </Botao>
       }
     >
       {e.aSubir && <Progresso fraccao={e.subidaFraccao} texto={NOME_DO_PASSO[e.aSubir]} />}
-      {e.erroSubida && <p className="corte-erro" role="alert">{e.erroSubida} O que já subiu não se repete.</p>}
-      {videoSubiu && x?.subida && (
+      {e.erroSubida && <p className="corte-erro" role="alert">{e.erroSubida}{subida ? " O vídeo não volta a subir." : ""}</p>}
+      {subida && !subida.por_gravar && (
         <p className="corte-ok">
-          O vídeo subiu{x.subida.e_a_arte ? " e é o vídeo da peça no Hub" : ""}.{" "}
-          {x.subida.url && <a href={x.subida.url} target="_blank" rel="noreferrer">Ver no Drive</a>}
+          O vídeo subiu{subida.numero ? ` como v${subida.numero}` : ""}{subida.e_a_arte ? " e é o vídeo da peça no Hub" : ""}.{" "}
+          {subida.url && <a href={subida.url} target="_blank" rel="noreferrer">Ver no Drive</a>}
         </p>
       )}
-      {videoSubiu && x?.subida && !x.subida.e_a_arte && (
+      {subida?.avisos?.map((a) => <p key={a} className="corte-aviso">{a}</p>)}
+      {subida && !subida.por_gravar && !subida.e_a_arte && !subida.avisos?.length && (
         <p className="corte-aviso">A peça já tinha outra arte, que não é vídeo, e o Hub manteve-a. Confirma no Hub o que vai a aprovar.</p>
       )}
       {podeSubir && (
@@ -414,7 +422,6 @@ function Subir({ aberto, e, pecaId, noHub, pronto }: {
           <summary>Subir outro ficheiro para a pasta da peça</summary>
           <div className="corte-linha">
             <select className="campo" aria-label="Tipo do ficheiro" value={outro} onChange={(ev) => setOutro(ev.target.value as TipoDeFicheiro)}>
-              <option value="bruto">Bruto comprimido</option>
               <option value="final">Vídeo final feito noutro programa</option>
               <option value="capa">Capa (imagem)</option>
             </select>
@@ -439,6 +446,56 @@ function Subir({ aberto, e, pecaId, noHub, pronto }: {
   );
 }
 
+/** As versões entregues desta peça. Só com `GUARDAR_NO_HUB`; «Abrir para editar» abre uma cópia. */
+function Versoes({ pecaId, noHub }: { pecaId: string; noHub: NoHubAgora }) {
+  const nav = useNavegacao();
+  const [versoes, setVersoes] = useState<Versao[] | null>(null);
+  const [aAbrir, setAAbrir] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  // Lê-se outra vez quando o estado da peça se actualiza (também depois de subir).
+  useEffect(() => {
+    if (!noHub.estado) return;
+    let vivo = true;
+    lerVersoes(pecaId)
+      .then((v) => vivo && setVersoes(v))
+      .catch((x) => vivo && setErro(String(x)));
+    return () => {
+      vivo = false;
+    };
+  }, [pecaId, noHub.estado]);
+  const peca = nav.peca ?? (noHub.daFila && paraOInicio(noHub.daFila));
+  const abrir = async (v: Versao) => {
+    if (!peca) return;
+    setErro(null);
+    setAAbrir(v.ficheiro_id);
+    try {
+      nav.ir("corte", { ...peca, projecto: await abrirVersao(pecaId, v.ficheiro_id) });
+    } catch (x) {
+      setErro(String(x));
+    } finally {
+      setAAbrir(null);
+    }
+  };
+  return (
+    <Cartao titulo="Versões" contagem={versoes?.length}>
+      {!versoes && !erro && <p className="mut pequeno">A ler as versões…</p>}
+      {versoes?.length === 0 && <p className="mut pequeno">Nenhuma ainda. Cria-se uma de cada vez que o vídeo sobe.</p>}
+      {versoes?.map((v) => (
+        <div key={v.ficheiro_id} className="bloco-chip linha">
+          <span className="forte">v{v.numero}</span>
+          <span className="cresce mut pequeno">
+            {[v.quem, v.em && new Date(v.em).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}
+          </span>
+          <Botao onClick={() => void abrir(v)} disabled={!peca || Boolean(aAbrir)} title="Abre uma cópia; a versão entregue fica como está">
+            {aAbrir === v.ficheiro_id ? "A abrir…" : "Abrir para editar"}
+          </Botao>
+        </div>
+      ))}
+      {erro && <p className="corte-erro">{erro}</p>}
+    </Cartao>
+  );
+}
+
 function ParaAprovar({ e, pecaId, noHub, pronto, temCapa }: {
   e: EstadoDaEntrega; pecaId: string | null; noHub: NoHubAgora; pronto: boolean; temCapa: boolean;
 }) {
@@ -447,7 +504,7 @@ function ParaAprovar({ e, pecaId, noHub, pronto, temCapa }: {
   const [erro, setErro] = useState<string | null>(null);
   const estado = noHub.estado?.estado;
   const entregue = estado === "para_aprovar" || estado === "aprovado" || estado === "publicado";
-  const subiu = Boolean(pronto && e.ultima?.subida && e.ultima.subida.peca_id === pecaId);
+  const subiu = Boolean(pronto && e.ultima?.subida && !e.ultima.subida.por_gravar && e.ultima.subida.peca_id === pecaId);
   const pode = Boolean(estado && ["por_fazer", "em_edicao", "alteracoes_pedidas"].includes(estado)) && subiu && !e.aSubir;
 
   const entregar = async () => {
@@ -500,7 +557,7 @@ function NoHub({ pecaId, noHub }: { pecaId: string | null; noHub: NoHubAgora }) 
   const { estado, daFila, ligado, erro } = noHub;
   const nota = estado?.nota ?? daFila?.nota ?? null;
   return (
-    <Cartao titulo="No Hub" className="entregar-hub">
+    <Cartao titulo="No Hub">
       {!pecaId && <p className="mut pequeno">Projecto sem peça do Hub. Escolhe a peça no Início para o ligar.</p>}
       {pecaId && !ligado && <p className="mut pequeno">Sem sessão: entra no Hub, no Início.</p>}
       {pecaId && ligado && !estado && <p className="mut pequeno">{erro ?? "A ler a peça…"}</p>}

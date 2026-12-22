@@ -18,7 +18,8 @@ import {
 } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
 import { fechoMs } from "../motion/tempos";
-import { hub, ouvirSubidas, type TipoDeFicheiro } from "../inicio/hub";
+import { GUARDAR_NO_HUB, guardarProjectoDaExportacao, subirVersao } from "../inicio/guardado";
+import { hub, ouvirSubidas, type EstadoNoEditor, type ResultadoDaSubida, type TipoDeFicheiro } from "../inicio/hub";
 
 /** O que já subiu para a pasta da peça. */
 export interface Subida {
@@ -27,6 +28,11 @@ export interface Subida {
   url: string | null;
   /** Passou a ser o vídeo da peça no Hub. */
   e_a_arte: boolean;
+  /** Já está no Drive, mas a gravação na peça falhou: repete-se só a gravação deste ficheiro. */
+  por_gravar?: ResultadoDaSubida["ficheiro"] | null;
+  /** Versão no Hub (só com `GUARDAR_NO_HUB`). */
+  numero?: number;
+  avisos?: string[];
 }
 
 export interface Exportacao {
@@ -40,12 +46,11 @@ export interface Exportacao {
   subida: Subida | null;
   /** Já se viu este vídeo até ao fim. */
   visto?: boolean;
-  /** A capa e a revisão do projecto que já subiram, para não as repetir. */
-  capa_subida?: string;
-  projecto_subido?: number;
+  /** A capa que já subiu, e para que peça, para não a repetir. */
+  capa_subida?: { peca_id: string; imagem: string };
 }
 
-export type PassoDaSubida = "final" | "capa" | "projecto" | "outro";
+export type PassoDaSubida = "final" | "capa" | "outro";
 
 export interface EstadoDaEntrega {
   ultima: Exportacao | null;
@@ -122,6 +127,9 @@ function ouvir(f: () => void): () => void {
   };
 }
 
+/** O estado agora, fora de um componente. */
+export const estadoDaEntrega = (projectoId: string): EstadoDaEntrega => estadoDe(projectoId);
+
 export const useEntrega = (projectoId: string): EstadoDaEntrega =>
   useSyncExternalStore(ouvir, () => estadoDe(projectoId));
 
@@ -131,6 +139,7 @@ export function assinatura(p: Projecto): string {
     p.linha_do_tempo,
     p.destino,
     p.legendas.estilo,
+    p.legendas.textos,
     p.motion,
     p.brutos.map((b) => [b.id, b.original.caminho, b.media.cor.curva, b.media.cor.gamut]),
     p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras, t.claude?.inicios_legenda_ms]),
@@ -212,6 +221,8 @@ export async function exportar(p: Projecto): Promise<void> {
     });
     try {
       const r = await corteExportar(p, saida);
+      // O projecto exacto que fez este vídeo, para a versão. Fica só neste computador; se falhar, a exportação vale.
+      await guardarProjectoDaExportacao(r.ficheiro, p).catch((e) => console.warn("Projecto da exportação por guardar:", e));
       mudar(id, {
         ultima: {
           ficheiro: r.ficheiro, em: new Date().toISOString(), duracao_ms: r.duracao_ms, assinatura: assinatura(p),
@@ -242,47 +253,86 @@ async function recusarEmTeste() {
   if (g.importar || g.exportar || g.musica) throw new Error(EM_TESTE);
 }
 
-async function subirUm(id: string, passo: PassoDaSubida, pecaId: string, caminho: string, tipo: TipoDeFicheiro, nome?: string) {
-  await recusarEmTeste();
+/** Porque é que não se pode trocar o vídeo desta peça; `null` se se pode. */
+export function motivoFechada(estado: EstadoNoEditor | undefined): string | null {
+  switch (estado) {
+    case "aprovado":
+      return "A peça está aprovada. Para trocar o vídeo, quem aprova tem de carregar em «Retirar a aprovação» no Hub.";
+    case "publicado":
+      return "A peça já está publicada: o vídeo dela não se troca.";
+    case "cancelado":
+      return "A peça está cancelada no Hub.";
+    default:
+      return null;
+  }
+}
+
+/** Lê o estado no momento de carregar: o do ecrã pode ter 2 minutos, e o Hub só recusava depois de tudo subir. */
+async function recusarSeFechada(pecaId: string) {
+  const motivo = motivoFechada((await hub.estadoDaPeca(pecaId)).estado);
+  if (motivo) throw new Error(motivo);
+}
+
+/** Uma subida com o progresso no ecrã. */
+async function comProgresso<T>(id: string, passo: PassoDaSubida, pecaId: string, subir: (subidaId: string) => Promise<T>): Promise<T> {
   const subidaId = `${pecaId}-${Math.random().toString(36).slice(2)}`;
   mudar(id, { aSubir: passo, subidaFraccao: 0 });
   const parar = await ouvirSubidas((s) => {
     if (s.subida_id === subidaId && s.total > 0) mudar(id, { subidaFraccao: s.enviados / s.total });
   });
   try {
-    return await hub.subirParaAPeca({ subidaId, pecaId, caminho, tipo, nome });
+    return await subir(subidaId);
   } finally {
     parar();
   }
 }
 
-/** Sobe o que ainda não subiu: o vídeo final, a capa e o ficheiro do projecto. Se falhar a meio, continua daí. */
-export async function subirEntrega(p: Projecto, caminhoDoProjecto: string, pecaId: string): Promise<void> {
+/** Sobe o vídeo; com as versões ligadas, sobe-o como a versão seguinte, com o projecto que o fez. */
+async function subirVideo(p: Projecto, x: Exportacao, pecaId: string): Promise<Subida> {
+  const em = () => new Date().toISOString();
+  if (GUARDAR_NO_HUB) {
+    const v = await comProgresso(p.id, "final", pecaId, (subidaId) => subirVersao({ subidaId, pecaId, video: x.ficheiro, projecto: p }));
+    return {
+      peca_id: pecaId, em: em(), url: v.video.fileUrl, e_a_arte: v.avisos.length === 0 && !v.erro_ao_gravar,
+      por_gravar: v.erro_ao_gravar ? v.video : null, numero: v.numero, avisos: v.avisos,
+    };
+  }
+  const r = await comProgresso(p.id, "final", pecaId, (subidaId) =>
+    hub.subirParaAPeca({ subidaId, pecaId, caminho: x.ficheiro, tipo: "final" }),
+  );
+  return {
+    peca_id: pecaId, em: em(), url: r.ficheiro.fileUrl, e_a_arte: r.passou_a_arte_da_peca, por_gravar: r.erro_ao_gravar ? r.ficheiro : null,
+  };
+}
+
+/** Sobe o que ainda não subiu: o vídeo final e a capa. Se falhar a meio, continua daí, sem repetir o que já lá está. */
+export async function subirEntrega(p: Projecto, pecaId: string): Promise<void> {
   const id = p.id;
   if (estadoDe(id).aSubir) return;
-  mudar(id, { erroSubida: null });
+  mudar(id, { erroSubida: null, aSubir: "final" });
   // Só mexe na exportação que se está a subir: se entretanto se exportou outra, essa ainda não subiu.
-  const registar = (ficheiro: Exportacao, m: Partial<Exportacao>) => {
+  const registar = (x: Exportacao, m: Partial<Exportacao>) => {
     const u = estadoDe(id).ultima;
-    if (u && u.em === ficheiro.em) mudar(id, { ultima: { ...u, ...m } });
+    if (u && u.em === x.em) mudar(id, { ultima: { ...u, ...m } });
   };
   try {
+    await recusarEmTeste();
     const x = estadoDe(id).ultima;
     if (!x) throw new Error("Exporta o vídeo primeiro.");
-    if (x.subida?.peca_id !== pecaId) {
-      const r = await subirUm(id, "final", pecaId, x.ficheiro, "final");
-      registar(x, {
-        subida: { peca_id: pecaId, em: new Date().toISOString(), url: r.ficheiro.fileUrl, e_a_arte: r.passou_a_arte_da_peca },
-      });
+    await recusarSeFechada(pecaId);
+    let subida = x.subida?.peca_id === pecaId ? x.subida : null;
+    if (!subida) {
+      subida = await subirVideo(p, x, pecaId);
+      registar(x, { subida });
+      if (subida.por_gravar) throw new Error("O vídeo está no Drive, mas não ficou gravado na peça.");
+    } else if (subida.por_gravar) {
+      const e_a_arte = await hub.gravarVideo(pecaId, subida.por_gravar);
+      registar(x, { subida: { ...subida, e_a_arte, por_gravar: null } });
     }
     const imagem = p.capa?.imagem;
-    if (imagem && x.capa_subida !== imagem) {
-      await subirUm(id, "capa", pecaId, imagem, "capa");
-      registar(x, { capa_subida: imagem });
-    }
-    if (x.projecto_subido !== p.revisao) {
-      await subirUm(id, "projecto", pecaId, caminhoDoProjecto, "projecto", `${nomeDeFicheiro(p.peca.titulo)}.hnestudio`);
-      registar(x, { projecto_subido: p.revisao });
+    if (imagem && !capaSubiu(x, pecaId, imagem)) {
+      await comProgresso(id, "capa", pecaId, (subidaId) => hub.subirParaAPeca({ subidaId, pecaId, caminho: imagem, tipo: "capa" }));
+      registar(x, { capa_subida: { peca_id: pecaId, imagem } });
     }
   } catch (e) {
     mudar(id, { erroSubida: e instanceof Error ? e.message : String(e) });
@@ -291,12 +341,18 @@ export async function subirEntrega(p: Projecto, caminhoDoProjecto: string, pecaI
   }
 }
 
-/** Um ficheiro solto para a pasta da peça (ex.: um bruto comprimido). Devolve o nome com que ficou. */
+export const capaSubiu = (x: Exportacao | null, pecaId: string | null, imagem: string) =>
+  x?.capa_subida?.peca_id === pecaId && x.capa_subida.imagem === imagem;
+
+/** Um ficheiro solto para a pasta da peça. Devolve o nome com que ficou. */
 export async function subirOutro(id: string, pecaId: string, caminho: string, tipo: TipoDeFicheiro): Promise<string | null> {
   if (estadoDe(id).aSubir) return null;
-  mudar(id, { erroSubida: null });
+  mudar(id, { erroSubida: null, aSubir: "outro" });
   try {
-    const r = await subirUm(id, "outro", pecaId, caminho, tipo);
+    await recusarEmTeste();
+    await recusarSeFechada(pecaId);
+    const r = await comProgresso(id, "outro", pecaId, (subidaId) => hub.subirParaAPeca({ subidaId, pecaId, caminho, tipo }));
+    if (r.erro_ao_gravar) throw new Error(`«${r.ficheiro.fileName ?? "O ficheiro"}» está no Drive, mas não ficou gravado na peça: ${r.erro_ao_gravar}`);
     return r.ficheiro.fileName ?? "ficheiro";
   } catch (e) {
     mudar(id, { erroSubida: e instanceof Error ? e.message : String(e) });

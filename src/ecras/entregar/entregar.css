@@ -1,8 +1,8 @@
 /* F4 · Ecrã Entregar */
 .entregar-grelha { display: flex; gap: 16px; align-items: flex-start; }
 .entregar-passos { flex: 1; min-width: 0; max-width: 860px; display: flex; flex-direction: column; gap: 12px; }
-.entregar-hub { width: 320px; flex: none; position: sticky; top: 16px; }
-.entregar-hub p { margin: 0; }
+.entregar-lado { width: 340px; flex: none; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.entregar-lado p { margin: 0; }
 .entregar-topo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .entregar-topo .cresce { flex-basis: 260px; }
 .entregar-numero {
@@ -23,6 +23,6 @@
 .entregar-outro select { height: 34px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); background: var(--input); color: var(--fg); font: inherit; padding: 0 8px; }
 @media (max-width: 1180px) {
   .entregar-grelha { flex-direction: column-reverse; align-items: stretch; }
-  .entregar-hub { width: auto; position: static; }
+  .entregar-lado { width: auto; position: static; }
 }
 .entregar p a { color: var(--pri-text); font-weight: 600; }
