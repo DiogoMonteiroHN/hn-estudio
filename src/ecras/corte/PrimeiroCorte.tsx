@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
+import { mostrarTrecho } from "./visorEventos";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, type ElementoNoEcra } from "../base/zonaSegura";
 import { avisoDeDuracao } from "../base/destinos";
@@ -395,6 +396,11 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: M
               <div className="corte-nome">{s.motivo}</div>
               <div className="mut mono">{nomes[s.bruto_id] ?? "?"} · {intervalo(s)}</div>
             </div>
+            <Botao
+              onClick={() => mostrarTrecho({ bruto_id: s.bruto_id, inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo })}
+            >
+              Ver
+            </Botao>
             {s.estado === "pendente" ? (
               <div className="corte-linha">
                 <Botao onClick={() => decidir([s.id], "aceite")}>Aceitar</Botao>
