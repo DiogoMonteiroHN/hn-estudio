@@ -17,8 +17,6 @@ pub const MINIMA_MS: f64 = 240.0;
 const MAXIMA_MS: i64 = 1200;
 /// Obturador, em fotogramas: três vezes os 180° do cinema. É o rasto que esconde a troca.
 const OBTURADOR: f32 = 1.5;
-/// Aceleração: a velocidade no corte é esta vez a média.
-const FORCA_DA_CURVA: f32 = 4.0;
 /// Quanto cresce a imagem na aproximação, de ponta a ponta.
 const APROXIMA: f32 = 2.4;
 /// A troca de um plano pelo outro dura isto para cada lado do corte (parte da passagem): só no pico da velocidade.
@@ -72,10 +70,16 @@ pub struct Janela {
     pub fim: usize,
     pub direcao: f64,
     pub centro: [f64; 2],
+    pub aceleracao: f64,
 }
 
 fn fps_de(p: &Projecto) -> f64 {
     if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 }
+}
+
+/// Os planos da linha do tempo, cada um a apontar para o ficheiro da câmara que se vê: é dela que sobra imagem.
+fn planos(p: &Projecto) -> Vec<Clip> {
+    crate::corte::exportar::clips_de_video(p).iter().map(|c| crate::camaras::imagem(p, c)).collect()
 }
 
 /// Até onde se pode usar o bruto antes da entrada e depois da saída de um clip, em ms do bruto: não se sai do plano que a
@@ -90,7 +94,7 @@ fn margens(p: &Projecto, c: &Clip) -> (f64, f64) {
 
 /// As transições que saem, por ordem. Uma que não caiba (ou cujo clip já não existe, ou passou a ser o primeiro) não vem.
 pub fn janelas(p: &Projecto) -> Vec<Janela> {
-    let clips = crate::corte::exportar::clips_de_video(p);
+    let clips = planos(p);
     let fps = fps_de(p);
     let imagens = crate::corte::exportar::imagens_por_clip(&clips, fps);
     let mut v = Vec::new();
@@ -117,6 +121,7 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
                     inicio: corte - antes, corte, fim: corte + depois,
                     direcao: numero(t.direcao, -360.0, 720.0, 180.0).rem_euclid(360.0),
                     centro: t.centro.map(|x| numero(x, 0.1, 0.9, 0.5)),
+                    aceleracao: numero(t.aceleracao, 2.0, 6.0, 4.0),
                 });
             }
         }
@@ -128,7 +133,7 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
 /// O que se lê a mais nas imagens `quais` do vídeo, pela ordem em que faz falta, e quantos fotogramas de cada: antes do
 /// corte, o plano que entra; depois, o que sai.
 pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, usize)> {
-    let clips = crate::corte::exportar::clips_de_video(p);
+    let clips = planos(p);
     let fps = fps_de(p);
     let mut sai = vec![];
     for j in janelas {
@@ -164,6 +169,16 @@ pub fn alcance(janelas: &[Janela], clip_id: &str, imagens: usize) -> Range<i64> 
     let antes = janelas.iter().find(|j| j.clip_id == clip_id).map_or(0, |j| j.corte - j.inicio);
     let depois = janelas.iter().find(|j| j.sai_id == clip_id).map_or(0, |j| j.fim - j.corte);
     -(antes as i64)..(imagens + depois) as i64
+}
+
+/// A direcção de uma passagem pelo movimento do fim de um plano e do princípio do outro (parte do quadro por fotograma).
+/// Se vão para lados diferentes, manda o mais rápido. Abaixo de um nada, está tudo parado.
+pub fn direcao(sai: (f64, f64), entra: (f64, f64)) -> Option<f64> {
+    const PARADO: f64 = 0.002;
+    let soma = (sai.0 + entra.0, sai.1 + entra.1);
+    let forte = if sai.0.hypot(sai.1) >= entra.0.hypot(entra.1) { sai } else { entra };
+    let (x, y) = if soma.0 * forte.0 + soma.1 * forte.1 > 0.0 { soma } else { forte };
+    (forte.0.hypot(forte.1) > PARADO).then(|| (y.atan2(x).to_degrees().rem_euclid(360.0) / 90.0).round() * 90.0 % 360.0)
 }
 
 // ── As contas de cada fotograma ──
@@ -258,7 +273,7 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
     let c = (j.corte - j.inicio) as f32 / total;
     let meia = OBTURADOR / total / 2.0;
     let (fl, fa) = (l as f32, a as f32);
-    // Desfocado não tem pormenor: lê-se de uma versão reduzida e faz-se a metade do tamanho, quatro vezes mais depressa.
+    // Desfocado não tem pormenor: lê-se de uma versão reduzida e, se for muito, faz-se a metade do tamanho (4 vezes mais depressa).
     let reduzir = |p: &[u8], nivel: u32| {
         let mut v = (p.to_vec(), l, a);
         for _ in 0..nivel {
@@ -267,7 +282,7 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
         v
     };
     let por = |fica: &mut [u8], nivel: u32, f: &dyn Fn(f32, f32) -> [f32; 3]| {
-        let e = if nivel == 0 { 1 } else { 2 };
+        let e = if nivel < 2 { 1 } else { 2 };
         let (ml, ma) = (l / e, a / e);
         let mut pequena = vec![0u8; if e == 1 { 0 } else { ml * ma * 3 }];
         let alvo: &mut [u8] = if e == 1 { &mut *fica } else { &mut pequena };
@@ -284,7 +299,7 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
         }
     };
     // Os que andam: tantas amostras quantas o rasto pede, e a redução que apaga o espaço entre elas.
-    let (s0, s1) = (caminho(q - meia, c, FORCA_DA_CURVA), caminho(q + meia, c, FORCA_DA_CURVA));
+    let (s0, s1) = (caminho(q - meia, c, j.aceleracao as f32), caminho(q + meia, c, j.aceleracao as f32));
     let amostras = |rasto: f32| (rasto / 3.0).ceil().clamp(1.0, AMOSTRAS);
     let nivel_de = |rasto: f32, k: f32| if rasto < 6.0 { 0 } else if rasto / k < 3.5 { 1 } else { 2 };
     let mistura = suave(c - TROCA, c + TROCA, q);
@@ -453,7 +468,7 @@ mod testes {
         let (l, a) = (36usize, 64usize);
         let (escuro, claro) = (vec![60u8; l * a * 3], vec![180u8; l * a * 3]);
         for codigo in [Codigo::Movimento, Codigo::Foco, Codigo::Aproximacao, Codigo::Luz] {
-            let j = Janela { clip_id: "c".into(), sai_id: "a".into(), codigo, inicio_ms: 0.0, corte_ms: 0.0, fim_ms: 0.0, inicio: 0, corte: 12, fim: 24, direcao: 0.0, centro: [0.5, 0.5] };
+            let j = Janela { clip_id: "c".into(), sai_id: "a".into(), codigo, inicio_ms: 0.0, corte_ms: 0.0, fim_ms: 0.0, inicio: 0, corte: 12, fim: 24, direcao: 0.0, centro: [0.5, 0.5], aceleracao: 4.0 };
             let medias: Vec<f64> = (0..24)
                 .map(|n| {
                     let (mut fica, outro) = if n < 12 { (escuro.clone(), &claro) } else { (claro.clone(), &escuro) };
@@ -467,8 +482,16 @@ mod testes {
     }
 
     #[test]
+    fn a_direcao_vai_atras_do_que_se_mexe() {
+        assert_eq!(direcao((0.02, 0.003), (0.01, 0.0)), Some(0.0));
+        assert_eq!(direcao((0.0, 0.0), (0.0, -0.02)), Some(270.0));
+        assert_eq!(direcao((-0.03, 0.0), (0.01, 0.0)), Some(180.0), "manda o mais rápido");
+        assert_eq!(direcao((0.0005, 0.0), (0.0, 0.0005)), None);
+    }
+
+    #[test]
     fn a_curva_acelera_ate_ao_corte_e_trava_sem_saltar() {
-        let v: Vec<f32> = (0..=100).map(|i| caminho(i as f32 / 100.0, 0.4, FORCA_DA_CURVA)).collect();
+        let v: Vec<f32> = (0..=100).map(|i| caminho(i as f32 / 100.0, 0.4, 4.0)).collect();
         assert!(v[0] == 0.0 && (v[40] - 0.4).abs() < 1e-5 && v[100] == 1.0 && v.windows(2).all(|p| p[1] >= p[0]));
         assert!(((v[41] - v[40]) - (v[40] - v[39])).abs() < 0.004, "a velocidade é a mesma dos dois lados do corte");
         assert_eq!([0.0f32, 5.0, 12.0, 25.0, -3.0].map(|x| espelho(x, 10.0)), [0.0, 5.0, 8.0, 5.0, 3.0]);

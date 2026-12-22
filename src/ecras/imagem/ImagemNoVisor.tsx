@@ -4,12 +4,15 @@ import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore 
 import { invoke } from "@tauri-apps/api/core";
 import { eNeutra } from "../corte/corDoClip";
 import { usePreviaDaCor, type VistaDaCor } from "../corte/corNoVisor";
+import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
+import { useCopiasProntas } from "../corte/visorEventos";
 import { imagemDoClip, mudaAlgumaCoisa } from "./doClip";
 import { temLuz } from "./valoresDaLuz";
 import { lerFolha, lerQuadros, type QuadrosDoClip } from "./lerEfeitos";
-import { lerTabelas, MotorDoVisor, type Folha, type Quadro, type Tabelas } from "./motor";
+import { lerTabelas, MotorDoVisor, type Folha, type Janela, type Plano, type Quadro, type Tabelas } from "./motor";
+import { Sombra } from "./sombra";
 
 // ── Enquanto se arrasta ──
 // A mudança vai directa ao visor sem mexer no projecto, que só muda ao largar. `isolar` mostra o que «mudar só uma cor»
@@ -46,6 +49,7 @@ export function useQuererAImagem() {
 // ── O que se pede ao Rust ──
 // Guarda-se pelo conteúdo do pedido: voltar atrás, ou passar de plano, não pede outra vez.
 const GUARDADAS = 48;
+const SEM_JANELAS: Janela[] = [];
 class Pedidos<T> {
   private readonly prontos = new Map<string, T>();
   private readonly aCaminho = new Set<string>();
@@ -69,6 +73,7 @@ class Pedidos<T> {
 const tabelas = new Pedidos<Tabelas>();
 const quadros = new Pedidos<QuadrosDoClip>();
 const folhas = new Pedidos<Folha>();
+const janelas = new Pedidos<Janela[]>();
 
 interface PedidoDoClip {
   clip: Clip;
@@ -79,6 +84,15 @@ interface PedidoDoClip {
   /** Vazia sem efeitos nem luz. */
   chaveDosEfeitos: string;
 }
+
+/** O que decide a janela de cada transição (`janelas`, em `transicoes.rs`); as transcrições e as legendas não contam. */
+const paraAsJanelas = (p: Projecto): Projecto => ({
+  ...p,
+  corte: { transcricoes: [], sugestoes: [] },
+  legendas: { ...p.legendas, blocos: [], textos: [] },
+  ia: { planos: p.ia?.planos ?? [], decisoes: [] },
+  imagem: { clips: [], transicoes: p.imagem.transicoes },
+});
 
 /** O projecto só com o que os efeitos precisam: as transcrições e as legendas pesam e não contam. */
 const leve = (p: Projecto, i: ImagemDoClip): Projecto => ({
@@ -102,6 +116,18 @@ function pedir(p: Projecto, x: PedidoDoClip, pronta: () => void, falhou: (e: str
   }
 }
 
+/** Um dos dois planos de uma transição, com o que é preciso para o desenhar. */
+interface Lado {
+  clip: Clip;
+  tabelas: Tabelas | null;
+  efeitos: QuadrosDoClip | null;
+}
+export interface PassagemNoVisor {
+  janela: Janela;
+  sai: Lado;
+  entra: Lado;
+}
+
 interface DoVisor {
   /** Há planos com imagem profissional: a tela existe (escondida nos outros), para não se atrasar no corte. */
   ha: boolean;
@@ -110,6 +136,7 @@ interface DoVisor {
   efeitos: QuadrosDoClip | null;
   /** Onde o plano à vista começa, na linha do tempo. */
   inicio_ms: number;
+  passagens: PassagemNoVisor[];
   falhou: (e: string) => void;
   erro: string | null;
 }
@@ -124,6 +151,17 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
   const ultimas = useRef<{ clip: string; tabelas?: Tabelas; efeitos?: QuadrosDoClip } | null>(null);
   const { linha_do_tempo, imagem: daPeca, destino, ritmo, brutos } = projecto;
 
+  const comTransicoes = (daPeca.transicoes ?? []).length > 0;
+  const planosVistos = projecto.ia?.planos;
+  const chaveDasJanelas = useMemo(
+    () => (comTransicoes ? JSON.stringify([daPeca.transicoes, clipsDeVideo(projecto).map((c) => ({ ...c, cor: null })), destino.fps, projecto.gravacoes, brutos.map((b) => [b.id, b.media.duracao_ms]), (planosVistos ?? []).map((v) => [v.bruto_id, v.inicio_ms, v.fim_ms])]) : ""),
+    [comTransicoes, daPeca, linha_do_tempo, destino, brutos, planosVistos], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  useEffect(() => {
+    if (chaveDasJanelas && !erro) janelas.pedir(chaveDasJanelas, () => invoke<Janela[]>("imagem_janelas", { projecto: paraAsJanelas(projecto) }), refrescar, falhou);
+  });
+  const doProjecto = (chaveDasJanelas && janelas.ver(chaveDasJanelas)) || SEM_JANELAS;
+
   const pedidos = useMemo(() => {
     const musica = linha_do_tempo.faixas.find((f) => f.musica)?.musica;
     const batidas = [musica?.caminho, musica?.inicio_no_ficheiro_ms, ritmo?.ficheiro, ritmo?.batidas_ms];
@@ -131,7 +169,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
       const aMexer = p?.clip_id === clip.id ? p : null;
       const imagem = aMexer?.imagem ?? imagemDoClip(projecto, clip.id);
       const isolar = Boolean(aMexer?.isolar);
-      if (!mudaAlgumaCoisa(imagem) && !isolar && !(sempre && clip.id === clipId)) return [];
+      const passa = doProjecto.some((j) => j.clip_id === clip.id || j.sai_id === clip.id);
+      if (!mudaAlgumaCoisa(imagem) && !isolar && !passa && !(sempre && clip.id === clipId)) return [];
       const c = corAMexer?.clip_id === clip.id ? corAMexer.cor : (clip.cor ?? null);
       const cor = eNeutra(c) ? null : c;
       const media = brutos.find((b) => b.id === clip.bruto_id)?.media;
@@ -139,11 +178,11 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao], isolar]),
         chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem))
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas])
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas])
           : "",
       }];
     });
-  }, [p, corAMexer, sempre, clipId, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p, corAMexer, sempre, clipId, doProjecto, chaveDasJanelas, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sem lista de dependências nas folhas: só se sabe quais são quando chegam os quadros.
   useEffect(() => {
@@ -163,6 +202,11 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
     tabelas: (usa && (t ?? ultimas.current?.tabelas)) || null,
     efeitos: (usa && agora?.chaveDosEfeitos && (q ?? ultimas.current?.efeitos)) || null,
     inicio_ms: agora?.clip.posicao_ms ?? 0,
+    passagens: erro ? [] : doProjecto.flatMap((janela) => {
+      const [sai, entra] = [janela.sai_id, janela.clip_id].map((id) => pedidos.find((x) => x.clip.id === id));
+      const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null });
+      return sai && entra ? [{ janela, sai: lado(sai), entra: lado(entra) }] : [];
+    }),
     falhou,
     erro,
   };
@@ -208,17 +252,21 @@ export function useMedidaDaUnha(): MedidaDaUnha | null {
 /** Até onde se vê a imagem sem cor, a contar da esquerda. */
 const CORTE: Record<VistaDaCor, number> = { depois: 0, metade: 0.5, antes: 1 };
 
+/** Com quanta antecedência se vão buscar os planos de uma transição. */
+const PREPARAR_MS = 1500;
+
 /** Abaixo disto a tela passa a metade do tamanho: mais vale fluida do que a tremer. */
 const LENTO_MS = 45;
 
 export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVisor; t: number; fps: number; vista: VistaDaCor; destino: [number, number] }) {
   const lugar = useRef<HTMLDivElement>(null);
+  const urls = useCopiasProntas();
   /** Quantas vezes a placa gráfica se foi abaixo: recomeça-se com uma tela nova, até três vezes. */
   const [perdidas, setPerdidas] = useState(0);
-  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, n: 0, noClip: 0, corte: 0 });
+  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, n: 0, noClip: 0, corte: 0, t: 0, passagens: imagem.passagens, urls });
   const n = Math.floor((t * fps) / 1000 + 0.01);
   // Os clips começam no fotograma mais próximo do instante deles, como em `imagens_por_clip` na exportação.
-  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista] };
+  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, passagens: imagem.passagens, urls };
   const { falhou } = imagem;
   const [l, a] = destino;
 
@@ -244,9 +292,17 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     let antes = 0;
     let medido = 0;
     let lentos = 0;
+    const sombras = [new Sombra(), new Sombra()] as const;
+    const porFolhas = (e: QuadrosDoClip | null) =>
+      (e?.folhas ?? []).filter((f) => {
+        const folha = folhas.ver(chaveDaFolha(f, l));
+        if (folha) m.porFolha(f, folha);
+        return folha;
+      }).length;
+    const quadroDe = (e: QuadrosDoClip | null, noClip: number): Quadro | null => e?.quadros[Math.max(0, Math.min(e.quadros.length - 1, noClip + e.antes))] ?? null;
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
-      const { tabelas: tab, efeitos, n, noClip, corte } = estado.current;
+      const { tabelas: tab, efeitos, n, noClip, corte, t, passagens, urls } = estado.current;
       if (!tab) {
         sitio.dataset.pronta = "nao";
         desenhada = null;
@@ -254,15 +310,27 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         return;
       }
       const video = sitio.parentElement?.querySelector<HTMLVideoElement>("video.activo");
+      // As sombras preparam-se antes de fazerem falta: a primeira é o plano que entra, a segunda o que sai.
+      const x = passagens.find((x) => t >= x.janela.inicio_ms - PREPARAR_MS && n < x.janela.fim);
+      const dentro = x && n >= x.janela.inicio ? x : undefined;
+      const corteMs = x?.entra.clip.posicao_ms ?? 0;
+      if (x) {
+        const [entra, sai] = [x.entra.clip, x.sai.clip];
+        const aTocar = Boolean(video && !video.paused);
+        const desde = Math.max(t, x.janela.inicio_ms) - corteMs;
+        if (urls[entra.bruto_id] && t < corteMs) sombras[0].ir(urls[entra.bruto_id], entra.entrada_ms + desde * entra.velocidade, entra.velocidade, aTocar && Boolean(dentro));
+        else sombras[0].video.pause();
+        if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], sai.saida_ms + Math.max(0, t - corteMs) * sai.velocidade, sai.velocidade, aTocar && t >= corteMs);
+      } else sombras.forEach((s) => s.video.paused || s.video.pause());
       if (!video || video.readyState < 2 || video.seeking) return;
-      const quadro = efeitos?.quadros[Math.max(0, Math.min(efeitos.quadros.length - 1, noClip))] ?? null;
-      let postas = 0;
-      for (const f of efeitos?.folhas ?? []) {
-        const folha = folhas.ver(chaveDaFolha(f, l));
-        if (folha) postas++;
-        if (folha) m.porFolha(f, folha);
-      }
-      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}`;
+      const quadro = quadroDe(efeitos, noClip);
+      const antesDoCorte = Boolean(dentro && n < dentro.janela.corte);
+      const sombra = dentro && sombras[antesDoCorte ? 0 : 1];
+      const outro = dentro && (antesDoCorte ? dentro.entra : dentro.sai);
+      // Sem o outro plano à mão vê-se o corte seco, e desenha-se outra vez quando ele chegar.
+      const pronta = sombra?.pronta && outro?.tabelas ? sombra : undefined;
+      const postas = porFolhas(efeitos) + porFolhas(pronta ? outro!.efeitos : null);
+      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}|${pronta?.video.currentTime}`;
       if (desenhada?.chave === chave && desenhada.tabelas === tab && desenhada.quadro === quadro) return;
       desenhada = { chave, tabelas: tab, quadro };
       desenhado = quadro;
@@ -271,9 +339,21 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         if (lentos > 20) [tela.width, tela.height] = [Math.round(l / 2), Math.round(a / 2)];
       }
       antes = agora;
-      m.porTabelas(tab);
-      m.desenhar(video, [video.videoWidth, video.videoHeight], [l, a], n, corte, quadro);
-      if (aMedir > 0 && (video.paused || agora - medido > MEDIR_A_TOCAR_MS)) {
+      const este: Plano = { fonte: video, medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro };
+      if (dentro && pronta && outro?.tabelas) {
+        const v = pronta.video;
+        const doCorte = n - dentro.janela.corte;
+        const dura = Math.round((outro.clip.posicao_ms * fps) / 1000);
+        const lado: Plano = { fonte: v, medidas: [v.videoWidth, v.videoHeight], tabelas: outro.tabelas, quadro: quadroDe(outro.efeitos, antesDoCorte ? doCorte : n - dura) };
+        const [sai, entra] = antesDoCorte ? [este, lado] : [lado, este];
+        m.desenharPassagem(sai, entra, dentro.janela, [l, a], n, corte);
+        sitio.dataset.passagem = dentro.janela.codigo;
+      } else {
+        delete sitio.dataset.passagem;
+        m.porTabelas(tab);
+        m.desenhar(video, este.medidas, [l, a], n, corte, quadro);
+      }
+      if (aMedir > 0 && !dentro && (video.paused || agora - medido > MEDIR_A_TOCAR_MS)) {
         medido = agora;
         porMedida(quadro?.luz ? m.medirNaUnha([l, a], quadro) : null);
       }
@@ -287,9 +367,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       naTela = null;
       desenhado = null;
       tela.removeEventListener("webglcontextlost", perdeu);
+      sombras.forEach((s) => s.largar());
       m.largar();
     };
-  }, [l, a, falhou, perdidas]);
+  }, [l, a, fps, falhou, perdidas]);
 
   return <div ref={lugar} className="visor-imagem" data-pronta="nao" aria-hidden="true" />;
 }

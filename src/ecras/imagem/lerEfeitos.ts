@@ -6,11 +6,13 @@ export interface QuadrosDoClip {
   /** Chaves das folhas que este clip usa. */
   folhas: string[];
   quadros: Quadro[];
+  /** Quantos dos primeiros são de antes do princípio do clip (numa passagem). */
+  antes: number;
 }
 
 export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
   const tamanho = new DataView(bytes).getUint32(0, true);
-  const { folhas, imagens } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, tamanho))) as { folhas: string[]; imagens: number };
+  const { folhas, imagens, antes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, tamanho))) as { folhas: string[]; imagens: number; antes: number };
   const v = new Float32Array(bytes, 4 + tamanho);
   let k = 0;
   const plana = () => Array.from(v.subarray(k, (k += 6))) as unknown as Plana;
@@ -28,7 +30,7 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
     return { base: tem ? base : null, luz, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
-  return { folhas, quadros };
+  return { folhas, quadros, antes };
 }
 
 export function lerFolha(bytes: ArrayBuffer): Folha {

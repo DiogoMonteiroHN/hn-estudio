@@ -39,6 +39,7 @@ import { LuzProfissional, LuzSimples } from "../imagem/Luz"; // imagem
 import { ContaDaEnvato } from "../envato/Conta"; // Envato
 import { EnvatoNoPlano, EnvatoNoSom } from "../envato/Painel"; // Envato
 import { EfeitosEVozes } from "../envato/Sons"; // Envato
+import { PassagemProfissional, PassagemSimples } from "../imagem/Passagens"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
@@ -76,7 +77,9 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
   { onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
+  { onde: "efeitos", modo: "simples", Componente: PassagemSimples }, // imagem
   { onde: "efeitos", modo: "simples", Componente: EfeitosSimples }, // imagem
+  { onde: "efeitos", modo: "profissional", Componente: PassagemProfissional }, // imagem
   { onde: "efeitos", modo: "profissional", Componente: EfeitosProfissional }, // imagem
   { onde: "linha-do-tempo", Componente: LinhaDosEfeitos }, // imagem
   { onde: "som", modo: "simples", Componente: SomParaOObjectivo }, // ritmo

@@ -1365,6 +1365,26 @@ mod testes {
             std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
             std::fs::write(pasta.join(format!("{nome}.quadros")), imagem::quadros_para_o_visor(&p, "c")).unwrap();
         }
+        // As transições: da carta para a mesma ao contrário e com os canais trocados, em quatro instantes de cada.
+        std::fs::write(pasta.join("neutro.tabelas"), imagem::tabelas::para_o_visor(None, None, false)).unwrap();
+        let carta = std::fs::read(pasta.join("carta.rgb")).unwrap();
+        let n = 270 * 480;
+        let outra: Vec<u8> = (0..n).rev().flat_map(|k| [carta[3 * k + 2], carta[3 * k], carta[3 * k + 1]]).collect();
+        std::fs::write(pasta.join("outra.rgb"), &outra).unwrap();
+        let gbrp = |v: &[u8]| -> Vec<u8> { [1, 2, 0].iter().flat_map(|&c| (0..n).map(move |k| (k, c))).map(|(k, c)| v[3 * k + c]).collect() };
+        use imagem::transicoes::{juntar, Codigo, Janela};
+        for (nome, codigo, direcao) in [("movimento", Codigo::Movimento, 180.0), ("movimento-baixo", Codigo::Movimento, 90.0), ("aproximacao", Codigo::Aproximacao, 0.0), ("foco", Codigo::Foco, 0.0), ("luz", Codigo::Luz, 20.0)] {
+            let j = Janela {
+                clip_id: "c".into(), sai_id: "a".into(), codigo, inicio_ms: 0.0, corte_ms: 0.0, fim_ms: 0.0, inicio: 10, corte: 20, fim: 34, direcao, centro: [0.4, 0.55], aceleracao: 4.0,
+            };
+            std::fs::write(pasta.join(format!("{nome}.janela")), serde_json::to_vec(&j).unwrap()).unwrap();
+            for q in [13, 18, 20, 26] {
+                let (mut fica, outro) = if q < 20 { (gbrp(&carta), gbrp(&outra)) } else { (gbrp(&outra), gbrp(&carta)) };
+                juntar(&mut fica, &outro, 270, 480, &j, q);
+                let f: Vec<u8> = (0..n).flat_map(|k| [fica[2 * n + k], fica[k], fica[n + k]]).collect();
+                std::fs::write(pasta.join(format!("{nome}-{q}.rgb")), f).unwrap();
+            }
+        }
         for (k, chave) in ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12"].iter().enumerate() {
             std::fs::write(pasta.join(format!("folha-{k}")), imagem::folha_para_o_visor(chave, 270)).unwrap();
         }

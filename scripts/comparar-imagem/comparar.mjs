@@ -71,6 +71,42 @@ try {
     }
     console.log(`${bem ? "igual " : "DIFERE"} ${caso.padEnd(15)} média ${media.toFixed(3)} · pior ${pior} em (${p % L}, ${Math.floor(p / L)})`);
   }
+  // As transições. O desfocado faz-se a metade do tamanho na exportação e inteiro no visor: a folga é maior, mas pequena.
+  for (const nome of ["movimento", "movimento-baixo", "aproximacao", "foco", "luz"]) {
+    for (const n of [13, 18, 20, 26]) {
+      const visor = await pagina.evaluate(([um, outro, tabelas, janela, l, a, n]) => {
+        const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+        const imagem = (s) => {
+          const rgb = bytes(s);
+          const img = new ImageData(l, a);
+          for (let i = 0; i < l * a; i++) img.data.set([rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2], 255], 4 * i);
+          return img;
+        };
+        const tela = Object.assign(document.createElement("canvas"), { width: l, height: a });
+        const m = motor.MotorDoVisor.criar(tela);
+        const t = motor.lerTabelas(bytes(tabelas).buffer);
+        const plano = (s) => ({ fonte: imagem(s), medidas: [l, a], tabelas: t, quadro: null });
+        m.desenharPassagem(plano(um), plano(outro), JSON.parse(atob(janela)), [l, a], n);
+        const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
+        c.drawImage(tela, 0, 0);
+        const d = Array.from(c.getImageData(0, 0, l, a).data).filter((_, i) => i % 4 !== 3);
+        m.largar();
+        return d;
+      }, [b64("carta.rgb"), b64("outra.rgb"), b64("neutro.tabelas"), b64(`${nome}.janela`), L, A, n]);
+      const exporta = readFileSync(path.join(pasta, `${nome}-${n}.rgb`));
+      const d = visor.map((v, i) => Math.abs(v - exporta[i]));
+      const media = d.reduce((x, y) => x + y, 0) / d.length;
+      const maus = d.filter((x) => x > 24).length / d.length;
+      const bem = media <= 1.5 && maus < 0.002;
+      falhou ||= !bem;
+      if (process.env.HN_VER) {
+        for (const [de, pontos] of [["visor", visor], ["video", exporta]]) {
+          execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", `${L}x${A}`, "-i", "-", path.join(process.env.HN_VER, `t-${nome}-${n}-${de}.png`)], { input: Buffer.from(pontos) });
+        }
+      }
+      console.log(`${bem ? "igual " : "DIFERE"} ${`${nome} ${n}`.padEnd(18)} média ${media.toFixed(3)} · longe ${(maus * 100).toFixed(2)} % · pior ${d.reduce((x, y) => Math.max(x, y), 0)}`);
+    }
+  }
   await navegador.close();
   process.exitCode = falhou ? 1 : 0;
 } finally {

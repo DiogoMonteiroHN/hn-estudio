@@ -141,7 +141,7 @@ void main() {
 // No fim: o grão, por cima de tudo, e a imagem direita no ecrã.
 const FIM = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform float grao, corte; uniform uint n;
+uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform float grao, corte; uniform uint n; uniform bool virar;
 out vec4 sai;
 float ruido(uint x, uint y) {
   uint v = x * 0x8da6b343u ^ y * 0xd8163841u ^ n * 0xcb1ab31fu;
@@ -149,7 +149,7 @@ float ruido(uint x, uint y) {
   return float((v ^ (v >> 15)) >> 16) / 65535.;
 }
 void main() {
-  vec2 uv = vec2(gl_FragCoord.x, tamanho.y - gl_FragCoord.y) / tamanho;
+  vec2 uv = vec2(gl_FragCoord.x, virar ? tamanho.y - gl_FragCoord.y : gl_FragCoord.y) / tamanho;
   vec3 c = texture(imagem, uv).rgb;
   if (grao > 0. && uv.x >= corte) {
     uvec2 p = uvec2(uv * destino); float l = dot(c, vec3(.2126, .7152, .0722));
@@ -157,6 +157,60 @@ void main() {
     c += s * grao * .06 * (.35 + .65 * 4. * l * (1. - l));
   }
   sai = vec4(c, 1);
+}`;
+
+// A passagem entre dois planos já acabados: as contas de `juntar`, em `imagem/transicoes.rs`. **Mudar um obriga a mudar o
+// outro.** `sai` e `entra` têm versões reduzidas (mipmaps), para o desfocado se ler com poucas amostras.
+const PASSAGEM = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D planoA, planoB; uniform vec2 tamanho, destino, centro; uniform int codigo; uniform float q, c, total, direcao, reduzida, aceleracao;
+out vec4 sai;
+float passo(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
+float caminho(float x, float f) { x = clamp(x, 0., 1.); return x < c ? c * pow(x / c, f) : 1. - (1. - c) * pow((1. - x) / (1. - c), f); }
+vec2 espelho(vec2 p) { vec2 r = mod(p, 2. * destino); return mix(r, 2. * destino - r, greaterThan(r, destino)); }
+vec3 ler(sampler2D t, vec2 p, float nivel) { vec3 v = textureLod(t, p / destino, max(0., nivel - reduzida)).rgb; return v * v; }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, tamanho.y - gl_FragCoord.y) / tamanho * destino;
+  vec3 s = vec3(0);
+  if (codigo < 2) {
+    float meia = 1.5 / total / 2., s0 = caminho(q - meia, aceleracao), s1 = caminho(q + meia, aceleracao), rasto;
+    vec2 eixo = vec2(0);
+    if (codigo == 0) {
+      int k = int(mod(floor(direcao / 90. + .5), 4.));
+      eixo = k == 0 ? vec2(1, 0) : k == 1 ? vec2(0, 1) : k == 2 ? vec2(-1, 0) : vec2(0, -1);
+      eixo *= eixo.x != 0. ? destino.x : destino.y;
+      rasto = (s1 - s0) * length(eixo);
+    } else rasto = length(max(centro, destino - centro)) * log(2.4) * (s1 - s0);
+    float k = clamp(ceil(rasto / 3.), 1., 64.), nivel = rasto < 6. ? 0. : rasto / k < 3.5 ? 1. : 2., m = passo(c - .09, c + .09, q);
+    for (float i = 0.; i < k; i++) {
+      float anda = s0 + (s1 - s0) * (i + .5) / k;
+      vec2 a = codigo == 0 ? p - eixo * anda : centro + (p - centro) * pow(2.4, -anda);
+      vec2 b = codigo == 0 ? p - eixo * (anda - 1.) : centro + (p - centro) * pow(2.4, 1. - anda);
+      if (m < 1.) s += ler(planoA, espelho(a), nivel) * (1. - m);
+      if (m > 0.) s += ler(planoB, espelho(b), nivel) * m;
+    }
+    s /= k;
+  } else if (codigo == 2) {
+    float quanto = q < c ? passo(0., 1., q / c) : passo(0., 1., (1. - q) / (1. - c)), raio = .05 * destino.x * quanto;
+    float nivel = raio < 3. ? 0. : raio < 8. ? 1. : 2., m = passo(c - .14, c + .14, q);
+    vec2 r = destino / 2. + (p - destino / 2.) / (1. + .05 * quanto);
+    for (float i = 0.; i < 64.; i++) {
+      float d = raio * sqrt((i + .5) / 64.), t = i * 2.3999632;
+      vec2 o = r + d * vec2(cos(t), sin(t));
+      if (m < 1.) { vec3 z = ler(planoA, o, nivel); s += z * z * (1. - m); }
+      if (m > 0.) { vec3 z = ler(planoB, o, nivel); s += z * z * m; }
+    }
+    s = sqrt(s / 64.);
+  } else {
+    vec2 d = vec2(cos(radians(direcao)), sin(radians(direcao))), u = p - destino / 2.;
+    float comprido = dot(abs(d), destino), meio = q < c ? .5 * pow(q / c, 1.5) : 1. - .5 * pow((1. - q) / (1. - c), 1.5);
+    float forca = passo(0., .18, q) * passo(0., .18, 1. - q), lado = (u.y * d.x - u.x * d.y) / max(destino.x, destino.y);
+    float x = dot(u, d) / comprido + .5 + .35 * lado * lado - (-.45 + 1.9 * meio), m = 1. - passo(-.16, .16, x);
+    vec3 f = mix(ler(planoA, p, 0.), ler(planoB, p, 0.), m);
+    vec3 clarao = exp(-(x / .2) * (x / .2)) * 1.35 * vec3(1, .92, .8) + exp(-(x / .55) * (x / .55)) * .8 * vec3(1, .5, .2);
+    s = 1. - (1. - f) * exp(-forca * clarao);
+  }
+  sai = vec4(sqrt(clamp(s, 0., 1.)), 1);
 }`;
 
 /** Do píxel do vídeo para outro sítio: `x' = a·x + b·y + c`, `y' = d·x + e·y + f`. */
@@ -213,6 +267,31 @@ export function caixaDe(d: Pick<Desenho, "de" | "ate">, [l, a]: [number, number]
   return [em(Math.min(...xs) - 1, l), em(Math.min(...ys) - 1, a), em(Math.max(...xs) + 1, l), em(Math.max(...ys) + 1, a)];
 }
 
+/** Uma transição que sai mesmo (`Janela` em `transicoes.rs`). Fotogramas do vídeo; `fim` já não é da passagem. */
+export interface Janela {
+  clip_id: string;
+  sai_id: string;
+  codigo: "movimento" | "aproximacao" | "foco" | "luz";
+  inicio_ms: number;
+  corte_ms: number;
+  fim_ms: number;
+  inicio: number;
+  corte: number;
+  fim: number;
+  direcao: number;
+  centro: [number, number];
+  aceleracao: number;
+}
+const CODIGOS: Janela["codigo"][] = ["movimento", "aproximacao", "foco", "luz"];
+
+/** Um plano a desenhar: o fotograma dele, a cor e o que tem por cima. */
+export interface Plano {
+  fonte: TexImageSource;
+  medidas: [number, number];
+  tabelas: Tabelas;
+  quadro: Quadro | null;
+}
+
 type Uniformes = Record<string, WebGLUniformLocation | null>;
 
 interface Programa {
@@ -225,8 +304,10 @@ interface Partes {
   forma: Programa;
   folha: Programa;
   fim: Programa;
-  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo", WebGLTexture>;
+  passagem: Programa;
+  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo" | "planoA" | "planoB", WebGLTexture>;
   quadros: [WebGLFramebuffer, WebGLFramebuffer];
+  planos: [WebGLFramebuffer, WebGLFramebuffer];
 }
 
 export class MotorDoVisor {
@@ -237,6 +318,7 @@ export class MotorDoVisor {
 
   private t: Tabelas | null = null;
   private medida = "";
+  private medidaDosPlanos = "";
   private readonly folhas = new Map<string, WebGLTexture>();
 
   /** `null` se este computador não tiver WebGL2. */
@@ -279,11 +361,18 @@ export class MotorDoVisor {
       imagem: textura(gl.TEXTURE_2D, gl.LINEAR),
       feita: textura(gl.TEXTURE_2D, gl.LINEAR),
       fundo: textura(gl.TEXTURE_2D, gl.LINEAR),
+      planoA: textura(gl.TEXTURE_2D, gl.LINEAR),
+      planoB: textura(gl.TEXTURE_2D, gl.LINEAR),
     };
+    for (const x of [tex.planoA, tex.planoB]) {
+      gl.bindTexture(gl.TEXTURE_2D, x);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     return new MotorDoVisor({
-      gl, cor: programa(COR), forma: programa(FORMA), folha: programa(FOLHA, CAIXA), fim: programa(FIM), tex,
+      gl, cor: programa(COR), forma: programa(FORMA), folha: programa(FOLHA, CAIXA), fim: programa(FIM), passagem: programa(PASSAGEM), tex,
       quadros: [gl.createFramebuffer()!, gl.createFramebuffer()!],
+      planos: [gl.createFramebuffer()!, gl.createFramebuffer()!],
     });
   }
 
@@ -324,7 +413,7 @@ export class MotorDoVisor {
    * Desenha o fotograma. `destino` são as medidas do vídeo final (a tela pode ter menos); `n` é o número do fotograma
    * no vídeo; à esquerda de `corte` (0 a 1) fica como estava. Uma folha que ainda não chegou não se desenha.
    */
-  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null) {
+  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null, alvo: WebGLFramebuffer | null = null) {
     const { gl, cor, fim, tex, quadros } = this.partes;
     const t = this.t;
     if (!t || medidas[0] === 0) return;
@@ -364,14 +453,56 @@ export class MotorDoVisor {
     this.darForma(t, destino, corte, quadro, quadro?.luz ?? null);
     if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, alvo);
     gl.useProgram(fim.p);
+    gl.uniform1i(fim.u.virar, alvo ? 0 : 1);
     gl.uniform1i(fim.u.imagem, 4);
     gl.uniform2f(fim.u.tamanho, w, h);
     gl.uniform2f(fim.u.destino, destino[0], destino[1]);
     gl.uniform1f(fim.u.grao, t.grao / 100);
     gl.uniform1f(fim.u.corte, corte);
     gl.uniform1ui(fim.u.n, n);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Desenha os dois planos, cada um acabado como sairia sozinho, e junta-os pela transição. `n` é o fotograma do vídeo. */
+  desenharPassagem(sai: Plano, entra: Plano, j: Janela, destino: [number, number], n: number, corte = 0) {
+    const { gl, passagem: p, tex, planos } = this.partes;
+    const [w, h] = [gl.canvas.width, gl.canvas.height];
+    const alvos = [tex.planoA, tex.planoB];
+    if (this.medidaDosPlanos !== `${w}x${h}`) {
+      this.medidaDosPlanos = `${w}x${h}`;
+      alvos.forEach((x, k) => {
+        gl.activeTexture(gl.TEXTURE7 + k);
+        gl.bindTexture(gl.TEXTURE_2D, x);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, planos[k]);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
+      });
+    }
+    [sai, entra].forEach((x, k) => {
+      this.porTabelas(x.tabelas);
+      this.desenhar(x.fonte, x.medidas, destino, n, corte, x.quadro, planos[k]);
+      gl.activeTexture(gl.TEXTURE7 + k);
+      gl.bindTexture(gl.TEXTURE_2D, alvos[k]);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(p.p);
+    const total = j.fim - j.inicio;
+    gl.uniform1i(p.u.planoA, 7);
+    gl.uniform1i(p.u.planoB, 8);
+    gl.uniform2f(p.u.tamanho, w, h);
+    gl.uniform2f(p.u.destino, destino[0], destino[1]);
+    gl.uniform2f(p.u.centro, j.centro[0] * destino[0], j.centro[1] * destino[1]);
+    gl.uniform1i(p.u.codigo, CODIGOS.indexOf(j.codigo));
+    gl.uniform1f(p.u.q, (n - j.inicio + 0.5) / total);
+    gl.uniform1f(p.u.c, (j.corte - j.inicio) / total);
+    gl.uniform1f(p.u.total, total);
+    gl.uniform1f(p.u.direcao, j.direcao);
+    gl.uniform1f(p.u.aceleracao, j.aceleracao);
+    gl.uniform1f(p.u.reduzida, Math.log2(destino[0] / w));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

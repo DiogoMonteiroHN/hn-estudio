@@ -244,6 +244,27 @@ function duracoesDoVideo(ficheiro) {
   return (r.stdout ?? "").trim().split(/\s+/).map(Number);
 }
 
+/** As cores que o visor mostra, em blocos (média ponto a ponto). */
+async function coresNoVisor(browser) {
+  // Média ponto a ponto: encolher a imagem com o `drawImage` deu 7,5 de diferença onde há 0,6 (medido a 22/12/2026).
+  return browser.execute((l, a) => {
+    const tela = document.querySelector(".visor-imagem canvas");
+    const [w, h] = [tela.width, tela.height];
+    const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
+    c.drawImage(tela, 0, 0);
+    const d = c.getImageData(0, 0, w, h).data;
+    const [soma, quantos] = [new Array(l * a * 3).fill(0), new Array(l * a).fill(0)];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const b = Math.floor((y * a) / h) * l + Math.floor((x * l) / w);
+        quantos[b]++;
+        for (let k = 0; k < 3; k++) soma[b * 3 + k] += d[(y * w + x) * 4 + k];
+      }
+    }
+    return soma.map((v, n) => v / quantos[Math.floor(n / 3)]);
+  }, ...GRELHA);
+}
+
 /** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
 function medidas(ficheiro) {
   const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
@@ -588,25 +609,27 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.keys("Home");
     for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");
     await browser.pause(1500);
-    // Média ponto a ponto: encolher a imagem com o `drawImage` deu 7,5 de diferença onde há 0,6 (medido a 22/12/2026).
-    const cores = await browser.execute((l, a) => {
-      const tela = document.querySelector(".visor-imagem canvas");
-      const [w, h] = [tela.width, tela.height];
-      const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
-      c.drawImage(tela, 0, 0);
-      const d = c.getImageData(0, 0, w, h).data;
-      const [soma, quantos] = [new Array(l * a * 3).fill(0), new Array(l * a).fill(0)];
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const b = Math.floor((y * a) / h) * l + Math.floor((x * l) / w);
-          quantos[b]++;
-          for (let k = 0; k < 3; k++) soma[b * 3 + k] += d[(y * w + x) * 4 + k];
-        }
-      }
-      return soma.map((v, n) => v / quantos[Math.floor(n / 3)]);
-    }, ...GRELHA);
+    const cores = await coresNoVisor(browser);
     noVisor = { t: (await visor(browser)).t, cores };
     await foto("9285-cor-profissional");
+  });
+
+  // Uma transição entre os dois primeiros planos: o visor junta os dois, e o vídeo tem de sair igual a meio dela.
+  let naPassagem = null;
+  await passo("transições: pôr uma passagem entre dois planos e vê-la no visor", async () => {
+    await separador(browser, "Efeitos");
+    await (await browser.$$(".corte-pedaco"))[1].click();
+    await esperarTexto(browser, "Passagem para este plano", 5000, "o separador Efeitos não mostrou as passagens");
+    await browser.waitUntil(() => browser.execute(() => [...document.querySelectorAll('section[aria-label="Passagem para este plano"] button')].some((b) => b.textContent.startsWith("Foco") && !b.disabled)), {
+      timeout: 10_000, interval: 200, timeoutMsg: "não deixou escolher uma passagem para o segundo plano",
+    });
+    if ((await clicarBotao(browser, "Foco")) !== "ok") throw new Error("passagem «Foco» indisponível");
+    await browser.waitUntil(() => browser.execute(() => document.querySelector(".visor-imagem")?.dataset.passagem === "foco"), {
+      timeout: 20_000, interval: 200, timeoutMsg: "o visor não mostrou a passagem",
+    });
+    await browser.pause(1500);
+    naPassagem = { t: (await visor(browser)).t, cores: await coresNoVisor(browser) };
+    await foto("9286-passagem");
   });
   await separador(browser, "Plano");
 
@@ -630,6 +653,13 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
       const { media, pior } = compararComOVideo(path.join(pastaExportar, "Teste automatico.mp4"), noVisor);
       console.log(`[imagem] visor e vídeo aos ${Math.round(noVisor.t)} ms: diferença média ${media.toFixed(1)}, pior bloco ${pior.toFixed(1)} (em 255)`);
       if (media > 3 || pior > 12) throw new Error(`o visor e o vídeo não batem certo: média ${media.toFixed(1)}, pior ${pior.toFixed(1)}`);
+    });
+  }
+  if (naPassagem) {
+    await passo("a passagem entre planos sai no vídeo como se via no visor", async () => {
+      const { media, pior } = compararComOVideo(path.join(pastaExportar, "Teste automatico.mp4"), naPassagem);
+      console.log(`[imagem] passagem aos ${Math.round(naPassagem.t)} ms: diferença média ${media.toFixed(1)}, pior bloco ${pior.toFixed(1)} (em 255)`);
+      if (media > 3 || pior > 12) throw new Error(`a passagem não bate certo: média ${media.toFixed(1)}, pior ${pior.toFixed(1)}`);
     });
   }
 

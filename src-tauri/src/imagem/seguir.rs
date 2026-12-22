@@ -372,6 +372,36 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
     Ok(Seguimento { pontos: alisar(&pontos), perdida_ms: sem_ver_ms.iter().map(|p| p[0]).collect(), sem_ver_ms, ..Default::default() })
 }
 
+/// Para onde anda a imagem entre `de_ms` e `ate_ms` (tempos do ficheiro): por fotograma, em parte da largura e da altura.
+/// Conta mais o que mais anda: numa passagem o que se nota é a mão ou a câmara, não o fundo parado.
+pub fn movimento(ficheiro: &Path, de_ms: i64, ate_ms: i64) -> Option<(f64, f64)> {
+    let (l, a) = (180usize, 320usize);
+    let sai = ferramentas::comando("ffmpeg")
+        .args(["-v", "error", "-ss", &format!("{:.3}", de_ms.max(0) as f64 / 1000.0), "-t", &format!("{:.3}", (ate_ms - de_ms).max(1) as f64 / 1000.0), "-i"])
+        .arg(ficheiro)
+        .args(["-an", "-vf", &format!("fps={FPS},scale={l}:{a}:flags=area:out_range=pc,format=gray"), "-f", "rawvideo", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let imagens: Vec<_> = sai.stdout.chunks_exact(l * a).map(|b| piramide(l, a, b)).collect();
+    let (mut x, mut y, mut peso) = (0.0f64, 0.0f64, 0.0f64);
+    for par in imagens.windows(2) {
+        for k in 0..12 * 20 {
+            let p = ((k % 12) as f32 * 14.0 + 13.0, (k / 12) as f32 * 15.0 + 17.0);
+            let Some(q) = seguir_ponto(&par[0], &par[1], p) else { continue };
+            // Um ponto que não volta ao mesmo sítio não se seguiu bem.
+            let Some(v) = seguir_ponto(&par[1], &par[0], q) else { continue };
+            if (v.0 - p.0).hypot(v.1 - p.1) > 1.0 {
+                continue;
+            }
+            let (dx, dy) = (f64::from(q.0 - p.0), f64::from(q.1 - p.1));
+            let w = dx.hypot(dy);
+            (x, y, peso) = (x + dx * w, y + dy * w, peso + w);
+        }
+    }
+    (peso > 0.0).then(|| (x / peso / l as f64, y / peso / a as f64))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -475,6 +505,19 @@ mod testes {
         assert!((c[12].0 - 0.2).abs() < 1e-9 && p.is_empty());
         let v: Vec<_> = (0..60).map(|i| (i, ((i < 10) || i >= 45).then_some((i as f64 / 60.0, 0.5)))).collect();
         assert_eq!(tapar_buracos(&v).1, vec![[10, 45]]);
+    }
+
+    #[test]
+    fn diz_para_onde_anda_a_imagem() {
+        let pasta = std::env::temp_dir().join(format!("hn-anda-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        // Uma imagem com textura a passar da direita para a esquerda, 6 píxeis em 360 por fotograma.
+        let f = pasta.join("v.mkv");
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=s=1080x640:rate=1:end_pts=1", "-vf", "loop=20:1,setpts=N/30/TB,fps=30,crop=360:640:6*n:0", "-frames:v", "12", "-c:v", "ffv1"]).arg(&f).status();
+        if !ok.is_ok_and(|s| s.success()) { eprintln!("sem ffmpeg: ignorado"); return }
+        let (x, y) = movimento(&f, 0, 400).unwrap();
+        assert!((x + 6.0 / 360.0).abs() < 0.004 && y.abs() < 0.002, "{x} {y}");
+        std::fs::remove_dir_all(pasta).unwrap();
     }
 
     #[test]

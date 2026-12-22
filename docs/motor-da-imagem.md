@@ -71,3 +71,14 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   antes e volta a acender nos 0,4 s depois de reaparecer. Um caminho seguido noutro bruto não vale.
 - **Tempo:** 6 s de 4K passaram de 12,3–12,7 s para 13,6–14,8 s (4 núcleos, sem placa, duas medições de cada).
 - **Zonas novas** (mão, fundo) entram como mais um elemento em `luz[]`, sem mudar o formato do projecto.
+
+## Transições entre planos
+- **A linha do tempo não mexe:** usa-se a imagem que sobra no bruto de cada lado do corte, sem sair do plano que a IA viu. Se falta, a
+  passagem encolhe; abaixo de 240 ms fica corte seco (`transicoes::janelas`). Legendas, títulos e som ficam por fora.
+- **Exportação:** outro ffmpeg lê só o que sobra e `transicoes.rs` junta os dois planos já acabados. Também em blocos, com a passagem na junta.
+- **Visor:** dois vídeos escondidos (`ecras/imagem/sombra.ts`) mostram o outro plano. `PASSAGEM`, em `motor.ts`, faz as mesmas contas.
+- **Medido:** pelos dois lados, com a mesma imagem, diferença média até 0,25 em 255. No ecrã, com vídeo real a 30 imagens por segundo, pior
+  bloco 5. Cerca de 10 s por passagem em 1080×1920 (4 núcleos, sem placa).
+- **Limite conhecido:** com brutos a 25 num vídeo a 30, a exportação escolhe a imagem mais próxima e o visor a última que já passou: até
+  meia imagem de diferença no que se mexe. Já era assim fora das transições.
+- **Direcção do movimento:** `seguir::movimento` mede para onde anda a imagem à volta do corte.

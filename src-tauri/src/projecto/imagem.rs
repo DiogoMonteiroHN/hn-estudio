@@ -27,6 +27,8 @@ pub struct Transicao {
     pub direcao: f64,
     /// Para onde se aproxima, de 0 a 1 no quadro. Só em `aproximacao`.
     pub centro: [f64; 2],
+    /// A velocidade no corte, em vezes a média (2 macia a 6 brusca). Só em `movimento` e `aproximacao`.
+    pub aceleracao: f64,
     /// `ia` ou `davi`.
     pub por: String,
     pub som: SomDaTransicao,
@@ -35,7 +37,7 @@ pub struct Transicao {
 impl Default for Transicao {
     fn default() -> Self {
         Transicao {
-            clip_id: String::new(), codigo: String::new(), duracao_ms: 600, corte: 0.5, direcao: 180.0, centro: [0.5, 0.5], por: String::new(),
+            clip_id: String::new(), codigo: String::new(), duracao_ms: 600, corte: 0.5, direcao: 180.0, centro: [0.5, 0.5], aceleracao: 4.0, por: String::new(),
             som: SomDaTransicao::default(),
         }
     }

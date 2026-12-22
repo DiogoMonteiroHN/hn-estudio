@@ -59,6 +59,8 @@ pub fn trechos(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> (Vec<motor::T
 struct CabecalhoDosQuadros<'a> {
     folhas: &'a [String],
     imagens: usize,
+    /// Quantos dos primeiros são de antes do princípio do clip (numa passagem).
+    antes: usize,
 }
 
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
@@ -72,13 +74,17 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let mut caderno = folhas::Caderno::default();
     let mut inicio_ms = 0;
     let mut quadros = vec![];
+    let mut antes = 0;
+    let janelas = transicoes::janelas(p);
     for (c, n) in clips.iter().zip(imagens) {
         if c.id == clip_id {
-            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, 0..n as i64, &mut caderno)).unwrap_or_default();
+            let alcance = transicoes::alcance(&janelas, clip_id, n);
+            antes = alcance.start.unsigned_abs() as usize;
+            quadros = do_clip(p, c).map(|i| efeitos::do_clip(p, c, &i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
         }
         inicio_ms += c.duracao_ms();
     }
-    let mut cabecalho = serde_json::to_vec(&CabecalhoDosQuadros { folhas: &caderno.chaves, imagens: quadros.len() }).unwrap_or_default();
+    let mut cabecalho = serde_json::to_vec(&CabecalhoDosQuadros { folhas: &caderno.chaves, imagens: quadros.len(), antes }).unwrap_or_default();
     cabecalho.resize(cabecalho.len().next_multiple_of(4), b' ');
     let mut v: Vec<f32> = Vec::new();
     for q in &quadros {
@@ -102,6 +108,31 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
 #[tauri::command(async)]
 pub fn imagem_quadros(projecto: Projecto, clip_id: String) -> tauri::ipc::Response {
     tauri::ipc::Response::new(quadros_para_o_visor(&projecto, &clip_id))
+}
+
+/// As transições que saem mesmo, com a janela que coube: o ecrã e o visor não fazem estas contas outra vez.
+#[tauri::command(async)]
+pub fn imagem_janelas(projecto: Projecto) -> Vec<transicoes::Janela> {
+    transicoes::janelas(&projecto)
+}
+
+/// Para que lado anda a imagem à volta do corte de entrada deste clip, em graus (0 direita, 90 baixo…), para a passagem ir
+/// atrás desse movimento. `None` = os dois planos estão parados.
+#[tauri::command]
+pub async fn imagem_direcao(app: tauri::AppHandle, sai: (Bruto, i64), entra: (Bruto, i64)) -> Result<Option<f64>, String> {
+    const OLHAR_MS: i64 = 350;
+    let pasta = crate::corte::copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let anda = |b: &Bruto, de: i64, ate: i64| -> Result<(f64, f64), String> {
+            let copia = crate::corte::copias::fazer(&pasta, b, &|_| {})?;
+            Ok(seguir::movimento(std::path::Path::new(&copia.caminho), de, ate).unwrap_or_default())
+        };
+        let a = anda(&sai.0, sai.1 - OLHAR_MS, sai.1)?;
+        let b = anda(&entra.0, entra.1, entra.1 + OLHAR_MS)?;
+        Ok(transicoes::direcao(a, b))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Segue o que está em `caixa` neste clip, na cópia leve do visor (faz-se se ainda não existir).

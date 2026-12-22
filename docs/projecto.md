@@ -228,7 +228,7 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
 
 `imagem.transicoes[]` (passagens entre planos, `imagem/transicoes.rs`): `clip_id` do clip que **entra**, `codigo` (`movimento`, `foco`,
 `aproximacao`, `luz`), `duracao_ms` (240 a 1200), `corte` (parte da duração antes do corte, 0,2 a 0,8), `direcao` (graus: 0 direita, 90 baixo,
-180 esquerda, 270 cima), `centro` (0 a 1), `por` e `som` (`ligado`, `volume_db`). A linha do tempo não mexe: usa-se a imagem que sobra no
+180 esquerda, 270 cima), `centro` (0 a 1), `aceleracao` (2 a 6), `por` e `som` (`ligado`, `volume_db`). A linha do tempo não mexe: usa-se a imagem que sobra no
 bruto de cada lado. O que sai de facto, já encolhido ao que há, é `transicoes::janelas`; sem espaço, é corte seco.
 
 ## Exemplo mínimo

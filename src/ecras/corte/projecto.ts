@@ -242,6 +242,8 @@ export interface Transicao {
   direcao: number;
   /** Para onde se aproxima, de 0 a 1 no quadro. */
   centro: [number, number];
+  /** Velocidade no corte: 2 (macia) a 6 (brusca). Só em `movimento` e `aproximacao`. */
+  aceleracao: number;
   por: string;
   som: { ligado: boolean; volume_db: number };
 }
