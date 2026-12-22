@@ -112,6 +112,10 @@ test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", 
   // Dividir: a segunda metade fica com o mesmo, e o keyframe continua no mesmo instante do vídeo.
   const d = e.comClips(p, e.dividir(e.clipsDeVideo(p), 1000, () => "n")!, true);
   assert.deepEqual(d.imagem.clips, [efeitos("1", 1500), efeitos("n", 500)]);
+  // O movimento de câmara também: a segunda metade continua-o de onde ia, sem saltar.
+  const aMexer = { ...p, imagem: { clips: [{ ...efeitos("1"), movimento: { inicio_ms: 0, fim_ms: 4000 } }] } } as unknown as Projecto;
+  const partido = e.comClips(aMexer, e.dividir(e.clipsDeVideo(aMexer), 1000, () => "n")!, true);
+  assert.deepEqual(partido.imagem.clips.map((x) => [x.movimento?.inicio_ms, x.movimento?.fim_ms]), [[0, 4000], [-1000, 3000]]);
   // Apagar leva-os; desfazer trá-los de volta.
   const a = e.comClips(p, e.apagar(e.clipsDeVideo(p), "1"), true);
   assert.deepEqual(a.imagem.clips, []);

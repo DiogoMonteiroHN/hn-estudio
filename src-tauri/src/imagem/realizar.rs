@@ -108,7 +108,6 @@ pub struct Camara<'a> {
     quanto: f64,
     medidas: (f64, f64),
     foco: (f64, f64),
-    dura: f64,
     /// O caminho do assunto no quadro, já alisado: um ponto por cada um do seguimento.
     caminho: Vec<(f64, f64, f64)>,
 }
@@ -129,12 +128,12 @@ impl<'a> Camara<'a> {
         // O centro do assunto que a IA viu vale mais do que um ponto solto: é à volta dele que se sabe que nada se corta.
         let foco = no_quadro(p, clip, m.foco);
         let medidas = (p.destino.largura as f64, p.destino.altura as f64);
-        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), dura: clip.duracao_ms() as f64, caminho })
+        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), caminho })
     }
 
     /// Escala e desvio (píxeis, a contar do centro) no instante `t` do clip.
     pub fn em(&self, t: f64) -> (f64, (f64, f64)) {
-        let (a, z) = (self.m.inicio_ms as f64, (self.m.fim_ms as f64).max(self.m.inicio_ms as f64 + 80.0).min(self.dura.max(80.0)));
+        let (a, z) = (self.m.inicio_ms as f64, (self.m.fim_ms as f64).max(self.m.inicio_ms as f64 + 80.0));
         let curva = self.m.curva.unwrap_or(if self.m.tipo == "golpe" { GOLPE } else { SUAVE });
         let q = bezier(curva, ((t - a) / (z - a)).clamp(0.0, 1.0));
         // Pela razão e não pela diferença: a aproximação parece andar sempre à mesma velocidade.
@@ -241,6 +240,12 @@ mod testes {
             let (e0, e1) = (cam.em(0.0).0, cam.em(4000.0).0);
             assert!(if tipo == "recuar" { e0 > 1.29 && e1 < 1.001 } else { e0 < 1.001 && e1 > 1.29 }, "{tipo}: {e0} {e1}");
         }
+        // Dividido aos 1500: a segunda metade continua de onde a primeira ficou.
+        let m = mov("aproximar", 1.3);
+        let (a, b) = (Clip { saida_ms: 2500, ..c.clone() }, Clip { entrada_ms: 2500, ..c.clone() });
+        let resto = Movimento { inicio_ms: -1500, fim_ms: 2500, ..m.clone() };
+        let (x, y) = (Camara::nova(&p, &a, &m, None).unwrap().em(1500.0), Camara::nova(&p, &b, &resto, None).unwrap().em(0.0));
+        assert!((x.0 - y.0).abs() < 1e-9 && x.0 > 1.05 && x.0 < 1.25, "{x:?} {y:?}");
         assert!(Camara::nova(&p, &c, &mov("acompanhar", 1.3), None).is_none(), "sem saber onde está, não se acompanha");
         assert!(Camara::nova(&p, &c, &mov("pirueta", 1.3), None).is_none() && Camara::nova(&p, &c, &mov("aproximar", 1.01), None).is_none());
     }
