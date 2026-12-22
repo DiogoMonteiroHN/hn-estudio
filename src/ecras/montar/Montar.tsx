@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { Botao } from "../base/componentes";
 import { Protegido } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
-import { NO_MONTAR, type LugarDoMontar, type RegistoNoMontar } from "../base/registo";
+import { NO_MONTAR, type GrupoDaIa, type LugarDoMontar, type RegistoNoMontar } from "../base/registo";
 import { SEPARADORES, type Modo, type Separador } from "../base/separadores";
 import { EscolherCamara } from "../camaras/EscolherCamara";
 import { Capa } from "../capa/Capa";
@@ -21,6 +21,7 @@ import { useProjectoDaPeca } from "./abrirProjecto";
 import { ContextoPalco, type NoMontar } from "./contexto";
 import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
+import { useMontagem } from "./montagem";
 import { useASeguir } from "./useASeguir";
 import "../corte/corte.css";
 import "./montar.css";
@@ -202,7 +203,14 @@ function ColunaDaIa({ montar }: { montar: NoMontar }) {
 }
 
 function ASeguir({ projecto }: { projecto: Projecto }) {
-  const { titulo, texto } = useASeguir(projecto);
+  const agora = useASeguir(projecto);
+  const m = useMontagem(projecto.id);
+  // Enquanto o botão grande trabalha, ou se parou a meio, o passo é esse.
+  const { titulo, texto } = m.passo
+    ? { titulo: "A IA está a montar", texto: "Podes continuar noutra coisa: o trabalho não pára." }
+    : m.erro && agora.passo === "montar"
+      ? { titulo: "Ficou a meio", texto: "Carrega em «Continuar»: começa de onde parou." }
+      : agora;
   return (
     <div className="montar-a-seguir" role="status" aria-label="A seguir">
       <strong>{titulo}</strong>
@@ -250,6 +258,12 @@ function Separadores<T extends string>(props: {
   );
 }
 
+const GRUPOS: { id: GrupoDaIa; nome: string }[] = [
+  { id: "propostas", nome: "Mais propostas da IA" },
+  { id: "preparar", nome: "Objectivo e música" },
+  { id: "passos", nome: "Passo a passo e definições" },
+];
+
 /** O que falta em cada sítio, dito ao Davi sem prometer datas. */
 const VAZIO: Partial<Record<Separador | LugarDoMontar, string>> = {
   luz: "Aqui vais acertar a luz das unhas, das mãos e do fundo em separado. Ainda não está pronto.",
@@ -263,16 +277,30 @@ function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; m
   const { passo } = useASeguir(montar.projecto);
   const agora = (x: RegistoNoMontar) => "primeiro" in x && [x.primeiro].flat().includes(passo);
   const doSitio = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
+  // Na coluna da IA, o que não é preciso agora fica recolhido por grupos (base/registo.tsx).
+  const porMontar = passo === "importar" || passo === "montar";
+  const grupoDe = (x: RegistoNoMontar): GrupoDaIa | null => {
+    const g = "grupo" in x ? x.grupo : undefined;
+    return !g || agora(x) || (g === "preparar" && porMontar) ? null : g;
+  };
   // As chaves não mudam com a ordem: um cartão que sobe não perde o que tinha aberto.
-  const aqui = [...doSitio.filter(agora), ...doSitio.filter((x) => !agora(x))];
+  const aqui = [...doSitio.filter(agora), ...doSitio.filter((x) => !agora(x) && !grupoDe(x))];
+  const grupos = GRUPOS.map((g) => ({ ...g, dele: doSitio.filter((x) => grupoDe(x) === g.id) })).filter((g) => g.dele.length > 0 && !(g.id === "propostas" && porMontar));
+  const cartao = ({ Componente }: RegistoNoMontar) => (
+    <Protegido key={NO_MONTAR.findIndex((x) => x.Componente === Componente)}><Componente {...montar} /></Protegido>
+  );
   if (aqui.length === 0) {
     const texto = modo === "profissional" ? VAZIO_PROFISSIONAL : VAZIO[onde];
     return texto ? <div className="montar-vazio"><p>{texto}</p></div> : null;
   }
   return (
     <>
-      {aqui.map(({ Componente }) => (
-        <Protegido key={NO_MONTAR.findIndex((x) => x.Componente === Componente)}><Componente {...montar} /></Protegido>
+      {aqui.map(cartao)}
+      {grupos.map((g) => (
+        <details key={g.id} className="montar-grupo" data-grupo={g.id}>
+          <summary>{g.nome}</summary>
+          <div className="montar-grupo-dentro">{g.dele.map(cartao)}</div>
+        </details>
       ))}
     </>
   );

@@ -13,6 +13,10 @@ computador do Diogo.** Para repetir: `src-tauri/src/corte/ensaio_longo.rs`.
 | Achar as pausas | 16 s |
 | Sugerir, montar e legendar 675 cortes | menos de 0,1 s; o projecto fica com 1 MB |
 | Cópia leve para o visor | 764 s (12,7 min), 1,1 GB |
+| Exportar 72 min com 675 cortes, em 1080p | 55 min no total, 4,4 GB, até 1,6 GB de memória. Cancelada aos 5 min, retomou daí |
+
+**O som acompanha a imagem até ao fim:** nessa exportação, comparada com o bruto em oito cortes do primeiro ao último (o 675.º), o desvio
+é sempre o mesmo, cerca de uma imagem: não cresce com o tempo. As duas pistas têm a mesma duração, 4320 s.
 
 Exportar 60 s de vídeo, com os cortes espalhados por 10 minutos de bruto:
 
@@ -52,18 +56,13 @@ O ecrã com 675 cortes (tempo em que fica preso, no navegador, com o lado Rust s
 - Saltar para um sítio ainda por copiar espera que a cópia lá chegue: ela faz-se do princípio para o fim.
 - Medir com brutos Sony 4K, com placa gráfica e no computador do Diogo.
 
-## Várias câmaras ou vários ficheiros da mesma aula (por construir)
-**Já funciona:** vários ficheiros seguidos. Importam-se todos, cada um é transcrito, e a linha do tempo põe-nos pela ordem da claquete
-ou, sem ela, pela de importação. Dá para trocar a ordem à mão. Exportar, legendas, procura e capítulos contam com todos.
+## Várias câmaras ou vários ficheiros da mesma aula
+**Vários ficheiros seguidos:** importam-se todos, cada um é transcrito, e a linha do tempo põe-nos pela ordem da claquete ou, sem ela, pela
+de importação. Dá para trocar a ordem à mão. Exportar, legendas, procura e capítulos contam com todos.
 
-**Não funciona:** duas câmaras ao mesmo tempo. Cada ficheiro entra a seguir ao outro e a aula aparece em duplicado, porque:
-1. Nada diz que dois brutos são do mesmo momento. O sítio natural para os acertar é o som, que as duas câmaras gravam.
-2. Só se exporta e só se vê a primeira faixa de vídeo.
-3. O som vem sempre do bruto que se vê: faltava escolher um microfone e deixá-lo do princípio ao fim.
-4. A IA propunha os cortes de cada ficheiro em separado e via repetições onde há duas câmaras.
-
-**O caminho mais simples, se o Diogo quiser:** acertar pelo som, escolher a câmara de que se usa o som, e cada plano poder trocar de
-câmara num toque, sem mudar de tempo. A linha do tempo continua com uma faixa só, e a exportação quase não muda.
+**Várias câmaras ao mesmo tempo** (o Diogo confirmou a 22/12/2026): a linha do tempo está presa ao som de uma delas e cada plano diz só que câmara se
+vê (`docs/projecto.md`, «gravacoes[]»). O ecrã de as ver lado a lado e trocar está em `src/ecras/camaras/`. Em construção: acertá-las pelo
+som, a imagem no visor e a exportação.
 
 ## A IA numa aula (22/12/2026)
 **Tudo estimado; nenhuma aula correu com a IA a sério.** Fala inventada a 140 palavras por minuto, com as contas acertadas pelos

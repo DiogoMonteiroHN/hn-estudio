@@ -20,7 +20,7 @@ Sem contar a gravação, que com placa não gasta processador. A procura de plan
 - **Uma tarefa pesada de cada vez** (`corte/pesado.rs`); a exportação passa à frente, as cópias para o Drive só correm sem mais nada.
   Todos os ffmpeg e o whisper correm abaixo da prioridade normal do Windows.
 - **No topo do Montar** vê-se o que o computador está a fazer, ou «À espera da IA». Os fotogramas de cada grupo tiram-se enquanto a IA vê o anterior.
-- **«Este computador»**, junto das definições da transcrição: o ensaio que mede tudo isto e se copia em texto. `HN_PLACA=0` desliga a leitura pela placa.
+- **«Este computador»**, no Montar, em «Passo a passo e definições»: o ensaio que mede tudo isto e se copia em texto. `HN_PLACA=0` desliga a leitura pela placa.
 
 ## O que fica de fora, e porquê
 - **Transcrição local na placa:** o whisper.cpp para Windows que usamos é o de processador. Com Vulkan ou CUDA eram precisas DLL a mais no

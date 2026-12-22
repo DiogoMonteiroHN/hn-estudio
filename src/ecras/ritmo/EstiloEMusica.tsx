@@ -35,7 +35,7 @@ export function EstiloEMusica(props: NoMontar) {
             ? [receita?.nome, musica && `«${semExtensao(musica.nome)}»`].filter(Boolean).join(" · ")
             : clipsDeVideo(projecto).length > 0
               ? "Sem música. Podes juntar uma."
-              : "Escolhe-os primeiro: o vídeo corta-se nas batidas da música."}
+              : "Opcional. Com música, os cortes seguem as batidas."}
         </span>
         <Botao aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? "Fechar" : receita || musica ? "Mudar" : "Escolher"}</Botao>
       </div>

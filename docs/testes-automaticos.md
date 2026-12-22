@@ -11,5 +11,5 @@ variável não existir, o editor abre as janelas do Windows como sempre**.
 | `HN_TESTE_ENVATO=http://127.0.0.1:<porta>` | mostra os cartões da Envato e troca o Hub e a Envato por um servidor a fingir (`e2e/envato.mjs`). Só aceita este computador: por aqui não se chega à Envato verdadeira |
 | `HN_FFMPEG`, `HN_FFPROBE`, `HN_WHISPER_CLI` | caminho das ferramentas (por omissão: ao lado do `.exe`, depois o PATH) |
 
-A análise precisa de uma transcrição: num teste sem chaves, escolher o whisper (Definições da transcrição) e ter o
+A análise precisa de uma transcrição: num teste sem chaves, escolher o whisper (Passo a passo e definições, Definições da transcrição) e ter o
 modelo descarregado, ou testar só importar → exportar com a linha do tempo montada.

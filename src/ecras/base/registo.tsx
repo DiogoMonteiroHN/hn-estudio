@@ -12,6 +12,7 @@ import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
 import { CompararVersoes } from "../versoes/CompararVersoes";
 import { NestaAula } from "../aula/NestaAula";
 import { EstePlano } from "../montar/EstePlano";
+import { MontarComIa } from "../montar/MontarComIa";
 import { CortesComAMusica, ResumoDosCortes, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
 import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
 import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
@@ -26,7 +27,6 @@ import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { TresVersoes } from "../ia/TresVersoes"; // olhos
 import { EspectadorCritico } from "../ia/Espectador"; // olhos
-import { ContaDaAula } from "../ia/ContaDaAula"; // olhos
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
@@ -51,20 +51,26 @@ export type LugarDoMontar = "ia-fez" | "ia-pedir" | "linha-do-tempo";
 export type RegistoNoMontar =
   | { onde: Separador; modo: Modo | "ambos"; Componente: ComponentType<NoMontar> }
   /** `primeiro`: sobe ao topo da coluna enquanto o passo seguinte do Davi for esse (ou um desses) (montar/aSeguir.ts). */
-  | { onde: LugarDoMontar; modo?: undefined; primeiro?: Passo | Passo[]; Componente: ComponentType<NoMontar> };
+  | { onde: LugarDoMontar; modo?: undefined; primeiro?: Passo | Passo[]; grupo?: GrupoDaIa; Componente: ComponentType<NoMontar> };
+
+/**
+ * Na coluna da IA há um caminho só, e o resto fica recolhido até se abrir (montar/Montar.tsx):
+ * `preparar` está à vista até haver montagem; `propostas` só existe depois dela; `passos` está sempre recolhido.
+ */
+export type GrupoDaIa = "preparar" | "propostas" | "passos";
 
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
-  { onde: "ia-fez", Componente: ObjectivoDoVideo }, // olhos
-  { onde: "ia-fez", Componente: ContaDaAula }, // olhos: só em vídeos compridos, antes de montar
-  { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
-  { onde: "ia-fez", Componente: AnalisarBrutos },
-  { onde: "ia-fez", Componente: VerBrutos }, // olhos
-  { onde: "ia-fez", primeiro: ["decidir", "rever"], Componente: EscolhasDaIa }, // olhos
-  { onde: "ia-fez", Componente: TresVersoes }, // olhos
+  { onde: "ia-fez", grupo: "preparar", Componente: ObjectivoDoVideo }, // olhos
+  { onde: "ia-fez", grupo: "preparar", Componente: EstiloEMusica }, // ritmo
+  { onde: "ia-fez", Componente: MontarComIa }, // ouve, vê e monta de seguida
+  { onde: "ia-fez", grupo: "passos", Componente: AnalisarBrutos },
+  { onde: "ia-fez", grupo: "passos", Componente: VerBrutos }, // olhos
+  { onde: "ia-fez", primeiro: ["responder", "decidir", "rever", "analisar"], Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", grupo: "propostas", Componente: TresVersoes }, // olhos
   { onde: "ia-fez", Componente: CompararVersoes }, // o sítio de as comparar: só se vê quando se pede
-  { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
+  { onde: "ia-fez", primeiro: "decidir", grupo: "passos", Componente: SugestoesDoCorte },
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: NestaAula }, // só em vídeos longos
   { onde: "plano", modo: "simples", Componente: EstePlano },

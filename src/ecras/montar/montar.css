@@ -78,3 +78,18 @@
 }
 /* Nas colunas estreitas um botão comprido passa a duas linhas, em vez de alargar a coluna. */
 .montar-lista .botao { white-space: normal; }
+
+/* O caminho simples: um botão grande, e os passos por onde a IA vai. */
+.montar-com-ia .botao-grande { width: 100%; }
+.montar-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--mut); }
+.montar-passos li { display: flex; align-items: center; gap: 8px; }
+.montar-passos .agora { color: var(--fg); font-weight: 700; }
+.montar-passos .feito { color: var(--fg); }
+.montar-passo-n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--lane); font-size: 12px; font-weight: 700; }
+.montar-passos .agora .montar-passo-n { background: var(--brand); color: #fff; }
+.montar-passos .feito .montar-passo-n { background: var(--ok-soft); color: var(--ok); }
+/* O que não é preciso agora: uma linha, que se abre. Um grupo sem nada dentro não aparece. */
+.montar-grupo { border-top: 1px solid var(--border); padding-top: 10px; }
+.montar-grupo:not(:has(section)) { display: none; }
+.montar-grupo > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--mut); padding: 2px 4px; }
+.montar-grupo-dentro { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }

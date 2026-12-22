@@ -1,0 +1,61 @@
+// O trabalho do botão «Montar com a IA», fora do ecrã: continua ao mudar de separador ou de peça.
+import { useSyncExternalStore } from "react";
+import { FicouPorFazer, montarPeca, type PassoDaMontagem } from "../ia/montarPeca";
+import { pararDeVer } from "../ia/VerBrutos";
+import { PARADO } from "../ia/fila";
+import { guardarRitmo } from "./tempoDeMontar";
+
+export interface Montagem {
+  /** Onde vai; `null` = parado. */
+  passo: PassoDaMontagem | null;
+  aParar: boolean;
+  /** Parou a meio: porquê, e se dá para montar sem o que falhou. */
+  erro: string | null;
+  semOResto: boolean;
+  notas: string[];
+  custou: number;
+}
+const NADA: Montagem = { passo: null, aParar: false, erro: null, semOResto: false, notas: [], custou: 0 };
+const todas = new Map<string, Montagem>();
+const ouvintes = new Set<() => void>();
+const ler = (id: string) => todas.get(id) ?? NADA;
+function mudar(id: string, m: Partial<Montagem>) {
+  todas.set(id, { ...ler(id), ...m });
+  ouvintes.forEach((f) => f());
+}
+export const useMontagem = (id: string) =>
+  useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f);
+      return () => void ouvintes.delete(f);
+    },
+    () => ler(id),
+  );
+
+/** `videoMs`: a duração do material, para se aprender quanto isto demora. `inteira`: nada estava feito quando se começou. */
+export async function montar(x: { id: string; caminho: string; dito: number; comIa: boolean; semOResto: boolean; videoMs: number; inteira: boolean }): Promise<void> {
+  const { id } = x;
+  if (ler(id).passo) return;
+  // O que já se gastou nesta peça continua a contar quando se carrega em «Continuar».
+  const antes = ler(id).erro ? ler(id).custou : 0;
+  mudar(id, { ...NADA, passo: "a_ouvir", custou: antes });
+  const comecou = Date.now();
+  try {
+    const r = await montarPeca(x.caminho, x.dito, x.comIa, {
+      passo: (passo) => mudar(id, { passo }),
+      custou: (c) => mudar(id, { custou: antes + c }),
+      parou: () => ler(id).aParar,
+    }, !x.semOResto);
+    if (x.inteira && x.comIa) guardarRitmo(Date.now() - comecou, x.videoMs);
+    mudar(id, { ...NADA, custou: antes + r.custou, notas: r.notas.filter((n) => !/^Tem \d+ perguntas? para ti$/.test(n)) });
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : String(e);
+    mudar(id, { passo: null, aParar: false, erro: erro === PARADO ? "Paraste a meio." : erro, semOResto: e instanceof FicouPorFazer });
+  }
+}
+
+export function pararMontagem(id: string) {
+  if (!ler(id).passo) return;
+  mudar(id, { aParar: true });
+  pararDeVer(id);
+}

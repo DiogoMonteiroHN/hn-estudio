@@ -98,8 +98,8 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
   // Sem ver os vídeos, a IA só monta pelo que ouviu: propõe-se vê-los primeiro.
   const porVer = temIa ? porVerNoProjecto(projecto) : 0;
   const custoDeVer = useCustoDeVer(projecto, porVer);
-  if (ouvidos === 0) return null; // primeiro ouvem-se os brutos
   const decisoes = projecto.ia.decisoes.filter((d) => d.area === "corte");
+  if (decisoes.length === 0) return null; // a primeira montagem é a do botão grande (montar/MontarComIa.tsx)
   const perguntas = decisoes.filter((d) => d.estado === "pergunta");
   const escolhas = decisoes.filter((d) => d.estado !== "pergunta");
   const fazer = (nome: string, f: (p: Projecto) => Projecto) => {
@@ -114,9 +114,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       <div className="corte-pilha-curta">
         <h2>As escolhas da IA</h2>
         <span className="mut pequeno">
-          {escolhas.length > 0
-            ? `${escolhas.length === 1 ? "Fez 1 escolha" : `Fez ${escolhas.length} escolhas`} e o vídeo ficou com ${Math.round(total / 1000)} s. Abre uma para ver porquê.`
-            : "Monta o vídeo todo sozinha e diz porquê. Desfazes ou trancas cada escolha."}
+          {`${escolhas.length === 1 ? "Fez 1 escolha" : `Fez ${escolhas.length} escolhas`} e o vídeo ficou com ${Math.round(total / 1000)} s.`}
         </span>
       </div>
 
@@ -136,43 +134,44 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       <Capitulos projecto={projecto} />
       {decisoes.length > 0 && <AprenderComEsta projecto={projecto} />}
 
-      {escolhas.length > 0 && (
-        <ul className="ia-planos">
-          {escolhas.map((d) => (
-            <Escolha key={d.id} d={d} projecto={projecto} editada={editada} fazer={fazer} trancar={() => void edicao.editar(d.trancada ? "Destrancar" : "Trancar", (p) => trancar(p, d.id))} />
-          ))}
-        </ul>
-      )}
-
-      {m.aMontar ? (
-        <p className="mut pequeno" role="status">{andamento || "A IA está a montar. Demora menos de um minuto."}</p>
-      ) : editada ? (
-        <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao corte automático», em «Mais», deixa-a montar outra vez.</p>
-      ) : (
-        <div className="corte-pilha-curta">
-          {porVer > 0 && (
-            <>
-              <span className="pequeno">A IA ainda não viu {porVer === 1 ? "1 dos vídeos" : `${porVer} dos vídeos`}. Se montar agora, escolhe só pelo que ouviu.</span>
-              <div>
-                <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={custoDeVer === null} title="Manda uns fotogramas de cada plano à Anthropic" onClick={() => custoDeVer !== null && void verTudo(projecto, caminho, custoDeVer)}>
-                  Ver com a IA primeiro
-                </Botao>
-              </div>
-              {custoDeVer !== null && <span className="mut pequeno">Ver custa cerca de {dolares(custoDeVer)}.</span>}
-            </>
+      {m.aMontar && <p className="mut pequeno" role="status">{andamento || "A IA está a montar. Demora menos de um minuto."}</p>}
+      <details className="corte-definicoes">
+        <summary>{escolhas.length === 0 ? "Montar outra vez" : `Ver ${escolhas.length === 1 ? "a escolha" : `as ${escolhas.length} escolhas`} e porquê`}</summary>
+        <div className="corte-pilha">
+          {escolhas.length > 0 && (
+            <ul className="ia-planos">
+              {escolhas.map((d) => (
+                <Escolha key={d.id} d={d} projecto={projecto} editada={editada} fazer={fazer} trancar={() => void edicao.editar(d.trancada ? "Destrancar" : "Trancar", (p) => trancar(p, d.id))} />
+              ))}
+            </ul>
           )}
-          <div>
-            <Botao variante={porVer > 0 || escolhas.length > 0 ? "secundario" : "principal"} disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>
-              {escolhas.length > 0 ? "Montar outra vez" : temIa === false ? "Montar com as regras do corte" : porVer > 0 ? "Montar só pelo que ouviu" : "Montar com a IA"}
-            </Botao>
-          </div>
-          <span className="mut pequeno">
-            {temIa === false
-              ? "Sem a IA, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
-              : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}${escolhas.length > 0 ? "O que desfizeste, trancaste ou respondeste fica como está." : ""}`}
-          </span>
+          {m.aMontar ? null : editada ? (
+            <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao corte automático», em «Mais» na linha do tempo, deixa-a montar outra vez.</p>
+          ) : (
+            <div className="corte-pilha-curta">
+              {porVer > 0 && (
+                <>
+                  <span className="pequeno">A IA ainda não viu {porVer === 1 ? "1 dos vídeos" : `${porVer} dos vídeos`}. Se montar agora, escolhe só pelo que ouviu.</span>
+                  <div>
+                    <Botao disabled={custoDeVer === null} title="Manda uns fotogramas de cada plano à Anthropic" onClick={() => custoDeVer !== null && void verTudo(projecto, caminho, custoDeVer)}>
+                      Ver com a IA primeiro
+                    </Botao>
+                  </div>
+                  {custoDeVer !== null && <span className="mut pequeno">Ver custa cerca de {dolares(custoDeVer)}.</span>}
+                </>
+              )}
+              <div>
+                <Botao disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>Montar outra vez</Botao>
+              </div>
+              <span className="mut pequeno">
+                {temIa === false
+                  ? "Sem a IA, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
+                  : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}O que desfizeste, trancaste ou respondeste fica como está.`}
+              </span>
+            </div>
+          )}
         </div>
-      )}
+      </details>
       {m.custou !== null && <p className="mut pequeno" role="status">Custou {dolares(m.custou)}.</p>}
       {[...m.avisos, ...(erro ? [erro] : [])].map((a) => <p key={a} className="corte-aviso" role="alert">{a}</p>)}
     </section>

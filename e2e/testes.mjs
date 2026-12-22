@@ -835,6 +835,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   await testarOlhos(browser, passo, foto);
   await testarProcurarEAprender(browser, passo, foto);
   await testarLote(browser, passo, foto);
+  await testarUmSoCaminho(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
   await testarRitmo(browser, passo, foto, pastaExportar);
   if (envato) await testarEnvato(browser, passo, foto, envato);
@@ -882,7 +883,6 @@ async function testarOlhos(browser, passo, foto) {
     console.log(`[olhos] ${JSON.stringify(r)}`);
     if (r.com_ia || !r.avisos.some((a) => a.includes("Entra no Hub"))) throw new Error(`sem chave devia dizê-lo: ${JSON.stringify(r)}`);
     if (r.pendentes > 0 || !(r.clips > 0) || r.escolhas.some(([t, f]) => !t || !f)) throw new Error(`montagem incompleta: ${JSON.stringify(r)}`);
-    await esperarTexto(browser, "As escolhas da IA", 5_000, "falta o cartão «As escolhas da IA»");
   });
 
   await passo("olhos: «tira este plano», escrito, muda o vídeo e desfaz-se", async () => {
@@ -1041,6 +1041,61 @@ async function testarMuitosCortes(browser, passo, pastaExportar) {
     const dura = duracoesDoVideo(saida);
     if (dura && dura.some((s) => Math.abs(s - 15) > 0.1)) throw new Error(`o vídeo e o som deviam ter 15 s e têm ${dura.join(" e ")} s`);
   });
+}
+
+/** O caminho simples: antes de montar só há o objectivo, a música e um botão; ele ouve e monta, e o resto está recolhido. */
+async function testarUmSoCaminho(browser, passo, foto) {
+  const CHAVE = "hn-estudio.corte.projectos-das-pecas";
+  const antes = await browser.execute((k) => [localStorage.getItem(k), localStorage.getItem("hn-estudio.corte.ultimo-projecto")], CHAVE);
+  const coluna = () => browser.execute(() => ({
+    cartoes: [...document.querySelectorAll("#montar-ia > section")].map((x) => x.getAttribute("aria-label") ?? x.textContent.slice(0, 40)),
+    abertos: document.querySelectorAll(".montar-grupo[open]").length,
+    grupos: [...document.querySelectorAll(".montar-grupo > summary")].map((x) => x.textContent),
+  }));
+  await passo("montar · um só caminho: um botão ouve e monta, e os passos soltos estão recolhidos", async () => {
+    await browser.execute(() => (window.__hnAbrirGrupos = false));
+    const r = await browser.executeAsync((k, caminho, feito) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      (async () => {
+        const p = await invocar("projecto_abrir", { caminho });
+        const novo = caminho.replace(/[^\\/]+$/, "um-so.hnestudio");
+        const projecto = {
+          ...p, revisao: 0, id: "um-so", peca: { ...p.peca, id_hub: null, titulo: "Um só caminho" }, brutos: [p.brutos[0]],
+          ia: { ...p.ia, planos: [], decisoes: [] }, corte: { transcricoes: [], sugestoes: [] }, legendas: { ...p.legendas, blocos: [], textos: [] },
+          linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false, faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: [] })) },
+        };
+        await invocar("projecto_gravar", { caminho: novo, projecto });
+        localStorage.setItem(k, JSON.stringify({ "um-so": novo }));
+      })().then(() => feito({}), (x) => feito({ falhou: String(x) }));
+    }, CHAVE, antes[1]);
+    if (r.falhou) throw new Error(r.falhou);
+    await browser.execute(() => window.__hnTeste.ir("montar/plano", { id: "um-so", tipo: "Reel", titulo: "Um só caminho", estado: "em_edicao", prazo: "", resumo: "", destinos: ["reels"], notas: [], faltaFilmar: [] }));
+    await esperarTexto(browser, "Montar sem a IA", 20_000, "não aparece o botão de montar");
+    await browser.pause(1000);
+    const c = await coluna();
+    if (c.cartoes.length !== 3 || c.abertos !== 0 || c.grupos.join() !== "Passo a passo e definições") throw new Error(`antes de montar havia mais do que um caminho: ${JSON.stringify(c)}`);
+    await foto("96g-um-so-caminho");
+    if ((await clicarBotao(browser, "Montar sem a IA")) !== "ok") throw new Error("botão «Montar sem a IA» indisponível");
+    await esperarTexto(browser, "A IA está a montar", 10_000, "não diz que está a montar");
+    await browser.waitUntil(async () => (await coluna()).cartoes.includes("As escolhas da IA") || Boolean(await browser.execute(() => document.querySelector(".montar-com-ia [role=alert]"))), {
+      timeout: 300_000, interval: 1000, timeoutMsg: "não montou em 5 min",
+    });
+    const erro = await browser.execute(() => document.querySelector(".montar-com-ia [role=alert]")?.textContent ?? "");
+    if (erro) throw new Error(`parou a meio: ${erro}`);
+    await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".corte-pedaco").length > 0), { timeout: 15_000, interval: 300, timeoutMsg: "montou sem planos na linha do tempo" });
+    const d = await coluna();
+    if (d.abertos !== 0 || d.cartoes.some((x) => /Para que é|Estilo e música|Primeiro corte|O que a IA viu/.test(x))) throw new Error(`depois de montar ficou por recolher: ${JSON.stringify(d)}`);
+    await foto("96h-um-so-caminho-montado");
+  });
+  await browser.execute(() => (window.__hnAbrirGrupos = true));
+  await browser.execute(() => window.__hnTeste.ir("destino")); // o Montar grava ao sair
+  await browser.pause(1500);
+  await browser.execute((k, a, b) => {
+    localStorage.setItem(k, a ?? "{}");
+    if (b) localStorage.setItem("hn-estudio.corte.ultimo-projecto", b);
+  }, CHAVE, ...antes);
+  await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+  await browser.pause(1000);
 }
 
 /** Olhos: monta-se em lote a partir de Hoje. A primeira peça não tem vídeo; a segunda monta-se à mesma. */
@@ -1617,6 +1672,14 @@ async function main() {
     await browser.waitUntil(() => browser.execute(() => Boolean(window.__hnTeste)), {
       timeout: 30_000,
       timeoutMsg: "a app não arrancou (sem window.__hnTeste)",
+    });
+    // Os testes antigos usam os passos soltos, que agora estão recolhidos: abrem-se à medida que aparecem.
+    // «um só caminho» desliga isto, para ver a coluna como o Davi a vê.
+    await browser.execute(() => {
+      window.__hnAbrirGrupos = true;
+      const abrir = () => window.__hnAbrirGrupos && document.querySelectorAll(".montar-grupo:not([open])").forEach((g) => (g.open = true));
+      new MutationObserver(abrir).observe(document.body, { childList: true, subtree: true });
+      abrir();
     });
     passar("arranque");
 

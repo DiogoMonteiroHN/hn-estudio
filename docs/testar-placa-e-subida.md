@@ -14,13 +14,13 @@ Para o Diogo, com o instalador final. Cerca de 15 minutos de atenção; a subida
 
 ## 2. «Este computador»
 1. Espera que o topo do Montar deixe de mostrar trabalho.
-2. Na coluna da IA, onde se analisam os brutos, por baixo de «Definições da transcrição», abre «Este computador» e carrega em
+2. Na coluna da esquerda, em baixo, abre «Passo a passo e definições» e, lá dentro, «Este computador». Carrega em
    «Ensaiar este computador». Leva cerca de um minuto; não uses o computador entretanto.
 3. Carrega em «Copiar resultado» e cola-o na conversa. É o antes e o depois: tem as linhas «lê o processador» e, se a placa servir, «lê a
    placa». Não leva nomes de ficheiros.
 
 ## 3. Subir um vídeo grande
-1. Carrega em «Analisar» e deixa a IA montar, para o bruto entrar na linha do tempo. Basta lá ficar um pedaço: sobe a cópia do
+1. Carrega em «Montar com a IA», para o bruto entrar na linha do tempo. Basta lá ficar um pedaço: sobe a cópia do
    bruto inteiro. Num bruto de 15 minutos custa uns 20 a 50 cêntimos de dólar (estimado).
 2. No separador Plano, em «Brutos no Hub», carrega em «Guardar 1 no Hub». Primeiro comprime (pode demorar), depois sobe.
 3. **Certo:** durante a subida aparece quanto falta («faltam cerca de… min»). Se não aparecer, a cópia ficou com menos de 375 MB e

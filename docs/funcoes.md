@@ -21,7 +21,8 @@ percorreu.
 | Importar brutos, curva de cor, tirar, disco desligado, usar a cópia | Corte · Brutos | Montar · Plano | e2e |
 | Guardar e descarregar brutos no Hub | Corte · Brutos no Hub | Montar · Plano | código |
 | Estado do ffmpeg | Corte, em baixo | Montar · Plano, «Estado do editor»; se faltar, avisa | ensaio |
-| Analisar, analisar de novo, pedir ao Claude, motor, chaves, descarregar o modelo | Corte | Montar · «O que a IA fez» | e2e (whisper), código |
+| Montar com a IA: um botão ouve, vê e monta de seguida, com o custo e o tempo, e continua de onde parou | novo | Montar · «O que a IA fez», à vista até haver montagem; o resto fica recolhido | e2e (sem IA), ensaio |
+| Analisar, analisar de novo, pedir ao Claude, motor, chaves, descarregar o modelo | Corte | Montar · «O que a IA fez», em «Passo a passo e definições» | e2e (whisper), código |
 | Recuperar uma análise interrompida | Corte | Montar, ao abrir | código |
 | Ver, aceitar, recusar e desfazer sugestões; aceitar as pausas todas | Corte | Montar · «O que a IA fez» | e2e |
 | Visor: tocar, régua, teclado, legendas, zona segura | Corte e mais quatro | Montar, ao meio | e2e |

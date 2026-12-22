@@ -168,7 +168,7 @@ export function LegendasDoCorte({ projecto, alterar, edicao }: NoMontar) {
 const MODELO: NomeModelo = "small";
 const CHAVE_MOTOR = "hn-estudio.corte.motor";
 
-function lerMotor(): Motor {
+export function lerMotor(): Motor {
   try {
     return localStorage.getItem(CHAVE_MOTOR) === "whisper" ? "whisper" : "scribe";
   } catch {

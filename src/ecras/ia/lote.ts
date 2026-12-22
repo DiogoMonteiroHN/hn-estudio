@@ -1,16 +1,11 @@
 // Montar em lote: várias peças numa fila, uma de cada vez. Uma que falhe não pára as outras. Vive fora do ecrã.
 import { useSyncExternalStore } from "react";
-import { edicaoDe } from "../corte/edicaoDoProjecto";
-import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
-import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { projectoAbrir, type Projecto } from "../corte/projecto";
 import { iaEstado, iaMontarCusto } from "./api";
-import { montarProjecto } from "./EscolhasDaIa";
 import { iaDisponivel } from "./disponivel";
-import { correrFila, PARADO } from "./fila";
-import { FICHAS } from "./fichas";
-import { objectivoProposto } from "./objectivos";
-import { dolares } from "./planos";
-import { pararDeVer, verTudo } from "./VerBrutos";
+import { correrFila } from "./fila";
+import { montarPeca } from "./montarPeca"; // ecrã
+import { pararDeVer } from "./VerBrutos";
 
 export interface Peca {
   caminho: string;
@@ -83,54 +78,17 @@ export function pararLote() {
 }
 
 async function montarUma(caminho: string, dito: number, comIa: boolean) {
-  const seParou = () => {
-    if (aParar) throw new Error(PARADO);
-  };
-  const notas: string[] = [];
-  await esperarGravacao(caminho);
-  let p = await projectoAbrir(caminho);
-  // Entre pôr na fila e chegar a vez dela, o Davi pode ter pegado na peça.
-  if (!porMontar(p)) throw new Error("já alguém mexeu nesta peça");
-  const { id } = p;
-  actual = id;
-  /** Como está agora: no ecrã que o tenha aberto, ou no disco. */
-  const deAgora = async () => {
-    const x = await alterarProjecto(caminho, id, (y) => y);
-    if (!x) throw new Error("o ficheiro já é de outra peça");
-    return x;
-  };
-  const { mudarCorte } = edicaoDe(caminho, p.id);
-  /** O objectivo, se ainda ninguém o escolheu: pelo título ou, depois de vistos os brutos, pelo que lá está. */
-  const propor = async () => {
-    const o = objectivoProposto(FICHAS, p);
-    if (o) p = (await alterarProjecto(caminho, id, (x) => ({ ...x, objectivo: o }))) ?? p;
-  };
-  await propor();
-
-  if (p.brutos.some((b) => !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
-    mudar(caminho, { estado: "a_ouvir" });
-    const erros = await ouvirOQueFalta(p, mudarCorte);
-    p = await deAgora();
-    if (p.corte.transcricoes.length === 0) throw new Error(erros[0]?.[1] ?? "não se ouviu nenhum vídeo");
-    notas.push(...erros.map(([nome, e]) => `${nome} ficou de fora: ${e}`));
-  }
-  seParou();
-  if (comIa) {
-    mudar(caminho, { estado: "a_ver" });
-    const v = await verTudo(p, caminho, dito);
-    if (v.custou) mudar(caminho, { custou: v.custou });
-    if (v.confirmar !== null) throw new Error(`custava mais do que o previsto (${dolares(v.confirmar)}): abre a peça e confirma`);
-    notas.push(...v.avisos);
-    p = await deAgora();
-    await propor();
-  }
-  seParou();
-  mudar(caminho, { estado: "a_montar" });
-  const m = await montarProjecto(p, mudarCorte, comIa);
-  p = await deAgora();
-  const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
-  if (perguntas > 0) notas.unshift(perguntas === 1 ? "Tem 1 pergunta para ti" : `Tem ${perguntas} perguntas para ti`);
-  mudar(caminho, { estado: "feita", nota: [...notas, ...m.avisos].join(". "), custou: (fila.find((x) => x.caminho === caminho)?.custou ?? 0) + m.custou });
+  const { notas, custou } = await montarPeca(caminho, dito, comIa, {
+    passo: (estado) => mudar(caminho, { estado }),
+    custou: (custou) => mudar(caminho, { custou }),
+    parou: () => aParar,
+    aberto: (p) => {
+      // Entre pôr na fila e chegar a vez dela, o Davi pode ter pegado na peça.
+      if (!porMontar(p)) throw new Error("já alguém mexeu nesta peça");
+      actual = p.id;
+    },
+  });
+  mudar(caminho, { estado: "feita", nota: notas.join(". "), custou });
 }
 
 /** `dito`: o custo que se mostrou para cada peça. */
