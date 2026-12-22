@@ -29,7 +29,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::cliente::{erro_da_funcao, sem_resposta, ClienteDoHub};
 use super::config::CHAVE_PUBLICA;
-use crate::corte::{copias, exportar, ferramentas, musica, sondar};
+use crate::corte::{copias, cor, exportar, ferramentas, musica, sondar};
 use crate::projecto::Musica;
 use crate::ritmo::biblioteca::{self, Item as NaBiblioteca, Tipo};
 use crate::ritmo::Contagem;
@@ -359,7 +359,8 @@ fn plano_da_imagem(imagem: &Path) -> Result<PathBuf, String> {
     ffmpeg(
         |c| {
             c.args(["-loop", "1", "-framerate", "30", "-t", SEGUNDOS_DA_IMAGEM, "-i"]).arg(imagem);
-            c.args(["-vf", "scale='trunc(min(iw,2160)/2)*2':-2:out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1"]);
+            let escala = "scale='trunc(min(iw,2160)/2)*2':-2:out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
+            c.args(["-vf", &format!("{escala},{}", cor::ETIQUETAS_709)]);
             c.args(exportar::args_codificador(exportar::codificador()));
             c.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
         },

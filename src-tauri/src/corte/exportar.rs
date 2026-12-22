@@ -240,7 +240,7 @@ fn grafo_do_som(clips: &[Clip], onde: &dyn Fn(usize) -> Option<(usize, i64)>, fe
     // Vídeo e som juntam-se em separado: um concat conjunto alinha cada segmento pelo mais longo dos dois, e as
     // diferenças de uma fracção de imagem somavam-se a cada corte.
     // `asetnsamples`: com planos do mesmo bruto fora de ordem, o `amix` que vem a seguir (música, efeitos) dava este som por
-    // acabado no primeiro corte, e a câmara calava-se (medido a 22/12/2026, ffmpeg 6.1).
+    // acabado no primeiro corte, e a câmara calava-se (22/12/2026: com o ffmpeg 6.1 sim, com o 9.1 do instalador não).
     g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1,asetnsamples=n=1024:p=0[ac]"));
     g
 }
