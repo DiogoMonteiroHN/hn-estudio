@@ -1014,9 +1014,8 @@ async function testarRitmo(browser, passo, foto, pastaExportar) {
 
   await passo("ritmo: escolher música e receita leva os cortes às batidas", async () => {
     if (antes.falhou) throw new Error(antes.falhou);
-    // Sem cortes à mão, para o ritmo lhes poder mexer. O objectivo vai já escolhido: a propor-se um agora, as pausas
-    // sugeriam-se de novo e ficavam por decidir.
-    const gravado = await projecto({ ...antes, objectivo: { codigo: "tecnica", texto: "", por: "davi" }, linha_do_tempo: { ...antes.linha_do_tempo, editada_a_mao: false } });
+    // Sem cortes à mão, para o ritmo lhes poder mexer.
+    const gravado = await projecto({ ...antes, linha_do_tempo: { ...antes.linha_do_tempo, editada_a_mao: false } });
     if (gravado.falhou) throw new Error(gravado.falhou);
     await browser.execute(() => window.__hnTeste.ir("montar/som"));
     await esperarTexto(browser, "Estilo e música", 15_000, "o Montar não abriu com o cartão do estilo e da música");
