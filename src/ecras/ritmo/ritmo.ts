@@ -100,15 +100,17 @@ export const origensPara = (gravada: string | null) => [...ANTIGAS.filter((o) =>
 export function avisosDasFontes(p: Projecto): string[] {
   const avisos: string[] = [];
   const faixa = p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica && !f.mudo);
-  const licenca = (oQue: string, licenca: string | null) => {
+  const licenca = (oQue: string, origem: string | null, licenca: string | null) => {
     if (!licenca) avisos.push(`${oQue} não tem licença escrita. Escreve-a em «Estilo e música» antes de publicar.`);
+    // Só há disto em projectos antigos, mas podem voltar a sair como anúncio.
+    else if (origem === "artlist" && /social/i.test(licenca)) avisos.push(`${oQue} tem a licença «${licenca}» do Artlist, que não cobre anúncios pagos.`);
   };
-  if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.licenca);
+  if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.origem, p.ritmo.licenca);
   const usados = new Set(clipsDeVideo(p).map((c) => c.bruto_id));
   const fontes = (p.ritmo.fontes ?? []).filter((f) => usados.has(f.bruto_id));
   const nome = (id: string) => semExtensao(p.brutos.find((b) => b.id === id)?.nome ?? "?");
-  for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.licenca);
-  for (const s of p.sons ?? []) licenca(`O ${s.tipo === "voz" ? "som da voz" : "efeito"} «${semExtensao(s.nome)}»`, s.licenca);
+  for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.origem, f.licenca);
+  for (const s of p.sons ?? []) licenca(`O ${s.tipo === "voz" ? "som da voz" : "efeito"} «${semExtensao(s.nome)}»`, s.origem, s.licenca);
   const somDeIa = [
     ...(faixa?.musica && p.ritmo.feito_com_ia ? [`a música «${semExtensao(faixa.musica.nome)}»`] : []),
     ...(p.sons ?? []).filter((s) => s.feito_com_ia).map((s) => `«${semExtensao(s.nome)}»`),

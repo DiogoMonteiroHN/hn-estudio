@@ -103,8 +103,9 @@ test("avisa da licença por escrever e da imagem feita com IA, só do que está 
   const q = r.comFontes(p, itens);
   assert.deepEqual([q.ritmo.origem, q.ritmo.licenca, q.ritmo.fontes.length], ["artlist", "Social", 2]);
   const avisos = r.avisosDasFontes(q);
-  assert.equal(avisos.length, 1);
-  assert.match(avisos[0], /imagem feita com IA \(«Neve»\).*rótulo/);
+  assert.equal(avisos.length, 2);
+  assert.match(avisos[0], /«Social» do Artlist, que não cobre anúncios pagos/);
+  assert.match(avisos[1], /imagem feita com IA \(«Neve»\).*rótulo/);
   assert.equal(r.comFontes(q, itens), q, "sem nada a mudar devolve o mesmo projecto");
   // Saiu um bruto do projecto: a fonte dele também.
   assert.deepEqual(r.comFontes({ ...q, brutos: [q.brutos[0]] }, itens).ritmo.fontes.map((f: any) => f.bruto_id), ["a"]);

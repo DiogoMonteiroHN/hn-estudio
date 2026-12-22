@@ -51,7 +51,8 @@
 - Guarda-se neste computador e no projecto só o caminho do ficheiro, a origem, a licença como o Davi a escreveu e se foi
   feito com IA. Nenhum ficheiro se copia para o repositório nem se apaga.
 - O Artlist saiu do editor a 22/12/2026 (decisão do Diogo). O que já estava gravado com essa origem abre na mesma e
-  continua a mostrar a origem e a licença.
+  continua a mostrar a origem e a licença. Se a licença for «Social», o Entregar avisa que não cobre anúncios pagos (página da
+  licença, lida a 22/12/2026).
 
 ## fontdue (nome do produto nos efeitos) — MIT, Apache-2.0 ou Zlib, à escolha
 - Crate `fontdue` 0.9 (com `ttf-parser`, MIT ou Apache-2.0): desenha as letras com a Montserrat que já vai no programa.
