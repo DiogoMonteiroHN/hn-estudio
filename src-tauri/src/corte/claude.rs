@@ -139,26 +139,17 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
 
 /// Pede ao Claude a análise de um bruto. `Err` com uma frase para o ecrã quando não há resposta utilizável
 /// (recusa, corte, sem rede, chave errada); o chamador volta então às regras locais.
-pub async fn analisar(chave: &str, nome_bruto: &str, palavras: &[Palavra]) -> Result<Resposta, String> {
+pub async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra]) -> Result<Resposta, String> {
     if palavras.is_empty() {
         return Ok(Resposta { takes: vec![], correccoes: vec![], inicios_de_legenda: vec![] });
     }
-    let cliente = anthropic::Client::new(chave.to_string()).map_err(|e| format!("não consegui preparar o Claude: {e}"))?;
     let pedido = format!("Ficheiro: {nome_bruto}\n\n{}", texto_para_o_claude(palavras));
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido)], 16000)
         .system(SISTEMA)
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
-    let resposta = cliente.beta().messages().parse::<Resposta>(params).await.map_err(|e| match e {
-        anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::Authentication => {
-            "a Anthropic recusou a chave: confirma-a nas definições do Corte".to_string()
-        }
-        anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::RateLimit => {
-            "a Anthropic pede para esperar (limite de pedidos): tenta daqui a pouco".to_string()
-        }
-        outro => format!("não consegui falar com o Claude: {outro}"),
-    })?;
+    let resposta = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
     resposta.parsed_output.map_err(|e| match e {
         anthropic::types::beta::messages::BetaOutputError::Refusal(_) => {
             "o Claude recusou analisar este bruto; ficam as sugestões automáticas".to_string()

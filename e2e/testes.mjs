@@ -803,9 +803,9 @@ async function testarOlhos(browser, passo, foto) {
     console.log(`[olhos] ${JSON.stringify(r)}`);
     if (!r.e.preparado || !(r.e.por_ver > 0) || !(r.e.custo > 0)) throw new Error(`não preparou: ${JSON.stringify(r.e)}`);
     if (!r.guardado) throw new Error("o que se mediu não ficou guardado");
-    if (!r.semChave.includes("Falta a chave")) throw new Error(`sem chave disse: ${r.semChave}`);
+    if (!r.semChave.includes("Entra no Hub")) throw new Error(`sem chave disse: ${r.semChave}`);
     await esperarTexto(browser, "O que a IA viu", 5_000, "falta o cartão «O que a IA viu»");
-    await esperarTexto(browser, "Falta a chave da Anthropic", 10_000, "não avisa que falta a chave");
+    await esperarTexto(browser, "Entra no Hub, no Início, para usar a IA", 10_000, "não diz que falta entrar no Hub");
     await foto("96-o-que-a-ia-viu");
   });
 
@@ -824,7 +824,7 @@ async function testarOlhos(browser, passo, foto) {
     });
     if (r.falhou) throw new Error(r.falhou);
     console.log(`[olhos] ${JSON.stringify(r)}`);
-    if (r.com_ia || !r.avisos.some((a) => a.includes("falta a chave"))) throw new Error(`sem chave devia dizê-lo: ${JSON.stringify(r)}`);
+    if (r.com_ia || !r.avisos.some((a) => a.includes("Entra no Hub"))) throw new Error(`sem chave devia dizê-lo: ${JSON.stringify(r)}`);
     if (r.pendentes > 0 || !(r.clips > 0) || r.escolhas.some(([t, f]) => !t || !f)) throw new Error(`montagem incompleta: ${JSON.stringify(r)}`);
     await esperarTexto(browser, "As escolhas da IA", 5_000, "falta o cartão «As escolhas da IA»");
   });

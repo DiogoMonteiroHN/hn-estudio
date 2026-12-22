@@ -172,7 +172,7 @@ pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], a
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
-    let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(erro)?;
+    let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ligacao::frase)?;
     let mut gasto = super::custo::Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     match r.parsed_output {
@@ -186,19 +186,6 @@ pub async fn ver(cliente: &anthropic::Client, nome: &str, planos: &[AVer<'_>], a
             Ok(Visto { gasto, falha: Some("a IA recusou ver estes planos".into()), ..Default::default() })
         }
         Err(e) => Ok(Visto { gasto, falha: Some(format!("a resposta da IA veio estragada ({e})")), ..Default::default() }),
-    }
-}
-
-/// A frase para o ecrã quando a chamada nem chegou a ter resposta.
-pub(super) fn erro(e: anthropic::CallError) -> String {
-    match e {
-        anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::Authentication => {
-            "a Anthropic recusou a chave: confirma-a nas definições".into()
-        }
-        anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::RateLimit => {
-            "a Anthropic pede para esperar (limite de pedidos): tenta daqui a pouco".into()
-        }
-        outro => format!("não consegui falar com a IA: {outro}"),
     }
 }
 

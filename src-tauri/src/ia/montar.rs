@@ -269,7 +269,7 @@ pub async fn pedir(cliente: &anthropic::Client, texto: String) -> Result<(Result
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
-    let r = cliente.beta().messages().parse::<Montagem>(params).await.map_err(super::ver::erro)?;
+    let r = cliente.beta().messages().parse::<Montagem>(params).await.map_err(super::ligacao::frase)?;
     let mut gasto = Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     let montagem = r.parsed_output.map_err(|e| match e {

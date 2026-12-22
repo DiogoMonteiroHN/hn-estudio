@@ -11,9 +11,10 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, custo, medir, montar, pedir, planos, ver};
+use super::{aprender, custo, ligacao, medir, montar, pedir, planos, ver};
 use crate::corte::sugerir::Afinacao;
-use crate::corte::{chaves, copias, ferramentas};
+use crate::corte::{copias, ferramentas};
+use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Palavra, Projecto};
 
@@ -226,13 +227,13 @@ pub struct ResultadoDeVer {
 }
 
 /// Mostra à IA os planos por ver de um bruto já preparado, um grupo de cada vez, guardando cada um logo que chega.
-async fn ver_o_que_falta(
+async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Client, String>>>(
     pasta: &Path,
     copia: &Path,
     p: &Projecto,
     b: &Bruto,
     mut g: Guardado,
-    cliente: &anthropic::Client,
+    cliente: &(impl Fn() -> F + Sync),
     progresso: &(dyn Fn(f64) + Sync),
 ) -> Result<(Guardado, custo::Gasto, Option<String>), String> {
     let ouvido = palavras(p, &b.id);
@@ -259,7 +260,11 @@ async fn ver_o_que_falta(
             .map(|(x, fotogramas)| AVer { plano: &x.plano, fotogramas, ouve: ver::ouve(ouvido, x.plano.inicio_ms, x.plano.fim_ms) })
             .collect();
         let antes = grupo[0].checked_sub(1).map(|i| g.planos[i].plano.descricao.clone()).filter(|d| !d.is_empty());
-        let r = match ver::ver(cliente, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref()).await {
+        let resposta = match cliente().await {
+            Ok(c) => ver::ver(&c, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref()).await,
+            Err(e) => Err(e),
+        };
+        let r = match resposta {
             Ok(r) => r,
             Err(e) if k == 0 => return Err(e),
             Err(e) => return Ok((g, agora, parou(&format!("{e}.")))),
@@ -289,8 +294,7 @@ fn maiuscula(t: &str) -> String {
 #[tauri::command]
 pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String) -> Result<ResultadoDeVer, String> {
     let _eu = Ocupado::novo(&bruto_id)?;
-    let chave = chaves::ler(chaves::Servico::Anthropic).ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
-    let cliente = anthropic::Client::new(chave).map_err(|e| format!("não consegui preparar a IA: {e}"))?;
+    ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena preparar a imagem
     let (pasta, cache) = (pasta(&app)?, copias::pasta(&app)?);
     let b = bruto(&projecto, &bruto_id)?.clone();
     let (g, copia) = {
@@ -307,6 +311,7 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String)
     if g.por_ver() == 0 {
         return Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: 0.0, aviso: None });
     }
+    let cliente = || ligacao::cliente(&app, Operacao::Ver);
     let (g, gasto, aviso) = ver_o_que_falta(&pasta, &copia, &projecto, &b, g, &cliente, &|f| avisar(&app, &b.id, "A IA a ver os planos", f)).await?;
     Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: gasto.dolares, aviso })
 }
@@ -359,17 +364,16 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
         Ok::<_, String>(montado)
     };
     if com_ia {
-        let resposta = match chaves::ler(chaves::Servico::Anthropic).map(anthropic::Client::new) {
-            None => Err("falta a chave da Anthropic".to_string()),
-            Some(Err(e)) => Err(format!("não consegui preparar a IA: {e}")),
-            Some(Ok(cliente)) => montar::pedir(&cliente, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
+        let resposta = match ligacao::cliente(&app, Operacao::Montar).await {
+            Err(e) => Err(e),
+            Ok(cliente) => montar::pedir(&cliente, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
                 gasto = g;
                 r
             }),
         };
         match resposta.and_then(|m| fechar(m, true)) {
             Ok(montado) => return Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: true }),
-            Err(e) => aviso = Some(format!("Montei só com as regras do corte: {e}.")),
+            Err(e) => aviso = Some(format!("Montei só com as regras do corte. {}.", maiuscula(e.trim_end_matches('.')))),
         }
     }
     let mut montado = fechar(montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
@@ -397,10 +401,9 @@ pub async fn ia_pedir_custo(projecto: Projecto) -> Result<f64, String> {
 
 /// Faz uma mudança pedida por palavras. Não grava nada: o ecrã junta-a ao projecto num só passo do «Desfazer».
 #[tauri::command]
-pub async fn ia_pedir(projecto: Projecto, pedido: String, cursor: Option<pedir::NoCursor>, antes: Vec<pedir::Troca>) -> Result<ResultadoDoPedido, String> {
+pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String, cursor: Option<pedir::NoCursor>, antes: Vec<pedir::Troca>) -> Result<ResultadoDoPedido, String> {
     let _eu = Ocupado::novo(&format!("pedir {}", projecto.id)).map_err(|_| "a IA ainda está a fazer o pedido anterior".to_string())?;
-    let chave = chaves::ler(chaves::Servico::Anthropic).ok_or("Falta a chave da Anthropic: guarda-a nas definições da transcrição.")?;
-    let cliente = anthropic::Client::new(chave).map_err(|e| format!("não consegui preparar a IA: {e}"))?;
+    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
     let m = pedir::mesa(&projecto, &Afinacao::default());
     if m.clips.is_empty() {
         return Err("Ainda não há vídeo montado para mudar.".into());
@@ -532,7 +535,7 @@ mod testes {
         println!("PALPITE {:.3} CONTA {:.3} POR_VER {}", estado(&p, b, None).custo, e.custo, e.por_ver);
         let g = if var("HN_PAGAR").as_deref() == Some("sim") && g.por_ver() > 0 {
             let copia = copias::ja_feita(&cache, b).unwrap();
-            let cliente = anthropic::Client::from_env().unwrap();
+            let cliente = || async { anthropic::Client::from_env().map_err(|e| e.to_string()) };
             let (g, gasto, aviso) = ver_o_que_falta(&vistos, &copia, &p, b, g, &cliente, &|f| println!("… {:.0}%", f * 100.0)).await.unwrap();
             println!("GASTO {gasto:?} AVISO {aviso:?}");
             g

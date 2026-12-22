@@ -200,7 +200,7 @@ pub async fn perguntar(cliente: &anthropic::Client, texto: String) -> Result<(Re
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
-    let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ver::erro)?;
+    let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(super::ligacao::frase)?;
     let mut gasto = Gasto::default();
     gasto.juntar(r.message.model.as_ref(), &r.message.usage);
     let resposta = r.parsed_output.map_err(|e| match e {
