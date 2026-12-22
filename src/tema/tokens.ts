@@ -14,21 +14,28 @@ export const marca = {
 
 export const letra = '"Montserrat", "Segoe UI", system-ui, sans-serif';
 
-const CHAVE = "hn-estudio.tema";
+/**
+ * Só tem valor depois de a pessoa carregar no botão do tema. A chave antiga (`hn-estudio.tema`) não serve: gravava o tema
+ * do Windows em cada arranque, como se tivesse sido escolhido.
+ */
+const CHAVE = "hn-estudio.tema-escolhido";
 
-/** Tema guardado neste computador; sem escolha, segue o do Windows. */
+/** Claro, a não ser que neste computador se tenha escolhido o escuro. Não segue o tema do Windows. */
 export function temaInicial(): NomeTema {
   try {
-    const guardado = localStorage.getItem(CHAVE);
-    if (guardado === "claro" || guardado === "escuro") return guardado;
+    return localStorage.getItem(CHAVE) === "escuro" ? "escuro" : "claro";
   } catch {
-    /* sem armazenamento: segue o sistema */
+    return "claro";
   }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
 }
 
 export function aplicarTema(tema: NomeTema) {
   document.documentElement.dataset.tema = tema;
+}
+
+/** A escolha da pessoa: aplica-se e fica guardada neste computador. */
+export function escolherTema(tema: NomeTema) {
+  aplicarTema(tema);
   try {
     localStorage.setItem(CHAVE, tema);
   } catch {

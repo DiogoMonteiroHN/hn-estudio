@@ -1115,6 +1115,14 @@ async function main() {
     const antes = await erros();
     if (antes.length) falhar("arranque sem erros", antes.join(" | "));
 
+    // Sem escolha guardada arranca em claro, seja qual for o tema do Windows; o botão do topo muda e guarda.
+    const temaDoArranque = await browser.execute(() => document.documentElement.dataset.tema);
+    await browser.execute(() => document.querySelector(".topo-tema").click());
+    await browser.pause(200);
+    const escolhido = await browser.execute(() => [document.documentElement.dataset.tema, localStorage.getItem("hn-estudio.tema-escolhido")].join());
+    if (temaDoArranque === "claro" && escolhido === "escuro,escuro") passar("tema claro ao arrancar, escuro só por escolha");
+    else falhar("tema claro ao arrancar, escuro só por escolha", `arrancou em «${temaDoArranque}»; depois do botão: «${escolhido}»`);
+
     for (const tema of ["claro", "escuro"]) {
       await browser.execute((t) => window.__hnTeste.tema(t), tema);
       const aplicado = await browser.execute(() => document.documentElement.dataset.tema);

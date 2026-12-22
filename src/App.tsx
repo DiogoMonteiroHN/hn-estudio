@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
-import { aplicarTema, temaInicial, type NomeTema } from "./tema/tokens";
+import { aplicarTema, escolherTema, temaInicial, type NomeTema } from "./tema/tokens";
 import { Moldura } from "./ecras/base/Moldura";
 import { Protegido } from "./ecras/base/Lugar";
 import { ContextoNavegacao, paraOnde, type Navegacao, type Sitio } from "./ecras/base/navegacao";
@@ -44,7 +44,7 @@ export default function App() {
   }, []);
 
   const mudarTema = useCallback((t: NomeTema) => {
-    aplicarTema(t);
+    escolherTema(t);
     setTema(t);
   }, []);
 
