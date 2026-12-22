@@ -16,6 +16,14 @@
 
 use std::fmt::Write as _;
 
+/// Um log de 8 bits marcado como gama completa chega do ffmpeg num formato antigo (`yuvj…`) em que, da versão 9 em
+/// diante, `in_range=tv` já não manda: a imagem saía ~3 valores mais clara. Isto muda a etiqueta sem mexer nos códigos.
+/// Põe-se antes do `scale` que lê o log; em 10 bits não faz falta (os formatos
+/// de 10 estão na lista porque a cópia comprimida de um bruto de 8 bits tem 10). (Medido a 22/12/2026.)
+pub fn codigos_do_log(bits: Option<u32>) -> &'static str {
+    if bits == Some(8) { "zscale=rangein=limited:range=limited,format=yuv420p|yuv422p|yuv444p|yuv420p10le|yuv422p10le," } else { "" }
+}
+
 /// S-Log3 (código 10 bits) → reflexão linear (0,18 = cinzento médio).
 pub fn slog3_para_linear(cv: f64) -> f64 {
     if cv >= 171.210_294_692_9 {

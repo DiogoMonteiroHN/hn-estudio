@@ -110,7 +110,7 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
             let ajuste = c.cor_a_aplicar();
             if log {
                 let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-                f.push_str(&format!(",scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
+                f.push_str(&format!(",{}scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral", cor::codigos_do_log(b.media.bits)));
             }
             // O ajuste de cor do Davi, por cima da conversão técnica. Sem ajuste, o grafo é o mesmo de sempre.
             if let Some(a) = &ajuste {
@@ -853,6 +853,7 @@ mod testes {
             assert!(ok.success());
             b.original.caminho = f.to_string_lossy().into();
             b.media.cor.curva = Some("s-log3".into());
+            b.media.bits = Some(8);
             let mut p = novo("gama", None);
             p.brutos.push(b);
             p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];

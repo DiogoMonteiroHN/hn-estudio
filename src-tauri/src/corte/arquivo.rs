@@ -144,8 +144,9 @@ pub fn nome_da_copia(b: &Bruto, (l, a): (u32, u32)) -> String {
 /// Filtro: só reduzir. Nada de matriz nem de LUT; no log os códigos passam tal e qual (ver `exportar::grafo`, que os lê
 /// sempre em gama legal).
 fn filtro(b: &Bruto, (l, a): (u32, u32), pix_fmt: &str) -> String {
-    let gama = if b.media.cor.curva.as_deref() == Some("s-log3") { ":in_range=tv" } else { "" };
-    format!("scale={l}:{a}:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709{gama}:out_range=tv,setsar=1,format={pix_fmt}")
+    let log = b.media.cor.curva.as_deref() == Some("s-log3");
+    let (antes, gama) = if log { (super::cor::codigos_do_log(b.media.bits), ":in_range=tv") } else { ("", "") };
+    format!("{antes}scale={l}:{a}:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709{gama}:out_range=tv,setsar=1,format={pix_fmt}")
 }
 
 /// (argumentos, formato de imagem) de cada codificador. Qualidade constante com tecto: o log tem muito grão.
@@ -163,7 +164,8 @@ fn args_codificador(c: &str) -> (&'static [&'static str], &'static str) {
             "p010le",
         ),
         "libx265" => (&["-c:v", "libx265", "-preset", "fast", "-crf", "21", "-x265-params", "log-level=error", "-tag:v", "hvc1"], "yuv420p10le"),
-        _ => (&["-c:v", "libsvtav1", "-preset", "10", "-crf", "27"], "yuv420p10le"),
+        // 8 e não 10: nas versões novas o 10 é só para automatismos («pode deixar artefactos») e demora o mesmo.
+        _ => (&["-c:v", "libsvtav1", "-preset", "8", "-crf", "27"], "yuv420p10le"),
     }
 }
 
@@ -190,6 +192,19 @@ pub fn codificadores_de_10_bits() -> &'static [&'static str] {
             })
             .collect()
     })
+}
+
+/// As linhas de erro que dizem a causa. As últimas do ffmpeg são sempre «Error opening output file…»: só servem se não
+/// houver mais nenhuma. O SVT-AV1 escreve a configuração toda no mesmo sítio, que também não é a causa.
+fn razao(erros: &str) -> String {
+    let uteis = |vazias: bool| -> Vec<&str> {
+        let v = erros.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("Svt["));
+        let mut v: Vec<&str> = v.filter(|l| vazias || !(l.starts_with("Error opening output") || l.starts_with("Conversion failed"))).collect();
+        v.drain(..v.len().saturating_sub(2));
+        v
+    };
+    let v = uteis(false);
+    if v.is_empty() { uteis(true) } else { v }.join(" / ")
 }
 
 /// Número de imagens de um ficheiro (conta os pacotes: não descodifica, é rápido).
@@ -308,7 +323,7 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
         let r = if bem {
             conferir(&parcial.0, b, dim, bits)
         } else {
-            Err(erros.lines().rev().take(2).collect::<Vec<_>>().join(" / "))
+            Err(razao(&erros))
         };
         match r {
             Ok(()) => {
@@ -580,6 +595,13 @@ mod testes {
         assert!(fonte(&b).unwrap_err().contains("não encontro o bruto C0012.MP4"));
         assert_eq!(estado(&mut p, &b).0, "nenhuma");
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn o_erro_mostrado_e_a_causa() {
+        let e = "Svt[info]: x\n[vost#0:0/libsvtav1 @ 0x1] Invalid time base: -1\nError opening output file a.mp4.\nError opening output files: Invalid argument\n";
+        assert_eq!(razao(e), "[vost#0:0/libsvtav1 @ 0x1] Invalid time base: -1");
+        assert_eq!(razao("Error opening output files: Invalid argument\n"), "Error opening output files: Invalid argument");
     }
 
     #[test]

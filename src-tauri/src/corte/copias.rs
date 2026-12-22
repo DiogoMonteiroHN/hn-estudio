@@ -182,7 +182,8 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     let mut c = ferramentas::comando("ffmpeg");
     // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
     c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1", "-i"]).arg(&original);
-    c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf", &filtro(curva, gamut)]);
+    c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
+    c.arg(format!("{}{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut)));
     c.args(args_codificador(exportar::codificador(), gop));
     c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
