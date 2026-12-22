@@ -3,9 +3,7 @@
 //!
 //! Para a Anthropic usa-se o SDK oficial, com o endereço do Hub e a sessão de quem entrou. 🔴 Sem repetições
 //! automáticas: repetir um pedido é pagá-lo outra vez.
-//!
-//! A chave guardada neste computador (`corte::chaves`) é só uma alternativa de teste: serve sem sessão, ou se o Hub não
-//! tiver a IA ligada para esta conta.
+//! Não há outra via: sem sessão ou sem IA no Hub, o editor diz porquê.
 
 use std::path::Path;
 use std::time::Duration;
@@ -14,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cliente::{sem_resposta, ClienteDoHub};
 use super::config::CHAVE_PUBLICA;
-use crate::corte::chaves::{self, Servico};
+use crate::corte::chaves::Servico;
 
 /// O Hub responde até aos 370 s e vai mantendo a ligação viva.
 const TEMPO: Duration = Duration::from_secs(390);
@@ -55,49 +53,29 @@ pub async fn estado(hub: &ClienteDoHub) -> Result<EstadoDaIa, String> {
     hub.chamar("editor_ia_estado", serde_json::json!({})).await
 }
 
-/// Por onde vai um pedido.
-#[derive(Debug, PartialEq)]
-enum Via {
-    Hub,
-    Local(String),
-}
-
-/// `estado`: o que o Hub respondeu, ou `None` sem sessão. A chave local nunca passa à frente do Hub nem do limite dele.
-fn escolher(estado: Option<Result<EstadoDaIa, String>>, servico: Servico, local: Option<String>) -> Result<Via, String> {
-    let porque = match estado {
-        None => "Entra no Hub, no Início, para usar a IA.".to_string(),
-        Some(Err(e)) => return Err(e),
-        Some(Ok(e)) => {
-            let ha_chave = if servico == Servico::Anthropic { e.ver_e_montar } else { e.transcrever };
-            match (e.pode, e.ligada, ha_chave) {
-                (true, true, true) => return Ok(Via::Hub),
-                (true, false, _) => return Err("A IA do editor está desligada no Hub.".into()),
-                (false, ..) => "A tua conta ainda não pode usar a IA do editor. Fala com o Diogo.".into(),
-                _ if servico == Servico::Anthropic => "Falta ligar a IA no Hub.".into(),
-                _ => "Falta ligar a transcrição no Hub.".into(),
-            }
-        }
-    };
-    local.map(Via::Local).ok_or(porque)
-}
-
-async fn via(hub: &ClienteDoHub, servico: Servico) -> Result<Via, String> {
-    let com_sessao = hub.tem_sessao().await;
-    let estado = if com_sessao { Some(estado(hub).await) } else { None };
-    escolher(estado, servico, chaves::ler(servico))
+/// `estado`: o que o Hub respondeu, ou `None` sem sessão.
+fn verificar(estado: Option<Result<EstadoDaIa, String>>, servico: Servico) -> Result<(), String> {
+    let Some(e) = estado.transpose()? else { return Err("Entra no Hub, no Início, para usar a IA.".into()) };
+    let ha_chave = if servico == Servico::Anthropic { e.ver_e_montar } else { e.transcrever };
+    match (e.pode, e.ligada, ha_chave) {
+        (true, true, true) => Ok(()),
+        (true, false, _) => Err("A IA do editor está desligada no Hub.".into()),
+        (false, ..) => Err("A tua conta ainda não pode usar a IA do editor. Fala com o Diogo.".into()),
+        _ if servico == Servico::Anthropic => Err("Falta ligar a IA no Hub.".into()),
+        _ => Err("Falta ligar a transcrição no Hub.".into()),
+    }
 }
 
 /// Pode-se usar este serviço agora? `Err` traz a frase que diz porque não (para o ecrã, antes de se carregar no botão).
 pub async fn disponivel(hub: &ClienteDoHub, servico: Servico) -> Result<(), String> {
-    via(hub, servico).await.map(|_| ())
+    let estado = if hub.tem_sessao().await { Some(estado(hub).await) } else { None };
+    verificar(estado, servico)
 }
 
-/// O cliente da Anthropic para esta operação: pelo Hub ou, só em teste, com a chave deste computador.
+/// O cliente da Anthropic para esta operação: sempre pelo Hub.
 pub async fn cliente(hub: &ClienteDoHub, operacao: Operacao) -> Result<anthropic::Client, String> {
-    match via(hub, Servico::Anthropic).await? {
-        Via::Hub => cliente_do_hub(hub, operacao).await,
-        Via::Local(chave) => anthropic::Client::new(chave).map_err(|e| format!("não consegui preparar a IA: {e}")),
-    }
+    disponivel(hub, Servico::Anthropic).await?;
+    cliente_do_hub(hub, operacao).await
 }
 
 async fn cliente_do_hub(hub: &ClienteDoHub, operacao: Operacao) -> Result<anthropic::Client, String> {
@@ -122,17 +100,10 @@ struct DentroDaFalha {
     message: String,
 }
 
-/// Transcrito pelo Hub (o JSON do Scribe), ou a chave deste computador para o chamador usar.
-pub enum Transcricao {
-    DoHub(String),
-    ComChaveLocal(String),
-}
-
-pub async fn transcrever(hub: &ClienteDoHub, audio: &Path) -> Result<Transcricao, String> {
-    match via(hub, Servico::Elevenlabs).await? {
-        Via::Local(chave) => Ok(Transcricao::ComChaveLocal(chave)),
-        Via::Hub => transcrever_no_hub(hub, audio).await.map(Transcricao::DoHub),
-    }
+/// O JSON do Scribe.
+pub async fn transcrever(hub: &ClienteDoHub, audio: &Path) -> Result<String, String> {
+    disponivel(hub, Servico::Elevenlabs).await?;
+    transcrever_no_hub(hub, audio).await
 }
 
 async fn transcrever_no_hub(hub: &ClienteDoHub, audio: &Path) -> Result<String, String> {
@@ -168,18 +139,16 @@ mod testes {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn a_chave_local_nunca_passa_a_frente_do_hub() {
-        let e = |pode, ligada, ha| EstadoDaIa { pode, ligada, ver_e_montar: ha, transcrever: ha, ..Default::default() };
-        let local = || Some("chave".to_string());
+    fn so_se_usa_a_ia_pelo_hub() {
+        let e = |pode, ligada, ha| Some(Ok(EstadoDaIa { pode, ligada, ver_e_montar: ha, transcrever: ha, ..Default::default() }));
         let a = Servico::Anthropic;
-        assert_eq!(escolher(Some(Ok(e(true, true, true))), a, local()), Ok(Via::Hub));
-        assert_eq!(escolher(None, a, local()), Ok(Via::Local("chave".into())));
-        assert_eq!(escolher(Some(Ok(e(true, true, false))), a, local()), Ok(Via::Local("chave".into())));
-        // Desligada no Hub, ou o Hub sem responder: a chave local não serve para dar a volta.
-        assert!(escolher(Some(Ok(e(true, false, true))), a, local()).is_err());
-        assert!(escolher(Some(Err("sem rede".into())), a, local()).is_err());
-        assert_eq!(escolher(Some(Ok(e(true, true, false))), a, None).unwrap_err(), "Falta ligar a IA no Hub.");
-        assert!(escolher(None, a, None).unwrap_err().contains("Entra no Hub"));
+        assert_eq!(verificar(e(true, true, true), a), Ok(()));
+        assert!(verificar(None, a).unwrap_err().contains("Entra no Hub"));
+        assert!(verificar(e(true, false, true), a).unwrap_err().contains("desligada"));
+        assert!(verificar(e(false, true, true), a).unwrap_err().contains("ainda não pode"));
+        assert_eq!(verificar(e(true, true, false), a).unwrap_err(), "Falta ligar a IA no Hub.");
+        assert_eq!(verificar(e(true, true, false), Servico::Elevenlabs).unwrap_err(), "Falta ligar a transcrição no Hub.");
+        assert_eq!(verificar(Some(Err("sem rede".into())), a).unwrap_err(), "sem rede");
     }
 
     type Pedidos = Arc<Mutex<Vec<(HeaderMap, usize)>>>;

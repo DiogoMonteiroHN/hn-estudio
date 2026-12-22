@@ -76,7 +76,7 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 use super::{audio, bocados, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
 use std::future::Future;
 
-use crate::hub::ia::{Operacao, Transcricao as TranscritoPor};
+use crate::hub::ia::Operacao;
 use crate::ia::{ligacao, objectivo};
 
 use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Objectivo, Projecto, Sugestao, Transcricao, TrechoProposto};
@@ -240,7 +240,7 @@ struct MotoresDoEditor {
     app: tauri::AppHandle,
     tmp: std::path::PathBuf,
     motor: Motor,
-    /// O Claude pode ler o texto (há IA no Hub ou, em teste, uma chave local).
+    /// O Claude pode ler o texto (há IA no Hub).
     com_claude: bool,
     modelo: modelos::Modelo,
     caminho_modelo: std::path::PathBuf,
@@ -295,10 +295,7 @@ async fn ouvir_bruto(
             Some(hub) => {
                 let guarda = bocados::Guarda::nova(raiz, &format!("scribe_v2 {conteudo} {silencios:?}"));
                 let (p, l) = bocados::ouvir(&audio_path, b.media.duracao_ms, &silencios, &guarda, andar, |som| async move {
-                    match crate::hub::ia::transcrever(hub, &som).await? {
-                        TranscritoPor::DoHub(json) => scribe::interpretar(&json),
-                        TranscritoPor::ComChaveLocal(chave) => scribe::transcrever(&chave, &som).await,
-                    }
+                    scribe::interpretar(&crate::hub::ia::transcrever(hub, &som).await?)
                 })
                 .await?;
                 guarda.acabou();
@@ -328,7 +325,7 @@ async fn ouvir_bruto(
     r
 }
 
-/// Transcreve os brutos (Scribe ou whisper), encontra os silêncios e, se houver chave da Anthropic, pede ao Claude
+/// Transcreve os brutos (Scribe ou whisper), encontra os silêncios e, se houver IA no Hub, pede ao Claude
 /// takes, correcções e legendas sobre o texto. Depois sugere os cortes. `modo` diz que brutos (ver `Modo`).
 /// Devolve só `corte.transcricoes` e `corte.sugestoes` (o ecrã junta-os ao projecto) e os avisos.
 #[tauri::command]
@@ -371,7 +368,7 @@ pub async fn corte_analisar(
     }
 
     if motor == Motor::Scribe {
-        crate::hub::ia::disponivel(&hub, chaves::Servico::Elevenlabs).await.map_err(|e| format!("{e} Ou escolhe o whisper local (sem rede)."))?;
+        crate::hub::ia::disponivel(&hub, chaves::Servico::Elevenlabs).await.map_err(|e| format!("{e} Ou escolhe «Neste computador» nas definições da transcrição."))?;
     }
     let caminho_modelo = modelos::caminho(&app, modelo)?;
     if motor == Motor::Whisper && !modelos::presente(&caminho_modelo, modelo) {
@@ -410,28 +407,6 @@ fn recuperar_de(pasta: &std::path::Path, mut p: Projecto) -> Option<Analise> {
     let aviso = format!("A última análise ficou a meio. O que já estava transcrito voltou, sem se pagar outra vez: {}.", nomes.join(", "));
     let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
     Some(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros: vec![], avisos: vec![aviso] })
-}
-
-#[derive(Serialize)]
-pub struct EstadoChaves {
-    pub elevenlabs: bool,
-    pub anthropic: bool,
-}
-
-/// Que chaves estão guardadas (nunca o valor).
-#[tauri::command]
-pub fn chaves_estado() -> EstadoChaves {
-    EstadoChaves { elevenlabs: chaves::existe(chaves::Servico::Elevenlabs), anthropic: chaves::existe(chaves::Servico::Anthropic) }
-}
-
-#[tauri::command]
-pub fn chave_guardar(servico: chaves::Servico, valor: String) -> Result<(), String> {
-    chaves::guardar(servico, &valor)
-}
-
-#[tauri::command]
-pub fn chave_apagar(servico: chaves::Servico) -> Result<(), String> {
-    chaves::apagar(servico)
 }
 
 /// Volta a sugerir (sem transcrever), mantendo o que o Davi já aceitou ou recusou.

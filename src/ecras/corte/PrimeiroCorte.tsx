@@ -13,9 +13,6 @@ import { cortesPorDecidir } from "../montar/aSeguir";
 import type { NoMontar } from "../montar/contexto";
 import { type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
 import {
-  chaveApagar,
-  chaveGuardar,
-  chavesEstado,
   corteAnalisar,
   corteLegendasVerificar,
   corteRecuperar,
@@ -28,7 +25,6 @@ import {
   type ModoAnalise,
   type Motor,
   type NomeModelo,
-  type Servico,
   type Progresso,
   type VerificacaoLegendas,
 } from "./api";
@@ -179,64 +175,14 @@ function lerMotor(): Motor {
   }
 }
 
-/** Definições da transcrição: motor e chaves (guardadas no cofre do Windows; o ecrã nunca as lê de volta). */
-function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void; chaves: Record<Servico, boolean> | null; actualizar: () => void }) {
-  const [valores, setValores] = useState<Record<Servico, string>>({ elevenlabs: "", anthropic: "" });
-  const [erro, setErro] = useState<string | null>(null);
-  const guardar = async (s: Servico) => {
-    setErro(null);
-    try {
-      await chaveGuardar(s, valores[s]);
-      setValores((v) => ({ ...v, [s]: "" }));
-      props.actualizar();
-    } catch (e) {
-      setErro(String(e));
-    }
-  };
-  const apagar = async (s: Servico) => {
-    setErro(null);
-    try {
-      await chaveApagar(s);
-      props.actualizar();
-    } catch (e) {
-      setErro(String(e));
-    }
-  };
-  const linha = (s: Servico, nome: string, para: string) => (
-    <div className="corte-linha corte-chave" key={s}>
-      <span className="corte-chave-nome">{nome}</span>
-      <span className="mut">{para}</span>
-      {props.chaves?.[s] ? (
-        <>
-          <span className="corte-estado"><span className="ponto ok" />Guardada no cofre do Windows</span>
-          <Botao variante="fantasma" onClick={() => apagar(s)}>Apagar</Botao>
-        </>
-      ) : (
-        <>
-          <input
-            type="password"
-            autoComplete="off"
-            placeholder="Cola aqui a chave"
-            value={valores[s]}
-            onChange={(e) => setValores((v) => ({ ...v, [s]: e.target.value }))}
-            aria-label={`Chave ${nome}`}
-          />
-          <Botao onClick={() => guardar(s)} disabled={valores[s].trim().length < 10}>Guardar</Botao>
-        </>
-      )}
-    </div>
-  );
+/** Quem ouve os brutos. A chave do ElevenLabs e a da Anthropic vivem no Hub (Administração → Integrações), nunca aqui. */
+function Definicoes(props: { motor: Motor; mudarMotor: (m: Motor) => void }) {
   return (
     <details className="corte-definicoes">
       <summary>Definições da transcrição</summary>
-      <div className="corte-pilha">
-        <div className="corte-linha">
-          <label className="corte-caixa"><input type="radio" checked={props.motor === "scribe"} onChange={() => props.mudarMotor("scribe")} /> ElevenLabs Scribe (recomendado — o som da voz vai para o ElevenLabs)</label>
-          <label className="corte-caixa"><input type="radio" checked={props.motor === "whisper"} onChange={() => props.mudarMotor("whisper")} /> whisper neste computador (sem rede, mais lento, apaga repetições)</label>
-        </div>
-        {linha("elevenlabs", "ElevenLabs", "transcrição com tempos")}
-        {linha("anthropic", "Anthropic", "o Claude lê o texto: takes, ortografia, legendas")}
-        {erro && <p className="corte-erro">{erro}</p>}
+      <div className="corte-pilha-curta">
+        <label className="corte-caixa"><input type="radio" checked={props.motor === "scribe"} onChange={() => props.mudarMotor("scribe")} /> ElevenLabs, pelo Hub (recomendado: o som da voz sai do computador)</label>
+        <label className="corte-caixa"><input type="radio" checked={props.motor === "whisper"} onChange={() => props.mudarMotor("whisper")} /> Neste computador (sem rede, mais lento, apaga repetições)</label>
       </div>
     </details>
   );
@@ -250,18 +196,13 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   const [descarga] = useProgresso<{ bytes: number; total: number }>("modelo-progresso");
   const [progresso, setProgresso] = useProgresso("corte-progresso");
   const [motor, setMotor] = useState<Motor>(lerMotor);
-  const [chaves, setChaves] = useState<Record<Servico, boolean> | null>(null);
   const [confirmar, setConfirmar] = useState(false);
-  const disponivel = useDisponivel(); // pelo Hub ou, em teste, com a chave local
+  const disponivel = useDisponivel();
 
   const actualizar = () => modelosEstado().then(setModelos).catch((e) => setErro(String(e)));
-  const actualizarChaves = () => {
-    perguntar();
-    return chavesEstado().then(setChaves).catch(() => setChaves(null));
-  };
   useEffect(() => {
     void actualizar();
-    void actualizarChaves();
+    perguntar();
   }, []);
   const mudarMotor = (m: Motor) => {
     setMotor(m);
@@ -343,9 +284,9 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   const resto = (
     <>
       {avisos.map((a) => (
-        <Aviso key={a} texto={a} />
+        <p key={a} className="corte-aviso">{a}</p>
       ))}
-      <Definicoes motor={motor} mudarMotor={mudarMotor} chaves={chaves} actualizar={actualizarChaves} />
+      <Definicoes motor={motor} mudarMotor={mudarMotor} />
     </>
   );
   const falhas = (
@@ -387,7 +328,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
           </div>
         </div>
         {motor === "scribe" && disponivel?.ouvir ? (
-          <span className="mut">{disponivel.ouvir} Ou escolhe o whisper, no mesmo sítio.</span>
+          <span className="mut">{disponivel.ouvir} Ou escolhe «Neste computador» nas definições da transcrição.</span>
         ) : motor === "whisper" && modelo && !modelo.presente ? (
           <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
             {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
@@ -418,17 +359,6 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
       {falhas}
       {resto}
     </section>
-  );
-}
-
-/** O aviso de não haver chave vem do Rust com os nomes técnicos: aqui diz-se o que muda para quem edita. */
-function Aviso({ texto }: { texto: string }) {
-  if (!texto.startsWith("Sem chave da Anthropic")) return <p className="corte-aviso">{texto}</p>;
-  return (
-    <details className="corte-definicoes">
-      <summary>A IA ouviu, mas não leu o texto</summary>
-      <p className="mut">Vê com mais atenção as frases repetidas e a ortografia das legendas. {texto} A chave põe-se nas definições, em baixo.</p>
-    </details>
   );
 }
 

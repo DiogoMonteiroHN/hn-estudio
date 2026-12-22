@@ -1,5 +1,4 @@
-//! O único sítio por onde se chama a IA: pelo Hub, com a sessão de quem entrou; a chave deste computador é só uma
-//! alternativa de teste. As regras de qual se usa estão em `hub::ia`.
+//! O único sítio por onde se chama a IA: pelo Hub, com a sessão de quem entrou (`hub::ia`).
 
 use serde::Serialize;
 use tauri::Manager;

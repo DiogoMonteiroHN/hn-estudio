@@ -88,10 +88,6 @@ export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeMode
 export const corteRecuperar = (caminho: string, projecto: Projecto) =>
   invoke<Analise | null>("corte_recuperar", { caminho, projecto });
 
-export type Servico = "elevenlabs" | "anthropic";
-export const chavesEstado = () => invoke<Record<Servico, boolean>>("chaves_estado");
-export const chaveGuardar = (servico: Servico, valor: string) => invoke<void>("chave_guardar", { servico, valor });
-export const chaveApagar = (servico: Servico) => invoke<void>("chave_apagar", { servico });
 
 export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null }
 let ganchos: Promise<GanchosDeTeste> | null = null;

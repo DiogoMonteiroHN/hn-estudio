@@ -65,9 +65,6 @@
 .corte-definicoes { border-top: 1px solid var(--border); padding-top: 8px; font-size: 13px; }
 .corte-definicoes summary { cursor: pointer; font-weight: 600; color: var(--mut); padding: 4px 0; }
 .corte-definicoes[open] summary { margin-bottom: 8px; }
-.corte-chave { gap: 10px; }
-.corte-chave-nome { font-weight: 600; min-width: 90px; }
-.corte-chave input[type="password"] { min-width: 260px; }
 .corte-alteracoes { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--mut); }
 .corte-bruto .corte-cresce { flex-basis: calc(100% - 60px); }
 .corte-bruto .corte-chip { margin-left: 46px; }

@@ -28,6 +28,7 @@ pub fn run() {
         .setup(|app| {
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             claquete::arrancar(app.handle()); // F2: volta a ligar o telemóvel se estava ligado
+            std::thread::spawn(corte::chaves::esquecer_as_antigas);
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init()) // F1 · escolher brutos
@@ -80,9 +81,6 @@ pub fn run() {
             corte::arquivo::arquivo_cancelar,
             corte::arquivo::arquivo_pasta,
             corte::arquivo::brutos_fontes,
-            corte::comandos::chaves_estado,
-            corte::comandos::chave_guardar,
-            corte::comandos::chave_apagar,
             corte::comandos::teste_ganchos,
             corte::comandos::corte_legendas_verificar,
             // F4 · visor do Corte (cópias leves)

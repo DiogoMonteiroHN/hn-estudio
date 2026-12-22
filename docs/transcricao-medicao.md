@@ -36,10 +36,8 @@ Exemplo (referência «eu gostaria de ter de ter uma conta conjunta»):
   que cortar (o Davi aceita ou recusa), corrige ortografia pt-PT e nomes de produtos **sem mexer nos tempos** (só
   devolve índices de palavras) e parte o texto em legendas curtas. Se recusar ou falhar, ficam as regras locais e o
   ecrã diz porquê. Usa o fallback do lado do servidor (`fallbacks: "default"`).
-- **Chaves:** guardadas pelo Diogo no ecrã (Definições da transcrição) e gravadas no **Gestor de Credenciais do
-  Windows** (serviço «HN Estúdio · Corte»). Nunca no código, nos testes, nos registos nem no ficheiro do projecto; o
-  ecrã só sabe se existem. Sem chave do ElevenLabs, o editor diz que falta e oferece o whisper; sem chave da
-  Anthropic, os takes vêm das regras locais.
+- **Chaves:** só no Hub, em Administração → Integrações (Diogo, 22/12/2026). O editor não tem onde as pôr, e ao abrir
+  apaga as que versões antigas tenham guardado no Gestor de Credenciais do Windows.
 
 ## 🔒 Privacidade
 - Com o Scribe, **o som da voz de cada bruto sai do computador para o ElevenLabs** (FLAC mono 16 kHz, só o som —

@@ -1,4 +1,4 @@
-// Pode-se usar a IA agora? Quem o sabe é o Hub (sessão, permissão, limite do dia); a chave local é só para testes.
+// Pode-se usar a IA agora? Quem o sabe é o Hub (sessão, permissão, limite do dia). As chaves nunca estão neste computador.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
