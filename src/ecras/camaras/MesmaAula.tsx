@@ -1,54 +1,25 @@
 // Várias câmaras: o editor ouve os vídeos compridos, diz quais foram gravados ao mesmo tempo e a pessoa confirma. Isto faz-se
 // neste computador, sem gastar nada, e antes de analisar: assim só se paga a transcrição do microfone.
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { Botao, Cartao } from "../base/componentes";
 import { eNeutra } from "../corte/corDoClip";
-import { alterarProjecto, type Bruto, type Camara, type Gravacao, type Projecto } from "../corte/projecto";
+import { type Bruto, type Camara, type Gravacao, type Projecto } from "../corte/projecto";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { NoMontar } from "../montar/contexto";
-import { camarasConfirmar, camarasJuntar, camarasProcurar, camarasSeparar } from "./api";
+import { camarasConfirmar, camarasJuntar, camarasSeparar } from "./api";
+import { jaProcurou, procurarAula, useProcura } from "./procura";
 import { aMao, corParaACamara, dizerInstante, lerInstante, porConfirmar, porInicio, porProcurar, temImagem, vista } from "./camaras";
 import "./camaras.css";
 
 const NOMES = ["Cara", "Mãos", "Quadro", "Gravador"];
 const novoId = () => crypto.randomUUID();
 
-// O que já se procurou nesta sessão, por projecto: mudar de ecrã não faz ouvir tudo outra vez.
-const procurados = new Map<string, string>();
-
-async function procurar(projecto: Projecto, caminho: string): Promise<{ achadas: number; erros: string[] }> {
-  const r = await camarasProcurar(projecto);
-  await alterarProjecto(caminho, projecto.id, (p) => {
-    const ha = new Set(p.brutos.map((b) => b.id));
-    const servem = r.gravacoes.filter((g) => g.camaras.every((c) => c.ficheiros.every((f) => ha.has(f.bruto_id))));
-    const outras = (p.gravacoes ?? []).filter((g) => g.confirmada || g.recusada);
-    return servem.length === 0 && outras.length === (p.gravacoes ?? []).length ? p : { ...p, gravacoes: [...outras, ...servem] };
-  });
-  return { achadas: r.gravacoes.length, erros: r.erros };
-}
-
 /** Na coluna da IA: só aparece enquanto procura e quando há uma pergunta a fazer. */
 export function MesmaAula({ projecto, caminho, alterar, edicao }: NoMontar) {
-  const [fraccao, setFraccao] = useState<number | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const { fraccao, erro } = useProcura(projecto.id);
   const quais = porProcurar(projecto).map((b) => b.id).sort().join();
   useEffect(() => {
-    if (!quais || procurados.get(projecto.id) === quais) return;
-    procurados.set(projecto.id, quais);
-    let vivo = true;
-    setFraccao(0);
-    const ouvinte = listen<number>("camaras-progresso", (e) => vivo && setFraccao(e.payload));
-    procurar(projecto, caminho)
-      .then((r) => vivo && setErro(r.erros.length > 0 ? r.erros.join(" · ") : null))
-      .catch((e) => vivo && setErro(String(e)))
-      .finally(() => {
-        if (vivo) setFraccao(null);
-      });
-    return () => {
-      vivo = false;
-      void ouvinte.then((f) => f());
-    };
+    if (quais && !jaProcurou(projecto)) void procurarAula(projecto, caminho);
   }, [projecto.id, quais]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const propostas = porConfirmar(projecto);

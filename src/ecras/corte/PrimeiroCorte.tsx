@@ -5,7 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import { EsteComputador } from "../computador/EsteComputador"; // F3
 import { Botao, Cartao } from "../base/componentes";
 import { mostrarTrecho } from "./visorEventos";
-import { calados, porConfirmar } from "../camaras/camaras"; // várias câmaras
+import { calados } from "../camaras/camaras"; // várias câmaras
+import { useEsperaPelaAula } from "../camaras/procura"; // várias câmaras
 import { semEstesCortes } from "../ia/decisoes"; // olhos
 import { perguntar, useDisponivel } from "../ia/disponivel"; // olhos
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
@@ -216,6 +217,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
   };
 
   const modelo = modelos?.find((m) => m.modelo === MODELO);
+  const esperaPelaAula = useEsperaPelaAula(projecto);
   const soImagem = calados(projecto); // várias câmaras: só se ouve a do microfone
   const porAnalisar = projecto.brutos.filter((b) => !soImagem.has(b.id) && !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
 
@@ -331,8 +333,8 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
             A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um.
           </div>
         </div>
-        {porConfirmar(projecto).length > 0 ? (
-          <span className="mut">Primeiro responde se os vídeos são da mesma aula: se forem, só se ouve um deles.</span>
+        {esperaPelaAula ? (
+          <span className="mut">{esperaPelaAula}</span>
         ) : motor === "scribe" && disponivel?.ouvir ? (
           <span className="mut">{disponivel.ouvir} Ou escolhe «Neste computador» nas definições da transcrição.</span>
         ) : motor === "whisper" && modelo && !modelo.presente ? (

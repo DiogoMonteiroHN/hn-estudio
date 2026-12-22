@@ -3,6 +3,8 @@
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { calados, porConfirmar } from "../camaras/camaras";
+import { procurarAula } from "../camaras/procura";
 import { iaEstado } from "./api";
 import { montarProjecto } from "./EscolhasDaIa";
 import { FICHAS } from "./fichas";
@@ -50,7 +52,12 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   };
   await propor();
 
-  if (p.brutos.some((b) => !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
+  // Uma aula com várias câmaras: sem resposta, ouvia-se e pagava-se a mesma aula mais do que uma vez.
+  await procurarAula(p, caminho);
+  p = await deAgora();
+  if (porConfirmar(p).length > 0) throw new Error("abre a peça e responde se os vídeos são da mesma aula");
+  const soImagem = calados(p);
+  if (p.brutos.some((b) => !soImagem.has(b.id) && !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
     a.passo("a_ouvir");
     const erros = await ouvirOQueFalta(p, mudarCorte);
     p = await deAgora();

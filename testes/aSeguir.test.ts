@@ -61,3 +61,10 @@ test("numa aula com várias câmaras, só a que dá o som é que se analisa", ()
   (p as unknown as { gravacoes: unknown[] }).gravacoes = [{ confirmada: true, som: "cara", camaras: [camara("cara"), camara("maos")] }];
   assert.equal(aSeguir(p).passo, "ver");
 });
+
+test("antes de montar responde-se se são da mesma aula, para não a pagar duas vezes", () => {
+  const p = { ...projecto(["a", "b"], [], []), gravacoes: [{ id: "g", confirmada: false, som: "1", camaras: [] }] } as unknown as Parameters<typeof aSeguir>[0];
+  assert.equal(aSeguir(p, true).titulo, "Diz se são da mesma aula");
+  p.gravacoes![0].recusada = true;
+  assert.equal(aSeguir(p, true).passo, "montar");
+});

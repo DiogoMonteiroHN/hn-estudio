@@ -23,6 +23,9 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
   const porDecidir = cortesPorDecidir(p).length;
   const montada = p.ia.decisoes.some((d) => d.area === "corte");
   if (p.brutos.length === 0) return { passo: "importar", titulo: "Importa o que filmaste", texto: "Carrega em «Importar brutos», à direita: do cartão ou do disco externo." };
+  if (porOuvir > 0 && porConfirmar(p).length > 0) {
+    return { passo: "responder", titulo: "Diz se são da mesma aula", texto: "Há vídeos que parecem gravados ao mesmo tempo. Se forem, só se ouve um deles." };
+  }
   // Decidir vem antes de ouvir mais: o que falta ouvir pode ser um vídeo que se juntou a meio.
   if (perguntas.length > 0) {
     return {
@@ -45,9 +48,6 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
       titulo: porDecidir === 1 ? "Decide 1 corte" : `Decide ${porDecidir} cortes`,
       texto: "Vê cada um e carrega em «Aceitar» ou «Agora não».",
     };
-  }
-  if (porOuvir > 0 && porConfirmar(p).length > 0) {
-    return { passo: "analisar", titulo: "Diz se são da mesma aula", texto: "Há vídeos que parecem gravados ao mesmo tempo. Se forem, só se ouve um deles." };
   }
   if (porOuvir > 0) {
     return { passo: "analisar", titulo: porOuvir === 1 ? "Há 1 vídeo novo por ouvir" : `Há ${porOuvir} vídeos novos por ouvir`, texto: "Abre «Passo a passo», em baixo, e carrega em «Analisar»." };

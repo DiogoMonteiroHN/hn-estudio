@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { calados } from "../camaras/camaras";
+import { useEsperaPelaAula } from "../camaras/procura";
 import { lerMotor } from "../corte/PrimeiroCorte";
 import { iaCustoTotal, type CustoTotal } from "../ia/api";
 import { useDisponivel } from "../ia/disponivel";
@@ -33,6 +34,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   const temIa = disponivel?.ia === null;
   const feito = jaMontado(projecto);
   const { passo } = useASeguir(projecto);
+  const esperaPelaAula = useEsperaPelaAula(projecto);
 
   const soImagem = calados(projecto);
   const porOuvir = brutos.filter((b) => !soImagem.has(b.id) && !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
@@ -62,7 +64,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   const comecar = (semOResto = false) =>
     void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0), comIa: temIa, semOResto, videoMs, inteira: porOuvir.length === brutos.length && projecto.ia.planos.length === 0 });
   const naoChega = c !== null && c.resta_hoje !== null && c.total > c.resta_hoje;
-  const pronto = brutos.length > 0 && disponivel !== null && !semOuvir && (!temIa || c !== null);
+  const pronto = !esperaPelaAula && brutos.length > 0 && disponivel !== null && !semOuvir && (!temIa || c !== null);
 
   return (
     <section className="cartao corte-pilha montar-com-ia" aria-label="Montar com a IA">
@@ -78,6 +80,8 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
       {m.erro && m.semOResto && <Botao disabled={!pronto} onClick={() => comecar(true)}>Montar sem o que falta</Botao>}
       {brutos.length === 0 ? (
         <span className="mut pequeno">Ouve, vê e monta o vídeo todo. Primeiro importa o que filmaste.</span>
+      ) : esperaPelaAula ? (
+        <span className="mut pequeno">{esperaPelaAula}</span>
       ) : semOuvir ? (
         <>
           <span className="pequeno">{semOuvir}</span>

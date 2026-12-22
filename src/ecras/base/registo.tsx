@@ -63,7 +63,7 @@ export type GrupoDaIa = "preparar" | "propostas" | "passos";
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
-  { onde: "ia-fez", Componente: MesmaAula }, // ritmo: só quando há vídeos gravados ao mesmo tempo
+  { onde: "ia-fez", primeiro: "responder", Componente: MesmaAula }, // ritmo: só quando há vídeos gravados ao mesmo tempo
   { onde: "ia-fez", grupo: "preparar", Componente: ObjectivoDoVideo }, // olhos
   { onde: "ia-fez", grupo: "preparar", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: MontarComIa }, // ouve, vê e monta de seguida
