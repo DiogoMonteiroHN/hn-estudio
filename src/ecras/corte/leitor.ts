@@ -2,7 +2,7 @@
 // Há dois <video>: um toca e o outro já está parado na entrada do pedaço seguinte, para a passagem não se notar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Mestre } from "../camaras/somDaAula"; // várias câmaras
-import { duracaoDoPedaco, duracaoTotal, imagemEm, inicios, ondeEsta, type Pedaco } from "./visorTempo";
+import { andamentoAoTocar, duracaoDoPedaco, duracaoTotal, fimNoBruto, imagemEm, inicios, noPedacoEm, ondeEsta, type Pedaco } from "./visorTempo";
 
 interface Estado {
   url: string | null;
@@ -45,7 +45,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   const [erro, setErro] = useState<string | null>(null);
 
   const chave = useMemo(
-    () => pedacos.map((p) => `${p.bruto_id}:${p.entrada_ms}:${p.saida_ms}:${p.velocidade}`).join("|"),
+    () => pedacos.map((p) => `${p.bruto_id}:${p.entrada_ms}:${p.saida_ms}:${p.velocidade}:${p.tempo ? JSON.stringify(p.tempo) : ""}`).join("|"),
     [pedacos],
   );
   const ini = useMemo(() => inicios(pedacos), [pedacos]);
@@ -112,7 +112,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       const v = videos[k].current;
       const p = dados.current.pedacos[indiceRef.current];
       if (!v || !p) return;
-      v.playbackRate = p.velocidade;
+      v.playbackRate = andamentoAoTocar(p, tRef.current - dados.current.ini[indiceRef.current]);
       v.play().catch((x: unknown) => {
         // Interromper um play com outro pedido não é um erro.
         if (x instanceof DOMException && x.name === "AbortError") return;
@@ -222,7 +222,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     const e = estados.current[activoRef.current];
     if (onde && v && !noFecho.current && e.alvo === null && !v.seeking && e.url === urlAgora && Math.abs(v.currentTime * 1000 - onde.no_bruto_ms) < 60) {
       indiceRef.current = onde.indice;
-      v.playbackRate = ps[onde.indice].velocidade;
+      v.playbackRate = andamentoAoTocar(ps[onde.indice], tRef.current - dados.current.ini[onde.indice]);
       prepararSeguinte();
       return;
     }
@@ -300,7 +300,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       if (!x) return;
       if (x.paused) tocarVideo(k);
       const falta = onde.no_bruto_ms - x.currentTime * 1000;
-      const ritmo = ps[onde.indice].velocidade;
+      const ritmo = andamentoAoTocar(ps[onde.indice], t - dados.current.ini[onde.indice]);
       if (Math.abs(falta) > LONGE_MS) {
         // Um salto de cada vez: num computador lento, saltar sem parar nunca mostrava nada.
         if (performance.now() - acertouEm.current < 1000) return;
@@ -335,8 +335,13 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       const e = estados.current[k];
       if (!v || !p || e.alvo !== null || v.seeking || v.readyState < 2 || e.url !== url(p.bruto_id)) return;
       const agora = v.currentTime * 1000;
-      if (agora < p.saida_ms - MARGEM_MS && !v.ended) {
-        porTempo(comecos[i] + Math.min(duracaoDoPedaco(p), Math.max(0, (agora - p.entrada_ms) / p.velocidade)));
+      if (agora < fimNoBruto(p) - MARGEM_MS && !v.ended) {
+        const passou = Math.min(duracaoDoPedaco(p), Math.max(0, noPedacoEm(p, agora)));
+        porTempo(comecos[i] + passou);
+        if (p.tempo) {
+          const certo = andamentoAoTocar(p, passou);
+          if (Math.abs(v.playbackRate - certo) > 0.02) v.playbackRate = certo;
+        }
         return;
       }
       const seguinte = ps[i + 1];

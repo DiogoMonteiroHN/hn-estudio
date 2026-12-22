@@ -9,7 +9,8 @@ import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
-import { FOLGA_DO_INSTANTE_MS, numeroDaImagem } from "../corte/visorTempo";
+import { doTempo } from "./tempos";
+import { fimNoBruto, FOLGA_DO_INSTANTE_MS, numeroDaImagem, type Tempo } from "../corte/visorTempo";
 import { imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { chaveDoTrecho, mascaras, type Trecho } from "../camadas/mascaras";
 import { temCamadas } from "../camadas/valores";
@@ -100,19 +101,19 @@ interface PedidoDoClip {
 /** O que decide a janela de cada transição (`janelas`, em `transicoes.rs`); as transcrições e as legendas não contam. */
 const paraAsJanelas = (p: Projecto): Projecto => ({
   ...p,
-  corte: { transcricoes: [], sugestoes: [] },
+  corte: { transcricoes: doTempo(p).transcricoes, sugestoes: [] },
   legendas: { ...p.legendas, blocos: [], textos: [] },
   ia: { planos: p.ia?.planos ?? [], decisoes: [] },
-  imagem: { clips: [], transicoes: p.imagem.transicoes },
+  imagem: { clips: doTempo(p).clips, transicoes: p.imagem.transicoes },
 });
 
 /** O projecto só com o que os efeitos precisam: as transcrições e as legendas pesam e não contam. */
 const leve = (p: Projecto, i: ImagemDoClip): Projecto => ({
   ...p,
-  corte: { transcricoes: [], sugestoes: [] },
+  corte: { transcricoes: doTempo(p).transcricoes, sugestoes: [] },
   legendas: { ...p.legendas, blocos: [], textos: [] },
-  ia: { planos: i.movimento ? (p.ia?.planos ?? []) : [], decisoes: [] },
-  imagem: { clips: [i], transicoes: p.imagem.transicoes ?? [] },
+  ia: { planos: i.movimento ? (p.ia?.planos ?? []) : doTempo(p).planos, decisoes: [] },
+  imagem: { clips: [i, ...doTempo(p, i.clip_id).clips], transicoes: p.imagem.transicoes ?? [] },
 });
 
 const chaveDaFolha = (folha: string, largura: number) => `${largura}|${folha}`;
@@ -131,6 +132,8 @@ function pedir(p: Projecto, x: PedidoDoClip, pronta: () => void, falhou: (e: str
 /** Um dos dois planos de uma transição, com o que é preciso para o desenhar. */
 interface Lado {
   clip: Clip;
+  /** Onde acaba no bruto: com a velocidade mudada não é na saída. */
+  fim_ms: number;
   tabelas: Tabelas | null;
   efeitos: QuadrosDoClip | null;
   camadas: Trecho | null;
@@ -157,7 +160,7 @@ interface DoVisor {
 }
 
 /** O que o plano à vista tem de imagem profissional. Pede já o dos outros planos, para o corte não esperar. */
-export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined): DoVisor {
+export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined, tempos: Record<string, Tempo> | null): DoVisor {
   const p = useSyncExternalStore(ouvir, () => previa);
   const sempre = useSyncExternalStore(ouvir, () => querem > 0);
   const dasCamadas = useSyncExternalStore(ouvir, versaoDasCamadas);
@@ -170,8 +173,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
   const comTransicoes = (daPeca.transicoes ?? []).length > 0;
   const planosVistos = projecto.ia?.planos;
   const chaveDasJanelas = useMemo(
-    () => (comTransicoes ? JSON.stringify([daPeca.transicoes, clipsDeVideo(projecto).map((c) => ({ ...c, cor: null })), destino.fps, projecto.gravacoes, brutos.map((b) => [b.id, b.media.duracao_ms]), (planosVistos ?? []).map((v) => [v.bruto_id, v.inicio_ms, v.fim_ms])]) : ""),
-    [comTransicoes, daPeca, linha_do_tempo, destino, brutos, planosVistos], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (comTransicoes ? JSON.stringify([daPeca.transicoes, clipsDeVideo(projecto).map((c) => ({ ...c, cor: null })), destino.fps, projecto.gravacoes, brutos.map((b) => [b.id, b.media.duracao_ms]), (planosVistos ?? []).map((v) => [v.bruto_id, v.inicio_ms, v.fim_ms]), tempos]) : ""),
+    [comTransicoes, tempos, daPeca, linha_do_tempo, destino, brutos, planosVistos], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => {
     if (chaveDasJanelas && !erro) janelas.pedir(chaveDasJanelas, () => invoke<Janela[]>("imagem_janelas", { projecto: paraAsJanelas(projecto) }), refrescar, falhou);
@@ -196,11 +199,11 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao], isolar]),
         chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem))
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas])
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id]])
           : "",
       }];
     });
-  }, [p, corAMexer, sempre, clipId, dasCamadas, doProjecto, chaveDasJanelas, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tempos, p, corAMexer, sempre, clipId, dasCamadas, doProjecto, chaveDasJanelas, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sem lista de dependências nas folhas: só se sabe quais são quando chegam os quadros.
   useEffect(() => {
@@ -228,7 +231,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined)
     inicio_ms: agora?.clip.posicao_ms ?? 0,
     passagens: erro ? [] : doProjecto.flatMap((janela) => {
       const [sai, entra] = [janela.sai_id, janela.clip_id].map((id) => pedidos.find((x) => x.clip.id === id));
-      const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null, camadas: trechoDe(x) });
+      const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), fim_ms: fimNoBruto({ ...imagemDoPlano(projecto, x.clip), tempo: tempos?.[x.clip.id] }), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null, camadas: trechoDe(x) });
       return sai && entra ? [{ janela, sai: lado(sai), entra: lado(entra) }] : [];
     }),
     falhou,
@@ -359,7 +362,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         const desde = Math.max(agoraMs, x.janela.inicio_ms) - corteMs;
         if (urls[entra.bruto_id] && !entrou) sombras[0].ir(urls[entra.bruto_id], entra.entrada_ms + desde * entra.velocidade + folga, entra.velocidade, aTocar && Boolean(dentro));
         else sombras[0].video.pause();
-        if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], sai.saida_ms + (entrou ? agoraMs - corteMs : 0) * sai.velocidade + folga, sai.velocidade, aTocar && entrou);
+        if (urls[sai.bruto_id]) sombras[1].ir(urls[sai.bruto_id], x.sai.fim_ms + (entrou ? agoraMs - corteMs : 0) * sai.velocidade + folga, sai.velocidade, aTocar && entrou);
       } else sombras.forEach((s) => s.video.paused || s.video.pause());
       if (!video || video.readyState < 2 || video.seeking) return;
       const quadro = quadroDe(efeitos, noClip);

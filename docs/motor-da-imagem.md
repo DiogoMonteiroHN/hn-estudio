@@ -108,3 +108,12 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Só onde está escrito que se aceita 25** (visto a 22/12/2026 na documentação oficial): Reels e Stories (API do Instagram, 23 a 60), TikTok
   (23 a 60), YouTube e Shorts (a do que se filmou). A aula sai só para ficheiro: também. Do feed e dos anúncios da Meta não se encontrou nada: 30.
 - **Quando:** ao importar, enquanto não há cortes, e ao mudar de destino. Vê-se e troca-se num toque no Entregar (e em Plano, Profissional). Projectos de antes não mexem.
+
+## Velocidade dentro do plano
+- **O plano dura o mesmo e começa no mesmo sítio:** som, batidas, legendas e o plano seguinte não mexem. O som ambiente fica à velocidade normal.
+- **O caminho** (`tempo::Tempo`) é uma linha partida com rampas de 0,44 s. O visor recebe-a do Rust (`imagem_tempos`); a exportação põe-na no `setpts`.
+  O que segue o assunto (câmara, luz, efeitos, pessoa separada) e as passagens usam o mesmo caminho.
+- **Limites:** nada com fala, em brutos por ouvir, em gravações de várias câmaras, nem em planos com menos de 0,8 s ou mais de 60 s. Abranda até
+  o vídeo ter uma imagem filmada por cada uma dele: com 50 num vídeo a 25, até metade; com 25, não abranda, e o ecrã di-lo.
+- **A tocar,** o visor troca de velocidade de uma vez, sem a rampa. Parado e no vídeo, a rampa é a mesma.
+- **Dividir** um plano a meio do trecho: a segunda metade fica à velocidade normal, e pode ver-se um salto no corte.

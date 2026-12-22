@@ -98,12 +98,17 @@ struct Cena<'a> {
     /// Do fotograma do bruto (0 a 1) para o vídeo: encher o quadro e cortar ao centro.
     bruto: (f64, f64),
     clip: &'a Clip,
+    tempo: Option<super::tempo::Tempo>,
     inicio_ms: f64,
     seguir: Option<&'a Seguimento>,
     batidas: Vec<f64>,
 }
 
 impl Cena<'_> {
+    fn no_bruto(&self, t: f64) -> f64 {
+        self.clip.entrada_ms as f64 + self.tempo.as_ref().map_or(t, |x| x.mostra(t)) * self.clip.velocidade
+    }
+
     /// 1 na maior parte do tempo; salta em cada batida e volta devagar.
     fn pulso(&self, quanto: f64, t: f64) -> f64 {
         let agora = self.inicio_ms + t;
@@ -116,7 +121,7 @@ impl Cena<'_> {
     fn ancora(&self, segue: bool, t: f64) -> (f64, f64) {
         let centro = (self.w / 2.0, self.h / 2.0);
         let Some(p) = self.seguir.filter(|_| segue).map(|s| &s.pontos).filter(|p| !p.is_empty()) else { return centro };
-        let ms = self.clip.entrada_ms as f64 + t * self.clip.velocidade;
+        let ms = self.no_bruto(t);
         let i = p.partition_point(|x| x[0] <= ms);
         let (x, y) = match (i.checked_sub(1).map(|k| p[k]), p.get(i)) {
             (Some(a), Some(b)) => {
@@ -260,6 +265,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
         h,
         bruto: (bw * encher, bh * encher),
         clip,
+        tempo: super::tempo::do_plano(p, clip),
         inicio_ms: inicio_ms as f64,
         seguir,
         batidas: crate::ritmo::encaixe::batidas_na_linha(p).iter().map(|b| b.0 as f64).collect(),
@@ -293,8 +299,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
             q.luz = luz.map(|(l, s)| {
                 let unha = cena.ancora(true, t);
                 let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));
-                let no_bruto = clip.entrada_ms as f64 + t * clip.velocidade;
-                luz::no_quadro(l, luz::visivel(s, no_bruto), t, (w, h), unha, escala, roda)
+                luz::no_quadro(l, luz::visivel(s, cena.no_bruto(t)), t, (w, h), unha, escala, roda)
             });
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
                 desenhar(&cena, n, c, t, quadro_ms, &zooms, folhas, &mut q.desenhos);

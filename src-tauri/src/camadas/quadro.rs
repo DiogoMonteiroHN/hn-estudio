@@ -64,6 +64,7 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
     if quadros.is_empty() {
         quadros.resize_with(imagens.clone().count(), Quadro::default);
     }
+    let tempo = crate::imagem::tempo::do_plano(p, clip);
     let d = &p.destino;
     let (w, h) = (d.largura as f64, d.altura as f64);
     let (bw, bh) = match (bruto.media.largura, bruto.media.altura) {
@@ -77,7 +78,7 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
     let luzes: Vec<LuzPosta> = s.luzes.iter().filter(|l| l.ligada && forca > 0.0).filter_map(|l| posta(l, forca, (w, h))).filter(|z| z.forca != 0.0 || (z.tipo != 2 && z.cor.iter().any(|c| (c - 1.0).abs() > 1e-4))).take(LUZES).collect();
     for (i, q) in imagens.zip(quadros.iter_mut()) {
         // O último fotograma do bruto que já passou, como na exportação e no visor.
-        let ms = exportar::no_bruto(clip, i, desvio_ms, fps);
+        let ms = exportar::no_bruto(clip, tempo.as_ref(), i, desvio_ms, fps);
         let k = ((ms + exportar::FOLGA_DO_INSTANTE_MS) * do_bruto / 1000.0).floor().max(0.0);
         let (n, analisado) = ficheiro.qual(k * 1000.0 / do_bruto + 0.1);
         let foto = &ficheiro.c.fotogramas[n];

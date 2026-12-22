@@ -103,6 +103,8 @@ pub fn run() {
             imagem::imagem_janelas, // imagem
             imagem::imagem_direcao, // imagem
             imagem::imagem_limite, // imagem
+            imagem::imagem_limite_do_tempo, // imagem
+            imagem::imagem_tempos, // imagem
             imagem::imagem_seguir, // imagem
             camadas::camadas_modelos,
             camadas::camadas_analisar,

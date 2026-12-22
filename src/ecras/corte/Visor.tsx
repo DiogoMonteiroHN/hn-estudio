@@ -21,6 +21,7 @@ import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
 import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
+import { useTempos } from "../imagem/tempos"; // imagem
 import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, type Parte, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
@@ -50,9 +51,11 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const visto = useMemo(() => comoSeVe(projecto), [projecto]); // várias câmaras
   const camaraDe = useMemo(() => new Map(clipsDeVideo(projecto).map((c) => [c.id, c.camara])), [projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
   const varias = useMemo(() => doSom.some((p) => gravacaoDe(projecto, p.bruto_id)), [doSom, projecto.gravacoes, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tempos = useTempos(projecto); // imagem: os planos que mudam de velocidade a meio
+  const comTempo = useMemo(() => (tempos ? doSom.map((p) => (p.clip_id && tempos[p.clip_id] ? { ...p, tempo: tempos[p.clip_id] } : p)) : doSom), [doSom, tempos]);
   const pedacos = useMemo<Pedaco[]>(
-    () => (varias ? doSom.map((p) => imagemDoPlano(projecto, { ...p, camara: p.clip_id && camaraDe.get(p.clip_id) })) : doSom),
-    [varias, doSom, camaraDe, projecto.gravacoes, brutos], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (varias ? doSom.map((p) => imagemDoPlano(projecto, { ...p, camara: p.clip_id && camaraDe.get(p.clip_id) })) : comTempo),
+    [varias, doSom, comTempo, camaraDe, projecto.gravacoes, brutos], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const [primeiro, setPrimeiro] = useState<string | null>(null);
@@ -104,7 +107,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const pedaco = pedacos[indice] as Pedaco | undefined;
   const comecos = useMemo(() => inicios(pedacos), [pedacos]);
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
-  const imagem = useImagemNoVisor(visto, pedaco?.clip_id); // imagem: quando há, também faz a cor simples
+  const imagem = useImagemNoVisor(visto, pedaco?.clip_id, tempos); // imagem: quando há, também faz a cor simples
   const corSimples = useCorDoClip(visto, pedaco?.clip_id, vistaDaCor); // F1
   const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;

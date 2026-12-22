@@ -11,6 +11,43 @@ export interface Pedaco {
   velocidade: number;
   /** O clip da linha do tempo (para a cor dele, F1); não há num trecho de sugestão nem antes do corte. */
   clip_id?: string;
+  /** Quando muda de velocidade a meio: o caminho, feito em `imagem/tempo.rs`. */
+  tempo?: Tempo;
+}
+
+/** Espelho de `Tempo` em `imagem/tempo.rs`: [instante no plano, instante que se mostra], ligados por rectas. */
+export type Tempo = [number, number][];
+function em(t: Tempo, x: number, de: 0 | 1): number {
+  const para = de === 0 ? 1 : 0;
+  const [a, z] = [t[0], t[t.length - 1]];
+  if (x <= a[de]) return a[para] + x - a[de];
+  if (x >= z[de]) return z[para] + x - z[de];
+  const i = t.findIndex((q) => q[de] > x);
+  const [p, q] = [t[i - 1], t[i]];
+  return p[para] + ((q[para] - p[para]) * (x - p[de])) / (q[de] - p[de]);
+}
+type NoBruto = Pick<Pedaco, "entrada_ms" | "saida_ms" | "velocidade" | "tempo">;
+/** O instante do bruto que se vê `ms` depois de o pedaço começar. */
+export const noBrutoEm = (p: NoBruto, ms: number) => p.entrada_ms + (p.tempo ? em(p.tempo, ms, 0) : ms) * p.velocidade;
+/** O contrário: há quanto tempo começou o pedaço, quando se vê este instante do bruto. */
+export const noPedacoEm = (p: NoBruto, bruto_ms: number) => {
+  const x = (bruto_ms - p.entrada_ms) / p.velocidade;
+  return p.tempo ? em(p.tempo, x, 1) : x;
+};
+/** Onde o pedaço acaba no bruto: com a velocidade mudada não é na saída. */
+export const fimNoBruto = (p: NoBruto) => (p.tempo ? noBrutoEm(p, (p.saida_ms - p.entrada_ms) / p.velocidade) : p.saida_ms);
+/** A que velocidade anda o bruto neste instante do pedaço. */
+export const andamento = (p: NoBruto, ms: number) => (p.tempo ? (noBrutoEm(p, ms + 10) - noBrutoEm(p, ms - 10)) / 20 : p.velocidade);
+/**
+ * O mesmo, para o vídeo a tocar: só a velocidade do plano ou a do trecho, sem a rampa, para não pedir oito mudanças seguidas ao
+ * navegador. A imagem e o relógio continuam certos: vêm do instante do bruto.
+ */
+export function andamentoAoTocar(p: NoBruto, ms: number): number {
+  if (!p.tempo) return p.velocidade;
+  const passos = p.tempo.slice(1).map((q, i) => ((q[1] - p.tempo![i][1]) / (q[0] - p.tempo![i][0])) * p.velocidade);
+  const trecho = passos.reduce((m, v) => (Math.abs(v - p.velocidade) > Math.abs(m - p.velocidade) ? v : m), p.velocidade);
+  const agora = andamento(p, ms);
+  return Math.abs(agora - trecho) < Math.abs(agora - p.velocidade) ? trecho : p.velocidade;
 }
 
 /** Quanto se mostra antes e depois do trecho de uma sugestão. */
@@ -95,6 +132,8 @@ export function emPartes(ps: Pedaco[], partesDe: (brutoId: string) => Parte[]): 
       a = fim;
     });
     if (a < p.saida_ms || r.length === 0) r.push({ ...p, entrada_ms: a });
+    // Partido, o caminho já não serve: até a cópia acabar, anda sempre igual.
+    if (r.length > 1) r.forEach((x) => delete x.tempo);
     de.push(...r.map(() => i));
     return r;
   });
@@ -108,11 +147,11 @@ export function ondeEsta(ps: Pedaco[], t: number): { indice: number; no_bruto_ms
   let i0 = 0;
   for (let i = 0; i < ps.length; i++) {
     const d = duracaoDoPedaco(ps[i]);
-    if (alvo < i0 + d) return { indice: i, no_bruto_ms: ps[i].entrada_ms + (alvo - i0) * ps[i].velocidade };
+    if (alvo < i0 + d) return { indice: i, no_bruto_ms: noBrutoEm(ps[i], alvo - i0) };
     i0 += d;
   }
   const u = ps[ps.length - 1];
-  return { indice: ps.length - 1, no_bruto_ms: Math.max(u.entrada_ms, u.saida_ms - 1) };
+  return { indice: ps.length - 1, no_bruto_ms: Math.max(u.entrada_ms, fimNoBruto(u) - 1) };
 }
 
 /** Folga nas contas dos instantes, como `FOLGA_DO_INSTANTE_MS` em `corte/exportar.rs`. */
@@ -132,8 +171,7 @@ export function imagemEm(ps: Pedaco[], t: number, fps: number): { indice: number
   let indice = 0;
   while (indice + 1 < ps.length && Math.round((comecos[indice + 1] * fps) / 1000) <= n) indice++;
   const p = ps[indice];
-  const passou = Math.max(0, (n * 1000) / fps - comecos[indice]) * p.velocidade;
-  return { indice, no_bruto_ms: Math.min(p.saida_ms - 1, p.entrada_ms + passou) + FOLGA_DO_INSTANTE_MS };
+  return { indice, no_bruto_ms: Math.min(fimNoBruto(p) - 1, noBrutoEm(p, Math.max(0, (n * 1000) / fps - comecos[indice]))) + FOLGA_DO_INSTANTE_MS };
 }
 
 /** Uma imagem do vídeo final para a frente ou para trás: o que se vê muda sempre como lá vai sair. */

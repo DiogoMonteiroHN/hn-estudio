@@ -278,8 +278,20 @@ export interface ImagemDoClip {
   luz: Luz[];
   /** A câmara a mexer dentro do plano; `null` = parada. */
   movimento: Movimento | null;
+  /** Um trecho mais devagar ou mais depressa; `null` = sempre igual. */
+  velocidade?: Velocidade | null;
   /** Pessoa e fundo tratados à parte; sem isto, o plano é uma imagem só. */
   separacao?: Separacao | null;
+}
+
+/** Espelho de `Velocidade` em `projecto/imagem.rs`. Tempos no clip, que dura o mesmo. */
+export interface Velocidade {
+  inicio_ms: number;
+  fim_ms: number;
+  /** Vezes a velocidade do plano: 0,5 = metade, 2 = o dobro. */
+  quanto: number;
+  porque: string;
+  por: string;
 }
 
 /** Espelho de `Movimento` em `projecto/imagem.rs`. Tempos no clip. */

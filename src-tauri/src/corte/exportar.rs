@@ -102,13 +102,15 @@ pub(crate) fn imagens_por_clip(clips: &[Clip], fps: f64) -> Vec<usize> {
 
 /// Que fotograma do bruto se vê em cada imagem do vídeo. A regra é uma só, no visor (`imagemEm`, em `visorTempo.ts`) e aqui: a
 /// imagem `n` do vídeo mostra o que a linha do tempo tem no instante `n / fps`, e do bruto vê-se o último fotograma que já passou.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Conta {
     pub imagens: usize,
     /// O instante da primeira imagem, em ms a contar do princípio do plano (até meia imagem para cada lado).
     pub desvio_ms: f64,
     /// Continua o que vinha de trás (um plano partido em blocos): pode mostrar um fotograma de antes da entrada.
     pub emenda: bool,
+    /// O plano muda de velocidade a meio.
+    pub tempo: Option<imagem::tempo::Tempo>,
 }
 
 /// Um pedaço de um plano a começar num instante do bruto que quase nunca é um ms certo: o que falta vai no desvio, porque
@@ -116,7 +118,7 @@ pub(crate) struct Conta {
 pub(crate) fn a_partir_de(c: &Clip, no_bruto: f64, saida_ms: i64, imagens: usize) -> (Clip, Conta) {
     let entrada_ms = no_bruto.max(0.0).floor() as i64;
     let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
-    (Clip { entrada_ms, saida_ms, ..c.clone() }, Conta { imagens, desvio_ms: (no_bruto.max(0.0) - entrada_ms as f64) / vel, emenda: true })
+    (Clip { entrada_ms, saida_ms, ..c.clone() }, Conta { imagens, desvio_ms: (no_bruto.max(0.0) - entrada_ms as f64) / vel, emenda: true, tempo: None })
 }
 
 /// Folga nas contas dos instantes, igual no visor. Meio ms, e não um: a 25 e a 50 os fotogramas caem em ms certos, como os cortes,
@@ -124,24 +126,30 @@ pub(crate) fn a_partir_de(c: &Clip, no_bruto: f64, saida_ms: i64, imagens: usize
 pub(crate) const FOLGA_DO_INSTANTE_MS: f64 = 0.5;
 
 /// O instante do bruto que se vê na imagem `i` de um plano (negativa = antes dele, numa passagem).
-pub(crate) fn no_bruto(c: &Clip, i: i64, desvio_ms: f64, fps: f64) -> f64 {
+pub(crate) fn no_bruto(c: &Clip, tempo: Option<&imagem::tempo::Tempo>, i: i64, desvio_ms: f64, fps: f64) -> f64 {
     let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
     let t = i as f64 / fps * 1000.0 + desvio_ms;
     let t = if i == 0 { t.max(0.0) } else { t };
-    c.entrada_ms as f64 + t * vel
+    c.entrada_ms as f64 + tempo.map_or(t, |x| x.mostra(t)) * vel
 }
 
-pub(crate) fn contas(clips: &[Clip], fps: f64) -> Vec<Conta> {
+/// `clips` como se vêem (`camaras::imagens`).
+pub(crate) fn contas(p: &Projecto, clips: &[Clip], fps: f64) -> Vec<Conta> {
     let (mut ms, mut imagem) = (0i64, 0usize);
     clips
         .iter()
         .zip(imagens_por_clip(clips, fps))
         .map(|(c, imagens)| {
-            let conta = Conta { imagens, desvio_ms: imagem as f64 / fps * 1000.0 - ms as f64, emenda: false };
+            let conta = Conta { imagens, desvio_ms: imagem as f64 / fps * 1000.0 - ms as f64, emenda: false, tempo: imagem::tempo::do_plano(p, c) };
             (ms, imagem) = (ms + c.duracao_ms(), imagem + imagens);
             conta
         })
         .collect()
+}
+
+/// Os clips com a saída no que se lê do bruto: um plano acelerado passa da dele.
+fn ate_ao_fim(p: &Projecto, clips: &[Clip]) -> Vec<Clip> {
+    clips.iter().map(|c| Clip { saida_ms: c.saida_ms.max(imagem::tempo::saida(p, c).ceil() as i64), ..c.clone() }).collect()
 }
 
 /// Em que entrada do ffmpeg está cada clip, e a que instante do bruto (ms) corresponde o zero dessa entrada.
@@ -166,9 +174,14 @@ fn grafo_do_video(p: &Projecto, clips: &[Clip], contas: &[Conta], onde: Onde, rg
         };
         let entrada = (c.entrada_ms - zero) as f64 + FOLGA_DO_INSTANTE_MS;
         let desde_ms = (entrada - um * if conta.emenda { 3.0 } else { 1.0 } + 0.1).max(0.0);
+        let ate = c.saida_ms.max(imagem::tempo::saida(p, c).ceil() as i64) - zero;
+        let quando = match &conta.tempo {
+            None => format!("(PTS-{:.6}/TB)/{vel}", entrada / 1000.0),
+            Some(t) => format!("st(0,(T-{:.6})/{vel});({})/TB", entrada / 1000.0, t.expressao()),
+        };
         let mut f = format!(
-            "[{k}:v]trim=start={:.6}:end={},setpts=(PTS-{:.6}/TB)/{vel}-({:.6})/TB,fps={fps}:round=up:start_time=0",
-            desde_ms / 1000.0, seg(c.saida_ms - zero), entrada / 1000.0, conta.desvio_ms / 1000.0,
+            "[{k}:v]trim=start={:.6}:end={},setpts='{quando}-({:.6})/TB',fps={fps}:round=up:start_time=0",
+            desde_ms / 1000.0, seg(ate), conta.desvio_ms / 1000.0,
         );
         // `in_range=tv` mesmo que o ficheiro venha marcado `pc`: a LUT conta os códigos do S-Log3 a partir da gama
         // legal (CV = 64 + x·876), por isso o que interessa é o código gravado e não a etiqueta.
@@ -237,7 +250,7 @@ fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
     let onde = |i: usize| (entradas.iter().position(|e| *e == vistos[i].bruto_id).unwrap(), 0);
     let mut g = match video {
         Video::Nao => Vec::new(),
-        Video::Clips => grafo_do_video(p, &vistos, &contas(clips, fps), &onde, false, 0),
+        Video::Clips => grafo_do_video(p, &vistos, &contas(p, &vistos, fps), &onde, false, 0),
         Video::Motor(k) => vec![do_motor(k, "")],
     };
     let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
@@ -849,7 +862,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
             }
             let imagens = imagens_por_clip(&clips, fps);
             let onde = |i: usize| (entradas.iter().position(|e| *e == vistos[i].bruto_id).unwrap(), 0);
-            para_o_motor(&mut c1, &grafo_sem_os_grandes(p, &vistos, &contas(&clips, fps), &onde, &vistos, 0..vistos.len()).join(";"), pasta_tmp, "ler.filtro")?;
+            para_o_motor(&mut c1, &grafo_sem_os_grandes(p, &vistos, &contas(p, &vistos, fps), &onde, &vistos, 0..vistos.len()).join(";"), pasta_tmp, "ler.filtro")?;
             let (trechos, folhas) = imagem::trechos(p, &vistos, &imagens);
             let sobras = ler_sobras(p, &passagens, 0..usize::MAX, pasta_tmp)?;
             let juntas = imagem::transicoes::com_trechos(&passagens, &vistos, &trechos);
@@ -892,11 +905,17 @@ fn para_o_motor(c: &mut std::process::Command, g: &str, pasta: &Path, nome: &str
 fn ler_grandes(p: &Projecto, clips: &[Clip], fps: f64, quais: std::ops::Range<usize>, pasta: &Path, motor: imagem::motor::Motor) -> Result<(Option<std::process::Command>, imagem::motor::Motor), String> {
     let Some((medidas, planos)) = imagem::realizar::grandes(p, clips, &imagens_por_clip(clips, fps)) else { return Ok((None, motor)) };
     let (mut partes, mut intervalos) = (Vec::new(), Vec::new());
-    let contas = contas(clips, fps);
+    let contas = contas(p, clips, fps);
     for (k, r) in planos {
         let (de, ate) = (r.start.max(quais.start), r.end.min(quais.end));
         if de < ate {
             let c = &clips[k];
+            // Um plano com a velocidade mudada nunca se parte em blocos (`tempo::limite`).
+            if contas[k].tempo.is_some() {
+                partes.push((c.clone(), contas[k].clone()));
+                intervalos.push(de..ate);
+                continue;
+            }
             let ms = |n: usize| c.entrada_ms as f64 + ((n - r.start) as f64 / fps * 1000.0 + contas[k].desvio_ms).max(0.0) * c.velocidade;
             partes.push(a_partir_de(c, ms(de), if ate == r.end { c.saida_ms } else { ms(ate).ceil() as i64 }, ate - de));
             intervalos.push(de..ate);
@@ -918,7 +937,7 @@ fn ler_a_mais(p: &Projecto, partes: Vec<(Clip, Conta)>, pasta: &Path, nome: &str
     if clips.is_empty() {
         return Ok(None);
     }
-    let (leituras, qual) = blocos::leituras(&clips);
+    let (leituras, qual) = blocos::leituras(&ate_ao_fim(p, &clips));
     let ficheiro = |id: &str| p.brutos.iter().find(|x| x.id == id).and_then(|x| ficheiro_do_bruto(x).ok()).unwrap_or_default();
     let mut c = ferramentas::comando("ffmpeg");
     c.current_dir(pasta).args(["-hide_banner", "-nostats", "-v", "error"]);
@@ -1043,6 +1062,8 @@ impl VideoEmBlocos<'_> {
         let imagem: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::do_clip(self.p, c)).collect();
         // O que a IA viu limita os movimentos de câmara.
         let limites: Vec<_> = b.pedacos.iter().map(|x| imagem::realizar::limite(self.p, &self.clips[x.de])).collect();
+        // E a fala, a cena e o tamanho do bruto limitam a velocidade.
+        let tempos: Vec<_> = b.pedacos.iter().map(|x| imagem::tempo::do_plano(self.p, &self.clips[x.de])).collect();
         // As batidas mexem nos efeitos.
         let ritmo = imagem.iter().any(Option::is_some).then_some(&self.p.ritmo);
         let legendas: Vec<_> = self.legendas.iter().filter(|l| l.inicio_ms < b.fim_ms && l.fim_ms > b.inicio_ms).collect();
@@ -1050,7 +1071,7 @@ impl VideoEmBlocos<'_> {
         let pedacos: Vec<_> = b.pedacos.iter().map(|c| (&c.clip, c.desde, c.imagens)).collect();
         let tudo = serde_json::json!([
             "b2", self.cod, self.p.destino, pedacos, b.inicio_ms, b.primeira_imagem, self.imagens_do_fecho(n), brutos, imagem, ritmo,
-            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites,
+            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos,
         ]);
         let t = tudo.to_string();
         Ok(format!("{:016x}{:08x}", super::copias::fnv1a(&t), t.len()))
@@ -1067,11 +1088,11 @@ impl VideoEmBlocos<'_> {
             let comeca: i64 = self.clips[..x.de].iter().map(Clip::duracao_ms).sum();
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let desvio_ms = imagem as f64 / fps * 1000.0 - comeca as f64 - (x.clip.entrada_ms - c.entrada_ms) as f64 / vel;
-            let conta = Conta { imagens: x.imagens, desvio_ms, emenda: x.desde > 0 };
+            let conta = Conta { imagens: x.imagens, desvio_ms, emenda: x.desde > 0, tempo: imagem::tempo::do_plano(self.p, c) };
             imagem += x.imagens;
             conta
         }).collect();
-        let (leituras, qual) = blocos::leituras(&clips);
+        let (leituras, qual) = blocos::leituras(&ate_ao_fim(self.p, &clips));
         let onde = |i: usize| (qual[i], leituras[qual[i]].inicio_ms);
         let ficheiro = |id: &str| self.p.brutos.iter().find(|x| x.id == id).and_then(|x| ficheiro_do_bruto(x).ok()).unwrap_or_default();
         let camadas = self.camadas(n);
@@ -1309,11 +1330,14 @@ mod testes {
             (b.media.duracao_ms, b.media.fps_num, b.media.fps_den, b.media.audio) = (8000, Some(n), Some(d), None);
             p.brutos.push(b);
             let mut pos = 0;
-            p.linha_do_tempo.faixas[0].clips = [(0, 417, 1.0), (1013, 1590, 1.0), (3000, 4133, 1.5), (2217, 2801, 0.5), (5000, 5760, 1.0)].iter().enumerate().map(|(i, &(e, s, velocidade))| {
+            p.linha_do_tempo.faixas[0].clips = [(0, 417, 1.0), (1013, 1590, 1.0), (3000, 4133, 1.5), (2217, 2801, 0.5), (5000, 5760, 1.0), (507, 2911, 1.0), (4013, 6113, 1.0)].iter().enumerate().map(|(i, &(e, s, velocidade))| {
                 let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade, cor: None, camara: None };
                 pos += c.duracao_ms();
                 c
             }).collect();
+            // Um gesto a meia velocidade (onde o bruto tem imagens para isso) e uma espera ao dobro.
+            p.imagem.clips = [("c5", 700, 1700, 0.5), ("c6", 500, 1300, 2.0)]
+                .map(|(id, inicio_ms, fim_ms, quanto)| serde_json::from_value(serde_json::json!({ "clip_id": id, "velocidade": { "inicio_ms": inicio_ms, "fim_ms": fim_ms, "quanto": quanto } })).unwrap()).to_vec();
             let clips = clips_de_video(&p);
             for fps in [25.0, 30.0] {
                 p.destino.fps = fps;
@@ -1325,9 +1349,12 @@ mod testes {
                     let vistos: Vec<i64> = o.chunks(320 * 180).map(|q| (0..10).map(|k| i64::from(q[90 * 320 + k * 32 + 16] > 125) << k).sum()).collect();
                     let mut erros = vec![];
                     let mut comeca = 0;
-                    for (c, conta) in clips.iter().zip(contas(&clips, fps)) {
+                    let mudam: Vec<_> = contas(&p, &clips, fps).iter().map(|c| c.tempo.is_some()).collect();
+                    assert_eq!((mudam[5], mudam[6]), (fps / (n as f64 / d as f64) <= 0.9, true), "{n}/{d} → {fps}");
+                    for (c, conta) in clips.iter().zip(contas(&p, &clips, fps)) {
                         for i in comeca..comeca + conta.imagens {
-                            let no_bruto = c.entrada_ms as f64 + (i as f64 / fps * 1000.0 - c.posicao_ms as f64).max(0.0) * c.velocidade;
+                            let t = (i as f64 / fps * 1000.0 - c.posicao_ms as f64).max(0.0);
+                            let no_bruto = c.entrada_ms as f64 + conta.tempo.as_ref().map_or(t, |x| x.mostra(t)) * c.velocidade;
                             // Os tempos do ficheiro vão em passos de umas centésimas de ms: num empate desses, servem os dois.
                             let em = |ms: f64| ((ms + FOLGA_DO_INSTANTE_MS) / 1000.0 * n as f64 / d as f64).floor() as i64;
                             let certo = em(no_bruto);
@@ -1541,7 +1568,7 @@ mod testes {
             t.gravar(pasta).unwrap();
         }
         let o = Command::new("ffmpeg").current_dir(pasta).args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex"])
-            .arg(format!("{};[vc]trim=start_frame=3:end_frame=4[um]", grafo_do_video(p, &clips, &contas(&clips, 30.0), &|_| (0, 0), true, 0).join(";")))
+            .arg(format!("{};[vc]trim=start_frame=3:end_frame=4[um]", grafo_do_video(p, &clips, &contas(p, &clips, 30.0), &|_| (0, 0), true, 0).join(";")))
             .args(["-map", "[um]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gbrp", "-"]).output().unwrap();
         let mut f = o.stdout;
         assert_eq!(f.len(), 270 * 480 * 3, "{}", String::from_utf8_lossy(&o.stderr));

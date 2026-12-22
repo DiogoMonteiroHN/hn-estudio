@@ -244,6 +244,10 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia` ou `davi`). Só `tipo`,
   tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta.
 
+- `velocidade` (null = sempre igual; `imagem/tempo.rs`): `inicio_ms` e `fim_ms` do trecho no clip, `quanto` (vezes a velocidade do clip, 0,4 a 3),
+  `porque` e `por`. **O clip dura o mesmo**: `saida_ms` não muda, e o que se vê acaba antes dela (a abrandar) ou depois (a acelerar, se sobrar
+  bruto). O que se usa é limitado por `tempo::limite`: nada com fala ou por ouvir, e só se abranda até haver uma imagem filmada por cada uma do vídeo.
+
 `imagem.transicoes[]` (passagens entre planos, `imagem/transicoes.rs`): `clip_id` do clip que **entra**, `codigo` (`movimento`, `foco`,
 `aproximacao`, `luz`), `duracao_ms` (240 a 1200), `corte` (parte da duração antes do corte, 0,2 a 0,8), `direcao` (graus: 0 direita, 90 baixo,
 180 esquerda, 270 cima), `centro` (0 a 1), `aceleracao` (2 a 6), `por` e `som` (`ligado`, `volume_db`). A linha do tempo não mexe: usa-se a imagem que sobra no

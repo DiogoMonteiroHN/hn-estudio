@@ -15,6 +15,7 @@ pub mod luz;
 pub mod motor;
 pub mod ponte;
 pub mod realizar;
+pub mod tempo;
 pub mod seguir;
 pub mod tabelas;
 pub mod transicoes;
@@ -164,6 +165,18 @@ pub async fn imagem_direcao(app: tauri::AppHandle, sai: (Bruto, i64), entra: (Br
 #[tauri::command(async)]
 pub fn imagem_limite(projecto: Projecto, clip_id: String) -> Option<realizar::Limite> {
     crate::camaras::imagens(&projecto).iter().find(|c| c.id == clip_id).map(|c| realizar::limite(&projecto, c))
+}
+
+/// Até onde se pode abrandar e acelerar neste plano, e porque não se pode mais.
+#[tauri::command(async)]
+pub fn imagem_limite_do_tempo(projecto: Projecto, clip_id: String) -> Option<tempo::LimiteDoTempo> {
+    crate::camaras::imagens(&projecto).iter().find(|c| c.id == clip_id).map(|c| tempo::limite(&projecto, c))
+}
+
+/// Os planos que mudam de velocidade a meio, para o visor: o caminho de cada um (`tempo::Tempo`).
+#[tauri::command(async)]
+pub fn imagem_tempos(projecto: Projecto) -> std::collections::HashMap<String, tempo::Tempo> {
+    crate::camaras::imagens(&projecto).iter().filter_map(|c| Some((c.id.clone(), tempo::do_plano(&projecto, c)?))).collect()
 }
 
 /// Segue o que está em `caixa` neste clip, na cópia leve do visor (faz-se se ainda não existir).

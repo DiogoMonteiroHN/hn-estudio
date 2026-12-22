@@ -85,7 +85,7 @@ fn planos(p: &Projecto) -> Vec<Clip> {
 
 /// Até onde se pode usar o bruto antes da entrada e depois da saída de um clip, em ms do bruto: não se sai do plano que a
 /// IA viu (do outro lado está outra cena, ou a câmara a ser pousada) nem do ficheiro.
-fn margens(p: &Projecto, c: &Clip) -> (f64, f64) {
+pub(super) fn margens(p: &Projecto, c: &Clip) -> (f64, f64) {
     let dura = p.brutos.iter().find(|b| b.id == c.bruto_id).map_or(0, |b| b.media.duracao_ms) - 40;
     let plano = |ms: i64| p.ia.planos.iter().find(|v| v.bruto_id == c.bruto_id && v.inicio_ms <= ms && ms < v.fim_ms);
     let antes = plano(c.entrada_ms).map_or(0, |v| v.inicio_ms);
@@ -110,7 +110,9 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
             let (antes, depois) = (total * onde, total * (1.0 - onde));
             // O que sobra de cada lado, e nunca mais de metade de um plano (a passagem seguinte também precisa dele).
             let ha_antes = (margens(p, c).0 / vel(c) / 1000.0 * fps).min(imagens[i - 1] as f64 / 2.0);
-            let ha_depois = (margens(p, sai).1 / vel(sai) / 1000.0 * fps).min(imagens[i] as f64 / 2.0);
+            // Com a velocidade mudada, o plano acaba noutro sítio do bruto.
+            let a_mais = super::tempo::saida(p, sai) - sai.saida_ms as f64;
+            let ha_depois = ((margens(p, sai).1 - a_mais) / vel(sai) / 1000.0 * fps).min(imagens[i] as f64 / 2.0);
             let k = (ha_antes / antes).min(ha_depois / depois).min(1.0);
             let (antes, depois) = ((antes * k + 1e-6).floor() as usize, (depois * k + 1e-6).floor() as usize);
             if (antes + depois) as f64 / fps * 1000.0 >= MINIMA_MS - 1.0 && antes > 0 && depois > 0 {
@@ -143,9 +145,9 @@ pub fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Cli
             let Some(c) = clips.iter().find(|c| &c.id == id).filter(|_| de < ate) else { continue };
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             // O corte é a entrada de um e a saída do outro.
-            let no_corte = if id == &j.clip_id { c.entrada_ms } else { c.saida_ms };
+            let no_corte = if id == &j.clip_id { c.entrada_ms as f64 } else { super::tempo::saida(p, c) };
             let corte_ms: i64 = clips.iter().take_while(|c| c.id != j.clip_id).map(Clip::duracao_ms).sum();
-            let ms = |n: usize| no_corte as f64 + (n as f64 / fps * 1000.0 - corte_ms as f64) * vel;
+            let ms = |n: usize| no_corte + (n as f64 / fps * 1000.0 - corte_ms as f64) * vel;
             sai.push(a_partir_de(c, ms(de), ms(ate).ceil() as i64, ate - de));
         }
     }

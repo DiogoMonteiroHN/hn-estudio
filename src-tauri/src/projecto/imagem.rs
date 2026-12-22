@@ -77,6 +77,8 @@ pub struct ImagemDoClip {
     pub luz: Vec<Luz>,
     /// Movimento de câmara dentro do plano; `null` = câmara parada.
     pub movimento: Option<Movimento>,
+    /// Um trecho do plano mais devagar ou mais depressa; `null` = sempre igual.
+    pub velocidade: Option<Velocidade>,
     /// Pessoa e fundo tratados à parte (`crate::camadas`); `null` = o plano é uma imagem só.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub separacao: Option<Separacao>,
@@ -103,6 +105,26 @@ pub struct Separacao {
     pub luzes: Vec<LuzDaCamada>,
     /// `ia` ou `davi`.
     pub por: String,
+}
+
+/// Abrandar um gesto ou acelerar uma espera (`imagem/tempo.rs`). Tempos no clip, a contar do princípio dele. O clip dura o mesmo.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Velocidade {
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    /// Vezes a velocidade do plano: 0,5 = metade, 2 = o dobro. O que se usa é limitado ao que o bruto dá.
+    pub quanto: f64,
+    /// Porque muda, dito ao Davi.
+    pub porque: String,
+    /// `ia` ou `davi`.
+    pub por: String,
+}
+
+impl Default for Velocidade {
+    fn default() -> Self {
+        Velocidade { inicio_ms: 0, fim_ms: 0, quanto: 1.0, porque: String::new(), por: "davi".into() }
+    }
 }
 
 /// A câmara a mexer dentro de um plano (`imagem/realizar.rs`). Tempos no clip, a contar do princípio dele.

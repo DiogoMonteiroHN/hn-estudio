@@ -50,7 +50,10 @@ function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[])
       if (!pai || !dele) return [];
       const passou = Math.round((c.entrada_ms - pai.entrada_ms) / c.velocidade);
       const acertar = <T extends { chaves: { tempo_ms: number }[] }>(v: T[]) => v.map((k) => ({ ...k, chaves: k.chaves.map((x) => ({ ...x, tempo_ms: x.tempo_ms - passou })) }));
-      return [{ ...dele, clip_id: c.id, camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []), ...(dele.movimento && { movimento: { ...dele.movimento, inicio_ms: dele.movimento.inicio_ms - passou, fim_ms: dele.movimento.fim_ms - passou } }) }];
+      // A velocidade só passa se o trecho dela ficou inteiro neste: metade de uma câmara lenta não é nada.
+      const v = dele.velocidade && { ...dele.velocidade, inicio_ms: dele.velocidade.inicio_ms - passou, fim_ms: dele.velocidade.fim_ms - passou };
+      const velocidade = v && v.inicio_ms >= 0 && v.fim_ms <= duracaoDoClip(c) + 1 ? v : null;
+      return [{ ...dele, clip_id: c.id, ...(dele.velocidade && { velocidade }), camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []), ...(dele.movimento && { movimento: { ...dele.movimento, inicio_ms: dele.movimento.inicio_ms - passou, fim_ms: dele.movimento.fim_ms - passou } }) }];
     });
   const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id)), ...novas];
   return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };

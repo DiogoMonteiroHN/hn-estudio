@@ -120,7 +120,8 @@ impl<'a> Camara<'a> {
         }
         let caminho = if m.tipo == "acompanhar" {
             let s = seguir?;
-            let no_clip = |ms: f64| (ms - clip.entrada_ms as f64) / clip.velocidade;
+            let tempo = super::tempo::do_plano(p, clip);
+            let no_clip = |ms: f64| { let t = (ms - clip.entrada_ms as f64) / clip.velocidade; tempo.as_ref().map_or(t, |x| x.quando(t)) };
             alisar(&s.pontos.iter().map(|q| { let (x, y) = no_quadro(p, clip, [q[1], q[2]]); (no_clip(q[0]), x, y) }).collect::<Vec<_>>())
         } else {
             vec![]
