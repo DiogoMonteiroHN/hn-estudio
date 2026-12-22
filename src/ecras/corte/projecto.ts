@@ -184,27 +184,54 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
     }
   }, [inicial]);
 
-  const gravarAgora = useCallback(async () => {
-    if (!caminho || !ultimo.current || aGravar.current) return;
+  // As gravações fazem fila: cada uma espera pela anterior e usa a revisão que ela devolveu.
+  // Sem isto, uma alteração feita durante uma gravação e logo seguida de sair do ecrã gravava com a
+  // revisão antiga, o disco recusava («mais recente») e a alteração perdia-se sem aviso.
+  const fila = useRef<Promise<void>>(Promise.resolve());
+  /** Última revisão gravada por ficheiro (a gravação ao sair pode correr depois de se abrir outro projecto). */
+  const revisoes = useRef<Record<string, { revisao: number; gravado_em: string }>>({});
+  const caminhoActual = useRef(caminho);
+  caminhoActual.current = caminho;
+
+  /** Grava `p` em `c`, com a revisão mais recente que este ecrã já gravou nesse ficheiro. */
+  const gravarEm = useCallback(async (c: string, p: Projecto) => {
+    const conhecida = revisoes.current[c];
+    const enviar = conhecida && conhecida.revisao > p.revisao ? { ...p, ...conhecida } : p;
+    const g = await projectoGravar(c, enviar);
+    revisoes.current[c] = { revisao: g.revisao, gravado_em: g.gravado_em };
+    return g;
+  }, []);
+
+  const gravarUmaVez = useCallback(async () => {
+    const c = caminho;
+    if (!c || !ultimo.current || caminhoActual.current !== c) return;
     aGravar.current = true;
     sujo.current = false;
     setEstado({ tipo: "a_gravar" });
-    const enviado = ultimo.current;
     try {
-      const gravado = await projectoGravar(caminho, enviado);
+      const gravado = await gravarEm(c, ultimo.current);
       // Só a revisão e a hora vêm do disco; o resto pode ter mudado enquanto se gravava.
-      const actual = ultimo.current!;
-      const novo = { ...actual, revisao: gravado.revisao, gravado_em: gravado.gravado_em };
-      ultimo.current = novo;
-      setProjecto(novo);
-      setEstado({ tipo: "gravado", em: new Date() });
+      if (caminhoActual.current === c && ultimo.current) {
+        const novo = { ...ultimo.current, revisao: gravado.revisao, gravado_em: gravado.gravado_em };
+        ultimo.current = novo;
+        setProjecto(novo);
+        setEstado(sujo.current ? { tipo: "por_gravar" } : { tipo: "gravado", em: new Date() });
+      }
     } catch (e) {
       sujo.current = true;
       setEstado({ tipo: "erro", mensagem: String(e) });
+      console.error("Projecto não gravou:", e);
     } finally {
       aGravar.current = false;
     }
-  }, [caminho]);
+  }, [caminho, gravarEm]);
+
+  /** Grava agora, depois da gravação que estiver a decorrer (nunca duas ao mesmo tempo). */
+  const gravarAgora = useCallback(() => {
+    const p = fila.current.then(gravarUmaVez);
+    fila.current = p.catch(() => undefined);
+    return p;
+  }, [gravarUmaVez]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -212,13 +239,20 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
     }, 1500);
     return () => {
       clearInterval(t);
-      // Ao sair do ecrã (ex.: para a Capa), grava o que ficou por gravar — senão perdia-se.
+      // Ao sair do ecrã (ex.: para a Capa) ou ao trocar de projecto: grava o que ficou por gravar, DEPOIS da
+      // gravação em curso e com a revisão que ela devolver. Guarda-se já o caminho e o projecto deste momento.
       if (sujo.current && caminho && ultimo.current) {
         sujo.current = false;
-        void projectoGravar(caminho, ultimo.current).catch(() => undefined);
+        const c = caminho;
+        const p = ultimo.current;
+        const g = fila.current.then(() => gravarEm(c, p)).then(
+          () => undefined,
+          (e) => console.error("Projecto não gravou ao sair do ecrã:", e),
+        );
+        fila.current = g;
       }
     };
-  }, [gravarAgora, caminho]);
+  }, [gravarAgora, gravarEm, caminho]);
 
   const alterar = useCallback((f: (p: Projecto) => Projecto) => {
     if (!ultimo.current) return;
