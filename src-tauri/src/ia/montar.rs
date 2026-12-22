@@ -4,6 +4,7 @@
 //! A IA só devolve números de pedaços. O «viu» e o «ouviu» de cada escolha saem do que está guardado, não do que ela diga.
 //! O que o Davi mudou, desfez ou trancou não se volta a mexer. Sem IA há uma montagem só com as regras do corte.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, MessageCreateParams};
@@ -82,10 +83,14 @@ pub fn sem_o_que_a_ia_pode_refazer(p: &Projecto, a: &Afinacao) -> Projecto {
     q
 }
 
-fn planos_de<'a>(p: &'a Projecto, bruto_id: &str) -> Vec<&'a PlanoVisto> {
+/// O que se viu num bruto, por ordem. Numa aula de várias câmaras, o de todas, no tempo do som.
+fn planos_de<'a>(p: &'a Projecto, bruto_id: &str) -> Vec<Cow<'a, PlanoVisto>> {
+    if let Some(v) = super::camara::planos_no_som(p, bruto_id) {
+        return v.into_iter().map(Cow::Owned).collect();
+    }
     let mut v: Vec<&PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == bruto_id).collect();
     v.sort_by_key(|x| x.inicio_ms);
-    v
+    v.into_iter().map(Cow::Borrowed).collect()
 }
 fn palavras_de<'a>(p: &'a Projecto, bruto_id: &str) -> &'a [Palavra] {
     p.corte.transcricoes.iter().find(|t| t.bruto_id == bruto_id).map(|t| t.palavras.as_slice()).unwrap_or_default()
@@ -95,11 +100,11 @@ fn palavras_de<'a>(p: &'a Projecto, bruto_id: &str) -> &'a [Palavra] {
 pub(super) fn pedaco(p: &Projecto, bruto_id: &str, i: i64, f: i64) -> Pedaco {
     let ouve: Vec<&str> = palavras_de(p, bruto_id).iter().filter(|w| (i..f).contains(&((w.inicio_ms + w.fim_ms) / 2))).map(|w| w.texto.trim()).collect();
     // Conta o plano que ocupa um quarto do pedaço, ou de que está cá um quarto.
-    let conta = |x: &&PlanoVisto| {
+    let conta = |x: &Cow<PlanoVisto>| {
         let comum = em_comum((i, f), (x.inicio_ms, x.fim_ms));
         comum > 0 && comum * 4 >= (f - i).min(x.fim_ms - x.inicio_ms)
     };
-    let planos = planos_de(p, bruto_id).into_iter().filter(conta).cloned().collect();
+    let planos = planos_de(p, bruto_id).into_iter().filter(conta).map(Cow::into_owned).collect();
     Pedaco { bruto_id: bruto_id.into(), inicio_ms: i, fim_ms: f, ouve: ouve.join(" "), planos, pausa: None }
 }
 
@@ -126,10 +131,11 @@ pub(super) fn partir(p: &Projecto, bruto_id: &str, i: i64, f: i64, a: &Afinacao)
 /// Os pedaços do projecto, pela ordem natural. `p` vem de `sem_o_que_a_ia_pode_refazer`.
 pub fn pedacos(p: &Projecto, a: &Afinacao) -> Vec<Pedaco> {
     let ficha = objectivo::do_projecto(p);
+    let calados = crate::camaras::calados(p);
     let mut v = Vec::new();
     for b in sugerir::ordem(&p.brutos) {
-        if !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id) {
-            continue; // ainda não se ouviu
+        if calados.contains(&b.id) || !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id) {
+            continue; // outra câmara da mesma aula, ou ainda não se ouviu
         }
         let planos = planos_de(p, &b.id);
         let fora: Vec<&Sugestao> = p.corte.sugestoes.iter().filter(|s| s.bruto_id == b.id && s.estado != EstadoSugestao::Recusada).collect();
@@ -571,7 +577,7 @@ fn maiuscula(t: &str) -> String {
 }
 
 /// Uma frase da IA para o ecrã: curta, com maiúscula e ponto.
-fn frase(t: &str) -> String {
+pub(super) fn frase(t: &str) -> String {
     let t = curto(t.trim(), 180);
     if t.is_empty() || t.ends_with(['.', '!', '?', '…']) { maiuscula(&t) } else { format!("{}.", maiuscula(&t)) }
 }

@@ -10,6 +10,8 @@ export interface Ficha {
   antes_de_desmontar: string[];
   /** As intenções das versões que se propõem do mesmo material. */
   versoes: { nome: string; como: string }[];
+  /** As transições que a IA pode propor; vazio = sempre corte seco. */
+  passagens: { quais: string[] };
   /** O que tem de estar dito ou escrito no vídeo. */
   precisa: { nome: string; padrao: string }[];
 }

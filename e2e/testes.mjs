@@ -903,6 +903,45 @@ async function testarOlhos(browser, passo, foto) {
     if (r.pendentes > 0 || !(r.clips > 0) || r.escolhas.some(([t, f]) => !t || !f)) throw new Error(`montagem incompleta: ${JSON.stringify(r)}`);
   });
 
+  await passo("olhos: a escolha das câmaras e das passagens faz a conta, pede o Hub e desfaz-se, sem mexer no projecto", async () => {
+    const r = await browser.executeAsync((feito) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      const caminho = localStorage.getItem("hn-estudio.corte.ultimo-projecto");
+      (async () => {
+        const p = await invocar("projecto_abrir", { caminho });
+        // Só aqui na memória: o mesmo bruto a fazer de duas câmaras que gravaram ao mesmo tempo.
+        const [b] = p.brutos;
+        const camara = (id, bruto_id) => ({ id, nome: id, cor: null, ficheiros: [{ bruto_id, inicio_ms: 0, relogio: 1, acerto: "som", aviso: null }] });
+        const projecto = {
+          ...p,
+          brutos: [...p.brutos, { ...b, id: "maos" }],
+          gravacoes: [{ id: "g", confirmada: true, som: "cara", camaras: [camara("cara", b.id), camara("maos", "maos")] }],
+        };
+        const falhou = (x) => String(x);
+        const planos = (x) => x.linha_do_tempo.faixas.find((f) => f.tipo === "video").clips;
+        const c = planos(projecto).find((x) => x.bruto_id === b.id);
+        const troca = { bruto_id: b.id, inicio_ms: c.entrada_ms, fim_ms: c.saida_ms };
+        const decisao = { id: "d", area: "camara", titulo: "maos", viu: "", ouviu: "", fez: "x", estado: "desfeita", trocas: [{ ...troca, camara: "maos" }], antes: [{ ...troca, camara: "" }] };
+        const posta = await invocar("ia_camaras_desfazer", { projecto: { ...projecto, ia: { ...p.ia, decisoes: [decisao] } }, id: "d" });
+        const tirada = await invocar("ia_camaras_desfazer", { projecto: posta, id: "d" });
+        const quantas = (x) => planos(x).filter((y) => y.camara === "maos").length;
+        return {
+          custo: await invocar("ia_camaras_custo", { projecto }),
+          semHub: await invocar("ia_camaras", { projecto }).then(() => "escolheu", falhou),
+          trocas: [quantas(posta), posta.ia.decisoes[0].estado, quantas(tirada), tirada.ia.decisoes[0].estado],
+          custoDasPassagens: await invocar("ia_passagens_custo", { projecto: p }),
+          passagens: await invocar("ia_passagens", { projecto: p }).then((x) => x, falhou),
+        };
+      })().then(feito, (x) => feito({ falhou: String(x) }));
+    });
+    if (r.falhou) throw new Error(r.falhou);
+    console.log(`[olhos] ${JSON.stringify(r)}`);
+    if (!(r.custo > 0) || !r.semHub.includes("Entra no Hub")) throw new Error(`câmaras: ${JSON.stringify(r)}`);
+    if (JSON.stringify(r.trocas) !== JSON.stringify([1, "feita", 0, "desfeita"])) throw new Error(`a troca não se fez ou não se desfez: ${JSON.stringify(r.trocas)}`);
+    // Sem a IA ter visto os brutos não há nada a escolher, e não se pergunta nem se paga.
+    if (r.custoDasPassagens !== 0 || r.passagens.projecto !== null || r.passagens.custou !== 0) throw new Error(`passagens: ${JSON.stringify(r)}`);
+  });
+
   await passo("olhos: «tira este plano», escrito, muda o vídeo e desfaz-se", async () => {
     const planos = () => browser.execute(() => document.querySelectorAll(".corte-pedaco").length);
     const antes = await planos();

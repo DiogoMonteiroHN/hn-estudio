@@ -164,7 +164,7 @@ export interface PlanoVisto {
 
 export interface Decisao {
   id: string;
-  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto` ou `capa`. */
+  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem` ou `falta`. */
   area: string;
   titulo: string;
   viu: string;
@@ -182,6 +182,13 @@ export interface Decisao {
   pedido: boolean;
   /** Que género de escolha é, para aprender com o que o Davi lhe muda; vazio = não conta. */
   habito: string;
+  /** Área `camara`: a câmara que se passou a ver, e a que se via. Tempos no bruto do som. */
+  trocas?: { bruto_id: string; inicio_ms: number; fim_ms: number; camara: string }[];
+  antes?: { bruto_id: string; inicio_ms: number; fim_ms: number; camara: string }[];
+  /** Área `passagem`: a transição escolhida. A que vale é a de `imagem.transicoes`. */
+  passagem?: Transicao;
+  /** Área `falta`: o que a IA punha entre dois planos; `estado` é `proposta` até o Davi decidir. */
+  falta?: { clip_id: string; que: string; trecho: { bruto_id: string; inicio_ms: number; fim_ms: number } | null; texto: string };
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */

@@ -106,7 +106,7 @@ pub struct PlanoVisto {
 #[serde(default)]
 pub struct Decisao {
     pub id: String,
-    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`.
+    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem` ou `falta`.
     pub area: String,
     pub titulo: String,
     pub viu: String,
@@ -126,6 +126,31 @@ pub struct Decisao {
     pub pedido: bool,
     /// Que género de escolha é, para aprender com o que o Davi lhe muda (`ia/aprender.rs`); vazio = não se aprende com ela.
     pub habito: String,
+    /// Área `camara`: que câmara se passou a ver, e a que se via (`camara` vazia = a do som). Tempos no bruto do som.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trocas: Vec<crate::camaras::Troca>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub antes: Vec<crate::camaras::Troca>,
+    /// Área `passagem`: a transição escolhida, para se poder voltar a pôr. A que vale é a de `imagem.transicoes`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passagem: Option<super::Transicao>,
+    /// Área `falta`: o que a IA punha entre dois planos. Só se faz se o Davi quiser (`estado` = `proposta` até lá).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub falta: Option<Falta>,
+}
+
+/// O que falta entre dois planos. Primeiro procura-se no que foi filmado, depois no que se desenha, e só no fim se gera.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Falta {
+    /// O clip antes do qual entra.
+    pub clip_id: String,
+    /// `filmado`, `desenho` ou `gerado`.
+    pub que: String,
+    /// `filmado`: o trecho que ficou de fora.
+    pub trecho: Option<TrechoDoBruto>,
+    /// `desenho`: o que se escreve ou desenha. `gerado`: o que se quer ver (só ambientes).
+    pub texto: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

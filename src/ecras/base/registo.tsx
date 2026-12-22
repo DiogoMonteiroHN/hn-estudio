@@ -26,6 +26,7 @@ import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { TresVersoes } from "../ia/TresVersoes"; // olhos
+import { CamarasDaIa } from "../ia/EntrePlanos"; // olhos
 import { EspectadorCritico } from "../ia/Espectador"; // olhos
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
@@ -70,6 +71,8 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", grupo: "passos", Componente: AnalisarBrutos },
   { onde: "ia-fez", grupo: "passos", Componente: VerBrutos }, // olhos
   { onde: "ia-fez", primeiro: ["responder", "decidir", "rever", "analisar"], Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", grupo: "propostas", Componente: CamarasDaIa }, // olhos: só com várias câmaras
+  // olhos: `PassagensDaIa` (../ia/EntrePlanos) entra aqui quando os passos das transições passarem no Windows.
   { onde: "ia-fez", grupo: "propostas", Componente: TresVersoes }, // olhos
   { onde: "ia-fez", Componente: CompararVersoes }, // o sítio de as comparar: só se vê quando se pede
   { onde: "ia-fez", primeiro: "decidir", grupo: "passos", Componente: SugestoesDoCorte },

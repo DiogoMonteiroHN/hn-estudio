@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
+import { calados } from "../camaras/camaras"; // ritmo
 import { duracao } from "../corte/api";
 import { alterarProjecto, type Bruto, type PlanoVisto, type Projecto } from "../corte/projecto";
 import { mostrarTrecho } from "../corte/visorEventos";
@@ -135,7 +136,8 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
   const falta = (estados ?? []).filter((e) => e.por_ver > 0);
   const custo = t.confirmar ?? falta.reduce((s, e) => s + e.custo, 0);
   const palpite = t.confirmar === null && falta.some((e) => !e.preparado);
-  const porOuvir = brutos.some((b) => b.media.audio && !projecto.corte.transcricoes.some((x) => x.bruto_id === b.id));
+  const soImagem = calados(projecto);
+  const porOuvir = brutos.some((b) => b.media.audio && !soImagem.has(b.id) && !projecto.corte.transcricoes.some((x) => x.bruto_id === b.id));
   const nome = brutos.find((b) => b.id === andamento?.bruto_id)?.nome;
 
   return (

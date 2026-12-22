@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, aula, custo, espectador, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
+use super::{aprender, aula, camara, custo, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -114,6 +114,10 @@ fn medidas_da_imagem(l: u32, a: u32) -> (u32, u32) {
 }
 
 fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
+    if !crate::camaras::tem_imagem(b) {
+        // Um gravador de som: não há nada para ver.
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+    }
     let deitada = b.media.rotacao.rem_euclid(180) == 90;
     let (l, a) = (b.media.largura.unwrap_or(1920), b.media.altura.unwrap_or(1080));
     let (l, a) = medidas_da_imagem(if deitada { a } else { l }, if deitada { l } else { a });
@@ -218,6 +222,9 @@ pub async fn ia_preparar(app: tauri::AppHandle, projecto: Projecto, bruto_id: St
     let (pasta, cache) = (pasta(&app)?, copias::pasta(&app)?);
     tauri::async_runtime::spawn_blocking(move || {
         let b = bruto(&projecto, &bruto_id)?;
+        if !crate::camaras::tem_imagem(b) {
+            return Ok(estado(&projecto, b, None));
+        }
         let g = preparar(&pasta, &cache, b, palavras(&projecto, &bruto_id), &|t, f| avisar(&app, &bruto_id, t, f))?;
         Ok(estado(&projecto, b, Some(&g)))
     })
@@ -332,6 +339,9 @@ fn a_mostrar(g: &Guardado, codigo: &str, rever: bool) -> Vec<usize> {
 #[tauri::command]
 pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String, rever: bool) -> Result<ResultadoDeVer, String> {
     let _eu = Ocupado::novo(&bruto_id)?;
+    if !crate::camaras::tem_imagem(bruto(&projecto, &bruto_id)?) {
+        return Ok(ResultadoDeVer { estado: estado(&projecto, bruto(&projecto, &bruto_id)?, None), custou: 0.0, aviso: None });
+    }
     ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena preparar a imagem
     let (pasta, cache) = (pasta(&app)?, copias::pasta(&app)?);
     let b = bruto(&projecto, &bruto_id)?.clone();
@@ -420,8 +430,13 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
     let mut c = tauri::async_runtime::spawn_blocking(move || {
         let mut c = CustoTotal::default();
         let compacta = objectivo::do_projecto(&projecto).por_partes;
+        // Todas as câmaras se vêem, mas só uma se ouve.
+        let calados = crate::camaras::calados(&projecto);
         for b in &projecto.brutos {
             c.ver += estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref()).custo;
+            if calados.contains(&b.id) {
+                continue;
+            }
             let t = projecto.corte.transcricoes.iter().find(|t| t.bruto_id == b.id);
             if t.is_none() && b.media.audio.is_some() {
                 c.ouvir += custo::transcrever(b.media.duracao_ms);
@@ -432,7 +447,7 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
             }
         }
         c.montar = if projecto.corte.transcricoes.is_empty() {
-            let segundos = projecto.brutos.iter().map(|b| b.media.duracao_ms / 1000).sum::<i64>() as usize;
+            let segundos = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms / 1000).sum::<i64>() as usize;
             // Um pedaço por cada ~4,5 s, e as partes da aula.
             let pedacos = segundos * 2 / 9;
             (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum()
@@ -615,6 +630,89 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
     Ok(ResultadoDasPropostas { feitas, custou: gasto.dolares })
 }
 
+// ───────────────────────── Entre os planos ─────────────────────────
+
+/// Quanto custa escolher as passagens, em dólares; zero = não há nada a perguntar.
+#[tauri::command]
+pub async fn ia_passagens_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = passagens::material(&projecto, &objectivo::afinacao(&projecto));
+        if passagens::ha_que_escolher(&m) { custo::estimar_texto(passagens::texto(&projecto, &m).len() + 600, 6) } else { 0.0 }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Escolhe as transições e diz o que falta entre os planos. Não grava nada: o ecrã junta-o num passo do «Desfazer». PAGA-SE.
+#[tauri::command]
+pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<passagens::Feito, String> {
+    let _eu = Ocupado::novo(&format!("passagens {}", projecto.id)).map_err(|_| "a IA já está a ver os cortes deste vídeo".to_string())?;
+    let cache = copias::pasta(&app)?;
+    let (p, m) = tauri::async_runtime::spawn_blocking(move || {
+        let mut m = passagens::material(&projecto, &objectivo::afinacao(&projecto));
+        if objectivo::do_projecto(&projecto).passagens.quais.iter().any(|q| q == "movimento") {
+            // Só nas cópias que já existem: fazer uma agora demorava mais do que isto vale.
+            passagens::medir_o_movimento(&mut m, &|b, de, ate| {
+                let copia = copias::ja_feita(&cache, projecto.brutos.iter().find(|x| x.id == b)?)?;
+                crate::imagem::seguir::movimento(&copia, de, ate)
+            });
+        }
+        (projecto, m)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !passagens::ha_que_escolher(&m) {
+        return Ok(passagens::Feito { projecto: None, transicoes: 0, faltas: 0, custou: 0.0 });
+    }
+    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
+    let (r, gasto) = passagens::pedir(&cliente, &p.objectivo, passagens::texto(&p, &m)).await?;
+    let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
+    Ok(passagens::contar(passagens::aplicar(&p, &m, &r), gasto.dolares))
+}
+
+/// Quanto custa escolher as câmaras, em dólares; zero = não há nada a escolher.
+#[tauri::command]
+pub async fn ia_camaras_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = camara::mesa(&projecto, &objectivo::afinacao(&projecto));
+        if camara::ha_que_escolher(&m) { camara::custo(&projecto, &m) } else { 0.0 }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Escolhe a câmara de cada momento. Não grava nada: o ecrã junta-o num passo do «Desfazer». PAGA-SE.
+#[tauri::command]
+pub async fn ia_camaras(app: tauri::AppHandle, projecto: Projecto) -> Result<camara::Feito, String> {
+    let _eu = Ocupado::novo(&format!("camaras {}", projecto.id)).map_err(|_| "a IA já está a escolher as câmaras deste vídeo".to_string())?;
+    let (p, m) = tauri::async_runtime::spawn_blocking(move || {
+        let m = camara::mesa(&projecto, &objectivo::afinacao(&projecto));
+        (projecto, m)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !camara::ha_que_escolher(&m) {
+        return Ok(camara::Feito { projecto: None, trocas: 0, custou: 0.0 });
+    }
+    let raiz = app.path().app_data_dir().map_err(|e| e.to_string())?.join("montagens");
+    let (r, gasto) = camara::perguntar(
+        &p,
+        &m,
+        &raiz,
+        |k, de| if de > 1 { avisar(&app, &p.id, &format!("A IA está a escolher as câmaras: parte {} de {de}", k + 1), k as f64 / de as f64) },
+        |texto| async { camara::pedir(&ligacao::cliente(&app, Operacao::Montar).await?, &p.objectivo, texto).await },
+    )
+    .await?;
+    let q = tauri::async_runtime::spawn_blocking(move || camara::aplicar(&p, &objectivo::afinacao(&p), &r)).await.map_err(|e| e.to_string())?;
+    Ok(camara::contar(q, gasto.dolares))
+}
+
+/// Desfaz uma escolha de câmara, ou volta a pô-la.
+#[tauri::command(async)]
+pub fn ia_camaras_desfazer(projecto: Projecto, id: String) -> Projecto {
+    camara::desfazer(&projecto, &id)
+}
+
 #[derive(Debug, Serialize)]
 pub struct ResultadoDoPedido {
     #[serde(flatten)]
@@ -711,6 +809,15 @@ mod testes {
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 4500)]), x(5000, 9000, "descartar", &[])]), 500);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 5000)])]), 0);
         assert_eq!(maior_bom_ms(&[]), 0);
+    }
+
+    #[test]
+    fn um_gravador_de_som_nao_tem_nada_para_ver() {
+        let mut p = crate::projecto::novo("x", None);
+        p.brutos = vec![crate::camaras::testes::bruto_de("g", 3_600_000, false), crate::camaras::testes::bruto_de("cara", 60_000, true)];
+        let e = |i: usize| estado(&p, &p.brutos[i], None);
+        assert!(e(0).preparado && e(0).por_ver == 0 && e(0).custo == 0.0);
+        assert!(e(1).por_ver > 0);
     }
 
     /// O custo aparece antes de preparar (palpite) e depois (conta); o que já foi visto noutra peça não se paga.

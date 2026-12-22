@@ -193,6 +193,11 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 - Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da
   escolha e deixa de ser da IA. Com `editada_a_mao`, a IA não monta.
 
+Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`), por `area`:
+- `passagem`: `passagem` é a transição como a IA a escolheu; a que vale é a de `imagem.transicoes[]` (`por: "ia"`). Se lá não está, o Davi tirou-a.
+- `camara`: `trocas[]` (o que se passou a ver) e `antes[]` (o que se via; `camara` vazia = a do som), em tempos do bruto do som.
+- `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
+
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
 bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí que se procura («Procurar um plano»).
 

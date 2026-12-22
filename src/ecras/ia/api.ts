@@ -118,3 +118,13 @@ export const iaEspectadorCorrigir = (projecto: Projecto, ponto: string) =>
 
 /** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
 export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });
+
+/** Quanto custa escolher as transições; 0 = não há nada a escolher. */
+export const iaPassagensCusto = (projecto: Projecto) => invoke<number>("ia_passagens_custo", { projecto });
+/** PAGA-SE. As transições escolhidas e o que falta entre os planos. `projecto` é o mudado, ou `null` se não se perguntou. */
+export const iaPassagens = (projecto: Projecto) => invoke<{ projecto: Projecto | null; transicoes: number; faltas: number; custou: number }>("ia_passagens", { projecto });
+export const iaCamarasCusto = (projecto: Projecto) => invoke<number>("ia_camaras_custo", { projecto });
+/** PAGA-SE. A câmara de cada momento, numa aula com várias. */
+export const iaCamaras = (projecto: Projecto) => invoke<{ projecto: Projecto | null; trocas: number; custou: number }>("ia_camaras", { projecto });
+/** Desfaz uma escolha de câmara, ou volta a pô-la. Não custa nada. */
+export const iaCamarasDesfazer = (projecto: Projecto, id: string) => invoke<Projecto>("ia_camaras_desfazer", { projecto, id });

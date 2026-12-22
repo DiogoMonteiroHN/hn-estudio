@@ -329,3 +329,61 @@ test("uma pergunta respondida já não parece por responder", () => {
   assert.equal(diz("Lê-se «Gelish» em 2 planos. Tiro do vídeo?", true), "Tirei: lê-se «Gelish» em 2 planos");
   assert.equal(diz("Tiro este plano desfocado?", false), "Deixei ficar («Tiro este plano desfocado?»)");
 });
+
+// ── Entre os planos ──
+import { clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarPassagem } from "../src/ecras/ia/passagens.ts";
+
+function comPassagens(): Projecto {
+  const p = montada() as unknown as Projecto;
+  const clip = (id: string, entrada_ms: number, posicao_ms: number) => ({ id, bruto_id: "a", entrada_ms, saida_ms: entrada_ms + 2000, posicao_ms, velocidade: 1 });
+  const passagem = { clip_id: "c2", codigo: "foco", duracao_ms: 900, por: "ia" };
+  const nova = (id: string, mais: object) => ({ ...decisao(id, []), ...mais });
+  return {
+    ...p, sons: [], gravacoes: [],
+    imagem: { clips: [], transicoes: [passagem] },
+    linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [clip("c1", 0, 0), clip("c2", 6000, 2000)] }] },
+    ia: { ...p.ia, decisoes: [
+      nova("passagem", { area: "passagem", passagem }),
+      nova("falta", { area: "falta", estado: "proposta", falta: { clip_id: "c2", que: "filmado", trecho: { bruto_id: "a", inicio_ms: 3000, fim_ms: 5000 }, texto: "" } }),
+    ] },
+  } as unknown as Projecto;
+}
+const ver = (p: Projecto, id: string) => comoEsta(p, p.ia.decisoes.find((d) => d.id === id)!);
+
+test("uma transição da IA desfaz-se, volta, e percebe-se quando o Davi lhe mexeu", () => {
+  const p = comPassagens();
+  const q = trocarPassagem(p, "passagem");
+  assert.deepEqual([ver(p, "passagem"), ver(q, "passagem"), q.imagem.transicoes.length], ["feita", "desfeita", 0]);
+  assert.deepEqual(trocarPassagem(q, "passagem").imagem.transicoes, p.imagem.transicoes);
+  const mudada = { ...p, imagem: { ...p.imagem, transicoes: [{ ...p.imagem.transicoes[0], codigo: "luz", por: "davi" }] } } as Projecto;
+  assert.equal(ver(mudada, "passagem"), "mudada");
+  assert.equal(trocarPassagem(mudada, "passagem").imagem.transicoes[0].codigo, "foco");
+  assert.equal(ver({ ...p, imagem: { ...p.imagem, transicoes: [] } } as Projecto, "passagem"), "tirada");
+  const h = registar(HISTORICO_VAZIO, { nome: "x", antes: fatiaDe(p), depois: fatiaDe(q) });
+  assert.equal(ver(andarNoHistorico(q, h, "desfazer")!.p, "passagem"), "feita");
+});
+
+test("o plano que faltava entra no sítio certo, e só se o Davi quiser", () => {
+  const p = comPassagens();
+  const q = porFalta(p, "falta", "novo");
+  assert.deepEqual(q.linha_do_tempo.faixas[0].clips.map((c) => [c.id, c.posicao_ms]), [["c1", 0], ["novo", 2000], ["c2", 4000]]);
+  assert.equal(q.ia.decisoes.find((d) => d.id === "falta")!.estado, "feita");
+  assert.equal(semFalta(p, "falta").ia.decisoes.find((d) => d.id === "falta")!.estado, "desfeita");
+  // O plano de que falava saiu do vídeo: já não há onde.
+  const sem = { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [] }] } } as Projecto;
+  assert.equal(clipDaEscolha(sem, p.ia.decisoes[1]), undefined);
+  assert.equal(porFalta(sem, "falta", "novo"), sem);
+});
+
+test("o que a IA escolheu não passa por cima do que o Davi fez entretanto", () => {
+  const p = comPassagens();
+  const novo = trocarPassagem(p, "passagem");
+  assert.equal(comEscolhas({ ...p, revisao: 9 } as Projecto, p, novo)?.imagem.transicoes.length, 0);
+  assert.equal(comEscolhas(semFalta(p, "falta"), p, novo), null);
+});
+
+test("um gravador só de som nunca fica por ver", () => {
+  const p = projecto(["a", "g"], []);
+  (p.brutos[1] as unknown as { media: object }).media = { largura: null, altura: null, codec_video: null, audio: {} };
+  assert.equal(porVerNoProjecto(p), 1);
+});

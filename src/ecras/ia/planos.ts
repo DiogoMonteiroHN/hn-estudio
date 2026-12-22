@@ -1,4 +1,5 @@
 // O que se faz com os planos vistos, sem ecrã: juntar ao projecto e dizer o que há a dizer de cada um. Só funções puras.
+import { temImagem } from "../camaras/camaras.ts"; // ritmo: um gravador só de som não se vê
 import type { PlanoVisto, Projecto } from "../corte/projecto";
 import type { EstadoDoBruto } from "./api";
 
@@ -18,7 +19,7 @@ export function porJuntar(p: Projecto, estados: EstadoDoBruto[]): EstadoDoBruto[
 
 /** Brutos que a IA ainda não viu (os pretos marcam-se sozinhos: não contam como vistos). */
 export const porVerNoProjecto = (p: Projecto): number =>
-  p.brutos.filter((b) => !p.ia.planos.some((x) => x.bruto_id === b.id && x.papel !== "" && !x.etiquetas.includes("preto"))).length;
+  p.brutos.filter((b) => (!b.media || temImagem(b)) && !p.ia.planos.some((x) => x.bruto_id === b.id && x.papel !== "" && !x.etiquetas.includes("preto"))).length;
 
 /** 1,25 → «1,25 dólares»; menos de um cêntimo diz-se assim. */
 export function dolares(v: number): string {

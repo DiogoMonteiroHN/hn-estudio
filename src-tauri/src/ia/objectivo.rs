@@ -36,6 +36,8 @@ pub struct Ficha {
     pub por_partes: bool,
     /// As intenções das versões que se propõem do mesmo material (`propostas.rs`).
     pub versoes: Vec<Versao>,
+    /// Que transições se podem propor (`passagens.rs`).
+    pub passagens: Passagens,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
 }
@@ -43,6 +45,16 @@ pub struct Ficha {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Versao {
     pub nome: String,
+    pub como: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Passagens {
+    /// Vazio = sempre corte seco.
+    pub quais: Vec<String>,
+    pub por_minuto: u32,
+    /// Só entre dois capítulos.
+    pub so_em_capitulos: bool,
     pub como: String,
 }
 
@@ -92,6 +104,7 @@ mod testes {
             assert!(f.pausa_minima_ms >= 250 && f.margem_ms * 2 <= f.pausa_minima_ms, "{}", f.codigo);
             assert!(f.papeis.iter().all(|p| super::super::ver::papel_existe(p)), "{}: {:?}", f.codigo, f.papeis);
             assert!((2..=3).contains(&f.versoes.len()), "{}", f.codigo);
+            assert!(f.passagens.quais.iter().all(|q| crate::imagem::transicoes::Codigo::de(q).is_some()) && !f.passagens.como.is_empty(), "{}", f.codigo);
             assert_eq!(FICHAS.iter().filter(|x| x.codigo == f.codigo).count(), 1);
         }
         assert_eq!((ficha("").codigo.as_str(), ficha("de-uma-versao-nova").codigo.as_str()), ("outro", "outro"));

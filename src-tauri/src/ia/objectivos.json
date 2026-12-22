@@ -55,7 +55,18 @@
     "como": "o mais visual possível: gestos e resultado, com o mínimo de fala"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "movimento",
+    "foco",
+    "aproximacao",
+    "luz"
+   ],
+   "por_minuto": 5,
+   "so_em_capitulos": false,
+   "como": "Uma transição pode marcar a mudança de passo ou a chegada ao resultado. Dentro do mesmo passo é sempre corte seco."
+  }
  },
  {
   "codigo": "produto",
@@ -118,7 +129,18 @@
     "como": "para que serve e a quem interessa, pela voz de quem fala"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "foco",
+    "aproximacao",
+    "luz",
+    "movimento"
+   ],
+   "por_minuto": 5,
+   "so_em_capitulos": false,
+   "como": "Serve para passar do conjunto ao detalhe, ou para revelar o produto. Nunca em cima do rótulo a ser lido."
+  }
  },
  {
   "codigo": "falar",
@@ -173,7 +195,15 @@
     "como": "o raciocínio inteiro, com os exemplos"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "foco"
+   ],
+   "por_minuto": 1,
+   "so_em_capitulos": false,
+   "como": "Quase sempre corte seco. Só quando muda mesmo de assunto."
+  }
  },
  {
   "codigo": "aula",
@@ -228,7 +258,15 @@
     "como": "um só assunto da aula, entre 30 e 90 segundos, que se perceba sem ver o resto"
    }
   ],
-  "por_partes": true
+  "por_partes": true,
+  "passagens": {
+   "quais": [
+    "foco"
+   ],
+   "por_minuto": 1,
+   "so_em_capitulos": true,
+   "como": "Só entre capítulos, para se perceber que acabou um assunto e começa outro."
+  }
  },
  {
   "codigo": "promocao",
@@ -293,7 +331,17 @@
     "como": "o que se aprende e para quem é, com a informação toda"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "movimento",
+    "aproximacao",
+    "luz"
+   ],
+   "por_minuto": 6,
+   "so_em_capitulos": false,
+   "como": "Dá energia: na abertura, na revelação e na chamada final. O preço e a data lêem-se parados."
+  }
  },
  {
   "codigo": "evento",
@@ -351,7 +399,17 @@
     "como": "segue o evento do princípio ao fim"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "movimento",
+    "luz",
+    "foco"
+   ],
+   "por_minuto": 5,
+   "so_em_capitulos": false,
+   "como": "Liga momentos e sítios diferentes, de preferência dois planos em que tudo mexe."
+  }
  },
  {
   "codigo": "testemunho",
@@ -400,7 +458,15 @@
     "como": "tudo o que a pessoa contou, sem as esperas"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "foco"
+   ],
+   "por_minuto": 1,
+   "so_em_capitulos": false,
+   "como": "Quase nenhuma, e nunca entre duas falas: não pode parecer que a pessoa disse de seguida o que se cortou."
+  }
  },
  {
   "codigo": "humor",
@@ -457,7 +523,15 @@
     "como": "abre com a reacção e só depois mostra o que aconteceu"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "movimento"
+   ],
+   "por_minuto": 3,
+   "so_em_capitulos": false,
+   "como": "Só para mudar de cena depois da piada; nunca antes dela, que lhe tira o tempo."
+  }
  },
  {
   "codigo": "aviso",
@@ -504,7 +578,13 @@
     "como": "também o porquê e a quem interessa"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [],
+   "por_minuto": 0,
+   "so_em_capitulos": false,
+   "como": "Sempre corte seco."
+  }
  },
  {
   "codigo": "outro",
@@ -548,6 +628,17 @@
     "como": "tudo o que é preciso para perceber"
    }
   ],
-  "por_partes": false
+  "por_partes": false,
+  "passagens": {
+   "quais": [
+    "movimento",
+    "foco",
+    "aproximacao",
+    "luz"
+   ],
+   "por_minuto": 3,
+   "so_em_capitulos": false,
+   "como": "Poucas, e só onde ajudam a perceber que mudou o sítio, o tempo ou o assunto."
+  }
  }
 ]

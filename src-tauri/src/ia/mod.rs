@@ -2,6 +2,7 @@
 
 pub mod aprender;
 pub mod aula;
+pub mod camara;
 pub mod comandos;
 pub mod custo;
 pub mod espectador;
@@ -11,6 +12,7 @@ pub mod medir;
 pub mod montar;
 pub mod objectivo;
 pub mod ordem;
+pub mod passagens;
 pub mod pedir;
 pub mod planos;
 pub mod procurar;
