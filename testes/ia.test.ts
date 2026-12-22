@@ -331,7 +331,7 @@ test("uma pergunta respondida já não parece por responder", () => {
 });
 
 // ── Entre os planos ──
-import { clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarPassagem } from "../src/ecras/ia/passagens.ts";
+import { clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarMovimento, trocarPassagem } from "../src/ecras/ia/passagens.ts";
 
 function comPassagens(): Projecto {
   const p = montada() as unknown as Projecto;
@@ -386,4 +386,16 @@ test("um gravador só de som nunca fica por ver", () => {
   const p = projecto(["a", "g"], []);
   (p.brutos[1] as unknown as { media: object }).media = { largura: null, altura: null, codec_video: null, audio: {} };
   assert.equal(porVerNoProjecto(p), 1);
+});
+
+test("um movimento da IA desfaz-se e volta sem mexer na cor do plano", () => {
+  const movimento = { tipo: "aproximar", inicio_ms: 0, fim_ms: 2000, quanto: 1.14, foco: [0.5, 0.5], porque: "x", por: "ia" };
+  const base = comPassagens();
+  const p = {
+    ...base, imagem: { ...base.imagem, clips: [{ clip_id: "c1", curvas: [[], [], [], []], camadas: [], luz: [], nitidez: 20, cantos: 0, grao: 0, movimento }] },
+    ia: { ...base.ia, decisoes: [{ ...decisao("m", []), area: "movimento", movimento: { clip_id: "c1", movimento } }] },
+  } as unknown as Projecto;
+  const q = trocarMovimento(p, "m");
+  assert.deepEqual([ver(p, "m"), ver(q, "m"), q.imagem.clips[0].movimento, q.imagem.clips[0].nitidez], ["feita", "desfeita", null, 20]);
+  assert.deepEqual(trocarMovimento(q, "m").imagem.clips[0].movimento, movimento);
 });

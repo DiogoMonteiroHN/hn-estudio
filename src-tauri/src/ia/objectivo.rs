@@ -38,6 +38,8 @@ pub struct Ficha {
     pub versoes: Vec<Versao>,
     /// Que transições se podem propor (`passagens.rs`).
     pub passagens: Passagens,
+    /// Que movimentos de câmara se podem propor (`movimentos.rs`).
+    pub movimentos: Movimentos,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
 }
@@ -53,9 +55,29 @@ pub struct Passagens {
     /// Vazio = sempre corte seco.
     pub quais: Vec<String>,
     pub por_minuto: u32,
+    /// No vídeo todo; 0 = só conta `por_minuto`.
+    pub no_maximo: usize,
     /// Só entre dois capítulos.
     pub so_em_capitulos: bool,
     pub como: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Movimentos {
+    /// Vazio = câmara sempre parada.
+    pub quais: Vec<String>,
+    pub por_minuto: u32,
+    pub no_maximo: usize,
+    pub como: String,
+}
+
+/// Quantos cabem num vídeo deste tamanho.
+pub fn quantos_cabem(quais: &[String], por_minuto: u32, no_maximo: usize, total_ms: i64) -> usize {
+    if quais.is_empty() {
+        return 0;
+    }
+    let n = ((total_ms as f64 / 60_000.0 * f64::from(por_minuto)).ceil() as usize).max(1);
+    if no_maximo > 0 { n.min(no_maximo) } else { n }
 }
 
 static FICHAS: LazyLock<Vec<Ficha>> = LazyLock::new(|| serde_json::from_str(include_str!("objectivos.json")).expect("objectivos.json"));
@@ -105,6 +127,7 @@ mod testes {
             assert!(f.papeis.iter().all(|p| super::super::ver::papel_existe(p)), "{}: {:?}", f.codigo, f.papeis);
             assert!((2..=3).contains(&f.versoes.len()), "{}", f.codigo);
             assert!(f.passagens.quais.iter().all(|q| crate::imagem::transicoes::Codigo::de(q).is_some()) && !f.passagens.como.is_empty(), "{}", f.codigo);
+            assert!(f.movimentos.quais.iter().all(|q| super::super::movimentos::TIPOS.contains(&q.as_str())) && !f.movimentos.como.is_empty(), "{}", f.codigo);
             assert_eq!(FICHAS.iter().filter(|x| x.codigo == f.codigo).count(), 1);
         }
         assert_eq!((ficha("").codigo.as_str(), ficha("de-uma-versao-nova").codigo.as_str()), ("outro", "outro"));

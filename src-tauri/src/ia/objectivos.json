@@ -65,7 +65,18 @@
    ],
    "por_minuto": 5,
    "so_em_capitulos": false,
-   "como": "Uma transição pode marcar a mudança de passo ou a chegada ao resultado. Dentro do mesmo passo é sempre corte seco."
+   "como": "Uma transição pode marcar a mudança de passo ou a chegada ao resultado. Dentro do mesmo passo é sempre corte seco.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "recuar",
+    "acompanhar"
+   ],
+   "por_minuto": 4,
+   "no_maximo": 0,
+   "como": "Aproxima devagar do pormenor que se explica, e recua para mostrar o resultado inteiro. Enquanto o gesto se copia, a câmara fica quieta."
   }
  },
  {
@@ -139,7 +150,18 @@
    ],
    "por_minuto": 5,
    "so_em_capitulos": false,
-   "como": "Serve para passar do conjunto ao detalhe, ou para revelar o produto. Nunca em cima do rótulo a ser lido."
+   "como": "Serve para passar do conjunto ao detalhe, ou para revelar o produto. Nunca em cima do rótulo a ser lido.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "recuar",
+    "acompanhar"
+   ],
+   "por_minuto": 5,
+   "no_maximo": 0,
+   "como": "Aproxima até ao rótulo ou ao acabamento; recua do pormenor para o conjunto."
   }
  },
  {
@@ -202,7 +224,17 @@
    ],
    "por_minuto": 1,
    "so_em_capitulos": false,
-   "como": "Quase sempre corte seco. Só quando muda mesmo de assunto."
+   "como": "Quase sempre corte seco. Só quando muda mesmo de assunto.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "golpe"
+   ],
+   "por_minuto": 3,
+   "no_maximo": 0,
+   "como": "Um aproximar lento na frase que conta mais; um golpe, se tanto, numa palavra que surpreende."
   }
  },
  {
@@ -265,7 +297,16 @@
    ],
    "por_minuto": 1,
    "so_em_capitulos": true,
-   "como": "Só entre capítulos, para se perceber que acabou um assunto e começa outro."
+   "como": "Só entre capítulos, para se perceber que acabou um assunto e começa outro.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar"
+   ],
+   "por_minuto": 1,
+   "no_maximo": 0,
+   "como": "Quase sempre parada. Só para mostrar de perto o que se está a explicar."
   }
  },
  {
@@ -340,7 +381,18 @@
    ],
    "por_minuto": 6,
    "so_em_capitulos": false,
-   "como": "Dá energia: na abertura, na revelação e na chamada final. O preço e a data lêem-se parados."
+   "como": "Dá energia: na abertura, na revelação e na chamada final. O preço e a data lêem-se parados.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "recuar",
+    "golpe"
+   ],
+   "por_minuto": 6,
+   "no_maximo": 0,
+   "como": "Dá energia, mas nunca com o preço ou a data a serem lidos."
   }
  },
  {
@@ -408,7 +460,17 @@
    ],
    "por_minuto": 5,
    "so_em_capitulos": false,
-   "como": "Liga momentos e sítios diferentes, de preferência dois planos em que tudo mexe."
+   "como": "Liga momentos e sítios diferentes, de preferência dois planos em que tudo mexe.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "recuar"
+   ],
+   "por_minuto": 4,
+   "no_maximo": 0,
+   "como": "Recua para mostrar o sítio cheio; aproxima de uma reacção."
   }
  },
  {
@@ -465,7 +527,16 @@
    ],
    "por_minuto": 1,
    "so_em_capitulos": false,
-   "como": "Quase nenhuma, e nunca entre duas falas: não pode parecer que a pessoa disse de seguida o que se cortou."
+   "como": "Quase nenhuma, e nunca entre duas falas: não pode parecer que a pessoa disse de seguida o que se cortou.",
+   "no_maximo": 1
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar"
+   ],
+   "por_minuto": 1,
+   "no_maximo": 1,
+   "como": "No máximo um, muito lento, na frase que mais conta. Tem de quase não se notar."
   }
  },
  {
@@ -530,7 +601,17 @@
    ],
    "por_minuto": 3,
    "so_em_capitulos": false,
-   "como": "Só para mudar de cena depois da piada; nunca antes dela, que lhe tira o tempo."
+   "como": "Só para mudar de cena depois da piada; nunca antes dela, que lhe tira o tempo.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "golpe",
+    "aproximar"
+   ],
+   "por_minuto": 4,
+   "no_maximo": 0,
+   "como": "O golpe serve a piada: na palavra ou na cara que a faz, nunca antes dela."
   }
  },
  {
@@ -583,7 +664,16 @@
    "quais": [],
    "por_minuto": 0,
    "so_em_capitulos": false,
-   "como": "Sempre corte seco."
+   "como": "Sempre corte seco.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar"
+   ],
+   "por_minuto": 1,
+   "no_maximo": 1,
+   "como": "Parada, ou um aproximar lento enquanto se diz o essencial."
   }
  },
  {
@@ -638,7 +728,17 @@
    ],
    "por_minuto": 3,
    "so_em_capitulos": false,
-   "como": "Poucas, e só onde ajudam a perceber que mudou o sítio, o tempo ou o assunto."
+   "como": "Poucas, e só onde ajudam a perceber que mudou o sítio, o tempo ou o assunto.",
+   "no_maximo": 0
+  },
+  "movimentos": {
+   "quais": [
+    "aproximar",
+    "recuar"
+   ],
+   "por_minuto": 3,
+   "no_maximo": 0,
+   "como": "Poucos e lentos, só onde ajudam a ver."
   }
  }
 ]

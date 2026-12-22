@@ -14,7 +14,7 @@ import type { NoMontar } from "../montar/contexto";
 import { iaCamaras, iaCamarasCusto, iaCamarasDesfazer, iaPassagens, iaPassagensCusto, type ProgressoDaIa } from "./api";
 import { trancar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
-import { antesDe, clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarPassagem } from "./passagens";
+import { antesDe, clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarMovimento, trocarPassagem } from "./passagens";
 import { fichaDe } from "./fichas";
 import { dolares } from "./planos";
 import "./ia.css";
@@ -66,7 +66,7 @@ function usePedido(m: NoMontar, que: "passagens" | "camaras", ha: boolean) {
           return q ?? p;
         });
       }
-      const fez = "trocas" in r ? r.trocas : r.transicoes + r.faltas;
+      const fez = "trocas" in r ? r.trocas : r.transicoes + r.movimentos + r.faltas;
       setDito({
         mau: !serviu,
         texto: !serviu
@@ -192,7 +192,7 @@ export function PassagensDaIa(m: NoMontar) {
   const ha = clipsDeVideo(projecto).length > 1 && projecto.ia.planos.some((x) => x.papel !== "");
   const x = usePedido(m, "passagens", ha);
   const deCa = projecto.ia.decisoes.filter((d) => clipDaEscolha(projecto, d));
-  const passagens = deCa.filter((d) => d.area === "passagem");
+  const passagens = deCa.filter((d) => d.area === "passagem" || d.area === "movimento").sort((a, b) => clipDaEscolha(projecto, a)!.posicao_ms - clipDaEscolha(projecto, b)!.posicao_ms);
   // Um ambiente gerado só se propõe quando essa parte do editor estiver ligada.
   const faltas = deCa.filter((d) => d.area === "falta" && d.estado === "proposta" && (d.falta?.que !== "gerado" || envato));
   if (!ha || (!x.temIa && passagens.length + faltas.length === 0)) return null;
@@ -229,11 +229,13 @@ export function PassagensDaIa(m: NoMontar) {
           {passagens.map((d) => {
             const como = comoEsta(projecto, d);
             const fora = como === "tirada" || como === "desfeita";
-            const marca = { feita: d.trancada ? "Trancado" : undefined, mudada: "Mudaste-a", tirada: "Tiraste-a", desfeita: "Desfeito" }[como];
+            const marca = { feita: d.trancada ? "Trancado" : undefined, mudada: "Mudado por ti", tirada: "Tirado por ti", desfeita: "Desfeito" }[como];
+            const mexe = d.area === "movimento";
+            const nome = mexe ? "o movimento" : "a passagem";
             return (
-              <Linha key={d.id} d={d} titulo={`${nomeDaPassagem(d.passagem!.codigo)} aos ${duracao(onde(d))}`} marca={marca} fora={fora} aos_ms={Math.max(0, onde(d) - 1000)}>
-                <Botao onClick={() => fazer(como === "feita" ? "Desfazer a passagem" : "Voltar a pôr a passagem", (p) => trocarPassagem(p, d.id))}>{como === "feita" ? "Desfazer" : como === "mudada" ? "Voltar à da IA" : "Voltar a pôr"}</Botao>
-                {!fora && <Botao title="Outra transição, a duração e a direcção" onClick={() => { moverCursorDoVisor(onde(d)); ir("montar/efeitos"); }}>Trocar</Botao>}
+              <Linha key={d.id} d={d} titulo={`${mexe ? d.titulo : nomeDaPassagem(d.passagem!.codigo)} aos ${duracao(onde(d))}`} marca={marca} fora={fora} aos_ms={mexe ? onde(d) : Math.max(0, onde(d) - 1000)}>
+                <Botao onClick={() => fazer(como === "feita" ? `Desfazer ${nome}` : `Voltar a pôr ${nome}`, (p) => (mexe ? trocarMovimento : trocarPassagem)(p, d.id))}>{como === "feita" ? "Desfazer" : como === "mudada" ? (mexe ? "Voltar ao da IA" : "Voltar à da IA") : "Voltar a pôr"}</Botao>
+                {!fora && <Botao title={mexe ? "Outro movimento, ou nenhum" : "Outra transição, a duração e a direcção"} onClick={() => { moverCursorDoVisor(onde(d)); ir("montar/efeitos"); }}>Trocar</Botao>}
                 {como === "feita" && <Trancar d={d} m={m} />}
               </Linha>
             );

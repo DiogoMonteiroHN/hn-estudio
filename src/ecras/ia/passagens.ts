@@ -1,6 +1,7 @@
 // As escolhas entre os planos: transições, o que falta e que câmara se vê. Só funções puras.
 import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Clip, Decisao, Projecto } from "../corte/projecto";
+import { comImagem, imagemDoClip } from "../imagem/doClip.ts"; // imagem
 import { comPlanoNoVideo } from "./juntar.ts";
 
 /** Junta o que a IA escolheu sobre `base`. `null` se entretanto os planos ou as escolhas mudaram: já não encaixa. */
@@ -17,15 +18,15 @@ const comEstado = (p: Projecto, id: string, estado: string): Projecto["ia"] => (
 
 /** A que clip diz respeito, se ainda está no vídeo. */
 export const clipDaEscolha = (p: Projecto, d: Decisao): Clip | undefined => {
-  const id = d.passagem?.clip_id ?? d.falta?.clip_id;
+  const id = d.passagem?.clip_id ?? d.movimento?.clip_id ?? d.falta?.clip_id;
   return clipsDeVideo(p).find((c) => c.id === id);
 };
 
 export type ComoEsta = "feita" | "mudada" | "tirada" | "desfeita";
-/** Uma transição da IA, como está no vídeo: o Davi pode tê-la mudado ou tirado em Efeitos. */
+/** Uma transição ou um movimento da IA, como está no vídeo: o Davi pode tê-la mudado ou tirado em Efeitos. */
 export function comoEsta(p: Projecto, d: Decisao): ComoEsta {
   if (d.estado !== "feita") return "desfeita";
-  const t = p.imagem.transicoes.find((x) => x.clip_id === d.passagem?.clip_id);
+  const t = d.movimento ? imagemDoClip(p, d.movimento.clip_id)?.movimento : p.imagem.transicoes.find((x) => x.clip_id === d.passagem?.clip_id);
   return !t ? "tirada" : t.por === "ia" ? "feita" : "mudada";
 }
 
@@ -36,6 +37,15 @@ export function trocarPassagem(p: Projecto, id: string): Projecto {
   const outras = p.imagem.transicoes.filter((t) => t.clip_id !== d.passagem!.clip_id);
   const pondo = comoEsta(p, d) !== "feita";
   return { ...p, imagem: { ...p.imagem, transicoes: pondo ? [...outras, d.passagem] : outras }, ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
+}
+
+/** O mesmo, para um movimento de câmara: tira-o (a câmara fica parada), ou volta a pô-lo. */
+export function trocarMovimento(p: Projecto, id: string): Projecto {
+  const d = p.ia.decisoes.find((x) => x.id === id);
+  if (!d?.movimento) return p;
+  const pondo = comoEsta(p, d) !== "feita";
+  const { clip_id, movimento } = d.movimento;
+  return { ...comImagem(p, clip_id, (i) => ({ ...i, movimento: pondo ? movimento : null })), ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
 }
 
 /** O plano a seguir ao qual entra o que falta. */

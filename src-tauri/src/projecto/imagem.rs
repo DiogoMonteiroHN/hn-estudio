@@ -75,6 +75,19 @@ pub struct ImagemDoClip {
     pub seguir: Option<Seguimento>,
     /// Uma luz por zona. Hoje só há a da `unha`; uma zona que esta versão não conhece guarda-se e não se desenha.
     pub luz: Vec<Luz>,
+    pub movimento: Option<Movimento>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Movimento {
+    pub tipo: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub quanto: f64,
+    pub foco: [f64; 2],
+    pub porque: String,
+    pub por: String,
 }
 
 /// Uma luz numa zona do plano. A da `unha` é uma oval suave que vai atrás do caminho em `seguir`, seja o que for que se
