@@ -57,7 +57,7 @@ fn fnv1a(texto: &str) -> u64 {
 /// Chave da cópia: caminho + tamanho + data de modificação do original + o que muda a imagem (curva, gamut).
 pub fn chave(caminho: &str, tamanho: u64, modificado_s: u64, curva: Option<&str>, gamut: Option<&str>) -> String {
     let base = format!(
-        "v1|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
+        "v2|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
         curva.unwrap_or("-"),
         gamut.unwrap_or("-")
     );
@@ -68,13 +68,17 @@ pub fn chave(caminho: &str, tamanho: u64, modificado_s: u64, curva: Option<&str>
 /// faz ao contrário): num visor a diferença não se vê e a LUT corre em 9× menos píxeis a partir de 4K.
 pub fn filtro(curva: Option<&str>, gamut: Option<&str>) -> String {
     // Lado menor a LADO_MENOR (sem aumentar o que já é mais pequeno), medidas pares.
+    // Matriz BT.709 explícita à entrada e à saída, como no exportar: sem ela o ffmpeg usa a BT.601 e as cores do
+    // visor não eram as do vídeo final.
     let mut f = format!(
-        "scale='if(gt(iw,ih),-2,min({m},iw))':'if(gt(iw,ih),min({m},ih),-2)':flags=bicubic",
+        "scale='if(gt(iw,ih),-2,min({m},iw))':'if(gt(iw,ih),min({m},ih),-2)':flags=bicubic:in_color_matrix=bt709",
         m = LADO_MENOR
     );
     if curva == Some("s-log3") {
         let lut = if gamut == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-        f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
+        f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv"));
+    } else {
+        f.push_str(":out_color_matrix=bt709:out_range=tv");
     }
     f.push_str(",format=yuv420p");
     f
@@ -104,27 +108,39 @@ fn tranca(chave: &str) -> Arc<Mutex<()>> {
     mapa.lock().unwrap().entry(chave.to_string()).or_default().clone()
 }
 
+/// Segundos desde 1970 de uma data RFC 3339 guardada no projecto (0 se não houver).
+fn segundos_de(data: Option<&str>) -> u64 {
+    data.and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok()).map(|d| d.timestamp().max(0) as u64).unwrap_or(0)
+}
+
 /// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
 pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
     let original = PathBuf::from(&b.original.caminho);
-    let meta = fs::metadata(&original).map_err(|_| {
-        format!(
-            "não encontro o bruto {} ({}){}",
-            b.nome,
-            b.original.caminho,
-            b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
-        )
-    })?;
-    let modificado = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    // Com o disco desligado, a cópia que já existir ainda serve: a chave faz-se com o tamanho e a data guardados.
+    let (tamanho, modificado, no_disco) = match fs::metadata(&original) {
+        Ok(m) => {
+            let s = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+            (m.len(), s, true)
+        }
+        Err(_) => (b.original.tamanho_bytes, segundos_de(b.original.modificado_em.as_deref()), false),
+    };
     let curva = b.media.cor.curva.as_deref();
     let gamut = b.media.cor.gamut.as_deref();
-    let k = chave(&b.original.caminho, meta.len(), modificado, curva, gamut);
+    let k = chave(&b.original.caminho, tamanho, modificado, curva, gamut);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
     let t = tranca(&k);
     let _guarda = t.lock().unwrap();
     if final_.is_file() {
         return Ok(CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 });
+    }
+    if !no_disco {
+        return Err(format!(
+            "não encontro o bruto {} ({}){}",
+            b.nome,
+            b.original.caminho,
+            b.original.disco.as_ref().map(|d| format!(" — liga o disco {d}")).unwrap_or_default()
+        ));
     }
     fs::create_dir_all(pasta_cache).map_err(|e| format!("não consegui criar a cache: {e}"))?;
     if curva == Some("s-log3") {
@@ -146,7 +162,7 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1", "-i"]).arg(&original);
     c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf", &filtro(curva, gamut)]);
     c.args(args_codificador(exportar::codificador(), gop));
-    c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]);
+    c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
     c.arg(&parcial);
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -306,8 +322,50 @@ mod testes {
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&medidas.stdout).trim(), "1280,720,yuv420p");
         assert!(fazer(&cache, &b, &|_| {}).unwrap().em_cache);
+        // Disco desligado: a cópia que já existe ainda serve; sem ela, diz que não encontra o bruto.
+        let meta = fs::metadata(&bruto).unwrap();
+        let mut desligado = b.clone();
+        desligado.original.tamanho_bytes = meta.len();
+        desligado.original.modificado_em = Some(chrono::DateTime::<chrono::Utc>::from(meta.modified().unwrap()).to_rfc3339());
+        fs::remove_file(&bruto).unwrap();
+        assert!(fazer(&cache, &desligado, &|_| {}).unwrap().em_cache);
+        assert!(fazer(&pasta.join("outra"), &desligado, &|_| {}).unwrap_err().contains("não encontro o bruto"));
         assert!(!cache.join(format!("{}.parcial.mp4", Path::new(&c.caminho).file_stem().unwrap().to_string_lossy())).exists());
         fs::remove_dir_all(&pasta).unwrap();
+    }
+
+    /// A cor do visor tem de ser a do vídeo exportado: a mesma cor lisa em S-Log3 pelos dois filtros.
+    #[test]
+    fn cor_igual_a_do_exportar() {
+        if ferramentas::versao("ffmpeg").is_err() {
+            eprintln!("sem ffmpeg: teste saltado");
+            return;
+        }
+        let pasta = std::env::temp_dir().join(format!("hn-copias-cor-{}", std::process::id()));
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(pasta.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).unwrap();
+        let ponto = |vf: &str| -> Vec<u8> {
+            // Y=420, U=430, V=640 em 10 bits: um tom de pele quente em S-Log3.
+            let entrada = "color=c=black:s=1920x1080:d=0.04,format=yuv422p10le,geq=lum=420:cb=430:cr=640";
+            let r = ferramentas::comando("ffmpeg")
+                .current_dir(&pasta)
+                .args(["-v", "error", "-f", "lavfi", "-i", entrada, "-vf", vf, "-frames:v", "1", "-f", "rawvideo", "-"])
+                .output()
+                .unwrap();
+            assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+            let n = r.stdout.len() * 2 / 3; // plano Y de um 4:2:0
+            vec![r.stdout[n / 2], r.stdout[n + n / 8], r.stdout[n + n / 4 + n / 8]]
+        };
+        let visor = ponto(&filtro(Some("s-log3"), Some("s-gamut3.cine")));
+        let exportar = ponto(
+            "scale=in_color_matrix=bt709,format=gbrp16le,lut3d=file=sgamut3cine.cube:interp=tetrahedral,\
+             scale=1280:720:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+        );
+        let _ = fs::remove_dir_all(&pasta);
+        for (v, e) in visor.iter().zip(&exportar) {
+            assert!(v.abs_diff(*e) <= 1, "visor {visor:?} · exportar {exportar:?}");
+        }
+        assert!(visor[2] > 135, "a cor perdeu-se: {visor:?}");
     }
 
     #[test]
