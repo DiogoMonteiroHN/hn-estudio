@@ -56,7 +56,9 @@ pub fn interpretar(json: &str) -> Result<(Vec<Palavra>, Option<String>), String>
             }
             let novo = t.text.starts_with(' ') || palavras.is_empty();
             let so_pontuacao = t.text.trim().chars().all(|c| !c.is_alphanumeric());
-            if novo && !(so_pontuacao && !palavras.is_empty()) {
+            // « [» e « (» abrem uma etiqueta: colados à palavra de trás, esticavam-lhe o fim.
+            let abre = t.text.trim_start().starts_with(['[', '(']);
+            if novo && (abre || !so_pontuacao || palavras.is_empty()) {
                 palavras.push(Palavra { texto: t.text.trim().to_string(), inicio_ms: t.offsets.from, fim_ms: t.offsets.to, confianca: None });
                 probs.push(t.p.into_iter().collect());
             } else {
@@ -75,7 +77,7 @@ pub fn interpretar(json: &str) -> Result<(Vec<Palavra>, Option<String>), String>
         }
     }
     palavras.retain(|w| !w.texto.is_empty());
-    Ok((palavras, s.result.and_then(|r| r.language)))
+    Ok((super::fala::sem_etiquetas(palavras), s.result.and_then(|r| r.language)))
 }
 
 /// Corre o whisper-cli num WAV 16 kHz mono e devolve as palavras.
@@ -119,5 +121,19 @@ mod testes {
         assert_eq!((p[1].inicio_ms, p[1].fim_ms), (6660, 8500));
         assert!((p[1].confianca.unwrap() - 0.8).abs() < 1e-6);
         assert_eq!(p[0].fim_ms, 2960);
+    }
+
+    /// Tokens reais do whisper small (tempos inventados): « [», «S», «om»… O «[» abre palavra nova, não se cola à fala de trás.
+    #[test]
+    fn etiqueta_de_som_nao_e_fala() {
+        let json = |tokens: &[(&str, i64, i64)]| {
+            let t: Vec<_> = tokens.iter().map(|(t, i, f)| serde_json::json!({"text": t, "offsets": {"from": i, "to": f}, "p": 0.9})).collect();
+            serde_json::json!({"transcription": [{"tokens": t}]}).to_string()
+        };
+        let som = [(" [", 500, 600), ("S", 600, 700), ("om", 700, 800), (" de", 800, 900), (" f", 900, 1000), ("io", 1000, 1100), ("]", 1100, 1200)];
+        assert!(interpretar(&json(&som)).unwrap().0.is_empty());
+        let com_fala: Vec<_> = [(" olá", 0, 400)].into_iter().chain(som).chain([(" todas", 1300, 1500)]).collect();
+        let p = interpretar(&json(&com_fala)).unwrap().0;
+        assert_eq!(p.iter().map(|w| (w.texto.as_str(), w.inicio_ms, w.fim_ms)).collect::<Vec<_>>(), vec![("olá", 0, 400), ("todas", 1300, 1500)]);
     }
 }

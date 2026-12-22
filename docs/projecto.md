@@ -80,6 +80,9 @@ da voz e o volume final continua a −14 LUFS com a música incluída.
   tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). **Nada é cortado sem o Davi
   aceitar.**
 
+As etiquetas de som sem fala que os motores escrevem («[música de fundo]», «(risos)») não são palavras: saem ao receber a
+transcrição e ao abrir um projecto que já as tenha. A regra está num só sítio, `src-tauri/src/corte/fala.rs`.
+
 ### `legendas`
 - `estilo`: `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
   `cor_contorno` (#17171C), `margem_fundo_pct` (25), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por

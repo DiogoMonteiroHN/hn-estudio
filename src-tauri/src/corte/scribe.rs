@@ -49,7 +49,7 @@ pub fn interpretar(json: &str) -> Result<(Vec<Palavra>, Option<String>), String>
             })
         })
         .collect();
-    Ok((palavras, r.language_code))
+    Ok((super::fala::sem_etiquetas(palavras), r.language_code))
 }
 
 /// Tempo para ligar e tempo total do pedido (enviar o som, transcrever e responder). O teste de 21/12/2026 deu ~0,6 s
@@ -130,6 +130,15 @@ mod testes {
         let (p, l) = rt.block_on(transcrever(&chave, std::path::Path::new(&f))).unwrap();
         eprintln!("{l:?}: {}", p.iter().map(|w| format!("{}@{}", w.texto, w.inicio_ms)).collect::<Vec<_>>().join(" "));
         assert!(p.len() > 3);
+    }
+
+    /// Pedimos sem etiquetas de som; se ainda assim vierem escritas como palavras, não entram.
+    #[test]
+    fn etiqueta_escrita_como_palavra_nao_entra() {
+        let json = r#"{"words":[{"text":"(música","start":0.1,"end":0.4,"type":"word"},{"text":"de","start":0.4,"end":0.5,"type":"word"},
+          {"text":"fundo)","start":0.5,"end":0.9,"type":"word"},{"text":"Olá","start":1.0,"end":1.4,"type":"word"}]}"#;
+        let p = interpretar(json).unwrap().0;
+        assert_eq!(p.iter().map(|w| w.texto.as_str()).collect::<Vec<_>>(), vec!["Olá"]);
     }
 
     #[test]

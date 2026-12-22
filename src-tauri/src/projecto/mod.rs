@@ -67,7 +67,8 @@ pub fn de_json(texto: &str) -> Result<Projecto, ErroProjecto> {
         return Err(ErroProjecto::VersaoNova(versao));
     }
     // Versão 1 é a primeira: ainda não há migrações. Quando houver a 2, converte-se aqui `valor` de 1 para 2.
-    let projecto: Projecto = serde_json::from_value(valor)?;
+    let mut projecto: Projecto = serde_json::from_value(valor)?;
+    crate::corte::fala::limpar_projecto(&mut projecto);
     validar(&projecto)?;
     Ok(projecto)
 }
