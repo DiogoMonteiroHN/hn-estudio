@@ -58,6 +58,8 @@ pub struct Decisao {
     pub ordem: Vec<TrechoDoBruto>,
     /// Nasceu de um pedido do Davi por palavras: nasce trancada, mas outro pedido pode mexer-lhe.
     pub pedido: bool,
+    /// Que género de escolha é, para aprender com o que o Davi lhe muda (`ia/aprender.rs`); vazio = não se aprende com ela.
+    pub habito: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

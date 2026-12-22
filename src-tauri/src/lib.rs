@@ -120,6 +120,10 @@ pub fn run() {
             // olhos · ver os brutos
             ia::ligacao::ia_disponivel,
             ia::comandos::ia_estado,
+            ia::procurar::ia_procurar,
+            ia::aprender::ia_aprendido,
+            ia::aprender::ia_aprender,
+            ia::aprender::ia_esquecer,
             ia::comandos::ia_preparar,
             ia::comandos::ia_conferir,
             ia::comandos::ia_ver,

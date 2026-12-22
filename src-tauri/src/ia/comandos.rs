@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{custo, medir, montar, pedir, planos, ver};
+use super::{aprender, custo, medir, montar, pedir, planos, ver};
 use crate::corte::sugerir::Afinacao;
 use crate::corte::{chaves, copias, ferramentas};
 use crate::projecto::ia::PlanoVisto;
@@ -338,7 +338,7 @@ pub async fn ia_montar_custo(projecto: Projecto) -> Result<f64, String> {
 /// A primeira montagem, ou outra: devolve os cortes e as escolhas, que o ecrã junta ao projecto. `duracao_s` é a faixa do
 /// destino. Sem chave, sem rede ou com recusa da IA, monta-se com as regras do corte e diz-se porquê.
 #[tauri::command]
-pub async fn ia_montar(projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia: bool) -> Result<ResultadoDeMontar, String> {
+pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia: bool) -> Result<ResultadoDeMontar, String> {
     let _eu = Ocupado::novo(&format!("montar {}", projecto.id)).map_err(|_| "a IA já está a montar esta peça".to_string())?;
     if projecto.linha_do_tempo.editada_a_mao {
         return Err("Já mexeste nos cortes à mão, e a IA não os refaz.".into());
@@ -350,6 +350,14 @@ pub async fn ia_montar(projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia
         return Err("Ainda não há nada para montar: faz antes o primeiro corte, para os brutos serem ouvidos.".into());
     }
     let (mut gasto, mut aviso) = (custo::Gasto::default(), None);
+    // A resposta da IA, acertada ao que já se aprendeu com o Davi.
+    let regras = aprender::regras(&app);
+    let fechar = |mut m: montar::Montagem, com_ia: bool| {
+        aprender::antes(&mut m, &v, &regras);
+        let mut montado = montar::aplicar(&p, &v, &m, com_ia)?;
+        aprender::depois(&p, &mut montado, &regras, &a);
+        Ok::<_, String>(montado)
+    };
     if com_ia {
         let resposta = match chaves::ler(chaves::Servico::Anthropic).map(anthropic::Client::new) {
             None => Err("falta a chave da Anthropic".to_string()),
@@ -359,12 +367,12 @@ pub async fn ia_montar(projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia
                 r
             }),
         };
-        match resposta.and_then(|m| montar::aplicar(&p, &v, &m, true)) {
+        match resposta.and_then(|m| fechar(m, true)) {
             Ok(montado) => return Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: true }),
             Err(e) => aviso = Some(format!("Montei só com as regras do corte: {e}.")),
         }
     }
-    let mut montado = montar::aplicar(&p, &v, &montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
+    let mut montado = fechar(montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso);
     Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: false })
 }

@@ -20,6 +20,8 @@ import { ConferirAntesDeDesmontar } from "../ia/Conferir"; // olhos
 import { MontarEmLote } from "../ia/MontarEmLote"; // olhos
 import { VerificacaoFinal } from "../ia/VerificacaoFinal"; // olhos
 import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
+import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
+import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
 import { MusicaPormenores } from "../corte/Musica"; // ritmo
@@ -49,6 +51,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
+  { onde: "plano", modo: "simples", Componente: ProcurarPlanos }, // olhos
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
@@ -76,6 +79,7 @@ export interface NoSitio {
 /** `fim`: no Entregar, depois dos passos (o que se faz com o vídeo já entregue). Sem isso, fica antes deles. */
 export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; Componente: ComponentType<NoSitio> }[] = [
   { onde: "hoje", Componente: MontarEmLote }, // olhos
+  { onde: "hoje", Componente: OQueAIaAprendeu }, // olhos
   { onde: "filmar", Componente: ConferirAntesDeDesmontar }, // olhos
   { onde: "entregar", Componente: VerificacaoFinal }, // olhos
   { onde: "entregar", fim: true, Componente: AberturasELinguas }, // ritmo

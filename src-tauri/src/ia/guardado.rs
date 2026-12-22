@@ -106,18 +106,23 @@ pub fn ler(pasta: &Path, chave: &str) -> Option<Guardado> {
 }
 
 /// Primeiro num ficheiro ao lado: fechar a meio não estraga o que já lá estava.
-pub fn guardar(pasta: &Path, g: &Guardado) -> Result<(), String> {
+pub(super) fn escrever(f: &Path, x: &impl Serialize) -> std::io::Result<()> {
     use std::io::Write;
-    let erro = |e: std::io::Error| format!("não consegui guardar o que a IA viu: {e}");
-    let f = caminho(pasta, &g.chave).ok_or("chave estranha")?;
-    std::fs::create_dir_all(pasta).map_err(erro)?;
+    if let Some(pasta) = f.parent() {
+        std::fs::create_dir_all(pasta)?;
+    }
     let ao_lado = f.with_extension("parte");
     {
-        let mut a = std::fs::File::create(&ao_lado).map_err(erro)?;
-        a.write_all(&serde_json::to_vec(g).map_err(|e| e.to_string())?).map_err(erro)?;
-        a.sync_all().map_err(erro)?;
+        let mut a = std::fs::File::create(&ao_lado)?;
+        a.write_all(&serde_json::to_vec(x)?)?;
+        a.sync_all()?;
     }
-    std::fs::rename(&ao_lado, &f).map_err(erro)
+    std::fs::rename(&ao_lado, f)
+}
+
+pub fn guardar(pasta: &Path, g: &Guardado) -> Result<(), String> {
+    let f = caminho(pasta, &g.chave).ok_or("chave estranha")?;
+    escrever(&f, g).map_err(|e| format!("não consegui guardar o que a IA viu: {e}"))
 }
 
 /// Todos os brutos já vistos neste computador. Um ficheiro ilegível salta-se.
@@ -129,7 +134,13 @@ pub fn todos(pasta: &Path) -> Vec<Guardado> {
 /// O guardado deste bruto: pelo conteúdo ou, sem o original à mão, por ser o mesmo ficheiro (nome, tamanho e duração).
 pub fn do_bruto(pasta: &Path, b: &Bruto) -> Option<Guardado> {
     if let Ok(crate::corte::arquivo::Fonte::Original(f)) = crate::corte::arquivo::fonte(b) {
-        return ler(pasta, &chave(&f).ok()?);
+        let mut g = ler(pasta, &chave(&f).ok()?)?;
+        // Mudou de pasta ou de disco: fica o sítio novo, para a procura o achar.
+        if g.original.caminho != b.original.caminho && !Path::new(&g.original.caminho).is_file() {
+            g.original = b.original.clone();
+            let _ = guardar(pasta, &g);
+        }
+        return Some(g);
     }
     todos(pasta)
         .into_iter()

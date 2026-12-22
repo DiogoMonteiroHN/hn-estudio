@@ -7,6 +7,7 @@ import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { Decisao, Projecto } from "../corte/projecto";
 import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
+import { AprenderComEsta } from "./Aprendido";
 import { iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
@@ -114,6 +115,8 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
           </div>
         </div>
       ))}
+
+      {decisoes.length > 0 && <AprenderComEsta projecto={projecto} />}
 
       {escolhas.length > 0 && (
         <ul className="ia-planos">

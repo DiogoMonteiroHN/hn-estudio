@@ -142,11 +142,13 @@ Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trecho
   `pergunta` estão pendentes, e por isso não se exporta sem resposta.
 - `ordem` só existe na escolha «Mudei a ordem»: trechos dos brutos (`bruto_id`, `inicio_ms`, `fim_ms`) pela ordem em que ficam.
 - `pedido`: nasceu de um pedido por palavras (`ia/pedir.rs`). Nasce trancada; só outro pedido, ou o «Desfazer», lhe mexe.
+- `habito`: que género de escolha é (`ordem`, `aparar`, `silencio`, `pausas`, `marca:<nome>`), para aprender com o que o Davi lhe
+  muda. Vazio = não conta. O que se aprende fica em `aprendido.json`, na pasta de dados do editor, e nunca sai do computador.
 - Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da
   escolha e deixa de ser da IA. Com `editada_a_mao`, a IA não monta.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
-bruto noutra peça, ou com outro nome, não se paga outra vez.
+bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí que se procura («Procurar um plano»).
 
 ### `motion`
 `abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:

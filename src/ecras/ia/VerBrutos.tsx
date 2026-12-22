@@ -226,7 +226,7 @@ function Plano({ b, x }: { b: Bruto; x: PlanoVisto }) {
 }
 
 /** Só se pede a imagem quando a linha aparece: um bruto pode ter dezenas de planos. */
-function Foto({ b, ms }: { b: Bruto; ms: number }) {
+export function Foto({ b, ms }: { b: Bruto; ms: number }) {
   const sitio = useRef<HTMLSpanElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {

@@ -62,5 +62,30 @@ export const iaPedir = (projecto: Projecto, pedido: string, cursor: Clip | null,
     antes,
   });
 
+/** Um plano já visto; `bruto.id` é o do guardado, não o de um projecto. */
+export interface Achado {
+  plano: PlanoVisto;
+  bruto: Bruto;
+  /** O ficheiro está ao alcance agora. */
+  existe: boolean;
+}
+export interface Procura {
+  /** Quantos brutos a IA já viu neste computador. */
+  brutos: number;
+  achados: Achado[];
+  mais: number;
+}
+/** Procura no que já se viu. Não custa nada. */
+export const iaProcurar = (texto: string) => invoke<Procura>("ia_procurar", { texto });
+
+export interface Aprendido {
+  perguntas: { chave: string; frase: string }[];
+  regras: { chave: string; frase: string }[];
+}
+/** O que já se aprendeu; com um projecto, repara antes no que o Davi lá mudou. */
+export const iaAprendido = (projecto: Projecto | null) => invoke<Aprendido>("ia_aprendido", { projecto });
+export const iaAprender = (chave: string, sim: boolean) => invoke<Aprendido>("ia_aprender", { chave, sim });
+export const iaEsquecer = (chave: string) => invoke<Aprendido>("ia_esquecer", { chave });
+
 /** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
 export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });

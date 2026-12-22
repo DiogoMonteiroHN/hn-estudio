@@ -7,7 +7,7 @@
 // vídeo de teste da Capa). Nada da empresa: os vídeos e a voz são gerados aqui.
 
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -778,6 +778,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     });
   });
   await testarOlhos(browser, passo, foto);
+  await testarProcurarEAprender(browser, passo, foto);
   await testarLote(browser, passo, foto);
   // Ritmo: escolhe-se a música e a receita, os cortes vão às batidas, e a música toca certa com o vídeo.
   await testarRitmo(browser, passo, foto, pastaExportar);
@@ -850,6 +851,74 @@ async function testarOlhos(browser, passo, foto) {
     await browser.waitUntil(async () => (await planos()) === antes, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não voltou" });
     await browser.execute(() => document.getElementById("montar-ia-ia-fez").click());
   });
+}
+
+/**
+ * Olhos: procurar nos brutos já vistos e esquecer o que se aprendeu. Aqui a IA não vê nada: escreve-se à mão o que ela
+ * teria guardado de um bruto e o que o Davi teria mudado em três vídeos. No fim fica tudo como estava.
+ */
+async function testarProcurarEAprender(browser, passo, foto) {
+  const dados = path.join(process.env.APPDATA ?? "", "com.hnhitnails.estudio");
+  const vistos = path.join(dados, "vistos");
+  const aprendido = path.join(dados, "aprendido.json");
+  const invocar = (comando, args) => browser.executeAsync((c, a, feito) => {
+    window.__TAURI_INTERNALS__.invoke(c, a).then((x) => feito({ x }), (e) => feito({ falhou: String(e) }));
+  }, comando, args).then((r) => { if (r.falhou) throw new Error(`${comando}: ${r.falhou}`); return r.x; });
+  const caminho = await browser.execute(() => localStorage.getItem("hn-estudio.corte.ultimo-projecto"));
+  const repor = [];
+  await browser.execute(() => window.__hnTeste.ir("hoje"));
+  await browser.pause(1500); // o Montar grava ao sair
+  try {
+    await passo("olhos: acha um plano pelas palavras, põe-no no vídeo e desfaz-se", async () => {
+      const antes = await invocar("projecto_abrir", { caminho });
+      repor.push(async () => {
+        const agora = await invocar("projecto_abrir", { caminho });
+        await invocar("projecto_gravar", { caminho, projecto: { ...antes, revisao: agora.revisao } });
+      });
+      const nome = readdirSync(vistos).find((f) => f.endsWith(".json") && antes.brutos.some((b) => b.nome === JSON.parse(readFileSync(path.join(vistos, f), "utf8")).nome));
+      if (!nome) throw new Error("não há nenhum bruto desta peça medido");
+      const ficheiro = path.join(vistos, nome);
+      const original = readFileSync(ficheiro, "utf8");
+      repor.push(() => writeFileSync(ficheiro, original));
+      const g = JSON.parse(original);
+      Object.assign(g.planos[0], { papel: "processo", descricao: "Primeira pétala, de ensaio", etiquetas: ["petala", "ensaio"], desfocado: [] });
+      writeFileSync(ficheiro, JSON.stringify(g));
+
+      await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+      const caixa = await browser.$('input[aria-label="O que procuras"]');
+      await caixa.waitForDisplayed({ timeout: 15_000 });
+      const planos = () => browser.execute(() => document.querySelectorAll(".corte-pedaco").length);
+      await browser.waitUntil(async () => (await planos()) > 0, { timeout: 15_000, interval: 300, timeoutMsg: "a linha do tempo não abriu" });
+      const quantos = await planos();
+      await caixa.setValue("pétalas ensaio");
+      await esperarTexto(browser, "Primeira pétala, de ensaio", 10_000, "não achou o plano");
+      await foto("96d-procurar");
+      if ((await clicarBotao(browser, "Pôr no vídeo")) !== "ok") throw new Error("botão «Pôr no vídeo» indisponível");
+      await browser.waitUntil(async () => (await planos()) === quantos + 1, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não entrou" });
+      await browser.execute(() => document.activeElement?.blur());
+      await browser.keys(["Control", "z"]);
+      await browser.waitUntil(async () => (await planos()) === quantos, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não saiu com o Desfazer" });
+    });
+    await passo("olhos: à terceira pergunta, com «sim» aprende, e «Esquecer» apaga", async () => {
+      const havia = existsSync(aprendido) ? readFileSync(aprendido, "utf8") : null;
+      repor.push(() => (havia === null ? rmSync(aprendido, { force: true }) : writeFileSync(aprendido, havia)));
+      await browser.execute(() => window.__hnTeste.ir("entregar"));
+      writeFileSync(aprendido, JSON.stringify({ vistos: { "ensaio-1": ["ordem"], "ensaio-2": ["ordem"], "ensaio-3": ["ordem"] } }));
+      await browser.execute(() => window.__hnTeste.ir("hoje"));
+      await esperarTexto(browser, "desfizeste a ordem que a IA escolheu", 10_000, "não perguntou");
+      await foto("96e-aprender");
+      if ((await clicarBotao(browser, "Sim, passa a ser assim")) !== "ok") throw new Error("botão «Sim» indisponível");
+      await esperarTexto(browser, "Deixar os planos pela ordem em que foram filmados.", 5_000, "não ficou na lista");
+      if ((await clicarBotao(browser, "Esquecer")) !== "ok") throw new Error("botão «Esquecer» indisponível");
+      await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("O que a IA aprendeu contigo"), { timeout: 5_000, interval: 200, timeoutMsg: "não esqueceu" });
+    });
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("hoje"));
+    await browser.pause(1500);
+    for (const f of repor.reverse()) await f();
+    await browser.execute(() => window.__hnTeste.ir("montar/plano"));
+    await browser.pause(1000);
+  }
 }
 
 /** Olhos: monta-se em lote a partir de Hoje. A primeira peça não tem vídeo; a segunda monta-se à mesma. */

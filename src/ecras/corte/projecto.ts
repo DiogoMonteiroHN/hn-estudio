@@ -71,6 +71,8 @@ export interface Decisao {
   ordem: { bruto_id: string; inicio_ms: number; fim_ms: number }[];
   /** Nasceu de um pedido por palavras. */
   pedido: boolean;
+  /** Que género de escolha é, para aprender com o que o Davi lhe muda; vazio = não conta. */
+  habito: string;
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */

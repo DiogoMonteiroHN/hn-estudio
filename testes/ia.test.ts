@@ -193,3 +193,36 @@ test("uma peça que falha não pára as outras, e parar deixa as que faltam por 
   assert.deepEqual(feitas, ["a", "b", "c"]);
   assert.deepEqual(diz, ["partida: falhou (não abre)", "texto: falhou (sem rede)", "a meio: parada", "d: parada"]);
 });
+
+// ── Procurar ──
+import { comPlanoNoVideo, jaNoProjecto, trechoBom } from "../src/ecras/ia/juntar.ts";
+
+test("do plano achado usa-se o maior trecho nítido", () => {
+  const x = (desfocado: [number, number][]) => trechoBom({ inicio_ms: 1000, fim_ms: 9000, desfocado: desfocado.map(([inicio_ms, fim_ms]) => ({ inicio_ms, fim_ms })) });
+  assert.deepEqual(x([]), { inicio_ms: 1000, fim_ms: 9000 });
+  assert.deepEqual(x([[8000, 9000], [1000, 2500]]), { inicio_ms: 2500, fim_ms: 8000 });
+  assert.deepEqual(x([[1000, 8900]]), { inicio_ms: 1000, fim_ms: 9000 }, "sem nada nítido, vai inteiro");
+});
+
+test("o plano achado entra a seguir ao do cursor, e desfaz-se", () => {
+  const p = montada() as unknown as Projecto;
+  p.linha_do_tempo.faixas[0].clips = ["c1", "c2"].map((id, i) => ({ id, bruto_id: "a", entrada_ms: i * 2000, saida_ms: i * 2000 + 1000, posicao_ms: i * 1000, velocidade: 1 }));
+  const q = comPlanoNoVideo(p, "a", { inicio_ms: 5000, fim_ms: 8000 }, "c1", "novo");
+  assert.deepEqual(q.linha_do_tempo.faixas[0].clips.map((c) => [c.id, c.posicao_ms]), [["c1", 0], ["novo", 1000], ["c2", 4000]]);
+  assert.equal(q.linha_do_tempo.editada_a_mao, true);
+  const h = registar(HISTORICO_VAZIO, { nome: "x", antes: fatiaDe(p), depois: fatiaDe(q) });
+  assert.deepEqual(andarNoHistorico(q, h, "desfazer")?.p.linha_do_tempo.faixas[0].clips.map((c) => c.id), ["c1", "c2"]);
+  assert.equal(comPlanoNoVideo(p, "a", { inicio_ms: 0, fim_ms: 1 }, null, "z").linha_do_tempo.faixas[0].clips[2].id, "z", "sem cursor, no fim");
+  assert.equal(comPlanoNoVideo(p, "outro", { inicio_ms: 0, fim_ms: 1 }, null, "z"), p, "o bruto já não está na peça");
+  const vazio = montada() as unknown as Projecto;
+  assert.equal(comPlanoNoVideo(vazio, "a", { inicio_ms: 0, fim_ms: 1 }, null, "z"), vazio);
+});
+
+test("reconhece o bruto que já está na peça, mesmo noutro sítio", () => {
+  const b = (id: string, caminho: string, tamanho_bytes = 5) => ({ id, nome: "C1.MP4", original: { caminho, tamanho_bytes }, media: { duracao_ms: 9 } });
+  const p = { brutos: [b("x", "D:/C1.MP4")] } as unknown as Projecto;
+  const acha = (y: unknown) => jaNoProjecto(p, y as never)?.id;
+  assert.equal(acha(b("k", "D:/C1.MP4", 7)), "x");
+  assert.equal(acha(b("k", "E:/C1.MP4")), "x");
+  assert.equal(acha(b("k", "E:/C1.MP4", 6)), undefined);
+});

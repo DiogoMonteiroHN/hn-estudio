@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, MessageCreateParams};
 use serde::{Deserialize, Serialize};
 
+use super::aprender;
 use super::custo::Gasto;
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::{Decisao, PlanoVisto, TrechoDoBruto};
@@ -361,6 +362,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         let fez = if ordem[0] != *ordem.iter().min().unwrap() { "Mudei o que abre o vídeo." } else { "Troquei a ordem de alguns planos." };
         let mut d = decisao("Mudei a ordem".into(), viu(&primeiro), ouviu(&primeiro), format!("{fez} {}", frase(&m.porque_da_ordem)).trim().into());
         d.ordem = ordem.iter().map(|&i| v[i].trecho()).collect();
+        d.habito = aprender::ORDEM.into();
         feitas.push(d);
     }
 
@@ -419,6 +421,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         let tirou: i64 = aparados.iter().map(|y| y.2).sum();
         let titulo = format!("Encurtei {} sem fala", quantos(x.len(), "plano", "planos"));
         let mut d = decisao(titulo, viu(&x), String::new(), format!("Ficou o momento que interessa de cada um; saíram {}.", seg(tirou)));
+        d.habito = aprender::APARAR.into();
         d.sugestao_ids = aparados.into_iter().flat_map(|y| y.1).collect();
         feitas.push(d);
     }
@@ -428,6 +431,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
     if !guardados.is_empty() {
         let titulo = format!("Guardei {} em silêncio", quantos(guardados.len(), "momento", "momentos"));
         let mut d = decisao(titulo, viu(&guardados), "Ninguém fala.".into(), "Vê-se o trabalho a ser feito, por isso não o tratei como pausa.".into());
+        d.habito = aprender::SILENCIO.into();
         d.sugestao_ids = guardados.iter().filter_map(|x| x.pausa.clone()).collect();
         for s in sugestoes.iter_mut().filter(|s| d.sugestao_ids.contains(&s.id)) {
             s.estado = EstadoSugestao::Recusada;
@@ -455,6 +459,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         pausas.sugestao_ids.push(s.id.clone());
     }
     if !pausas.sugestao_ids.is_empty() {
+        pausas.habito = aprender::PAUSAS.into();
         pausas.titulo = format!("Tirei {}", quantos(pausas.sugestao_ids.len(), "pausa", "pausas"));
         pausas.fez = format!("Saíram {} de silêncio; entre frases ficou um respiro curto.", seg(calado));
         feitas.push(pausas);
@@ -472,12 +477,12 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
             }
         }
     }
-    let da_marca = marcas.into_iter().map(|(m, l)| (format!("Lê-se «{m}» em {}. Tiro do vídeo?", quantos(l.len(), "plano", "planos")), l));
+    let da_marca = marcas.into_iter().map(|(m, l)| (format!("Lê-se «{m}» em {}. Tiro do vídeo?", quantos(l.len(), "plano", "planos")), l, format!("{}{m}", aprender::MARCA)));
     let da_resposta = m.perguntas.iter().take(2).filter(|q| !q.pergunta.trim().is_empty()).map(|q| {
-        (curto(q.pergunta.trim(), 160), q.pedacos.iter().filter_map(indice).filter(|i| ordem.contains(i) && !respondido(&v[*i])).collect::<Vec<_>>())
+        (curto(q.pergunta.trim(), 160), q.pedacos.iter().filter_map(indice).filter(|i| ordem.contains(i) && !respondido(&v[*i])).collect::<Vec<_>>(), String::new())
     });
     let mut perguntados: Vec<usize> = Vec::new();
-    for (titulo, mut l) in da_marca.chain(da_resposta) {
+    for (titulo, mut l, habito) in da_marca.chain(da_resposta) {
         l.retain(|i| !perguntados.contains(i)); // um plano, uma pergunta: duas respostas podiam contradizer-se
         if l.is_empty() || l.len() == ordem.len() {
             continue; // tirar tudo não é resposta
@@ -486,6 +491,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         let x: Vec<&Pedaco> = l.iter().map(|&i| &v[i]).collect();
         let mut d = decisao(titulo, viu(&x), ouviu(&x), String::new());
         d.estado = "pergunta".into();
+        d.habito = habito;
         d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, &Pedaco { pausa: None, ..(*x).clone() }, "à espera da tua resposta", EstadoSugestao::Pendente)).collect();
         perguntas.push(d);
     }
