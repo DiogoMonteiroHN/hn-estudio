@@ -1,6 +1,6 @@
 // F1 · Linha do tempo editável: dividir no cursor, apagar, aparar e mudar a ordem, (desfazer e refazer são do topo do Montar).
 // O cursor é o do Visor (F4). Teclas: S divide, I e O aparam, Delete apaga.
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Botao } from "../base/componentes";
 import { duracao } from "./api";
 import { aparar, apagar, apararNoCursor, clipEm, clipsDeVideo, comClips, dividir, duracaoDoClip, mover } from "./edicao";
@@ -9,10 +9,15 @@ import type { Edicao } from "./edicaoDoProjecto";
 import { Miniaturas } from "./Miniaturas";
 import { nomeDoPlano } from "./nomeDoPlano";
 import type { Clip, Projecto } from "./projecto";
+import { LONGO_MS } from "../aula/aula";
+import { VistaGeral } from "../aula/VistaGeral";
 import { PistaDasBatidas } from "../ritmo/Batidas"; // ritmo
 import { cursorDoVisor, moverCursorDoVisor, useCopiasProntas, useCursorDoVisor } from "./visorEventos";
 
 const ZOOMS = [1, 2, 4, 8, 16];
+/** Num vídeo longo o zoom conta-se pelo tempo à vista: tudo, 15 min, 5 min, 90 s (assim se abre) e 30 s. */
+const JANELAS_MS = [Infinity, 15 * 60_000, 5 * 60_000, 90_000, 30_000];
+const JANELA_AO_ABRIR = 3;
 /** Menos do que isto (px) é um clique, não um arrasto. */
 const ARRASTO_MINIMO = 4;
 
@@ -26,15 +31,21 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [mais, setMais] = useState(false);
   const copias = useCopiasProntas();
-  const [zoom, setZoom] = useState(1);
+  const [zoomCurto, setZoomCurto] = useState(0);
+  const [zoomLongo, setZoomLongo] = useState(JANELA_AO_ABRIR);
   const [arrasto, setArrasto] = useState<Arrasto | null>(null);
   const [nota, setNota] = useState<string | null>(null);
   const pista = useRef<HTMLDivElement>(null);
+  const rolo = useRef<HTMLDivElement>(null);
 
   const clips = clipsDeVideo(projecto);
   const indice = Object.fromEntries(projecto.brutos.map((b, i) => [b.id, i]));
   const brutoDe = (c: Clip) => projecto.brutos[indice[c.bruto_id]];
   const total = Math.max(1, clips.reduce((t, c) => t + duracaoDoClip(c), 0));
+  const longo = total >= LONGO_MS;
+  const [grau, setGrau, graus] = longo ? [zoomLongo, setZoomLongo, JANELAS_MS.length] : [zoomCurto, setZoomCurto, ZOOMS.length];
+  const zoom = longo ? Math.max(1, total / JANELAS_MS[grau]) : ZOOMS[grau];
+  const vista = useVista(rolo, total, zoom);
   const brutos = projecto.brutos.filter((b) => clips.some((c) => c.bruto_id === b.id));
   const filmado = brutos.reduce((t, b) => t + b.media.duracao_ms, 0);
   const clip = clips.find((c) => c.id === seleccionado);
@@ -142,6 +153,9 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
   const outros = aMover ? clips.filter((c) => c.id !== aMover.id) : [];
   const marcaMs = marca === null ? 0 : marca < outros.length ? outros[marca].posicao_ms : total;
   const pct = (ms: number) => `${(ms / total) * 100}%`;
+  // Só se desenha o que está à vista e um pouco de cada lado: uma aula tem centenas de pedaços.
+  const margem = vista.ate - vista.de;
+  const perto = (c: Clip) => c.id === arrasto?.id || (c.posicao_ms < vista.ate + margem && c.posicao_ms + duracaoDoClip(c) > vista.de - margem);
 
   return (
     <section className="cartao corte-pilha" aria-label="Linha do tempo">
@@ -166,8 +180,8 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
             <>
               <Botao onClick={() => accoes.aparar("entrada")} disabled={clips.length === 0} title="O pedaço passa a começar no cursor (I)">Começa aqui</Botao>
               <Botao onClick={() => accoes.aparar("saida")} disabled={clips.length === 0} title="O pedaço passa a acabar no cursor (O)">Acaba aqui</Botao>
-              <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} disabled={zoom === ZOOMS[0]} aria-label="Ver mais tempo" title="Ver mais tempo">−</Botao>
-              <Botao onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Ver de mais perto" title="Ver de mais perto">+</Botao>
+              <Botao onClick={() => setGrau(grau - 1)} disabled={grau === 0} aria-label="Ver mais tempo" title="Ver mais tempo">−</Botao>
+              <Botao onClick={() => setGrau(grau + 1)} disabled={grau === graus - 1} aria-label="Ver de mais perto" title="Ver de mais perto">+</Botao>
               {projecto.linha_do_tempo.editada_a_mao && (
                 <Botao variante="fantasma" onClick={() => { setNota(null); voltarAoAutomatico().catch(falhou); }} title="Monta outra vez só com as sugestões que aceitaste. Dá para desfazer.">
                   Voltar ao corte automático
@@ -179,7 +193,9 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
         </div>
       </div>
 
-      <div className="corte-pista-rolo">
+      {longo && <VistaGeral projecto={projecto} total={total} vista={vista} />}
+      <div className="corte-pista-rolo" ref={rolo}>
+        <SeguirOCursor projectoId={projecto.id} total={total} zoom={zoom} rolo={rolo} />
         <div
           ref={pista}
           className="corte-pista"
@@ -187,7 +203,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
           style={{ width: `${zoom * 100}%` }}
           onPointerDown={(e) => e.button === 0 && moverCursorDoVisor(Math.round(msDe(e.clientX)))}
         >
-          {vistos.map((c, i) => (
+          {vistos.map((c, i) => perto(c) && (
             <div
               key={c.id}
               role="button"
@@ -234,6 +250,44 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
       {nota && <p className="corte-aviso" role="status">{nota}</p>}
     </section>
   );
+}
+
+/** De quando a quando se vê na pista, em ms. */
+function useVista(rolo: RefObject<HTMLDivElement>, total: number, zoom: number) {
+  const [vista, setVista] = useState({ de: 0, ate: total });
+  const medir = useCallback(() => {
+    const r = rolo.current;
+    if (!r || r.scrollWidth === 0) return;
+    const de = (r.scrollLeft / r.scrollWidth) * total;
+    const ate = ((r.scrollLeft + r.clientWidth) / r.scrollWidth) * total;
+    setVista((v) => (v.de === de && v.ate === ate ? v : { de, ate }));
+  }, [rolo, total]);
+  useLayoutEffect(medir, [medir, zoom]);
+  useEffect(() => {
+    const r = rolo.current;
+    if (!r) return;
+    const tamanho = new ResizeObserver(medir);
+    tamanho.observe(r);
+    r.addEventListener("scroll", medir, { passive: true });
+    return () => {
+      tamanho.disconnect();
+      r.removeEventListener("scroll", medir);
+    };
+  }, [rolo, medir]);
+  return vista;
+}
+
+/** Com zoom, a pista vai atrás do cursor quando ele sai do que está à vista. Rolar à mão não o traz de volta. */
+function SeguirOCursor({ projectoId, total, zoom, rolo }: { projectoId: string; total: number; zoom: number; rolo: RefObject<HTMLDivElement> }) {
+  const c = useCursorDoVisor();
+  const t = c?.na_linha && c.projecto_id === projectoId ? c.t_ms : null;
+  useLayoutEffect(() => {
+    const r = rolo.current;
+    if (!r || t === null || zoom <= 1) return;
+    const x = (t / total) * r.scrollWidth;
+    if (x < r.scrollLeft || x > r.scrollLeft + r.clientWidth) r.scrollLeft = x - r.clientWidth * 0.2;
+  }, [t, total, zoom, rolo]);
+  return null;
 }
 
 /** Componente à parte: a tocar, muda a cada imagem. */

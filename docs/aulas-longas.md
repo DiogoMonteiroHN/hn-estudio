@@ -1,29 +1,64 @@
-# Aulas longas (30 a 90 minutos): o que parte
+# Aulas longas (30 a 90 minutos)
 
-Medido a 22/12/2026, antes de haver um modo longo. Contas com fala inventada (140 palavras por minuto, um bruto só) e com um
-vídeo livre; **nenhum pedido pago**, e nada disto correu com uma aula a sério. Repete-se com
-`cargo test --lib mede_uma_aula -- --ignored --nocapture`.
+Decisão do Diogo (22/12/2026): o editor também monta aulas completas. Aqui ficam as medições, o que mudou e o que falta.
 
-| | 10 min | 30 min | 60 min | 90 min |
-|---|---|---|---|---|
-| Ver com a IA (estimado) | 0,17 $ | 0,51 $ | 0,80 $ | 0,85 $ |
-| Montar (estimado) | 0,17 $ | 0,40 $ | 0,75 $ | 1,10 $ |
-| Pedaços a arrumar | 140 | 419 | 837 | 1256 |
-| Legendas | 350 | 1050 | 2100 | 3150 |
-| Projecto gravado | 0,1 MB | 0,3 MB | 0,6 MB | 0,9 MB |
+## Medições (22/12/2026)
+Bruto gerado de 90 minutos: 1080p a 25 imagens, 5,8 GB, com 675 pausas e 10 800 palavras. Linux, 4 núcleos, sem placa gráfica,
+ffmpeg 9.1 (o do instalador), às vezes com outros trabalhos ao mesmo tempo. **Nada disto foi medido com um bruto Sony nem no
+computador do Diogo.** Para repetir: `src-tauri/src/corte/ensaio_longo.rs`.
 
-Falta somar a leitura do texto e a transcrição. O limite do Hub é de 5 $ por dia para todos.
+| Etapa | Medido |
+| --- | --- |
+| Tirar o som para transcrever | 9 s, 190 MB |
+| Achar as pausas | 16 s |
+| Sugerir, montar e legendar 675 cortes | menos de 0,1 s; o projecto fica com 1 MB |
+| Cópia leve para o visor | 764 s (12,7 min), 1,1 GB |
 
-## O que parte, por ordem
-1. **Exportar.** Os cortes vão todos na linha de comando do ffmpeg: cerca de 570 letras por corte. O Windows aceita 32 767, ou seja, à volta de
-   57 cortes. Não é só das aulas: um vídeo curto com muitas pausas também lá chega. Contado, ainda não visto a falhar num Windows.
-   Saída provável: passar o grafo por ficheiro.
-2. **Ler o texto (legendas e repetições).** Vai um bruto inteiro num pedido, e a resposta tem no máximo 16 000 unidades. Uma hora pede 2100 inícios
-   de legenda, mais as correcções e o que o modelo pensa: perto do limite. Saída: partir o texto em blocos de uns 15 minutos.
-3. **Ver.** O número de planos por bruto pára perto de 45. Numa hora dá um plano por cada 80 s: perdem-se mudanças de quadro ou de diapositivo.
-4. **Transcrever pelo Hub.** Vai o som inteiro num pedido, com 390 s de espera. Em ruído (o pior caso) são 2,3 MB por minuto. Não se sabe que
-   tamanho o Hub aceita.
-5. **Medir a imagem.** 3 minutos de vídeo demoraram 143 s na versão de testes, que é lenta. Falta medir na versão final.
+Exportar 60 s de vídeo, com os cortes espalhados por 10 minutos de bruto:
 
-## O que aguenta
-Partir em pedaços (0,3 s para 90 minutos) e o tamanho do projecto. O visor e a memória com uma aula inteira **não foram medidos**.
+| Cortes | Num ffmpeg só | Em blocos |
+| --- | --- | --- |
+| 5 | 42 s | (não vai em blocos) |
+| 50 | 78 s | 55 s |
+| 150 | mais de 180 s (parado aí) | 66 s |
+
+O ecrã com 675 cortes (tempo em que fica preso, no navegador, com o lado Rust simulado):
+
+| | Antes | Agora |
+| --- | --- | --- |
+| Abrir | 666 ms | 210 ms |
+| Clicar num pedaço | 118 ms | 0 |
+| Dividir | 401 ms | 65 ms |
+| Separador Texto | 165 ms, 12 400 elementos | 0, 1 500 elementos |
+
+## O que partia
+- **Exportar com mais de uns 66 cortes, no Windows.** As instruções passavam das 32 767 letras da linha de comando. Também acontecia
+  num vídeo curto com muitos cortes. Calculado, não visto a falhar.
+- **O tempo crescia com o número de cortes**, porque cada um relia o bruto desde o princípio.
+- **A linha do tempo não se lia** com centenas de cortes.
+
+## Como ficou
+- **Exportar em blocos** (`corte/blocos.rs`): com mais de 20 cortes ou 5 minutos, em blocos de até 2 minutos que saltam para o sítio
+  certo do bruto. Ficam guardados na cache: depois de cancelar ou de mudar um corte, só se fazem os que mudaram. A imagem vai primeiro
+  e o som no fim, de uma vez, por isso não há juntas. O teste `em_blocos_sai_o_mesmo_video` compara com o modo antigo, imagem a imagem.
+- **Espaço em disco** (`corte/espaco.rs`): diz-se no Entregar, e uma exportação que não cabe não começa.
+- **Navegar** (`src/ecras/aula/`), só a partir de 10 minutos de vídeo: vista geral, capítulos (os da IA, em `ia.capitulos`, ou marcados à
+  mão), procurar no que se diz e cortar pelo texto. A linha do tempo abre com 90 s à vista e só desenha o que se vê.
+- **Destino «Aula»**: 16:9, sem limite de duração. A entrega para a Academy **não está ligada**: falta decidir.
+
+## O que falta
+- **A cópia leve demora** e até acabar não se vê nada no visor. Ideia: fazê-la também em blocos, e o visor tocar os que já há.
+- Medir com brutos Sony 4K, com placa gráfica e no computador do Diogo.
+
+## Várias câmaras ou vários ficheiros da mesma aula (por construir)
+**Já funciona:** vários ficheiros seguidos. Importam-se todos, cada um é transcrito, e a linha do tempo põe-nos pela ordem da claquete
+ou, sem ela, pela de importação. Dá para trocar a ordem à mão. Exportar, legendas, procura e capítulos contam com todos.
+
+**Não funciona:** duas câmaras ao mesmo tempo. Cada ficheiro entra a seguir ao outro e a aula aparece em duplicado, porque:
+1. Nada diz que dois brutos são do mesmo momento. O sítio natural para os acertar é o som, que as duas câmaras gravam.
+2. Só se exporta e só se vê a primeira faixa de vídeo.
+3. O som vem sempre do bruto que se vê: faltava escolher um microfone e deixá-lo do princípio ao fim.
+4. A IA propunha os cortes de cada ficheiro em separado e via repetições onde há duas câmaras.
+
+**O caminho mais simples, se o Diogo quiser:** acertar pelo som, escolher a câmara de que se usa o som, e cada plano poder trocar de
+câmara num toque, sem mudar de tempo. A linha do tempo continua com uma faixa só, e a exportação quase não muda.

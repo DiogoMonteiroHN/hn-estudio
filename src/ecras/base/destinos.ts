@@ -29,6 +29,8 @@ export const PREDEFINICOES: Predefinicao[] = [
   { id: "tiktok", nome: "TikTok", formatos: [V916], duracaoMinS: 15, duracaoMaxS: 60 },
   { id: "shorts", nome: "YouTube Shorts", formatos: [V916], duracaoMinS: null, duracaoMaxS: 60 },
   { id: "youtube", nome: "YouTube", formatos: [H169], duracaoMinS: null, duracaoMaxS: null },
+  // Ainda sem entrega ligada: para onde vão as aulas está por decidir (Diogo, 22/12/2026).
+  { id: "aula", nome: "Aula", formatos: [H169], duracaoMinS: null, duracaoMaxS: null },
   { id: "meta", nome: "Anúncio Meta", formatos: [V916, F45], duracaoMinS: 15, duracaoMaxS: 30 },
 ];
 

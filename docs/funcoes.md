@@ -28,6 +28,7 @@ percorreu.
 | Visor: botões de uma imagem, tempo exacto, limpar as cópias | Corte e mais quatro | Montar, em Profissional (as setas do teclado servem sempre) | ensaio |
 | Linha do tempo: dividir, aparar, mudar a ordem, apagar, arrastar, zoom, teclas S I O Delete | Corte | Montar, em baixo; ordem e apagar aparecem com um plano escolhido, aparar e zoom em «Mais» | e2e |
 | Desfazer e refazer (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) | Corte e Cor | Montar, no topo, em todos os separadores | e2e |
+| Vídeos de mais de 10 minutos: vista geral, capítulos, procurar no que se diz, cortar pelo texto | novo | Montar · Plano e por cima da linha do tempo | ensaio, testes |
 | Voltar ao corte automático | Corte | Montar, na linha do tempo | código |
 | Legendas: corrigir o texto, aspecto, verificação palavra a palavra | Corte | Montar · Texto | e2e |
 | Cor: cinco ajustes, antes e depois, aplicar a todos, repor | Cor | Montar · Cor | e2e |

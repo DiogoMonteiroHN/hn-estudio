@@ -368,6 +368,8 @@ function intervalo(s: Sugestao) {
   return `${duracao(s.inicio_ms)}–${duracao(s.fim_ms)}`;
 }
 
+const SUGESTOES_DE_CADA_VEZ = 30;
+
 function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Edicao["mudarCorte"] }) {
   const [verDecididas, setVerDecididas] = useState(false);
   const nomes = useMemo(() => Object.fromEntries(projecto.brutos.map((b) => [b.id, b.nome])), [projecto.brutos]);
@@ -395,6 +397,8 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
 
   const pausas = pendentes.filter((s) => s.tipo === "pausa");
   const lista = verDecididas ? decididas : pendentes;
+  // Uma aula tem centenas: mostram-se aos poucos.
+  const [quantas, setQuantas] = useState(SUGESTOES_DE_CADA_VEZ);
 
   return (
     <section className="cartao corte-pilha">
@@ -418,7 +422,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
       {erro && <p className="corte-erro">{erro}</p>}
       {lista.length === 0 && verDecididas && <p className="mut">Nada decidido ainda.</p>}
       <ul className="corte-sugestoes">
-        {lista.map((s) => (
+        {lista.slice(0, quantas).map((s) => (
           <li key={s.id} className={"corte-sugestao " + s.estado}>
             <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : s.tipo === "plano" ? "Plano" : "Frase repetida"}</span>
             <div className="corte-pilha-curta corte-cresce">
@@ -444,6 +448,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
           </li>
         ))}
       </ul>
+      {lista.length > quantas && <div><Botao variante="fantasma" onClick={() => setQuantas(quantas + SUGESTOES_DE_CADA_VEZ)}>Mostrar mais {Math.min(SUGESTOES_DE_CADA_VEZ, lista.length - quantas)}</Botao></div>}
     </section>
   );
 }

@@ -64,11 +64,14 @@ export function faltaDizer(p: Projecto, ficha: Pick<Ficha, "precisa">): string[]
 }
 
 /** Os capítulos no vídeo montado. O primeiro começa sempre no zero (o YouTube obriga); os de trechos que saíram não aparecem. */
-export function capitulosNoVideo(p: Projecto): { aos_ms: number; titulo: string }[] {
+export const capitulosNoVideo = (p: Projecto): { aos_ms: number; titulo: string }[] => ondeFicamOsCapitulos(p).map(({ aos_ms, titulo }) => ({ aos_ms, titulo }));
+
+/** O mesmo, com o lugar de cada um em `ia.capitulos` (para os mudar, ecras/aula). */
+export function ondeFicamOsCapitulos(p: Projecto): { indice: number; aos_ms: number; titulo: string }[] {
   const v = clips(p);
-  const r = (p.ia.capitulos ?? []).flatMap((x) => {
+  const r = (p.ia.capitulos ?? []).flatMap((x, indice) => {
     const c = v.find((c) => c.bruto_id === x.bruto_id && x.inicio_ms < c.saida_ms && x.inicio_ms >= c.entrada_ms - 1500);
-    return c ? [{ aos_ms: Math.round(c.posicao_ms + Math.max(0, x.inicio_ms - c.entrada_ms) / c.velocidade), titulo: x.titulo }] : [];
+    return c ? [{ indice, aos_ms: Math.round(c.posicao_ms + Math.max(0, x.inicio_ms - c.entrada_ms) / c.velocidade), titulo: x.titulo }] : [];
   });
   r.sort((a, b) => a.aos_ms - b.aos_ms);
   return r.map((x, i) => (i === 0 ? { ...x, aos_ms: 0 } : x));

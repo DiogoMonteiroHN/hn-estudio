@@ -20,19 +20,39 @@ const acontece = (v: HTMLVideoElement, nome: string) =>
     v.addEventListener("error", () => (clearTimeout(fim), falha(new Error("vídeo ilegível"))), { once: true });
   });
 
+/** Pedaços vizinhos são do mesmo ficheiro: fica aberto um instante, em vez de se abrir uma vez por pedaço. */
+let aberto: { url: string; v: HTMLVideoElement } | null = null;
+let fechar: ReturnType<typeof setTimeout> | undefined;
+function largar() {
+  clearTimeout(fechar);
+  // Largar o ficheiro: «Limpar as cópias» tem de o poder apagar.
+  aberto?.v.removeAttribute("src");
+  aberto?.v.load();
+  aberto = null;
+}
+async function abrir(url: string): Promise<HTMLVideoElement> {
+  clearTimeout(fechar);
+  if (aberto?.url === url) return aberto.v;
+  largar();
+  const v = document.createElement("video");
+  v.muted = true;
+  v.preload = "auto";
+  const pronto = acontece(v, "loadeddata");
+  aberto = { url, v };
+  v.src = url;
+  await pronto;
+  return v;
+}
+
 /** Tira as imagens que faltam deste vídeo; `cada` é chamada à medida que ficam prontas. */
 function tirar(url: string, momentos: number[], cancelado: () => boolean, cada: () => void) {
   const chave = (ms: number) => `${url}|${ms}`;
   const correr = async () => {
     const faltam = momentos.filter((ms) => !guardadas.has(chave(ms)));
     if (cancelado() || faltam.length === 0) return;
-    const v = document.createElement("video");
-    v.muted = true;
-    v.preload = "auto";
+    let bem = false;
     try {
-      const aberto = acontece(v, "loadeddata");
-      v.src = url;
-      await aberto;
+      const v = await abrir(url);
       for (const ms of faltam) {
         while (!cancelado() && cursorDoVisor()?.a_tocar) await new Promise((r) => setTimeout(r, 300));
         if (cancelado()) return;
@@ -47,10 +67,10 @@ function tirar(url: string, momentos: number[], cancelado: () => boolean, cada: 
         guardadas.set(chave(ms), c);
         cada();
       }
+      bem = true;
     } finally {
-      // Largar o ficheiro: «Limpar as cópias» tem de o poder apagar.
-      v.removeAttribute("src");
-      v.load();
+      if (bem || cancelado()) fechar = setTimeout(largar, 700);
+      else largar(); // não respondeu: a seguir abre-se de novo
     }
   };
   fila = fila.then(correr).catch(() => undefined); // sem miniatura fica o fundo liso
