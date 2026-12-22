@@ -92,7 +92,16 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let mut g = Vec::new();
     let mut juntar = String::new();
+    let mut juntar_som = String::new();
+    // Imagens e amostras de cada clip a partir do tempo ACUMULADO (não do clip sozinho): assim os arredondamentos
+    // não se somam e, com muitos cortes, o vídeo, o som e as legendas não se desviam (defeito 2, 22/12/2026).
+    let mut acumulado_ms = 0i64;
     for (i, c) in clips.iter().enumerate() {
+        let t0 = acumulado_ms as f64 / 1000.0;
+        acumulado_ms += c.duracao_ms();
+        let t1 = acumulado_ms as f64 / 1000.0;
+        let imagens = ((t1 * fps).round() - (t0 * fps).round()).max(1.0) as i64;
+        let amostras = ((t1 * 48_000.0).round() - (t0 * 48_000.0).round()).max(1.0) as i64;
         let k = entradas.iter().position(|e| e == &c.bruto_id).unwrap();
         let b = p.brutos.iter().find(|b| b.id == c.bruto_id).unwrap();
         let (ini, fim) = (seg(c.entrada_ms), seg(c.saida_ms));
@@ -104,37 +113,40 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
                 f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
             }
             f.push_str(&format!(
-                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,fps={fps},format=yuv420p[v{i}]",
+                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,fps={fps},format=yuv420p,\
+                 tpad=stop_mode=clone:stop={imagens},trim=end_frame={imagens},setpts=PTS-STARTPTS[v{i}]",
                 w = d.largura,
                 h = d.altura
             ));
             g.push(f);
             juntar.push_str(&format!("[v{i}]"));
         }
-        let dur = seg(((c.saida_ms - c.entrada_ms) as f64 / vel).round() as i64);
         if com_audio_por_bruto(&b.id) {
             let mut f = format!("[{k}:a]atrim=start={ini}:end={fim},asetpts=PTS-STARTPTS");
             if (vel - 1.0).abs() > 1e-6 {
                 f.push(',');
                 f.push_str(&atempo(vel));
             }
-            f.push_str(&format!(",aformat=sample_rates=48000:channel_layouts=stereo[a{i}]"));
+            f.push_str(&format!(
+                ",aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_len={amostras},atrim=end_sample={amostras},asetpts=N/SR/TB[a{i}]"
+            ));
             g.push(f);
         } else {
-            g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur}[a{i}]"));
+            g.push(format!("anullsrc=r=48000:cl=stereo,atrim=end_sample={amostras},asetpts=N/SR/TB[a{i}]"));
         }
-        juntar.push_str(&format!("[a{i}]"));
+        juntar_som.push_str(&format!("[a{i}]"));
     }
     let n = clips.len();
+    // Vídeo e som juntam-se em separado: um concat conjunto alinha cada segmento pelo mais longo dos dois, e as
+    // diferenças de uma fracção de imagem somavam-se a cada corte.
+    g.push(format!("{juntar_som}concat=n={n}:v=0:a=1[ac]"));
     if com_video {
-        g.push(format!("{juntar}concat=n={n}:v=1:a=1[vc][ac]"));
+        g.push(format!("{juntar}concat=n={n}:v=1:a=0[vc]"));
         if com_legendas {
             g.push("[vc]ass=filename=legendas.ass:fontsdir=fontes[vout]".to_string());
         } else {
             g.push("[vc]null[vout]".to_string());
         }
-    } else {
-        g.push(format!("{juntar}concat=n={n}:v=0:a=1[ac]"));
     }
     g.push(format!("[ac]{audio_final}[aout]"));
     g.join(";")
@@ -364,6 +376,58 @@ mod testes {
         let v = verificar(&p);
         assert!(v.iter().any(|m| m.starts_with("Não encontro o bruto C0009.MP4") && m.contains("liga o disco DAVI")), "{v:?}");
         assert!(v.iter().any(|m| m.contains("cor está «por saber»")), "{v:?}");
+    }
+
+    fn duracao_stream(f: &std::path::Path, tipo: &str) -> f64 {
+        let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", tipo, "-show_entries", "stream=duration", "-of", "csv=p=0"])
+            .arg(f).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(-1.0)
+    }
+
+    fn bruto_de_teste(pasta: &std::path::Path, fps: u32, segundos: u32) -> Option<Bruto> {
+        let f = pasta.join("bruto.mp4");
+        let ok = Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", &format!("testsrc2=size=640x360:rate={fps}"), "-f", "lavfi", "-i",
+                   "sine=frequency=300:sample_rate=48000,volume=0.1", "-t", &segundos.to_string(), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-shortest"])
+            .arg(&f).status().ok()?;
+        ok.success().then(|| Bruto {
+            id: "b".into(), nome: "bruto.mp4".into(),
+            original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            comprimido: None,
+            media: Media { duracao_ms: segundos as i64 * 1000, largura: Some(640), altura: Some(360),
+                           cor: Cor { curva: Some("rec709".into()), gamut: None, fonte: None },
+                           audio: Some(crate::projecto::AudioInfo { canais: 1, taxa_hz: 48000, codec: None }), ..Default::default() },
+            claquete: None, ruido_da_sala: None,
+        })
+    }
+
+    /// Defeito 2 (revisão de 22/12): com muitos cortes, o arredondamento por clip fazia o vídeo e o som desviarem-se.
+    #[test]
+    fn quarenta_cortes_25_para_30_fps_sem_desvio() {
+        let pasta = std::env::temp_dir().join(format!("hn-desvio-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(b) = bruto_de_teste(&pasta, 25, 40) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let mut p = novo("desvio", None);
+        p.brutos.push(b);
+        // 40 pedaços de durações «tortas» (nenhuma múltipla de 1/30 s nem de 1/25 s).
+        let mut pos = 0;
+        let mut clips = Vec::new();
+        for i in 0..40 {
+            let ent = i * 1000 + 13;
+            let dur = 377 + (i * 37) % 211;
+            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0 });
+            pos += dur;
+        }
+        p.linha_do_tempo.faixas[0].clips = clips;
+        let saida = pasta.join("final.mp4");
+        exportar(&p, &saida, &pasta.join("tmp"), None, &|_| {}).unwrap();
+        let (v, a) = (duracao_stream(&saida, "v:0"), duracao_stream(&saida, "a:0"));
+        let esperado = pos as f64 / 1000.0;
+        eprintln!("linha do tempo {esperado:.3} s · vídeo {v:.3} s · som {a:.3} s");
+        // Tolerância: 1 imagem a 30 fps no vídeo; o AAC acrescenta até ~1 trama (21 ms) no fim.
+        assert!((v - esperado).abs() <= 1.0 / 30.0 + 1e-3, "vídeo {v} vs {esperado}");
+        assert!((a - esperado).abs() <= 0.05, "som {a} vs {esperado}");
+        std::fs::remove_dir_all(pasta).unwrap();
     }
 
     #[test]
