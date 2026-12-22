@@ -431,6 +431,32 @@ fn arrumar_lido(n: &Nucleo, r: &RefClaquete, caminho: &str) {
     n.mudou();
 }
 
+/// Para a importação do Corte: o que vai para `bruto.claquete` do projecto, ou um aviso se o QR é de outra
+/// peça (aí a cena/plano dele não servem a este projecto). Sem peça do Hub no projecto, usa-se o QR como vem.
+pub fn claquete_para_o_projecto(
+    q: &RefClaquete,
+    peca_do_projecto: Option<&str>,
+    titulo_da_outra: Option<String>,
+) -> Result<crate::projecto::Claquete, String> {
+    match peca_do_projecto {
+        Some(p) if !p.is_empty() && p != q.peca_id => Err(format!(
+            "o QR deste bruto é de outra peça ({}): cena {} · plano {} · take {} não usados neste projecto",
+            titulo_da_outra.map(|t| format!("«{t}»")).unwrap_or_else(|| q.peca_id.clone()),
+            q.cena,
+            q.plano,
+            q.take
+        )),
+        _ => Ok(crate::projecto::Claquete::from(q)),
+    }
+}
+
+/// Título de uma peça que está na lista de planos (para avisos).
+pub fn titulo_da_peca(app: &AppHandle, peca_id: &str) -> Option<String> {
+    let n = app.state::<EstadoClaquete>().nucleo(app);
+    let d = n.dados.lock().unwrap();
+    d.listas.iter().find(|l| l.peca_id == peca_id).map(|l| l.peca_titulo.clone())
+}
+
 /// Para a F1: a amostra de ruído (silêncio da sala no início) que `ler_e_arrumar` encontrou neste bruto.
 pub fn amostra_de_ruido_guardada(app: &AppHandle, caminho: &Path) -> Option<ruido::Trecho> {
     let n = app.state::<EstadoClaquete>().nucleo(app);
@@ -576,6 +602,17 @@ mod testes {
         let d = n.dados.lock().unwrap();
         assert_eq!(d.por_arrumar.len(), 2);
         assert!(d.por_arrumar[0].motivo.contains("outra-peca"));
+    }
+
+    #[test]
+    fn qr_de_outra_peca_nao_entra_no_projecto() {
+        let q = RefClaquete { peca_id: "peca-b".into(), cena: 2, plano: 1, take: 3 };
+        let ok = claquete_para_o_projecto(&q, Some("peca-b"), None).unwrap();
+        assert_eq!((ok.cena.as_deref(), ok.plano.as_deref(), ok.take), (Some("2"), Some("1"), Some(3)));
+        assert!(claquete_para_o_projecto(&q, None, None).is_ok(), "projecto sem peça do Hub: usa-se o QR");
+        let aviso = claquete_para_o_projecto(&q, Some("peca-a"), Some("Story · Cor nova".into())).unwrap_err();
+        assert!(aviso.contains("outra peça") && aviso.contains("«Story · Cor nova»"), "{aviso}");
+        assert!(claquete_para_o_projecto(&q, Some("peca-a"), None).unwrap_err().contains("peca-b"));
     }
 
     #[test]

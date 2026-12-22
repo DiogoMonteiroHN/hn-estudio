@@ -4,29 +4,45 @@ use serde::Serialize;
 
 use super::{ferramentas, importar};
 
+/// Um bruto importado, com o aviso da claquete (F2) quando o QR é de outra peça.
+#[derive(Serialize)]
+pub struct ImportadoComAviso {
+    #[serde(flatten)]
+    pub importado: importar::Importado,
+    pub aviso: Option<String>,
+}
+
 /// Importa os ficheiros escolhidos. Corre fora da linha do ecrã (o ffprobe pode demorar em discos lentos).
-/// Também lê a claquete QR de cada bruto (F2) e escreve cena/plano/take em `bruto.claquete`.
+/// Também lê a claquete QR de cada bruto (F2) e escreve cena/plano/take em `bruto.claquete` — só se o QR for da
+/// peça deste projecto (`peca_id_hub`); se for de outra, não se usa e volta um `aviso` para o ecrã.
 #[tauri::command]
-pub async fn brutos_importar(app: tauri::AppHandle, caminhos: Vec<String>) -> Result<Vec<importar::Importado>, String> {
+pub async fn brutos_importar(
+    app: tauri::AppHandle,
+    caminhos: Vec<String>,
+    peca_id_hub: Option<String>,
+) -> Result<Vec<ImportadoComAviso>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut r = importar::importar(&caminhos);
-        for i in r.iter_mut() {
+        let r = importar::importar(&caminhos);
+        let mut v = Vec::with_capacity(r.len());
+        for mut i in r {
+            let mut aviso = None;
             if let Some(b) = i.bruto.as_mut() {
                 // Sem QR ou erro a ler: o bruto entra na mesma, sem claquete (arruma-se à mão no ecrã da F2).
                 if let Ok(Some(q)) = crate::claquete::ler_e_arrumar(&app, std::path::Path::new(&i.caminho)) {
-                    b.claquete = Some(crate::projecto::Claquete {
-                        cena: Some(q.cena.to_string()),
-                        take: Some(q.take),
-                        plano: Some(q.plano.to_string()),
-                    });
+                    let outra = crate::claquete::titulo_da_peca(&app, &q.peca_id);
+                    match crate::claquete::claquete_para_o_projecto(&q, peca_id_hub.as_deref(), outra) {
+                        Ok(c) => b.claquete = Some(c),
+                        Err(a) => aviso = Some(a),
+                    }
                 }
                 // Silêncio da sala no início do bruto (F2): amostra de ruído para limpar o som mais tarde.
                 if let Some(r) = crate::claquete::amostra_de_ruido_guardada(&app, std::path::Path::new(&i.caminho)) {
                     b.ruido_da_sala = Some(crate::projecto::Trecho { inicio_ms: r.inicio_ms, fim_ms: r.fim_ms });
                 }
             }
+            v.push(ImportadoComAviso { importado: i, aviso });
         }
-        r
+        v
     })
     .await
     .map_err(|e| e.to_string())
