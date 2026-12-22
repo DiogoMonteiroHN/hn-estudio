@@ -4,7 +4,7 @@ import type { NoSitio } from "../base/registo";
 import { Cartao } from "../base/componentes";
 import { duracao } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
-import { verificacaoFinal } from "./conferir";
+import { verificacaoFinal } from "./conferirPlanos";
 import "./ia.css";
 
 export function VerificacaoFinal({ projecto }: NoSitio) {

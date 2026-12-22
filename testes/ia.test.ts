@@ -133,7 +133,7 @@ test("um pedido que chega tarde não passa por cima do que se mudou", () => {
 });
 
 // ── Conferir ──
-import { conferirLista, podeDesmontar, verificacaoFinal } from "../src/ecras/ia/conferir.ts";
+import { conferirLista, podeDesmontar, verificacaoFinal } from "../src/ecras/ia/conferirPlanos.ts";
 import type { ListaDePlanos } from "../src/ecras/claquete/tipos.ts";
 
 const take = (numero: number, bruto: string | null, gravado_em: number | null = 1) => ({ numero, bruto, gravado_em });

@@ -6,7 +6,7 @@ import { Botao, Cartao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import type { Dados, ListaDePlanos } from "../claquete/tipos";
 import { iaConferir, iaPreparar, type EstadoDoBruto } from "./api";
-import { conferirLista, podeDesmontar, type PlanoConferido } from "./conferir";
+import { conferirLista, podeDesmontar, type PlanoConferido } from "./conferirPlanos";
 import "./ia.css";
 
 /** As medidas valem para sempre (o Rust guarda-as): aqui só se evita voltar a perguntar nesta sessão. */
