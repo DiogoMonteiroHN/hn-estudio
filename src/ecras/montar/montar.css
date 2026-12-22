@@ -19,6 +19,8 @@
 .montar-ia .separadores, .montar-painel > .separadores { margin: 12px 12px 4px; }
 .montar-lista { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .montar-lista[hidden], .montar-palco[hidden] { display: none; }
+.montar-a-seguir { margin: 8px 12px 4px; padding: 10px 14px; border-radius: var(--raio); background: var(--pri-soft); display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.montar-a-seguir strong { font-size: 14px; }
 .montar-painel { grid-area: painel; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 0; min-height: 0; overflow: auto; }
 .montar-painel > .separadores button { font-size: 12px; padding: 0 2px; }
 .montar-painel > .cartao { margin: 12px 12px 0; }

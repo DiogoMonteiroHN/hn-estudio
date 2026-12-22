@@ -58,6 +58,7 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
 .botao-grande { min-height: 42px; padding: 0 20px; font-size: 13px; }
 
 .chip { padding: 4px 10px; border-radius: 99px; background: var(--chip); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip-ok { background: var(--ok-soft); color: var(--ok); }
 .bloco-chip { padding: 12px; border-radius: var(--raio-p); background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
 .bloco-chip.linha { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; }
 

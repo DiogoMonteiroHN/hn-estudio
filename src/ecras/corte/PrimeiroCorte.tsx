@@ -289,45 +289,8 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
     }
   };
 
-  return (
-    <section className="cartao corte-pilha">
-      <div className="corte-linha corte-entre">
-        <div>
-          <h2>Primeiro corte automático</h2>
-          <div className="mut">
-            {tudoFeito
-              ? "Os brutos já foram ouvidos. Decide em baixo cada corte proposto."
-              : "A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um."}
-          </div>
-        </div>
-        {motor === "scribe" && chaves && !chaves.elevenlabs ? (
-          <span className="mut">Falta a chave do ElevenLabs (definições abaixo) — ou escolhe o whisper</span>
-        ) : motor === "whisper" && modelo && !modelo.presente ? (
-          <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
-            {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
-          </Botao>
-        ) : tudoFeito ? null : (
-          <Botao variante="principal" onClick={() => analisar()} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
-            {aAnalisar
-              ? "A analisar…"
-              : porAnalisar.length === 0
-                ? "Importa brutos primeiro"
-                : `Analisar ${porAnalisar.length} bruto${porAnalisar.length === 1 ? "" : "s"}`}
-          </Botao>
-        )}
-      </div>
-      {aDescarregar && descarga && (
-        <div className="corte-pilha-curta">
-          <Barra fraccao={descarga.bytes / descarga.total} />
-          <span className="mut">{megabytes(descarga.bytes)} de {megabytes(descarga.total)} · só da primeira vez</span>
-        </div>
-      )}
-      {aAnalisar && (
-        <div className="corte-pilha-curta">
-          <Barra fraccao={progresso?.fraccao ?? null} />
-          <span className="mut">{progresso?.texto ?? "A análise continua"}</span>
-        </div>
-      )}
+  const deNovo = (
+    <>
       {!aAnalisar && projecto.corte.transcricoes.length > 0 && (
         <div className="corte-linha">
           {semClaude > 0 && chaves?.anthropic && (
@@ -355,11 +318,19 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
           </div>
         </div>
       )}
-      {erro && <p className="corte-erro">{erro}</p>}
+    </>
+  );
+  const resto = (
+    <>
       {avisos.map((a) => (
         <Aviso key={a} texto={a} />
       ))}
       <Definicoes motor={motor} mudarMotor={mudarMotor} chaves={chaves} actualizar={actualizarChaves} />
+    </>
+  );
+  const falhas = (
+    <>
+      {erro && <p className="corte-erro">{erro}</p>}
       {erros.length > 0 && (
         <div className="corte-erro">
           {erros.map(([n, e]) => (
@@ -367,6 +338,65 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
           ))}
         </div>
       )}
+    </>
+  );
+
+  // Já feito: uma linha só, e o que se pode repetir fica lá dentro.
+  if (tudoFeito) {
+    return (
+      <section className="cartao corte-pilha">
+        <details className="corte-feito">
+          <summary>Primeiro corte automático <span className="chip chip-ok">Feito</span></summary>
+          <div className="corte-pilha">
+            {deNovo}
+            {resto}
+          </div>
+        </details>
+        {falhas}
+      </section>
+    );
+  }
+
+  return (
+    <section className="cartao corte-pilha">
+      <div className="corte-linha corte-entre">
+        <div>
+          <h2>Primeiro corte automático</h2>
+          <div className="mut">
+            A IA ouve os brutos, encontra pausas e frases repetidas e propõe cortes. Tu aceitas ou recusas cada um.
+          </div>
+        </div>
+        {motor === "scribe" && chaves && !chaves.elevenlabs ? (
+          <span className="mut">Falta a chave do ElevenLabs (definições abaixo) — ou escolhe o whisper</span>
+        ) : motor === "whisper" && modelo && !modelo.presente ? (
+          <Botao variante="principal" onClick={descarregar} disabled={aDescarregar}>
+            {aDescarregar ? "A descarregar…" : `Descarregar o modelo de voz (${megabytes(modelo.tamanho)})`}
+          </Botao>
+        ) : (
+          <Botao variante="principal" onClick={() => analisar()} disabled={aAnalisar || porAnalisar.length === 0 || !modelo}>
+            {aAnalisar
+              ? "A analisar…"
+              : porAnalisar.length === 0
+                ? "Importa brutos primeiro"
+                : `Analisar ${porAnalisar.length} bruto${porAnalisar.length === 1 ? "" : "s"}`}
+          </Botao>
+        )}
+      </div>
+      {aDescarregar && descarga && (
+        <div className="corte-pilha-curta">
+          <Barra fraccao={descarga.bytes / descarga.total} />
+          <span className="mut">{megabytes(descarga.bytes)} de {megabytes(descarga.total)} · só da primeira vez</span>
+        </div>
+      )}
+      {aAnalisar && (
+        <div className="corte-pilha-curta">
+          <Barra fraccao={progresso?.fraccao ?? null} />
+          <span className="mut">{progresso?.texto ?? "A análise continua"}</span>
+        </div>
+      )}
+      {deNovo}
+      {falhas}
+      {resto}
     </section>
   );
 }
@@ -437,7 +467,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
       <ul className="corte-sugestoes">
         {lista.map((s) => (
           <li key={s.id} className={"corte-sugestao " + s.estado}>
-            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : "Take repetido"}</span>
+            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : "Frase repetida"}</span>
             <div className="corte-pilha-curta corte-cresce">
               <div className="corte-nome">{s.motivo}</div>
               <div className="mut mono">{nomes[s.bruto_id] ?? "?"} · {intervalo(s)}</div>

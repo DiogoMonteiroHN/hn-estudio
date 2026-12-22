@@ -76,3 +76,5 @@
 .corte-sugestao .corte-linha { gap: 6px; }
 .corte-sugestao .botao { min-height: 32px; padding: 0 9px; font-size: 12px; }
 @container (max-width: 36px) { .corte-pedaco-nome, .corte-pedaco-cor { display: none; } }
+.corte-feito > summary { cursor: pointer; font-size: 14px; font-weight: 700; }
+.corte-feito[open] > summary { margin-bottom: 10px; }

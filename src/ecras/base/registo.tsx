@@ -17,6 +17,7 @@ import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
 import type { NoMontar } from "../montar/contexto";
+import type { Passo } from "../montar/aSeguir";
 import type { Modo, Separador } from "./separadores";
 import type { Projecto } from "../corte/projecto";
 
@@ -25,14 +26,15 @@ export type LugarDoMontar = "ia-fez" | "ia-pedir" | "linha-do-tempo";
 
 export type RegistoNoMontar =
   | { onde: Separador; modo: Modo | "ambos"; Componente: ComponentType<NoMontar> }
-  | { onde: LugarDoMontar; modo?: undefined; Componente: ComponentType<NoMontar> };
+  /** `primeiro`: sobe ao topo da coluna enquanto o passo seguinte do Davi for esse (montar/aSeguir.ts). */
+  | { onde: LugarDoMontar; modo?: undefined; primeiro?: Passo; Componente: ComponentType<NoMontar> };
 
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
-  { onde: "ia-fez", Componente: SugestoesDoCorte },
+  { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: BrutosDoProjecto },

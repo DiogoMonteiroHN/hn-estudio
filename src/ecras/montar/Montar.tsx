@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { Botao } from "../base/componentes";
 import { Protegido } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
-import { NO_MONTAR, type LugarDoMontar } from "../base/registo";
+import { NO_MONTAR, type LugarDoMontar, type RegistoNoMontar } from "../base/registo";
 import { SEPARADORES, type Modo, type Separador } from "../base/separadores";
 import { Capa } from "../capa/Capa";
 import type { VistaDaCor } from "../corte/corNoVisor";
@@ -17,6 +17,7 @@ import { Visor } from "../corte/Visor";
 import { mostrarTrecho, ouvirTrechos, useCursorDoVisor, type TrechoAVer } from "../corte/visorEventos";
 import { EscolherProjecto } from "../inicio/NoHub"; // F3
 import { useProjectoDaPeca } from "./abrirProjecto";
+import { aSeguir } from "./aSeguir";
 import { ContextoPalco, type NoMontar } from "./contexto";
 import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
@@ -179,6 +180,7 @@ function ColunaDaIa({ montar }: { montar: NoMontar }) {
   return (
     <section className="montar-ia" aria-label="IA">
       <Separadores rotulo="IA" itens={ABAS_DA_IA} escolhido={aba} escolher={setAba} controla="montar-ia" />
+      <ASeguir projecto={montar.projecto} />
       {/* Ficam os dois montados: não se perde o que se estava a escrever ao mudar de aba. */}
       {ABAS_DA_IA.map(({ id }) => (
         <div key={id} className="montar-lista" id={aba === id ? "montar-ia" : undefined} role="tabpanel" aria-labelledby={`montar-ia-${id}`} hidden={aba !== id}>
@@ -186,6 +188,16 @@ function ColunaDaIa({ montar }: { montar: NoMontar }) {
         </div>
       ))}
     </section>
+  );
+}
+
+function ASeguir({ projecto }: { projecto: Projecto }) {
+  const { titulo, texto } = aSeguir(projecto);
+  return (
+    <div className="montar-a-seguir" role="status" aria-label="A seguir">
+      <strong>{titulo}</strong>
+      <span>{texto}</span>
+    </div>
   );
 }
 
@@ -238,7 +250,11 @@ const VAZIO_PROFISSIONAL =
   "Por baixo do vídeo tens agora uma imagem de cada vez e as cópias para ver, e na linha do tempo os botões todos. As ferramentas profissionais deste separador ainda não estão prontas: o que já funciona está em Simples.";
 
 function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; modo?: Modo; montar: NoMontar }) {
-  const aqui = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
+  const { passo } = aSeguir(montar.projecto);
+  const agora = (x: RegistoNoMontar) => "primeiro" in x && x.primeiro === passo;
+  const doSitio = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
+  // As chaves não mudam com a ordem: um cartão que sobe não perde o que tinha aberto.
+  const aqui = [...doSitio.filter(agora), ...doSitio.filter((x) => !agora(x))];
   if (aqui.length === 0) {
     const texto = modo === "profissional" ? VAZIO_PROFISSIONAL : VAZIO[onde];
     return texto ? <div className="montar-vazio"><p>{texto}</p></div> : null;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "../corte/destino";
+import { aSeguir } from "./aSeguir";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { EstadoGravacao, Projecto } from "../corte/projecto";
 import { EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
@@ -105,7 +106,8 @@ export function Topo(props: {
       <div className="montar-accoes">
         <Botao onClick={() => andar("desfazer")} disabled={!feito} title={feito ? `Desfazer: ${feito.nome} (Ctrl+Z)` : "Nada para desfazer"}>Desfazer</Botao>
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>
-        <Botao variante="principal" onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
+        {/* Só chama a atenção quando já não há nada por decidir. */}
+        <Botao variante={aSeguir(p).passo === "ver" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
       </div>
       {props.avisoDestino && <p className="corte-aviso corte-largo">{props.avisoDestino}</p>}
       {nota && <p className="corte-aviso corte-largo" role="status">{nota}</p>}

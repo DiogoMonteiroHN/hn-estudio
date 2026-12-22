@@ -244,9 +244,8 @@ function LinhaBruto(props: {
             <span className="mut"> · Cena {q.cena ?? "?"}{q.plano ? ` · plano ${q.plano}` : ""}{q.take ? ` · take ${q.take}` : ""} · QR</span>
           )}
         </div>
-        <div className="mut">
-          {detalhes.join(" · ")}
-          {props.daCopia ? " · da cópia comprimida" : b.original.disco ? ` · disco ${b.original.disco}` : ""}
+        <div className="mut" title={detalhes.join(" · ")}>
+          {[!m.audio && "sem som", props.daCopia ? "da cópia comprimida" : b.original.disco && `disco ${b.original.disco}`].filter(Boolean).join(" · ")}
         </div>
       </div>
       <label className={"corte-chip" + (curva === "s-log3" ? " log" : curva ? "" : " aviso")} title={
