@@ -22,6 +22,100 @@ export interface Projecto {
   som: Som;
   capa: Capa | null;
   motion: Motion;
+  ia: Ia;
+  ritmo: Ritmo;
+  imagem: Imagem;
+}
+
+/** O que a IA viu e decidiu (espelho de `projecto/ia.rs`). */
+export interface Ia {
+  planos: PlanoVisto[];
+  decisoes: Decisao[];
+}
+
+export interface PlanoVisto {
+  id: string;
+  bruto_id: string;
+  /** Tempos no bruto. */
+  inicio_ms: number;
+  fim_ms: number;
+  descricao: string;
+  etiquetas: string[];
+  desfocado: { inicio_ms: number; fim_ms: number }[];
+  /** 0–1 do fotograma: x, y, largura, altura. */
+  foco: [number, number, number, number] | null;
+  marcas_de_outros: string[];
+}
+
+export interface Decisao {
+  id: string;
+  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto` ou `capa`. */
+  area: string;
+  titulo: string;
+  viu: string;
+  ouviu: string;
+  fez: string;
+  /** `feita`, `desfeita` ou `pergunta`. */
+  estado: string;
+  trancada: boolean;
+  clip_ids: string[];
+}
+
+/** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */
+export interface Ritmo {
+  ficheiro: string | null;
+  bpm: number | null;
+  batidas_ms: number[];
+  fortes_ms: number[];
+  manda: "voz" | "misto" | "musica";
+  receita_id: string | null;
+  origem: string | null;
+  licenca: string | null;
+}
+
+/** Cor avançada, luz e efeitos por clip (espelho de `projecto/imagem.rs`). */
+export interface Imagem {
+  clips: ImagemDoClip[];
+}
+
+export interface ImagemDoClip {
+  clip_id: string;
+  rodas: Rodas | null;
+  /** Todos os canais, R, G, B. Vazio = recta. */
+  curvas: [Ponto[], Ponto[], Ponto[], Ponto[]];
+  nitidez: number;
+  cantos: number;
+  grao: number;
+  camadas: Camada[];
+}
+
+export type Ponto = [number, number];
+
+/** R, G, B e brilho, de −1 a 1; 0 não muda. */
+export interface Rodas {
+  sombras: [number, number, number, number];
+  meios: [number, number, number, number];
+  luzes: [number, number, number, number];
+}
+
+export interface Camada {
+  id: string;
+  /** `brilho`, `nome`, `zoom`, `po` ou `flash`. */
+  tipo: string;
+  ligada: boolean;
+  texto: string;
+  /** `normal`, `ecra`, `sobrepor` ou `somar`. */
+  mistura: string;
+  segue: boolean;
+  chaves: Chave[];
+}
+
+export interface Chave {
+  /** `x`, `y`, `escala`, `rotacao` ou `opacidade`. */
+  propriedade: string;
+  tempo_ms: number;
+  valor: number;
+  curva: [number, number, number, number] | null;
 }
 
 /** Título de abertura, nome em baixo e fecho com logo (F4). Desligados por omissão. */

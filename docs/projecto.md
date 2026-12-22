@@ -45,6 +45,9 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `som` | objecto | tratamento do som (abaixo); por omissão, nenhum |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
 | `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
+| `ia` | objecto | `planos` vistos e `decisoes` da IA (`projecto/ia.rs`); vazio por omissão |
+| `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
+| `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão |
 
 ### `brutos[]`
 | Campo | O que é |

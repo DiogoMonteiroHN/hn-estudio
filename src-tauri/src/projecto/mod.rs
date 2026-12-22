@@ -2,7 +2,10 @@
 //! O formato está em `modelo.rs` e documentado em `docs/projecto.md`.
 
 pub mod comandos;
+pub mod ia;
+pub mod imagem;
 pub mod modelo;
+pub mod ritmo;
 
 use std::fs;
 use std::io::Write;
@@ -55,6 +58,9 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         som: Som::default(),
         capa: None,
         motion: Default::default(),
+        ia: Default::default(),
+        ritmo: Default::default(),
+        imagem: Default::default(),
     }
 }
 
@@ -216,6 +222,9 @@ mod testes {
         assert_eq!(p.linha_do_tempo.faixas.len(), 2);
         assert_eq!(p.destino.pico_real_dbtp, -1.0);
         assert!(p.capa.is_none());
+        assert_eq!(p.ia, Default::default());
+        assert_eq!(p.ritmo.manda, ritmo::QuemManda::Misto);
+        assert!(p.imagem.clips.is_empty());
     }
 
     #[test]

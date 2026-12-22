@@ -46,6 +46,15 @@ pub struct Projecto {
     /// Título de abertura, nome em baixo e fecho com logo (F4, `motion/mod.rs`). Tudo desligado por omissão.
     #[serde(default)]
     pub motion: Motion,
+    /// O que a IA viu e decidiu (`ia.rs`, frente «olhos»).
+    #[serde(default)]
+    pub ia: super::ia::Ia,
+    /// Batidas e quem manda nos cortes (`ritmo.rs`, frente «ritmo»).
+    #[serde(default)]
+    pub ritmo: super::ritmo::Ritmo,
+    /// Cor avançada, luz e efeitos por clip (`imagem.rs`, frente «imagem»).
+    #[serde(default)]
+    pub imagem: super::imagem::Imagem,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

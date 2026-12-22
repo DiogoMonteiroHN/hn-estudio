@@ -17,6 +17,9 @@ O plano, as decisões e o porquê vivem na memória do repo `bruno-88/claude`:
 4. Capa a partir de um fotograma.
 Fora da fase 1: luz por camadas, cor por nós completa, plugins VST3/AU/CLAP e OpenFX, Atmos.
 
+## Fase 2 — a IA faz, o Davi decide (aprovada pelo Diogo a 22/12/2026)
+O desenho aprovado e quem faz o quê estão em `docs/fase-2.md`. Ler antes de mexer.
+
 ## Regras de trabalho
 - **Windows primeiro** (o Diogo usa Windows); o Mac vem depois.
 - **Só se acrescenta o editor ao workflow:** planeador, peças, Hoje, aprovação e publicação continuam no Hub, como o
