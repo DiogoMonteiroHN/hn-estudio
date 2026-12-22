@@ -18,6 +18,7 @@ import {
 } from "../corte/api";
 import type { Projecto } from "../corte/projecto";
 import { fechoMs } from "../motion/tempos";
+import { avisosDasFontes } from "../ritmo/ritmo";
 import { guardarProjectoDaExportacao, subirVersao } from "../inicio/guardado";
 import { hub, ouvirSubidas, type EstadoNoEditor, type ResultadoDaSubida, type TipoDeFicheiro } from "../inicio/hub";
 
@@ -195,6 +196,7 @@ export async function verificarProjecto(p: Projecto, vaiAoFeed: boolean): Promis
   const avisos = [
     ...avisosDaZonaSegura(retangulosDasLegendas(legendas.blocos, p), vaiAoFeed),
     duracaoMs > 0 ? avisoDeDuracao(p.destino.codigo, duracaoMs / 1000) : null,
+    ...avisosDasFontes(p), // ritmo: licenças e planos feitos com IA
   ].filter((x): x is string => Boolean(x));
   return { problemas, avisos: [...new Set(avisos)].slice(0, 8) };
 }

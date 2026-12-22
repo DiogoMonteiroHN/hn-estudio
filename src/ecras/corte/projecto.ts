@@ -77,6 +77,8 @@ export interface Ritmo {
   visual: { cor: AjusteDeCor | null; imagem: ImagemDoClip | null };
   origem: string | null;
   licenca: string | null;
+  /** Os brutos que não foram filmados: de um banco de vídeos ou feitos por IA. */
+  fontes: { bruto_id: string; origem: string | null; licenca: string | null; feito_com_ia: boolean }[];
 }
 
 export type QuemManda = "voz" | "misto" | "musica";

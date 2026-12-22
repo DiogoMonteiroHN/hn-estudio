@@ -25,6 +25,18 @@ pub struct Ritmo {
     /// `artlist`, `envato`, `hub` ou `null`; e a licença escrita pelo Davi.
     pub origem: Option<String>,
     pub licenca: Option<String>,
+    /// Os brutos que não foram filmados: vieram de um banco de vídeos ou foram feitos por IA.
+    pub fontes: Vec<Fonte>,
+}
+
+/// De onde veio um bruto que não foi filmado, dito pelo Davi.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Fonte {
+    pub bruto_id: String,
+    pub origem: Option<String>,
+    pub licenca: Option<String>,
+    pub feito_com_ia: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

@@ -8,8 +8,9 @@ import { duracao, testeGanchos } from "../corte/api";
 import { EXTENSOES, porMusica, semOrigem } from "../corte/Musica";
 import type { Musica } from "../corte/projecto";
 import { NoPalco, type NoMontar } from "../montar/contexto";
-import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita } from "./api";
+import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita, type RespostaDaOrigem } from "./api";
 import { compassoDe, musicaDe, nomeDaOrigem, QUEM_MANDA, semExtensao } from "./ritmo";
+import { avisarQueMudou, EscolherPasta, Pergunta, useAoMudarABiblioteca } from "./PastaVigiada";
 import "./ritmo.css";
 
 export function EstiloEMusica(props: NoMontar) {
@@ -58,6 +59,9 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
     });
   }, [falhou]);
 
+  // Respondeu-se à pergunta de um ficheiro que chegou: já entra na lista.
+  useAoMudarABiblioteca(useCallback(() => void bibliotecaLer().then(setItens).catch(() => undefined), []));
+
   const usarReceita = (r: Receita) => {
     setErro(null);
     edicao.transformar(`Receita: ${r.nome}`, (p) => receitaAplicar(p, r)).catch(falhou);
@@ -93,7 +97,7 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
       setALer(false);
     }
   };
-  const musicas = (itens ?? []).filter((x) => x.tipo === "musica");
+  const musicas = (itens ?? []).filter((x) => x.tipo === "musica" && !x.por_perguntar);
   const mudarQuemManda = (manda: (typeof QUEM_MANDA)[number]["id"], nome: string) =>
     void edicao.encaixar(`Manda: ${nome.toLowerCase()}`, false, (p) => ({ ...p, ritmo: { ...p.ritmo, manda } })).catch(falhou);
 
@@ -131,10 +135,12 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
             item={x}
             escolhida={actual?.caminho === x.caminho}
             usar={() => void usarMusica(x.caminho)}
+            responder={(r) => bibliotecaResponder(x.id, r).then(setItens).then(avisarQueMudou).catch(falhou)}
             tirar={() => bibliotecaTirar(x.id).then(setItens).catch(falhou)}
           />
         ))}
       </ul>
+      <EscolherPasta />
 
       <h2>Quem manda nos cortes</h2>
       <div className="segmentos" role="group" aria-label="Quem manda nos cortes">
@@ -150,7 +156,10 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
 /** Só uma música toca de cada vez. */
 let aTocar: HTMLAudioElement | null = null;
 
-function LinhaDaMusica({ item, escolhida, usar, tirar }: { item: ItemDaBiblioteca; escolhida: boolean; usar: () => void; tirar: () => void }) {
+function LinhaDaMusica({ item, escolhida, usar, tirar, responder }: {
+  item: ItemDaBiblioteca; escolhida: boolean; usar: () => void; tirar: () => void; responder: (r: RespostaDaOrigem) => Promise<void>;
+}) {
+  const [aDizer, setADizer] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [estado, setEstado] = useState<"parada" | "a_preparar" | "a_tocar" | "erro">("parada");
   const audio = useRef<HTMLAudioElement>(null);
@@ -205,8 +214,10 @@ function LinhaDaMusica({ item, escolhida, usar, tirar }: { item: ItemDaBibliotec
       )}
       <div className="corte-linha">
         <Botao aria-pressed={escolhida} disabled={!item.existe || escolhida} onClick={usar}>{escolhida ? "Escolhida" : "Usar esta"}</Botao>
+        <Botao variante="fantasma" aria-expanded={aDizer} onClick={() => setADizer(!aDizer)}>Licença</Botao>
         {!escolhida && <Botao variante="fantasma" title="Sai desta lista; o ficheiro fica onde está" onClick={tirar}>Tirar</Botao>}
       </div>
+      {aDizer && <div className="ritmo-dizer"><Pergunta item={item} guardar={(r) => responder(r).then(() => setADizer(false))} /></div>}
     </li>
   );
 }

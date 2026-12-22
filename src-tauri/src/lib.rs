@@ -103,6 +103,9 @@ pub fn run() {
             ritmo::biblioteca::biblioteca_responder, // ritmo
             ritmo::biblioteca::biblioteca_tirar, // ritmo
             ritmo::biblioteca::biblioteca_ouvir, // ritmo
+            ritmo::vigia::vigia_ler, // ritmo
+            ritmo::vigia::vigia_mudar, // ritmo
+            ritmo::vigia::vigia_ver, // ritmo
             ritmo::receitas::receitas_ler, // ritmo
             ritmo::receitas::receita_guardar, // ritmo
             ritmo::receitas::receita_apagar, // ritmo

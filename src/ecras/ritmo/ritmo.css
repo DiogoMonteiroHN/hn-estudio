@@ -29,3 +29,7 @@
 .ritmo-recolhido summary { cursor: pointer; font-size: 15px; font-weight: 700; }
 .ritmo-recolhido p { margin: 8px 0; }
 .ritmo-recolhido input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); background: var(--input); }
+
+.ritmo-pasta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px dashed var(--border-campo); border-radius: var(--raio-p); }
+.ritmo-pasta .cresce { flex-basis: 260px; display: flex; flex-direction: column; gap: 4px; }
+.ritmo-dizer { flex-basis: 100%; border-top: 1px solid var(--border); padding-top: 10px; }

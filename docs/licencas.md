@@ -42,3 +42,10 @@
   `src-tauri/src/ritmo/batidas.rs`. O seguimento das batidas usa o método publicado por D. Ellis («Beat Tracking by
   Dynamic Programming», 2007), sem código dele. O ficheiro da música lê-se com o ffmpeg que já vai no instalador.
 - As músicas dos testes são geradas pelo próprio teste; nenhum som de terceiros entra no repositório.
+
+## Artlist e Envato — o que o editor faz e não faz
+- O editor **não descarrega nem entra nesses sites**: as condições deles não deixam que um programa o faça. O Davi
+  descarrega no navegador e o editor repara no que chegou à pasta que ele escolheu (`src-tauri/src/ritmo/vigia.rs`).
+- Guarda-se neste computador e no projecto só o caminho do ficheiro, a origem, a licença como o Davi a escreveu e se foi
+  feito com IA. Nenhum ficheiro se copia para o repositório nem se apaga.
+- O aviso de que a licença «Social» do Artlist não cobre anúncios pagos vem da página da licença, lida a 22/12/2026.

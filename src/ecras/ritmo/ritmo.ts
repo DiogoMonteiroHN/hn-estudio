@@ -90,6 +90,50 @@ export const ORIGENS = [
 ] as const;
 export const nomeDaOrigem = (id: string | null) => ORIGENS.find((o) => o.id === id)?.nome ?? null;
 
+/**
+ * O que confirmar antes de publicar: a licença da música e dos vídeos que não foram filmados, e os planos feitos com IA.
+ * São avisos: não impedem de exportar.
+ */
+export function avisosDasFontes(p: Projecto): string[] {
+  const avisos: string[] = [];
+  const faixa = p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica && !f.mudo);
+  const licenca = (oQue: string, origem: string | null, licenca: string | null) => {
+    if (!licenca) avisos.push(`${oQue} não tem licença escrita. Escreve-a em «Estilo e música» antes de publicar.`);
+    else if (origem === "artlist" && /social/i.test(licenca)) avisos.push(`${oQue} tem a licença «${licenca}» do Artlist, que não cobre anúncios pagos.`);
+  };
+  if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.origem, p.ritmo.licenca);
+  const usados = new Set(clipsDeVideo(p).map((c) => c.bruto_id));
+  const fontes = (p.ritmo.fontes ?? []).filter((f) => usados.has(f.bruto_id));
+  const nome = (id: string) => semExtensao(p.brutos.find((b) => b.id === id)?.nome ?? "?");
+  for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.origem, f.licenca);
+  const deIa = fontes.filter((f) => f.feito_com_ia).map((f) => `«${nome(f.bruto_id)}»`);
+  if (deIa.length > 0) {
+    avisos.push(`Há imagem feita com IA (${deIa.join(", ")}): põe o rótulo de IA ao publicar. Unhas, resultado e cor do produto têm de ser filmados.`);
+  }
+  return avisos;
+}
+
+/** Os brutos que vieram da pasta vigiada, com o que o Davi disse deles. Devolve o mesmo projecto se não houver nada a mudar. */
+export function comFontes(p: Projecto, itens: { caminho: string; origem: string | null; licenca: string | null; feito_com_ia: boolean }[]): Projecto {
+  const de = new Map(itens.filter((x) => x.origem || x.feito_com_ia).map((x) => [x.caminho, x]));
+  const antes = p.ritmo.fontes ?? [];
+  const ids = new Set(p.brutos.map((b) => b.id));
+  const fontes = antes.filter((f) => ids.has(f.bruto_id));
+  for (const b of p.brutos) {
+    const x = de.get(b.original.caminho);
+    if (!x) continue;
+    const nova = { bruto_id: b.id, origem: x.origem, licenca: x.licenca, feito_com_ia: x.feito_com_ia };
+    const i = fontes.findIndex((f) => f.bruto_id === b.id);
+    if (i < 0) fontes.push(nova);
+    else fontes[i] = nova;
+  }
+  const m = musicaDe(p);
+  const daMusica = m && de.get(m.caminho);
+  const [origem, licenca] = daMusica ? [daMusica.origem, daMusica.licenca] : [p.ritmo.origem, p.ritmo.licenca];
+  if (JSON.stringify([fontes, origem, licenca]) === JSON.stringify([antes, p.ritmo.origem, p.ritmo.licenca])) return p;
+  return { ...p, ritmo: { ...p.ritmo, fontes, origem, licenca } };
+}
+
 export const semExtensao = (nome: string) => nome.replace(/\.[^.]+$/, "");
 
 export const QUEM_MANDA = [

@@ -12,6 +12,7 @@ import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
 import { EstePlano } from "../montar/EstePlano";
 import { CortesComAMusica, ResumoDosCortes, SeguirAMusica } from "../ritmo/Batidas"; // ritmo
 import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
+import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import type { NoMontar } from "../montar/contexto";
@@ -27,6 +28,7 @@ export type RegistoNoMontar =
 
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
+  { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: SugestoesDoCorte },

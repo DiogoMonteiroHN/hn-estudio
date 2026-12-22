@@ -36,6 +36,10 @@ pub struct Item {
     /// Quando entrou (RFC 3339).
     pub entrou_em: String,
     pub contagem: Option<Contagem>,
+    /// Apareceu na pasta vigiada e ainda não se disse de onde veio.
+    pub por_perguntar: bool,
+    /// De onde parece ter vindo (pelo endereço que o Windows guarda ou pelo nome). É só um palpite: pergunta-se à mesma.
+    pub palpite: Option<String>,
 }
 
 /// O que o Davi responde sobre um ficheiro.
@@ -63,12 +67,12 @@ pub fn ficheiro(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(disco::pasta(app)?.join("biblioteca.json"))
 }
 
-fn id_de(caminho: &Path) -> String {
+pub fn id_de(caminho: &Path) -> String {
     format!("{:016x}", copias::fnv1a(&caminho.to_string_lossy()))
 }
 
 /// Tamanho e data (s) do ficheiro.
-fn medida(caminho: &Path) -> Option<(u64, u64)> {
+pub fn medida(caminho: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(caminho).ok().filter(|m| m.is_file())?;
     let s = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
     Some((m.len(), s))
@@ -102,7 +106,7 @@ pub fn juntar(lista: &Path, novos: Vec<Item>) -> Result<Vec<Item>, String> {
     for n in novos {
         match v.iter_mut().find(|x| x.id == n.id) {
             Some(x) if (x.tamanho, x.modificado_s) == (n.tamanho, n.modificado_s) => {}
-            Some(x) => *x = Item { origem: x.origem.clone(), licenca: x.licenca.clone(), feito_com_ia: x.feito_com_ia, ..n },
+            Some(x) => *x = Item { por_perguntar: x.origem.is_none() && n.por_perguntar, origem: x.origem.clone(), licenca: x.licenca.clone(), feito_com_ia: x.feito_com_ia, ..n },
             None => v.insert(0, n),
         }
     }
@@ -115,7 +119,7 @@ pub fn responder(lista: &Path, id: &str, r: Resposta) -> Result<Vec<Item>, Strin
     let mut v: Vec<Item> = disco::ler(lista)?;
     let x = v.iter_mut().find(|x| x.id == id).ok_or("esse ficheiro já não está na lista")?;
     let limpo = |t: Option<String>| t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    (x.origem, x.licenca, x.feito_com_ia) = (limpo(r.origem), limpo(r.licenca), r.feito_com_ia);
+    (x.origem, x.licenca, x.feito_com_ia, x.por_perguntar) = (limpo(r.origem), limpo(r.licenca), r.feito_com_ia, false);
     disco::gravar(lista, &v)?;
     Ok(v)
 }
@@ -153,7 +157,7 @@ pub struct NoEcra {
     pub existe: bool,
 }
 
-fn para_o_ecra(v: Vec<Item>) -> Vec<NoEcra> {
+pub fn para_o_ecra(v: Vec<Item>) -> Vec<NoEcra> {
     v.into_iter().map(|item| NoEcra { existe: Path::new(&item.caminho).is_file(), item }).collect()
 }
 

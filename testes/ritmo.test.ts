@@ -82,3 +82,28 @@ test("desfazer «Começar na batida» repõe o sítio onde a música começava",
   const h = e.registar(e.HISTORICO_VAZIO, { nome: "Começar na batida", antes: e.fatiaDe(p), depois: e.fatiaDe(q) });
   assert.deepEqual(e.andarNoHistorico(q, h, "desfazer").p, p);
 });
+
+test("avisa da licença por escrever e da imagem feita com IA, só do que está no vídeo", () => {
+  const p = projecto([1000], { origem: null, licenca: null, fontes: [] });
+  p.linha_do_tempo.faixas[1] = { ...p.linha_do_tempo.faixas[1], musica: { caminho: "m.mp3", nome: "Leve.mp3", inicio_no_ficheiro_ms: 0 } };
+  p.brutos = [{ id: "a", nome: "Neve.mp4", original: { caminho: "/d/Neve.mp4" } }, { id: "b", nome: "Outro.mp4", original: { caminho: "/d/Outro.mp4" } }];
+  assert.deepEqual(r.avisosDasFontes(p).length, 1);
+  assert.match(r.avisosDasFontes(p)[0], /música «Leve» não tem licença escrita/);
+  const itens = [
+    { caminho: "/d/Neve.mp4", origem: "artlist", licenca: "Pro", feito_com_ia: true },
+    { caminho: "/d/Outro.mp4", origem: "envato", licenca: null, feito_com_ia: true }, // não está na linha do tempo
+    { caminho: "m.mp3", origem: "artlist", licenca: "Social", feito_com_ia: false },
+  ];
+  const q = r.comFontes(p, itens);
+  assert.deepEqual([q.ritmo.origem, q.ritmo.licenca, q.ritmo.fontes.length], ["artlist", "Social", 2]);
+  const avisos = r.avisosDasFontes(q);
+  assert.equal(avisos.length, 2);
+  assert.match(avisos[0], /não cobre anúncios pagos/);
+  assert.match(avisos[1], /imagem feita com IA \(«Neve»\).*rótulo/);
+  assert.equal(r.comFontes(q, itens), q, "sem nada a mudar devolve o mesmo projecto");
+  // Saiu um bruto do projecto: a fonte dele também.
+  assert.deepEqual(r.comFontes({ ...q, brutos: [q.brutos[0]] }, itens).ritmo.fontes.map((f: any) => f.bruto_id), ["a"]);
+  // Com a música em mudo não há licença a pedir.
+  q.linha_do_tempo.faixas[1].mudo = true;
+  assert.equal(r.avisosDasFontes(q).length, 1);
+});

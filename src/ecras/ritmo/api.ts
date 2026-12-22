@@ -26,13 +26,18 @@ export interface ItemDaBiblioteca {
   feito_com_ia: boolean;
   entrou_em: string;
   contagem: Contagem | null;
+  /** Chegou pela pasta vigiada e falta dizer de onde veio. */
+  por_perguntar: boolean;
+  /** De onde parece ter vindo. */
+  palpite: string | null;
   existe: boolean;
 }
+export type RespostaDaOrigem = Pick<ItemDaBiblioteca, "origem" | "licenca" | "feito_com_ia">;
 export const bibliotecaLer = () => invoke<ItemDaBiblioteca[]>("biblioteca_ler");
 /** Junta uma música do computador e conta-lhe as batidas. */
 export const bibliotecaJuntar = (caminho: string) => invoke<ItemDaBiblioteca[]>("biblioteca_juntar", { caminho });
-export const bibliotecaResponder = (id: string, resposta: Pick<ItemDaBiblioteca, "origem" | "licenca" | "feito_com_ia">) =>
-  invoke<ItemDaBiblioteca[]>("biblioteca_responder", { id, resposta });
+export const bibliotecaResponder = (id: string, { origem, licenca, feito_com_ia }: RespostaDaOrigem) =>
+  invoke<ItemDaBiblioteca[]>("biblioteca_responder", { id, resposta: { origem, licenca, feito_com_ia } });
 export const bibliotecaTirar = (id: string) => invoke<ItemDaBiblioteca[]>("biblioteca_tirar", { id });
 /** Caminho de uma cópia que o ecrã pode tocar. */
 export const bibliotecaOuvir = (caminho: string) => invoke<string>("biblioteca_ouvir", { caminho });
@@ -47,6 +52,19 @@ export interface Encaixe {
 }
 /** Leva os cortes às batidas. Sem `aPedido`, uma linha do tempo editada à mão fica como está. */
 export const ritmoEncaixar = (projecto: Projecto, aPedido: boolean) => invoke<Encaixe>("ritmo_encaixar", { projecto, aPedido });
+/** A pasta onde o Davi descarrega (espelho de `ritmo/vigia.rs`). */
+export interface PastaVigiada {
+  pasta: string | null;
+  /** A pasta de transferências do computador. */
+  sugestao: string | null;
+  existe: boolean;
+}
+export const vigiaLer = () => invoke<PastaVigiada>("vigia_ler");
+/** Só conta o que chegar a partir de agora. `null` deixa de vigiar. */
+export const vigiaMudar = (pasta: string | null) => invoke<PastaVigiada>("vigia_mudar", { pasta });
+/** O que chegou e falta perguntar. */
+export const vigiaVer = () => invoke<ItemDaBiblioteca[]>("vigia_ver");
+
 /** Clips acabados de montar do zero: dá-lhes a cor e os efeitos da receita e leva-os às batidas. */
 export const ritmoAcabar = (projecto: Projecto) => invoke<Projecto>("ritmo_acabar", { projecto });
 

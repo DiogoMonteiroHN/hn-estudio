@@ -12,6 +12,7 @@ pub mod biblioteca;
 pub mod disco;
 pub mod encaixe;
 pub mod receitas;
+pub mod vigia;
 
 /// As batidas de um ficheiro de música, em milissegundos do FICHEIRO. Sem batidas = não tem batida que se siga.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
