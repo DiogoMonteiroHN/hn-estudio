@@ -1,7 +1,7 @@
 // F4 · Que projecto recebe a capa. O Início não sabe onde está o projecto de uma peça; quem sabe é o Corte, que
 // guarda neste computador o caminho do .hnestudio de cada peça (e o último projecto aberto).
 import { useEffect, useState } from "react";
-import { projectoAbrir } from "../corte/projecto";
+import { esperarGravacao, projectoAbrir } from "../corte/projecto";
 import type { PecaNaFila } from "../base/tipos";
 
 // As mesmas chaves do Corte.tsx.
@@ -34,7 +34,8 @@ export function useProjectoDaCapa(peca: PecaNaFila | null): ProjectoDaCapa | nul
     const caminho = caminhoDoProjecto(peca);
     if (!caminho) return;
     let vivo = true;
-    projectoAbrir(caminho)
+    esperarGravacao(caminho)
+      .then(() => projectoAbrir(caminho))
       .then((p) => vivo && setProjecto({ caminho, titulo: p.peca.titulo }))
       .catch(() => undefined); // não abre: a capa vai para a pasta por omissão
     return () => {

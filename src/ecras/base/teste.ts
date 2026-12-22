@@ -1,14 +1,15 @@
 // Ganchos para os testes ponta a ponta (e2e/). Não mudam nada para quem usa a app:
 // - window.__hnErros: erros de JavaScript e console.error desde o arranque (o WebView2 não dá
 //   os registos da consola ao WebDriver, por isso recolhem-se aqui);
-// - window.__hnTeste.ir(ecra) e .tema(nome): navegar e mudar o tema sem depender de cliques.
+// - window.__hnTeste.ir(ecra, peca?) e .tema(nome): navegar e mudar o tema sem depender de cliques.
 
 import type { NomeTema } from "../../tema/tokens";
+import type { PecaNaFila } from "./tipos";
 
 declare global {
   interface Window {
     __hnErros?: string[];
-    __hnTeste?: { ir: (ecra: string) => void; tema: (t: NomeTema) => void; ecra: () => string };
+    __hnTeste?: { ir: (ecra: string, peca?: PecaNaFila | null) => void; tema: (t: NomeTema) => void; ecra: () => string };
   }
 }
 
@@ -25,6 +26,6 @@ export function recolherErros() {
   window.addEventListener("unhandledrejection", (e) => erros.push(`promessa rejeitada: ${String(e.reason)}`));
 }
 
-export function exporNavegacao(ir: (ecra: string) => void, tema: (t: NomeTema) => void, ecra: () => string) {
+export function exporNavegacao(ir: (ecra: string, peca?: PecaNaFila | null) => void, tema: (t: NomeTema) => void, ecra: () => string) {
   window.__hnTeste = { ir, tema, ecra };
 }

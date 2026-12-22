@@ -190,6 +190,27 @@ async function testarCorte(browser, erros, pastaExportar) {
     await foto("91-corte-importado");
   }))) return;
 
+  // Visor (F4): a cópia leve faz-se, abre no WebView2 e o vídeo anda mesmo.
+  await passo("visor: tocar um bruto", async () => {
+    await browser.waitUntil(async () => ["pronta", "erro"].includes((await visor(browser))?.copia), {
+      timeout: 120_000, interval: 500, timeoutMsg: "a cópia leve não ficou pronta em 2 min",
+    });
+    const pronto = await visor(browser);
+    if (pronto.copia === "erro") throw new Error(`a cópia leve falhou: ${pronto.texto}`);
+    if (pronto.pedacos !== 1 || Math.abs(pronto.total - 9000) > 60) throw new Error(`esperava 1 bruto de 9000 ms: ${JSON.stringify(pronto)}`);
+    await (await browser.$(".visor-tocar")).click(); // clique a sério: sem gesto o WebView2 não deixa tocar com som
+    await browser.waitUntil(async () => (await visor(browser)).t > 1200, {
+      timeout: 15_000, interval: 200, timeoutMsg: "o visor não avançou",
+    });
+    await foto("911-visor-a-tocar");
+    await (await browser.$(".visor-tocar")).click();
+    await browser.pause(300);
+    const parado = await visor(browser);
+    if (parado.aTocar || parado.t < 1200) throw new Error(`não parou bem: ${JSON.stringify(parado)}`);
+    if (Math.abs(parado.video * 1000 - parado.t) > 60) throw new Error(`o vídeo está em ${parado.video} s e o relógio em ${parado.t} ms`);
+    if (parado.largura !== 720) throw new Error(`a cópia tem ${parado.largura} px de largura, esperava 720`);
+  });
+
   if (!(await passo("analisar (whisper)", async () => {
     const t = await textoDoEcra(browser);
     if (t.includes("Descarregar o modelo de voz")) {
@@ -254,6 +275,43 @@ async function testarCorte(browser, erros, pastaExportar) {
     await foto("925-corte-decidido");
   }))) return;
 
+  // Com cortes aceites, o visor toca a linha do tempo e nunca mostra o que foi cortado.
+  await passo("visor: tocar a linha do tempo salta os cortes", async () => {
+    await browser.waitUntil(async () => (await visor(browser)).pedacos > 1, {
+      timeout: 15_000, interval: 300, timeoutMsg: "a linha do tempo do visor ficou sem cortes",
+    });
+    await (await browser.$(".visor-regua")).click();
+    await browser.keys("Home");
+    await browser.pause(500);
+    await browser.execute(() => {
+      const palco = document.querySelector(".visor-palco");
+      const log = (window.__hnVisor = []);
+      const ver = () => {
+        const v = palco.querySelector("video.activo");
+        if (v && !v.paused && !v.seeking) log.push([Number(palco.dataset.pedaco), v.currentTime * 1000, performance.now()]);
+        if (log.length < 5000) requestAnimationFrame(ver);
+      };
+      ver();
+    });
+    await browser.keys(" "); // o espaço toca
+    await browser.waitUntil(async () => (await visor(browser)).aTocar, { timeout: 5000, interval: 100, timeoutMsg: "o espaço não pôs a tocar" });
+    await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 30_000, interval: 300, timeoutMsg: "o visor não chegou ao fim" });
+    const fim = await visor(browser);
+    if (fim.t !== fim.total) throw new Error(`parou em ${fim.t} de ${fim.total} ms`);
+    const log = await browser.execute(() => window.__hnVisor);
+    const saltos = [];
+    for (let i = 1; i < log.length; i++) {
+      const [p0, v0, h0] = log[i - 1];
+      const [p1, v1, h1] = log[i];
+      if (p1 !== p0) saltos.push({ de: Math.round(v0), para: Math.round(v1), em: Math.round(h1 - h0) });
+    }
+    console.log(`[visor] ${log.length} imagens, passagens: ${JSON.stringify(saltos)}`);
+    if (saltos.length !== fim.pedacos - 1) throw new Error(`${saltos.length} passagens para ${fim.pedacos} pedaços`);
+    // Tem de haver pelo menos um salto a sério (o vídeo anda muito mais do que o relógio da parede).
+    if (!saltos.some((x) => x.para - x.de > x.em + 150)) throw new Error(`não saltou nenhum corte: ${JSON.stringify(saltos)}`);
+    await foto("926-visor-linha-do-tempo");
+  });
+
   await passo("exportar 1080×1920", async () => {
     if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
     await browser.waitUntil(async () => {
@@ -270,6 +328,54 @@ async function testarCorte(browser, erros, pastaExportar) {
     if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
     if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
   });
+}
+
+/** O que o visor do Corte está a mostrar (atributos do palco e o vídeo que se vê). */
+const visor = (browser) =>
+  browser.execute(() => {
+    const p = document.querySelector(".visor-palco");
+    if (!p) return null;
+    const v = p.querySelector("video.activo");
+    const d = p.dataset;
+    return {
+      t: Number(d.t), total: Number(d.total), pedaco: Number(d.pedaco), pedacos: Number(d.pedacos),
+      aTocar: d.aTocar === "true", copia: d.copia, video: v?.currentTime ?? null, largura: v?.videoWidth ?? null,
+      texto: p.innerText,
+    };
+  });
+
+/** A Capa de uma peça da fila grava-se no projecto que o Corte abriu para ela. */
+async function testarCapaDaPeca(browser, erros, video) {
+  const peca = {
+    id: "teste-capa", tipo: "Reel", titulo: "Peca inventada", estado: "em_edicao", prazo: "", resumo: "",
+    destinos: ["reels"], notas: [], faltaFilmar: [],
+  };
+  try {
+    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("Guardado"), {
+      timeout: 15_000, interval: 300, timeoutMsg: "o projecto da peça não se gravou",
+    });
+    await browser.execute((p) => window.__hnTeste.ir("capa", p), peca);
+    await esperarTexto(browser, "Fica no projecto «Peca inventada»", 10_000, "a Capa não encontrou o projecto da peça");
+    await browser.execute(() => {
+      document.querySelector('input[type="file"][accept="video/*"]').hidden = false;
+    });
+    await (await browser.$('input[type="file"][accept="video/*"]')).setValue(video);
+    await browser.waitUntil(async () => (await clicarBotao(browser, "Usar como capa")) === "ok", {
+      timeout: 20_000, interval: 500, timeoutMsg: "«Usar como capa» não ficou disponível",
+    });
+    await esperarTexto(browser, "Ligada ao projecto da peça", 20_000, "a capa não ficou ligada ao projecto");
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-94-capa-da-peca.png"));
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar("capa da peça no projecto");
+  } catch (err) {
+    falhar("capa da peça no projecto", err.message);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-capa-da-peca.png")).catch(() => undefined);
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+  }
 }
 
 async function main() {
@@ -415,6 +521,8 @@ async function main() {
     } else {
       await testarCorte(browser, erros, pastaExportar);
     }
+    if (video) await testarCapaDaPeca(browser, erros, video);
+    else passar("capa da peça no projecto", "saltado: sem ffmpeg para gerar o vídeo de teste");
   } catch (err) {
     falhar("sessão", err.message);
     if (!browser) await diagnosticar();

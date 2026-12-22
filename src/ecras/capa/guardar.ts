@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { esperarGravacao } from "../corte/projecto";
 
 export interface CapaGuardada {
   caminho: string;
@@ -43,6 +44,8 @@ export async function guardarCapa(png: Blob, dados: DadosCapa): Promise<CapaGuar
   if (dados.projecto) headers["x-projecto"] = encodeURIComponent(dados.projecto);
   if (dados.tempoMs !== undefined) headers["x-tempo-ms"] = String(Math.round(dados.tempoMs));
   if (dados.titulo) headers["x-titulo"] = encodeURIComponent(dados.titulo);
+  // O Corte pode estar ainda a gravar o projecto de que se saiu: espera-se, para não haver conflito de revisões.
+  if (dados.projecto) await esperarGravacao(dados.projecto);
   return invoke<CapaGuardada>("capa_guardar", bytes, { headers });
 }
 

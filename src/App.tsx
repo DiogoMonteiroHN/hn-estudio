@@ -90,7 +90,7 @@ export default function App() {
   }, []);
 
   // Testes e2e: navegar e mudar o tema sem cliques (ver src/ecras/base/teste.ts).
-  useEffect(() => exporNavegacao((e) => ir(e), mudarTema, () => ecra), [ir, mudarTema, ecra]);
+  useEffect(() => exporNavegacao(ir, mudarTema, () => ecra), [ir, mudarTema, ecra]);
 
   const nav = useMemo<Navegacao>(
     () => ({ ecra, peca, ir, tema, mudarTema, ligacaoHub }),
