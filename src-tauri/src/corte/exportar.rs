@@ -290,6 +290,13 @@ fn recusar_se_for_bruto(p: &Projecto, saida: &Path) -> Result<(), String> {
             }
         }
     }
+    // A música também: pode ter vindo de um .mp4 (mesmo em mudo, é um original do Davi).
+    for m in p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()) {
+        let c = Path::new(&m.caminho);
+        if mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c) {
+            return Err(format!("esse ficheiro é a música «{}»: escolhe outro nome, para não a apagar", m.nome));
+        }
+    }
     Ok(())
 }
 
@@ -411,8 +418,19 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     };
     let com_musica = match musica_da_peca {
         Some(m) => {
+            let medir_camara = |antes: &str| {
+                medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &format!("{antes}loudnorm=print_format=json")))
+            };
+            // A voz mede-se só onde há palavras; sem fala, a música é o som principal.
+            let voz = match musica::so_a_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms) {
+                Some(so_fala) => musica::e_voz(medir_camara(&so_fala)?),
+                None => None,
+            };
             let medidas = musica::Medidas {
-                voz: medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, "loudnorm=print_format=json"))?,
+                camara: match voz {
+                    Some(v) => musica::SomDaCamara::Voz(v),
+                    None => musica::SomDaCamara::SemFala(medir_camara("")?),
+                },
                 musica: medir(Some(&m.caminho), &musica::grafo_da_medida(m, duracao_ms))?,
             };
             musica::antes_do_volume(m, medidas, entradas.len(), duracao_ms)
@@ -613,6 +631,25 @@ mod testes {
         let r = exportar(&p, &pasta.join("sub").join("..").join("bruto.mp4"), &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {});
         assert!(std::fs::read(&original).unwrap() == antes, "o bruto original foi alterado");
         assert!(r.unwrap_err().contains("bruto"));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// A música pode vir de um .mp4: exportar com o nome dela não a pode apagar (nem com a faixa em mudo).
+    #[test]
+    fn nunca_grava_por_cima_da_musica() {
+        let pasta = std::env::temp_dir().join(format!("hn-porcima-musica-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let mus = pasta.join("musica.mp4");
+        assert!(Command::new("ffmpeg").args(["-v", "error", "-f", "lavfi", "-i", "sine=d=3", "-c:a", "aac"]).arg(&mus).status().unwrap().success());
+        let antes = std::fs::read(&mus).unwrap();
+        musica::definir(&mut p, Some(musica::ler(&mus).unwrap()));
+        for mudo in [false, true] {
+            p.linha_do_tempo.faixas.last_mut().unwrap().mudo = mudo;
+            let r = exportar(&p, &mus, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {});
+            assert!(std::fs::read(&mus).unwrap() == antes, "a música foi alterada (mudo: {mudo})");
+            assert!(r.unwrap_err().contains("é a música"));
+        }
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

@@ -7,12 +7,16 @@
 //! A voz crua da câmara pode vir muito baixa e a música vem quase sempre alta. Por isso mede-se cada uma e
 //! põem-se as duas ao mesmo volume (`REFERENCIA_LUFS`) antes de misturar: `volume_db` é relativo à VOZ.
 //!
+//! A voz mede-se só onde há palavras: com pouca fala, o ruído das pausas baixava a medida e o ganho disparava.
+//! Peça **sem fala** (só planos de apoio): a música é o som principal. O som da câmara nunca sobe, fica pelo menos
+//! `volume_db` abaixo da música e não a faz baixar.
+//!
 //! O `exportar.rs` junta o resultado de `antes_do_volume` ao grafo dele, antes do `loudnorm` final.
 
 use std::path::Path;
 
 use super::ferramentas;
-use crate::projecto::{Faixa, Musica, Projecto, TipoFaixa};
+use crate::projecto::{Faixa, Musica, Palavra, Projecto, TipoFaixa};
 
 pub const ID_DA_FAIXA: &str = "m1";
 
@@ -24,6 +28,8 @@ const LIMIAR_DB: f64 = -40.0;
 /// Limites que garantem a voz por cima, mesmo com um projecto mexido à mão: nunca acima da voz, e desce sempre.
 const VOLUME_MAXIMO_DB: f64 = 0.0;
 const BAIXAR_DB: (f64, f64) = (6.0, 20.0);
+/// Abaixo disto não é voz: a transcrição às vezes inventa palavras em ruído da sala.
+const VOZ_MINIMA_LUFS: f64 = -48.0;
 
 /// A música que toca neste projecto (faixa de áudio, sem estar em mudo).
 pub fn musica_do_projecto(p: &Projecto) -> Option<&Musica> {
@@ -106,11 +112,57 @@ pub fn grafo_da_medida(m: &Musica, duracao_ms: i64) -> String {
     format!("[0:a]atrim=start={}:end={},loudnorm=print_format=json[aout]", seg(inicio), seg(inicio + toca))
 }
 
-/// Volumes medidos (LUFS) da voz e da música; `None` se não se conseguiu medir (silêncio).
-#[derive(Debug, Clone, Copy, Default)]
+/// Volumes medidos (LUFS); `None` se não se conseguiu medir (silêncio).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SomDaCamara {
+    /// Há fala: volume da voz, medido só onde há palavras.
+    Voz(f64),
+    /// Não há fala: volume de todo o som da câmara.
+    SemFala(Option<f64>),
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct Medidas {
-    pub voz: Option<f64>,
+    pub camara: SomDaCamara,
     pub musica: Option<f64>,
+}
+
+/// O volume medido nos trechos com palavras é mesmo de uma voz?
+pub fn e_voz(lufs: Option<f64>) -> Option<f64> {
+    lufs.filter(|v| v.is_finite() && *v >= VOZ_MINIMA_LUFS)
+}
+
+/// Trechos com fala na linha do tempo (ms), com uma folga e juntos quando estão perto.
+fn trechos_de_fala(palavras: &[Palavra], duracao_ms: i64) -> Vec<(i64, i64)> {
+    const FOLGA_MS: i64 = 100;
+    const JUNTAR_MS: i64 = 400;
+    let mut v: Vec<(i64, i64)> = Vec::new();
+    for w in palavras {
+        let t = w.texto.trim();
+        // «[Música]», «(risos)» ou só pontuação não são fala.
+        if t.starts_with(['[', '(']) || !t.chars().any(char::is_alphanumeric) {
+            continue;
+        }
+        let (i, f) = ((w.inicio_ms - FOLGA_MS).max(0), (w.fim_ms + FOLGA_MS).min(duracao_ms));
+        if f <= i {
+            continue;
+        }
+        match v.last_mut() {
+            Some(u) if i - u.1 <= JUNTAR_MS => u.1 = u.1.max(f),
+            _ => v.push((i, f)),
+        }
+    }
+    v
+}
+
+/// Filtro que deixa passar só a fala, para a medir. `None` se a peça não tem fala.
+pub fn so_a_fala(palavras: &[Palavra], duracao_ms: i64) -> Option<String> {
+    let t = trechos_de_fala(palavras, duracao_ms);
+    if t.is_empty() {
+        return None;
+    }
+    let onde: Vec<String> = t.iter().map(|(i, f)| format!("between(t,{},{})", seg(*i), seg(*f))).collect();
+    Some(format!("aselect='{}',asetpts=N/SR/TB,", onde.join("+")))
 }
 
 /// O que vai entre o som dos clips e o volume final: `[ac]` + isto + `loudnorm…`. `k` = entrada da música no ffmpeg.
@@ -122,6 +174,12 @@ pub fn antes_do_volume(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64) 
 /// `duracao_ms` = duração da linha do tempo. O `loudnorm` do volume final vem a seguir a `[saida]`.
 fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, voz: &str, saida: &str) -> String {
     let (inicio, toca) = trecho(m, duracao_ms);
+    let abaixo = m.volume_db.min(VOLUME_MAXIMO_DB);
+    let (ganho_camara, ganho_musica) = match medidas.camara {
+        SomDaCamara::Voz(v) => (ganho(Some(v)), ganho(medidas.musica) + abaixo),
+        // A música é o som principal: a câmara só pode descer.
+        SomDaCamara::SemFala(c) => ((ganho(c) + abaixo).min(0.0), ganho(medidas.musica)),
+    };
     // Numa peça curta a entrada e a saída não se sobrepõem.
     let entrada = m.entrada_ms.clamp(0, toca / 2);
     let saida_suave = m.saida_ms.clamp(0, toca / 2);
@@ -129,7 +187,7 @@ fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, voz: &str, s
         "[{k}:a]atrim=start={}:end={},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume={:.2}dB",
         seg(inicio),
         seg(inicio + toca),
-        ganho(medidas.musica) + m.volume_db.min(VOLUME_MAXIMO_DB)
+        ganho_musica
     );
     if entrada > 0 {
         f.push_str(&format!(",afade=t=in:st=0:d={}", seg(entrada)));
@@ -140,15 +198,19 @@ fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, voz: &str, s
     // Silêncio até ao fim da linha do tempo, se o ficheiro acabar antes.
     f.push_str(&format!(",apad=whole_dur={}[mus]", seg(duracao_ms)));
 
+    if matches!(medidas.camara, SomDaCamara::SemFala(_)) {
+        return format!(
+            "{f};[{voz}]volume={ganho_camara:.2}dB[camara];[camara][mus]amix=inputs=2:duration=first:normalize=0[{saida}]"
+        );
+    }
     // Compressor: redução = (voz − limiar) × (1 − 1/ratio) ⇒ ratio que dá `baixar` com uma voz típica.
     let baixar = m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1);
     let ratio = 1.0 / (1.0 - baixar / (VOZ_TIPICA_DB - LIMIAR_DB));
     let limiar = 10f64.powf(LIMIAR_DB / 20.0);
     format!(
-        "{f};[{voz}]volume={:.2}dB,asplit=2[voz_m][voz_c];\
+        "{f};[{voz}]volume={ganho_camara:.2}dB,asplit=2[voz_m][voz_c];\
          [mus][voz_c]sidechaincompress=threshold={limiar:.5}:ratio={ratio:.2}:attack=20:release=400:detection=rms[mus_b];\
-         [voz_m][mus_b]amix=inputs=2:duration=first:normalize=0[{saida}]",
-        ganho(medidas.voz)
+         [voz_m][mus_b]amix=inputs=2:duration=first:normalize=0[{saida}]"
     )
 }
 
@@ -197,7 +259,7 @@ mod testes {
     }
 
     fn medidas(voz: &Path, mus: &Path) -> Medidas {
-        Medidas { voz: Some(lufs(voz)), musica: Some(lufs(mus)) }
+        Medidas { camara: SomDaCamara::Voz(lufs(voz)), musica: Some(lufs(mus)) }
     }
 
     /// «Voz» = tom de 300 Hz aos 4–8 s de 12 s; «música» = ruído rosa.
@@ -261,17 +323,15 @@ mod testes {
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
-    /// Exportação verdadeira no pior caso: voz da câmara baixíssima e música a rebentar.
-    #[test]
-    fn exportar_com_voz_baixa_e_musica_alta_deixa_a_voz_por_cima() {
-        use crate::projecto::{AudioInfo, Bruto, Clip, Cor, Media, Original};
-        let pasta = std::env::temp_dir().join(format!("hn-musica-exportar-{}", std::process::id()));
+    /// Projecto de 10 s com o som da câmara dado, a música dada e «palavras» nos tempos dados.
+    fn projecto(nome: &str, som: &str, musica: &str, fala: &[(i64, i64)]) -> (PathBuf, Projecto) {
+        use crate::projecto::{AudioInfo, Bruto, Clip, Cor, Media, Original, Transcricao};
+        let pasta = std::env::temp_dir().join(format!("hn-musica-exportar-{nome}-{}", std::process::id()));
         std::fs::create_dir_all(&pasta).unwrap();
         let (bruto, mus) = (pasta.join("C0001.MP4"), pasta.join("musica.wav"));
-        ffmpeg(&["-f", "lavfi", "-i", "color=c=gray:s=320x180:r=25:d=10", "-f", "lavfi", "-i",
-                 "sine=f=300:d=10:r=48000,volume='if(between(t,3,7),0.06,0)':eval=frame",
+        ffmpeg(&["-f", "lavfi", "-i", "color=c=gray:s=320x180:r=25:d=10", "-f", "lavfi", "-i", som,
                  "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-f", "mov", bruto.to_str().unwrap()]);
-        ffmpeg(&["-f", "lavfi", "-i", "anoisesrc=c=pink:a=1:d=15:r=48000:seed=7", "-ac", "2", mus.to_str().unwrap()]);
+        ffmpeg(&["-f", "lavfi", "-i", musica, "-ac", "2", mus.to_str().unwrap()]);
         let mut p = crate::projecto::novo("teste", None);
         p.destino.largura = 180;
         p.destino.altura = 320;
@@ -291,22 +351,53 @@ mod testes {
             claquete: None,
             ruido_da_sala: None,
         });
+        p.corte.transcricoes.push(Transcricao {
+            bruto_id: "b".into(),
+            motor: "t".into(),
+            lingua: None,
+            silencios_ms: vec![],
+            claude: None,
+            palavras: fala
+                .iter()
+                .map(|&(i, f)| Palavra { texto: "olá".into(), inicio_ms: i, fim_ms: f, confianca: None })
+                .collect(),
+        });
         p.linha_do_tempo.faixas[0].clips =
             vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 10_000, posicao_ms: 0, velocidade: 1.0 }];
         definir(&mut p, Some(ler(&mus).unwrap()));
-        let exporta = |p: &Projecto, nome: &str| {
-            let f = pasta.join(nome);
-            let nao = std::sync::atomic::AtomicBool::new(false);
-            super::super::exportar::exportar(p, &f, &pasta.join("tmp"), None, &nao, &|_| {}).unwrap();
-            f
-        };
-        let com = exporta(&p, "com.mp4");
+        (pasta, p)
+    }
+
+    fn exporta(pasta: &Path, p: &Projecto, nome: &str) -> PathBuf {
+        let f = pasta.join(nome);
+        let nao = std::sync::atomic::AtomicBool::new(false);
+        super::super::exportar::exportar(p, &f, &pasta.join("tmp"), None, &nao, &|_| {}).unwrap();
+        f
+    }
+
+    /// Volume médio (dB) de um trecho depois de um filtro.
+    fn nivel(f: &Path, de: f64, ate: f64, filtro: &str) -> f64 {
+        let t = ffmpeg(&["-i", f.to_str().unwrap(), "-af", &format!("atrim={de}:{ate},{filtro},volumedetect"), "-f", "null", "-"]);
+        t.split("mean_volume:").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap()
+    }
+
+    /// Só graves (o «ruído da sala» dos testes) e música só de agudos, para se medirem em separado.
+    const GRAVES: &str = "highpass=f=200:p=2,lowpass=f=700:p=2,lowpass=f=700:p=2,lowpass=f=700:p=2";
+    const MUSICA_AGUDA: &str = "anoisesrc=c=pink:a=1:d=15:r=48000:seed=7,highpass=f=3000:p=2,highpass=f=3000:p=2,highpass=f=3000:p=2,volume=4";
+
+    /// Exportação verdadeira no pior caso: voz da câmara baixíssima e música a rebentar.
+    #[test]
+    fn exportar_com_voz_baixa_e_musica_alta_deixa_a_voz_por_cima() {
+        let (pasta, mut p) = projecto(
+            "voz-baixa",
+            "sine=f=300:d=10:r=48000,volume='if(between(t,3,7),0.06,0)':eval=frame",
+            "anoisesrc=c=pink:a=1:d=15:r=48000:seed=7",
+            &[(3000, 5000), (5000, 7000)],
+        );
+        let com = exporta(&pasta, &p, "com.mp4");
         // Só a voz (300 Hz) contra tudo o resto (a música), enquanto se fala.
-        let nivel = |filtro: &str| -> f64 {
-            let t = ffmpeg(&["-i", com.to_str().unwrap(), "-af", &format!("atrim=4:6.5,{filtro},volumedetect"), "-f", "null", "-"]);
-            t.split("mean_volume:").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap()
-        };
-        let (voz, resto) = (nivel("bandpass=f=300:width_type=h:w=20"), nivel("bandreject=f=300:width_type=h:w=60"));
+        let voz = nivel(&com, 4.0, 6.5, "bandpass=f=300:width_type=h:w=20");
+        let resto = nivel(&com, 4.0, 6.5, "bandreject=f=300:width_type=h:w=60");
         assert!(voz - resto > 14.0, "voz {voz} dB, música {resto} dB");
         assert!(musica_em(&com, 1.5, 2.8) - musica_em(&com, 4.0, 6.5) > 8.0, "a música desce durante a fala");
         let i = lufs(&com);
@@ -314,13 +405,57 @@ mod testes {
         assert!((ler(&com).unwrap().duracao_ms - 10_000).abs() < 100);
         // Em mudo, a música não entra.
         p.linha_do_tempo.faixas.last_mut().unwrap().mudo = true;
-        assert!(musica_em(&exporta(&p, "mudo.mp4"), 1.5, 2.8) < -70.0);
+        assert!(musica_em(&exporta(&pasta, &p, "mudo.mp4"), 1.5, 2.8) < -70.0);
         // Ficheiro em falta: não exporta calado sem música, explica.
         p.linha_do_tempo.faixas.last_mut().unwrap().mudo = false;
-        std::fs::remove_file(&mus).unwrap();
+        std::fs::remove_file(pasta.join("musica.wav")).unwrap();
         let v = super::super::exportar::verificar(&p);
         assert!(v.iter().any(|x| x.contains("Não encontro a música")), "{v:?}");
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Só planos de apoio: ruído da sala (~−50 LUFS) e música. O ruído não sobe até à música nem a faz baixar.
+    #[test]
+    fn sem_fala_a_musica_e_o_som_principal() {
+        let ruido = "anoisesrc=c=brown:a=0.02:d=10:r=48000:seed=3";
+        // Sem palavras; e com uma palavra que a transcrição inventou no ruído.
+        for (nome, fala) in [("sem-fala", &[][..]), ("inventada", &[(4000, 5000)][..])] {
+            let (pasta, p) = projecto(nome, ruido, MUSICA_AGUDA, fala);
+            let antes = lufs(&pasta.join("C0001.MP4"));
+            assert!((-56.0..=-48.5).contains(&antes), "o ruído do teste devia andar pelos −50 LUFS: {antes}");
+            let f = exporta(&pasta, &p, "f.mp4");
+            let (musica, sala) = (musica_em(&f, 2.0, 7.5), nivel(&f, 2.0, 7.5, GRAVES));
+            assert!(musica - sala > 25.0, "{nome}: música {musica} dB, ruído da sala {sala} dB");
+            let i = lufs(&f);
+            assert!((i + 14.0).abs() < 1.0, "{nome}: volume final {i} LUFS");
+            std::fs::remove_dir_all(pasta).unwrap();
+        }
+    }
+
+    /// Pouca fala (0,5 s em 10) sobre ruído da sala: o ruído das pausas não sobe demais nem segura a música em baixo.
+    #[test]
+    fn pouca_fala_nao_puxa_o_ruido_das_pausas() {
+        let som = "sine=f=300:d=10:r=48000,volume='if(between(t,5,5.5),0.5,0)':eval=frame[v];\
+                   anoisesrc=c=brown:a=0.02:d=10:r=48000:seed=3[r];[v][r]amix=inputs=2:normalize=0";
+        let (pasta, p) = projecto("pouca-fala", som, MUSICA_AGUDA, &[(5000, 5500)]);
+        let f = exporta(&pasta, &p, "f.mp4");
+        let voz = nivel(&f, 5.1, 5.45, GRAVES);
+        let pausa = nivel(&f, 1.5, 4.5, GRAVES);
+        // (O loudnorm final pode levantar as pausas inteiras, música e sala juntas; por isso não se exige aqui a
+        // distância voz/ruído do original.)
+        assert!(voz - pausa > 14.0, "a sala fica bem abaixo da voz: {voz} / {pausa}");
+        let (m_pausa, m_fala) = (musica_em(&f, 1.5, 4.5), musica_em(&f, 5.25, 5.45));
+        assert!(m_pausa - m_fala > 8.0, "a música desce só na fala: {m_pausa} / {m_fala}");
+        assert!(m_pausa - pausa > 7.0, "nas pausas ouve-se a música, não a sala: {m_pausa} / {pausa}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn trechos_de_fala_juntam_e_ignoram_o_que_nao_e_fala() {
+        let w = |t: &str, i, f| Palavra { texto: t.into(), inicio_ms: i, fim_ms: f, confianca: None };
+        let v = [w("olá", 1000, 1300), w("a", 1500, 1600), w("[Música]", 3000, 4000), w("…", 4500, 4600), w("fim", 9900, 10_050)];
+        assert_eq!(trechos_de_fala(&v, 10_000), vec![(900, 1700), (9800, 10_000)]);
+        assert!(so_a_fala(&v[2..4], 10_000).is_none());
     }
 
     #[test]
