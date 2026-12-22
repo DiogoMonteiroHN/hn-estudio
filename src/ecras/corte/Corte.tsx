@@ -310,7 +310,9 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
 
   const importar = async () => {
     const gancho = (await testeGanchos()).importar; // só nos testes automáticos
-    const escolha = gancho ? [gancho] : await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
+    // Vários vídeos separados por «|»: cada clique importa o próximo que ainda não está no projecto.
+    const doGancho = gancho?.split("|").filter((c) => !caminhos.includes(c)).slice(0, 1);
+    const escolha = doGancho ?? await open({ multiple: true, filters: [{ name: "Vídeo", extensions: EXTENSOES_VIDEO }] });
     if (!escolha) return;
     const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
     if (lista.length === 0) return;

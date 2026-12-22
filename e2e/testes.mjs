@@ -110,16 +110,18 @@ function gerarFrases() {
     if ($vozes.Count -eq 0) { throw 'o Windows não tem nenhuma voz instalada' }
     $voz = @($vozes | Where-Object { $_.Culture.Name -like 'pt*' }) + $vozes | Select-Object -First 1
     $s.SelectVoice($voz.Name)
-    $frases = if ($voz.Culture.Name -like 'pt*') { 'bom dia a todas as meninas', 'hoje temos uma cor nova', 'até para a semana que vem' }
-              else { 'good morning to all of you', 'today we have a new color', 'see you again next week' }
-    for ($i = 0; $i -lt 3; $i++) { $s.SetOutputToWaveFile("$env:HN_PASTA_VOZ\\frase-$i.wav"); $s.Speak($frases[$i]) }
+    $frases = if ($voz.Culture.Name -like 'pt*') { 'bom dia a todas as meninas', 'hoje temos uma cor nova', 'até para a semana que vem',
+                'primeiro limamos a unha', 'depois passamos a base', 'no fim leva a luz' }
+              else { 'good morning to all of you', 'today we have a new color', 'see you again next week',
+                'first we file the nail', 'then we add the base', 'last comes the lamp' }
+    for ($i = 0; $i -lt $frases.Count; $i++) { $s.SetOutputToWaveFile("$env:HN_PASTA_VOZ\\frase-$i.wav"); $s.Speak($frases[$i]) }
     $s.Dispose()
     Write-Output "$($voz.Name) ($($voz.Culture.Name)); instaladas: $(($vozes | ForEach-Object { $_.Name }) -join ', ')"`;
   const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(guiao, "utf16le").toString("base64")],
     { encoding: "utf8", env: { ...process.env, HN_PASTA_VOZ: aqui } });
   if (r.status !== 0) throw new Error(`não consegui gerar a voz do bruto de teste: ${r.stderr || r.error}`);
   console.log(`[voz] ${r.stdout.trim()}`);
-  return [0, 1, 2].map((i) => path.join(aqui, `frase-${i}.wav`));
+  return [0, 1, 2, 3, 4, 5].map((i) => path.join(aqui, `frase-${i}.wav`));
 }
 
 /** Bruto de 9 s, 1080×1920, com o som dado (entradas e filtro do ffmpeg que acaba em [a]). */
@@ -140,11 +142,11 @@ function gerarBruto(nome, entradas, filtro) {
  * Bruto com fala: três frases, uma a cada 3 s, e silêncio até à seguinte (pelo menos 1 s), para haver pausas a sugerir.
  * A voz fica abaixo de 2 kHz para se distinguir da música de teste, que só tem agudos.
  */
-function gerarBrutoComFala(frases) {
+function gerarBrutoComFala(nome, frases) {
   const semPontas = "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse";
   const cada = frases.map((_, i) =>
     `[${i + 1}:a]aresample=48000,aformat=channel_layouts=mono,${semPontas},atrim=0:2,aresample=4000,aresample=48000,apad=whole_dur=3[f${i}]`);
-  return gerarBruto("bruto-fala.webm", frases.flatMap((f) => ["-i", f]), `${cada.join(";")};[f0][f1][f2]concat=n=3:v=0:a=1[a]`);
+  return gerarBruto(nome, frases.flatMap((f) => ["-i", f]), `${cada.join(";")};[f0][f1][f2]concat=n=3:v=0:a=1[a]`);
 }
 
 /** Bruto sem fala: só um tom com pausas. O whisper escreve «[bip]», que não é fala. */
@@ -373,22 +375,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await (await browser.$(".visor-regua")).click();
     await browser.keys("Home");
     await browser.pause(500);
-    await browser.execute(() => {
-      const palco = document.querySelector(".visor-palco");
-      const log = (window.__hnVisor = []);
-      const ver = () => {
-        const v = palco.querySelector("video.activo");
-        if (v && !v.paused && !v.seeking) log.push([Number(palco.dataset.pedaco), v.currentTime * 1000, performance.now()]);
-        if (log.length < 5000) requestAnimationFrame(ver);
-      };
-      ver();
-    });
-    await browser.keys(" "); // o espaço toca
-    await browser.waitUntil(async () => (await visor(browser)).aTocar, { timeout: 5000, interval: 100, timeoutMsg: "o espaço não pôs a tocar" });
-    await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 30_000, interval: 300, timeoutMsg: "o visor não chegou ao fim" });
-    const fim = await visor(browser);
-    if (fim.t !== fim.total) throw new Error(`parou em ${fim.t} de ${fim.total} ms`);
-    const log = await browser.execute(() => window.__hnVisor);
+    const { fim, log } = await tocarAteAoFim(browser);
     const saltos = [];
     for (let i = 1; i < log.length; i++) {
       const [p0, v0, h0] = log[i - 1];
@@ -545,6 +532,91 @@ const visor = (browser) =>
     };
   });
 
+/** Toca com o espaço até ao fim e devolve o que se viu a cada imagem: [pedaço, ms no bruto, ms de relógio, vídeo]. */
+async function tocarAteAoFim(browser) {
+  await browser.execute(() => {
+    const palco = document.querySelector(".visor-palco");
+    const log = (window.__hnVisor = []);
+    const ver = () => {
+      const v = palco.querySelector("video.activo");
+      if (v && !v.paused && !v.seeking) log.push([Number(palco.dataset.pedaco), v.currentTime * 1000, performance.now(), v.src]);
+      if (log.length < 5000 && window.__hnVisor === log) requestAnimationFrame(ver);
+    };
+    ver();
+  });
+  await browser.keys(" "); // o espaço toca
+  await browser.waitUntil(async () => (await visor(browser)).aTocar, { timeout: 5000, interval: 100, timeoutMsg: "o espaço não pôs a tocar" });
+  await browser.waitUntil(async () => !(await visor(browser)).aTocar, { timeout: 40_000, interval: 300, timeoutMsg: "o visor não chegou ao fim" });
+  const fim = await visor(browser);
+  if (fim.t !== fim.total) throw new Error(`parou em ${fim.t} de ${fim.total} ms`);
+  return { fim, log: await browser.execute(() => window.__hnVisor) };
+}
+
+/** Dois brutos e vários cortes: o visor passa de um para o outro e só mostra o que está na linha do tempo gravada. */
+async function testarDoisBrutos(browser, erros) {
+  const nome = "corte · visor: dois brutos e vários cortes";
+  const peca = {
+    id: "teste-dois-brutos", tipo: "Reel", titulo: "Dois brutos", estado: "em_edicao", prazo: "", resumo: "",
+    destinos: ["reels"], notas: [], faltaFilmar: [],
+  };
+  try {
+    await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
+    await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
+    for (const quantos of ["1 importado", "2 importados"]) {
+      if ((await clicarBotao(browser, "Importar brutos")) !== "ok") throw new Error("botão «Importar brutos» indisponível");
+      await esperarTexto(browser, quantos, 60_000, `não chegou a «${quantos}»`);
+    }
+    if ((await clicarBotao(browser, "Analisar")) !== "ok") throw new Error("botão «Analisar» indisponível");
+    await browser.waitUntil(async () => /Aceitar as \d+ pausas/.test(await textoDoEcra(browser)), {
+      timeout: 300_000, interval: 1000, timeoutMsg: "a análise dos dois brutos não deu pausas para aceitar",
+    });
+    if ((await clicarBotao(browser, "Aceitar as")) !== "ok") throw new Error("não consegui aceitar as pausas");
+    // Os pedaços a comparar são os que ficaram gravados no disco, não os que o ecrã diz.
+    let clips = [];
+    await browser.waitUntil(async () => {
+      clips = await browser.execute(async (id) => {
+        const caminho = JSON.parse(localStorage.getItem("hn-estudio.corte.projectos-das-pecas") ?? "{}")[id];
+        const p = await window.__TAURI_INTERNALS__.invoke("projecto_abrir", { caminho });
+        return p.linha_do_tempo.faixas.find((f) => f.tipo === "video").clips;
+      }, peca.id);
+      const v = await visor(browser);
+      return clips.length >= 4 && v.pedacos === clips.length && v.copia === "pronta";
+    }, { timeout: 60_000, interval: 500, timeoutMsg: "a linha do tempo com os dois brutos não ficou pronta (4 pedaços ou mais)" });
+    const brutos = [...new Set(clips.map((c) => c.bruto_id))];
+    if (brutos.length !== 2) throw new Error(`a linha do tempo tem ${brutos.length} bruto(s), esperava 2`);
+
+    await (await browser.$(".visor-regua")).click();
+    await browser.keys("Home");
+    await browser.pause(800);
+    const { fim, log } = await tocarAteAoFim(browser);
+    // Cada imagem tem de vir do bruto certo e de dentro do seu pedaço (com uma imagem de tolerância).
+    const videoDe = {};
+    for (const [i, ms, , src] of log) {
+      const c = clips[i];
+      videoDe[c.bruto_id] ??= src;
+      if (videoDe[c.bruto_id] !== src) throw new Error(`o pedaço ${i} mostrou o vídeo de outro bruto`);
+      if (ms < c.entrada_ms - 45 || ms > c.saida_ms + 45) {
+        throw new Error(`o pedaço ${i} (${c.entrada_ms}–${c.saida_ms} ms) mostrou ${Math.round(ms)} ms`);
+      }
+    }
+    if (new Set(Object.values(videoDe)).size !== 2) throw new Error("os dois brutos mostraram o mesmo vídeo");
+    const vistos = new Set(log.map((l) => l[0]));
+    if (vistos.size !== fim.pedacos) throw new Error(`viram-se ${vistos.size} de ${fim.pedacos} pedaços`);
+    const passagens = log.slice(1).flatMap((l, k) => (l[0] !== log[k][0] ? [Math.round(l[2] - log[k][2])] : []));
+    console.log(`[visor] dois brutos: ${fim.pedacos} pedaços, ${log.length} imagens, passagens em ${passagens.join(", ")} ms`);
+    if (Math.max(...passagens) > 500) throw new Error(`uma passagem demorou ${Math.max(...passagens)} ms`);
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-95-visor-dois-brutos.png"));
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar(nome);
+  } catch (err) {
+    falhar(nome, err.message);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-visor-dois-brutos.png")).catch(() => undefined);
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("inicio", null));
+  }
+}
+
 /** A Capa de uma peça da fila grava-se no projecto que o Corte abriu para ela. */
 async function testarCapaDaPeca(browser, erros, video) {
   const peca = {
@@ -587,13 +659,15 @@ async function main() {
   // O gancho aponta sempre para o mesmo ficheiro; antes de cada importação copia-se para lá o bruto que se quer.
   const temFfmpeg = Boolean(process.env.FFMPEG && existsSync(process.env.FFMPEG));
   const brutoDoCorte = temFfmpeg ? path.join(aqui, "bruto-teste.webm") : null;
-  const comFala = temFfmpeg ? gerarBrutoComFala(gerarFrases()) : null;
+  const frases = temFfmpeg ? gerarFrases() : [];
+  const comFala = temFfmpeg ? gerarBrutoComFala("bruto-fala.webm", frases.slice(0, 3)) : null;
+  const outroBruto = temFfmpeg ? gerarBrutoComFala("bruto-teste-2.webm", frases.slice(3)) : null;
   const semFala = temFfmpeg ? gerarBrutoSemFala() : null;
   const pastaExportar = path.join(aqui, "exportado");
   mkdirSync(pastaExportar, { recursive: true });
   if (brutoDoCorte) {
     copyFileSync(comFala, brutoDoCorte);
-    process.env.HN_TESTE_IMPORTAR = brutoDoCorte;
+    process.env.HN_TESTE_IMPORTAR = `${brutoDoCorte}|${outroBruto}`; // cada clique em «Importar» leva o seguinte
     process.env.HN_TESTE_EXPORTAR = pastaExportar;
   }
   const musica = gerarMusica();
@@ -714,6 +788,20 @@ async function main() {
           (document.activeElement)?.blur?.();
         }).catch(() => undefined);
         await browser.execute(() => document.querySelector("main.area")?.scrollTo(0, 0));
+        // Propostas de fotograma: aparecem, e carregar numa leva o vídeo para lá.
+        await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".capa-proposta").length > 0), {
+          timeout: 60_000, interval: 500, timeoutMsg: "não apareceram propostas de fotograma",
+        });
+        const proposta = await browser.execute(() => {
+          const lista = [...document.querySelectorAll(".capa-proposta")];
+          lista.at(-1).click();
+          return { quantas: lista.length, tempo: lista.at(-1).textContent };
+        });
+        if (proposta.quantas > 5) throw new Error(`${proposta.quantas} propostas, no máximo são 5`);
+        await browser.waitUntil(async () => (await browser.execute(() => document.querySelector(".capa-tempo").textContent)) === proposta.tempo, {
+          timeout: 5000, interval: 200, timeoutMsg: `carregar na proposta não levou o vídeo para ${proposta.tempo}`,
+        });
+        await browser.pause(500);
         await browser.saveScreenshot(path.join(CAPTURAS, "claro-90-capa-com-video.png"));
         const novos = await erros();
         if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
@@ -728,6 +816,7 @@ async function main() {
       passar("corte ponta a ponta", "saltado: sem ffmpeg para gerar o bruto de teste");
     } else {
       await testarCorte(browser, erros, pastaExportar, Boolean(musica));
+      await testarDoisBrutos(browser, erros);
       copyFileSync(semFala, brutoDoCorte);
       await testarBrutoSemFala(browser, erros, pastaExportar);
     }
