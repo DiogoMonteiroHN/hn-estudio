@@ -201,8 +201,19 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     // Ao tocar, a passagem de bruto para bruto já deixou o vídeo certo no sítio: não se mexe.
     if (chaveVista.current === chave && estados.current[activoRef.current].url === urlAgora) return;
     chaveVista.current = chave;
+    // Partiram-se os pedaços noutro sítio (chegou mais um bocado da cópia) e o que se vê é o mesmo: não se salta.
+    const { pedacos: ps } = dados.current;
+    const onde = ondeEsta(ps, tRef.current);
+    const v = videos[activoRef.current].current;
+    const e = estados.current[activoRef.current];
+    if (onde && v && !noFecho.current && e.alvo === null && !v.seeking && e.url === urlAgora && Math.abs(v.currentTime * 1000 - onde.no_bruto_ms) < 60) {
+      indiceRef.current = onde.indice;
+      v.playbackRate = ps[onde.indice].velocidade;
+      prepararSeguinte();
+      return;
+    }
     irPara(tRef.current);
-  }, [chave, urlAgora, irPara]);
+  }, [chave, urlAgora, irPara, prepararSeguinte, videos]);
 
   const urls = pedacos.map((p) => urlDe(p.bruto_id) ?? "").join("|");
   useEffect(() => {

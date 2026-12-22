@@ -47,6 +47,48 @@ pub struct CopiaLeve {
 struct Progresso {
     bruto_id: String,
     fraccao: f64,
+    /// Só num bruto comprido: o que já se pode ver enquanto a cópia não acaba.
+    partes: Vec<Parte>,
+}
+
+/// Um bocado já pronto de uma cópia que ainda se está a fazer. Tempos no bruto.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Parte {
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub caminho: String,
+}
+
+/// A partir daqui a cópia vai deixando bocados para se ver logo; mais curto, acaba num instante.
+const COMPRIDO_MS: i64 = 4 * 60_000;
+const PARTE_S: u32 = 30;
+const PASTA_DAS_PARTES: &str = "partes-";
+
+/// Os bocados prontos, pela lista que o ffmpeg vai escrevendo (`nome,início,fim` em segundos). A última linha pode estar a
+/// meio. Cada bocado começa numa imagem-chave; a lista conta mais um nada, que é o atraso do codificador: tira-se.
+fn partes(pasta: &Path, chave_s: f64) -> Vec<Parte> {
+    let texto = fs::read_to_string(pasta.join("lista.csv")).unwrap_or_default();
+    let certo = |s: f64| (((s / chave_s + 1e-3).floor() * chave_s) * 1000.0).round() as i64;
+    let mut v: Vec<Parte> = Vec::new();
+    for l in texto.split_inclusive('\n').filter(|l| l.ends_with('\n')) {
+        let mut c = l.trim().split(',');
+        let (Some(nome), Some(Ok(a)), Some(Ok(b))) = (c.next(), c.next().map(str::parse::<f64>), c.next().map(str::parse::<f64>)) else { continue };
+        v.push(Parte { inicio_ms: certo(a), fim_ms: certo(b), caminho: pasta.join(nome).display().to_string() });
+    }
+    v
+}
+
+/// Tira os bocados de cópias que já ninguém está a fazer (com a cópia inteira pronta já não servem).
+fn arrumar_partes(pasta_cache: &Path) {
+    for e in fs::read_dir(pasta_cache).into_iter().flatten().flatten() {
+        let nome = e.file_name().to_string_lossy().into_owned();
+        let Some(k) = nome.strip_prefix(PASTA_DAS_PARTES) else { continue };
+        let t = tranca(k);
+        let livre = t.try_lock();
+        if livre.is_ok() {
+            let _ = fs::remove_dir_all(e.path()); // no Windows, um bocado aberto no visor fica para a próxima
+        }
+    }
 }
 
 /// FNV-1a de 64 bits: estável entre versões do Rust (o `DefaultHasher` não promete isso).
@@ -152,6 +194,11 @@ pub(super) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
 
 /// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
 pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
+    fazer_mostrando(pasta_cache, b, &|f, _| progresso(f))
+}
+
+/// O mesmo, e `progresso` recebe também os bocados que já se podem ver (só num bruto comprido).
+fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Parte>)) -> Result<CopiaLeve, String> {
     let (curva, gamut) = cor_do_bruto(b);
     let (k, _) = chave_do_bruto(b);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
@@ -188,8 +235,15 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     };
     let gop = ((fps / CHAVES_POR_SEGUNDO).round() as u32).max(1);
     let inicio = std::time::Instant::now();
+    let nome_das_partes = format!("{PASTA_DAS_PARTES}{k}");
+    let pasta_das_partes = pasta_cache.join(&nome_das_partes);
+    let comprido = b.media.duracao_ms >= COMPRIDO_MS;
 
     placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
+        if comprido {
+            let _ = fs::remove_dir_all(&pasta_das_partes);
+            fs::create_dir_all(&pasta_das_partes).map_err(|e| format!("não consegui criar a cache: {e}"))?;
+        }
         let mut c = ferramentas::comando("ffmpeg");
         // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
         c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
@@ -198,8 +252,16 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
         c.arg(format!("{}{},{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut), cor::ETIQUETAS_709));
         c.args(args_codificador(exportar::codificador(), gop));
         c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
-        c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
-        c.arg(&parcial);
+        c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]);
+        if comprido {
+            // Codifica-se uma vez e escreve-se em dois sítios: a cópia, igual à de sempre, e bocados para ver já.
+            let p = &nome_das_partes;
+            c.args(["-flags", "+global_header", "-f", "tee"]).arg(format!(
+                "[f=mp4:movflags=+faststart]{k}{FIM_PARCIAL}|[f=segment:segment_format=mp4:segment_format_options=movflags=+faststart:segment_time={PARTE_S}:reset_timestamps=1:segment_list={p}/lista.csv:segment_list_type=csv]{p}/%05d.mp4"
+            ));
+        } else {
+            c.args(["-movflags", "+faststart"]).arg(&parcial);
+        }
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut filho = c.spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;
         let stderr = filho.stderr.take().unwrap();
@@ -214,7 +276,7 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
                 if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
                     let f = (us / 1000.0 / duracao).clamp(0.0, 1.0);
                     vez.andar(f);
-                    progresso(f);
+                    progresso(f, if comprido { partes(&pasta_das_partes, gop as f64 / fps) } else { vec![] });
                 }
             }
         }
@@ -232,7 +294,7 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
         Ok(())
     })?;
     fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;
-    progresso(1.0);
+    progresso(1.0, vec![]);
     Ok(CopiaLeve {
         bruto_id: b.id.clone(),
         caminho: final_.display().to_string(),
@@ -347,8 +409,8 @@ pub async fn corte_copia_leve(app: tauri::AppHandle, bruto: Bruto) -> Result<Cop
     tauri::async_runtime::spawn_blocking(move || {
         let id = bruto.id.clone();
         let emissor = app.clone();
-        fazer(&pasta_cache, &bruto, &|f| {
-            let _ = emissor.emit("copia-progresso", Progresso { bruto_id: id.clone(), fraccao: f });
+        fazer_mostrando(&pasta_cache, &bruto, &|f, partes| {
+            let _ = emissor.emit("copia-progresso", Progresso { bruto_id: id.clone(), fraccao: f, partes });
         })
     })
     .await
@@ -369,6 +431,7 @@ pub async fn corte_copias_arrumar(app: tauri::AppHandle, projecto: Projecto) -> 
     tauri::async_runtime::spawn_blocking(move || {
         let em_uso = nomes_do_projecto(&projecto);
         em_uso.iter().for_each(|n| marcar_uso(&p.join(n)));
+        arrumar_partes(&p);
         arrumar(&p, TECTO_DA_CACHE, &em_uso, SystemTime::now())
     })
     .await
@@ -389,6 +452,45 @@ pub fn corte_copias_limpar(app: tauri::AppHandle) -> Result<u64, String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// Num bruto comprido vêem-se bocados antes do fim, encostados e no sítio certo; a cópia fica igual e eles saem.
+    #[test]
+    fn um_bruto_comprido_ve_se_antes_de_acabar() {
+        let raiz = std::env::temp_dir().join(format!("hn-partes-{}", crate::projecto::novo_id()));
+        fs::create_dir_all(&raiz).unwrap();
+        let f = raiz.join("comprido.mp4");
+        // Cada segundo tem o seu tom de cinzento, para se saber que instante se está a ver.
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=25:d=250,geq=lum='16+2*mod(floor(T)\\,100)':cb=128:cr=128", "-f", "lavfi", "-i", "sine=f=300:d=250"])
+            .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]).arg(&f).status();
+        if !matches!(ok, Ok(s) if s.success()) {
+            eprintln!("sem ffmpeg/libx264: ignorado");
+            return;
+        }
+        let mut b = crate::corte::importar::importar_um(&f).unwrap();
+        b.media.cor.curva = Some("rec709".into());
+        let vistas = std::cell::RefCell::new(Vec::<Parte>::new());
+        let cache = raiz.join("copias");
+        let c = fazer_mostrando(&cache, &b, &|_, p| {
+            if p.len() > vistas.borrow().len() {
+                *vistas.borrow_mut() = p;
+            }
+        }).unwrap();
+        let v = vistas.into_inner();
+        assert!(v.len() >= 2, "{v:?}");
+        assert_eq!(v[0].inicio_ms, 0);
+        assert!(v.windows(2).all(|w| w[0].fim_ms == w[1].inicio_ms), "{v:?}");
+        let cinzento = |f: &str, s: f64| {
+            let o = std::process::Command::new("ffmpeg").args(["-v", "error", "-ss", &format!("{s:.3}"), "-i", f, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).output().unwrap();
+            o.stdout[2000]
+        };
+        let meio = v[1].inicio_ms as f64 / 1000.0 + 5.3;
+        assert!(cinzento(&v[1].caminho, 5.3).abs_diff(cinzento(&c.caminho, meio)) <= 1, "o bocado está noutro instante");
+        assert!((crate::corte::sondar::sondar(Path::new(&c.caminho)).unwrap().duracao_ms - 250_000).abs() < 100);
+        arrumar_partes(&cache);
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1, "só fica a cópia");
+        fs::remove_dir_all(raiz).unwrap();
+    }
 
     #[test]
     fn chave_muda_com_o_original() {

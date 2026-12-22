@@ -18,10 +18,11 @@ import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
 import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
-import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, ondeEsta, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
+import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Parte, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
 type Blocos = Projecto["legendas"]["blocos"];
+const SEM_PARTES: Parte[] = [];
 
 /** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
 const LETRA_DO_ASS = 1 / 1.562;
@@ -55,20 +56,42 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const usados = useMemo(() => [...new Set(pedacos.map((p) => p.bruto_id))], [pedacos]);
   const som = useSomNoVisor({ projecto, usados, urlDaCopia });
   const somTratado = som.urlDe;
-  const urlDe = useCallback((id: string) => (antes ? null : somTratado(id)) ?? urlDaCopia(id), [antes, somTratado, urlDaCopia]);
+  // Um bruto comprido vê-se à medida que a cópia se faz: `aTocarDe` são os pedaços partidos pelo que já há.
+  const partesDe = useCallback(
+    (id: string) => {
+      const c = copias.porBruto[id];
+      return c?.tipo === "a_fazer" ? c.partes : SEM_PARTES;
+    },
+    [copias.porBruto],
+  );
+  const chaveDasPartes = usados.map((id) => `${id}:${partesDe(id).length}`).join();
+  const aTocarDe = useMemo(() => emPartes(pedacos, partesDe), [pedacos, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const urlDe = useCallback(
+    (id: string) => {
+      const parte = parteDe(id);
+      if (parte) return partesDe(parte.bruto_id)[parte.n]?.url ?? null;
+      return (antes ? null : somTratado(id)) ?? urlDaCopia(id);
+    },
+    [antes, somTratado, urlDaCopia, partesDe],
+  );
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
   const aOuvir = useProjectoAOuvir(projecto); // Envato: a música ou o efeito que se está a experimentar
   const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas });
-  const leitor = useLeitor(pedacos, urlDe, trecho ? 0 : fechoMs(projecto), sons.resto);
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), sons.resto);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 
-  const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
+  const indice = aTocarDe.de[leitor.indice] ?? 0;
+  const pedaco = pedacos[indice] as Pedaco | undefined;
+  const comecos = useMemo(() => inicios(pedacos), [pedacos]);
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
   const imagem = useImagemNoVisor(projecto, pedaco?.clip_id); // imagem: quando há, também faz a cor simples
   const corSimples = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
   const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
+  const aTocarAgora = aTocarDe.pedacos[leitor.indice] as Pedaco | undefined;
+  /** Há imagem para mostrar aqui: a cópia inteira, ou a parte dela onde está o cursor. */
+  const ve = Boolean(aTocarAgora && urlDe(aTocarAgora.bruto_id));
   const blocos = useLegendas(projecto);
   const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: sons.resto }); // F2
   const propsDosSons = useTocarSons(sons.tocador, t, aTocar, !trecho);
@@ -198,7 +221,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
         className="visor-palco"
         data-t={Math.round(t)}
         data-total={Math.round(total)}
-        data-pedaco={leitor.indice}
+        data-pedaco={indice}
         data-pedacos={pedacos.length}
         data-a-tocar={aTocar}
         data-copia={copia?.tipo}
@@ -206,9 +229,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
       >
         <div className="visor-quadro" style={{ aspectRatio: `${largura} / ${altura}` }} onClick={alternar}>
           {([0, 1] as const).map((k) => (
-            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} style={k === leitor.activo ? estiloDaCor(cor) : undefined} />
+            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && ve ? "activo" : ""} style={k === leitor.activo ? estiloDaCor(cor) : undefined} />
           ))}
-          {imagem.ha && copia?.tipo === "pronta" && (
+          {imagem.ha && ve && (
             <TelaDaImagem imagem={imagem} t={t} fps={projecto.destino.fps} vista={vistaDaCor} destino={[largura, altura]} />
           )}
           <FiltroDaCor cor={cor} vista={vistaDaCor} />
@@ -220,10 +243,10 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           <CamadasDoMotion camadas={camadas.filter((c) => c.fecho)} t={t} />
           {verZona && vertical && <GuiaZonaSegura />}
         </div>
-        {bruto && copia && copia.tipo !== "pronta" && (
+        {bruto && copia && copia.tipo !== "pronta" && !ve && (
           <Espera nome={bruto.nome} copia={copia} tentar={() => copias.tentarOutraVez(bruto)} />
         )}
-        {leitor.aEsperar && copia?.tipo === "pronta" && (
+        {leitor.aEsperar && ve && (
           <div className="visor-espera" role="status">
             <span>À espera do vídeo…</span>
           </div>
@@ -232,7 +255,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
 
       <Regua
         pedacos={pedacos}
-        inicios={leitor.inicios}
+        inicios={comecos}
         total={total}
         t={t}
         irPara={irPara}
@@ -269,6 +292,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); sons.largar(); desenho.largar(); }} />}
         </div>
       </div>
+      {copia?.tipo === "a_fazer" && ve && (
+        <p className="mut visor-notas" role="status">A preparar {bruto?.nome} para ver: {Math.round(copia.fraccao * 100)}%. Já se vê até {duracao(copia.partes[copia.partes.length - 1].fim_ms)} do bruto.</p>
+      )}
       {(som.nota || musica.nota || sons.nota || desenho.nota) && (
         <p className="mut visor-notas">{[som.nota && (antes ? "A ouvir o som de origem." : som.nota), musica.nota, sons.nota, desenho.nota].filter(Boolean).join(" ")}</p>
       )}
@@ -342,9 +368,11 @@ function Espera({ nome, copia, tentar }: { nome: string; copia: EstadoCopia; ten
     );
   }
   const pct = copia.tipo === "a_fazer" ? Math.round(copia.fraccao * 100) : null;
+  const ate = copia.tipo === "a_fazer" ? copia.partes[copia.partes.length - 1]?.fim_ms : undefined;
   return (
     <div className="visor-espera">
       <span>{pct === null ? `${nome} está na fila` : `A preparar ${nome} para ver · ${pct}%`}</span>
+      {ate !== undefined && <span>Esta parte ainda não chegou. Já se vê até {duracao(ate)} do bruto.</span>}
       <div className="corte-barra" role="progressbar" aria-label={`Cópia de ${nome}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0}>
         <div style={{ width: `${pct ?? 0}%` }} />
       </div>

@@ -62,6 +62,43 @@ export function pedacoDoTrecho(t: TrechoAVer, duracaoDoBruto: number): Pedaco {
   };
 }
 
+/** Um bocado já pronto da cópia de um bruto comprido (`copias.rs`). Tempos no bruto. */
+export interface Parte {
+  inicio_ms: number;
+  fim_ms: number;
+  url: string;
+}
+
+const daParte = (brutoId: string, n: number) => `${brutoId}#${n}`;
+/** O bruto e a parte de um pedaço feito por `emPartes`; `null` se é o bruto inteiro. */
+export function parteDe(id: string): { bruto_id: string; n: number } | null {
+  const m = /^(.*)#(\d+)$/.exec(id);
+  return m && { bruto_id: m[1], n: Number(m[2]) };
+}
+
+/**
+ * Enquanto a cópia de um bruto comprido se faz, os pedaços dele partem-se pelas partes que já há: cada uma é um ficheiro que
+ * começa em zero. O que ainda não há fica com o id do bruto, que não tem cópia: aí o visor espera. `de` diz de que pedaço
+ * vem cada um.
+ */
+export function emPartes(ps: Pedaco[], partesDe: (brutoId: string) => Parte[]): { pedacos: Pedaco[]; de: number[] } {
+  const de: number[] = [];
+  const pedacos = ps.flatMap((p, i) => {
+    const r: Pedaco[] = [];
+    let a = p.entrada_ms;
+    partesDe(p.bruto_id).forEach((x, n) => {
+      const [ini, fim] = [Math.max(a, x.inicio_ms), Math.min(p.saida_ms, x.fim_ms)];
+      if (fim <= ini || ini !== a) return;
+      r.push({ ...p, bruto_id: daParte(p.bruto_id, n), entrada_ms: ini - x.inicio_ms, saida_ms: fim - x.inicio_ms });
+      a = fim;
+    });
+    if (a < p.saida_ms || r.length === 0) r.push({ ...p, entrada_ms: a });
+    de.push(...r.map(() => i));
+    return r;
+  });
+  return { pedacos, de };
+}
+
 /** Que pedaço e que instante do bruto correspondem a `t` ms da linha do tempo. No fim, fica no último instante. */
 export function ondeEsta(ps: Pedaco[], t: number): { indice: number; no_bruto_ms: number } | null {
   if (ps.length === 0) return null;

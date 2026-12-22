@@ -44,10 +44,12 @@ O ecrã com 675 cortes (tempo em que fica preso, no navegador, com o lado Rust s
 - **Espaço em disco** (`corte/espaco.rs`): diz-se no Entregar, e uma exportação que não cabe não começa.
 - **Navegar** (`src/ecras/aula/`), só a partir de 10 minutos de vídeo: vista geral, capítulos (os da IA, em `ia.capitulos`, ou marcados à
   mão), procurar no que se diz e cortar pelo texto. A linha do tempo abre com 90 s à vista e só desenha o que se vê.
+- **O visor não espera pela cópia inteira** (`corte/copias.rs`, `corte/visorTempo.ts`): num bruto com mais de 4 minutos, o ffmpeg vai deixando
+  bocados de 30 s ao lado da cópia, numa só passagem, e o visor toca os que já há. A percentagem e até onde se vê ficam à vista.
 - **Destino «Aula»**: 16:9, sem limite de duração. A entrega para a Academy **não está ligada**: falta decidir.
 
 ## O que falta
-- **A cópia leve demora** e até acabar não se vê nada no visor. Ideia: fazê-la também em blocos, e o visor tocar os que já há.
+- Saltar para um sítio ainda por copiar espera que a cópia lá chegue: ela faz-se do princípio para o fim.
 - Medir com brutos Sony 4K, com placa gráfica e no computador do Diogo.
 
 ## Várias câmaras ou vários ficheiros da mesma aula (por construir)

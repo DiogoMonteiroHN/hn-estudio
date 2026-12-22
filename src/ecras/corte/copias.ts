@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Bruto, Projecto } from "./projecto";
+import type { Parte } from "./visorTempo";
 
 interface CopiaLeve {
   bruto_id: string;
@@ -19,7 +20,8 @@ export interface EstadoCache {
 
 export type EstadoCopia =
   | { tipo: "a_espera" }
-  | { tipo: "a_fazer"; fraccao: number }
+  /** `partes`: num bruto comprido, os bocados que já se podem ver. */
+  | { tipo: "a_fazer"; fraccao: number; partes: Parte[] }
   | { tipo: "pronta"; url: string }
   /** `comprimido`: a cópia comprimida que havia quando falhou; se chegar outra, tenta-se de novo sozinho. */
   | { tipo: "erro"; mensagem: string; comprimido: string | null };
@@ -73,10 +75,17 @@ export function useCopias(projecto: Projecto, primeiro: string | null) {
       if (vivo.current) setEstados((m) => ({ ...m, [k]: e }));
     };
     setOcupado(true);
-    por({ tipo: "a_fazer", fraccao: 0 });
-    const parar = listen<{ bruto_id: string; fraccao: number }>("copia-progresso", (e) => {
+    por({ tipo: "a_fazer", fraccao: 0, partes: [] });
+    const parar = listen<{ bruto_id: string; fraccao: number; partes?: { inicio_ms: number; fim_ms: number; caminho: string }[] }>("copia-progresso", (e) => {
       if (e.payload.bruto_id === b.id) {
-        setEstados((m) => (m[k]?.tipo === "a_fazer" ? { ...m, [k]: { tipo: "a_fazer", fraccao: e.payload.fraccao } } : m));
+        const { fraccao, partes = [] } = e.payload;
+        setEstados((m) => {
+          const antes = m[k];
+          if (antes?.tipo !== "a_fazer") return m;
+          // As mesmas partes ficam com o mesmo objecto: o visor não recomeça a cada aviso de progresso.
+          const iguais = antes.partes.length === partes.length;
+          return { ...m, [k]: { tipo: "a_fazer", fraccao, partes: iguais ? antes.partes : partes.map((p) => ({ inicio_ms: p.inicio_ms, fim_ms: p.fim_ms, url: convertFileSrc(p.caminho) })) } };
+        });
       }
     });
     copiaLeve(b)
