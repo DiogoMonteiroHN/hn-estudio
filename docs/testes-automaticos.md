@@ -7,6 +7,7 @@ variável não existir, o editor abre as janelas do Windows como sempre**.
 |---|---|
 | `HN_TESTE_IMPORTAR=<caminho de um vídeo>` | «Importar brutos» importa esse ficheiro sem abrir a janela de escolher |
 | `HN_TESTE_EXPORTAR=<pasta>` | «Exportar» grava `<pasta>/<título da peça>.mp4` sem abrir a janela de gravar |
+| `HN_TESTE_MUSICA=<ficheiro>` | «Escolher música» usa esse ficheiro sem abrir a janela de escolher |
 | `HN_FFMPEG`, `HN_FFPROBE`, `HN_WHISPER_CLI` | caminho das ferramentas (por omissão: ao lado do `.exe`, depois o PATH) |
 
 A análise precisa de uma transcrição: num teste sem chaves, escolher o whisper (Definições da transcrição) e ter o

@@ -394,6 +394,8 @@ pub struct GanchosDeTeste {
     pub importar: Option<String>,
     /// `HN_TESTE_EXPORTAR`: pasta para onde exportar sem a janela de gravar.
     pub exportar: Option<String>,
+    /// `HN_TESTE_MUSICA`: ficheiro de música a escolher sem abrir a janela (F2).
+    pub musica: Option<String>,
 }
 
 /// Ganchos só para os testes automáticos (F4, tauri-driver no Windows do GitHub). Só existem se a variável estiver
@@ -401,7 +403,7 @@ pub struct GanchosDeTeste {
 #[tauri::command]
 pub fn teste_ganchos() -> GanchosDeTeste {
     let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
-    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR") }
+    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA") }
 }
 
 #[derive(Serialize)]

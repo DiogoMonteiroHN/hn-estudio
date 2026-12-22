@@ -7,7 +7,7 @@
 // vídeo de teste da Capa). Nada da empresa: o vídeo é gerado (testsrc + sine).
 
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,40 @@ function gerarVideoDoCorte() {
   return saida;
 }
 
+/** Música de teste: 12 s de ruído só de agudos (>4 kHz), para se distinguir do tom de 440 Hz do bruto. */
+function gerarMusica() {
+  const ffmpeg = process.env.FFMPEG;
+  if (!ffmpeg || !existsSync(ffmpeg)) return null;
+  const saida = path.join(aqui, "musica-teste.wav");
+  const r = spawnSync(
+    ffmpeg,
+    ["-y", "-loglevel", "error", "-f", "lavfi", "-i",
+      "anoisesrc=c=pink:a=1:d=12:r=48000:seed=7,highpass=f=4000,highpass=f=4000,volume=3", "-ac", "2", saida],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) {
+    console.warn("música de teste não gerada:", r.stderr || r.error);
+    return null;
+  }
+  return saida;
+}
+
+/** Som de um MP4 exportado: duração, volume integrado (LUFS) e nível só dos agudos (a música de teste). */
+function medirSom(ficheiro) {
+  const correr = (filtro) => {
+    const r = spawnSync(process.env.FFMPEG, ["-hide_banner", "-nostats", "-i", ficheiro, "-vn", "-af", filtro, "-f", "null", "-"], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`não consegui medir o som: ${r.stderr}`);
+    return r.stderr;
+  };
+  const geral = correr("ebur128");
+  const [, h, m, s] = geral.match(/Duration: (\d+):(\d+):([\d.]+)/) ?? [];
+  return {
+    ms: (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000,
+    lufs: Number(geral.slice(geral.lastIndexOf("I:")).match(/I:\s*(-?[\d.]+)/)?.[1]),
+    agudos: Number(correr("highpass=f=4000,highpass=f=4000,volumedetect").match(/mean_volume:\s*(-?[\d.]+)/)?.[1]),
+  };
+}
+
 /** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
 function medidas(ficheiro) {
   const ffprobe = (process.env.FFMPEG ?? "").replace(/ffmpeg-([^\\/]*)$/, "ffprobe-$1");
@@ -144,7 +178,7 @@ async function esperarTexto(browser, texto, timeout, msg) {
   await browser.waitUntil(async () => (await textoDoEcra(browser)).includes(texto), { timeout, interval: 1000, timeoutMsg: msg });
 }
 
-async function testarCorte(browser, erros, pastaExportar) {
+async function testarCorte(browser, erros, pastaExportar, comMusica) {
   const passo = async (nome, fn) => {
     try {
       await fn();
@@ -348,6 +382,65 @@ async function testarCorte(browser, erros, pastaExportar) {
     if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
     if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
   });
+
+  if (!comMusica) return;
+  const semMusica = existsSync(path.join(pastaExportar, "Teste automatico.mp4"))
+    ? medirSom(path.join(pastaExportar, "Teste automatico.mp4"))
+    : null;
+
+  // Música (F2): escolhe-se, toca no visor a acompanhar o relógio, e sai no vídeo exportado.
+  if (!(await passo("música: tocar no visor", async () => {
+    if ((await clicarBotao(browser, "Escolher música")) !== "ok") throw new Error("botão «Escolher música» indisponível");
+    await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
+    await (await browser.$(".visor-regua")).click();
+    await browser.keys("Home");
+    await browser.pause(500);
+    await browser.keys(" ");
+    const ver = () => browser.execute(() => {
+      const p = document.querySelector(".visor-palco");
+      const a = p.querySelector("audio.visor-musica");
+      return { t: Number(p.dataset.t), musica: a.currentTime * 1000, volume: a.volume, parada: a.paused, aTocar: p.dataset.aTocar === "true" };
+    });
+    await browser.waitUntil(async () => (await ver()).t > 1500, { timeout: 15_000, interval: 100, timeoutMsg: "o visor não avançou" });
+    const vistas = [];
+    for (let i = 0; i < 6; i++) {
+      const x = await ver();
+      if (x.aTocar) vistas.push(x);
+      await browser.pause(200);
+    }
+    await foto("94-musica-no-visor");
+    console.log(`[música] ${JSON.stringify(vistas)}`);
+    if (vistas.length < 2) throw new Error("o visor parou cedo demais para ver a música");
+    if (vistas.some((x) => x.parada)) throw new Error("o vídeo tocava e a música não");
+    if (vistas.some((x) => Math.abs(x.musica - x.t) > 350)) throw new Error("a música não acompanha o relógio");
+    if (!vistas.some((x) => x.volume > 0)) throw new Error("a música estava sem volume");
+    await browser.waitUntil(async () => !(await ver()).aTocar, { timeout: 30_000, interval: 300, timeoutMsg: "o visor não chegou ao fim" });
+    await browser.pause(400);
+    if (!(await ver()).parada) throw new Error("a música continuou depois de o visor parar");
+  }))) return;
+
+  await passo("exportar com música", async () => {
+    const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
+    rmSync(mp4, { force: true }); // o da exportação sem música: tem de aparecer um novo
+    const { total } = await visor(browser);
+    if ((await clicarBotao(browser, "Exportar")) !== "ok") throw new Error("botão «Exportar» indisponível");
+    await browser.waitUntil(async () => {
+      const comErro = await browser.execute(() => Boolean(document.querySelector(".corte-erro")));
+      return comErro || (existsSync(mp4) && (await textoDoEcra(browser)).includes("Feito:"));
+    }, { timeout: 300_000, interval: 2000, timeoutMsg: "a exportação com música não acabou em 5 min" });
+    const erro = await browser.execute(() => document.querySelector(".corte-erro")?.textContent ?? "");
+    if (erro) throw new Error(`a exportação deu erro: ${erro}`);
+    await foto("95-exportado-com-musica");
+    const m = medidas(mp4);
+    if (!m || m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${JSON.stringify(m)}`);
+    const som = medirSom(mp4);
+    console.log(`[música] sem: ${JSON.stringify(semMusica)} · com: ${JSON.stringify(som)} · linha do tempo: ${total} ms`);
+    if (!(Math.abs(som.ms - total) < 150)) throw new Error(`o vídeo tem ${som.ms} ms e a linha do tempo ${total}`);
+    if (!(Math.abs(som.lufs + 14) <= 1)) throw new Error(`o volume final é ${som.lufs} LUFS, esperava −14 ±1`);
+    if (!(som.agudos > -45) || (semMusica && !(som.agudos > semMusica.agudos + 15))) {
+      throw new Error(`a música não se ouve no vídeo: agudos a ${som.agudos} dB (sem música: ${semMusica?.agudos})`);
+    }
+  });
 }
 
 /** O que o visor do Corte está a mostrar (atributos do palco e o vídeo que se vê). */
@@ -410,6 +503,8 @@ async function main() {
     process.env.HN_TESTE_IMPORTAR = brutoDoCorte;
     process.env.HN_TESTE_EXPORTAR = pastaExportar;
   }
+  const musica = gerarMusica();
+  if (musica) process.env.HN_TESTE_MUSICA = musica;
 
   const argsDriver = ["--port", String(PORTA)];
   if (process.env.MSEDGEDRIVER) argsDriver.push("--native-driver", process.env.MSEDGEDRIVER);
@@ -539,7 +634,7 @@ async function main() {
     if (!brutoDoCorte) {
       passar("corte ponta a ponta", "saltado: sem ffmpeg para gerar o bruto de teste");
     } else {
-      await testarCorte(browser, erros, pastaExportar);
+      await testarCorte(browser, erros, pastaExportar, Boolean(musica));
     }
     if (video) await testarCapaDaPeca(browser, erros, video);
     else passar("capa da peça no projecto", "saltado: sem ffmpeg para gerar o vídeo de teste");

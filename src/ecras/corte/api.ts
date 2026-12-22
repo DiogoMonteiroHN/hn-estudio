@@ -88,11 +88,11 @@ export const chavesEstado = () => invoke<Record<Servico, boolean>>("chaves_estad
 export const chaveGuardar = (servico: Servico, valor: string) => invoke<void>("chave_guardar", { servico, valor });
 export const chaveApagar = (servico: Servico) => invoke<void>("chave_apagar", { servico });
 
-export interface GanchosDeTeste { importar: string | null; exportar: string | null }
+export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null }
 let ganchos: Promise<GanchosDeTeste> | null = null;
-/** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR); null no uso normal. */
+/** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR / HN_TESTE_MUSICA); null no uso normal. */
 export const testeGanchos = () =>
-  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null })));
+  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null })));
 export const corteSugerir = (projecto: Projecto) => invoke<Sugestao[]>("corte_sugerir", { projecto });
 export const corteMontar = (projecto: Projecto) => invoke<LinhaDoTempo>("corte_montar", { projecto });
 export const corteExportar = (projecto: Projecto, saida: string) =>

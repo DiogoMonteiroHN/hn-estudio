@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
-import { duracao, ficheirosExistem } from "./api";
+import { duracao, ficheirosExistem, testeGanchos } from "./api";
 import type { PropsDoExtra } from "./extras";
 import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
 
@@ -52,7 +52,8 @@ export function Musica({ projecto, alterar }: PropsDoExtra) {
   const escolher = async () => {
     setErro(null);
     try {
-      const c = await open({ multiple: false, filters: [{ name: "Música", extensions: EXTENSOES }] });
+      const gancho = (await testeGanchos()).musica; // só nos testes automáticos
+      const c = gancho ?? (await open({ multiple: false, filters: [{ name: "Música", extensions: EXTENSOES }] }));
       if (typeof c !== "string") return;
       setALer(true);
       const nova = await invoke<DadosDaMusica>("musica_ler", { caminho: c });
