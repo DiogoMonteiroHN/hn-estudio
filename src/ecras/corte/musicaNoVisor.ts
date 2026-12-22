@@ -20,7 +20,14 @@ const SUBIR_MS = 400;
  *  devagar até acertar: com os cortes nas batidas, 0,1 s de atraso já se vê. */
 const DESVIO_S = 0.2;
 const DESVIO_ACEITE_S = 0.02;
-const ACERTO_DA_VELOCIDADE = 0.03;
+/** Quanto maior o atraso, mais depressa se recupera: o de arrancar (à volta de 0,1 s) fica resolvido no primeiro segundo. */
+const ACERTO_POR_SEGUNDO = 2;
+const ACERTO_MAXIMO = 0.15;
+/** A velocidade a que a música toca para voltar ao sítio, com `falta` segundos de atraso (negativo = adiantada). */
+export function velocidadeDaMusica(falta: number): number {
+  if (Math.abs(falta) < DESVIO_ACEITE_S) return 1;
+  return 1 + Math.max(-ACERTO_MAXIMO, Math.min(ACERTO_MAXIMO, falta * ACERTO_POR_SEGUNDO));
+}
 /** O relógio parou de andar (à espera de uma cópia): a música espera também. */
 const RELOGIO_PARADO_MS = 250;
 
@@ -120,8 +127,7 @@ export function useMusicaNoVisor(o: {
     const salta = Math.abs(falta) > (a.paused ? DESVIO_ACEITE_S : DESVIO_S);
     if (a.readyState >= 1 && !a.seeking) {
       if (salta) a.currentTime = alvo;
-      const certo = salta || Math.abs(falta) < DESVIO_ACEITE_S;
-      a.playbackRate = certo ? 1 : 1 + Math.sign(falta) * ACERTO_DA_VELOCIDADE;
+      a.playbackRate = salta ? 1 : velocidadeDaMusica(falta);
     }
     if (a.paused) a.play().catch(() => undefined); // interrompido por uma pausa, ou ainda sem gesto: o visor segue
     const parado = setTimeout(() => a.pause(), RELOGIO_PARADO_MS);
