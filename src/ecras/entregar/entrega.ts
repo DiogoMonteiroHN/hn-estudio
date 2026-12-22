@@ -141,6 +141,7 @@ export function assinatura(p: Projecto): string {
     p.legendas.estilo,
     p.legendas.textos,
     p.motion,
+    p.som,
     p.brutos.map((b) => [b.id, b.original.caminho, b.media.cor.curva, b.media.cor.gamut]),
     p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras, t.claude?.inicios_legenda_ms]),
   ]);

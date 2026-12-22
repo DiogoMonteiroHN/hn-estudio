@@ -38,6 +38,9 @@ pub struct Projecto {
     pub corte: Corte,
     #[serde(default)]
     pub legendas: Legendas,
+    /// Tratamento do som (ecrã Áudio). Por omissão, nenhum.
+    #[serde(default)]
+    pub som: Som,
     #[serde(default)]
     pub capa: Option<Capa>,
     /// Título de abertura, nome em baixo e fecho com logo (F4, `motion/mod.rs`). Tudo desligado por omissão.
@@ -101,6 +104,30 @@ impl Default for ElementoMotion {
             desenho: None,
         }
     }
+}
+
+/// Tratamento do som da peça (ver `corte::som`). Os originais não se tocam.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Som {
+    /// Limpar o ruído de fundo.
+    #[serde(default)]
+    pub limpar: Limpeza,
+    /// Realçar a voz: mais presença e frases com volumes mais próximos.
+    #[serde(default)]
+    pub realcar: bool,
+    /// Volume da voz em relação à música, dB (soma-se ao `volume_db` da música; sem música não se nota, porque o volume
+    /// final é sempre o do destino).
+    #[serde(default)]
+    pub voz_db: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Limpeza {
+    #[default]
+    Nao,
+    Pouco,
+    Muito,
 }
 
 /// A peça do Hub a que o projecto pertence. Lida do Hub (F3); o editor não a refaz.

@@ -19,6 +19,7 @@ export interface Projecto {
   linha_do_tempo: LinhaDoTempo;
   corte: Corte;
   legendas: Legendas;
+  som: Som;
   capa: Capa | null;
   motion: Motion;
 }
@@ -43,6 +44,18 @@ export interface ElementoMotion {
   imagem: string | null;
   /** Com que textos, cor, logo e medidas se desenhou; `null` = por desenhar. */
   desenho: string | null;
+}
+
+export type Limpeza = "nao" | "pouco" | "muito";
+
+/** Tratamento do som (ecrã Áudio; src-tauri/src/corte/som.rs). Por omissão, nenhum. */
+export interface Som {
+  /** limpar o ruído de fundo */
+  limpar: Limpeza;
+  /** mais presença, e as frases com volumes mais próximos */
+  realcar: boolean;
+  /** volume da voz em relação à música, dB (0); sem música não tem efeito */
+  voz_db: number;
 }
 
 export interface Peca {

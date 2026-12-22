@@ -9,6 +9,7 @@ import { Destino } from "./ecras/base/Destino";
 import { Capa } from "./ecras/capa/Capa";
 import Motion from "./ecras/motion/Motion"; // F4
 import Entregar from "./ecras/entregar/Entregar"; // F4
+import Audio from "./ecras/audio/Audio"; // F2
 import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
 import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
@@ -40,7 +41,7 @@ const ESPACOS: Espaco[] = [
   { id: "corte", nome: "Corte", icone: "corte", ecra: Corte }, // F1
   { id: "cor", nome: "Cor", icone: "cor" },
   { id: "motion", nome: "Motion", icone: "motion", ecra: Motion }, // F4
-  { id: "audio", nome: "Áudio", icone: "audio" },
+  { id: "audio", nome: "Áudio", icone: "audio", ecra: Audio }, // F2
   { id: "entregar", nome: "Entregar", icone: "entregar", ecra: Entregar },
 ];
 

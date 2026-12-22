@@ -140,7 +140,7 @@ fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
 
 /// Chave da cópia de um bruto, e se o original está no disco. A ler da cópia comprimida, a chave é a do original
 /// guardado no projecto: no caminho dele pode estar outro vídeo.
-fn chave_do_bruto(b: &Bruto) -> (String, bool) {
+pub(super) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
     let guardado = (b.original.tamanho_bytes, b.original.modificado_em.as_deref());
     let (tamanho, modificado, no_disco) = match arquivo::fonte(b) {
         Ok(arquivo::Fonte::Copia(_)) => (guardado.0, segundos_de(guardado.1), false),
@@ -251,7 +251,7 @@ pub fn medir(pasta_cache: &Path) -> (u64, usize) {
 }
 
 /// Dá a cópia por usada agora. Falhar não faz mal: só fica com a data antiga.
-fn marcar_uso(ficheiro: &Path) {
+pub(super) fn marcar_uso(ficheiro: &Path) {
     if let Ok(f) = fs::OpenOptions::new().append(true).open(ficheiro) {
         let _ = f.set_modified(SystemTime::now());
     }

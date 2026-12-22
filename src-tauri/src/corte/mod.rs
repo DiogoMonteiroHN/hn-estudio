@@ -17,6 +17,7 @@ pub mod musica;
 pub mod scribe;
 pub mod guardadas;
 pub mod importar;
+pub mod som; // F2 · limpar o ruído e realçar a voz
 pub mod sondar;
 pub mod sugerir;
 pub mod whisper;

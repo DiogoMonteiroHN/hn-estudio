@@ -165,8 +165,20 @@ pub fn so_a_fala(palavras: &[Palavra], duracao_ms: i64) -> Option<String> {
     Some(format!("aselect='{}',asetpts=N/SR/TB,", onde.join("+")))
 }
 
+/// O volume da música em relação à voz, já com o volume que o Davi deu à voz (ecrã Áudio). Nunca acima da voz.
+fn abaixo_da_voz(volume_db: f64, voz_db: f64) -> f64 {
+    (volume_db - voz_db).min(VOLUME_MAXIMO_DB)
+}
+
+/// O volume da voz só conta quando há voz: sem fala, a música é o som principal e não há nada a levantar.
+fn com_a_voz(m: &Musica, camara: SomDaCamara, voz_db: f64) -> Musica {
+    let voz_db = if matches!(camara, SomDaCamara::Voz(_)) { voz_db } else { 0.0 };
+    Musica { volume_db: abaixo_da_voz(m.volume_db, voz_db), ..m.clone() }
+}
+
 /// O que vai entre o som dos clips e o volume final: `[ac]` + isto + `loudnorm…`. `k` = entrada da música no ffmpeg.
-pub fn antes_do_volume(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64) -> String {
+pub fn antes_do_volume(m: &Musica, medidas: Medidas, voz_db: f64, k: usize, duracao_ms: i64) -> String {
+    let m = &com_a_voz(m, medidas.camara, voz_db);
     format!("anull[voz];{};[com_musica]", mistura(m, medidas, k, duracao_ms, "voz", "com_musica"))
 }
 
@@ -334,7 +346,7 @@ pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>,
         caminho: caminho.display().to_string(),
         // O visor não mexe no som da câmara: a música é que se ajusta à voz como ela foi gravada.
         ganho_db: match voz {
-            Some(v) => v + m.volume_db.min(VOLUME_MAXIMO_DB) - volume,
+            Some(v) => v + abaixo_da_voz(m.volume_db, p.som.voz_db) - volume,
             None => REFERENCIA_LUFS - volume,
         },
         fala: if voz.is_some() { fala } else { vec![] },
@@ -351,7 +363,9 @@ pub async fn musica_no_visor(app: tauri::AppHandle, projecto: Projecto) -> Resul
 
 #[cfg(test)]
 mod testes {
+    use super::super::som::testes::{desvio, pcm};
     use super::*;
+    use crate::projecto::{Limpeza, Som};
     use std::path::PathBuf;
     use std::process::Command;
 
@@ -540,6 +554,50 @@ mod testes {
         std::fs::remove_file(pasta.join("musica.wav")).unwrap();
         let v = super::super::exportar::verificar(&p);
         assert!(v.iter().any(|x| x.contains("Não encontro a música")), "{v:?}");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Ecrã Áudio: com o som limpo e realçado e a voz mais alta, o vídeo continua certo em tempo e volume, a sala desce,
+    /// e a música fica mais abaixo da voz.
+    #[test]
+    fn exportar_com_o_som_tratado() {
+        let voz = "sine=f=300:d=10:r=48000,volume='if(between(t,3,7),0.8*gt(sin(2*PI*2*t),-0.3),0)':eval=frame[v];\
+                   anoisesrc=c=pink:a=0.02:d=10:r=48000:seed=5[r];[v][r]amix=inputs=2:normalize=0";
+        let (pasta, mut p) = projecto("tratado", voz, MUSICA_AGUDA, &[(3000, 5000), (5000, 7000)]);
+        let musica = p.linha_do_tempo.faixas.pop();
+        let so_voz = exporta(&pasta, &p, "so-voz.mp4");
+        p.som = Som { limpar: Limpeza::Muito, realcar: true, voz_db: 0.0 };
+        let limpo = exporta(&pasta, &p, "limpo.mp4");
+        let sala = |f: &Path| nivel(f, 0.5, 2.5, "anull");
+        assert!(sala(&so_voz) - sala(&limpo) > 6.0, "a sala desceu de {} para {}", sala(&so_voz), sala(&limpo));
+        let d = desvio(&pcm(&limpo), &pcm(&so_voz));
+        assert!(d.abs() <= 96, "a voz desviou-se {d} amostras");
+        for f in [&so_voz, &limpo] {
+            assert!((lufs(f) + 14.0).abs() < 1.0, "volume final {}", lufs(f));
+            assert!((ler(f).unwrap().duracao_ms - 10_000).abs() < 100);
+        }
+        // Com música, 6 dB a mais na voz são 6 dB a menos na música, no exportar e no visor.
+        p.linha_do_tempo.faixas.extend(musica);
+        let antes = exporta(&pasta, &p, "com-musica.mp4");
+        let no_visor = |p: &Projecto| para_o_visor(&pasta.join("copias"), p).unwrap().unwrap().ganho_db;
+        let ganho = no_visor(&p);
+        p.som.voz_db = 6.0;
+        // E um título do Motion por cima: a imagem dele entra no ffmpeg depois dos sons tratados e da música.
+        let png = pasta.join("titulo.png");
+        ffmpeg(&["-f", "lavfi", "-i", "color=c=0xE60F7D:s=180x320,format=rgba", "-frames:v", "1", png.to_str().unwrap()]);
+        p.motion.abertura = serde_json::from_value(serde_json::json!({
+            "ligado": true, "inicio_ms": 0, "duracao_ms": 3000, "imagem": png, "desenho": "t", "textos": []
+        })).unwrap();
+        let depois = exporta(&pasta, &p, "voz-alta.mp4");
+        // A distância entre as duas, e não o nível: o ganho final muda quando as pausas deixam de contar para os LUFS.
+        let distancia = |f: &Path| nivel(f, 4.0, 6.5, "bandpass=f=300:width_type=h:w=40") - musica_em(f, 4.0, 6.5);
+        let mais = distancia(&depois) - distancia(&antes);
+        assert!((5.0..=7.0).contains(&mais), "a música ficou {mais:.1} dB mais longe da voz");
+        assert!((ganho - no_visor(&p) - 6.0).abs() < 0.01);
+        assert!((lufs(&depois) + 14.0).abs() < 1.0);
+        let r = Command::new("ffmpeg").args(["-v", "error", "-ss", "1.5", "-i"]).arg(&depois)
+            .args(["-frames:v", "1", "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+        assert!(r[0] > 200 && r[1] < 60, "o título não está lá: {r:?}");
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

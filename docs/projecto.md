@@ -42,6 +42,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `linha_do_tempo.faixas[]` | lista | `id`, `tipo` (`video`/`audio`), `nome`, `mudo`, `clips[]`, `musica` (abaixo) |
 | `corte` | objecto | `transcricoes[]` e `sugestoes[]` (abaixo) |
 | `legendas` | objecto | `estilo` e `blocos[]` (abaixo) |
+| `som` | objecto | tratamento do som (abaixo); por omissão, nenhum |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
 | `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
 
@@ -75,6 +76,12 @@ até ao fim (ou até acabar o ficheiro). Campos: `caminho` (ficheiro no computad
 `saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz).
 Campo novo com `#[serde(default)]`: a versão do formato não sobe. A mistura (`corte::musica`) baixa a música debaixo
 da voz e o volume final continua a −14 LUFS com a música incluída.
+
+### `som` (ecrã Áudio)
+`limpar` (`nao` por omissão, `pouco`, `muito`: ruído de fundo), `realcar` (falso: mais presença e frases com volumes mais
+próximos) e `voz_db` (0: volume da voz em relação à música, soma-se à distância entre as duas; sem música não tem efeito,
+porque o volume final é o do destino). Campos novos com `#[serde(default)]`: a versão do formato não sobe. `corte::som` trata
+o som inteiro de cada bruto uma vez, na cache das cópias, e o visor e a exportação usam esse mesmo som.
 
 ### `corte`
 - `transcricoes[]`: `bruto_id`, `motor` (ex.: `ElevenLabs Scribe v1`, `whisper.cpp ggml-small`, `sem som`), `lingua`, `palavras[]` com `texto`,

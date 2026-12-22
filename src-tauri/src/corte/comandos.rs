@@ -465,10 +465,11 @@ async fn exportar_agora(
     cancelar: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<exportar::Relatorio, String> {
     let tmp = pasta_temporaria(&app, "exportar")?;
+    let sons = super::copias::pasta(&app)?;
     let fontes = pasta_fontes(&app);
     tauri::async_runtime::spawn_blocking(move || {
         avisar(&app, "exportar", "A medir o volume".into(), None);
-        let r = exportar::exportar(&projecto, std::path::Path::new(&saida), &tmp, fontes.as_deref(), &cancelar, &|f| {
+        let r = exportar::exportar_com(&projecto, std::path::Path::new(&saida), &tmp, &sons, fontes.as_deref(), &cancelar, &|f| {
             avisar(&app, "exportar", "A exportar".into(), Some(f))
         });
         let _ = std::fs::remove_dir_all(&tmp);

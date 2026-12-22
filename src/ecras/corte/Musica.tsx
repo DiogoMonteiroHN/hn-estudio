@@ -117,7 +117,7 @@ export function Musica({ projecto, alterar }: PropsDoExtra) {
               <p className="corte-erro">Não encontro este ficheiro. Liga o disco onde está ou escolhe outra música.</p>
             )}
             <div className="corte-linha">
-              <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={0} passo={1} texto={(v) => (v === 0 ? "igual à voz" : `${-v} dB abaixo da voz`)} onMudar={(volume_db) => mudar({ volume_db })} />
+              <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={0} passo={1} texto={(v) => distanciaAVoz(v, projecto.som.voz_db)} onMudar={(volume_db) => mudar({ volume_db })} />
               <Regua rotulo="Baixar debaixo da voz" valor={musica.baixar_db} min={6} max={20} passo={1} texto={(v) => `cerca de ${v} dB`} onMudar={(baixar_db) => mudar({ baixar_db })} />
               <Regua rotulo="Entrada suave" valor={musica.entrada_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ entrada_ms: Math.round(s * 1000) })} />
               <Regua rotulo="Saída suave" valor={musica.saida_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ saida_ms: Math.round(s * 1000) })} />
@@ -130,9 +130,14 @@ export function Musica({ projecto, alterar }: PropsDoExtra) {
   );
 }
 
+/** A distância a que fica mesmo, já com o «Volume da voz» do ecrã Áudio; a música nunca passa a voz (musica.rs). */
+const distanciaAVoz = (volume: number, voz: number) => {
+  const abaixo = Math.max(0, voz - volume);
+  return abaixo === 0 ? "igual à voz" : `${abaixo} dB abaixo da voz`;
+};
 const segundos = (s: number) => `${String(s).replace(".", ",")} s`;
 
-function Regua(props: {
+export function Regua(props: {
   rotulo: string;
   valor: number;
   min: number;

@@ -15,6 +15,7 @@ das legendas, e podem afinar-se.
 | Cor | S-Log3 → Rec.709 **só técnico** (fórmulas da Sony + ombro nas altas luzes). Nenhum filtro de estilo por omissão: a cor da unha tem de ser a real. HLG, S-Log2, PQ e curvas desconhecidas são recusadas, porque ainda não há conversão. | `cor.rs` |
 | Exportação | MP4, H.264, **30 fps** (do destino), som AAC 48 kHz, −14 LUFS / −1 dBTP, com o mesmo ganho do princípio ao fim (as pausas não sobem e descem). Nunca grava por cima de um bruto nem da música; escreve em `.parte.mp4` e só no fim muda o nome. | `exportar.rs` |
 | Voz e música | A voz fica sempre acima da música. As duas põem-se ao mesmo volume antes de misturar; a música fica 10 dB abaixo e desce mais ~12 dB enquanto se fala (afinável, nunca acima da voz). Peça sem fala: a música é o som principal e o som da câmara não sobe. | `musica.rs` |
+| Limpar e realçar | Desligado até o Davi o pedir. O ruído mede-se em cada bruto; a voz mantém o volume que tinha e não se atrasa em relação à imagem. O visor e a exportação usam o mesmo som tratado. Os originais não se tocam. | `som.rs` |
 
 ⚠️ Afinado sem brutos reais do Davi: as margens (sobretudo os 0,1 s de cada lado de um corte) confirmam-se com o
 primeiro bruto verdadeiro.

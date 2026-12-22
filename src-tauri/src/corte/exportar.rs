@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::{cor, ferramentas, legendas, musica};
+use super::{cor, ferramentas, legendas, musica, som};
 use crate::motion; // F4
 use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 
@@ -75,8 +75,9 @@ fn atempo(vel: f64) -> String {
     partes.join(",")
 }
 
-/// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume).
-pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_bruto: &dyn Fn(&str) -> bool, com_video: bool, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
+/// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume). `entrada_do_som` diz em que entrada do
+/// ffmpeg está o som de cada bruto: a do próprio bruto, a do som tratado (`som.rs`), ou nenhuma.
+pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, com_video: bool, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
     let d = &p.destino;
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let mut g = Vec::new();
@@ -117,8 +118,8 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
             g.push(f);
             juntar.push_str(&format!("[v{i}]"));
         }
-        if com_audio_por_bruto(&b.id) {
-            let mut f = format!("[{k}:a]atrim=start={ini}:end={fim},asetpts=PTS-STARTPTS");
+        if let Some(s) = entrada_do_som(&b.id) {
+            let mut f = format!("[{s}:a]atrim=start={ini}:end={fim},asetpts=PTS-STARTPTS");
             if (vel - 1.0).abs() > 1e-6 {
                 f.push(',');
                 f.push_str(&atempo(vel));
@@ -147,7 +148,9 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], com_audio_por_br
     g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1[ac]"));
     if com_video {
         g.push(format!("{juntar}concat=n={n}:v=1:a=0[vc]"));
-        let primeira = entradas.len() + usize::from(musica::musica_do_projecto(p).is_some());
+        // Pela ordem de `entradas_args`: brutos, sons tratados, música e só depois os PNG.
+        let tratados = entradas.iter().filter_map(|e| entrada_do_som(e)).filter(|s| *s >= entradas.len()).count();
+        let primeira = entradas.len() + tratados + usize::from(musica::musica_do_projecto(p).is_some());
         let imagens_do_fecho = ((t1 * fps).round() - (t0 * fps).round()) as i64;
         let ass = com_legendas.then_some("ass=filename=legendas.ass:fontsdir=fontes");
         g.extend(motion::filtros(camadas, primeira, d.altura, fps, imagens_do_fecho, ass));
@@ -380,6 +383,11 @@ pub(super) fn correr(mut c: std::process::Command, cancelar: &AtomicBool, linha:
 /// Exporta. `progresso` recebe 0–1 durante a segunda passagem; `cancelar` a verdadeiro pára o ffmpeg.
 /// Escreve em `<nome>.parte.mp4` e só muda o nome no fim: uma falha não estraga o ficheiro que lá estava.
 pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
+    exportar_com(p, saida, pasta_tmp, &pasta_tmp.join("som"), fontes, cancelar, progresso)
+}
+
+/// O mesmo, com a pasta onde ficam os sons tratados (a cache das cópias: o visor já lá pôs os que se ouviram).
+pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
     let problemas = verificar(p);
     if !problemas.is_empty() {
         return Err(problemas.join(" "));
@@ -403,7 +411,20 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
             entradas.push(c.bruto_id.clone());
         }
     }
-    let com_som = |id: &str| p.brutos.iter().find(|b| b.id == id).map(|b| b.media.audio.is_some()).unwrap_or(false);
+    // Som de cada bruto: o dele ou, com «limpar» ou «realçar» ligados, o tratado, que entra a seguir aos brutos.
+    let mut tratados: Vec<PathBuf> = Vec::new();
+    let mut onde_esta_o_som: Vec<Option<usize>> = Vec::new();
+    for (k, id) in entradas.iter().enumerate() {
+        let b = p.brutos.iter().find(|b| &b.id == id).ok_or("clip sem bruto")?;
+        onde_esta_o_som.push(match som::tratado(sons, b, &p.som, cancelar)? {
+            Some(f) => {
+                tratados.push(f);
+                Some(entradas.len() + tratados.len() - 1)
+            }
+            None => b.media.audio.is_some().then_some(k),
+        });
+    }
+    let com_som = |id: &str| entradas.iter().position(|e| e == id).and_then(|k| onde_esta_o_som[k]);
 
     // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
@@ -426,7 +447,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
 
     let musica_da_peca = musica::musica_do_projecto(p);
     let entradas_args = |cmd: &mut std::process::Command| {
-        for f in &ficheiros {
+        for f in ficheiros.iter().chain(&tratados) {
             cmd.arg("-i").arg(f);
         }
         // A música (se houver) é a última entrada.
@@ -469,7 +490,7 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
                 },
                 musica: medir(Some(&m.caminho), &musica::grafo_da_medida(m, duracao_ms))?,
             };
-            musica::antes_do_volume(m, medidas, entradas.len(), duracao_ms)
+            musica::antes_do_volume(m, medidas, p.som.voz_db, entradas.len() + tratados.len(), duracao_ms)
         }
         None => String::new(),
     };
@@ -622,7 +643,7 @@ mod testes {
         let mut lut = String::from("LUT_3D_SIZE 2\n");
         for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
         std::fs::write(pasta.join("sgamut3cine.cube"), lut).unwrap();
-        let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, &[], 0, "anull");
+        let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| Some(0), true, false, &[], 0, "anull");
         let o = Command::new("ffmpeg").current_dir(&pasta)
             .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
                    "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])
@@ -779,7 +800,7 @@ mod testes {
             let mut p = novo("gama", None);
             p.brutos.push(b);
             p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
-            let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| true, true, false, &[], 0, "anull");
+            let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| Some(0), true, false, &[], 0, "anull");
             let o = Command::new("ffmpeg").current_dir(&pasta)
                 .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
                        "-f", "rawvideo", "-pix_fmt", "yuv420p", "-", "-map", "[aout]", "-f", "null", "/dev/null"])

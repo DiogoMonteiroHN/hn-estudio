@@ -24,8 +24,8 @@ const ECRAS = [
   { id: "planos", barra: "Planos", titulo: "Lista de planos" },
   { id: "corte", barra: "Corte", titulo: "Começar uma peça" },
   { id: "cor", barra: "Cor", titulo: "Cor", tambem: "em breve" },
-  { id: "motion", barra: "Motion", titulo: "Motion", tambem: "em breve" },
-  { id: "audio", barra: "Áudio", titulo: "Áudio", tambem: "em breve" },
+  { id: "motion", barra: "Motion", titulo: "Motion" },
+  { id: "audio", barra: "Áudio", titulo: "Áudio", tambem: "Nenhum projecto aberto" },
   { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
   { id: "capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
@@ -531,6 +531,49 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     if (!(som.agudos > -45) || (semMusica && !(som.agudos > semMusica.agudos + 15))) {
       throw new Error(`a música não se ouve no vídeo: agudos a ${som.agudos} dB (sem música: ${semMusica?.agudos})`);
     }
+  });
+  // Ecrã Áudio (F2): liga-se o tratamento, ouve-se no visor antes e depois, e o vídeo sai certo em tempo e volume.
+  await passo("áudio: limpar e realçar", async () => {
+    const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
+    const antes = medirSom(mp4);
+    const somDoVisor = () => browser.execute(() => document.querySelector(".visor-palco")?.dataset.som ?? "");
+    const esperarSom = (som, ms) =>
+      browser.waitUntil(async () => (await somDoVisor()) === som, { timeout: ms, interval: 200, timeoutMsg: `o visor não passou ao som «${som}»` });
+    const carregar = async (texto) => {
+      const r = await clicarBotao(browser, texto);
+      if (r !== "ok") throw new Error(`botão «${texto}»: ${r}`);
+    };
+    await browser.execute(() => window.__hnTeste.ir("audio"));
+    await esperarTexto(browser, "Limpar o ruído", 20_000, "o Áudio não abriu o projecto");
+    if ((await somDoVisor()) !== "origem") throw new Error("o tratamento devia vir desligado");
+    const inicio = Date.now();
+    await carregar("Muito");
+    await carregar("Realçar a voz");
+    await esperarTexto(browser, "Som tratado aproximado", 90_000, "o som tratado não ficou pronto para o visor");
+    await esperarSom("tratado", 5000);
+    const demorou = Date.now() - inicio;
+    await browser.execute(() => document.querySelector(".visor-tocar").click());
+    const t = () => browser.execute(() => Number(document.querySelector(".visor-palco").dataset.t));
+    await browser.waitUntil(async () => (await t()) > 800, { timeout: 15_000, interval: 100, timeoutMsg: "o visor não tocou o som tratado" });
+    await carregar("Som antes");
+    await esperarSom("origem", 5000);
+    await carregar("Depois");
+    await esperarSom("tratado", 5000);
+    await foto("95b-audio");
+    const { total } = await visor(browser);
+    await voltarAoCorte(browser);
+    rmSync(mp4, { force: true });
+    await exportarNoEntregar(browser, mp4);
+    const depois = medirSom(mp4);
+    console.log(`[áudio] tratar: ${demorou} ms · antes: ${JSON.stringify(antes)} · depois: ${JSON.stringify(depois)}`);
+    if (!(Math.abs(depois.ms - total) < 150)) throw new Error(`o vídeo tem ${depois.ms} ms e a linha do tempo ${total}`);
+    if (!(Math.abs(depois.lufs + 14) <= 1)) throw new Error(`o volume final é ${depois.lufs} LUFS, esperava −14 ±1`);
+    // Volta a ficar desligado, como estava.
+    await browser.execute(() => window.__hnTeste.ir("audio"));
+    await esperarTexto(browser, "Limpar o ruído", 20_000, "o Áudio não voltou a abrir");
+    await carregar("Não");
+    await carregar("Realçar a voz");
+    await esperarSom("origem", 5000);
   });
   // Cópias comprimidas (F2): fazem-se, e com os originais fora do sítio o editor vive delas; quando voltam, usa-os.
   await passo("sem o original: usa a cópia comprimida", async () => {

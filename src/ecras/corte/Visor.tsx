@@ -10,6 +10,7 @@ import { useLeitor } from "./leitor";
 import { CamadasDoMotion } from "../motion/CamadasDoMotion";
 import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
+import { useSomNoVisor } from "./somNoVisor"; // F2
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCursor, type TrechoAVer } from "./visorEventos";
 import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, ondeEsta, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
@@ -37,13 +38,19 @@ export function Visor({ projecto }: PropsDoExtra) {
 
   const [primeiro, setPrimeiro] = useState<string | null>(null);
   const copias = useCopias(projecto, primeiro);
-  const urlDe = useCallback(
+  const urlDaCopia = useCallback(
     (id: string) => {
       const c = copias.porBruto[id];
       return c?.tipo === "pronta" ? c.url : null;
     },
     [copias.porBruto],
   );
+  // F2: com «limpar» ou «realçar» ligados toca-se a cópia com o som tratado; «Antes» volta ao som de origem.
+  const [antes, setAntes] = useState(false);
+  const usados = useMemo(() => [...new Set(pedacos.map((p) => p.bruto_id))], [pedacos]);
+  const som = useSomNoVisor({ projecto, usados, urlDaCopia });
+  const somTratado = som.urlDe;
+  const urlDe = useCallback((id: string) => (antes ? null : somTratado(id)) ?? urlDaCopia(id), [antes, somTratado, urlDaCopia]);
   const leitor = useLeitor(pedacos, urlDe, trecho ? 0 : fechoMs(projecto));
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
@@ -166,6 +173,12 @@ export function Visor({ projecto }: PropsDoExtra) {
         </div>
         <div className="corte-linha">
           {trecho && <Botao onClick={voltarALinha}>Voltar à linha do tempo</Botao>}
+          {som.ligado && (
+            <div className="corte-linha" role="group" aria-label="Som antes e depois">
+              <Botao className="visor-liga" aria-pressed={antes} onClick={() => setAntes(true)}>Som antes</Botao>
+              <Botao className="visor-liga" aria-pressed={!antes} onClick={() => setAntes(false)}>Depois</Botao>
+            </div>
+          )}
           {!trecho && blocos.length > 0 && (
             <Botao className="visor-liga" aria-pressed={verLegendas} onClick={() => setVerLegendas(!verLegendas)}>Legendas</Botao>
           )}
@@ -183,6 +196,7 @@ export function Visor({ projecto }: PropsDoExtra) {
         data-pedacos={pedacos.length}
         data-a-tocar={aTocar}
         data-copia={copia?.tipo}
+        data-som={bruto && !antes && somTratado(bruto.id) ? "tratado" : "origem"}
       >
         <div className="visor-quadro" style={{ aspectRatio: `${largura} / ${altura}` }} onClick={alternar}>
           {([0, 1] as const).map((k) => (
@@ -221,8 +235,9 @@ export function Visor({ projecto }: PropsDoExtra) {
           <span className="mono visor-relogio">{relogio(t)} / {relogio(total)}</span>
           {bruto && <span className="mut visor-bruto">{bruto.nome}</span>}
         </div>
-        <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); }} />
+        <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); }} />
       </div>
+      {som.nota && <p className="mut">{antes ? "A ouvir o som de origem." : som.nota}</p>}
       {musica.nota && <p className="mut">{musica.nota}</p>}
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
     </section>
