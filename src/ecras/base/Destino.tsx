@@ -56,12 +56,14 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
         estadoHub={nav.ligacaoHub}
       >
         <Botao onClick={() => nav.ir("inicio", null)}>Voltar à fila</Botao>
-        <Botao variante="principal" grande disabled={escolhidos.length === 0} onClick={() => nav.ir("corte", peca)}>
-          Confirmar e começar o corte
+        <Botao variante="principal" grande onClick={() => nav.ir("corte", peca)}>
+          {escolhidos.length ? "Confirmar e começar o corte" : "Começar o corte"}
         </Botao>
       </Cabecalho>
       <p className="mut sem-margem">
-        Vem fechado do criativo no Hub. Só confirmas; mudar é excepção e a alteração volta à peça.
+        {escolhidos.length
+          ? "Vem fechado do criativo no Hub. Só confirmas; mudar é excepção e a alteração volta à peça."
+          : "A peça não diz no Hub para onde vai. O corte começa em Reels (1080×1920); podes mudar no topo do Corte."}
       </p>
 
       <div className="destino-grelha">
@@ -95,24 +97,22 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
           )}
         </section>
 
-        <Cartao titulo="O que fica fixado" className="destino-fixado">
-          {primeiro && (
-            <div className="destino-resumo">
-              <div className="bloco-chip cresce">
-                <div className="mut pequeno forte">Sequência de trabalho</div>
-                <div className="forte maior">
-                  {primeiro.largura}×{primeiro.altura} · {primeiro.proporcao}
-                </div>
-                <div className="mut pequeno">
-                  {umSoCorte
-                    ? escolhidos.length > 1
-                      ? `Os ${escolhidos.length} destinos partilham o mesmo formato: um só corte.`
-                      : "Um destino, um corte."
-                    : `Sai em ${formatos.size} formatos (${[...formatos].join(", ")}): cada um do mesmo corte, reenquadrado.`}
-                </div>
+        {primeiro && <Cartao titulo="O que fica fixado" className="destino-fixado">
+          <div className="destino-resumo">
+            <div className="bloco-chip cresce">
+              <div className="mut pequeno forte">Sequência de trabalho</div>
+              <div className="forte maior">
+                {primeiro.largura}×{primeiro.altura} · {primeiro.proporcao}
+              </div>
+              <div className="mut pequeno">
+                {umSoCorte
+                  ? escolhidos.length > 1
+                    ? `Os ${escolhidos.length} destinos partilham o mesmo formato: um só corte.`
+                    : "Um destino, um corte."
+                  : `Sai em ${formatos.size} formatos (${[...formatos].join(", ")}): cada um do mesmo corte, reenquadrado.`}
               </div>
             </div>
-          )}
+          </div>
           <div className="tabela-rolar">
             <table className="tabela">
               <thead>
@@ -142,7 +142,7 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
             passam a sair certos. As durações são para planear: as redes mudam-nas, e o editor avisa (sem impedir)
             quando o vídeo sai da faixa.
           </div>
-        </Cartao>
+        </Cartao>}
       </div>
     </div>
   );
