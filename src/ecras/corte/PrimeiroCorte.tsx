@@ -8,6 +8,7 @@ import { semEstesCortes } from "../ia/decisoes"; // olhos
 import { reencaixarTextos, type TextoCorrigido } from "./edicao";
 import type { Edicao } from "./edicaoDoProjecto";
 import { EditarLegendas } from "./EditarLegendas";
+import { cortesPorDecidir } from "../montar/aSeguir";
 import type { NoMontar } from "../montar/contexto";
 import { type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
 import {
@@ -421,7 +422,7 @@ function intervalo(s: Sugestao) {
 function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Edicao["mudarCorte"] }) {
   const [verDecididas, setVerDecididas] = useState(false);
   const nomes = useMemo(() => Object.fromEntries(projecto.brutos.map((b) => [b.id, b.nome])), [projecto.brutos]);
-  const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente");
+  const pendentes = cortesPorDecidir(projecto); // as perguntas da IA respondem-se no cartão dela
   const decididas = projecto.corte.sugestoes.filter((s) => s.estado !== "pendente");
   const poupado = projecto.corte.sugestoes
     .filter((s) => s.estado === "aceite")
