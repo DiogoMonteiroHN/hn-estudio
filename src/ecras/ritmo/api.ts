@@ -103,6 +103,6 @@ export interface Versao {
 export const versoesPlanear = (projecto: Projecto) => invoke<Versao[]>("versoes_planear", { projecto });
 export const versoesProjecto = (projecto: Projecto, v: Pick<Versao, "abertura" | "lingua">) =>
   invoke<Projecto>("versoes_projecto", { projecto, abertura: v.abertura, lingua: v.lingua });
-/** Traduz o que falta (ou tudo) com a chave da Anthropic do Davi. */
+/** Traduz o que falta (ou tudo) pelo Hub, com a sessão de quem entrou. */
 export const versoesTraduzir = (projecto: Projecto, lingua: string, deNovo: boolean) =>
   invoke<{ traducao: Traducao; novas: number; dolares: number }>("versoes_traduzir", { projecto, lingua, deNovo });

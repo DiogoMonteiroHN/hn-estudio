@@ -241,15 +241,15 @@ pub struct Traduzido {
 
 /// Traduz o que falta (ou tudo, com `de_novo`). O que já estava, e o que alguém corrigiu, fica.
 #[tauri::command]
-pub async fn versoes_traduzir(projecto: Projecto, lingua: String, de_novo: bool) -> Result<Traduzido, String> {
+pub async fn versoes_traduzir(app: tauri::AppHandle, projecto: Projecto, lingua: String, de_novo: bool) -> Result<Traduzido, String> {
     let todas = a_traduzir(&projecto);
     let guardada = traducao(&projecto, &lingua).cloned().unwrap_or(Traducao { lingua: lingua.clone(), ..Default::default() });
     let faltam: Vec<(String, String)> = todas.iter().filter(|(c, o)| de_novo || frase(&guardada, c, o).is_none()).cloned().collect();
     if faltam.is_empty() {
         return Ok(Traduzido { traducao: guardada, novas: 0, dolares: 0.0 });
     }
-    let chave = crate::corte::chaves::ler(crate::corte::chaves::Servico::Anthropic).ok_or("falta a chave da Anthropic: põe-a no Montar, em «Definições da transcrição»")?;
-    let (textos, dolares) = traduzir::traduzir(&chave, &lingua, &todas, &faltam).await?;
+    let cliente = crate::ia::ligacao::cliente(&app, crate::hub::ia::Operacao::Texto).await?;
+    let (textos, dolares) = traduzir::traduzir(&cliente, &lingua, &todas, &faltam).await?;
     Ok(Traduzido { novas: faltam.len(), traducao: juntar(guardada, &todas, faltam, textos), dolares })
 }
 

@@ -1,4 +1,4 @@
-//! Traduzir as legendas e os textos do vídeo com o Claude, com a chave que o Davi pôs no editor. Mesma maneira de falar com
+//! Traduzir as legendas e os textos do vídeo com o Claude, pelo Hub (`ia/ligacao.rs`). Mesma maneira de falar com
 //! ele que em `corte/claude.rs`: saída estruturada, modelo de reserva do lado do servidor e recusa tratada.
 //! O Claude devolve números de frases; as que faltarem, repetirem ou não existirem fazem falhar o pedido, para nunca sair
 //! um vídeo com uma legenda a menos.
@@ -75,10 +75,9 @@ fn aplicar(quais: &[usize], r: &Resposta) -> Result<Vec<String>, String> {
 }
 
 /// Traduz `faltam` (que estão em `todas`, o contexto). Devolve os textos pela mesma ordem e quanto custou.
-pub async fn traduzir(chave: &str, lingua: &str, todas: &[(String, String)], faltam: &[(String, String)]) -> Result<(Vec<String>, f64), String> {
+pub async fn traduzir(cliente: &anthropic::Client, lingua: &str, todas: &[(String, String)], faltam: &[(String, String)]) -> Result<(Vec<String>, f64), String> {
     let lingua = nome_da_lingua(lingua).ok_or("o editor ainda não traduz para essa língua")?;
     let quais: Vec<usize> = faltam.iter().filter_map(|f| todas.iter().position(|t| t == f)).collect();
-    let cliente = anthropic::Client::new(chave.to_string()).map_err(|e| format!("não consegui preparar o Claude: {e}"))?;
     let mut gasto = crate::ia::custo::Gasto::default();
     let mut textos = Vec::with_capacity(quais.len());
     for grupo in quais.chunks(POR_PEDIDO) {
@@ -87,11 +86,7 @@ pub async fn traduzir(chave: &str, lingua: &str, todas: &[(String, String)], fal
             .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
             .add_beta("server-side-fallback-2026-07-01")
             .fallbacks(BetaFallbacksParam::Default);
-        let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(|e| match e {
-            anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::Authentication => "a Anthropic recusou a chave: confirma-a nas definições".to_string(),
-            anthropic::CallError::Api(e) if e.kind() == anthropic::ApiErrorKind::RateLimit => "a Anthropic pede para esperar (limite de pedidos): tenta daqui a pouco".to_string(),
-            outro => format!("não consegui falar com o Claude: {outro}"),
-        })?;
+        let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
         gasto.juntar(r.message.model.as_ref(), &r.message.usage);
         let resposta = r.parsed_output.map_err(|e| match e {
             BetaOutputError::Refusal(_) => "o Claude recusou traduzir estes textos; podes escrevê-los à mão".to_string(),

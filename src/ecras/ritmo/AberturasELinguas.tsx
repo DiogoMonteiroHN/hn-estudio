@@ -215,7 +215,8 @@ function Lingua({ p, lingua, falta, mudar }: { p: Projecto; lingua: string; falt
       await mudar((x) => comTraducao(x, r.traducao));
       if (r.novas > 0) setNota({ bem: true, texto: `Traduzido: ${r.novas} frases, por ${r.dolares.toFixed(2).replace(".", ",")} dólares.` });
     } catch (e) {
-      setNota({ bem: false, texto: `Não ficou traduzido: ${String(e)}.` });
+      const porque = String(e).replace(/\.$/, "");
+      setNota({ bem: false, texto: `Não ficou traduzido. ${porque.charAt(0).toUpperCase()}${porque.slice(1)}.` });
     } finally {
       setATraduzir(false);
     }
