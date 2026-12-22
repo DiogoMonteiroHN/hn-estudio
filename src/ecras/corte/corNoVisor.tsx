@@ -21,11 +21,14 @@ const ouvir = (f: () => void) => {
   };
 };
 
+/** A cor que se está a arrastar agora, ou `null`. */
+export const usePreviaDaCor = () => useSyncExternalStore(ouvir, () => previa);
+
 const FILTRO = "hn-cor-do-clip";
 
 /** A cor do clip que se está a ver, ou `null` se não há nada para mudar. */
 export function useCorDoClip(projecto: Projecto, clipId: string | undefined, vista: VistaDaCor): AjusteDeCor | null {
-  const p = useSyncExternalStore(ouvir, () => previa);
+  const p = usePreviaDaCor();
   if (!clipId || vista === "antes") return null;
   const cor =
     p?.clip_id === clipId

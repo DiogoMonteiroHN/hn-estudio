@@ -131,6 +131,15 @@ acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por b
 `src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
 versão do formato não sobe.
 
+### `imagem.clips[]` (cor avançada, acabamento e efeitos; `docs/motor-da-imagem.md`)
+`clip_id` diz de que clip é; sem entrada, o clip não tem nada disto. Aplica-se depois do `cor` do clip. Um clip dividido ou
+montado outra vez herda a entrada do antigo (`edicao.ts`).
+- `rodas` (null ou `sombras`, `meios`, `luzes`, cada uma `[R, G, B, brilho]` de −1 a 1) e `curvas` (quatro listas de pontos
+  `[entrada, saída]` de 0 a 1: todos os canais, R, G, B; vazia = recta).
+- `uma_cor` (null ou): `centro` (0 a 360°), `largura` (5 a 90°) e `minimo` (0 a 1, quão viva) dizem que cor é; `tom` (−60 a 60°),
+  `forca` e `luz` (−100 a 100) o que lhe acontece.
+- `nitidez`, `cantos` e `grao`: 0 a 100.
+
 ## Exemplo mínimo
 ```json
 {

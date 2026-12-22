@@ -8,6 +8,7 @@ import { useCopias, type EstadoCopia } from "./copias";
 import { estiloDaCor, FiltroDaCor, useCorDoClip, type VistaDaCor } from "./corNoVisor"; // F1
 import type { NoMontar } from "../montar/contexto";
 import { useLeitor } from "./leitor";
+import { TelaDaImagem, useImagemNoVisor } from "../imagem/ImagemNoVisor"; // imagem
 import { CamadasDoMotion } from "../motion/CamadasDoMotion";
 import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
@@ -58,7 +59,9 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
 
   const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
-  const cor = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
+  const imagem = useImagemNoVisor(projecto, pedaco?.clip_id, vistaDaCor); // imagem: quando há, também faz a cor simples
+  const corSimples = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
+  const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
   const blocos = useLegendas(projecto);
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
@@ -204,6 +207,9 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
           {([0, 1] as const).map((k) => (
             <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} style={k === leitor.activo ? estiloDaCor(cor) : undefined} />
           ))}
+          {imagem.ha && copia?.tipo === "pronta" && (
+            <TelaDaImagem imagem={imagem} t={t} fps={projecto.destino.fps} vista={vistaDaCor} destino={[largura, altura]} />
+          )}
           <FiltroDaCor cor={cor} vista={vistaDaCor} />
           <audio {...musica.props} />
           <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />
@@ -242,6 +248,7 @@ export function Visor({ projecto, vistaDaCor = "depois" }: Pick<NoMontar, "proje
       </div>
       {som.nota && <p className="mut">{antes ? "A ouvir o som de origem." : som.nota}</p>}
       {musica.nota && <p className="mut">{musica.nota}</p>}
+      {imagem.erro && <p className="corte-aviso" role="status">{imagem.erro}</p>}
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}
     </section>
   );

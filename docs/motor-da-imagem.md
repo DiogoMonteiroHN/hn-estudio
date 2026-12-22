@@ -1,0 +1,39 @@
+# Motor da imagem — como o visor e o vídeo saem iguais
+
+Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabamento, efeitos e luz.
+
+## A decisão
+**As contas fazem-se uma vez, no Rust. O visor e a exportação só aplicam o resultado.**
+
+| O quê | Quem faz a conta | No visor | Na exportação |
+|---|---|---|---|
+| Cor (ajuste simples, rodas, curvas, mudar só uma cor) | `imagem/tabelas.rs`: tabelas de cor por clip | WebGL2, `ecras/imagem/motor.ts` | ffmpeg: `lut1d`, `colorchannelmixer`, `lut3d` |
+| Acabamento (nitidez, cantos, grão) | números do clip | o mesmo programa WebGL2 | `imagem/motor.rs`, fotograma a fotograma |
+
+- **Tabelas:** uma curva por canal com 1024 pontos e a matriz da saturação (o ajuste de sempre), outra de 1024 para rodas e
+  curvas, e um cubo de 33×33×33 para «mudar só uma cor». Os dois lados leem entre pontos da mesma maneira (em linha recta
+  e, no cubo, por tetraedros).
+- **Acabamento:** uma tabela não chega, porque cada ponto depende dos vizinhos ou do sítio. São três contas curtas escritas
+  duas vezes (Rust e placa gráfica), de propósito pequenas, e é isso que o teste compara. O grão é ruído calculado só com
+  números inteiros: sai igual ponto por ponto.
+- **Dois caminhos na exportação:** só com cor, tudo num ffmpeg, como sempre. Com acabamento, um ffmpeg lê, corta e faz a
+  cor, o motor trata os fotogramas (vários ao mesmo tempo) e outro ffmpeg junta letras, som e grava (`imagem/ponte.rs`).
+- **Ordem:** S-Log3 → Rec.709 (como hoje) → tamanho do destino → ajuste simples → rodas e curvas → uma só cor → nitidez →
+  cantos → grão → títulos e legendas. A cor faz-se já no tamanho do vídeo final, que é o que o visor tem.
+- **Sem cor profissional num plano, nada muda** em relação ao que havia: mesmo filtro no visor, mesmas contas no vídeo.
+
+## Porque não de outra forma
+- *Escrever cada efeito em filtros do ffmpeg e outra vez no visor:* é o que havia. Dá para cinco cursores; com keyframes e
+  misturas os dois lados iam divergir.
+- *Exportar pelo próprio visor:* sairia igual por construção, mas obrigava a janela a estar aberta e à vista até ao fim, e
+  impedia o render noutra máquina.
+
+## O teste
+`node scripts/comparar-imagem/comparar.mjs` passa a mesma carta de cores pelos dois lados e compara ponto a ponto. Falha se a
+diferença média passar de 0,6 (em 255) ou se um ponto diferir mais de 6. Corre-se sempre que se mexer em `tabelas.rs`,
+`motor.rs` ou `motor.ts`. Precisa do Playwright, que não é dependência do editor. Os testes do Rust cobrem as contas e o
+vídeo gravado.
+
+## Limites conhecidos
+- O visor toca cópias de 720 px: a nitidez vê-se nele mais suave do que no vídeo feito a partir do original.
+- Sem WebGL2 o visor mostra só o ajuste simples e di-lo; o vídeo sai completo.

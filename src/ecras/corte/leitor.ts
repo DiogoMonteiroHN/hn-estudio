@@ -277,6 +277,8 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     ref: ligar[k],
     preload: "auto" as const,
     playsInline: true,
+    // Sem isto o motor da imagem não podia ler os fotogramas (o vídeo vem de outro endereço).
+    crossOrigin: "anonymous" as const,
     onLoadedMetadata: () => assentar(k),
     onSeeked: () => assentar(k),
     onError: () => {

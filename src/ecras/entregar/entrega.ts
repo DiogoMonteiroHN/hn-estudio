@@ -133,7 +133,7 @@ export const estadoDaEntrega = (projectoId: string): EstadoDaEntrega => estadoDe
 export const useEntrega = (projectoId: string): EstadoDaEntrega =>
   useSyncExternalStore(ouvir, () => estadoDe(projectoId));
 
-/** Resumo do que decide o vídeo: muda se mudarem os cortes, as legendas, a música, a cor ou o destino. */
+/** Resumo do que decide o vídeo: muda se mudarem os cortes, as legendas, a música, a cor, os efeitos ou o destino. */
 export function assinatura(p: Projecto): string {
   const texto = JSON.stringify([
     p.linha_do_tempo,
@@ -142,6 +142,7 @@ export function assinatura(p: Projecto): string {
     p.legendas.textos,
     p.motion,
     p.som,
+    p.imagem,
     p.brutos.map((b) => [b.id, b.original.caminho, b.media.cor.curva, b.media.cor.gamut]),
     p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras, t.claude?.inicios_legenda_ms]),
   ]);

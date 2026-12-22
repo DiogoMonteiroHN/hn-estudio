@@ -21,6 +21,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::{cor, ferramentas, legendas, musica, som};
+use crate::imagem; // frente «imagem»
 use crate::motion; // F4
 use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 
@@ -75,19 +76,91 @@ fn atempo(vel: f64) -> String {
     partes.join(",")
 }
 
-/// Ficheiro com a curva deste ajuste, na pasta temporária (clips com a mesma cor partilham-no).
-fn nome_do_ajuste(a: &crate::projecto::AjusteDeCor) -> String {
-    let partes = [a.exposicao, a.contraste, a.temperatura, a.tinta].map(|x| format!("{:.4}", x).replace('-', "m").replace('.', "_"));
-    format!("ajuste-{}.cube", partes.join("-"))
+/// As tabelas de cor de um clip (ajuste simples e cor profissional), ou `None` se a cor não muda.
+fn cor_do_clip(p: &Projecto, c: &Clip) -> Option<imagem::tabelas::Tabelas> {
+    imagem::tabelas::do_clip(c.cor_a_aplicar().as_ref(), imagem::do_clip(p, c).as_ref())
+}
+
+/// Quantas imagens do destino tem cada clip, a partir do tempo ACUMULADO (ver `grafo`).
+fn imagens_por_clip(clips: &[Clip], fps: f64) -> Vec<usize> {
+    let mut ms = 0i64;
+    let n = |ms: i64| (ms as f64 / 1000.0 * fps).round();
+    clips
+        .iter()
+        .map(|c| {
+            let antes = n(ms);
+            ms += c.duracao_ms();
+            (n(ms) - antes).max(1.0) as usize
+        })
+        .collect()
+}
+
+/// O vídeo dos clips, juntos, até `[vc]`. `rgb` = sai em `gbrp` para o motor da imagem, em vez de `yuv420p`.
+fn grafo_do_video(p: &Projecto, clips: &[Clip], entradas: &[String], rgb: bool) -> Vec<String> {
+    let d = &p.destino;
+    let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
+    let mut g = Vec::new();
+    let mut juntar = String::new();
+    for ((i, c), imagens) in clips.iter().enumerate().zip(imagens_por_clip(clips, fps)) {
+        let k = entradas.iter().position(|e| e == &c.bruto_id).unwrap();
+        let b = p.brutos.iter().find(|b| b.id == c.bruto_id).unwrap();
+        let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
+        let mut f = format!("[{k}:v]trim=start={}:end={},setpts=(PTS-STARTPTS)/{vel}", seg(c.entrada_ms), seg(c.saida_ms));
+        // `in_range=tv` mesmo que o ficheiro venha marcado `pc`: a LUT conta os códigos do S-Log3 a partir da gama
+        // legal (CV = 64 + x·876), por isso o que interessa é o código gravado e não a etiqueta.
+        let log = b.media.cor.curva.as_deref() == Some("s-log3");
+        if log {
+            let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
+            f.push_str(&format!(",{}scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral", cor::codigos_do_log(b.media.bits)));
+        }
+        // Matriz explícita: sem isto o ffmpeg volta de RGB para YUV em BT.601 e o ficheiro, marcado BT.709, sai com
+        // as cores desviadas (defeito 3, 22/12/2026). As Sony codificam o S-Log3 com a matriz 709; um bruto que já
+        // é Rec.709 entra e sai em 709, por isso não muda.
+        let cor = cor_do_clip(p, c);
+        let entra = if log { "" } else { ":in_color_matrix=bt709" };
+        let sai = if rgb { "" } else { ":out_color_matrix=bt709:out_range=tv" };
+        let formato = if rgb { "gbrp" } else { "yuv420p" };
+        let (w, h) = (d.largura, d.altura);
+        let quadro = |matriz: String| format!(",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos{matriz}");
+        let ajustar = format!("crop={w}:{h},setsar=1,fps={fps}");
+        match cor {
+            // A cor faz-se já no tamanho do vídeo final, como no visor: num bruto 4K são 4× menos píxeis.
+            Some(t) => f.push_str(&format!("{},format=gbrp16le,{ajustar},{},scale=w=iw:h=ih{sai},format={formato}", quadro(entra.into()), t.filtro())),
+            None => f.push_str(&format!("{},{ajustar},format={formato}", quadro(format!("{entra}{sai}")))),
+        }
+        f.push_str(&format!(",tpad=stop_mode=clone:stop={imagens},trim=end_frame={imagens},setpts=PTS-STARTPTS[v{i}]"));
+        g.push(f);
+        juntar.push_str(&format!("[v{i}]"));
+    }
+    g.push(format!("{juntar}concat=n={}:v=1:a=0[vc]", clips.len()));
+    g
+}
+
+/// De onde vem o vídeo no grafo.
+#[derive(Clone, Copy, PartialEq)]
+enum Video {
+    Nao,
+    Clips,
+    /// Já tratado pelo motor da imagem: entra em `gbrp` por esta entrada do ffmpeg.
+    Motor(usize),
 }
 
 /// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume). `entrada_do_som` diz em que entrada do
 /// ffmpeg está o som de cada bruto: a do próprio bruto, a do som tratado (`som.rs`), ou nenhuma.
 pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, com_video: bool, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
+    let video = if com_video { Video::Clips } else { Video::Nao };
+    grafo_com(p, clips, entradas, entrada_do_som, video, com_legendas, camadas, fecho_ms, audio_final)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, video: Video, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
     let d = &p.destino;
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
-    let mut g = Vec::new();
-    let mut juntar = String::new();
+    let mut g = match video {
+        Video::Nao => Vec::new(),
+        Video::Clips => grafo_do_video(p, clips, entradas, false),
+        Video::Motor(k) => vec![format!("[{k}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vc]")],
+    };
     let mut juntar_som = String::new();
     // Imagens e amostras de cada clip a partir do tempo ACUMULADO (não do clip sozinho): assim os arredondamentos
     // não se somam e, com muitos cortes, o vídeo, o som e as legendas não se desviam (defeito 2, 22/12/2026).
@@ -96,42 +169,10 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
         let t0 = acumulado_ms as f64 / 1000.0;
         acumulado_ms += c.duracao_ms();
         let t1 = acumulado_ms as f64 / 1000.0;
-        let imagens = ((t1 * fps).round() - (t0 * fps).round()).max(1.0) as i64;
         let amostras = ((t1 * 48_000.0).round() - (t0 * 48_000.0).round()).max(1.0) as i64;
-        let k = entradas.iter().position(|e| e == &c.bruto_id).unwrap();
         let b = p.brutos.iter().find(|b| b.id == c.bruto_id).unwrap();
         let (ini, fim) = (seg(c.entrada_ms), seg(c.saida_ms));
         let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
-        if com_video {
-            let mut f = format!("[{k}:v]trim=start={ini}:end={fim},setpts=(PTS-STARTPTS)/{vel}");
-            // `in_range=tv` mesmo que o ficheiro venha marcado `pc`: a LUT conta os códigos do S-Log3 a partir da gama
-            // legal (CV = 64 + x·876), por isso o que interessa é o código gravado e não a etiqueta.
-            let log = b.media.cor.curva.as_deref() == Some("s-log3");
-            let ajuste = c.cor_a_aplicar();
-            if log {
-                let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-                f.push_str(&format!(",{}scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral", cor::codigos_do_log(b.media.bits)));
-            }
-            // O ajuste de cor do Davi, por cima da conversão técnica. Sem ajuste, o grafo é o mesmo de sempre.
-            if let Some(a) = &ajuste {
-                if !log {
-                    f.push_str(",scale=in_color_matrix=bt709,format=gbrp16le");
-                }
-                f.push_str(&format!(",{}", cor::filtro_do_ajuste(a, &nome_do_ajuste(a))));
-            }
-            // Matriz explícita: sem isto o ffmpeg volta de RGB para YUV em BT.601 e o ficheiro, marcado BT.709, sai com
-            // as cores desviadas (defeito 3, 22/12/2026). As Sony codificam o S-Log3 com a matriz 709; um bruto que já
-            // é Rec.709 entra e sai em 709, por isso não muda.
-            let matriz = if log || ajuste.is_some() { ":out_color_matrix=bt709:out_range=tv" } else { ":in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv" };
-            f.push_str(&format!(
-                ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos{matriz},crop={w}:{h},setsar=1,fps={fps},format=yuv420p,\
-                 tpad=stop_mode=clone:stop={imagens},trim=end_frame={imagens},setpts=PTS-STARTPTS[v{i}]",
-                w = d.largura,
-                h = d.altura
-            ));
-            g.push(f);
-            juntar.push_str(&format!("[v{i}]"));
-        }
         if let Some(s) = entrada_do_som(&b.id) {
             let mut f = format!("[{s}:a]atrim=start={ini}:end={fim},asetpts=PTS-STARTPTS");
             if (vel - 1.0).abs() > 1e-6 {
@@ -156,12 +197,10 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
         juntar_som.push_str("[af]");
         n_som += 1;
     }
-    let n = clips.len();
     // Vídeo e som juntam-se em separado: um concat conjunto alinha cada segmento pelo mais longo dos dois, e as
     // diferenças de uma fracção de imagem somavam-se a cada corte.
     g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1[ac]"));
-    if com_video {
-        g.push(format!("{juntar}concat=n={n}:v=1:a=0[vc]"));
+    if video != Video::Nao {
         // Pela ordem de `entradas_args`: brutos, sons tratados, música e só depois os PNG.
         let tratados = entradas.iter().filter_map(|e| entrada_do_som(e)).filter(|s| *s >= entradas.len()).count();
         let primeira = entradas.len() + tratados + usize::from(musica::musica_do_projecto(p).is_some());
@@ -443,8 +482,8 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
     std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
-    for a in clips.iter().filter_map(Clip::cor_a_aplicar) {
-        std::fs::write(pasta_tmp.join(nome_do_ajuste(&a)), cor::cube_do_ajuste(&a)).map_err(|e| e.to_string())?;
+    for t in clips.iter().filter_map(|c| cor_do_clip(p, c)) {
+        t.gravar(pasta_tmp).map_err(|e| e.to_string())?;
     }
     let blocos = if p.legendas.blocos.is_empty() {
         legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
@@ -539,24 +578,51 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
 
     // 2.ª passagem: tudo.
     let cod = codificador();
-    let g2 = grafo(p, &clips, &entradas, &com_som, true, !blocos.is_empty(), &camadas, fecho_ms, &format!("{com_musica}{audio_final}"));
+    // Com nitidez, cantos ou grão, o vídeo passa pelo motor da imagem a meio; sem isso, faz-se tudo num ffmpeg só.
+    let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
+    let com_motor = clips.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
+    // Os fotogramas do motor são a última entrada: depois dos brutos, dos sons, da música e dos PNG.
+    let entrada_do_motor = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some()) + camadas.len();
+    let video = if com_motor { Video::Motor(entrada_do_motor) } else { Video::Clips };
+    let g2 = grafo_com(p, &clips, &entradas, &com_som, video, !blocos.is_empty(), &camadas, fecho_ms, &format!("{com_musica}{audio_final}"));
     let mut c2 = ferramentas::comando("ffmpeg");
     c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
     entradas_args(&mut c2);
-    motion::entradas(&mut c2, &camadas, if d.fps > 0.0 { d.fps } else { 30.0 }); // F4: depois da música
+    motion::entradas(&mut c2, &camadas, fps); // F4: depois da música
+    if com_motor {
+        c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
+    }
     c2.args(["-filter_complex", &g2, "-map", "[vout]", "-map", "[aout]"]);
     c2.args(args_codificador(cod));
     c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
     let parcial = Parcial(caminho_parcial(saida));
     c2.arg(&parcial.0);
-    let (bem, erros) = correr(c2, cancelar, &|linha| {
+    let ao_andar = |linha: &str| {
         if let Some(us) = linha.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
             progresso((us / 1000.0 / duracao_ms.max(1) as f64).clamp(0.0, 1.0));
         }
-    })?;
-    if !bem {
-        return Err(format!("a exportação falhou ({cod}): {}", erros.lines().rev().take(4).collect::<Vec<_>>().join(" / ")));
+    };
+    let falha = if com_motor {
+        let mut c1 = ferramentas::comando("ffmpeg");
+        c1.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-v", "error"]);
+        for f in &ficheiros {
+            c1.arg("-i").arg(f);
+        }
+        // `passthrough`: tantos fotogramas quantos o grafo fez, sem repetir nem tirar nenhum.
+        c1.args(["-filter_complex", &grafo_do_video(p, &clips, &entradas, true).join(";"), "-map", "[vc]", "-fps_mode", "passthrough"]);
+        c1.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "pipe:1"]);
+        let trechos = clips.iter().zip(imagens_por_clip(&clips, fps)).map(|(c, n)| imagem::motor::Trecho::novo(n, imagem::do_clip(p, c).as_ref()));
+        let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos.collect());
+        imagem::ponte::correr(c1, c2, &motor, cancelar, &ao_andar).err()
+    } else {
+        let (bem, erros) = correr(c2, cancelar, &ao_andar)?;
+        (!bem).then_some(erros)
+    };
+    match falha {
+        None => {}
+        Some(e) if e == CANCELADA => return Err(e),
+        Some(e) => return Err(format!("a exportação falhou ({cod}): {}", e.lines().rev().take(4).collect::<Vec<_>>().join(" / "))),
     }
     let (ficheiro, aviso) = guardar_pronto(parcial, saida)?;
     progresso(1.0);
@@ -574,6 +640,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::projecto::imagem as imagem_do;
     use crate::projecto::{AjusteDeCor, novo, Cor, Media, Original, Palavra, Transcricao};
     use std::process::Command;
 
@@ -711,10 +778,152 @@ mod testes {
             (AjusteDeCor { exposicao: -1.0, contraste: 0.8, temperatura: -60.0, tinta: 20.0, saturacao: 0.6 }, [0.432_76, 0.283_62, 0.358_84]),
         ] {
             p.linha_do_tempo.faixas[0].clips[0].cor = Some(a);
-            std::fs::write(pasta.join(nome_do_ajuste(&a)), cor::cube_do_ajuste(&a)).unwrap();
+            cor_do_clip(&p, &clips_de_video(&p)[0]).unwrap().gravar(&pasta).unwrap();
             let v = ver(&p);
             assert!(v.iter().zip(espera).all(|(x, y): (&f64, f64)| (x - y * 255.0).abs() <= 4.0), "{v:?} em vez de {:?}", espera.map(|y: f64| y * 255.0));
         }
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Uma carta de cores com rampas, contornos e textura, sem perdas, no tamanho do destino pequeno dos testes.
+    fn carta(pasta: &std::path::Path) -> Option<(Projecto, Vec<u8>)> {
+        let (l, a) = (270usize, 480usize);
+        let mut rgb = Vec::with_capacity(l * a * 3);
+        for y in 0..a {
+            for x in 0..l {
+                let (u, v) = (x as f64 / (l - 1) as f64, y as f64 / (a - 1) as f64);
+                let c = match y * 6 / a {
+                    0 => [u; 3],
+                    1 => [u, v * 6.0 - 1.0, 0.1],
+                    2 => [0.75, 0.08 + 0.3 * u, 0.16],
+                    3 => [u, 1.0 - u, (v * 24.0).fract()],
+                    4 => if (x / 9 + y / 9) % 2 == 0 { [0.9, 0.7, 0.62] } else { [0.35, 0.05, 0.12] },
+                    _ => { let r = ((x * 7919 + y * 104_729) % 251) as f64 / 250.0; [r, 0.5 * r + 0.2, 1.0 - r] }
+                };
+                rgb.extend(c.map(|z| (z.clamp(0.0, 1.0) * 255.0).round() as u8));
+            }
+        }
+        std::fs::write(pasta.join("carta.rgb"), &rgb).unwrap();
+        let f = pasta.join("carta.mkv");
+        // Um fotograma parado durante 1 s, em RGB: nem a compressão nem o YUV entram na comparação.
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", "270x480", "-framerate", "30", "-i"])
+            .arg(pasta.join("carta.rgb")).args(["-vf", "tpad=stop_mode=clone:stop=29,format=gbrp", "-c:v", "ffv1"]).arg(&f).status().ok()?;
+        if !ok.success() {
+            return None;
+        }
+        let mut p = novo("carta", None);
+        (p.destino.largura, p.destino.altura) = (l as u32, a as u32);
+        let mut b = bruto_de_teste(pasta, 30, 1)?;
+        b.original.caminho = f.to_string_lossy().into();
+        b.media.audio = None;
+        p.brutos.push(b);
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        Some((p, rgb))
+    }
+
+    /// Os casos que o visor e a exportação têm de fazer igual.
+    fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
+        use imagem_do::{ImagemDoClip, Rodas, UmaCor};
+        let ajuste = AjusteDeCor { exposicao: 0.4, contraste: 1.2, temperatura: 30.0, tinta: -20.0, saturacao: 1.2 };
+        let rodas = Rodas { sombras: [-0.2, 0.0, 0.2, 0.1], meios: [0.2, 0.0, -0.1, -0.2], luzes: [0.2, 0.1, -0.2, 0.1] };
+        let curva = vec![[0.0, 0.03], [0.25, 0.2], [0.5, 0.55], [0.75, 0.84], [1.0, 0.97]];
+        let uma_cor = UmaCor { centro: 352.0, largura: 16.0, minimo: 0.35, tom: 30.0, forca: -40.0, luz: 20.0 };
+        let i = ImagemDoClip { clip_id: "c".into(), ..Default::default() };
+        vec![
+            ("ajuste", Some(ajuste), i.clone()),
+            ("rodas-e-curvas", None, ImagemDoClip { rodas: Some(rodas), curvas: [curva.clone(), vec![], vec![], vec![[0.0, 0.1], [1.0, 0.9]]], ..i.clone() }),
+            ("uma-cor", None, ImagemDoClip { uma_cor: Some(uma_cor), ..i.clone() }),
+            ("nitidez", None, ImagemDoClip { nitidez: 70.0, ..i.clone() }),
+            ("cantos", None, ImagemDoClip { cantos: 80.0, ..i.clone() }),
+            ("grao", None, ImagemDoClip { grao: 60.0, ..i.clone() }),
+            ("tudo", Some(ajuste), ImagemDoClip { rodas: Some(rodas), curvas: [curva, vec![], vec![], vec![]], uma_cor: Some(uma_cor), nitidez: 40.0, cantos: 40.0, grao: 30.0, ..i }),
+        ]
+    }
+
+    /// O fotograma 3 tal como a exportação o faz antes de o comprimir (RGB).
+    fn como_exporta(p: &Projecto, pasta: &std::path::Path) -> Vec<u8> {
+        let clips = clips_de_video(p);
+        for t in clips.iter().filter_map(|c| cor_do_clip(p, c)) {
+            t.gravar(pasta).unwrap();
+        }
+        let o = Command::new("ffmpeg").current_dir(pasta).args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex"])
+            .arg(format!("{};[vc]trim=start_frame=3:end_frame=4[um]", grafo_do_video(p, &clips, &["b".into()], true).join(";")))
+            .args(["-map", "[um]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gbrp", "-"]).output().unwrap();
+        let mut f = o.stdout;
+        assert_eq!(f.len(), 270 * 480 * 3, "{}", String::from_utf8_lossy(&o.stderr));
+        let trechos = vec![imagem::motor::Trecho::novo(15, imagem::do_clip(p, &clips[0]).as_ref())];
+        imagem::motor::Motor::novo(270, 480, trechos).tratar(3, &mut f, &mut Default::default());
+        let n = 270 * 480;
+        (0..n).flat_map(|k| [f[2 * n + k], f[k], f[n + k]]).collect()
+    }
+
+    /// Escreve a carta, as tabelas que o visor recebe e o que a exportação faz com elas, para o
+    /// `scripts/comparar-imagem/comparar.mjs` as passar pelo programa do visor. Só corre a pedido dele.
+    #[test]
+    #[ignore = "é chamado por scripts/comparar-imagem/comparar.mjs"]
+    fn escrever_a_referencia_do_visor() {
+        let pasta = PathBuf::from(std::env::var("HN_REFERENCIA").expect("HN_REFERENCIA = pasta de saída"));
+        let (mut p, _) = carta(&pasta).expect("falta o ffmpeg");
+        for (nome, cor, i) in casos() {
+            std::fs::write(pasta.join(format!("{nome}.tabelas")), imagem::tabelas::para_o_visor(cor, Some(i.clone()), false)).unwrap();
+            p.linha_do_tempo.faixas[0].clips[0].cor = cor;
+            p.imagem.clips = vec![i];
+            std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
+        }
+    }
+
+    /// O vídeo que passa pelo motor sai com as mesmas imagens, a mesma duração e a cor do que o motor fez; sem
+    /// acabamento nenhum continua a fazer-se num ffmpeg só.
+    #[test]
+    fn exporta_pelo_motor_da_imagem() {
+        let pasta = std::env::temp_dir().join(format!("hn-pelo-motor-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some((mut p, _)) = carta(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        // Dois clips com contas que não dão imagens certas, e só o segundo com acabamento.
+        let clip = |id: &str, posicao: i64, dura: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: posicao, velocidade: 1.0, cor: None };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0, 417), clip("c", 417, 511)];
+        let cor = casos().pop().unwrap().2;
+        let referencia = {
+            let mut q = p.clone();
+            q.linha_do_tempo.faixas[0].clips.remove(0);
+            q.imagem.clips = vec![crate::projecto::ImagemDoClip { grao: 0.0, ..cor.clone() }];
+            como_exporta(&q, &pasta)
+        };
+        p.imagem.clips = vec![crate::projecto::ImagemDoClip { grao: 0.0, ..cor }];
+        let saida = pasta.join("final.mp4");
+        exportar(&p, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+        let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida)
+            .args(["-vf", "scale=in_color_matrix=bt709:in_range=tv,format=rgb24", "-fps_mode", "passthrough", "-f", "rawvideo", "-"]).output().unwrap();
+        let tamanho = 270 * 480 * 3;
+        assert_eq!(o.stdout.len() / tamanho, 28, "0,928 s a 30 fps");
+        // Longe dos contornos finos (o 4:2:0 mistura-os), a cor é a do motor.
+        let ver = |f: &[u8], x: usize, y: usize| -> [f64; 3] { std::array::from_fn(|i| f[(y * 270 + x) * 3 + i] as f64) };
+        let ultimo = &o.stdout[27 * tamanho..];
+        for (x, y) in [(60, 40), (135, 40), (200, 40), (60, 200), (200, 200), (135, 120)] {
+            let (a, b) = (ver(ultimo, x, y), ver(&referencia, x, y));
+            assert!(a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 6.0), "({x}, {y}): {a:?} em vez de {b:?}");
+        }
+        // O primeiro clip não tem nada: o cinzento da carta fica como estava.
+        assert!((ver(&o.stdout, 135, 40)[0] - 128.0).abs() <= 3.0, "{:?}", ver(&o.stdout, 135, 40));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Cancelar a meio, com os dois ffmpeg a trabalhar, pára depressa e não deixa restos.
+    #[test]
+    fn cancelar_pelo_motor_da_imagem() {
+        let pasta = std::env::temp_dir().join(format!("hn-cancelar-motor-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(b) = bruto_de_teste(&pasta, 30, 60) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let mut p = novo("cancelar", None);
+        (p.destino.largura, p.destino.altura) = (270, 480);
+        p.brutos.push(b);
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None }];
+        p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), cantos: 50.0, ..Default::default() }];
+        let saida = pasta.join("final.mp4");
+        let cancelar = AtomicBool::new(false);
+        let r = exportar(&p, &saida, &pasta.join("tmp"), None, &cancelar, &|_| cancelar.store(true, Ordering::Relaxed));
+        assert_eq!(r.unwrap_err(), CANCELADA);
+        assert!(!saida.exists() && !caminho_parcial(&saida).exists());
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

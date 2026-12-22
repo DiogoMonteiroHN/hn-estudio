@@ -16,10 +16,92 @@ pub struct ImagemDoClip {
     pub rodas: Option<Rodas>,
     /// Pontos (entrada, saída) de 0 a 1, por ordem: todos os canais, R, G, B. Vazio = recta.
     pub curvas: [Vec<[f64; 2]>; 4],
+    /// «Mudar só uma cor»; `null` = nenhuma.
+    pub uma_cor: Option<UmaCor>,
+    /// 0 a 100; 0 não muda. O mesmo para `cantos` (escurecer) e `grao`.
     pub nitidez: f64,
     pub cantos: f64,
     pub grao: f64,
     pub camadas: Vec<Camada>,
+}
+
+/// Muda uma cor e deixa as outras. `centro`, `largura` e `minimo` dizem qual é; `tom`, `forca` e `luz` o que lhe acontece.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct UmaCor {
+    /// Tom no círculo das cores, em graus (0 = vermelho, 120 = verde, 240 = azul).
+    pub centro: f64,
+    /// Quantos graus para cada lado ainda contam (5 a 90).
+    pub largura: f64,
+    /// Quão viva a cor tem de ser para contar (0 a 1): afasta a pele e os brancos sujos.
+    pub minimo: f64,
+    /// Roda o tom, em graus (−60 a 60).
+    pub tom: f64,
+    /// −100 (sem cor) a 100.
+    pub forca: f64,
+    /// −100 (mais escura) a 100 (mais clara).
+    pub luz: f64,
+}
+
+impl Default for UmaCor {
+    fn default() -> Self {
+        UmaCor { centro: 0.0, largura: 20.0, minimo: 0.2, tom: 0.0, forca: 0.0, luz: 0.0 }
+    }
+}
+
+impl UmaCor {
+    pub fn muda(&self) -> bool {
+        self.tom != 0.0 || self.forca != 0.0 || self.luz != 0.0
+    }
+}
+
+fn dentro(x: f64, min: f64, max: f64) -> f64 {
+    if x.is_finite() { x.clamp(min, max) } else { 0f64.clamp(min, max) }
+}
+
+impl ImagemDoClip {
+    /// Dentro dos limites (o ficheiro pode vir de fora) e sem o que não faz nada.
+    pub fn limitada(mut self) -> Self {
+        self.rodas = self.rodas.map(|r| Rodas {
+            sombras: r.sombras.map(|x| dentro(x, -1.0, 1.0)),
+            meios: r.meios.map(|x| dentro(x, -1.0, 1.0)),
+            luzes: r.luzes.map(|x| dentro(x, -1.0, 1.0)),
+        });
+        self.rodas = self.rodas.filter(|r| *r != Rodas::default());
+        for c in &mut self.curvas {
+            for p in c.iter_mut() {
+                *p = p.map(|x| dentro(x, 0.0, 1.0));
+            }
+            if c.iter().all(|p| p[0] == p[1]) {
+                c.clear();
+            }
+        }
+        self.uma_cor = self.uma_cor.map(|u| UmaCor {
+            centro: dentro(u.centro, -360.0, 720.0).rem_euclid(360.0),
+            largura: dentro(u.largura, 5.0, 90.0),
+            minimo: dentro(u.minimo, 0.0, 1.0),
+            tom: dentro(u.tom, -60.0, 60.0),
+            forca: dentro(u.forca, -100.0, 100.0),
+            luz: dentro(u.luz, -100.0, 100.0),
+        });
+        for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao] {
+            *x = dentro(*x, 0.0, 100.0);
+        }
+        self
+    }
+
+    pub fn muda_a_cor(&self) -> bool {
+        self.rodas.is_some_and(|r| r != Rodas::default()) || self.curvas.iter().any(|c| !c.is_empty()) || self.uma_cor.is_some_and(|u| u.muda())
+    }
+
+    /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
+    pub fn precisa_do_motor(&self) -> bool {
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0
+    }
+
+    pub fn muda_alguma_coisa(&self) -> bool {
+        self.muda_a_cor() || self.precisa_do_motor()
+    }
 }
 
 /// Sombras, meios-tons e luzes: R, G, B e brilho, de −1 a 1; 0 não muda.

@@ -11,6 +11,8 @@ pub mod motion;
 mod hub;
 // Fase 2 · ritmo: batidas, receitas, pasta vigiada, som
 pub mod ritmo;
+// Fase 2 · imagem: cor avançada, acabamento e efeitos
+pub mod imagem;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
 #[tauri::command]
@@ -90,6 +92,7 @@ pub fn run() {
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,
+            imagem::imagem_tabelas, // imagem
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
             ritmo::ritmo_contar, // ritmo

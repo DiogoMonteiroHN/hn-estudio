@@ -13,6 +13,7 @@ const projecto = (clips: Clip[]): Projecto =>
   ({
     linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", nome: "", clips, mudo: false }, { id: "m1", tipo: "audio", nome: "", clips: [], mudo: false }] },
     legendas: { textos: [], blocos: [] },
+    imagem: { clips: [] },
     corte: { transcricoes: [], sugestoes: [{ id: "s", estado: "pendente" }] },
   }) as unknown as Projecto;
 
@@ -102,4 +103,22 @@ test("desfazer e refazer repõem clips, textos e decisões", () => {
   assert.deepEqual([c.nome, e.clipsDeVideo(c.p).length, c.p.linha_do_tempo.editada_a_mao], ["apagar", 1, true]);
   // O projecto mudou por outro lado: não se repõe nada por cima.
   assert.equal(e.andarNoHistorico(e.comClips(b.p, [], true), b.h, "refazer"), null);
+});
+
+test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", () => {
+  const efeitos = (clip_id: string, tempo_ms = 0) => ({ clip_id, nitidez: 10, camadas: [{ id: "k", chaves: [{ tempo_ms }] }] });
+  const com = (p: Projecto) => ({ ...p, imagem: { clips: [efeitos("1", 1500)] } }) as unknown as Projecto;
+  const p = com(projecto(linha(clip("1", 0, 4000), clip("2", 5000, 7000))));
+  // Dividir: a segunda metade fica com o mesmo, e o keyframe continua no mesmo instante do vídeo.
+  const d = e.comClips(p, e.dividir(e.clipsDeVideo(p), 1000, () => "n")!, true);
+  assert.deepEqual(d.imagem.clips, [efeitos("1", 1500), efeitos("n", 500)]);
+  // Apagar leva-os; desfazer trá-los de volta.
+  const a = e.comClips(p, e.apagar(e.clipsDeVideo(p), "1"), true);
+  assert.deepEqual(a.imagem.clips, []);
+  assert.deepEqual(e.porFatia(a, e.fatiaDe(p)).imagem, p.imagem);
+  // Montado outra vez, com ids novos: herda quem mostra o mesmo trecho; outro bruto não herda nada.
+  const m = e.comClips(p, linha(clip("x", 200, 3000), { ...clip("y", 0, 900), bruto_id: "b" }), false);
+  assert.deepEqual(m.imagem.clips, [efeitos("x", 1300)]);
+  // Mudar só a imagem entra no desfazer.
+  assert.equal(e.iguais(e.fatiaDe(p), e.fatiaDe({ ...p, imagem: { clips: [] } })), false);
 });

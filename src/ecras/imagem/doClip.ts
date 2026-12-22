@@ -1,0 +1,34 @@
+// Imagem · A cor avançada e os efeitos de um clip no projecto. Só funções puras.
+import type { ImagemDoClip, Projecto } from "../corte/projecto";
+
+export const vazia = (clip_id: string): ImagemDoClip => ({
+  clip_id,
+  rodas: null,
+  curvas: [[], [], [], []],
+  uma_cor: null,
+  nitidez: 0,
+  cantos: 0,
+  grao: 0,
+  camadas: [],
+});
+
+export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;
+
+/** Alguma coisa muda? (o mesmo que `muda_alguma_coisa` em `projecto/imagem.rs`) */
+export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
+  Boolean(
+    i &&
+      ([i.rodas?.sombras, i.rodas?.meios, i.rodas?.luzes].some((z) => z?.some((x) => x !== 0)) ||
+        i.curvas.some((c) => c.some(([x, y]) => x !== y)) ||
+        (i.uma_cor && (i.uma_cor.tom || i.uma_cor.forca || i.uma_cor.luz)) ||
+        i.nitidez > 0 ||
+        i.cantos > 0 ||
+        i.grao > 0),
+  );
+
+/** O projecto com a imagem deste clip mudada. O que fica igual a nada sai do projecto. */
+export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
+  const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
+  const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 ? [...outras, nova] : outras } };
+}

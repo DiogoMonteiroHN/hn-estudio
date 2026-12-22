@@ -89,6 +89,9 @@ export interface ImagemDoClip {
   rodas: Rodas | null;
   /** Todos os canais, R, G, B. Vazio = recta. */
   curvas: [Ponto[], Ponto[], Ponto[], Ponto[]];
+  /** «Mudar só uma cor»; `null` = nenhuma. */
+  uma_cor: UmaCor | null;
+  /** 0 a 100, como `cantos` e `grao`; 0 não muda. */
   nitidez: number;
   cantos: number;
   grao: number;
@@ -96,6 +99,18 @@ export interface ImagemDoClip {
 }
 
 export type Ponto = [number, number];
+
+/** `centro` (graus no círculo das cores), `largura` e `minimo` (0 a 1) dizem que cor é; o resto, o que lhe acontece. */
+export interface UmaCor {
+  centro: number;
+  largura: number;
+  minimo: number;
+  /** Graus, −60 a 60. */
+  tom: number;
+  /** −100 a 100. */
+  forca: number;
+  luz: number;
+}
 
 /** R, G, B e brilho, de −1 a 1; 0 não muda. */
 export interface Rodas {

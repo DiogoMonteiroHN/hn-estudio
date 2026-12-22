@@ -1,6 +1,6 @@
 // F1 · Edição à mão: clips da linha do tempo, texto das legendas e o histórico de desfazer.
 // Só funções puras e só tipos importados: correm nos testes com o Node (testes/edicao.test.ts).
-import type { Clip, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
+import type { Clip, Imagem, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
 
 /** Um pedaço nunca fica mais curto do que isto (ms). */
 export const PEDACO_MINIMO_MS = 200;
@@ -30,7 +30,28 @@ export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Proj
     i < 0
       ? [{ id: "v1", tipo: "video", nome: "Vídeo 1", clips, mudo: false }, ...p.linha_do_tempo.faixas]
       : p.linha_do_tempo.faixas.map((f, j) => (j === i ? { ...f, clips } : f));
-  return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+  const imagem = herdarImagem(p.imagem, i < 0 ? [] : p.linha_do_tempo.faixas[i].clips, clips);
+  return { ...p, imagem, linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+}
+
+/**
+ * A cor avançada e os efeitos (`imagem`) guardam-se por clip. Um clip com id novo (dividido, ou montado outra vez) fica
+ * com os do clip antigo que mostrava mais do mesmo trecho; os keyframes acertam-se ao início novo.
+ */
+function herdarImagem(imagem: Imagem, antes: Clip[], depois: Clip[]): Imagem {
+  if (imagem.clips.length === 0) return imagem;
+  const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
+  const novas = depois
+    .filter((c) => !antes.some((a) => a.id === c.id))
+    .flatMap((c) => {
+      const pai = antes.reduce<Clip | null>((m, a) => (comuns(a, c) > Math.max(0, m ? comuns(m, c) : 0) ? a : m), null);
+      const dele = pai && imagem.clips.find((x) => x.clip_id === pai.id);
+      if (!pai || !dele) return [];
+      const passou = Math.round((c.entrada_ms - pai.entrada_ms) / c.velocidade);
+      return [{ ...dele, clip_id: c.id, camadas: dele.camadas.map((k) => ({ ...k, chaves: k.chaves.map((x) => ({ ...x, tempo_ms: x.tempo_ms - passou })) })) }];
+    });
+  const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id)), ...novas];
+  return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };
 }
 
 /** O clip que está debaixo do cursor. */
@@ -190,6 +211,8 @@ export function reencaixarTextos(
 export interface Fatia {
   clips: Clip[];
   editada: boolean;
+  /** Cor avançada, luz e efeitos por clip. */
+  imagem: Imagem;
   textos: TextoCorrigido[];
   estados: Record<string, Sugestao["estado"]>;
   /** Quem manda nos cortes e o que a música mudou neles (ecras/ritmo). */
@@ -214,11 +237,20 @@ const musicaDe = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica)?
 export const fatiaDe = (p: Projecto): Fatia => ({
   clips: clipsDeVideo(p),
   editada: p.linha_do_tempo.editada_a_mao,
+  imagem: p.imagem,
   textos: p.legendas.textos,
   estados: Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado])),
   ritmo: p.ritmo && { manda: p.ritmo.manda, encaixar: p.ritmo.encaixar, acertos: p.ritmo.acertos },
   batidas: p.ritmo && { bpm: p.ritmo.bpm, batidas_ms: p.ritmo.batidas_ms, fortes_ms: p.ritmo.fortes_ms, inicio: musicaDe(p)?.inicio_no_ficheiro_ms ?? 0 },
 });
+
+/** O mesmo objecto com as chaves por ordem, a qualquer fundura (o disco pode devolvê-las por outra). */
+const ordenada = (x: unknown): unknown =>
+  Array.isArray(x)
+    ? x.map(ordenada)
+    : x && typeof x === "object"
+      ? Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, ordenada(v)])
+      : x;
 
 /** Compara pelo conteúdo (o projecto pode ter voltado do disco). As sugestões por decidir não contam: a análise refá-las. */
 export function iguais(a: Fatia, b: Fatia): boolean {
@@ -226,6 +258,7 @@ export function iguais(a: Fatia, b: Fatia): boolean {
     JSON.stringify([
       f.clips.map((c) => Object.entries(c).sort(([x], [y]) => (x < y ? -1 : 1))),
       f.editada,
+      ordenada(f.imagem),
       f.textos.map((t) => [t.bruto_id, t.inicio_ms, t.texto]),
       Object.entries(f.estados).filter(([, e]) => e !== "pendente").sort(([x], [y]) => (x < y ? -1 : 1)),
       f.ritmo && [f.ritmo.manda, f.ritmo.encaixar, f.ritmo.acertos.map((a) => [a.clip_id, a.antes, a.depois])],
@@ -243,6 +276,7 @@ export function porFatia(p: Projecto, f: Fatia): Projecto {
   return {
     ...q,
     ...(f.ritmo && { ritmo: { ...q.ritmo, ...f.ritmo } }),
+    imagem: f.imagem,
     legendas: { ...q.legendas, textos: f.textos },
     corte: { ...q.corte, sugestoes: q.corte.sugestoes.map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
   };

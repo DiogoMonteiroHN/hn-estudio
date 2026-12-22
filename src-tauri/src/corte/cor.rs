@@ -103,7 +103,8 @@ pub fn lut_cube(gamut: Option<&str>, tamanho: usize) -> String {
 //
 // Trabalha sobre o sinal Rec.709 já convertido, porque é o que o visor tem (as cópias leves). São dois passos, os mesmos
 // que o visor faz com um filtro SVG (src/ecras/corte/corDoClip.ts): uma curva por canal e uma matriz de saturação.
-// Mudar a conta aqui obriga a mudá-la lá; os dois lados testam os mesmos valores.
+// Mudar a conta aqui obriga a mudá-la lá; os dois lados testam os mesmos valores. As tabelas para o ffmpeg fazem-se em
+// `imagem/tabelas.rs`, que junta a isto a cor profissional.
 
 use crate::projecto::AjusteDeCor;
 
@@ -162,25 +163,6 @@ pub fn curva_do_ajuste(a: &AjusteDeCor, v: f64) -> [f64; 3] {
 pub fn matriz_da_saturacao(a: &AjusteDeCor) -> [[f64; 3]; 3] {
     let s = a.saturacao;
     std::array::from_fn(|i| std::array::from_fn(|j| (1.0 - s) * LUMA[j] + if i == j { s } else { 0.0 }))
-}
-
-/// A curva num `.cube` de uma dimensão, para o filtro `lut1d` do ffmpeg.
-pub fn cube_do_ajuste(a: &AjusteDeCor) -> String {
-    const N: usize = 1024;
-    let mut s = format!("TITLE \"HN Estudio ajuste\"\nLUT_1D_SIZE {N}\n");
-    for i in 0..N {
-        let c = curva_do_ajuste(a, i as f64 / (N - 1) as f64);
-        let _ = writeln!(s, "{:.7} {:.7} {:.7}", c[0], c[1], c[2]);
-    }
-    s
-}
-
-/// Filtro do ffmpeg para o ajuste (entra e sai em `gbrp16le`), com a curva em `ficheiro`.
-pub fn filtro_do_ajuste(a: &AjusteDeCor, ficheiro: &str) -> String {
-    let m = matriz_da_saturacao(a);
-    let nomes = ['r', 'g', 'b'];
-    let partes: Vec<String> = (0..9).map(|k| format!("{}{}={:.6}", nomes[k / 3], nomes[k % 3], m[k / 3][k % 3])).collect();
-    format!("lut1d=file={ficheiro}:interp=linear,colorchannelmixer={}", partes.join(":"))
 }
 
 #[cfg(test)]
