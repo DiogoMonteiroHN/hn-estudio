@@ -12,9 +12,12 @@ interface Estado {
 /** Avança-se um nada antes da saída: o relógio do vídeo salta de imagem em imagem e podia passar do corte. */
 const MARGEM_MS = 8;
 
+/** Ao fim deste tempo a tocar sem o vídeo andar, o visor diz que está à espera. */
+const ESPERA_MS = 1000;
+
 export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null) {
-  const a = useRef<HTMLVideoElement>(null);
-  const b = useRef<HTMLVideoElement>(null);
+  const a = useRef<HTMLVideoElement | null>(null);
+  const b = useRef<HTMLVideoElement | null>(null);
   const videos = useMemo(() => [a, b] as const, []);
   const estados = useRef<[Estado, Estado]>([
     { url: null, alvo: null },
@@ -27,6 +30,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   const [activo, setActivo] = useState<0 | 1>(0);
   const [t, setT] = useState(0);
   const [aTocar, setATocar] = useState(false);
+  const [aEsperar, setAEsperar] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const chave = useMemo(
@@ -37,6 +41,17 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   const total = useMemo(() => duracaoTotal(pedacos), [pedacos]);
   const dados = useRef({ pedacos, ini, total, urlDe });
   dados.current = { pedacos, ini, total, urlDe };
+
+  // Sem brutos o visor desaparece e os <video> com ele; quando volta são outros, sem ficheiro nenhum lá dentro.
+  // O que se sabia dos antigos esquece-se aqui, senão o leitor julgava que o ficheiro já lá estava.
+  const ligar = useMemo(
+    () =>
+      ([0, 1] as const).map((k) => (v: HTMLVideoElement | null) => {
+        videos[k].current = v;
+        if (!v) estados.current[k] = { url: null, alvo: null };
+      }),
+    [videos],
+  );
 
   const porTempo = (ms: number) => {
     tRef.current = ms;
@@ -163,6 +178,11 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     });
   }, [parar, videos]);
 
+  // Sem nada para tocar, pára: senão recomeçava sozinho quando entrasse outro bruto.
+  useEffect(() => {
+    if (pedacos.length === 0) parar();
+  }, [pedacos.length, parar]);
+
   // Outros pedaços, ou a cópia que faltava ficou pronta: volta a pôr a imagem certa.
   const indiceAgora = ondeEsta(pedacos, t)?.indice ?? 0;
   const urlAgora = pedacos.length > 0 ? urlDe(pedacos[indiceAgora].bruto_id) : null;
@@ -183,8 +203,15 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   useEffect(() => {
     if (!aTocar) return;
     let pedido = 0;
+    let ultimoT = tRef.current;
+    let andouEm = performance.now();
     const ciclo = () => {
       pedido = requestAnimationFrame(ciclo);
+      if (tRef.current !== ultimoT) {
+        ultimoT = tRef.current;
+        andouEm = performance.now();
+      }
+      setAEsperar(performance.now() - andouEm > ESPERA_MS);
       const { pedacos: ps, ini: comecos, total: fim, urlDe: url } = dados.current;
       const k = activoRef.current;
       const v = videos[k].current;
@@ -215,7 +242,10 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       prepararSeguinte();
     };
     pedido = requestAnimationFrame(ciclo);
-    return () => cancelAnimationFrame(pedido);
+    return () => {
+      cancelAnimationFrame(pedido);
+      setAEsperar(false);
+    };
   }, [aTocar, activar, parar, por, prepararSeguinte, tocarVideo, videos]);
 
   // Com a janela escondida o ciclo pára e o vídeo passava dos cortes: pausa-se.
@@ -226,7 +256,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   }, [parar]);
 
   const propsDoVideo = (k: 0 | 1) => ({
-    ref: videos[k],
+    ref: ligar[k],
     preload: "auto" as const,
     playsInline: true,
     onLoadedMetadata: () => assentar(k),
@@ -238,5 +268,5 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     },
   });
 
-  return { t, total, activo, aTocar, erro, indice: indiceAgora, inicios: ini, propsDoVideo, irPara, tocar, parar, preparar, largar };
+  return { t, total, activo, aTocar, aEsperar, erro, indice: indiceAgora, inicios: ini, propsDoVideo, irPara, tocar, parar, preparar, largar };
 }

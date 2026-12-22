@@ -162,6 +162,11 @@ export function Visor({ projecto }: PropsDoExtra) {
         {bruto && copia && copia.tipo !== "pronta" && (
           <Espera nome={bruto.nome} copia={copia} tentar={() => copias.tentarOutraVez(bruto)} />
         )}
+        {leitor.aEsperar && copia?.tipo === "pronta" && (
+          <div className="visor-espera" role="status">
+            <span>À espera do vídeo…</span>
+          </div>
+        )}
       </div>
 
       <Regua
