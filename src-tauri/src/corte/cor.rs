@@ -91,6 +91,90 @@ pub fn lut_cube(gamut: Option<&str>, tamanho: usize) -> String {
     s
 }
 
+// ── Ajuste de cor de um clip (ecrã Cor) ──
+//
+// Trabalha sobre o sinal Rec.709 já convertido, porque é o que o visor tem (as cópias leves). São dois passos, os mesmos
+// que o visor faz com um filtro SVG (src/ecras/corte/corDoClip.ts): uma curva por canal e uma matriz de saturação.
+// Mudar a conta aqui obriga a mudá-la lá; os dois lados testam os mesmos valores.
+
+use crate::projecto::AjusteDeCor;
+
+/// Pesos da luminância BT.709.
+const LUMA: [f64; 3] = [0.2126, 0.7152, 0.0722];
+/// 18% de cinzento em sinal Rec.709: o contraste roda à volta daqui.
+const PIVO: f64 = 0.409_007_728_9;
+/// Quanto a temperatura e a tinta mexem nos canais no extremo do cursor, em stops.
+const TEMPERATURA_STOPS: f64 = 0.35;
+const TINTA_STOPS: f64 = 0.25;
+/// Onde a exposição para cima começa a comprimir, para o branco nunca estoirar.
+const JOELHO_EXPOSICAO: f64 = 0.6;
+
+fn linear_709(v: f64) -> f64 {
+    if v < 0.081 {
+        v / 4.5
+    } else {
+        ((v + 0.099) / 1.099).powf(1.0 / 0.45)
+    }
+}
+
+/// Ganho de cada canal em luz linear: exposição, temperatura e tinta. Um cinzento mantém a luminância quando só se mexe na
+/// temperatura ou na tinta.
+fn ganhos(a: &AjusteDeCor) -> [f64; 3] {
+    let t = a.temperatura / 100.0 * TEMPERATURA_STOPS;
+    let g = [2f64.powf(t), 2f64.powf(-a.tinta / 100.0 * TINTA_STOPS), 2f64.powf(-t)];
+    let luma: f64 = g.iter().zip(LUMA).map(|(g, l)| g * l).sum();
+    g.map(|x| x * 2f64.powf(a.exposicao) / luma)
+}
+
+/// Luz linear vezes o ganho. Acima do joelho comprime para o branco ficar em 1 (com ganho ≤ 1 é só a multiplicação).
+fn expor(l: f64, g: f64) -> f64 {
+    let y = l * g;
+    if g <= 1.0 || y <= JOELHO_EXPOSICAO {
+        return y;
+    }
+    let (sobra, topo) = (y - JOELHO_EXPOSICAO, g - JOELHO_EXPOSICAO);
+    JOELHO_EXPOSICAO + sobra / (1.0 + sobra * (1.0 / (1.0 - JOELHO_EXPOSICAO) - 1.0 / topo))
+}
+
+/// Curva em S à volta do cinzento médio: preto e branco ficam onde estão.
+fn contrastar(v: f64, c: f64) -> f64 {
+    if v <= PIVO {
+        PIVO * (v / PIVO).powf(c)
+    } else {
+        1.0 - (1.0 - PIVO) * ((1.0 - v) / (1.0 - PIVO)).powf(c)
+    }
+}
+
+/// A curva dos três canais, para um valor de sinal 0–1.
+pub fn curva_do_ajuste(a: &AjusteDeCor, v: f64) -> [f64; 3] {
+    ganhos(a).map(|g| contrastar(oetf_709(expor(linear_709(v.clamp(0.0, 1.0)), g)).clamp(0.0, 1.0), a.contraste))
+}
+
+/// Matriz da saturação (linhas = canal de saída), sobre o sinal.
+pub fn matriz_da_saturacao(a: &AjusteDeCor) -> [[f64; 3]; 3] {
+    let s = a.saturacao;
+    std::array::from_fn(|i| std::array::from_fn(|j| (1.0 - s) * LUMA[j] + if i == j { s } else { 0.0 }))
+}
+
+/// A curva num `.cube` de uma dimensão, para o filtro `lut1d` do ffmpeg.
+pub fn cube_do_ajuste(a: &AjusteDeCor) -> String {
+    const N: usize = 1024;
+    let mut s = format!("TITLE \"HN Estudio ajuste\"\nLUT_1D_SIZE {N}\n");
+    for i in 0..N {
+        let c = curva_do_ajuste(a, i as f64 / (N - 1) as f64);
+        let _ = writeln!(s, "{:.7} {:.7} {:.7}", c[0], c[1], c[2]);
+    }
+    s
+}
+
+/// Filtro do ffmpeg para o ajuste (entra e sai em `gbrp16le`), com a curva em `ficheiro`.
+pub fn filtro_do_ajuste(a: &AjusteDeCor, ficheiro: &str) -> String {
+    let m = matriz_da_saturacao(a);
+    let nomes = ['r', 'g', 'b'];
+    let partes: Vec<String> = (0..9).map(|k| format!("{}{}={:.6}", nomes[k / 3], nomes[k % 3], m[k / 3][k % 3])).collect();
+    format!("lut1d=file={ficheiro}:interp=linear,colorchannelmixer={}", partes.join(":"))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -177,5 +261,64 @@ mod testes {
         let s = lut_cube(Some("s-gamut3.cine"), 5);
         assert_eq!(s.lines().count(), 2 + 125);
         assert!(s.contains("LUT_3D_SIZE 5"));
+    }
+
+    fn aplicar(a: &AjusteDeCor, rgb: [f64; 3]) -> [f64; 3] {
+        let c: [f64; 3] = std::array::from_fn(|i| curva_do_ajuste(a, rgb[i])[i]);
+        matriz_da_saturacao(a).map(|l| (0..3).map(|j| l[j] * c[j]).sum::<f64>().clamp(0.0, 1.0))
+    }
+
+    #[test]
+    fn ajuste_neutro_nao_muda_nada() {
+        for i in 0..=255 {
+            let v = i as f64 / 255.0;
+            assert!(curva_do_ajuste(&AjusteDeCor::default(), v).iter().all(|x| (x - v).abs() < 1e-4), "{v}");
+        }
+        let m = matriz_da_saturacao(&AjusteDeCor::default());
+        assert!((0..3).all(|i| (0..3).all(|j| (m[i][j] - if i == j { 1.0 } else { 0.0 }).abs() < 1e-12)));
+    }
+
+    /// Os mesmos valores estão em testes/cor.test.ts: o visor e a exportação têm de fazer a mesma conta.
+    #[test]
+    fn valores_iguais_aos_do_visor() {
+        let a = AjusteDeCor { exposicao: 0.7, contraste: 1.2, temperatura: 40.0, tinta: -30.0, saturacao: 1.3 };
+        let b = AjusteDeCor { exposicao: -1.0, contraste: 0.8, temperatura: -60.0, tinta: 20.0, saturacao: 0.6 };
+        for (x, rgb, espera) in [
+            (&a, [0.8, 0.35, 0.5], [1.0, 0.434_54, 0.640_59]),
+            (&b, [0.8, 0.35, 0.5], [0.432_76, 0.283_62, 0.358_84]),
+            (&a, [0.02, 0.5, 0.98], [0.0, 0.715_98, 1.0]),
+        ] {
+            let v = aplicar(x, rgb);
+            assert!(v.iter().zip(espera).all(|(p, q): (&f64, f64)| (p - q).abs() < 2e-5), "{v:?} em vez de {espera:?}");
+        }
+    }
+
+    #[test]
+    fn cada_controlo_faz_o_que_diz() {
+        let base = AjusteDeCor::default();
+        let cinza = [0.45; 3];
+        let luz = |c: [f64; 3]| c.iter().zip(LUMA).map(|(v, l)| linear_709(*v) * l).sum::<f64>();
+        // +1 stop dobra a luz do cinzento médio; −1 corta-a a metade.
+        assert!((luz(aplicar(&AjusteDeCor { exposicao: 1.0, ..base }, cinza)) / luz(cinza) - 2.0).abs() < 0.01);
+        assert!((luz(aplicar(&AjusteDeCor { exposicao: -1.0, ..base }, cinza)) / luz(cinza) - 0.5).abs() < 0.01);
+        // Mais quente: mais vermelho e menos azul, com a mesma luz. Tinta positiva: menos verde.
+        let q = aplicar(&AjusteDeCor { temperatura: 60.0, ..base }, cinza);
+        assert!(q[0] > q[1] && q[1] > q[2] && (luz(q) / luz(cinza) - 1.0).abs() < 0.01, "{q:?}");
+        let m = aplicar(&AjusteDeCor { tinta: 60.0, ..base }, cinza);
+        assert!(m[1] < m[0] && (m[0] - m[2]).abs() < 1e-9 && (luz(m) / luz(cinza) - 1.0).abs() < 0.01, "{m:?}");
+        // Contraste: claros mais claros, escuros mais escuros, o cinzento médio no sítio.
+        let c = AjusteDeCor { contraste: 1.4, ..base };
+        assert!(aplicar(&c, [0.7; 3])[0] > 0.7 && aplicar(&c, [0.2; 3])[0] < 0.2 && (aplicar(&c, [PIVO; 3])[0] - PIVO).abs() < 1e-3);
+        let pb = aplicar(&AjusteDeCor { saturacao: 0.0, ..base }, [0.8, 0.3, 0.5]);
+        assert!((pb[0] - pb[1]).abs() < 1e-9 && (pb[1] - pb[2]).abs() < 1e-9);
+        // Nos extremos: sempre a subir, e o branco e o preto não saem do sítio com exposição e contraste.
+        for e in [-2.0, 2.0] {
+            for k in [0.5, 1.5] {
+                let x = AjusteDeCor { exposicao: e, contraste: k, temperatura: 100.0, tinta: -100.0, ..base };
+                let v: Vec<f64> = (0..=1000).map(|i| curva_do_ajuste(&x, i as f64 / 1000.0)[0]).collect();
+                assert!(v.windows(2).all(|w| w[1] >= w[0] - 1e-12) && v[0].abs() < 1e-9 && v[1000] <= 1.0);
+            }
+        }
+        assert!((aplicar(&AjusteDeCor { exposicao: 2.0, ..base }, [1.0; 3])[0] - 1.0).abs() < 1e-6);
     }
 }

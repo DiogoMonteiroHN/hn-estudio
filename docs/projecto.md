@@ -63,6 +63,9 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 ### `linha_do_tempo.faixas[].clips[]`
 `id`, `bruto_id`, `entrada_ms` e `saida_ms` (no bruto; saída exclusiva), `posicao_ms` (na linha do tempo),
 `velocidade` (1 = normal, 0,5 = câmara lenta a 50%). Duração na linha do tempo = (saída − entrada) / velocidade.
+`cor` (null por omissão = só a conversão técnica para Rec.709, a cor real): ajuste à mão deste clip, com `exposicao` (stops,
+−2 a 2), `contraste` (0,5 a 1,5; 1 não muda), `temperatura` (−100 fria a 100 quente), `tinta` (−100 verde a 100 magenta) e
+`saturacao` (0 a 2; 1 não muda). A conta é a mesma na exportação (`corte/cor.rs`) e no visor (`corDoClip.ts`).
 Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz». Os clips de vídeo estão sempre encostados (sem buracos).
 
 `linha_do_tempo.editada_a_mao` (falso por omissão): o Davi dividiu, apagou, aparou ou trocou clips. Enquanto é falso, cada

@@ -149,6 +149,22 @@ export interface Clip {
   saida_ms: number;
   posicao_ms: number;
   velocidade: number;
+  /** Ajuste de cor feito à mão; `null` = só a conversão técnica. */
+  cor?: AjusteDeCor | null;
+}
+
+/** Ajuste simples de cor, por cima do Rec.709 (contas em corDoClip.ts e corte/cor.rs, iguais). */
+export interface AjusteDeCor {
+  /** stops, −2 a 2 (0) */
+  exposicao: number;
+  /** 0,5 a 1,5 (1) */
+  contraste: number;
+  /** −100 fria a 100 quente (0) */
+  temperatura: number;
+  /** −100 verde a 100 magenta (0) */
+  tinta: number;
+  /** 0 a 2 (1) */
+  saturacao: number;
 }
 
 export interface Palavra {

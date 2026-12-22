@@ -404,16 +404,64 @@ pub struct Clip {
     pub posicao_ms: i64,
     #[serde(default = "um")]
     pub velocidade: f64,
+    /// Ajuste de cor feito à mão. `null` = só a conversão técnica (a cor da unha é a real).
+    #[serde(default)]
+    pub cor: Option<AjusteDeCor>,
 }
 
 fn um() -> f64 {
     1.0
 }
 
+/// Ajuste simples de cor de um clip, por cima do Rec.709. As contas estão em `corte/cor.rs` e `corDoClip.ts`, iguais.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct AjusteDeCor {
+    /// Em stops: −2 a +2; 0 não muda.
+    #[serde(default)]
+    pub exposicao: f64,
+    /// 0,5 a 1,5; 1 não muda.
+    #[serde(default = "um")]
+    pub contraste: f64,
+    /// −100 (mais fria) a +100 (mais quente); 0 não muda.
+    #[serde(default)]
+    pub temperatura: f64,
+    /// −100 (mais verde) a +100 (mais magenta); 0 não muda.
+    #[serde(default)]
+    pub tinta: f64,
+    /// 0 (sem cor) a 2; 1 não muda.
+    #[serde(default = "um")]
+    pub saturacao: f64,
+}
+
+impl Default for AjusteDeCor {
+    fn default() -> Self {
+        AjusteDeCor { exposicao: 0.0, contraste: 1.0, temperatura: 0.0, tinta: 0.0, saturacao: 1.0 }
+    }
+}
+
+impl AjusteDeCor {
+    /// Dentro dos limites (o ficheiro pode vir de fora) e sem lixo.
+    pub fn limitado(self) -> Self {
+        let l = |x: f64, min: f64, max: f64, sem: f64| if x.is_finite() { x.clamp(min, max) } else { sem };
+        AjusteDeCor {
+            exposicao: l(self.exposicao, -2.0, 2.0, 0.0),
+            contraste: l(self.contraste, 0.5, 1.5, 1.0),
+            temperatura: l(self.temperatura, -100.0, 100.0, 0.0),
+            tinta: l(self.tinta, -100.0, 100.0, 0.0),
+            saturacao: l(self.saturacao, 0.0, 2.0, 1.0),
+        }
+    }
+}
+
 impl Clip {
     /// Duração na linha do tempo, já com a velocidade.
     pub fn duracao_ms(&self) -> i64 {
         ((self.saida_ms - self.entrada_ms) as f64 / self.velocidade).round() as i64
+    }
+
+    /// O ajuste de cor, se mudar alguma coisa.
+    pub fn cor_a_aplicar(&self) -> Option<AjusteDeCor> {
+        self.cor.map(AjusteDeCor::limitado).filter(|c| *c != AjusteDeCor::default())
     }
 }
 

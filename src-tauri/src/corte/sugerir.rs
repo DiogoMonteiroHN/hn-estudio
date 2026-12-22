@@ -427,11 +427,17 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         };
         let (pausas, takes) = (aceites(TipoSugestao::Pausa), aceites(TipoSugestao::TakeRepetido));
         for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &pausas, &takes, a.plano_minimo_ms) {
-            clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0 });
+            clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0, cor: None });
             posicao += f - i;
         }
     }
     let v1 = ltd.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video).unwrap();
+    // A cor que se deu a um trecho fica com ele: cada clip novo herda a do antigo com que mais coincide.
+    for c in &mut clips {
+        let em_comum = |x: &&Clip| x.saida_ms.min(c.saida_ms) - x.entrada_ms.max(c.entrada_ms);
+        let antigo = v1.clips.iter().filter(|x| x.bruto_id == c.bruto_id && em_comum(x) > 0).max_by_key(em_comum);
+        c.cor = antigo.and_then(|x| x.cor);
+    }
     v1.clips = clips;
     ltd
 }

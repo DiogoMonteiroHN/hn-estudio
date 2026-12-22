@@ -97,7 +97,7 @@ mod testes {
     use crate::projecto::{novo, novo_id, Bruto, Media, Original, Transcricao};
 
     fn clip(bruto: &str, e: i64, s: i64) -> Clip {
-        Clip { id: novo_id(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0 }
+        Clip { id: novo_id(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None }
     }
     fn sug(id: &str, tipo: TipoSugestao, i: i64, f: i64, estado: EstadoSugestao) -> Sugestao {
         Sugestao { id: id.into(), tipo, bruto_id: "a".into(), inicio_ms: i, fim_ms: f, motivo: String::new(), estado }

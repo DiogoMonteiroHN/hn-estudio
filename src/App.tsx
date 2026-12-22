@@ -11,6 +11,7 @@ import Motion from "./ecras/motion/Motion"; // F4
 import Entregar from "./ecras/entregar/Entregar"; // F4
 import Audio from "./ecras/audio/Audio"; // F2
 import Claquete from "./ecras/claquete/Claquete"; // F2
+import Cor from "./ecras/cor/Cor"; // F1
 import Corte from "./ecras/corte/Corte"; // F1
 import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
@@ -39,7 +40,7 @@ const ESPACOS: Espaco[] = [
   { id: "inicio", nome: "Início", icone: "inicio", ecra: InicioComHub }, // F3: o Início da F4 com a fila do Hub
   { id: "planos", nome: "Planos", icone: "planos", ecra: Planos }, // F2
   { id: "corte", nome: "Corte", icone: "corte", ecra: Corte }, // F1
-  { id: "cor", nome: "Cor", icone: "cor" },
+  { id: "cor", nome: "Cor", icone: "cor", ecra: Cor }, // F1
   { id: "motion", nome: "Motion", icone: "motion", ecra: Motion }, // F4
   { id: "audio", nome: "Áudio", icone: "audio", ecra: Audio }, // F2
   { id: "entregar", nome: "Entregar", icone: "entregar", ecra: Entregar },

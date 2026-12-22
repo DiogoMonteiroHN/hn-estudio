@@ -75,6 +75,12 @@ fn atempo(vel: f64) -> String {
     partes.join(",")
 }
 
+/// Ficheiro com a curva deste ajuste, na pasta temporária (clips com a mesma cor partilham-no).
+fn nome_do_ajuste(a: &crate::projecto::AjusteDeCor) -> String {
+    let partes = [a.exposicao, a.contraste, a.temperatura, a.tinta].map(|x| format!("{:.4}", x).replace('-', "m").replace('.', "_"));
+    format!("ajuste-{}.cube", partes.join("-"))
+}
+
 /// Grafo de filtros. `com_video = false` dá só o som (primeira passagem do volume). `entrada_do_som` diz em que entrada do
 /// ffmpeg está o som de cada bruto: a do próprio bruto, a do som tratado (`som.rs`), ou nenhuma.
 pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, com_video: bool, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
@@ -101,14 +107,22 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
             // `in_range=tv` mesmo que o ficheiro venha marcado `pc`: a LUT conta os códigos do S-Log3 a partir da gama
             // legal (CV = 64 + x·876), por isso o que interessa é o código gravado e não a etiqueta.
             let log = b.media.cor.curva.as_deref() == Some("s-log3");
+            let ajuste = c.cor_a_aplicar();
             if log {
                 let lut = if b.media.cor.gamut.as_deref() == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
                 f.push_str(&format!(",scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral"));
             }
+            // O ajuste de cor do Davi, por cima da conversão técnica. Sem ajuste, o grafo é o mesmo de sempre.
+            if let Some(a) = &ajuste {
+                if !log {
+                    f.push_str(",scale=in_color_matrix=bt709,format=gbrp16le");
+                }
+                f.push_str(&format!(",{}", cor::filtro_do_ajuste(a, &nome_do_ajuste(a))));
+            }
             // Matriz explícita: sem isto o ffmpeg volta de RGB para YUV em BT.601 e o ficheiro, marcado BT.709, sai com
             // as cores desviadas (defeito 3, 22/12/2026). As Sony codificam o S-Log3 com a matriz 709; um bruto que já
             // é Rec.709 entra e sai em 709, por isso não muda.
-            let matriz = if log { ":out_color_matrix=bt709:out_range=tv" } else { ":in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv" };
+            let matriz = if log || ajuste.is_some() { ":out_color_matrix=bt709:out_range=tv" } else { ":in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv" };
             f.push_str(&format!(
                 ",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos{matriz},crop={w}:{h},setsar=1,fps={fps},format=yuv420p,\
                  tpad=stop_mode=clone:stop={imagens},trim=end_frame={imagens},setpts=PTS-STARTPTS[v{i}]",
@@ -429,6 +443,9 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
     std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
     std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
+    for a in clips.iter().filter_map(Clip::cor_a_aplicar) {
+        std::fs::write(pasta_tmp.join(nome_do_ajuste(&a)), cor::cube_do_ajuste(&a)).map_err(|e| e.to_string())?;
+    }
     let blocos = if p.legendas.blocos.is_empty() {
         legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
     } else {
@@ -557,7 +574,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::projecto::{novo, Cor, Media, Original, Palavra, Transcricao};
+    use crate::projecto::{AjusteDeCor, novo, Cor, Media, Original, Palavra, Transcricao};
     use std::process::Command;
 
     #[test]
@@ -570,7 +587,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
-        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 });
+        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None });
         let v = verificar(&p);
         assert!(v.iter().any(|m| m.starts_with("Não encontro o bruto C0009.MP4") && m.contains("liga o disco DAVI")), "{v:?}");
         assert!(v.iter().any(|m| m.contains("cor está «por saber»")), "{v:?}");
@@ -613,7 +630,7 @@ mod testes {
         for i in 0..40 {
             let ent = i * 1000 + 13;
             let dur = 377 + (i * 37) % 211;
-            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0 });
+            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0, cor: None });
             pos += dur;
         }
         p.linha_do_tempo.faixas[0].clips = clips;
@@ -638,7 +655,7 @@ mod testes {
         b.media.cor.curva = Some("s-log3".into());
         let mut p = novo("matriz", None);
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
         // LUT que transforma tudo em vermelho puro, no sítio da LUT da exportação.
         let mut lut = String::from("LUT_3D_SIZE 2\n");
         for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
@@ -658,8 +675,47 @@ mod testes {
     fn projecto_curto(pasta: &std::path::Path) -> Option<Projecto> {
         let mut p = novo("curto", None);
         p.brutos.push(bruto_de_teste(pasta, 30, 1)?);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0 }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0, cor: None }];
         Some(p)
+    }
+
+    /// O ajuste de cor sai no vídeo com os valores da conta (a mesma do visor), e sem ajuste o grafo não muda.
+    #[test]
+    fn ajuste_de_cor_sai_no_video() {
+        let pasta = std::env::temp_dir().join(format!("hn-ajuste-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut p) = projecto_curto(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        // Uma cor lisa, sem perdas de compressão pelo meio.
+        let liso = pasta.join("liso.mkv");
+        assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i",
+            "color=c=0xCC5980:s=320x568:r=30:d=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le", "-c:v", "ffv1"]).arg(&liso).status().unwrap().success());
+        p.brutos[0].original.caminho = liso.to_string_lossy().into();
+        p.brutos[0].media.cor.curva = Some("rec709".into());
+        let entradas = vec!["b".to_string()];
+        let g = |p: &Projecto| grafo(p, &clips_de_video(p), &entradas, &|_| None, true, false, &[], 0, "anull");
+        let ver = |p: &Projecto| -> [f64; 3] {
+            let o = Command::new("ffmpeg").current_dir(&pasta).args(["-v", "error", "-i"]).arg(&liso)
+                .args(["-filter_complex", &format!("{};[vout]scale=in_color_matrix=bt709:in_range=tv,format=rgb24[r]", g(p)), "-map", "[r]", "-frames:v", "1", "-f", "rawvideo", "-", "-map", "[aout]", "-f", "null", "/dev/null"])
+                .output().unwrap();
+            assert!(!o.stdout.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
+            let k = (1080 * 960 + 540) * 3;
+            std::array::from_fn(|i| o.stdout[k + i] as f64)
+        };
+        let sem = g(&p);
+        p.linha_do_tempo.faixas[0].clips[0].cor = Some(Default::default());
+        assert_eq!(g(&p), sem, "um ajuste neutro não mexe em nada");
+        assert!(ver(&p).iter().zip([204.0, 89.0, 128.0]).all(|(a, b)| (a - b).abs() <= 3.5), "{:?}", ver(&p));
+        // Tolerância: o vídeo de teste passa por YUV de 8 bits, que já arredonda 2 a 3 níveis sem ajuste nenhum.
+        for (a, espera) in [
+            (AjusteDeCor { exposicao: 0.7, contraste: 1.2, temperatura: 40.0, tinta: -30.0, saturacao: 1.3 }, [1.0, 0.434_54, 0.640_59]),
+            (AjusteDeCor { exposicao: -1.0, contraste: 0.8, temperatura: -60.0, tinta: 20.0, saturacao: 0.6 }, [0.432_76, 0.283_62, 0.358_84]),
+        ] {
+            p.linha_do_tempo.faixas[0].clips[0].cor = Some(a);
+            std::fs::write(pasta.join(nome_do_ajuste(&a)), cor::cube_do_ajuste(&a)).unwrap();
+            let v = ver(&p);
+            assert!(v.iter().zip(espera).all(|(x, y): (&f64, f64)| (x - y * 255.0).abs() <= 4.0), "{v:?} em vez de {:?}", espera.map(|y: f64| y * 255.0));
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
     }
 
     /// Defeito 4: curvas que o editor não sabe converter não podem sair sem conversão e sem aviso.
@@ -739,7 +795,7 @@ mod testes {
         let mut p = novo("cancelar", None);
         let Some(b) = bruto_de_teste(&pasta, 30, 60) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0 }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None }];
         let saida = pasta.join("final.mp4");
         std::fs::write(&saida, b"versao anterior").unwrap();
         let cancelar = AtomicBool::new(false);
@@ -799,7 +855,7 @@ mod testes {
             b.media.cor.curva = Some("s-log3".into());
             let mut p = novo("gama", None);
             p.brutos.push(b);
-            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0 }];
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None }];
             let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| Some(0), true, false, &[], 0, "anull");
             let o = Command::new("ffmpeg").current_dir(&pasta)
                 .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
@@ -896,8 +952,8 @@ mod testes {
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None, silencios_ms: vec![], claude: None,
             palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });
         p.linha_do_tempo.faixas[0].clips = vec![
-            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0 },
-            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0 },
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0, cor: None },
         ];
         let saida = pasta.join("final.mp4");
         // Render a partir do ficheiro do projecto, como faria um computador de render.

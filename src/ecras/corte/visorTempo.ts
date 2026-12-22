@@ -8,6 +8,8 @@ export interface Pedaco {
   entrada_ms: number;
   saida_ms: number;
   velocidade: number;
+  /** O clip da linha do tempo (para a cor dele, F1); não há num trecho de sugestão nem antes do corte. */
+  clip_id?: string;
 }
 
 /** Quanto se mostra antes e depois do trecho de uma sugestão. */
@@ -42,6 +44,7 @@ export function pedacosDoProjecto(p: Projecto): Pedaco[] {
       entrada_ms: c.entrada_ms,
       saida_ms: c.saida_ms,
       velocidade: c.velocidade > 0 ? c.velocidade : 1,
+      clip_id: c.id,
     }));
   }
   return p.brutos

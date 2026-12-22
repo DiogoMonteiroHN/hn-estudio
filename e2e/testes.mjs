@@ -23,7 +23,7 @@ const ECRAS = [
   { id: "inicio", barra: "Início", titulo: "A tua fila de hoje", tambem: "Entrar com a conta do Hub" },
   { id: "planos", barra: "Planos", titulo: "Lista de planos" },
   { id: "corte", barra: "Corte", titulo: "Começar uma peça" },
-  { id: "cor", barra: "Cor", titulo: "Cor", tambem: "em breve" },
+  { id: "cor", barra: "Cor", titulo: "Cor", tambem: "Nenhum projecto aberto" },
   { id: "motion", barra: "Motion", titulo: "Motion" },
   { id: "audio", barra: "Áudio", titulo: "Áudio", tambem: "Nenhum projecto aberto" },
   { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
@@ -185,6 +185,14 @@ function medirSom(ficheiro) {
     lufs: Number(geral.slice(geral.lastIndexOf("I:")).match(/I:\s*(-?[\d.]+)/)?.[1]),
     agudos: Number(correr("highpass=f=4000,highpass=f=4000,volumedetect").match(/mean_volume:\s*(-?[\d.]+)/)?.[1]),
   };
+}
+
+/** Saturação média das imagens (0 = cinzento). O testsrc2 anda pelas dezenas. */
+function saturacaoMedia(ficheiro, antes) {
+  const r = spawnSync(process.env.FFMPEG, ["-hide_banner", "-nostats", "-i", ficheiro, "-an", "-vf", `${antes},signalstats,metadata=print:key=lavfi.signalstats.SATAVG:file=-`, "-f", "null", "-"], { encoding: "utf8" });
+  const v = [...r.stdout.matchAll(/SATAVG=([\d.]+)/g)].map((x) => Number(x[1]));
+  if (v.length === 0) throw new Error(`não consegui medir a cor: ${r.stderr}`);
+  return v.reduce((a, b) => a + b, 0) / v.length;
 }
 
 /** Largura e altura do vídeo pelo ffprobe que vem com o ffmpeg do instalador. */
@@ -446,6 +454,32 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("927-editado-a-mao");
   });
 
+  // Cor (F1): tira-se a cor a todos os planos; vê-se no visor e tem de sair assim no vídeo exportado.
+  const semCor = await passo("cor: ajustar um plano, ver e aplicar a todos", async () => {
+    await browser.execute(() => window.__hnTeste.ir("cor"));
+    await esperarTexto(browser, "Ajustes deste plano", 15_000, "o ecrã Cor não abriu o projecto");
+    await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "o visor não ficou pronto na Cor" });
+    await browser.execute(() => {
+      const c = document.querySelector("#cor-saturacao");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, "0");
+      c.dispatchEvent(new Event("input", { bubbles: true }));
+      c.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    });
+    await browser.waitUntil(() => browser.execute(() => getComputedStyle(document.querySelector(".visor-quadro video.activo")).filter.includes("hn-cor-do-clip")), {
+      timeout: 5000, interval: 100, timeoutMsg: "o visor não mostra o ajuste",
+    });
+    if ((await clicarBotao(browser, "Aplicar a todos os planos")) !== "ok") throw new Error("botão «Aplicar a todos os planos» indisponível");
+    await browser.waitUntil(
+      () => browser.execute(() => [...document.querySelectorAll(".cor-plano")].every((x) => x.textContent.includes("ajustado"))),
+      { timeout: 5000, interval: 100, timeoutMsg: "não ficou em todos os planos" },
+    );
+    if ((await clicarBotao(browser, "Antes | depois")) !== "ok") throw new Error("botão «Antes | depois» indisponível");
+    await browser.pause(300);
+    await foto("928-cor");
+  });
+  await browser.execute(() => window.__hnTeste.ir("corte"));
+  await esperarTexto(browser, "Importar brutos", 15_000, "não voltou ao Corte");
+
   await passo("exportar 1080×1920", async () => {
     const mp4 = path.join(pastaExportar, "Teste automatico.mp4");
     await exportarNoEntregar(browser, mp4);
@@ -453,6 +487,12 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     const m = medidas(mp4);
     if (!m) throw new Error("não consegui ler as medidas do MP4 (sem ffprobe?)");
     if (m.l !== 1080 || m.a !== 1920) throw new Error(`o MP4 saiu ${m.l}×${m.a}`);
+    if (semCor) {
+      // Só o topo do quadro, longe da legenda (que tem cor). O vídeo de teste é todo às cores.
+      const s = saturacaoMedia(mp4, "crop=1080:600:0:0");
+      console.log(`[cor] saturação média do vídeo exportado: ${s}`);
+      if (!(s < 4)) throw new Error(`o ajuste de cor não saiu no vídeo: saturação média ${s}`);
+    }
   });
 
   // O vídeo final vê-se no Entregar, a capa abre-o sozinha, e sem o Hub não se sobe nem se entrega nada.

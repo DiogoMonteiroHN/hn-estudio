@@ -5,6 +5,7 @@ import { Botao } from "../base/componentes";
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { corteLegendasVerificar, megabytes } from "./api";
 import { useCopias, type EstadoCopia } from "./copias";
+import { estiloDaCor, FiltroDaCor, useCorDoClip, type VistaDaCor } from "./corNoVisor"; // F1
 import type { PropsDoExtra } from "./extras";
 import { useLeitor } from "./leitor";
 import { CamadasDoMotion } from "../motion/CamadasDoMotion";
@@ -21,7 +22,7 @@ type Blocos = Projecto["legendas"]["blocos"];
 /** Tamanho CSS por cada unidade do «Fontsize» do ASS: o libass mede a Montserrat pela altura total (1,562 em). */
 const LETRA_DO_ASS = 1 / 1.562;
 
-export function Visor({ projecto }: PropsDoExtra) {
+export function Visor({ projecto, vistaDaCor = "depois" }: PropsDoExtra & { vistaDaCor?: VistaDaCor }) {
   const { brutos } = projecto;
   const [trecho, setTrecho] = useState<TrechoAVer | null>(null);
   const [verLegendas, setVerLegendas] = useState(true);
@@ -57,6 +58,7 @@ export function Visor({ projecto }: PropsDoExtra) {
 
   const pedaco = pedacos[leitor.indice] as Pedaco | undefined;
   const bruto = brutos.find((b) => b.id === pedaco?.bruto_id);
+  const cor = useCorDoClip(projecto, pedaco?.clip_id, vistaDaCor); // F1
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
   const blocos = useLegendas(projecto);
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
@@ -200,8 +202,9 @@ export function Visor({ projecto }: PropsDoExtra) {
       >
         <div className="visor-quadro" style={{ aspectRatio: `${largura} / ${altura}` }} onClick={alternar}>
           {([0, 1] as const).map((k) => (
-            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} />
+            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && copia?.tipo === "pronta" ? "activo" : ""} style={k === leitor.activo ? estiloDaCor(cor) : undefined} />
           ))}
+          <FiltroDaCor cor={cor} vista={vistaDaCor} />
           <audio {...musica.props} />
           <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />
           {verLegendas && !trecho && <Legenda blocos={blocos} t={t} projecto={projecto} />}

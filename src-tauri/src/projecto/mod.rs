@@ -187,7 +187,7 @@ mod testes {
     }
 
     fn clip(id: &str, bruto: &str) -> Clip {
-        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0 }
+        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None }
     }
 
     fn pasta_de_teste(nome: &str) -> PathBuf {
