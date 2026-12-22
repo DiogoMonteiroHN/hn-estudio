@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { corteSugerir } from "../corte/api";
 import type { Objectivo, Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
+import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
+import { Botao } from "../base/componentes";
+import { iaRelerCusto } from "./api";
+import { useDisponivel } from "./disponivel";
 import { FICHAS } from "./fichas";
+import { dolares } from "./planos";
 import { objectivoProposto } from "./objectivos";
 import "./ia.css";
 
@@ -43,6 +48,30 @@ export function ObjectivoDoVideo({ projecto, edicao, alterar }: NoMontar) {
     setErro(null);
     edicao.transformar("Mudar o objectivo", (p) => comObjectivo(p, novo)).catch((e) => setErro(`Não mudei o objectivo: ${String(e)}`));
   };
+  // O texto foi lido com as regras de outro objectivo: propõe-se ler outra vez, com o custo à vista. Nunca sozinho.
+  const [reler, setReler] = useState<{ quantos: number; custo: number } | null>(null);
+  const [aLer, setALer] = useState(false);
+  const temIa = useDisponivel()?.ia === null;
+  const lidos = projecto.corte.transcricoes.map((t) => t.claude?.objectivo ?? "-").join();
+  useEffect(() => {
+    let vivo = true;
+    void iaRelerCusto(projecto).then((r) => vivo && setReler(r)).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [o.codigo, lidos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lerOutraVez = async () => {
+    setErro(null);
+    setALer(true);
+    try {
+      const erros = await ouvirOQueFalta(projecto, edicao.mudarCorte, "reler");
+      if (erros.length > 0) setErro(erros.map(([nome, e]) => `${nome}: ${e}`).join(" "));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setALer(false);
+    }
+  };
   const montado = projecto.ia.decisoes.some((d) => d.area === "corte" && d.estado === "feita" && !d.pedido);
   return (
     <section className="cartao ia-objectivo" aria-label="Para que é este vídeo">
@@ -67,6 +96,12 @@ export function ObjectivoDoVideo({ projecto, edicao, alterar }: NoMontar) {
         {o.por === "ia" ? "Proposto pelo editor. Se não for isto, muda aqui." : o.codigo === "" ? "Diz à IA o que procurar, o que cortar e o que conferir." : ""}
         {o.por === "davi" && montado && !projecto.linha_do_tempo.editada_a_mao ? "O vídeo já montado fica como está. Para o refazer com este objectivo, carrega em «Montar outra vez»." : ""}
       </span>
+      {reler !== null && reler.quantos > 0 && temIa && (
+        <div className="corte-pilha-curta">
+          <span className="pequeno">A IA leu o que se diz a pensar noutro objectivo: as repetições que propôs podem não servir. Ler outra vez custa cerca de {dolares(reler.custo)}.</span>
+          <div><Botao disabled={aLer} onClick={() => void lerOutraVez()}>{aLer ? "A ler…" : "Ler outra vez"}</Botao></div>
+        </div>
+      )}
       {erro && <p className="corte-erro" role="alert">{erro}</p>}
     </section>
   );

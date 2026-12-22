@@ -408,6 +408,8 @@ export interface Corte {
     silencios_ms: [number, number][];
     claude: {
       modelo: string;
+      /** Com que objectivo se leu; vazio = sem nenhum. */
+      objectivo?: string;
       takes: { inicio_ms: number; fim_ms: number; motivo: string }[];
       inicios_legenda_ms: number[];
       correccoes: number;

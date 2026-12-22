@@ -43,6 +43,8 @@ export interface Montado {
   /** Falso quando se montou só com as regras do corte. */
   com_ia: boolean;
 }
+/** Textos lidos com as regras de outro objectivo, e quanto custa lê-los outra vez. */
+export const iaRelerCusto = (projecto: Projecto) => invoke<{ quantos: number; custo: number }>("ia_reler_custo", { projecto });
 export const iaMontarCusto = (projecto: Projecto) => invoke<number>("ia_montar_custo", { projecto });
 /** Com `comIa` PAGA-SE (poucos cêntimos). `duracaoS` é a faixa do destino, em segundos. */
 export const iaMontar = (projecto: Projecto, duracaoS: [number, number] | null, comIa: boolean) =>

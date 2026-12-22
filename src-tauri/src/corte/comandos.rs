@@ -149,6 +149,8 @@ pub enum Modo {
     Novos,
     /// Só o Claude, sobre as transcrições que ele ainda não leu. Não repete o Scribe (que custa).
     Claude,
+    /// O Claude outra vez, nas transcrições que leu para outro objectivo.
+    Reler,
     /// Todos os brutos outra vez; se um falhar, fica a transcrição que já tinha.
     DeNovo,
 }
@@ -172,12 +174,16 @@ async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao
     let resp = claude::analisar_tudo(&cliente, nome, &t.palavras, o, &pasta_guardadas(app)?, andar).await?;
     let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
     t.palavras = ap.palavras_corrigidas;
+    // Ao ler outra vez, o que já se tinha corrigido continua a poder ver-se.
+    let mut alteracoes = t.claude.take().map(|c| c.alteracoes).unwrap_or_default();
+    alteracoes.extend(ap.alteracoes);
     t.claude = Some(AnaliseClaude {
         modelo: claude::MODELO.into(),
+        objectivo: objectivo::ficha(&o.codigo).codigo.clone(),
         takes: ap.sugestoes.iter().map(|s| TrechoProposto { inicio_ms: s.inicio_ms, fim_ms: s.fim_ms, motivo: s.motivo.clone() }).collect(),
         inicios_legenda_ms: ap.inicios_de_legenda_ms,
-        correccoes: ap.correccoes,
-        alteracoes: ap.alteracoes,
+        correccoes: alteracoes.len(),
+        alteracoes,
     });
     Ok(())
 }
@@ -343,7 +349,7 @@ pub async fn corte_analisar(
     let mut p = projecto;
     let mut avisos: Vec<String> = Vec::new();
 
-    if modo == Modo::Claude {
+    if modo == Modo::Claude || modo == Modo::Reler {
         if let Some(porque) = sem_claude {
             return Err(porque);
         }
@@ -351,7 +357,10 @@ pub async fn corte_analisar(
         guardadas::recuperar(&pasta, &mut p);
         let nomes: std::collections::HashMap<String, String> = p.brutos.iter().map(|b| (b.id.clone(), b.nome.clone())).collect();
         let por_ler: Vec<usize> = (0..p.corte.transcricoes.len())
-            .filter(|&i| p.corte.transcricoes[i].claude.is_none() && !p.corte.transcricoes[i].palavras.is_empty())
+            .filter(|&i| {
+                let t = &p.corte.transcricoes[i];
+                (t.claude.is_none() && !t.palavras.is_empty()) || (modo == Modo::Reler && objectivo::lido_para_outro(&p, t))
+            })
             .collect();
         for (feitos, &i) in por_ler.iter().enumerate() {
             let o = p.objectivo.clone();

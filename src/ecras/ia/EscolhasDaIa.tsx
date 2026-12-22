@@ -9,12 +9,13 @@ import type { Decisao, Projecto } from "../corte/projecto";
 import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { AprenderComEsta } from "./Aprendido";
-import { iaMontar, iaMontarCusto } from "./api";
+import { iaEstado, iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
 import { fichaDe } from "./fichas";
 import { capitulosNoVideo, faltaDizer } from "./objectivos";
-import { dolares } from "./planos";
+import { dolares, porVerNoProjecto } from "./planos";
+import { verTudo } from "./VerBrutos";
 import "./ia.css";
 
 // Fora do componente: montar demora uns segundos e continua ao mudar de separador ou de peça.
@@ -58,7 +59,7 @@ export async function montarProjecto(projecto: Projecto, mudarCorte: Edicao["mud
   }
 }
 
-export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
+export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
   const { id } = projecto;
   const m = useSyncExternalStore(
     (f) => {
@@ -86,6 +87,9 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
     };
   }, [id, ouvidos, vistos, m.aMontar]);
 
+  // Sem ver os vídeos, a IA só monta pelo que ouviu: propõe-se vê-los primeiro.
+  const porVer = temIa ? porVerNoProjecto(projecto) : 0;
+  const custoDeVer = useCustoDeVer(projecto, porVer);
   if (ouvidos === 0) return null; // primeiro ouvem-se os brutos
   const decisoes = projecto.ia.decisoes.filter((d) => d.area === "corte");
   const perguntas = decisoes.filter((d) => d.estado === "pergunta");
@@ -138,15 +142,26 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
         <p className="mut pequeno">Já mexeste nos cortes à mão, e a IA não os refaz. «Voltar ao automático», na linha do tempo, deixa-a montar outra vez.</p>
       ) : (
         <div className="corte-pilha-curta">
+          {porVer > 0 && (
+            <>
+              <span className="pequeno">A IA ainda não viu {porVer === 1 ? "1 dos vídeos" : `${porVer} dos vídeos`}. Se montar agora, escolhe só pelo que ouviu.</span>
+              <div>
+                <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={custoDeVer === null} title="Manda uns fotogramas de cada plano à Anthropic" onClick={() => custoDeVer !== null && void verTudo(projecto, caminho, custoDeVer)}>
+                  Ver com a IA primeiro
+                </Botao>
+              </div>
+              {custoDeVer !== null && <span className="mut pequeno">Ver custa cerca de {dolares(custoDeVer)}.</span>}
+            </>
+          )}
           <div>
-            <Botao variante={escolhas.length > 0 ? "secundario" : "principal"} disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>
-              {escolhas.length > 0 ? "Montar outra vez" : temIa === false ? "Montar com as regras do corte" : "Montar com a IA"}
+            <Botao variante={porVer > 0 || escolhas.length > 0 ? "secundario" : "principal"} disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>
+              {escolhas.length > 0 ? "Montar outra vez" : temIa === false ? "Montar com as regras do corte" : porVer > 0 ? "Montar só pelo que ouviu" : "Montar com a IA"}
             </Botao>
           </div>
           <span className="mut pequeno">
             {temIa === false
               ? "Sem a IA, tira as pausas, as repetições e o que não se aproveita. Não custa nada."
-              : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}${escolhas.length > 0 ? "O que desfizeste, trancaste ou respondeste fica como está." : vistos === 0 ? "Vê antes os brutos com a IA, para ela escolher também pela imagem." : ""}`}
+              : `${custo === null ? "" : `Custa cerca de ${dolares(custo)}. `}${escolhas.length > 0 ? "O que desfizeste, trancaste ou respondeste fica como está." : ""}`}
           </span>
         </div>
       )}
@@ -154,6 +169,20 @@ export function EscolhasDaIa({ projecto, edicao }: NoMontar) {
       {[...m.avisos, ...(erro ? [erro] : [])].map((a) => <p key={a} className="corte-aviso" role="alert">{a}</p>)}
     </section>
   );
+}
+
+/** Quanto custa ver o que falta; `null` enquanto não se sabe. */
+function useCustoDeVer(projecto: Projecto, porVer: number): number | null {
+  const [custo, setCusto] = useState<number | null>(null);
+  useEffect(() => {
+    if (porVer === 0) return;
+    let vivo = true;
+    void iaEstado(projecto).then((e) => vivo && setCusto(e.reduce((s, x) => s + x.custo, 0))).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [projecto.id, porVer, projecto.ia.planos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return custo;
 }
 
 /** Nas aulas: onde começa cada assunto, já no vídeo montado, para colar no YouTube. */

@@ -39,10 +39,22 @@ pub fn estimar(planos: usize, imagens: usize, por_imagem: u64, letras: usize) ->
     (entrada as f64 * e + saida as f64 * s) / 1e6
 }
 
-/// Estimativa de um pedido só de texto: `letras` que se mandam e quantos pedaços há a arrumar.
+/// Estimativa de um pedido só de texto: `letras` que se mandam e quantos pedaços há a arrumar. Acertada com o primeiro pedido
+/// a sério (22/12/2026: 3846 de entrada, 1368 de saída, 0,043 $), com folga para cima.
 pub fn estimar_texto(letras: usize, pedacos: usize) -> f64 {
     let (e, s) = precos(crate::corte::claude::MODELO);
-    ((FIXO_POR_PEDIDO + letras as u64 / 3) as f64 * e + (2000 + pedacos as u64 * 30) as f64 * s) / 1e6
+    ((FIXO_POR_PEDIDO + 300 + letras as u64 / 3) as f64 * e + (1100 + pedacos as u64 * 30) as f64 * s) / 1e6
+}
+
+/// Estimativa de ler o texto de um bruto (repetições, ortografia e legendas), por partes se for comprido. Acertada com o primeiro
+/// pedido a sério: 74 s de fala, 3739 de entrada, 1525 de saída, 0,045 $.
+pub fn estimar_leitura(palavras: usize) -> f64 {
+    if palavras == 0 {
+        return 0.0;
+    }
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    let partes = palavras.div_ceil(crate::corte::bocados::PALAVRAS_NO_MAXIMO) as f64;
+    ((partes * 2000.0 + palavras as f64 * 10.0) * e + (partes * 900.0 + palavras as f64 * 3.5) * s) / 1e6
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
@@ -84,6 +96,8 @@ mod testes {
         g.juntar(crate::corte::claude::MODELO, &u);
         assert!((g.dolares - 6.0).abs() < 1e-9, "{g:?}");
         assert_eq!(estimar(0, 0, 448, 0), 0.0);
+        // O primeiro texto a sério: ~180 palavras em 74 s, 0,045 $.
+        assert!((0.04..0.055).contains(&estimar_leitura(180)), "{}", estimar_leitura(180));
         // Um minuto com 8 planos de 2 imagens: alguns cêntimos.
         let e = estimar(8, 16, 448, 600);
         assert!((0.05..0.15).contains(&e), "{e}");

@@ -552,6 +552,9 @@ pub struct Transcricao {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AnaliseClaude {
     pub modelo: String,
+    /// Com que objectivo se leu; vazio = sem nenhum.
+    #[serde(default)]
+    pub objectivo: String,
     /// Trechos propostos para cortar (tentativas falhadas/repetidas).
     #[serde(default)]
     pub takes: Vec<TrechoProposto>,

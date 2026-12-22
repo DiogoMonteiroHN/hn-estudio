@@ -124,12 +124,12 @@ function useReceberAnalise({ projecto: { id }, edicao: { mudarCorte } }: Pick<No
 }
 
 /** Ouve os brutos que faltam sem ecrã nenhum aberto (montar em lote). Devolve os que não se conseguiram ouvir. */
-export async function ouvirOQueFalta(projecto: Projecto, mudarCorte: Edicao["mudarCorte"]): Promise<[string, string][]> {
+export async function ouvirOQueFalta(projecto: Projecto, mudarCorte: Edicao["mudarCorte"], modo: "novos" | "reler" = "novos"): Promise<[string, string][]> {
   const { id } = projecto;
   if (analises.get(id)?.aAnalisar) throw new Error("esta peça já está a ser analisada");
   mudarAnalise(id, { ...SEM_ANALISE, aAnalisar: true });
   try {
-    const r = await corteAnalisar(projecto, lerMotor(), MODELO, "novos");
+    const r = await corteAnalisar(projecto, lerMotor(), MODELO, modo);
     await receber(id, mudarCorte, r);
     return r.erros;
   } finally {

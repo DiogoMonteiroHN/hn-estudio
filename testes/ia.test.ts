@@ -1,7 +1,7 @@
 // Frente «olhos»: juntar ao projecto o que a IA viu, o custo e as notas de cada plano.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comPlanos, dolares, notas, passouDoDito, porJuntar } from "../src/ecras/ia/planos.ts";
+import { comPlanos, dolares, notas, passouDoDito, porJuntar, porVerNoProjecto } from "../src/ecras/ia/planos.ts";
 import type { PlanoVisto, Projecto } from "../src/ecras/corte/projecto.ts";
 
 const plano = (id: string, bruto_id: string, mais: Partial<PlanoVisto> = {}): PlanoVisto => ({
@@ -25,6 +25,11 @@ test("só se junta o que o projecto ainda não tem", () => {
   const e = [estado("a", [plano("a1", "a")]), estado("b", [plano("b1", "b")])];
   assert.deepEqual(porJuntar(p, e).map((x) => x.bruto_id), ["b"]);
   assert.equal(porJuntar(comPlanos(p, e), e).length, 0);
+});
+
+test("um bruto só com planos pretos ou por ver ainda não foi visto pela IA", () => {
+  const p = projecto(["a", "b", "c", "d"], [plano("a1", "a"), plano("b1", "b", { papel: "descartar", etiquetas: ["preto"] }), plano("c1", "c", { papel: "" })]);
+  assert.equal(porVerNoProjecto(p), 3);
 });
 
 test("dinheiro em português, e só se volta a perguntar quando a diferença conta", () => {

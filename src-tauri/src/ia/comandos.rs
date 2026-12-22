@@ -357,6 +357,20 @@ pub async fn ia_montar_custo(projecto: Projecto) -> Result<f64, String> {
     .map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Serialize)]
+pub struct Reler {
+    /// Quantos textos a IA leu com as regras de outro objectivo.
+    pub quantos: usize,
+    pub custo: f64,
+}
+
+/// O texto lido para outro objectivo, e quanto custa lê-lo outra vez. Não lê nada.
+#[tauri::command]
+pub fn ia_reler_custo(projecto: Projecto) -> Reler {
+    let v: Vec<usize> = projecto.corte.transcricoes.iter().filter(|t| objectivo::lido_para_outro(&projecto, t)).map(|t| t.palavras.len()).collect();
+    Reler { quantos: v.len(), custo: v.into_iter().map(custo::estimar_leitura).sum() }
+}
+
 /// A primeira montagem, ou outra: devolve os cortes e as escolhas, que o ecrã junta ao projecto. `duracao_s` é a faixa do
 /// destino. Sem chave, sem rede ou com recusa da IA, monta-se com as regras do corte e diz-se porquê.
 #[tauri::command]
@@ -562,5 +576,47 @@ mod testes {
             g
         };
         std::fs::write(saida.join(format!("{}.json", b.nome)), serde_json::to_string_pretty(&g).unwrap()).unwrap();
+    }
+
+    /// Quanto demora e pesa tudo o que se faz no computador a um bruto comprido, sem IA (docs/aulas-longas.md):
+    /// `HN_VIDEO=<ficheiro> HN_SAIDA=<pasta> cargo test --release --lib mede_um_bruto_comprido -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "precisa de um vídeo em HN_VIDEO"]
+    fn mede_um_bruto_comprido() {
+        use crate::corte::{audio, bocados, copias};
+        let video = PathBuf::from(std::env::var("HN_VIDEO").expect("HN_VIDEO"));
+        let saida = PathBuf::from(std::env::var("HN_SAIDA").expect("HN_SAIDA"));
+        std::fs::create_dir_all(&saida).unwrap();
+        let mb = |f: &Path| std::fs::metadata(f).map(|m| m.len() as f64 / 1e6).unwrap_or(0.0);
+        let mut quando = std::time::Instant::now();
+        let mut diz = |o_que: &str| {
+            println!("MEDE {o_que}: {:.1} s", quando.elapsed().as_secs_f64());
+            quando = std::time::Instant::now();
+        };
+        let mut p = projecto_com(&video);
+        p.objectivo.codigo = "aula".into();
+        let b = p.brutos[0].clone();
+        diz("ler o ficheiro");
+        let som = saida.join("voz.flac");
+        audio::extrair_voz(&video, &som).unwrap();
+        diz(&format!("tirar o som ({:.0} MB)", mb(&som)));
+        let silencios = audio::silencios(&som, b.media.duracao_ms, 250).unwrap();
+        diz(&format!("achar {} silêncios", silencios.len()));
+        let partes = bocados::do_som(b.media.duracao_ms, &silencios);
+        for (n, x) in partes.iter().enumerate() {
+            let f = saida.join(format!("{n}.flac"));
+            bocados::tirar_som(&som, *x, &f).unwrap();
+            println!("MEDE   parte {n}: {:.1} min, {:.1} MB", (x.fim_ms - x.inicio_ms) as f64 / 60_000.0, mb(&f));
+        }
+        diz("partir o som");
+        let copia = copias::fazer(&saida.join("copias"), &b, &|_| {}).unwrap();
+        diz(&format!("fazer a cópia leve ({:.0} MB)", mb(Path::new(&copia.caminho))));
+        let m = medir::medir(Path::new(&copia.caminho), b.media.duracao_ms, &AtomicBool::new(false), &|_| {}).unwrap();
+        diz("medir a imagem");
+        let planos = planos::dividir(&b.id, &m, &[]);
+        let imagens: usize = planos.iter().map(|x| planos::fotogramas(&m, x).len()).sum();
+        diz(&format!("dividir em {} planos com {imagens} imagens", planos.len()));
+        println!("MEDE ver: {:.2} $", custo::estimar(planos.len(), imagens, 448, 70_000));
+        println!("MEDE memória no pico: {}", std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().find(|l| l.starts_with("VmHWM")).unwrap_or("?"));
     }
 }
