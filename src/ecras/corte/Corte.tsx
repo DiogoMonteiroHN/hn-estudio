@@ -29,6 +29,16 @@ import { useNavegacao } from "../base/navegacao";
 import type { PecaNaFila } from "../base/tipos";
 import { PrimeiroCorte } from "./PrimeiroCorte";
 import { ExtrasDoCorte } from "./extras";
+import {
+  enviarAoSair,
+  ePecaDoHub,
+  lembrarProjectoDaPeca,
+  noHubDaPeca,
+  projectoDaPeca,
+  trazerDoHub,
+  verificarNoHub,
+} from "../inicio/guardado"; // F3
+import { EscolherProjecto, EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "./destino";
 import "./corte.css";
 
@@ -41,25 +51,6 @@ function lerUltimo(): string | null {
     return null;
   }
 }
-/** Projecto de cada peça do Hub já aberta neste computador (id da peça → caminho do .hnestudio). */
-const CHAVE_PECAS = "hn-estudio.corte.projectos-das-pecas";
-function projectoDaPeca(id: string): string | null {
-  try {
-    return (JSON.parse(localStorage.getItem(CHAVE_PECAS) ?? "{}") as Record<string, string>)[id] ?? null;
-  } catch {
-    return null;
-  }
-}
-function lembrarProjectoDaPeca(id: string, caminho: string) {
-  try {
-    const m = JSON.parse(localStorage.getItem(CHAVE_PECAS) ?? "{}") as Record<string, string>;
-    m[id] = caminho;
-    localStorage.setItem(CHAVE_PECAS, JSON.stringify(m));
-  } catch {
-    /* sem armazenamento: abre-se pelo «Abrir projecto…» */
-  }
-}
-
 function guardarUltimo(caminho: string) {
   try {
     localStorage.setItem(CHAVE_ULTIMO, caminho);
@@ -71,7 +62,7 @@ function guardarUltimo(caminho: string) {
 export default function Corte() {
   const [caminho, setCaminho] = useState<string | null>(null);
   const [inicial, setInicial] = useState<Projecto | null>(null);
-  const { projecto, alterar, estado } = useProjecto(caminho, inicial);
+  const { projecto, alterar, estado, gravarAgora } = useProjecto(caminho, inicial);
   const [erro, setErro] = useState<string | null>(null);
   /** O destino da peça não se reconheceu e o projecto ficou com o de omissão (o cabeçalho avisa). */
   const [avisoDestino, setAvisoDestino] = useState<string | null>(null);
@@ -131,24 +122,89 @@ export default function Corte() {
     }
   };
 
-  // Ao entrar no Corte: a peça escolhida na fila abre o projecto dela (o da F3, ou o que já se criou neste
-  // computador); uma peça sem projecto começa um com o título e o id da peça. Sem peça, reabre o último.
+  /** Não se sabe se a peça já tem projecto no Hub (sem rede ou sem sessão): pergunta-se antes de começar outro. */
+  const [semSaber, setSemSaber] = useState<{ peca: PecaNaFila; motivo: string } | null>(null);
+
+  /** O projecto de uma peça que não o tem neste computador: o que está no Hub ou, se não houver, um novo. */
+  const procurarOuCriar = async (peca: PecaNaFila) => {
+    const vez = ++pedido.current;
+    setSemSaber(null);
+    if (!ePecaDoHub(peca.id)) return criar(peca.titulo, peca);
+    setAAbrir(true);
+    setErro(null);
+    try {
+      const noHub = await noHubDaPeca(peca.id);
+      if (vez !== pedido.current) return;
+      if (!noHub) return await criar(peca.titulo, peca);
+      const t = await trazerDoHub(peca.id, noHub.ficheiro_id, null);
+      if (vez === pedido.current) await abrirCaminho(t.caminho);
+    } catch (e) {
+      if (vez !== pedido.current) return;
+      setSemSaber({ peca, motivo: String(e) });
+      setAAbrir(false);
+    }
+  };
+
+  // Ao entrar no Corte: a peça escolhida na fila abre o projecto dela (o deste computador ou, se não houver, o que
+  // está na pasta da peça no Hub); uma peça sem projecto começa um com o título e o id dela. Sem peça, reabre o último.
   // Abre-se sempre do disco: outro ecrã (Capa, F4) pode ter gravado entretanto.
   useEffect(() => {
     const peca = nav.peca;
-    const doPeca = peca ? peca.projecto ?? projectoDaPeca(peca.id) : null;
-    if (doPeca) void abrirCaminho(doPeca);
-    else if (peca) void criar(peca.titulo, peca);
-    else {
+    setSemSaber(null);
+    if (peca) {
+      const daqui = peca.projecto ?? projectoDaPeca(peca.id);
+      const vez = ++pedido.current;
+      const existe = daqui ? esperarGravacao(daqui).then(() => ficheirosExistem([daqui])) : Promise.resolve([false]);
+      void existe
+        .catch(() => [true]) // não se conseguiu ver: abrir diz porquê
+        .then(([sim]) => {
+          if (vez !== pedido.current) return;
+          return daqui && sim ? abrirCaminho(daqui) : procurarOuCriar(peca);
+        });
+    } else {
       const u = lerUltimo();
       if (u) void abrirCaminho(u);
     }
-  }, [nav.peca?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nav.peca?.id, nav.peca?.projecto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // O projecto guarda-se sozinho na pasta da peça (F3): ao abrir vê-se se o do Hub é o mesmo; ao sair segue o que falta.
+  // Pelo `inicial`, que muda no mesmo passo que o caminho (o `projecto` ainda é o anterior por um instante).
+  const pecaDoProjecto = inicial?.peca.id_hub ?? null;
+  const gravado = !!projecto && projecto.id === inicial?.id && projecto.revisao > 0;
+  useEffect(() => {
+    if (!caminho || !pecaDoProjecto || !gravado) return;
+    void verificarNoHub(caminho, pecaDoProjecto);
+    return () => enviarAoSair(caminho, pecaDoProjecto);
+  }, [caminho, pecaDoProjecto, gravado, inicial]);
 
   // Um projecto novo grava logo, para ficar no disco desde o primeiro segundo.
   useEffect(() => {
     if (projecto && projecto.revisao === 0) alterar((p) => p);
   }, [projecto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (semSaber) {
+    const { peca, motivo } = semSaber;
+    return (
+      <div className="ecra corte">
+        <section className="cartao corte-pilha" role="alert">
+          <h2>{peca.titulo}</h2>
+          <p>Não consegui ver se esta peça já tem um projecto guardado no Hub. {motivo}</p>
+          <div className="corte-linha">
+            <Botao variante="principal" onClick={() => void procurarOuCriar(peca)}>Tentar outra vez</Botao>
+            <Botao
+              onClick={() => {
+                setSemSaber(null);
+                void criar(peca.titulo, peca);
+              }}
+            >
+              Começar um novo
+            </Botao>
+          </div>
+          <p className="mut">Se começares um novo e já houver outro no Hub, o editor pergunta-te depois com qual ficas.</p>
+        </section>
+      </div>
+    );
+  }
 
   if (!projecto || !caminho) {
     // Enquanto abre não se mostra «Começar uma peça»: um clique ali criava um projecto repetido.
@@ -167,6 +223,12 @@ export default function Corte() {
         reabrir={() => abrirCaminho(caminho)}
         avisoDestino={avisoDestino}
         mudouDestino={() => setAvisoDestino(null)}
+      />
+      <EscolherProjecto
+        caminho={caminho}
+        pecaId={pecaDoProjecto}
+        antes={gravarAgora}
+        abrir={(c) => void abrirCaminho(c)}
       />
       <Brutos projecto={projecto} caminho={caminho} alterar={alterar} />
       <ExtrasDoCorte projecto={projecto} alterar={alterar} />
@@ -281,6 +343,7 @@ function Cabecalho(props: {
         <span className={"ponto" + (estado.tipo === "gravado" ? " ok" : estado.tipo === "erro" ? " erro" : "")} />
         {textoGravacao(estado, agora)}
       </div>
+      <EstadoDoProjectoNoHub caminho={props.caminho} />
       {estado.tipo === "erro" && (
         <p className="corte-erro corte-largo">
           {estado.mensagem}

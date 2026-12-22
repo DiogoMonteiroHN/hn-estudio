@@ -6,7 +6,9 @@
 //!
 //! Comandos para o ecrã (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`,
 //! `hub_quem_entrou`, `hub_fila`, `hub_estado_da_peca`, `hub_comecar_edicao`,
-//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marca`, `hub_marca_ficheiro`.
+//! `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`, `hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marca`, `hub_marca_ficheiro`,
+//! `hub_projecto_situacao`, `hub_projecto_enviar`, `hub_projecto_trazer`, `hub_versoes`, `hub_subir_versao`,
+//! `hub_abrir_versao`, `hub_guardar_exportacao`.
 //! Evento: `hub://subida` (progresso de uma subida).
 
 pub mod cliente;
@@ -14,6 +16,7 @@ pub mod config;
 pub mod drive;
 pub mod estado;
 pub mod fila;
+pub mod guardado;
 pub mod marca;
 pub mod sessao;
 pub mod teste;
@@ -160,4 +163,93 @@ pub async fn hub_marca(hub: tauri::State<'_, ClienteDoHub>, codigo: String) -> R
 #[tauri::command]
 pub async fn hub_marca_ficheiro(hub: tauri::State<'_, ClienteDoHub>, id: String) -> Result<tauri::ipc::Response, String> {
     marca::ler_ficheiro_da_marca(&hub, &id).await.map(tauri::ipc::Response::new)
+}
+
+// ── O projecto guardado com a peça e as versões (ver `guardado.rs`) ──
+
+fn pasta_dos_projectos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    Ok(app.path().document_dir().map_err(|e| e.to_string())?.join("HN Estúdio").join("Projectos"))
+}
+
+/// Compara o projecto deste computador com o da pasta da peça. Não muda nada no Hub.
+#[tauri::command]
+pub async fn hub_projecto_situacao(
+    hub: tauri::State<'_, ClienteDoHub>,
+    peca_id: String,
+    caminho: Option<String>,
+) -> Result<guardado::Situacao, String> {
+    guardado::situacao(&hub, &peca_id, caminho.map(PathBuf::from).as_deref()).await
+}
+
+/// Guarda o projecto na pasta da peça. `por_cima_de`: só quando o utilizador escolheu ficar com o deste computador.
+#[tauri::command]
+pub async fn hub_projecto_enviar(
+    hub: tauri::State<'_, ClienteDoHub>,
+    peca_id: String,
+    caminho: String,
+    por_cima_de: Option<String>,
+) -> Result<guardado::Envio, String> {
+    guardado::enviar(&hub, &peca_id, &PathBuf::from(caminho), por_cima_de.as_deref()).await
+}
+
+/// Traz o projecto do Hub; o que estava neste computador fica numa cópia ao lado.
+#[tauri::command]
+pub async fn hub_projecto_trazer(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    peca_id: String,
+    ficheiro_id: String,
+    caminho: Option<String>,
+) -> Result<guardado::Trazido, String> {
+    let pasta = pasta_dos_projectos(&app)?;
+    guardado::trazer(&hub, &peca_id, &ficheiro_id, caminho.map(PathBuf::from).as_deref(), &pasta).await
+}
+
+#[tauri::command]
+pub async fn hub_versoes(hub: tauri::State<'_, ClienteDoHub>, peca_id: String) -> Result<Vec<guardado::Versao>, String> {
+    guardado::versoes(&hub, &peca_id).await
+}
+
+/// Guarda o projecto como está ao exportar. Chamar logo que a exportação acabe bem.
+#[tauri::command]
+pub async fn hub_guardar_exportacao(
+    app: tauri::AppHandle,
+    video: String,
+    projecto: crate::projecto::Projecto,
+) -> Result<(), String> {
+    guardado::guardar_da_exportacao(&pasta_dos_projectos(&app)?, &PathBuf::from(video), &projecto)
+}
+
+/// Sobe o vídeo e o projecto que o fez como a versão seguinte. O progresso chega por `hub://subida`.
+/// `projecto`: usado só se não houver o da exportação deste vídeo (e avisa).
+#[tauri::command]
+pub async fn hub_subir_versao(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    subida_id: String,
+    peca_id: String,
+    video: String,
+    projecto: crate::projecto::Projecto,
+) -> Result<guardado::Entregue, String> {
+    let video = PathBuf::from(video);
+    let da_exportacao = guardado::projecto_da_exportacao(&pasta_dos_projectos(&app)?, &video);
+    let sem_registo = da_exportacao.is_none();
+    let p = da_exportacao.unwrap_or(projecto);
+    let mut r = guardado::subir_versao(&hub, Some(&app), &subida_id, &peca_id, &video, &p).await?;
+    if sem_registo {
+        r.avisos.push("Não há registo do projecto que fez este vídeo; com ele subiu o projecto como está agora.".into());
+    }
+    Ok(r)
+}
+
+/// Abre uma versão antiga como cópia para editar; devolve o caminho do projecto novo.
+#[tauri::command]
+pub async fn hub_abrir_versao(
+    app: tauri::AppHandle,
+    hub: tauri::State<'_, ClienteDoHub>,
+    peca_id: String,
+    ficheiro_id: String,
+) -> Result<String, String> {
+    guardado::copiar_versao(&hub, &peca_id, &ficheiro_id, &pasta_dos_projectos(&app)?).await
 }

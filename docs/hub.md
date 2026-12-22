@@ -50,6 +50,29 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
 - **Editar o texto da publicação a partir do editor:** o editor só lê. Escrever pede `linha_editorial_pode_escrever()`
   (a mesma régua do calendário do Hub) e o Davi tem-na (marketing can_edit, medido a 21/12/2026). Não se fez porque o texto se escreve no calendário do Hub; se o Diogo quiser editar no editor, é só escrever na mesma tabela, sem nada novo no Hub.
 
+## O projecto guardado com a peça (22/12/2026)
+Código: `src-tauri/src/hub/guardado.rs` e `src/ecras/inicio/guardado.ts`. Nada novo no Hub: usa `google-drive-list`,
+`google-drive-find-or-create-folder`, `google-drive-upload` e `google-drive-delete` (sempre para o lixo). Descarrega pelo
+link: a função de subir do Hub deixa todos os ficheiros legíveis por quem tiver o link.
+
+| Na pasta da peça | O que é |
+|---|---|
+| `Projecto/projecto · r42 · <quem>.hnestudio` | o projecto; vale o que chegou por último |
+| `Versões/v2 · <quem>.hnestudio` | o projecto que fez o vídeo entregue «<título> v2.mp4» |
+
+- **Quando sobe:** 1 min depois da última mudança (5 min no máximo, a editar sem parar), ao sair do Corte, e ao abrir o
+  editor se ficou algo por enviar. Sem rede tenta outra vez aos 1, 2 e 5 min. Um projecto ainda sem brutos não sobe.
+- **Dois projectos diferentes: nunca se escolhe sozinho.** Se o do Hub já não é a base do deste computador, nada sobe e o
+  Corte mostra os dois com data e quem gravou. O que perde fica: o deste computador numa cópia ao lado, o do Hub na pasta.
+- **Não toca na peça:** os projectos vivem em subpastas, que o Hub não lê para escolher a arte, e nada se escreve em
+  `marketing_creatives` (só a pasta da peça, se ela ainda não a tiver). Só o vídeo de uma versão passa a arte, pela regra
+  do Hub; uma peça aprovada ou publicada recusa a versão antes de subir seja o que for.
+- **Versões:** `guardarProjectoDaExportacao` ao acabar de exportar; `subirVersao` sobe esse projecto e o vídeo; se o vídeo
+  falhar, a versão desfaz-se. `abrirVersao` abre uma cópia com outro id: só passa a ser o projecto da peça se se escolher.
+- **Limite:** `google-drive-list` dá no máximo 100 ficheiros por pasta. Cada computador manda para o lixo o que ele próprio
+  lá tinha posto, por isso a pasta «Projecto» fica com um ficheiro, mais os que perderam uma escolha.
+- Testes: `guardado/testes.rs`, contra um Hub simulado (nunca o verdadeiro).
+
 ## Capa do reels nas redes (22/12/2026 — aprovada pelo Diogo e pelo Bruno; Hub pronto, falta 1 post de teste)
 
 A peça tem uma coluna própria para a imagem de capa, `marketing_creatives.capa_drive_file_id` (JPG/PNG na pasta da peça).

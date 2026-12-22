@@ -6,7 +6,8 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 ## O ficheiro
 - Um ficheiro JSON por peça, extensão **`.hnestudio`**, em UTF-8.
 - Sítio por omissão: `Documentos/HN Estúdio/Projectos/<id>.hnestudio` (comando `projecto_caminho_por_omissao`).
-  A cópia na pasta da peça no Drive é da F3 (ligação ao Hub).
+  A cópia na pasta da peça no Drive guarda-se sozinha (F3; `docs/hub.md`, «O projecto guardado com a peça»). Ao lado do
+  projecto fica `<ficheiro>.hub`, que diz a que ficheiro do Hub ele corresponde: não faz parte do formato.
 - **Grava sozinho:** o ecrã usa `useProjecto` (em `projecto.ts`), que grava até 1,5 s depois de cada alteração.
 - **Gravação atómica** (`projecto::gravar`): escreve `<ficheiro>.tmp`, força a escrita no disco, copia o ficheiro
   actual para `<ficheiro>.anterior` e só então troca. Se o computador desligar a meio, fica sempre um ficheiro bom.

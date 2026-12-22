@@ -175,8 +175,17 @@ export interface Capa {
 export const projectoNovo = (titulo: string, destino?: Destino) =>
   invoke<Projecto>("projecto_novo", { titulo, destino: destino ?? null });
 export const projectoAbrir = (caminho: string) => invoke<Projecto>("projecto_abrir", { caminho });
-export const projectoGravar = (caminho: string, projecto: Projecto) =>
-  invoke<Projecto>("projecto_gravar", { caminho, projecto });
+export const projectoGravar = async (caminho: string, projecto: Projecto) => {
+  const gravado = await invoke<Projecto>("projecto_gravar", { caminho, projecto });
+  aoGravar.forEach((f) => f(caminho, gravado));
+  return gravado;
+};
+const aoGravar = new Set<(caminho: string, projecto: Projecto) => void>();
+/** Avisa a cada gravação no disco (a F3 guarda o projecto na pasta da peça). Devolve a função para deixar de ouvir. */
+export function ouvirGravacoes(f: (caminho: string, projecto: Projecto) => void): () => void {
+  aoGravar.add(f);
+  return () => void aoGravar.delete(f);
+}
 export const projectoCaminhoPorOmissao = (id: string) =>
   invoke<string>("projecto_caminho_por_omissao", { id });
 
@@ -190,7 +199,8 @@ export type EstadoGravacao =
 // ficheiro. Vivem fora do `useProjecto` porque a gravação ao sair de um ecrã acaba depois de ele desaparecer.
 const pendentes = new Map<string, Promise<void>>();
 
-function porNaFila<T>(caminho: string, gravar: () => Promise<T>): Promise<T> {
+/** Faz `gravar` depois das gravações pendentes deste ficheiro, e nenhuma outra começa antes de acabar. */
+export function porNaFila<T>(caminho: string, gravar: () => Promise<T>): Promise<T> {
   const p = (pendentes.get(caminho) ?? Promise.resolve()).then(gravar);
   const fim: Promise<void> = p.then(
     () => undefined,

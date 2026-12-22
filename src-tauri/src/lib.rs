@@ -99,6 +99,13 @@ pub fn run() {
             hub::hub_testar_subida,
             hub::hub_marca,
             hub::hub_marca_ficheiro,
+            hub::hub_projecto_situacao,
+            hub::hub_projecto_enviar,
+            hub::hub_projecto_trazer,
+            hub::hub_versoes,
+            hub::hub_guardar_exportacao,
+            hub::hub_subir_versao,
+            hub::hub_abrir_versao,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao arrancar o HN Estúdio");

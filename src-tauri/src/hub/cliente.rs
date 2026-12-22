@@ -12,6 +12,10 @@ use super::sessao::{self, FalhaDeSessao, Sessao};
 pub struct ClienteDoHub {
     pub http: reqwest::Client,
     sessao: Mutex<Option<Sessao>>,
+    /// Onde fica o Hub (nos testes, um Hub simulado).
+    pub(super) base: String,
+    /// De onde se descarrega um ficheiro do Drive partilhado por link; leva o id no fim.
+    pub(super) descarga: String,
 }
 
 impl Default for ClienteDoHub {
@@ -21,7 +25,12 @@ impl Default for ClienteDoHub {
             .user_agent(concat!("HN-Estudio/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("cliente HTTP");
-        Self { http, sessao: Mutex::new(None) }
+        Self {
+            http,
+            sessao: Mutex::new(None),
+            base: URL_DO_HUB.into(),
+            descarga: "https://drive.usercontent.google.com/download?export=download&confirm=t&id=".into(),
+        }
     }
 }
 
@@ -72,6 +81,23 @@ pub fn explicar_erro(estado: u16, corpo: &str) -> String {
 }
 
 impl ClienteDoHub {
+    /// Cliente com sessão contra um Hub simulado (testes; nunca toca no cofre do sistema).
+    #[cfg(test)]
+    pub(super) fn de_teste(base: &str) -> Self {
+        Self {
+            base: base.into(),
+            descarga: format!("{base}/descarga/"),
+            sessao: Mutex::new(Some(Sessao {
+                token: "t".into(),
+                renovacao: "r".into(),
+                expira_em: i64::MAX,
+                utilizador_id: "00000000-0000-4000-8000-0000000000aa".into(),
+                email: "davi@exemplo.pt".into(),
+            })),
+            ..Default::default()
+        }
+    }
+
     pub async fn guardar_sessao(&self, s: Sessao) {
         sessao::guardar_renovacao(&s.renovacao);
         *self.sessao.lock().await = Some(s);
@@ -108,7 +134,7 @@ impl ClienteDoHub {
 
     fn pedido(&self, metodo: reqwest::Method, caminho: &str, token: &str) -> reqwest::RequestBuilder {
         self.http
-            .request(metodo, format!("{URL_DO_HUB}{caminho}"))
+            .request(metodo, format!("{}{caminho}", self.base))
             .header("apikey", CHAVE_PUBLICA)
             .bearer_auth(token)
             .timeout(std::time::Duration::from_secs(60))

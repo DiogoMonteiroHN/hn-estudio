@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
 use super::cliente::{erro_da_funcao, ClienteDoHub};
-use super::config::{CHAVE_PUBLICA, DRIVE_DO_MARKETING, PASTA_DOS_BRUTOS, PASTA_DOS_CRIATIVOS, URL_DO_HUB};
+use super::config::{CHAVE_PUBLICA, DRIVE_DO_MARKETING, PASTA_DOS_BRUTOS, PASTA_DOS_CRIATIVOS};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -61,7 +61,7 @@ pub struct FicheiroNoDrive {
 }
 
 /// O Drive devolve o tamanho como texto (`"1234"`); aceita texto ou número.
-fn tamanho_flexivel<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+pub(super) fn tamanho_flexivel<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
     let v: Option<serde_json::Value> = Option::deserialize(d)?;
     Ok(match v {
         Some(serde_json::Value::String(s)) => s.parse().ok(),
@@ -87,16 +87,16 @@ pub struct ProgressoDaSubida {
 }
 
 #[derive(Deserialize)]
-struct PastaDoDrive {
-    id: String,
+pub(super) struct PastaDoDrive {
+    pub(super) id: String,
     #[serde(rename = "webViewLink")]
     web_view_link: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct PecaParaPasta {
-    title: Option<String>,
-    drive_folder_id: Option<String>,
+pub(super) struct PecaParaPasta {
+    pub(super) title: Option<String>,
+    pub(super) drive_folder_id: Option<String>,
     drive_folder_url: Option<String>,
     drive_file_id: Option<String>,
     file_type: Option<String>,
@@ -159,7 +159,7 @@ pub fn passa_a_arte(novo_mime: Option<&str>, arte_actual_id: Option<&str>, arte_
     tipo_da_capa(arte_actual_tipo) == Some(novo)
 }
 
-fn validar_id(peca_id: &str) -> Result<(), String> {
+pub(super) fn validar_id(peca_id: &str) -> Result<(), String> {
     if peca_id.len() == 36 && peca_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         Ok(())
     } else {
@@ -167,7 +167,7 @@ fn validar_id(peca_id: &str) -> Result<(), String> {
     }
 }
 
-async fn ler_peca(hub: &ClienteDoHub, peca_id: &str) -> Result<PecaParaPasta, String> {
+pub(super) async fn ler_peca(hub: &ClienteDoHub, peca_id: &str) -> Result<PecaParaPasta, String> {
     let linhas: Vec<PecaParaPasta> = hub
         .ler_tabela(&format!(
             "marketing_creatives?select=title,drive_folder_id,drive_folder_url,drive_file_id,file_type&id=eq.{peca_id}"
@@ -179,7 +179,7 @@ async fn ler_peca(hub: &ClienteDoHub, peca_id: &str) -> Result<PecaParaPasta, St
         .ok_or_else(|| "A peça não existe no Hub ou a tua conta não a pode ver.".to_string())
 }
 
-async fn encontrar_ou_criar(hub: &ClienteDoHub, nome: &str, pai: Option<&str>) -> Result<PastaDoDrive, String> {
+pub(super) async fn encontrar_ou_criar(hub: &ClienteDoHub, nome: &str, pai: Option<&str>) -> Result<PastaDoDrive, String> {
     let mut corpo = serde_json::json!({ "name": nome, "department_code": DRIVE_DO_MARKETING });
     if let Some(p) = pai {
         corpo["parentId"] = serde_json::Value::String(p.into());
@@ -258,7 +258,7 @@ pub(super) async fn enviar_ficheiro(
     let s = hub.sessao_valida().await?;
     let resposta = hub
         .http
-        .post(format!("{URL_DO_HUB}/functions/v1/google-drive-upload"))
+        .post(format!("{}/functions/v1/google-drive-upload", hub.base))
         .header("apikey", CHAVE_PUBLICA)
         .bearer_auth(&s.token)
         .header("x-file-name", urlencoding::encode(nome).into_owned())

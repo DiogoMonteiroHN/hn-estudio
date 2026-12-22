@@ -56,18 +56,23 @@ fn validar_id(peca_id: &str) -> Result<(), String> {
     }
 }
 
-pub async fn ler_estado(hub: &ClienteDoHub, peca_id: &str) -> Result<EstadoDaPeca, String> {
+/// O estado da peça tal como o Hub o guarda (`draft`, `approved`…).
+pub(super) async fn status_da_peca(hub: &ClienteDoHub, peca_id: &str) -> Result<String, String> {
     validar_id(peca_id)?;
-    let s = hub.sessao_valida().await?;
     let linhas: Vec<LinhaDoEstado> = hub
         .ler_tabela(&format!("marketing_creatives?select=status&id=eq.{peca_id}"))
         .await?;
-    let status = linhas
+    Ok(linhas
         .into_iter()
         .next()
         .ok_or("A peça não existe no Hub ou a tua conta não a pode ver.")?
         .status
-        .unwrap_or_default();
+        .unwrap_or_default())
+}
+
+pub async fn ler_estado(hub: &ClienteDoHub, peca_id: &str) -> Result<EstadoDaPeca, String> {
+    let s = hub.sessao_valida().await?;
+    let status = status_da_peca(hub, peca_id).await?;
     let notas: Vec<NotaDaPeca> = hub
         .ler_tabela(&format!(
             "marketing_creative_comments?select=creative_id,body,created_at&creative_id=eq.{peca_id}&order=created_at.desc&limit=1"

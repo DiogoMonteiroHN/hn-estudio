@@ -28,3 +28,9 @@ pub const PASTA_DOS_CRIATIVOS: &str = "Criativos";
 
 /// Subpasta, dentro da pasta da peça, onde ficam os brutos comprimidos.
 pub const PASTA_DOS_BRUTOS: &str = "Brutos";
+
+/// Subpasta, dentro da pasta da peça, com o projecto do editor (guarda-se sozinho).
+pub const PASTA_DO_PROJECTO: &str = "Projecto";
+
+/// Subpasta, dentro da pasta da peça, com o projecto que fez cada vídeo entregue (v1, v2…).
+pub const PASTA_DAS_VERSOES: &str = "Versões";

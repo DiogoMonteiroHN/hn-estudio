@@ -12,6 +12,7 @@ import Claquete from "./ecras/claquete/Claquete"; // F2
 import Corte from "./ecras/corte/Corte"; // F1
 import InicioComHub from "./ecras/inicio/InicioComHub"; // F3
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
+import { retomarEnvios } from "./ecras/inicio/guardado"; // F3
 import { exporNavegacao, recolherErros } from "./ecras/base/teste";
 
 recolherErros(); // testes e2e: erros da consola desde o arranque
@@ -65,6 +66,7 @@ export default function App() {
     return t;
   });
   const ligacaoHub: LigacaoHub = useEstadoDaLigacao(); // F3
+  useEffect(retomarEnvios, []); // F3: projectos que ficaram por guardar no Hub
 
   const ir = useCallback((destino: string, novaPeca?: PecaNaFila | null) => {
     setEcra(destino);

@@ -1,0 +1,396 @@
+//! Contra um Hub simulado (axum): as mesmas funções, com pastas, ficheiros e uma peça em memória.
+use std::sync::{Arc, Mutex};
+
+use axum::body::Bytes;
+use axum::extract::{Path as Caminho, State};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use serde_json::{json, Value};
+
+use super::*;
+
+const PECA: &str = "11111111-1111-4111-8111-111111111111";
+
+struct F {
+    id: String,
+    pai: String,
+    nome: String,
+    pasta: bool,
+    dados: Vec<u8>,
+    ordem: u32,
+    lixo: bool,
+}
+
+#[derive(Default)]
+struct Dentro {
+    ficheiros: Vec<F>,
+    n: u32,
+    status: String,
+    arte: Option<(String, String)>,
+    pasta_da_peca: Option<String>,
+    /// Escritas na peça (o corpo de cada PATCH).
+    escritas: Vec<Value>,
+    pedidos: Vec<String>,
+    /// A próxima subida chega ao Drive mas a resposta perde-se.
+    perder_resposta: bool,
+    /// Subidas de vídeo falham.
+    recusar_video: bool,
+}
+
+type M = Arc<Mutex<Dentro>>;
+
+impl Dentro {
+    fn criar(&mut self, pai: &str, nome: &str, pasta: bool, dados: Vec<u8>) -> String {
+        self.n += 1;
+        let id = format!("f{}", self.n);
+        self.ficheiros.push(F { id: id.clone(), pai: pai.into(), nome: nome.into(), pasta, dados, ordem: self.n, lixo: false });
+        id
+    }
+    fn vivos(&self, nome_da_pasta: &str) -> Vec<String> {
+        let Some(p) = self.ficheiros.iter().find(|f| f.pasta && f.nome == nome_da_pasta) else { return vec![] };
+        self.ficheiros.iter().filter(|f| f.pai == p.id && !f.lixo).map(|f| f.nome.clone()).collect()
+    }
+}
+
+async fn listar_(State(m): State<M>, Json(c): Json<Value>) -> Json<Value> {
+    let mut d = m.lock().unwrap();
+    d.pedidos.push("listar".into());
+    let files: Vec<Value> = d
+        .ficheiros
+        .iter()
+        .filter(|f| !f.lixo && f.pai == c["folderId"].as_str().unwrap() && f.pasta == (c["type"] == "folders"))
+        .map(|f| json!({"id": f.id, "name": f.nome, "size": f.dados.len().to_string(), "createdTime": format!("2026-12-22T10:00:{:02}.000Z", f.ordem)}))
+        .collect();
+    Json(json!({ "files": files }))
+}
+
+async fn pasta_(State(m): State<M>, Json(c): Json<Value>) -> Json<Value> {
+    let mut d = m.lock().unwrap();
+    d.pedidos.push("pasta".into());
+    let pai = c["parentId"].as_str().unwrap_or("raiz").to_string();
+    let nome = c["name"].as_str().unwrap().to_string();
+    let ha = d.ficheiros.iter().find(|f| f.pasta && f.pai == pai && f.nome == nome).map(|f| f.id.clone());
+    let id = ha.unwrap_or_else(|| d.criar(&pai, &nome, true, vec![]));
+    Json(json!({ "id": id, "webViewLink": null }))
+}
+
+async fn subir_(State(m): State<M>, h: HeaderMap, b: Bytes) -> Response {
+    let mut d = m.lock().unwrap();
+    d.pedidos.push("subir".into());
+    let v = |n: &str| h.get(n).unwrap().to_str().unwrap().to_string();
+    let nome = urlencoding::decode(&v("x-file-name")).unwrap().into_owned();
+    let mime = v("x-file-type");
+    if d.recusar_video && mime.starts_with("video") {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Drive cheio"}))).into_response();
+    }
+    let id = d.criar(&v("x-folder-id"), &nome, false, b.to_vec());
+    if std::mem::take(&mut d.perder_resposta) {
+        return (StatusCode::GATEWAY_TIMEOUT, "").into_response();
+    }
+    Json(json!({"fileId": id, "fileName": nome, "fileUrl": "u", "mimeType": mime, "size": b.len().to_string()})).into_response()
+}
+
+async fn lixo_(State(m): State<M>, Json(c): Json<Value>) -> Json<Value> {
+    let mut d = m.lock().unwrap();
+    assert_eq!(c["trash"], true, "nunca se apaga de vez");
+    let id = c["fileId"].as_str().unwrap().to_string();
+    d.ficheiros.iter_mut().find(|f| f.id == id).unwrap().lixo = true;
+    Json(json!({"success": true}))
+}
+
+async fn peca_(State(m): State<M>, metodo: Method, corpo: Bytes) -> Response {
+    let mut d = m.lock().unwrap();
+    if metodo == Method::PATCH {
+        let c: Value = serde_json::from_slice(&corpo).unwrap();
+        if c.get("drive_file_id").is_some() && d.status == "approved" {
+            return (StatusCode::BAD_REQUEST, Json(json!({"code": "42501", "message": "A peça está aprovada"}))).into_response();
+        }
+        if let Some(p) = c["drive_folder_id"].as_str() {
+            d.pasta_da_peca = Some(p.into());
+        }
+        if let Some(a) = c["drive_file_id"].as_str() {
+            d.arte = Some((a.into(), c["file_type"].as_str().unwrap().into()));
+        }
+        d.escritas.push(c);
+        return Json(json!([{"id": PECA}])).into_response();
+    }
+    Json(json!([{
+        "title": "Reel: teste", "status": d.status, "drive_folder_id": d.pasta_da_peca, "drive_folder_url": null,
+        "drive_file_id": d.arte.as_ref().map(|a| &a.0), "file_type": d.arte.as_ref().map(|a| &a.1),
+    }]))
+    .into_response()
+}
+
+async fn descarga_(State(m): State<M>, Caminho(id): Caminho<String>) -> Response {
+    let mut d = m.lock().unwrap();
+    d.pedidos.push("descarga".into());
+    match d.ficheiros.iter().find(|f| f.id == id) {
+        Some(f) => f.dados.clone().into_response(),
+        None => (StatusCode::NOT_FOUND, "").into_response(),
+    }
+}
+
+struct Cena {
+    hub: ClienteDoHub,
+    m: M,
+    pasta: PathBuf,
+}
+
+async fn cena(status: &str) -> Cena {
+    let m: M = Arc::new(Mutex::new(Dentro { status: status.into(), ..Default::default() }));
+    let app = Router::new()
+        .route("/functions/v1/google-drive-list", post(listar_))
+        .route("/functions/v1/google-drive-find-or-create-folder", post(pasta_))
+        .route("/functions/v1/google-drive-upload", post(subir_))
+        .route("/functions/v1/google-drive-delete", post(lixo_))
+        .route("/rest/v1/marketing_creatives", any(peca_))
+        .route("/rest/v1/profiles", get(|| async { Json(json!([{"full_name": "Ana · Teste"}])) }))
+        .route("/descarga/:id", get(descarga_))
+        .fallback(|u: Uri| async move { (StatusCode::NOT_FOUND, format!("sem rota {u}")) })
+        .layer(axum::extract::DefaultBodyLimit::disable())
+        .with_state(m.clone());
+    let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", porta.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(porta, app).await.unwrap() });
+    let pasta = std::env::temp_dir().join(format!("hn-guardado-{}", projecto::novo_id()));
+    std::fs::create_dir_all(&pasta).unwrap();
+    Cena { hub: ClienteDoHub::de_teste(&base), m, pasta }
+}
+
+impl Cena {
+    fn novo(&self, titulo: &str) -> (PathBuf, Projecto) {
+        let mut p = projecto::novo(titulo, None);
+        p.peca.id_hub = Some(PECA.into());
+        p.brutos.push(serde_json::from_value(json!({"id": "b1", "nome": "C1.MP4", "media": {"duracao_ms": 1000},
+            "original": {"caminho": "E:/C1.MP4", "tamanho_bytes": 1}})).unwrap());
+        let c = self.pasta.join(format!("{}.{EXTENSAO}", p.id));
+        let p = projecto::gravar(&c, &p).unwrap();
+        (c, p)
+    }
+    fn mudar(&self, c: &Path, titulo: &str) -> Projecto {
+        let mut p = projecto::abrir(c).unwrap();
+        p.peca.titulo = titulo.into();
+        projecto::gravar(c, &p).unwrap()
+    }
+    async fn enviar(&self, c: &Path) -> Envio {
+        enviar(&self.hub, PECA, c, None).await.unwrap()
+    }
+    /// O outro computador: outra pasta, o mesmo Hub.
+    async fn trazer_para_outro(&self) -> (PathBuf, PathBuf) {
+        let outra = self.pasta.join("outro computador");
+        let Situacao::SoNoHub { hub } = situacao(&self.hub, PECA, None).await.unwrap() else { panic!() };
+        let t = trazer(&self.hub, PECA, &hub.ficheiro_id, None, &outra).await.unwrap();
+        (PathBuf::from(t.caminho), outra)
+    }
+    fn video(&self, bytes: &[u8]) -> PathBuf {
+        let v = self.pasta.join("exportado.mp4");
+        std::fs::write(&v, bytes).unwrap();
+        v
+    }
+}
+
+#[tokio::test]
+async fn guarda_sozinho_e_so_quando_mudou() {
+    let c = cena("draft").await;
+    let (f, _) = c.novo("Um");
+    assert!(matches!(c.enviar(&f).await, Envio::Guardado { enviado_agora: true, .. }));
+    let antes = c.m.lock().unwrap().pedidos.len();
+    assert!(matches!(c.enviar(&f).await, Envio::Guardado { enviado_agora: false, em: Some(_) }));
+    assert_eq!(c.m.lock().unwrap().pedidos.len(), antes, "sem mudanças não fala com o Hub");
+    for t in ["Dois", "Três"] {
+        c.mudar(&f, t);
+        assert!(matches!(c.enviar(&f).await, Envio::Guardado { enviado_agora: true, .. }));
+    }
+    // O que ele próprio lá tinha posto vai para o lixo: fica um só.
+    assert_eq!(c.m.lock().unwrap().vivos("Projecto"), ["projecto · r3 · Ana  Teste.hnestudio"]);
+}
+
+#[tokio::test]
+async fn projecto_vazio_nao_cria_nada_no_drive() {
+    let c = cena("draft").await;
+    let (f, mut p) = c.novo("Um");
+    p.brutos.clear();
+    projecto::gravar(&f, &p).unwrap();
+    assert_eq!(c.enviar(&f).await, Envio::PorComecar);
+    let d = c.m.lock().unwrap();
+    assert!(d.pedidos.is_empty() && d.escritas.is_empty());
+}
+
+#[tokio::test]
+async fn guardar_nao_escreve_na_peca_nem_aprovada() {
+    for status in ["approved", "published", "pending_review"] {
+        let c = cena(status).await;
+        {
+            let mut d = c.m.lock().unwrap();
+            d.pasta_da_peca = Some("pp".into());
+            d.arte = Some(("video-aprovado".into(), "video/mp4".into()));
+        }
+        let (f, _) = c.novo("Um");
+        assert!(matches!(c.enviar(&f).await, Envio::Guardado { enviado_agora: true, .. }));
+        let d = c.m.lock().unwrap();
+        assert!(d.escritas.is_empty(), "{status}: {:?}", d.escritas);
+        assert_eq!(d.arte.as_ref().unwrap().0, "video-aprovado");
+        assert!(d.ficheiros.iter().filter(|f| f.pai == "pp").all(|f| f.pasta), "na pasta da peça só entram subpastas");
+    }
+}
+
+#[tokio::test]
+async fn abre_noutro_computador_e_volta() {
+    let c = cena("draft").await;
+    let (a, original) = c.novo("Um");
+    c.enviar(&a).await;
+    let (b, _) = c.trazer_para_outro().await;
+    let trazido = projecto::abrir(&b).unwrap();
+    assert_eq!((&trazido.id, &trazido.peca), (&original.id, &original.peca));
+    // Acabado de trazer está certo e não há nada por enviar.
+    assert!(matches!(situacao(&c.hub, PECA, Some(&b)).await.unwrap(), Situacao::Certo { por_enviar: false, .. }));
+    // Edita-se no segundo; o primeiro, sem saber, também: nenhum passa por cima do outro.
+    c.mudar(&b, "No segundo");
+    assert!(matches!(c.enviar(&b).await, Envio::Guardado { enviado_agora: true, .. }));
+    c.mudar(&a, "No primeiro");
+    let Envio::Diferentes { hub, outro_projecto: false, .. } = c.enviar(&a).await else { panic!("tinha de perguntar") };
+    assert_eq!(hub.quem.as_deref(), Some("Ana  Teste"));
+    assert!(matches!(situacao(&c.hub, PECA, Some(&a)).await.unwrap(), Situacao::Diferentes { .. }));
+    let texto = descarregar_texto(&c.hub, &hub.ficheiro_id).await.unwrap();
+    assert!(texto.contains("No segundo"));
+
+    // Fica com o do Hub: o deste computador fica numa cópia.
+    let t = trazer(&c.hub, PECA, &hub.ficheiro_id, Some(&a), &c.pasta).await.unwrap();
+    assert_eq!(PathBuf::from(&t.caminho), a);
+    assert_eq!(projecto::abrir(&a).unwrap().peca.titulo, "No segundo");
+    assert_eq!(projecto::abrir(Path::new(&t.copia.unwrap())).unwrap().peca.titulo, "No primeiro");
+    assert!(matches!(c.enviar(&a).await, Envio::Guardado { enviado_agora: false, .. }));
+}
+
+#[tokio::test]
+async fn ficar_com_o_meu_deixa_o_outro_no_hub() {
+    let c = cena("draft").await;
+    let (a, _) = c.novo("Um");
+    c.enviar(&a).await;
+    let (b, _) = c.trazer_para_outro().await;
+    c.mudar(&b, "No segundo");
+    c.enviar(&b).await;
+    c.mudar(&a, "No primeiro");
+    let Envio::Diferentes { hub, .. } = c.enviar(&a).await else { panic!() };
+    assert!(matches!(enviar(&c.hub, PECA, &a, Some(&hub.ficheiro_id)).await.unwrap(), Envio::Guardado { enviado_agora: true, .. }));
+    assert!(c.m.lock().unwrap().ficheiros.iter().any(|f| f.id == hub.ficheiro_id && !f.lixo), "o que perdeu fica no Drive");
+    // Entretanto mudou outra vez no Hub: a escolha antiga já não vale.
+    c.mudar(&b, "Outra vez no segundo");
+    let Envio::Diferentes { hub: h2, .. } = c.enviar(&b).await else { panic!() };
+    c.mudar(&a, "Ainda no primeiro");
+    c.enviar(&a).await;
+    assert!(matches!(enviar(&c.hub, PECA, &b, Some(&h2.ficheiro_id)).await.unwrap(), Envio::Diferentes { .. }));
+}
+
+#[tokio::test]
+async fn outro_projecto_da_mesma_peca_nao_se_substitui() {
+    let c = cena("draft").await;
+    let (a, _) = c.novo("O primeiro");
+    c.enviar(&a).await;
+    let (b, _) = c.novo("Começado sem rede");
+    let Situacao::Diferentes { hub, outro_projecto: true, .. } = situacao(&c.hub, PECA, Some(&b)).await.unwrap() else { panic!() };
+    let outra = c.pasta.join("vazia");
+    let t = trazer(&c.hub, PECA, &hub.ficheiro_id, Some(&b), &outra).await.unwrap();
+    assert_ne!(PathBuf::from(&t.caminho), b);
+    assert_eq!(t.copia, None);
+    assert_eq!(projecto::abrir(&b).unwrap().peca.titulo, "Começado sem rede");
+    assert_eq!(projecto::abrir(Path::new(&t.caminho)).unwrap().peca.titulo, "O primeiro");
+}
+
+#[tokio::test]
+async fn resposta_perdida_nao_e_outra_pessoa() {
+    let c = cena("draft").await;
+    let (a, _) = c.novo("Um");
+    c.m.lock().unwrap().perder_resposta = true;
+    assert!(enviar(&c.hub, PECA, &a, None).await.is_err());
+    c.mudar(&a, "Continuou a editar");
+    assert!(matches!(c.enviar(&a).await, Envio::Guardado { enviado_agora: true, .. }));
+    assert_eq!(c.m.lock().unwrap().vivos("Projecto").len(), 1);
+    // Sem o `.hub` ao lado, o mesmo conteúdo reconhece-se.
+    std::fs::remove_file(caminho_da_ligacao(&a)).unwrap();
+    assert!(matches!(c.enviar(&a).await, Envio::Guardado { enviado_agora: false, .. }));
+}
+
+#[tokio::test]
+async fn sem_rede_da_erro_e_o_projecto_fica() {
+    let c = cena("draft").await;
+    let (a, p) = c.novo("Um");
+    let morto = ClienteDoHub::de_teste("http://127.0.0.1:9");
+    assert!(enviar(&morto, PECA, &a, None).await.is_err());
+    assert!(situacao(&morto, PECA, Some(&a)).await.is_err());
+    assert_eq!(projecto::abrir(&a).unwrap(), p);
+    assert!(matches!(c.enviar(&a).await, Envio::Guardado { enviado_agora: true, .. }));
+}
+
+#[tokio::test]
+async fn versoes_sobem_com_o_projecto_que_fez_o_video() {
+    let c = cena("draft").await;
+    let (a, p1) = c.novo("Reel: teste");
+    let v = c.video(b"video-um");
+    guardar_da_exportacao(&c.pasta, &v, &p1).unwrap();
+    c.mudar(&a, "Editado depois de exportar");
+    let usado = projecto_da_exportacao(&c.pasta, &v).unwrap();
+    assert_eq!(usado, p1);
+    let e1 = subir_versao(&c.hub, None, "s", PECA, &v, &usado).await.unwrap();
+    assert_eq!((e1.numero, e1.video.file_name.as_deref()), (1, Some("Reel teste v1.mp4")));
+    assert!(e1.avisos.is_empty());
+    let v2 = c.video(b"video-dois!");
+    assert!(projecto_da_exportacao(&c.pasta, &v2).is_none(), "outro vídeo com o mesmo nome não usa o registo antigo");
+    let e2 = subir_versao(&c.hub, None, "s", PECA, &v2, &projecto::abrir(&a).unwrap()).await.unwrap();
+    assert_eq!(e2.numero, 2);
+    assert_eq!(c.m.lock().unwrap().arte.as_ref().unwrap().0, e2.video.file_id, "vídeo troca vídeo");
+
+    let l = versoes(&c.hub, PECA).await.unwrap();
+    assert_eq!(l.iter().map(|x| x.numero).collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(l[1].video_id.as_deref(), Some(e1.video.file_id.as_str()));
+    let copia = PathBuf::from(copiar_versao(&c.hub, PECA, &l[1].ficheiro_id, &c.pasta).await.unwrap());
+    let cp = projecto::abrir(&copia).unwrap();
+    assert_eq!(cp.peca, p1.peca);
+    assert_ne!(cp.id, p1.id);
+    assert_eq!(projecto::abrir(&a).unwrap().peca.titulo, "Editado depois de exportar", "o actual não muda");
+
+    // Enviado o projecto da peça, a cópia nunca o substitui sozinha; e voltar a ele não faz cópias nem perde nada.
+    c.enviar(&a).await;
+    c.mudar(&a, "Ainda por enviar");
+    let Envio::Diferentes { hub, outro_projecto: true, .. } = c.enviar(&copia).await else { panic!() };
+    let t = trazer(&c.hub, PECA, &hub.ficheiro_id, Some(&copia), &c.pasta).await.unwrap();
+    assert_eq!(t, Trazido { caminho: texto(&a), copia: None });
+    assert_eq!(projecto::abrir(&a).unwrap().peca.titulo, "Ainda por enviar");
+}
+
+#[tokio::test]
+async fn peca_aprovada_recusa_a_versao_antes_de_subir() {
+    for status in ["approved", "published", "cancelled"] {
+        let c = cena(status).await;
+        let (_, p) = c.novo("Um");
+        let v = c.video(b"x");
+        assert!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.is_err());
+        let d = c.m.lock().unwrap();
+        assert!(d.ficheiros.is_empty() && d.escritas.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn video_que_nao_sobe_nao_deixa_versao() {
+    let c = cena("changes_requested").await;
+    let (_, p) = c.novo("Um");
+    let v = c.video(b"x");
+    c.m.lock().unwrap().recusar_video = true;
+    assert_eq!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap_err(), "Drive cheio");
+    assert!(versoes(&c.hub, PECA).await.unwrap().is_empty());
+    c.m.lock().unwrap().recusar_video = false;
+    assert_eq!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap().numero, 1);
+}
+
+#[test]
+fn nomes() {
+    assert_eq!(ler_nome_do_projecto(&nome_do_projecto(42, "Ana/B")), Some((42, Some("AnaB".into()))));
+    assert_eq!(ler_nome_do_projecto("notas.hnestudio"), None);
+    assert_eq!(ler_nome_da_versao(&nome_da_versao(3, "Ana")), Some((3, Some("Ana".into()))));
+    assert_eq!(versao_do_video("O meu Reel v12.mp4"), Some(12));
+    assert_eq!(versao_do_video("O meu Reel.mp4"), None);
+    assert_eq!(titulo_para_ficheiro("a/b: \"c\"?"), "a b c");
+    assert!(nome_seguro("../x").is_err());
+}
