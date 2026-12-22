@@ -25,6 +25,7 @@ import {
 } from "../inicio/hub";
 import {
   assinatura,
+  cancelarSubida,
   capaSubiu,
   entregarParaAprovar,
   exportar,
@@ -319,7 +320,8 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
   );
 }
 
-function Progresso({ fraccao, texto }: { fraccao: number | null; texto: string }) {
+/** `falta`: quanto falta, se quem está a trabalhar o souber dizer; senão conta-se aqui. */
+function Progresso({ fraccao, texto, falta }: { fraccao: number | null; texto: string; falta?: string | null }) {
   const pct = fraccao === null ? undefined : Math.round(fraccao * 100);
   // Pelo ritmo desde que se começou a ver andar; o que já vinha feito de uma exportação cancelada não conta.
   const inicio = useRef<{ em: number; fraccao: number } | null>(null);
@@ -333,7 +335,7 @@ function Progresso({ fraccao, texto }: { fraccao: number | null; texto: string }
       <div className="corte-barra" role="progressbar" aria-label={texto} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <div className={pct === undefined ? "indeterminada" : ""} style={{ width: pct === undefined ? "30%" : `${pct}%` }} />
       </div>
-      <span className="mut pequeno">{texto}{pct === undefined ? "" : ` · ${pct}%`}{minutos >= 2 ? ` · faltam uns ${minutos} min` : ""}</span>
+      <span className="mut pequeno">{texto}{pct === undefined ? "" : ` · ${pct}%`}{falta !== undefined ? (falta ? ` · ${falta}` : "") : minutos >= 2 ? ` · faltam uns ${minutos} min` : ""}</span>
     </div>
   );
 }
@@ -422,6 +424,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
   const x = e.ultima;
   const subida = x?.subida && x.subida.peca_id === pecaId ? x.subida : null;
   const imagem = projecto.capa?.imagem;
+  const aMeio = Boolean(pecaId && x?.a_meio === pecaId && !subida && !e.aSubir && pronto);
   const falta = [!subida && "o vídeo final", imagem && !capaSubiu(x, pecaId, imagem) && "a capa"].filter(Boolean);
   const tudo = Boolean(subida && !subida.por_gravar) && falta.length === 0;
   const fechada = motivoFechada(noHub.estado?.estado);
@@ -438,10 +441,17 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
         : tudo ? "Está tudo na pasta da peça, no Drive."
         : fechada ? fechada
         : !x ? "Exporta o vídeo primeiro."
+        : aMeio ? "A subida do vídeo ficou a meio. Continua de onde ficou."
         : subida?.por_gravar ? "Falta gravar o vídeo na peça."
         : `Falta subir ${falta.join(" e ")}.`
       }
       accao={
+        <>
+        {e.subidaId && (
+          <Botao disabled={e.aCancelar} title="O que já subiu perde-se. Para só parar, fecha o editor: da próxima vez continua." onClick={() => cancelarSubida(projecto.id)}>
+            {e.aCancelar ? "A cancelar…" : "Cancelar"}
+          </Botao>
+        )}
         <Botao
           variante={pronto && (!subida || subida.por_gravar) ? "principal" : "secundario"}
           disabled={!podeSubir || !pronto || tudo || Boolean(e.aSubir)}
@@ -450,11 +460,13 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
             void subirEntrega(projecto, pecaId!).then(noHub.actualizar);
           }}
         >
-          {e.aSubir && e.aSubir !== "outro" ? "A subir…" : subida?.por_gravar ? "Tentar gravar outra vez" : "Subir"}
+          {e.aSubir && e.aSubir !== "outro" ? "A subir…" : subida?.por_gravar ? "Tentar gravar outra vez" : aMeio ? "Continuar a subir" : "Subir"}
         </Botao>
+        </>
       }
     >
-      {e.aSubir && <Progresso fraccao={e.subidaFraccao} texto={NOME_DO_PASSO[e.aSubir]} />}
+      {e.aSubir && <Progresso fraccao={e.subidaFraccao} texto={NOME_DO_PASSO[e.aSubir]} falta={e.subidaFalta} />}
+      {e.notaSubida && <p className="mut pequeno" role="status">{e.notaSubida}</p>}
       {e.erroSubida && <p className="corte-erro" role="alert">{e.erroSubida}{subida ? " O vídeo não volta a subir." : ""}</p>}
       {subida && !subida.por_gravar && (
         <p className="corte-ok">

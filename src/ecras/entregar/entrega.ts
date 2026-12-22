@@ -20,7 +20,7 @@ import type { Projecto } from "../corte/projecto";
 import { fechoMs } from "../motion/tempos";
 import { avisosDasFontes } from "../ritmo/ritmo";
 import { guardarProjectoDaExportacao, subirVersao } from "../inicio/guardado";
-import { hub, ouvirSubidas, type EstadoNoEditor, type ResultadoDaSubida, type TipoDeFicheiro } from "../inicio/hub";
+import { hub, ouvirSubidas, quantoFalta, type EstadoNoEditor, type ResultadoDaSubida, type TipoDeFicheiro } from "../inicio/hub";
 
 /** O que já subiu para a pasta da peça. */
 export interface Subida {
@@ -45,6 +45,8 @@ export interface Exportacao {
   relatorio: Relatorio;
   /** `null` enquanto ESTE vídeo não subiu. */
   subida: Subida | null;
+  /** Uma subida grande deste vídeo para esta peça começou e não acabou: continua de onde ficou, mesmo depois de fechar o editor. */
+  a_meio?: string | null;
   /** Já se viu este vídeo até ao fim. */
   visto?: boolean;
   /** A capa que já subiu, e para que peça, para não a repetir. */
@@ -62,7 +64,12 @@ export interface EstadoDaEntrega {
   aSubir: PassoDaSubida | null;
   /** 0 a 1. */
   subidaFraccao: number | null;
+  /** Só numa subida grande: quanto falta, e a que se pode cancelar. */
+  subidaFalta: string | null;
+  subidaId: string | null;
+  aCancelar: boolean;
   erroSubida: string | null;
+  notaSubida: string | null;
 }
 
 const CHAVE = "hn-estudio.entregar.exportados";
@@ -102,7 +109,7 @@ function estadoDe(id: string): EstadoDaEntrega {
   if (!e) {
     e = {
       ultima: lerExportados()[id] ?? null,
-      aExportar: false, progresso: null, erro: null, avisos: [], aSubir: null, subidaFraccao: null, erroSubida: null,
+      aExportar: false, progresso: null, erro: null, avisos: [], aSubir: null, subidaFraccao: null, erroSubida: null, notaSubida: null, subidaFalta: null, subidaId: null, aCancelar: false,
     };
     estados.set(id, e);
   }
@@ -278,17 +285,32 @@ async function recusarSeFechada(pecaId: string) {
   if (motivo) throw new Error(motivo);
 }
 
+const SUBIDA_CANCELADA = "Subida cancelada.";
+/** Pára a subida grande no fim do bocado que está a ir. O que já subiu perde-se (`hub/grande.rs`). */
+export function cancelarSubida(projectoId: string) {
+  const { subidaId, aCancelar } = estadoDe(projectoId);
+  if (!subidaId || aCancelar) return;
+  mudar(projectoId, { aCancelar: true });
+  hub.cancelarSubida(subidaId).catch(() => mudar(projectoId, { aCancelar: false }));
+}
+
 /** Uma subida com o progresso no ecrã. */
 async function comProgresso<T>(id: string, passo: PassoDaSubida, pecaId: string, subir: (subidaId: string) => Promise<T>): Promise<T> {
   const subidaId = `${pecaId}-${Math.random().toString(36).slice(2)}`;
   mudar(id, { aSubir: passo, subidaFraccao: 0 });
   const parar = await ouvirSubidas((s) => {
-    if (s.subida_id === subidaId && s.total > 0) mudar(id, { subidaFraccao: s.enviados / s.total });
+    if (s.subida_id !== subidaId || s.total <= 0) return;
+    // Só as subidas grandes trazem o tempo: são as que se podem cancelar e as que continuam depois de fechar o editor.
+    const grande = s.segundos_restantes != null;
+    mudar(id, { subidaFraccao: s.enviados / s.total, ...(grande && { subidaFalta: quantoFalta(s.segundos_restantes), subidaId }) });
+    const u = estadoDe(id).ultima;
+    if (grande && passo === "final" && u && u.a_meio !== pecaId) mudar(id, { ultima: { ...u, a_meio: pecaId } });
   });
   try {
     return await subir(subidaId);
   } finally {
     parar();
+    mudar(id, { subidaFalta: null, subidaId: null, aCancelar: false });
   }
 }
 
@@ -305,7 +327,7 @@ async function subirVideo(p: Projecto, x: Exportacao, pecaId: string): Promise<S
 export async function subirEntrega(p: Projecto, pecaId: string): Promise<void> {
   const id = p.id;
   if (estadoDe(id).aSubir) return;
-  mudar(id, { erroSubida: null, aSubir: "final" });
+  mudar(id, { erroSubida: null, notaSubida: null, aSubir: "final" });
   // Só mexe na exportação que se está a subir: se entretanto se exportou outra, essa ainda não subiu.
   const registar = (x: Exportacao, m: Partial<Exportacao>) => {
     const u = estadoDe(id).ultima;
@@ -319,7 +341,7 @@ export async function subirEntrega(p: Projecto, pecaId: string): Promise<void> {
     let subida = x.subida?.peca_id === pecaId ? x.subida : null;
     if (!subida) {
       subida = await subirVideo(p, x, pecaId);
-      registar(x, { subida });
+      registar(x, { subida, a_meio: null });
       if (subida.por_gravar) throw new Error("O vídeo está no Drive, mas não ficou gravado na peça.");
     } else if (subida.por_gravar) {
       const e_a_arte = await hub.gravarVideo(pecaId, subida.por_gravar);
@@ -331,7 +353,10 @@ export async function subirEntrega(p: Projecto, pecaId: string): Promise<void> {
       registar(x, { capa_subida: { peca_id: pecaId, imagem } });
     }
   } catch (e) {
-    mudar(id, { erroSubida: e instanceof Error ? e.message : String(e) });
+    const erro = e instanceof Error ? e.message : String(e);
+    const u = estadoDe(id).ultima;
+    if (erro === SUBIDA_CANCELADA) mudar(id, { notaSubida: "Subida cancelada. O vídeo continua neste computador.", ...(u && { ultima: { ...u, a_meio: null } }) });
+    else mudar(id, { erroSubida: erro });
   } finally {
     mudar(id, { aSubir: null, subidaFraccao: null });
   }
@@ -343,7 +368,7 @@ export const capaSubiu = (x: Exportacao | null, pecaId: string | null, imagem: s
 /** Um ficheiro solto para a pasta da peça. Devolve o nome com que ficou. */
 export async function subirOutro(id: string, pecaId: string, caminho: string, tipo: TipoDeFicheiro): Promise<string | null> {
   if (estadoDe(id).aSubir) return null;
-  mudar(id, { erroSubida: null, aSubir: "outro" });
+  mudar(id, { erroSubida: null, notaSubida: null, aSubir: "outro" });
   try {
     await recusarEmTeste();
     await recusarSeFechada(pecaId);
@@ -351,7 +376,8 @@ export async function subirOutro(id: string, pecaId: string, caminho: string, ti
     if (r.erro_ao_gravar) throw new Error(`«${r.ficheiro.fileName ?? "O ficheiro"}» está no Drive, mas não ficou gravado na peça: ${r.erro_ao_gravar}`);
     return r.ficheiro.fileName ?? "ficheiro";
   } catch (e) {
-    mudar(id, { erroSubida: e instanceof Error ? e.message : String(e) });
+    const erro = e instanceof Error ? e.message : String(e);
+    mudar(id, erro === SUBIDA_CANCELADA ? { notaSubida: erro } : { erroSubida: erro });
     return null;
   } finally {
     mudar(id, { aSubir: null, subidaFraccao: null });

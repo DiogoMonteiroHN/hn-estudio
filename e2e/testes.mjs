@@ -964,7 +964,7 @@ async function testarProcurarEAprender(browser, passo, foto) {
  * blocos. Pede-se a exportação directamente, com um projecto que não se grava.
  */
 async function testarMuitosCortes(browser, passo, pastaExportar) {
-  await passo("exportar um vídeo com 80 cortes", async () => {
+  await passo("exportar um vídeo com 150 cortes", async () => {
     const saida = path.join(pastaExportar, "Muitos cortes.mp4");
     await browser.execute((saida) => {
       const invocar = window.__TAURI_INTERNALS__.invoke;
@@ -972,7 +972,7 @@ async function testarMuitosCortes(browser, passo, pastaExportar) {
       (async () => {
         const p = await invocar("projecto_abrir", { caminho: localStorage.getItem("hn-estudio.corte.ultimo-projecto") });
         const b = p.brutos[0];
-        const clips = Array.from({ length: 80 }, (_, i) => {
+        const clips = Array.from({ length: 150 }, (_, i) => {
           const entrada_ms = (i * 730) % (b.media.duracao_ms - 200);
           return { id: `m${i}`, bruto_id: b.id, entrada_ms, saida_ms: entrada_ms + 100, posicao_ms: i * 100, velocidade: 1, cor: null };
         });
@@ -986,13 +986,13 @@ async function testarMuitosCortes(browser, passo, pastaExportar) {
         return { r, espaco, ms: Math.round(performance.now() - inicio) };
       })().then((x) => (window.__hnMuitos = x), (e) => (window.__hnMuitos = { falhou: String(e) }));
     }, saida);
-    await browser.waitUntil(() => browser.execute(() => window.__hnMuitos !== null), { timeout: 180_000, interval: 1000, timeoutMsg: "a exportação não acabou" });
+    await browser.waitUntil(() => browser.execute(() => window.__hnMuitos !== null), { timeout: 240_000, interval: 1000, timeoutMsg: "a exportação não acabou" });
     const x = await browser.execute(() => window.__hnMuitos);
     if (x.falhou) throw new Error(x.falhou);
-    console.log(`[aulas] 80 cortes em ${x.ms} ms com ${x.r.codificador}; livres ${Math.round((x.espaco.livre ?? 0) / 1e9)} GB, temporário ${Math.round(x.espaco.temporario / 1e6)} MB`);
+    console.log(`[aulas] 150 cortes em ${x.ms} ms com ${x.r.codificador}; livres ${Math.round((x.espaco.livre ?? 0) / 1e9)} GB, temporário ${Math.round(x.espaco.temporario / 1e6)} MB`);
     if (!x.espaco.livre || !x.espaco.temporario) throw new Error(`não soube dizer o espaço em disco: ${JSON.stringify(x.espaco)}`);
     const dura = duracoesDoVideo(saida);
-    if (dura && dura.some((s) => Math.abs(s - 8) > 0.15)) throw new Error(`o vídeo e o som deviam ter 8 s e têm ${dura.join(" e ")} s`);
+    if (dura && dura.some((s) => Math.abs(s - 15) > 0.1)) throw new Error(`o vídeo e o som deviam ter 15 s e têm ${dura.join(" e ")} s`);
   });
 }
 

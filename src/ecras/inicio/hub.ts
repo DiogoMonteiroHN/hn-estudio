@@ -172,6 +172,8 @@ export const hub = {
   /** Repete só a gravação na peça, sem subir outra vez. Devolve se passou a ser o vídeo da peça. */
   gravarVideo: (pecaId: string, ficheiro: ResultadoDaSubida["ficheiro"]) =>
     invoke<boolean>("hub_gravar_video", { pecaId, ficheiro }),
+  /** Só tem efeito nas subidas grandes; o que já subiu perde-se. */
+  cancelarSubida: (subidaId: string) => invoke<void>("hub_subida_cancelar", { subidaId }),
   testarSubida: (subidaId: string, tamanhosMb: number[]) =>
     invoke<ResultadoDoTeste[]>("hub_testar_subida", { subidaId, tamanhosMb }),
 };

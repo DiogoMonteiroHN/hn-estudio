@@ -16,6 +16,7 @@ let modulo: any;
 let pedidos: { comando: string; a: any }[] = [];
 let respostas: Record<string, (a: any) => unknown> = {};
 let emTeste = false;
+let avisar: (e: any) => void = () => undefined;
 let n = 0;
 
 const quantos = (comando: string) => pedidos.filter((p) => p.comando === comando).length;
@@ -46,7 +47,8 @@ before(async () => {
   (globalThis as any).window = globalThis;
   (globalThis as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   (globalThis as any).__TAURI_INTERNALS__ = {
-    transformCallback: () => 1,
+    // Só interessa quem ouve as subidas: o último a pedir.
+    transformCallback: (f: (e: any) => void) => ((avisar = f), 1),
     unregisterCallback() {},
     async invoke(comando: string, a: any) {
       pedidos.push({ comando, a });
@@ -139,4 +141,27 @@ test("com os ganchos de teste ligados nada escreve no Hub", async () => {
   await m.subirOutro(p.id, PECA, "/v/x.mp4", "final");
   await assert.rejects(m.entregarParaAprovar(PECA), /não escrevem no Hub/);
   assert.deepEqual(pedidos.filter((x) => x.comando.startsWith("hub_") && x.comando !== "hub_guardar_exportacao"), []);
+});
+
+test("uma subida grande que cai fica a meio e continua; cancelada, esquece-se", async () => {
+  const p = await exportado();
+  // O lado Rust avisa do progresso e a seguir falha.
+  const cai = (erro: string) => (a: any) => {
+    avisar({ payload: { subida_id: a.subidaId, enviados: 40, total: 100, segundos_restantes: 720 } });
+    const e = modulo.estadoDaEntrega(p.id);
+    assert.deepEqual([e.subidaFraccao, e.subidaFalta, e.subidaId], [0.4, "faltam cerca de 12 min", a.subidaId]);
+    if (erro === "Subida cancelada.") modulo.cancelarSubida(p.id);
+    throw erro;
+  };
+  respostas.hub_subir_versao = cai("A subida parou a meio. Tenta outra vez: continua de onde ficou.");
+  await modulo.subirEntrega(p, PECA);
+  assert.equal(modulo.ultimaExportacao(p.id).a_meio, PECA);
+  assert.match(modulo.estadoDaEntrega(p.id).erroSubida, /continua de onde ficou/);
+
+  respostas.hub_subir_versao = cai("Subida cancelada.");
+  await modulo.subirEntrega(p, PECA);
+  assert.equal(quantos("hub_subida_cancelar"), 1);
+  const e = modulo.estadoDaEntrega(p.id);
+  assert.deepEqual([e.erroSubida, e.ultima.a_meio, e.subidaId, e.aCancelar], [null, null, null, false]);
+  assert.match(e.notaSubida, /continua neste computador/);
 });
