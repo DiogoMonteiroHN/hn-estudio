@@ -125,8 +125,9 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
         }
         Err(_) => (b.original.tamanho_bytes, segundos_de(b.original.modificado_em.as_deref()), false),
     };
-    let curva = b.media.cor.curva.as_deref();
-    let gamut = b.media.cor.gamut.as_deref();
+    // Só o S-Log3 muda a imagem: escolher «Rec.709» num bruto por saber não obriga a refazer a cópia.
+    let curva = b.media.cor.curva.as_deref().filter(|c| *c == "s-log3");
+    let gamut = curva.and(b.media.cor.gamut.as_deref());
     let k = chave(&b.original.caminho, tamanho, modificado, curva, gamut);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
@@ -323,6 +324,12 @@ mod testes {
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&medidas.stdout).trim(), "1280,720,yuv420p");
         assert!(fazer(&cache, &b, &|_| {}).unwrap().em_cache);
+        // Sem S-Log3, a curva escolhida não muda a cópia.
+        let mut por_saber = b.clone();
+        por_saber.media.cor.curva = None;
+        assert!(!fazer(&cache, &por_saber, &|_| {}).unwrap().em_cache);
+        por_saber.media.cor.curva = Some("rec709".into());
+        assert!(fazer(&cache, &por_saber, &|_| {}).unwrap().em_cache);
         // Disco desligado: a cópia que já existe ainda serve; sem ela, diz que não encontra o bruto.
         let meta = fs::metadata(&bruto).unwrap();
         let mut desligado = b.clone();

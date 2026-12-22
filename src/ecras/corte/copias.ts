@@ -27,9 +27,11 @@ const copiaLeve = (bruto: Bruto) => invoke<CopiaLeve>("corte_copia_leve", { brut
 const estadoDaCache = () => invoke<EstadoCache>("corte_copias_estado");
 const limparCache = () => invoke<number>("corte_copias_limpar");
 
-/** O que muda a cópia: outro ficheiro, ou outra curva de cor escolhida na lista dos brutos. */
-const chaveDe = (b: Bruto) =>
-  [b.id, b.original.caminho, b.original.tamanho_bytes, b.original.modificado_em, b.media.cor.curva, b.media.cor.gamut].join("|");
+/** O que muda a cópia: outro ficheiro, ou passar a (ou deixar de) ser S-Log3. */
+const chaveDe = (b: Bruto) => {
+  const cor = b.media.cor.curva === "s-log3" ? `s-log3 ${b.media.cor.gamut ?? ""}` : "";
+  return [b.id, b.original.caminho, b.original.tamanho_bytes, b.original.modificado_em, cor].join("|");
+};
 
 const A_ESPERA: EstadoCopia = { tipo: "a_espera" };
 
