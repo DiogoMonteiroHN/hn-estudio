@@ -9,6 +9,7 @@ import { corteExportar, corteExportarCancelar, duracao, EXPORTACAO_CANCELADA, te
 import { clipsDeVideo } from "../corte/edicao";
 import { alterarProjecto, type Projecto, type Traducao } from "../corte/projecto";
 import { nomeDeFicheiro } from "../entregar/entrega";
+import { mudarPeca, numeros } from "../motion/pecas";
 import type { Elemento } from "../motion/desenho";
 import { desenharEGuardar, useDaMarca, type DaMarca } from "../motion/Motion";
 import { versoesPlanear, versoesProjecto, versoesTraduzir, type Versao } from "./api";
@@ -37,13 +38,20 @@ const ouvir = (f: () => void) => {
 /** O projecto da versão, com os textos por cima do vídeo já desenhados na língua dela. */
 async function preparar(p: Projecto, caminho: string, v: Versao, m: DaMarca): Promise<Projecto> {
   let q = await versoesProjecto(p, v);
-  // Os capítulos e os passos ainda não se traduzem: noutra língua, mais vale sem eles do que em português.
-  if (v.lingua !== "pt" && q.motion.pecas?.length) q = { ...q, motion: { ...q.motion, pecas: [] } };
   for (const qual of ["abertura", "nome", "fecho"] as const) {
     const e = q.motion[qual];
     if (!e.ligado || e.desenho !== null || p.motion[qual].desenho === null) continue;
     const { imagem } = await desenharEGuardar(qual, e, q, m, caminho);
     q = { ...q, motion: { ...q.motion, [qual]: { ...e, imagem, desenho: `versão ${v.lingua}` } } };
+  }
+  // Os capítulos e os passos: o número conta-se nesta versão, que pode ter outro início.
+  const nums = numeros(q);
+  const deAntes = numeros(p);
+  for (const x of q.motion.pecas ?? []) {
+    const texto_2 = nums.get(x.id) ?? "";
+    if (!x.ligado || (x.desenho !== null && texto_2 === (deAntes.get(x.id) ?? ""))) continue;
+    const { imagem } = await desenharEGuardar(x.tipo, { ...x, texto_2 }, q, m, caminho, v.lingua);
+    q = mudarPeca(q, x.id, { imagem, desenho: `versão ${v.lingua}` });
   }
   return q;
 }

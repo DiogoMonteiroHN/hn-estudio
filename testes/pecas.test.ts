@@ -1,7 +1,7 @@
 // Imagem · Peças entre partes (node --test): npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comDetalhe, comPecas, detalhesPara, nomeCurto, novaPeca, numeros, pecasNoVideo, proporPecas } from "../src/ecras/motion/pecas.ts";
+import { afirma, comDetalhe, comPecas, detalhesPara, nomeCurto, novaPeca, numeros, pecasNoVideo, proporPecas } from "../src/ecras/motion/pecas.ts";
 
 type P = Parameters<typeof proporPecas>[0];
 const clip = (id: string, e: number, s: number, posicao_ms: number) => ({ id, bruto_id: "b", entrada_ms: e, saida_ms: s, posicao_ms, velocidade: 1 });
@@ -45,4 +45,16 @@ test("o detalhe é um plano filmado que ficou de fora, sem fala, e do mesmo assu
 
 test("um nome lê-se de relance", () => {
   assert.deepEqual([nomeCurto("Pintar a pétala."), nomeCurto("Limar a unha, de lado e com a lima rosa"), nomeCurto("Primeira pétala, de perto")], ["Pintar a pétala", "Limar a unha", "Primeira pétala, de perto"]);
+});
+
+test("um nome não afirma mais do que se vê: sem tempos, promessas nem produtos, a não ser que se ouçam", () => {
+  for (const t of ["Secar 60 segundos na lâmpada", "Base que dura três semanas", "Verniz perfeito", "Aplicar o Rubro Vivo", "Secagem rápida", "Gel sem lascar"]) assert.ok(afirma(t), t);
+  for (const t of ["Pintar a pétala vermelha", "Limar a unha", "Dar forma à rosa"]) assert.ok(!afirma(t), t);
+  const planos = [plano("p1", 0, 6000, "Limar a unha"), plano("p2", 9000, 16_000, "Aplicar o Rubro Vivo"), plano("p3", 19_000, 22_000, "Pintar a folha")];
+  const clips = [clip("1", 0, 5000, 0), clip("2", 10_000, 15_000, 5000), clip("3", 19_000, 22_000, 10_000)];
+  const base = { ia: { ...projecto().ia, planos }, linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips }] } };
+  assert.deepEqual(proporPecas(projecto(base)).map((x) => [x.texto, x.de]), [["Limar a unha", "imagem"], ["Pintar a folha", "imagem"]]);
+  const dito = "agora vamos aplicar o rubro vivo".split(" ").map((texto, i) => ({ texto, inicio_ms: 10_500 + i * 300, fim_ms: 10_700 + i * 300 }));
+  const comFala = projecto({ ...base, corte: { sugestoes: [], transcricoes: [{ bruto_id: "b", palavras: dito }] } });
+  assert.deepEqual(proporPecas(comFala).map((x) => x.de), ["imagem", "fala", "imagem"]);
 });

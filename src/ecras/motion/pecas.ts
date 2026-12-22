@@ -47,19 +47,44 @@ export function nomeCurto(t: string): string {
   return s.length > 34 && s.indexOf(",") > 6 ? s.slice(0, s.indexOf(",")) : s;
 }
 
+// ── Um nome nunca afirma mais do que se vê ou se ouve ──
+
+const simples = (t: string) => t.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const palavras = (t: string) => simples(t).split(/[^a-z0-9]+/).filter(Boolean);
+const PROMESSA = /\b(dura(m|r|douro|doura|cao)?|garant\w*|melhor(es)?|perfeit[oa]s?|nunca|sempre|sem (dor|lascar|estragar|danificar|quimic\w*)|segur[oa]s?|saudave(l|is)|cura(r|do|da)?|seca(gem|r|do|da)?|catalisa\w*|minutos?|segundos?|semanas?|dias?|horas?|resistente|inquebrave(l|is)|hipoalergenic\w*|vegan\w*|profissional)\b/;
+
+/** Um tempo, um número, uma promessa ou um nome próprio (de produto, de marca): coisas que uma imagem não prova. */
+export const afirma = (t: string): boolean => /\d|[®™%]/.test(t) || PROMESSA.test(simples(t)) || /\s[A-ZÀ-Þ]/.test(t.trim());
+
+/** Tudo o que o nome diz ouviu-se neste trecho. */
+function ouviuSe(p: Projecto, bruto_id: string, i: number, f: number, nome: string): boolean {
+  const ditas = new Set((p.corte.transcricoes.find((t) => t.bruto_id === bruto_id)?.palavras ?? []).filter((w) => w.fim_ms > i && w.inicio_ms < f).flatMap((w) => palavras(w.texto)));
+  const nomes = palavras(nome).filter((w) => w.length > 2 || /\d/.test(w));
+  return nomes.length > 0 && nomes.every((w) => ditas.has(w));
+}
+
+export interface PropostaDePeca extends Sitio {
+  /** De onde vem o nome: ouviu-se, ou é só o que a IA viu na imagem. */
+  de: "fala" | "imagem";
+}
+
 /** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica. Nada se põe sozinho. */
-export function proporPecas(p: Projecto): Sitio[] {
+export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
   const ja = pecasNoVideo(p);
   const a = p.motion.abertura;
   const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
-  const v: { s: Sitio; aos: number }[] = [];
+  const v: { s: PropostaDePeca; aos: number }[] = [];
   /** Prende-a ao instante `aos` do vídeo; por baixo do título de abertura, espera que ele saia. */
   const por = (tipo: TipoDePeca, texto: string, aos: number) => {
     const quando = Math.max(aos, livreDe);
     const clip = clips.find((c) => quando >= c.posicao_ms && quando < c.posicao_ms + duracaoDoClip(c));
     if (!clip || !texto || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
-    v.push({ s: sitioEm(clip, quando, tipo, texto), aos: quando });
+    // Um capítulo resume o que se diz daí para a frente; um passo, o que se diz no plano dele.
+    const s = sitioEm(clip, quando, tipo, texto);
+    const dito = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, tipo === "capitulo" ? s.no_bruto_ms + 120_000 : clip.saida_ms, texto);
+    if (!dito && afirma(texto)) return;
+    v.push({ s: { ...s, de: dito ? "fala" : "imagem" }, aos: quando });
   };
   const capitulos = ondeFicamOsCapitulos(p);
   if (capitulos.length > 1) {

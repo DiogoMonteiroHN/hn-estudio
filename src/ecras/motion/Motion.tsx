@@ -56,7 +56,7 @@ export function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: D
   return serve && e.imagem ? null : k.tudo;
 }
 
-export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca, caminho: string) {
+export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca, caminho: string, lingua = "pt") {
   await Promise.all(["800", "700", "600"].map((peso) => document.fonts.load(`${peso} 60px Montserrat`))).catch(() => undefined);
   const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   let logo: Parameters<typeof desenharElemento>[2]["logo"] = (marca?.nome ?? "HIT NAILS").toLocaleUpperCase("pt-PT");
@@ -72,7 +72,7 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   const canvas = document.createElement("canvas");
   const s = p.legendas.estilo;
   const rect = desenharElemento(canvas, qual, {
-    largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo,
+    largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua,
     legendas: (altura * s.margem_fundo_pct) / 100 + 2 * s.tamanho_px * 1.25, // duas linhas de legenda
   });
   const png = await new Promise<Blob>((ok, falha) =>

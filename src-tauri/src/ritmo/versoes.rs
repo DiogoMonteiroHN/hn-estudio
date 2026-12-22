@@ -91,7 +91,7 @@ fn legendas_com_chave(p: &Projecto) -> Vec<(String, BlocoLegenda)> {
 }
 
 /// Os textos por cima do vídeo que se traduzem. O nome da pessoa não.
-fn textos_do_motion(p: &mut Projecto) -> Vec<(&'static str, &mut crate::projecto::ElementoMotion, bool)> {
+fn textos_do_motion(p: &mut Projecto) -> Vec<(String, &mut crate::projecto::ElementoMotion)> {
     let m = &mut p.motion;
     let abertura = m.abertura.ligado;
     let nome = m.nome.ligado;
@@ -99,15 +99,18 @@ fn textos_do_motion(p: &mut Projecto) -> Vec<(&'static str, &mut crate::projecto
     [("abertura", &mut m.abertura, abertura), ("nome", &mut m.nome, nome), ("fecho", &mut m.fecho, fecho)]
         .into_iter()
         .filter(|x| x.2)
+        .map(|(qual, e, _)| (qual.to_string(), e))
+        // Os capítulos e os passos, cada um pelo seu `id`.
+        .chain(m.pecas.iter_mut().filter(|x| x.elemento.ligado).map(|x| (format!("peca-{}", x.id), &mut x.elemento)))
         .collect()
 }
 
 /// O que é preciso traduzir para este projecto e para todos os inícios dele, por ordem e sem repetir.
 pub fn a_traduzir(p: &Projecto) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = Vec::new();
-    for (qual, e, _) in textos_do_motion(&mut p.clone()) {
+    for (qual, e) in textos_do_motion(&mut p.clone()) {
         let campos = [("texto", &e.texto), ("texto_2", &e.texto_2)];
-        for (campo, texto) in campos.into_iter().filter(|(c, t)| !t.trim().is_empty() && (qual, *c) != ("nome", "texto")) {
+        for (campo, texto) in campos.into_iter().filter(|(c, t)| !t.trim().is_empty() && (qual.as_str(), *c) != ("nome", "texto")) {
             v.push((format!("motion|{qual}|{campo}"), texto.trim().to_string()));
         }
     }
@@ -150,9 +153,9 @@ pub fn com_lingua(p: &Projecto, lingua: &str) -> Result<Projecto, String> {
             Some(BlocoLegenda { texto, palavras: vec![], ..b })
         })
         .collect();
-    for (qual, e, _) in textos_do_motion(&mut q) {
+    for (qual, e) in textos_do_motion(&mut q) {
         for (campo, texto) in [("texto", &mut e.texto), ("texto_2", &mut e.texto_2)] {
-            if texto.trim().is_empty() || (qual, campo) == ("nome", "texto") {
+            if texto.trim().is_empty() || (qual.as_str(), campo) == ("nome", "texto") {
                 continue;
             }
             match frase(t, &format!("motion|{qual}|{campo}"), texto.trim()) {

@@ -67,7 +67,7 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Efeitos e visuais por objectivo** (`SUGESTOES`): só dizem o que aparece à frente, nada se aplica sozinho. Sem objectivo, mostra-se tudo.
 - **O tom do verniz não muda com a força nem com o escurecer:** os três canais multiplicam-se pelo mesmo número, que baixa perto do branco para
   nenhum queimar primeiro. Só a cor da luz mexe no tom. O separador Luz mede a unha no visor, sem a luz e com ela, e avisa
-  (`ecras/imagem/verniz.ts`); num vídeo de produto aceita menos.
+  (`ecras/imagem/corDoAssunto.ts`); num vídeo de produto aceita menos.
 - **Nunca ilumina ao acaso:** sem se saber onde está o assunto não há luz. Se o assunto se perde mais de 0,7 s, apaga-se nos 0,4 s
   antes e volta a acender nos 0,4 s depois de reaparecer. Um caminho seguido noutro bruto não vale.
 - **Tempo:** 6 s de 4K passaram de 12,3–12,7 s para 13,6–14,8 s (4 núcleos, sem placa, duas medições de cada).

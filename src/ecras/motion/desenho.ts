@@ -17,7 +17,10 @@ export interface OpcoesDoElemento {
   logo: Fonte | string;
   /** Altura, a contar de baixo, que as legendas ocupam (px do destino): o nome fica por cima. */
   legendas: number;
+  /** Para a palavra «Capítulo». */
+  lingua?: string;
 }
+const CAPITULO: Record<string, string> = { pt: "Capítulo", es: "Capítulo", en: "Chapter", fr: "Chapitre", it: "Capitolo", de: "Kapitel" };
 
 /** Letra do tamanho pedido, ou menor até o texto caber. */
 function letraQueCaiba(ctx: CanvasRenderingContext2D, texto: string, peso: number, tamanho: number, max: number): number {
@@ -78,7 +81,7 @@ function capitulo(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento)
   ctx.textAlign = "left";
   let larga = 0;
   if (o.texto2.trim()) {
-    const etiqueta = `Capítulo ${o.texto2.trim()}`;
+    const etiqueta = `${CAPITULO[o.lingua ?? "pt"] ?? ""} ${o.texto2.trim()}`.trim();
     ctx.font = `700 34px ${letra}`;
     const l = ctx.measureText(etiqueta).width + 48;
     ctx.fillStyle = o.cor;

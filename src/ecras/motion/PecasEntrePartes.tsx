@@ -43,15 +43,27 @@ export function DesenharPecas({ projecto, caminho }: NoMontar) {
   return null;
 }
 
+const chaveDe = (s: { bruto_id: string; no_bruto_ms: number }) => `${s.bruto_id} ${s.no_bruto_ms}`;
+
 export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
   const [nota, setNota] = useState<string | null>(null);
+  /** Os nomes propostos que se mudaram antes de os pôr; "" é «este não». */
+  const [textos, setTextos] = useState<Record<string, string>>({});
   const nums = numeros(projecto);
   const postas = pecasNoVideo(projecto);
-  const propostas = useMemo(() => proporPecas(projecto), [projecto]);
+  const todas = useMemo(() => proporPecas(projecto), [projecto]);
+  const propostas = todas.filter((x) => textos[chaveDe(x)] !== "");
   if (clipsDeVideo(projecto).length === 0) return null;
   const editar = (nome: string, f: Parameters<typeof edicao.editar>[1]) => {
     setNota(null);
     return edicao.editar(nome, f).catch((e) => setNota(`Não ficou feito: ${String(e)}`));
+  };
+  const porPropostas = () => {
+    const novas = propostas.map(({ de: _, ...s }) => {
+      const t = textos[chaveDe(s)];
+      return novaPeca({ ...s, texto: t ?? s.texto }, t === undefined ? "ia" : "davi", crypto.randomUUID());
+    });
+    void editar(`Pôr os ${deQue}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...novas]));
   };
   const juntar = (tipo: TipoDePeca) => {
     if (!clip) return;
@@ -67,10 +79,22 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
       </div>
       {propostas.length > 0 && (
         <>
-          <p className="pequeno">{propostas.map((x) => `«${x.texto}»`).join(", ")}</p>
+          {propostas.map((x) => {
+            const chave = chaveDe(x);
+            return (
+              <div key={chave} className="motion-peca">
+                <Texto valor={textos[chave] ?? x.texto} nome={`Nome proposto: ${x.texto}`} mudar={(t) => setTextos((v) => ({ ...v, [chave]: t }))} />
+                <Botao onClick={() => setTextos((v) => ({ ...v, [chave]: "" }))}>Não pôr</Botao>
+                <span className="mut pequeno">{x.de === "fala" ? "Ouve-se" : "Só visto pela IA"}</span>
+              </div>
+            );
+          })}
+          {propostas.some((x) => x.de === "imagem") && (
+            <p className="corte-aviso">O que diz «só visto pela IA» não foi dito no vídeo: é o que ela achou que via. Confirma cada nome, ou muda-o, antes de o pôr.</p>
+          )}
           <div className="corte-linha">
-            <Botao variante="principal" onClick={() => void editar(`Pôr os ${deQue}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...propostas.map((s) => novaPeca(s, "ia", crypto.randomUUID()))]))}>
-              Pôr {propostas.length === 1 ? "este" : `estes ${propostas.length} ${deQue}`}
+            <Botao variante="principal" onClick={porPropostas}>
+              {propostas.some((x) => x.de === "imagem") ? "Confirmo, pôr" : "Pôr"} {propostas.length === 1 ? "este" : `estes ${propostas.length} ${deQue}`}
             </Botao>
           </div>
         </>

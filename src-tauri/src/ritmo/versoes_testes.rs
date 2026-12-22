@@ -74,6 +74,8 @@ fn as_legendas_trocam_se_nos_mesmos_tempos_e_em_todos_os_inicios() {
     p.ritmo.versoes.linguas = vec!["es".into()];
     p.motion.fecho = crate::projecto::ElementoMotion { ligado: true, texto: "Hit Nails".into(), texto_2: "Segue-nos".into(), desenho: Some("x".into()), imagem: Some("y".into()), duracao_ms: 2000, ..Default::default() };
     p.motion.nome = crate::projecto::ElementoMotion { ligado: true, texto: "Ana".into(), texto_2: "Formadora".into(), desenho: Some("x".into()), ..Default::default() };
+    let feito = crate::projecto::ElementoMotion { ligado: true, texto: "Limar".into(), desenho: Some("x".into()), imagem: Some("y".into()), ..Default::default() };
+    p.motion.pecas = vec![crate::projecto::PecaDoMotion { id: "1".into(), tipo: "passo".into(), bruto_id: "fala".into(), elemento: feito, ..Default::default() }];
     let v = planear(&p);
     assert_eq!(v.len(), 4);
     assert_eq!(v.iter().map(|x| x.falta.is_some()).collect::<Vec<_>>(), [false, true, false, true], "falta traduzir");
@@ -92,6 +94,8 @@ fn as_legendas_trocam_se_nos_mesmos_tempos_e_em_todos_os_inicios() {
     }
     assert_eq!((es.motion.fecho.texto_2.as_str(), es.motion.fecho.desenho.clone()), ("es:Segue-nos", None), "por desenhar outra vez");
     assert_eq!((es.motion.nome.texto.as_str(), es.motion.nome.texto_2.as_str()), ("Ana", "es:Formadora"), "o nome não se traduz");
+    assert!(a_traduzir(&p).contains(&("motion|peca-1|texto".into(), "Limar".into())), "o nome do passo vai no mesmo pedido");
+    assert_eq!((es.motion.pecas[0].elemento.texto.as_str(), es.motion.pecas[0].elemento.desenho.clone()), ("es:Limar", None));
     assert_eq!(com_lingua(&p, "pt").unwrap(), p);
 }
 
