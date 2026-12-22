@@ -18,6 +18,7 @@ pub struct ClienteDoHub {
     pub(super) por_fechar: std::sync::Mutex<Vec<(Option<String>, String)>>,
     /// A última subida medida (0 = ainda nenhuma): diz que tamanho cabe no tempo de um pedido (`drive::limite_da_subida`).
     pub(super) bytes_por_segundo: std::sync::atomic::AtomicU64,
+    pub(super) subidas: super::grande::Subidas,
 }
 
 impl Default for ClienteDoHub {
@@ -33,6 +34,7 @@ impl Default for ClienteDoHub {
             base: URL_DO_HUB.into(),
             por_fechar: Default::default(),
             bytes_por_segundo: Default::default(),
+            subidas: Default::default(),
         }
     }
 }
@@ -243,19 +245,24 @@ impl ClienteDoHub {
 
     /// Chama uma função do servidor do Hub (`/functions/v1/<nome>`) com corpo JSON.
     pub async fn funcao<T: DeserializeOwned>(&self, nome: &str, corpo: serde_json::Value) -> Result<T, String> {
-        let s = self.sessao_valida().await?;
+        self.funcao_com_estado(nome, corpo).await.map_err(|(_, e)| e)
+    }
+
+    /// Como `funcao`, mas o erro traz o estado HTTP (0 sem resposta).
+    pub(super) async fn funcao_com_estado<T: DeserializeOwned>(&self, nome: &str, corpo: serde_json::Value) -> Result<T, (u16, String)> {
+        let s = self.sessao_valida().await.map_err(|e| (0, e))?;
         let r = self
             .pedido(reqwest::Method::POST, &format!("/functions/v1/{nome}"), &s.token)
             .json(&corpo)
             .send()
             .await
-            .map_err(|e| sem_resposta(&e))?;
+            .map_err(|e| (0, sem_resposta(&e)))?;
         let estado = r.status().as_u16();
         let texto = r.text().await.unwrap_or_default();
         if !(200..300).contains(&estado) {
-            return Err(erro_da_funcao(estado, &texto));
+            return Err((estado, erro_da_funcao(estado, &texto)));
         }
-        serde_json::from_str(&texto).map_err(|e| format!("Resposta do Hub inesperada: {e}"))
+        serde_json::from_str(&texto).map_err(|e| (estado, format!("Resposta do Hub inesperada: {e}")))
     }
 }
 

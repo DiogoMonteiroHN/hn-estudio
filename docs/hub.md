@@ -38,12 +38,13 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   ~300 MB (150 s) ou ~800 MB (400 s), com 20% de folga.
 - «Testar a subida» sobe ficheiros de teste gerados (10, 100, 300, 600, 1000 MB, bytes sem significado) para
   `HN Estúdio — testes de subida/` no Drive do Marketing, manda cada um para o lixo e mostra tempo e velocidade.
-- **Se não aguentar (proposta, nada construído — seria a 1.ª coisa nova no Hub, decisão do Diogo):** uma função do
-  Hub que só abre a sessão de subida do Google (o mesmo passo 1 da `google-drive-upload`, com o token que já lá
-  está) e devolve o endereço; o editor envia o ficheiro directo ao Google por partes de 8–64 MB, retomando a parte
-  que falhar. Nenhuma credencial do Drive passa para o editor (o endereço só serve para aquele ficheiro). Sem limite
-  de tempo do Hub e sem gastar a função em ficheiros grandes.
-- **O que não cabe diz-se antes de começar** (`drive::limite_da_subida`): 375 MB (150 s a 20 Mbit/s), ou mais se uma subida desta
+- **Ficheiros maiores: aos bocados, directos para o Google** (`src-tauri/src/hub/grande.rs`, função `marketing-subida-grande` do Hub).
+  O Hub abre a subida e, no fim, confere tamanho e conteúdo (MD5); os bytes não passam por ele. Bocados de 16 MB; cair a rede ou
+  fechar o editor não perde o que já subiu (até uma semana). O endereço da subida vale como uma chave: vive no cofre do sistema e
+  apaga-se no fim ou ao cancelar (`hub_subida_cancelar`). Nunca sobe a dobrar nem mexe no que lá está.
+- Os pequenos continuam pela `google-drive-upload`. Num Hub sem a função nova, os grandes recusam-se antes de começar, como dantes.
+- 🔴 **Por provar:** só correu contra um Drive a fingir.
+- **O que não cabe diz-se antes de começar**: o espaço livre no Drive ou, sem a função nova, `drive::limite_da_subida`: 375 MB (150 s a 20 Mbit/s), ou mais se uma subida desta
   sessão mostrou uma ligação mais rápida. «Testar a subida» não tem este travão, para poder medir. O cartão «Brutos no Hub» deixa
   de fora, sem os comprimir, os brutos que nunca caberiam (conta 20 MB por minuto, por baixo).
 - As notas de «alterações pedidas» são só texto: o Hub não guarda o tempo do vídeo a que se referem.

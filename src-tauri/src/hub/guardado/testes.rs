@@ -49,6 +49,10 @@ struct Dentro {
     falhas: Vec<u16>,
     /// Bytes que o Hub diz a mais no tamanho total.
     a_mais: usize,
+    base: String,
+    /// Uma subida grande: (pasta, nome) e os bytes que já chegaram ao Google.
+    grande: Option<(String, String, Vec<u8>)>,
+    google_em_baixo: bool,
 }
 
 type M = Arc<Mutex<Dentro>>;
@@ -172,6 +176,45 @@ async fn descarga_(State(m): State<M>, Query(q): Query<HashMap<String, String>>,
     (StatusCode::PARTIAL_CONTENT, [("content-range", intervalo)], dados[a..a + n].to_vec()).into_response()
 }
 
+async fn grande_(State(m): State<M>, Json(c): Json<Value>) -> Response {
+    let mut d = m.lock().unwrap();
+    match c["accao"].as_str().unwrap() {
+        "livre" => Json(json!({ "livre": null })).into_response(),
+        "abrir" => {
+            assert!(d.grande.is_none(), "abriu duas vezes");
+            d.grande = Some((c["pasta"].as_str().unwrap().into(), c["nome"].as_str().unwrap().into(), vec![]));
+            Json(json!({ "endereco": format!("{}/google", d.base) })).into_response()
+        }
+        _ => {
+            let f = d.ficheiros.iter().find(|f| f.id == c["ficheiro"].as_str().unwrap()).unwrap();
+            Json(json!({"fileId": f.id, "fileName": f.nome, "fileUrl": "u", "mimeType": "video/mp4", "size": f.dados.len().to_string()})).into_response()
+        }
+    }
+}
+
+async fn google_(State(m): State<M>, h: HeaderMap, b: Bytes) -> Response {
+    let mut d = m.lock().unwrap();
+    if d.google_em_baixo {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let total: usize = h["content-range"].to_str().unwrap().rsplit('/').next().unwrap().parse().unwrap();
+    let (pasta, nome, tem) = d.grande.as_mut().unwrap();
+    tem.extend_from_slice(&b);
+    if tem.len() == total {
+        let (pasta, nome, dados) = (pasta.clone(), nome.clone(), std::mem::take(tem));
+        let id = d.criar(&pasta, &nome, false, dados);
+        return Json(json!({ "id": id })).into_response();
+    }
+    // A meio, a rede cai.
+    d.google_em_baixo = !b.is_empty() && d.grande.as_ref().unwrap().2.len() == 1 << 20;
+    let n = d.grande.as_ref().unwrap().2.len();
+    let mut r = StatusCode::PERMANENT_REDIRECT.into_response();
+    if n > 0 {
+        r.headers_mut().insert("range", format!("bytes=0-{}", n - 1).parse().unwrap());
+    }
+    r
+}
+
 struct Cena {
     hub: ClienteDoHub,
     m: M,
@@ -188,11 +231,14 @@ async fn cena(status: &str) -> Cena {
         .route("/rest/v1/marketing_creatives", any(peca_))
         .route("/rest/v1/profiles", get(|| async { Json(json!([{"full_name": "Ana · Teste"}])) }))
         .route("/functions/v1/marketing-ficheiro-da-peca", get(descarga_))
+        .route("/functions/v1/marketing-subida-grande", post(grande_))
+        .route("/google", any(google_))
         .fallback(|u: Uri| async move { (StatusCode::NOT_FOUND, format!("sem rota {u}")) })
         .layer(axum::extract::DefaultBodyLimit::disable())
         .with_state(m.clone());
     let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", porta.local_addr().unwrap());
+    m.lock().unwrap().base = base.clone();
     tokio::spawn(async move { axum::serve(porta, app).await.unwrap() });
     let pasta = std::env::temp_dir().join(format!("hn-guardado-{}", projecto::novo_id()));
     std::fs::create_dir_all(&pasta).unwrap();
@@ -567,4 +613,26 @@ fn nomes() {
     assert_eq!(versao_do_video("O meu Reel.mp4"), None);
     assert_eq!(titulo_para_ficheiro("a/b: \"c\"?"), "a b c");
     assert!(nome_seguro("../x").is_err());
+}
+
+#[tokio::test]
+async fn um_video_grande_a_meio_continua_a_mesma_versao() {
+    let c = cena("draft").await;
+    let (_, p) = c.novo("Aula");
+    let v = c.video(&vec![7; 6_000_000]);
+    assert!(subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap_err().contains("continua de onde ficou"));
+    {
+        let mut d = c.m.lock().unwrap();
+        assert!(d.vivos("Versões").is_empty(), "uma versão sem vídeo não é uma versão");
+        // Se o editor se fechou em vez de falhar, o projecto da versão 1 ficou lá.
+        let projecto = d.ficheiros.iter_mut().find(|f| f.nome.starts_with("v1 ")).unwrap();
+        projecto.lixo = false;
+        d.google_em_baixo = false;
+    }
+    let r = subir_versao(&c.hub, None, "s", PECA, &v, &p).await.unwrap();
+    let d = c.m.lock().unwrap();
+    assert_eq!((r.numero, d.vivos("Versões").len()), (1, 1));
+    let video = d.ficheiros.iter().find(|f| f.id == r.video.file_id).unwrap();
+    assert_eq!((video.nome.as_str(), video.dados.len()), ("Aula v1.mp4", 6_000_000));
+    assert_eq!(d.arte.as_ref().unwrap().0, video.id);
 }

@@ -7,17 +7,20 @@ import { Botao } from "../base/componentes";
 import { arquivoCancelar, arquivoFazer, arquivoPasta, ficheirosExistem, megabytes, type ProgressoDoArquivo } from "../corte/api";
 import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
 import { ABRIR_DO_HUB, AINDA_NAO_ABRE, ePecaDoHub, guardarJa, GUARDAR_NO_HUB } from "./guardado";
-import { ouvirSubidas } from "./hub";
+import { ouvirSubidas, quantoFalta } from "./hub";
 
 interface Trabalho {
   aFazer: "guardar" | "descarregar" | null;
   texto: string;
   fraccao: number | null;
+  falta: string | null;
+  /** A subida que está a correr, para se poder cancelar. */
+  subidaId: string | null;
   cancelado: boolean;
   erros: string[];
   feito: string | null;
 }
-const PARADO: Trabalho = { aFazer: null, texto: "", fraccao: null, cancelado: false, erros: [], feito: null };
+const PARADO: Trabalho = { aFazer: null, texto: "", fraccao: null, falta: null, subidaId: null, cancelado: false, erros: [], feito: null };
 const trabalhos = new Map<string, Trabalho>();
 const ouvintes = new Set<() => void>();
 const ver = (id: string) => trabalhos.get(id) ?? PARADO;
@@ -46,14 +49,15 @@ const gravarNaCopia = (caminho: string, id: string, brutoId: string, nome: strin
 
 async function comProgresso<T>(id: string, texto: string, f: (subidaId: string) => Promise<T>): Promise<T> {
   const subidaId = `bruto-${Math.random().toString(36).slice(2)}`;
-  mudar(id, { texto, fraccao: 0 });
+  mudar(id, { texto, fraccao: 0, falta: null, subidaId });
   const parar = await ouvirSubidas((s) => {
-    if (s.subida_id === subidaId && s.total > 0) mudar(id, { fraccao: Math.min(1, s.enviados / s.total) });
+    if (s.subida_id === subidaId && s.total > 0) mudar(id, { fraccao: Math.min(1, s.enviados / s.total), falta: quantoFalta(s.segundos_restantes) });
   });
   try {
     return await f(subidaId);
   } finally {
     parar();
+    mudar(id, { falta: null, subidaId: null });
   }
 }
 
@@ -94,7 +98,7 @@ async function guardar(p: Projecto, caminho: string, pecaId: string, deFora: Set
         await gravarNaCopia(caminho, id, c.bruto_id, nome, { drive_id: driveId });
         subiram++;
       } catch (e) {
-        erros.push(`${nome}: ${String(e)}`);
+        if (!ver(id).cancelado) erros.push(`${nome}: ${String(e)}`);
       }
     }
   } catch (e) {
@@ -193,6 +197,7 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
               onClick={() => {
                 mudar(projecto.id, { cancelado: true });
                 if (t.aFazer === "guardar") void arquivoCancelar().catch(() => undefined);
+                if (t.aFazer === "guardar" && t.subidaId) void invoke("hub_subida_cancelar", { subidaId: t.subidaId }).catch(() => undefined);
               }}
             >
               {t.cancelado ? "A parar…" : "Parar"}
@@ -218,7 +223,7 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
           <div className="corte-barra" role="progressbar" aria-valuenow={t.fraccao == null ? undefined : Math.round(t.fraccao * 100)}>
             <div className={t.fraccao == null ? "indeterminada" : ""} style={{ width: t.fraccao == null ? "30%" : `${t.fraccao * 100}%` }} />
           </div>
-          <span className="mut">{t.texto}</span>
+          <span className="mut">{[t.texto, t.falta].filter(Boolean).join(" · ")}</span>
         </div>
       )}
       {!ABRIR_DO_HUB && aDescarregar.length > 0 && (
@@ -226,7 +231,7 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
       )}
       {grandes.length > 0 && (
         <p className="corte-aviso">
-          {grandes.length === 1 ? `«${grandes[0].nome}» é grande demais` : `${grandes.length} brutos são grandes demais`} para subir: por agora o limite é {megabytes(limite)}. {grandes.length === 1 ? "Fica" : "Ficam"} só no teu disco; não {grandes.length === 1 ? "o" : "os"} apagues.
+          {grandes.length === 1 ? `«${grandes[0].nome}» é grande demais` : `${grandes.length} brutos são grandes demais`} para subir: agora só cabem {megabytes(limite)}. {grandes.length === 1 ? "Fica" : "Ficam"} só no teu disco; não {grandes.length === 1 ? "o" : "os"} apagues.
         </p>
       )}
       {t.erros.map((e) => (

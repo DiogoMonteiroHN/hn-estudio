@@ -70,7 +70,7 @@ pub async fn descarregar_copia(
         // Um aviso por MB chega ao ecrã (os bocados da rede são de poucos KB).
         let novo = enviados >> 20 != avisado.swap(enviados, std::sync::atomic::Ordering::Relaxed) >> 20;
         if let Some(app) = app.filter(|_| novo || enviados == total) {
-            let _ = app.emit("hub://subida", ProgressoDaSubida { subida_id: subida_id.into(), enviados, total });
+            let _ = app.emit("hub://subida", ProgressoDaSubida { subida_id: subida_id.into(), enviados, total, segundos_restantes: None });
         }
     };
     match aos_pedacos(hub, peca_id, drive_id, &parcial, tamanho, &progresso).await {

@@ -26,6 +26,7 @@ use tauri::Emitter;
 
 use super::cliente::{erro_da_funcao, ClienteDoHub};
 use super::config::{CHAVE_PUBLICA, DRIVE_DO_MARKETING, PASTA_DOS_BRUTOS, PASTA_DOS_CRIATIVOS};
+use super::grande;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -103,6 +104,8 @@ pub struct ProgressoDaSubida {
     pub subida_id: String,
     pub enviados: u64,
     pub total: u64,
+    /// Só nas subidas grandes, depois do primeiro bocado.
+    pub segundos_restantes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -238,7 +241,7 @@ pub async fn garantir_pasta(hub: &ClienteDoHub, peca_id: &str) -> Result<PastaDa
 
 /// O que passa num pedido enquanto não se mediu nada: 150 s (o Supabase corta se a função não responder até aí, e a
 /// `google-drive-upload` só responde no fim) a 20 Mbit/s.
-const LIMITE_POR_MEDIR: u64 = 375_000_000;
+const LIMITE_POR_MEDIR: u64 = if cfg!(test) { 5_000_000 } else { 375_000_000 };
 /// Destes 150 s contam-se 120: a velocidade varia.
 const SEGUNDOS_QUE_CONTAM: u64 = 120;
 
@@ -247,18 +250,56 @@ pub fn limite_da_subida(hub: &ClienteDoHub) -> u64 {
     LIMITE_POR_MEDIR.max(hub.bytes_por_segundo.load(Ordering::Relaxed) * SEGUNDOS_QUE_CONTAM)
 }
 
-/// Uma subida cortada a meio perde-se toda: o que não cabe diz-se antes de começar.
-pub(super) fn recusar_se_nao_cabe(hub: &ClienteDoHub, total: u64) -> Result<(), String> {
+/// O que não vai caber diz-se antes de começar. O que passa do limite de um pedido vai aos bocados (`grande`), se o Hub já
+/// tiver essa função e houver espaço no Drive.
+pub(super) async fn recusar_se_nao_cabe(hub: &ClienteDoHub, total: u64) -> Result<(), String> {
     let limite = limite_da_subida(hub);
     if total <= limite {
         return Ok(());
     }
     let em_texto = |b: u64| if b >= 1_000_000_000 { format!("{:.1} GB", b as f64 / 1e9).replace('.', ",") } else { format!("{} MB", b / 1_000_000) };
-    Err(format!(
-        "O ficheiro tem {} e, por agora, o editor só consegue subir para o Hub até {}. Não comecei: ficou só neste computador.",
-        em_texto(total),
-        em_texto(limite)
-    ))
+    match grande::livre(hub).await? {
+        None => Err(format!(
+            "O ficheiro tem {} e, por agora, o editor só consegue subir para o Hub até {}. Não comecei: ficou só neste computador.",
+            em_texto(total),
+            em_texto(limite)
+        )),
+        Some(Some(livre)) if livre < total => Err(format!(
+            "O Drive do Marketing só tem {} livres e o ficheiro tem {}. Não comecei: ficou só neste computador.",
+            em_texto(livre),
+            em_texto(total)
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// O maior ficheiro que se consegue subir agora: o espaço livre no Drive ou, sem a função das subidas grandes, o que cabe
+/// num pedido. `None` = sem limite conhecido.
+pub async fn maior_subida(hub: &ClienteDoHub) -> Result<Option<u64>, String> {
+    Ok(match grande::livre(hub).await? {
+        Some(livre) => livre,
+        None => Some(limite_da_subida(hub)),
+    })
+}
+
+/// Pelo caminho certo para o tamanho.
+#[allow(clippy::too_many_arguments)]
+async fn enviar(
+    hub: &ClienteDoHub,
+    app: Option<&tauri::AppHandle>,
+    subida_id: &str,
+    peca_id: &str,
+    caminho: &Path,
+    total: u64,
+    destino: &str,
+    nome: &str,
+    mime: &str,
+    acesso: Acesso,
+) -> Result<FicheiroNoDrive, String> {
+    if total <= limite_da_subida(hub) {
+        return enviar_ficheiro(hub, app, subida_id, caminho, total, destino, nome, mime, acesso).await;
+    }
+    grande::subir(hub, grande::Pedido { app, subida_id, peca_id, caminho, total, pasta: destino, nome, mime, acesso }).await
 }
 
 /// Envia um ficheiro do disco para uma pasta do Drive do marketing pela `google-drive-upload`
@@ -292,7 +333,7 @@ pub(super) async fn enviar_ficheiro(
                 if let Some(a) = &app_c {
                     let _ = a.emit(
                         "hub://subida",
-                        ProgressoDaSubida { subida_id: id_c.clone(), enviados: feito, total },
+                        ProgressoDaSubida { subida_id: id_c.clone(), enviados: feito, total, segundos_restantes: None },
                     );
                 }
             }
@@ -359,7 +400,7 @@ pub(super) async fn enviar_so_para_a_equipa(
     if let Some(m) = parado(&hub.por_fechar.lock().unwrap()) {
         return Err(m);
     }
-    let f = enviar_ficheiro(hub, app, subida_id, caminho, total, destino, nome, mime, Acesso::Equipa).await?;
+    let f = enviar(hub, app, subida_id, peca_id, caminho, total, destino, nome, mime, Acesso::Equipa).await?;
     let (onde, porque) = match f.aberto_com_link {
         Some(Some(false)) => return Ok(f),
         Some(Some(true)) => (Some(peca_id.to_string()), "a pasta desta peça no Drive está aberta a quem tiver o link"),
@@ -413,7 +454,7 @@ pub async fn subir(
         return Err(format!("{} não é um ficheiro.", caminho.display()));
     }
     let total = meta.len();
-    recusar_se_nao_cabe(hub, total)?;
+    recusar_se_nao_cabe(hub, total).await?;
     let nome = nome.unwrap_or_else(|| {
         caminho.file_name().and_then(|n| n.to_str()).unwrap_or("ficheiro").to_string()
     });
@@ -430,7 +471,7 @@ pub async fn subir(
 
     let ficheiro = match tipo {
         TipoDeFicheiro::Final | TipoDeFicheiro::Capa => {
-            enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime, Acesso::Link).await?
+            enviar(hub, app, subida_id, peca_id, caminho, total, &destino, &nome, mime, Acesso::Link).await?
         }
         TipoDeFicheiro::Bruto | TipoDeFicheiro::Projecto => {
             enviar_so_para_a_equipa(hub, app, subida_id, peca_id, caminho, total, &destino, &nome, mime).await?
@@ -508,19 +549,13 @@ mod testes {
         assert_eq!(t, TipoDeFicheiro::Capa);
     }
 
-    #[tokio::test]
-    async fn o_que_nao_cabe_diz_se_antes_de_comecar() {
-        let hub = ClienteDoHub::de_teste("http://127.0.0.1:9"); // ninguém atende: se tentasse subir, o erro era outro
-        let f = std::env::temp_dir().join(format!("hn-grande-{}.mp4", crate::projecto::novo_id()));
-        std::fs::File::create(&f).unwrap().set_len(9_000_000_000).unwrap();
-        let peca = "11111111-1111-4111-8111-111111111111";
-        let e = subir(&hub, None, "s", peca, &f, TipoDeFicheiro::Final, None).await.unwrap_err();
-        std::fs::remove_file(&f).unwrap();
-        assert!(e.contains("9,0 GB") && e.contains("375 MB") && e.contains("Não comecei"), "{e}");
-        assert!(recusar_se_nao_cabe(&hub, 375_000_000).is_ok());
+    #[test]
+    fn uma_ligacao_mais_rapida_sobe_o_limite() {
+        let hub = ClienteDoHub::de_teste("");
+        assert_eq!(limite_da_subida(&hub), LIMITE_POR_MEDIR);
         hub.bytes_por_segundo.store(12_500_000, Ordering::Relaxed); // 100 Mbit/s
-        assert!(recusar_se_nao_cabe(&hub, 1_500_000_000).is_ok() && recusar_se_nao_cabe(&hub, 1_600_000_000).is_err());
-        hub.bytes_por_segundo.store(1_000_000, Ordering::Relaxed); // uma medida lenta não baixa o limite
+        assert_eq!(limite_da_subida(&hub), 1_500_000_000);
+        hub.bytes_por_segundo.store(1_000, Ordering::Relaxed); // uma medida lenta não o baixa
         assert_eq!(limite_da_subida(&hub), LIMITE_POR_MEDIR);
     }
 

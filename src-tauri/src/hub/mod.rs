@@ -18,6 +18,7 @@ pub mod drive;
 pub mod envato;
 pub mod estado;
 pub mod fila;
+pub mod grande;
 pub mod guardado;
 pub mod ia;
 pub mod marca;
@@ -144,10 +145,16 @@ pub async fn hub_subir_para_a_peca(
     drive::subir(&hub, Some(&app), &subida_id, &peca_id, &caminho, tipo, nome).await
 }
 
-/// O maior ficheiro (bytes) que hoje se consegue subir para o Drive pelo Hub.
+/// O maior ficheiro (bytes) que agora se consegue subir para o Drive; `null` sem limite conhecido.
 #[tauri::command]
-pub fn hub_limite_da_subida(hub: tauri::State<'_, ClienteDoHub>) -> u64 {
-    drive::limite_da_subida(&hub)
+pub async fn hub_limite_da_subida(hub: tauri::State<'_, ClienteDoHub>) -> Result<Option<u64>, String> {
+    drive::maior_subida(&hub).await
+}
+
+/// Cancela uma subida grande entre dois bocados e larga o que já tinha subido dela.
+#[tauri::command]
+pub fn hub_subida_cancelar(hub: tauri::State<'_, ClienteDoHub>, subida_id: String) {
+    grande::cancelar(&hub, &subida_id);
 }
 
 /// Repete só a gravação na peça de um vídeo que já está no Drive (`erro_ao_gravar`). Devolve se passou a ser o da peça.

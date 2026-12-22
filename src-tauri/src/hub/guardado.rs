@@ -501,17 +501,23 @@ pub async fn subir_versao(
     if !video.is_file() {
         return Err(format!("Não encontro o vídeo {}.", video.display()));
     }
-    drive::recusar_se_nao_cabe(hub, std::fs::metadata(video).map_err(|e| e.to_string())?.len())?;
+    drive::recusar_se_nao_cabe(hub, std::fs::metadata(video).map_err(|e| e.to_string())?.len()).await?;
     // Antes de subir seja o que for: numa peça aprovada o Hub não deixa trocar o vídeo.
     drive::recusar_se_fechada(hub, peca_id).await?;
     let pasta = garantir_pasta(hub, peca_id).await?;
     let sub = encontrar_ou_criar(hub, PASTA_DAS_VERSOES, Some(&pasta.id)).await?.id;
-    let maior = listar(hub, &sub, "files").await?.iter().filter_map(|f| ler_nome_da_versao(&f.name)).map(|v| v.0).max();
-    let numero = maior.unwrap_or(0) + 1;
-    let guardado = subir_projecto(hub, peca_id, &sub, &nome_da_versao(numero, &quem_sou(hub).await), p).await?;
-
-    let extensao = video.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
-    let nome = format!("{} v{numero}.{extensao}", titulo_para_ficheiro(&p.peca.titulo));
+    let versoes: Vec<(u32, String)> = listar(hub, &sub, "files").await?.into_iter().filter_map(|f| Some((ler_nome_da_versao(&f.name)?.0, f.id))).collect();
+    // Um vídeo grande que ficou a meio (o editor fechou-se) continua com o mesmo número, e o projecto dele pode já lá estar.
+    let a_meio = super::grande::a_meio(hub, &pasta.id, video).await.and_then(|a| Some((versao_do_video(&a.nome)?, a.nome)));
+    let (numero, nome) = a_meio.unwrap_or_else(|| {
+        let numero = versoes.iter().map(|v| v.0).max().unwrap_or(0) + 1;
+        let extensao = video.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
+        (numero, format!("{} v{numero}.{extensao}", titulo_para_ficheiro(&p.peca.titulo)))
+    });
+    let guardado = match versoes.into_iter().find(|v| v.0 == numero) {
+        Some((_, id)) => id,
+        None => subir_projecto(hub, peca_id, &sub, &nome_da_versao(numero, &quem_sou(hub).await), p).await?.file_id,
+    };
     match drive::subir(hub, app, subida_id, peca_id, video, TipoDeFicheiro::Final, Some(nome)).await {
         Ok(r) => {
             let mut avisos = vec![];
@@ -522,7 +528,7 @@ pub async fn subir_versao(
         }
         Err(e) => {
             // Uma versão sem vídeo não é uma versão.
-            drive::para_o_lixo(hub, &guardado.file_id).await;
+            drive::para_o_lixo(hub, &guardado).await;
             Err(e)
         }
     }

@@ -126,7 +126,23 @@ export type ResultadoDoTeste = {
   foi_para_o_lixo: boolean;
 };
 
-export type ProgressoDaSubida = { subida_id: string; enviados: number; total: number };
+export type ProgressoDaSubida = {
+  subida_id: string;
+  enviados: number;
+  total: number;
+  /** Só nas subidas grandes, depois do primeiro bocado. */
+  segundos_restantes: number | null;
+};
+
+/** «faltam cerca de 12 min» */
+export function quantoFalta(s: number | null | undefined): string | null {
+  if (s == null) return null;
+  if (s < 60) return "falta menos de 1 min";
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? "falta cerca de 1 min" : `faltam cerca de ${m} min`;
+  const h = Math.floor(m / 60);
+  return `faltam cerca de ${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
 
 /** O Hub no navegador. A peça abre na janela dela no Quadro de Marketing (rota do Hub, lida a 22/12/2026). */
 export const HUB_NO_NAVEGADOR = "https://hub.hnhitnails.com";
