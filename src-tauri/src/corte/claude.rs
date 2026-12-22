@@ -11,14 +11,16 @@
 use anthropic::types::beta::messages::{
     BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, MessageCreateParams,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use super::bocados::{self, Guarda};
 
 use crate::ia::objectivo;
 use crate::projecto::{EstadoSugestao, Objectivo, Palavra, Sugestao, TipoSugestao};
 
 pub const MODELO: &str = "claude-opus-5-5";
 
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Resposta {
     /// Trechos a cortar por serem tentativas falhadas ou repetidas (fica a melhor, normalmente a última).
     pub takes: Vec<TakeProposto>,
@@ -28,7 +30,7 @@ pub struct Resposta {
     pub inicios_de_legenda: Vec<u32>,
 }
 
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TakeProposto {
     /// Índice da primeira palavra a cortar.
     pub primeira: u32,
@@ -38,7 +40,7 @@ pub struct TakeProposto {
     pub motivo: String,
 }
 
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Correccao {
     pub palavra: u32,
     /// O texto certo dessa palavra (uma só palavra, com a pontuação que tinha).
@@ -62,7 +64,8 @@ leiam de uma vez num telemóvel; nunca a meio de um nome. Ignora as palavras que
 Usa só índices que existem. Se não houver nada a corrigir ou a cortar, devolve listas vazias.";
 
 /// Texto que o Claude lê: `índice|segundos|palavra`, com as pausas marcadas.
-pub fn texto_para_o_claude(palavras: &[Palavra]) -> String {
+/// `primeira` é o índice da primeira palavra no bruto inteiro.
+pub fn texto_para_o_claude(palavras: &[Palavra], primeira: usize) -> String {
     let mut s = String::new();
     let mut fim_anterior: Option<i64> = None;
     for (i, w) in palavras.iter().enumerate() {
@@ -72,7 +75,7 @@ pub fn texto_para_o_claude(palavras: &[Palavra]) -> String {
                 s.push_str(&format!("[pausa {:.1} s]\n", pausa as f64 / 1000.0));
             }
         }
-        s.push_str(&format!("{i}|{:.2}|{}\n", w.inicio_ms as f64 / 1000.0, w.texto));
+        s.push_str(&format!("{}|{:.2}|{}\n", primeira + i, w.inicio_ms as f64 / 1000.0, w.texto));
         fim_anterior = Some(w.fim_ms);
     }
     s
@@ -138,13 +141,46 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
     out
 }
 
-/// Pede ao Claude a análise de um bruto. `Err` com uma frase para o ecrã quando não há resposta utilizável
+/// O bruto inteiro. Se for comprido vai por partes, guardadas em `raiz` logo que chegam; cada uma lê também o fim da anterior,
+/// para se achar uma frase repetida que ficou dos dois lados. `andar`: quantas de quantas.
+pub async fn analisar_tudo(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo, raiz: &std::path::Path, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
+    let partes = bocados::do_texto(palavras);
+    if partes.len() == 1 {
+        return analisar(cliente, nome_bruto, palavras, 0, 0, o).await;
+    }
+    let guarda = Guarda::nova(raiz, &format!("{MODELO}\n{}\n{}\n{}", o.codigo, o.texto, texto_para_o_claude(palavras, 0)));
+    let mut tudo = Resposta::default();
+    for (n, &(le, conta, fim)) in partes.iter().enumerate() {
+        andar(n, partes.len());
+        let r = guarda.parte(n, || analisar(cliente, nome_bruto, &palavras[le..fim], le, conta, o)).await
+            .map_err(|e| if n > 0 { format!("{e} (li {n} de {} partes; ao pedir outra vez, continua daí)", partes.len()) } else { e })?;
+        juntar(&mut tudo, r, conta, fim);
+    }
+    guarda.acabou();
+    Ok(tudo)
+}
+
+/// Junta uma parte: conta o que é dela; uma repetição pode começar na anterior, desde que acabe nesta.
+fn juntar(tudo: &mut Resposta, r: Resposta, conta: usize, fim: usize) {
+    let dela = |i: u32| (conta..fim).contains(&(i as usize));
+    tudo.takes.extend(r.takes.into_iter().filter(|t| dela(t.ultima)));
+    tudo.correccoes.extend(r.correccoes.into_iter().filter(|c| dela(c.palavra)));
+    tudo.inicios_de_legenda.extend(r.inicios_de_legenda.into_iter().filter(|&i| dela(i)));
+}
+
+/// Pede ao Claude a análise de um bruto, ou de uma parte dele: `palavras` começam no índice `primeira`, e até `conta` são
+/// só contexto. `Err` com uma frase para o ecrã quando não há resposta utilizável
 /// (recusa, corte, sem rede, chave errada); o chamador volta então às regras locais.
-pub async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo) -> Result<Resposta, String> {
+async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], primeira: usize, conta: usize, o: &Objectivo) -> Result<Resposta, String> {
     if palavras.is_empty() {
         return Ok(Resposta { takes: vec![], correccoes: vec![], inicios_de_legenda: vec![] });
     }
-    let pedido = format!("Ficheiro: {nome_bruto}\n\n{}", texto_para_o_claude(palavras));
+    let contexto = if conta > primeira {
+        format!("É uma parte de um ficheiro comprido. As palavras antes do índice {conta} já foram tratadas e estão aqui só para dares por uma repetição que comece nelas e acabe depois.\n")
+    } else {
+        String::new()
+    };
+    let pedido = format!("Ficheiro: {nome_bruto}\n{contexto}\n{}", texto_para_o_claude(palavras, primeira));
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido)], 16000)
         .system(objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
@@ -169,8 +205,22 @@ mod testes {
 
     #[test]
     fn texto_marca_pausas() {
-        let s = texto_para_o_claude(&[w("olá", 0), w("Davi", 1500)]);
+        let s = texto_para_o_claude(&[w("olá", 0), w("Davi", 1500)], 0);
         assert_eq!(s, "0|0.00|olá\n[pausa 1.2 s]\n1|1.50|Davi\n");
+    }
+
+    #[test]
+    fn as_partes_juntam_se_sem_repetir_nem_mexer_no_que_e_da_outra() {
+        let t = |a, b| TakeProposto { primeira: a, ultima: b, motivo: "x".into() };
+        let c = |i| Correccao { palavra: i, texto: "y".into() };
+        let mut tudo = Resposta::default();
+        juntar(&mut tudo, Resposta { takes: vec![t(10, 20)], correccoes: vec![c(5)], inicios_de_legenda: vec![0, 1199] }, 0, 1200);
+        // A segunda leu desde a 1120: uma repetição que começa lá e acaba aqui vale; o resto de trás já foi tratado.
+        juntar(&mut tudo, Resposta { takes: vec![t(1130, 1140), t(1190, 1205)], correccoes: vec![c(1150), c(1300)], inicios_de_legenda: vec![1150, 1200] }, 1200, 2400);
+        assert_eq!(tudo.takes.iter().map(|t| t.primeira).collect::<Vec<_>>(), [10, 1190]);
+        assert_eq!(tudo.correccoes.iter().map(|c| c.palavra).collect::<Vec<_>>(), [5, 1300]);
+        assert_eq!(tudo.inicios_de_legenda, [0, 1199, 1200]);
+        assert!(texto_para_o_claude(&[w("olá", 0)], 1120).starts_with("1120|"));
     }
 
     #[test]

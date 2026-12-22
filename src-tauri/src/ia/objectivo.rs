@@ -47,6 +47,19 @@ pub fn do_projecto(p: &Projecto) -> &'static Ficha {
     ficha(&p.objectivo.codigo)
 }
 
+/// O vídeo é de unhas? É outra coisa que o objectivo: uma aula pode ser de unhas ou de atendimento. Conta o título, o que se
+/// diz e o que a IA viu. Sem nada disso ainda, sim: é o que a casa mais faz.
+pub fn de_unhas(p: &Projecto) -> bool {
+    const PALAVRAS: [&str; 12] = ["unha", "verniz", "gel", "cuticula", "manicure", "pedicure", "nail", "nailart", "polygel", "acrilico", "acrigel", "gelinho"];
+    let conta = |t: &str| {
+        super::ver::etiqueta(t).split(' ').filter(|w| PALAVRAS.contains(w) || w.strip_suffix('s').is_some_and(|w| PALAVRAS.contains(&w))).count()
+    };
+    let vistos: usize = p.ia.planos.iter().map(|x| conta(&x.descricao) + conta(&x.etiquetas.join(" "))).sum();
+    let ditas: usize = p.corte.transcricoes.iter().flat_map(|t| &t.palavras).map(|w| conta(&w.texto)).sum();
+    let ha_que_ver = p.ia.planos.iter().any(|x| !x.papel.is_empty()) || p.corte.transcricoes.iter().any(|t| !t.palavras.is_empty());
+    conta(&p.peca.titulo) > 0 || vistos + ditas >= 2 || !ha_que_ver
+}
+
 /// As regras do corte para este vídeo. Por definir = as de sempre.
 pub fn afinacao(p: &Projecto) -> Afinacao {
     let f = do_projecto(p);
@@ -88,6 +101,18 @@ mod testes {
         let p: Projecto = serde_json::from_value(v).unwrap();
         assert_eq!(p.objectivo, Objectivo::default());
         assert_eq!(serde_json::to_value(afinacao(&p)).unwrap(), serde_json::to_value(Afinacao::default()).unwrap());
+    }
+
+    #[test]
+    fn sabe_se_o_video_e_de_unhas() {
+        let mut p = crate::projecto::novo("Aula de atendimento", None);
+        p.objectivo.codigo = "aula".into();
+        assert!(de_unhas(&p), "ainda não se sabe nada");
+        let w = |t: &str| crate::projecto::Palavra { texto: t.into(), inicio_ms: 0, fim_ms: 1, confianca: None };
+        p.corte.transcricoes = vec![crate::projecto::Transcricao { palavras: vec![w("Olá"), w("cliente"), w("verniz")], ..Default::default() }];
+        assert!(!de_unhas(&p), "uma palavra solta não chega");
+        p.corte.transcricoes[0].palavras.push(w("Unhas,"));
+        assert!(de_unhas(&p));
     }
 
     #[test]

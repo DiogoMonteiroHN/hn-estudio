@@ -114,7 +114,7 @@ pub fn ler(pasta: &Path, chave: &str) -> Option<Guardado> {
 }
 
 /// Primeiro num ficheiro ao lado: fechar a meio não estraga o que já lá estava.
-pub(super) fn escrever(f: &Path, x: &impl Serialize) -> std::io::Result<()> {
+pub(crate) fn escrever(f: &Path, x: &impl Serialize) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(pasta) = f.parent() {
         std::fs::create_dir_all(pasta)?;

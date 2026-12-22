@@ -862,7 +862,7 @@ pub(super) mod testes {
                     Palavra { texto: format!("palavra{}", i % 97), inicio_ms: t, fim_ms: t + 380, confianca: None }
                 })
                 .collect();
-            let texto = crate::corte::claude::texto_para_o_claude(&palavras);
+            let texto = crate::corte::claude::texto_para_o_claude(&palavras, 0);
             let legendas = palavras.len() / 4;
             p.corte.transcricoes = vec![Transcricao { bruto_id: "a".into(), motor: "ElevenLabs Scribe".into(), palavras, ..Default::default() }];
             let quantos_planos = minutos.min(45);

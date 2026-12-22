@@ -69,7 +69,9 @@ async fn transcrever_em(url: &str, chave: &str, audio: &Path, total: Duration) -
         .mime_str("audio/flac")
         .map_err(|e| e.to_string())?;
     let form = reqwest::multipart::Form::new()
-        .text("model_id", "scribe_v1")
+        .text("model_id", "scribe_v2")
+        // As falsas partidas têm de vir: é por elas que se acham os takes falhados.
+        .text("no_verbatim", "false")
         .text("language_code", "por")
         .text("timestamps_granularity", "word")
         .text("tag_audio_events", "false")

@@ -91,7 +91,7 @@ porque o volume final é o do destino). `voz` e `musica` são o som profissional
 o som inteiro de cada bruto uma vez, na cache das cópias, e o visor e a exportação usam esse mesmo som.
 
 ### `corte`
-- `transcricoes[]`: `bruto_id`, `motor` (ex.: `ElevenLabs Scribe v1`, `whisper.cpp ggml-small`, `sem som`), `lingua`, `palavras[]` com `texto`,
+- `transcricoes[]`: `bruto_id`, `motor` (ex.: `ElevenLabs Scribe v2`, `whisper.cpp ggml-small`, `sem som`), `lingua`, `palavras[]` com `texto`,
   `inicio_ms`, `fim_ms`, `confianca` — tempos **no bruto** — e `silencios_ms` (lista de `[início, fim]` do som,
   pelo `silencedetect` do ffmpeg; as pausas sugeridas saem daqui porque os tempos por palavra do whisper.cpp são
   imprecisos), e `claude` (`null`, ou `modelo`, `takes[]` com `inicio_ms`/`fim_ms`/`motivo`, `inicios_legenda_ms[]`,

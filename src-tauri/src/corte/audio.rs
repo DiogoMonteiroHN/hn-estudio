@@ -14,7 +14,8 @@ pub fn extrair_voz(bruto: &Path, wav: &Path) -> Result<(), String> {
     let saida = ferramentas::comando("ffmpeg")
         .args(["-v", "error", "-y", "-i"])
         .arg(bruto)
-        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", codec])
+        // 16 bits: de um som comprimido, o FLAC saía a 24 e com o dobro do tamanho.
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", codec, "-sample_fmt", "s16"])
         .arg(wav)
         .output()
         .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;

@@ -73,7 +73,7 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 
 // ───────────────────────── Análise, montagem e exportação ─────────────────────────
 
-use super::{audio, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
+use super::{audio, bocados, chaves, claude, exportar, guardadas, modelos, scribe, sugerir, whisper};
 use std::future::Future;
 
 use crate::hub::ia::{Operacao, Transcricao as TranscritoPor};
@@ -167,9 +167,9 @@ fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
 }
 
 /// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda.
-async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao, o: &Objectivo) -> Result<(), String> {
+async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao, o: &Objectivo, andar: impl Fn(usize, usize)) -> Result<(), String> {
     let cliente = ligacao::cliente(app, Operacao::Texto).await?;
-    let resp = claude::analisar(&cliente, nome, &t.palavras, o).await?;
+    let resp = claude::analisar_tudo(&cliente, nome, &t.palavras, o, &pasta_guardadas(app)?, andar).await?;
     let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
     t.palavras = ap.palavras_corrigidas;
     t.claude = Some(AnaliseClaude {
@@ -251,14 +251,19 @@ impl Motores for MotoresDoEditor {
         avisar(&self.app, "transcrever", format!("A ouvir {} ({} de {n})", b.nome, i + 1), Some(i as f64 / n as f64));
         let hub = self.app.state::<crate::hub::ClienteDoHub>();
         let scribe = (self.motor == Motor::Scribe).then_some(&*hub);
-        ouvir_bruto(b, &self.tmp, scribe, self.modelo, &self.caminho_modelo).await
+        ouvir_bruto(b, &self.tmp, &pasta_guardadas(&self.app)?, scribe, self.modelo, &self.caminho_modelo, |k, de| {
+            avisar(&self.app, "transcrever", format!("A ouvir {} (parte {} de {de})", b.nome, k + 1), Some((i as f64 + 0.5 * k as f64 / de as f64) / n as f64));
+        })
+        .await
     }
     async fn ler(&self, nome: &str, t: &mut Transcricao, i: usize, n: usize) -> Result<(), String> {
         if !self.com_claude {
             return Ok(());
         }
         avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome}"), Some((i as f64 + 0.5) / n as f64));
-        pedir_ao_claude(&self.app, nome, t, &self.objectivo).await
+        pedir_ao_claude(&self.app, nome, t, &self.objectivo, |k, de| {
+            avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", k + 1), Some((i as f64 + 0.5 + 0.5 * k as f64 / de as f64) / n as f64));
+        }).await
     }
 }
 
@@ -266,14 +271,17 @@ impl Motores for MotoresDoEditor {
 async fn ouvir_bruto(
     b: &Bruto,
     tmp: &std::path::Path,
+    raiz: &std::path::Path,
     scribe: Option<&crate::hub::ClienteDoHub>,
     modelo: modelos::Modelo,
     caminho_modelo: &std::path::Path,
+    andar: impl Fn(usize, usize),
 ) -> Result<Transcricao, String> {
     if let Some(t) = transcricao_sem_som(b) {
         return Ok(t);
     }
     let fonte = super::arquivo::fonte(b)?.caminho();
+    let conteudo = crate::ia::guardado::chave(&fonte)?;
     let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if scribe.is_some() { "flac" } else { "wav" }));
     let r = async {
         let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
@@ -285,11 +293,16 @@ async fn ouvir_bruto(
         .map_err(|e| e.to_string())??;
         let (palavras, lingua, motor) = match scribe {
             Some(hub) => {
-                let (p, l) = match crate::hub::ia::transcrever(hub, &audio_path).await? {
-                    TranscritoPor::DoHub(json) => scribe::interpretar(&json)?,
-                    TranscritoPor::ComChaveLocal(chave) => scribe::transcrever(&chave, &audio_path).await?,
-                };
-                (p, l, "ElevenLabs Scribe v1".to_string())
+                let guarda = bocados::Guarda::nova(raiz, &format!("scribe_v2 {conteudo} {silencios:?}"));
+                let (p, l) = bocados::ouvir(&audio_path, b.media.duracao_ms, &silencios, &guarda, andar, |som| async move {
+                    match crate::hub::ia::transcrever(hub, &som).await? {
+                        TranscritoPor::DoHub(json) => scribe::interpretar(&json),
+                        TranscritoPor::ComChaveLocal(chave) => scribe::transcrever(&chave, &som).await,
+                    }
+                })
+                .await?;
+                guarda.acabou();
+                (p, l, "ElevenLabs Scribe v2".to_string())
             }
             None => {
                 let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
@@ -348,7 +361,7 @@ pub async fn corte_analisar(
             let t = &mut p.corte.transcricoes[i];
             let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
             avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
-            match pedir_ao_claude(&app, &nome, t, &o).await {
+            match pedir_ao_claude(&app, &nome, t, &o, |k, de| avisar(&app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", k + 1), Some((feitos as f64 + k as f64 / de as f64) / por_ler.len() as f64))).await {
                 Ok(()) => guardar_ou_avisar(&pasta, &p.id, &nome, t, &mut avisos),
                 Err(e) => erros.push((nome, e)),
             }

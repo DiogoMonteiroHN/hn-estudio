@@ -2,6 +2,7 @@
 
 pub mod arquivo; // F2 · cópias comprimidas dos brutos para o Drive
 pub mod audio;
+pub mod bocados;
 pub mod chaves;
 pub mod claude;
 pub mod comandos;
