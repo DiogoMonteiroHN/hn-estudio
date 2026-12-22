@@ -16,7 +16,8 @@ use serde::Serialize;
 
 use super::encaixe::{encostar, protegido};
 use super::sons::{self, amostras, Amostra, Passagem, Pedaco, TAXA};
-use crate::corte::{copias, exportar, ferramentas, legendas, musica, som};
+use crate::corte::{copias, exportar, ferramentas, legendas, musica, som, sons as soltos};
+use crate::imagem::transicoes::{janelas, Codigo};
 use crate::projecto::{Bruto, Clip, Projecto};
 
 /// Quanto a sala se prolonga para cada lado do corte. Menos do que isto não chega a coser nada.
@@ -24,6 +25,13 @@ const CAUDA_MS: i64 = 240;
 const CAUDA_MINIMA_MS: i64 = 40;
 /// Força da cauda no próprio corte (−3 dB): duas salas parecidas ficam ao mesmo nível dos dois lados, sem subir de mais.
 const NO_CORTE: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// Limites do volume de uma transição, dB.
+const VOLUME: (f64, f64) = (-24.0, 6.0);
+/// O silêncio antes do corte: quanto desce, em quanto tempo cala e em quanto volta.
+const SILENCIO_DB: f64 = -30.0;
+const CALAR_S: f64 = 0.03;
+const VOLTAR_S: f64 = 0.005;
 
 /// Um bocado de som de um bruto a tocar por baixo do plano do lado.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -72,9 +80,63 @@ pub fn caudas(p: &Projecto, clips: &[Clip]) -> Vec<Cauda> {
     v
 }
 
-/// As transições com som. (O modelo delas é da frente «imagem».)
-pub fn passagens(_p: &Projecto, _clips: &[Clip]) -> Vec<Passagem> {
-    vec![]
+/// Onde alguém fala no vídeo (ms): a voz dos brutos, as vozes postas por cima, e os planos ainda por ouvir, onde pode haver.
+fn onde_se_fala(p: &Projecto, clips: &[Clip], total_ms: i64) -> Vec<(i64, i64)> {
+    let mut v = musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), total_ms);
+    v.extend(soltos::vozes(p));
+    let mut t = 0;
+    for c in clips {
+        let dura = c.duracao_ms();
+        if p.brutos.iter().find(|b| b.id == c.bruto_id).is_some_and(|b| protegido(p, b).por_ouvir) {
+            v.push((t, t + dura));
+        }
+        t += dura;
+    }
+    v
+}
+
+/// As transições com som, pelas janelas que saem mesmo (`imagem::transicoes`). Não se cala nada em cima de uma palavra.
+fn passagens(p: &Projecto, fala: &[(i64, i64)]) -> Vec<Passagem> {
+    janelas(p)
+        .iter()
+        .filter_map(|j| {
+            let som = &p.imagem.transicoes.iter().find(|t| t.clip_id == j.clip_id)?.som;
+            if !som.ligado {
+                return None;
+            }
+            let (mistura, agudeza, silencio) = sons::receita(j.codigo);
+            let volume = if som.volume_db.is_finite() { som.volume_db.clamp(VOLUME.0, VOLUME.1) as f32 } else { 0.0 };
+            let corte = j.corte_ms.round() as i64;
+            let calado = silencio > 0 && !fala.iter().any(|(i, f)| *i < corte && *f > corte - silencio);
+            let anda = matches!(j.codigo, Codigo::Movimento | Codigo::Luz);
+            Some(Passagem {
+                corte_ms: corte,
+                antes_ms: (j.corte_ms - j.inicio_ms).round() as i64,
+                depois_ms: (j.fim_ms - j.corte_ms).round() as i64,
+                lado: if anda { j.direcao.to_radians().cos() as f32 } else { 0.0 },
+                agudeza,
+                silencio_ms: if calado { silencio } else { 0 },
+                mistura: mistura.com_volume(volume),
+            })
+        })
+        .collect()
+}
+
+/// De quando a quando se cala tudo, para o corte que vem a seguir se sentir.
+fn silencios(v: &[Passagem]) -> Vec<(i64, i64)> {
+    v.iter().filter(|p| p.silencio_ms > 0).map(|p| (p.corte_ms - p.silencio_ms, p.corte_ms)).collect()
+}
+
+/// O mesmo no grafo da exportação. Os tempos são os do visor (ecras/ritmo/desenhoNoVisor.ts).
+fn calar(v: &[(i64, i64)]) -> String {
+    if v.is_empty() {
+        return String::new();
+    }
+    let x = v.iter().fold("0".to_string(), |x, (i, f)| {
+        format!("max({x},clip(min((t-{:.3})/{CALAR_S},({:.3}-t)/{VOLTAR_S}),0,1))", *i as f64 / 1000.0, *f as f64 / 1000.0)
+    });
+    // Aos bocados de 5 ms: o volume muda uma vez por bocado, e com os de 20 ms o silêncio saía torto.
+    format!("asetnsamples=n=240:p=0,volume='pow(10,{SILENCIO_DB}/20*{x})':eval=frame,")
 }
 
 fn ler_trecho(f: &Path, de_ms: i64, ate_ms: i64) -> Result<Vec<Amostra>, String> {
@@ -162,11 +224,9 @@ fn gravar(pedacos: &[Pedaco], total_ms: i64, saida: &Path, formato: &[&str], can
 const SEM_PERDAS: [&str; 4] = ["-c:a", "flac", "-sample_fmt", "s32"];
 const PARA_O_VISOR: [&str; 6] = ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"];
 
-fn sons_das_passagens(p: &Projecto, clips: &[Clip], total_ms: i64) -> Vec<Pedaco> {
-    let mut v: Vec<Pedaco> = passagens(p, clips).iter().flat_map(sons::da_passagem).collect();
-    if !v.is_empty() {
-        sons::debaixo_da_fala(&mut v, &musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), total_ms));
-    }
+fn sons_das_passagens(v: &[Passagem], fala: &[(i64, i64)]) -> Vec<Pedaco> {
+    let mut v: Vec<Pedaco> = v.iter().flat_map(sons::da_passagem).collect();
+    sons::debaixo_da_fala(&mut v, fala);
     v
 }
 
@@ -174,6 +234,8 @@ fn sons_das_passagens(p: &Projecto, clips: &[Clip], total_ms: i64) -> Vec<Pedaco
 pub struct Faixas {
     pub ambiente: Option<PathBuf>,
     pub sons: Option<PathBuf>,
+    /// O que cala o resto antes de certos cortes, já escrito para o grafo: vai antes de se juntarem os `sons`.
+    pub calar: String,
 }
 
 pub fn para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, som_de: &dyn Fn(&str) -> Option<PathBuf>, cancelar: &AtomicBool) -> Result<Faixas, String> {
@@ -184,9 +246,12 @@ pub fn para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, 
         let f = pasta.join(nome);
         gravar(&v, total_ms, &f, &SEM_PERDAS, cancelar).map(|_| Some(f))
     };
+    let fala = onde_se_fala(p, clips, total_ms);
+    let passagens = passagens(p, &fala);
     Ok(Faixas {
+        calar: calar(&silencios(&passagens)),
         ambiente: fazer(pedacos_das_caudas(&caudas(p, clips), som_de, cancelar)?, "ambiente.flac")?,
-        sons: fazer(sons_das_passagens(p, clips, total_ms), "transicoes.flac")?,
+        sons: fazer(sons_das_passagens(&passagens, &fala), "transicoes.flac")?,
     })
 }
 
@@ -196,14 +261,23 @@ pub fn juntar(k: usize, nome: &str) -> String {
     format!("anull[{nome}_a];[{nome}_a][{k}:a]amix=inputs=2:duration=longest:normalize=0,")
 }
 
-/// O ficheiro que o visor toca por cima do som dos brutos. `null` = nada a juntar.
-fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
+/// O que o visor toca por cima do som dos brutos, e onde cala o resto.
+#[derive(Debug, Clone, Serialize)]
+pub struct DesenhoNoVisor {
+    pub caminho: String,
+    pub silencios: Vec<(i64, i64)>,
+}
+
+/// `None` = nada a juntar.
+fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoNoVisor>, String> {
     let clips = exportar::clips_de_video(p);
     let total: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
-    let (caudas, passagens) = (caudas(p, &clips), passagens(p, &clips));
+    let fala = onde_se_fala(p, &clips, total);
+    let (caudas, passagens) = (caudas(p, &clips), passagens(p, &fala));
     if total <= 0 || (caudas.is_empty() && passagens.is_empty()) {
         return Ok(None);
     }
+    let pronto = |f: PathBuf| Ok(Some(DesenhoNoVisor { caminho: f.to_string_lossy().into_owned(), silencios: silencios(&passagens) }));
     let nao = AtomicBool::new(false);
     let bruto = |id: &str| p.brutos.iter().find(|b| b.id == id);
     let mut fontes: std::collections::BTreeMap<String, PathBuf> = Default::default();
@@ -214,20 +288,20 @@ fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
     }
     // O visor toca a câmara como foi gravada: os sons das transições é que se acertam à voz dela.
     let ganho = if passagens.is_empty() { 0.0 } else { musica::volume_no_visor(pasta, p)? - musica::REFERENCIA_LUFS };
-    let chave = serde_json::json!([1, total, caudas, fontes, format!("{passagens:?}"), (ganho * 10.0).round(), legendas::palavras_na_linha_do_tempo(p).len()]).to_string();
+    let chave = serde_json::json!([2, total, caudas, fontes, format!("{passagens:?}"), (ganho * 10.0).round(), if passagens.is_empty() { vec![] } else { fala.clone() }]).to_string();
     let f = pasta.join(format!("cortes-{:016x}.mp4", copias::fnv1a(&chave)));
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
     if f.is_file() {
         copias::marcar_uso(&f);
-        return Ok(Some(f));
+        return pronto(f);
     }
-    let mut v = sons_das_passagens(p, &clips, total);
+    let mut v = sons_das_passagens(&passagens, &fala);
     let g = 10f64.powf(ganho / 20.0) as f32;
     v.iter_mut().flat_map(|x| &mut x.som).flatten().for_each(|x| *x *= g);
     v.extend(pedacos_das_caudas(&caudas, &|id| fontes.get(id).cloned(), &nao)?);
     gravar(&v, total, &f, &PARA_O_VISOR, &nao)?;
-    Ok(Some(f))
+    pronto(f)
 }
 
 /// O som de um bruto que se ouve no visor: o tratado, se o houver; senão o da cópia leve.
@@ -239,9 +313,9 @@ fn som_do_bruto(pasta: &Path, b: &Bruto, p: &Projecto, cancelar: &AtomicBool) ->
 }
 
 #[tauri::command]
-pub async fn desenho_no_visor(app: tauri::AppHandle, projecto: Projecto) -> Result<Option<String>, String> {
+pub async fn desenho_no_visor(app: tauri::AppHandle, projecto: Projecto) -> Result<Option<DesenhoNoVisor>, String> {
     let pasta = copias::pasta(&app)?;
-    tauri::async_runtime::spawn_blocking(move || Ok(para_o_visor(&pasta, &projecto)?.map(|f| f.to_string_lossy().into_owned()))).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || para_o_visor(&pasta, &projecto)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

@@ -10,8 +10,21 @@
 
 use std::f32::consts::{PI, TAU};
 
+use crate::imagem::transicoes::Codigo;
+
 pub const TAXA: usize = 48_000;
 pub type Amostra = [f32; 2];
+
+/// O som de cada transição: mistura, agudeza e silêncio antes do corte. Discreto de propósito: sente-se mais do que se ouve.
+pub fn receita(codigo: Codigo) -> (Mistura, f32, i64) {
+    let nada = Mistura::default();
+    match codigo {
+        Codigo::Movimento => (Mistura { ar: Some(-22.0), impacto: Some(-25.0), ..nada }, 3.0, 0),
+        Codigo::Foco => (Mistura { ar: Some(-31.0), ..nada }, 1.0, 0),
+        Codigo::Aproximacao => (Mistura { ar: Some(-27.0), subida: Some(-26.0), impacto: Some(-19.0), ..nada }, 3.0, 90),
+        Codigo::Luz => (Mistura { ar: Some(-32.0), brilho: Some(-33.0), ..nada }, 1.3, 0),
+    }
+}
 
 /// Som a pôr na linha do tempo.
 #[derive(Debug, Clone)]
@@ -30,6 +43,13 @@ pub struct Mistura {
     pub brilho: Option<f32>,
 }
 
+impl Mistura {
+    pub fn com_volume(self, db: f32) -> Self {
+        let m = |x: Option<f32>| x.map(|x| x + db);
+        Mistura { ar: m(self.ar), impacto: m(self.impacto), subida: m(self.subida), brilho: m(self.brilho) }
+    }
+}
+
 /// Uma transição na linha do tempo.
 #[derive(Debug, Clone, Copy)]
 pub struct Passagem {
@@ -39,6 +59,10 @@ pub struct Passagem {
     pub depois_ms: i64,
     /// −1 (vai para a esquerda) a 1 (para a direita).
     pub lado: f32,
+    /// 1 = macio; mais do que isso, o ar concentra-se no corte, como a imagem quando passa num repente.
+    pub agudeza: f32,
+    /// Quanto tempo se cala tudo mesmo antes do corte. A subida acaba onde ele começa.
+    pub silencio_ms: i64,
     pub mistura: Mistura,
 }
 
@@ -99,13 +123,13 @@ fn onda(t: f32) -> f32 {
     if t < 0.0 { (0.5 + 0.5 * (PI * t).cos()).powf(1.5) } else { 0.5 + 0.5 * (PI * t).cos() }
 }
 
-fn ar(antes: usize, depois: usize, lado: f32, semente: u32) -> Vec<Amostra> {
+fn ar(antes: usize, depois: usize, lado: f32, agudeza: f32, semente: u32) -> Vec<Amostra> {
     let (mut comum, mut e, mut d) = (Ruido(semente | 1), Ruido(semente.wrapping_mul(31) | 1), Ruido(semente.wrapping_mul(57) | 1));
     let (mut fe, mut fd) = (Banda::default(), Banda::default());
     (0..antes + depois)
         .map(|i| {
             let t = if i < antes { i as f32 / antes.max(1) as f32 - 1.0 } else { (i - antes) as f32 / depois.max(1) as f32 };
-            let f = onda(t);
+            let f = onda(t).powf(agudeza);
             let hz = 260.0 * (2600f32 / 260.0).powf(f);
             // Um pouco diferente em cada ouvido, para ter largura; quase igual, para não desaparecer num telemóvel (mono).
             let c = comum.seguinte();
@@ -173,7 +197,14 @@ pub fn da_passagem(p: &Passagem) -> Vec<Pedaco> {
     let m = p.mistura;
     let mut v = Vec::new();
     if let Some(n) = m.ar {
-        v.push(Pedaco { inicio: corte - antes as i64, som: ao_nivel(ar(antes, depois, p.lado, semente), n) });
+        let mut som = ao_nivel(ar(antes, depois, p.lado, p.agudeza.max(1.0), semente), n);
+        // O silêncio é silêncio: o ar também se cala, e volta com o corte.
+        let calado = (amostras(p.silencio_ms) as usize).min(antes);
+        let some = (TAXA / 33).min(calado);
+        for (i, s) in som[antes - calado..antes].iter_mut().enumerate() {
+            *s = s.map(|x| x * (1.0 - i as f32 / some as f32).max(0.0));
+        }
+        v.push(Pedaco { inicio: corte - antes as i64, som });
     }
     if let Some(n) = m.impacto {
         v.push(Pedaco { inicio: corte, som: ao_nivel(impacto(semente), n) });
@@ -181,7 +212,7 @@ pub fn da_passagem(p: &Passagem) -> Vec<Pedaco> {
     if let Some(n) = m.subida {
         // A subida precisa de tempo para se sentir: vai buscá-lo antes da transição.
         let dura = antes.max(amostras(700) as usize);
-        v.push(Pedaco { inicio: corte - dura as i64, som: ao_nivel(subida(dura, semente), n) });
+        v.push(Pedaco { inicio: corte - amostras(p.silencio_ms) - dura as i64, som: ao_nivel(subida(dura, semente), n) });
     }
     if let Some(n) = m.brilho {
         v.push(Pedaco { inicio: corte, som: ao_nivel(brilho(depois.max(amostras(600) as usize), semente), n) });
@@ -217,7 +248,7 @@ mod testes {
     use super::*;
 
     fn passagem(corte_ms: i64, mistura: Mistura) -> Passagem {
-        Passagem { corte_ms, antes_ms: 400, depois_ms: 300, lado: 1.0, mistura }
+        Passagem { corte_ms, antes_ms: 400, depois_ms: 300, lado: 1.0, agudeza: 1.0, silencio_ms: 0, mistura }
     }
     fn forca(s: &[Amostra], lado: usize) -> f32 {
         (s.iter().map(|x| x[lado] * x[lado]).sum::<f32>() / s.len().max(1) as f32).sqrt()
@@ -251,6 +282,18 @@ mod testes {
             let forte = p.som.chunks(TAXA / 20).map(|c| (forca(c, 0).powi(2) + forca(c, 1).powi(2)) / 2.0).fold(0f32, f32::max).sqrt();
             assert!((em_db(forte) - nivel).abs() < 0.1);
             assert!(p.som.iter().flatten().all(|x| x.abs() < 0.7), "sem picos perigosos");
+        }
+    }
+
+    #[test]
+    fn no_silencio_antes_do_corte_nao_soa_nada() {
+        let (mistura, agudeza, silencio_ms) = receita(Codigo::Aproximacao);
+        let p = Passagem { silencio_ms, agudeza, ..passagem(3000, mistura) };
+        let (de, ate) = (amostras(3000 - silencio_ms + 40), amostras(3000));
+        for x in da_passagem(&p) {
+            for (i, s) in x.som.iter().enumerate() {
+                assert!(!(de..ate).contains(&(x.inicio + i as i64)) || *s == [0.0, 0.0]);
+            }
         }
     }
 

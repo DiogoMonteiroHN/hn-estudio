@@ -72,3 +72,37 @@ fn a_faixa_tem_o_tamanho_do_video_e_o_som_no_sitio() {
     assert!(forca(1760, 1800) < forca(1960, 2000) && forca(2000, 2040) > forca(2200, 2240));
     std::fs::remove_dir_all(d).unwrap();
 }
+
+fn com_transicao(codigo: &str, fala: &[(&str, &[(i64, i64)])]) -> Projecto {
+    let mut p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], fala);
+    p.imagem.transicoes = vec![crate::projecto::imagem::Transicao { clip_id: "c1".into(), codigo: codigo.into(), direcao: 0.0, ..Default::default() }];
+    p
+}
+fn sons_de(p: &Projecto) -> Vec<Passagem> {
+    let clips = exportar::clips_de_video(p);
+    passagens(p, &onde_se_fala(p, &clips, 4000))
+}
+
+#[test]
+fn cada_transicao_tem_o_som_dela_no_corte_e_com_o_volume_pedido() {
+    let v = sons_de(&com_transicao("movimento", &[]));
+    assert_eq!((v.len(), v[0].corte_ms, v[0].antes_ms, v[0].lado), (1, 2000, 300, 1.0));
+    let mut p = com_transicao("movimento", &[]);
+    p.imagem.transicoes[0].som.volume_db = -6.0;
+    assert_eq!(sons_de(&p)[0].mistura.ar, v[0].mistura.ar.map(|x| x - 6.0));
+    p.imagem.transicoes[0].som.ligado = false;
+    assert!(sons_de(&p).is_empty());
+    // Um código que esta versão não conhece é um corte seco: sem som.
+    assert!(sons_de(&com_transicao("inventada", &[])).is_empty());
+}
+
+#[test]
+fn o_silencio_antes_do_corte_nunca_cala_quem_fala() {
+    assert_eq!(silencios(&sons_de(&com_transicao("aproximacao", &[]))), [(1910, 2000)]);
+    // «a» acaba a falar em cima do corte.
+    assert!(silencios(&sons_de(&com_transicao("aproximacao", &[("a", &[(2500, 2990)])]))).is_empty());
+    // Bruto por ouvir: pode haver fala.
+    let mut p = com_transicao("aproximacao", &[]);
+    p.corte.transcricoes.clear();
+    assert!(silencios(&sons_de(&p)).is_empty());
+}

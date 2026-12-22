@@ -12,11 +12,13 @@ let r: any;
 let e: any;
 let m: any;
 let o: any;
+let d: any;
 before(async () => {
   const src = (f: string) => fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url));
-  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts"), musica: src("corte/musicaNoVisor.ts"), objectivos: src("ritmo/objectivos.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
+  await build({ entryPoints: { ritmo: src("ritmo/ritmo.ts"), edicao: src("corte/edicao.ts"), musica: src("corte/musicaNoVisor.ts"), objectivos: src("ritmo/objectivos.ts"), desenho: src("ritmo/desenhoNoVisor.ts") }, bundle: true, format: "esm", platform: "node", outdir: pasta, outExtension: { ".js": ".mjs" }, logLevel: "error" });
   r = await import(pathToFileURL(join(pasta, "ritmo.mjs")).href);
   e = await import(pathToFileURL(join(pasta, "edicao.mjs")).href);
+  d = await import(pathToFileURL(join(pasta, "desenho.mjs")).href);
   o = await import(pathToFileURL(join(pasta, "objectivos.mjs")).href);
   m = await import(pathToFileURL(join(pasta, "musica.mjs")).href);
 });
@@ -159,4 +161,10 @@ test("objectivo: por definir não propõe nada; com objectivo, os planos bons pa
   assert.deepEqual(ordem(tecnica), [["c2", true], ["c0", false], ["c1", false]]);
   assert.equal(o.propostaPara({ ...p, objectivo: { codigo: "aula" } }).receita, "casa-aula");
   assert.ok(o.somPorTocar(p) && !o.somPorTocar({ ...p, som: { limpar: "pouco", realcar: false } }));
+});
+
+test("o silêncio antes do corte cala depressa e volta mesmo no corte", () => {
+  const v = (t: number) => d.volumeNoSilencio([[1910, 2000]], t);
+  assert.deepEqual([v(1900), v(1910), v(2000), v(2100)], [1, 1, 1, 1]);
+  assert.ok(v(1960) < 0.04 && v(1925) < 0.3 && v(1925) > 0.04);
 });

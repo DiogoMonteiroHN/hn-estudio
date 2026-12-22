@@ -5,18 +5,35 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { seguirOVisor } from "../corte/musicaNoVisor";
 import type { Projecto } from "../corte/projecto";
 
-export function useDesenhoNoVisor(o: { projecto: Projecto; t: number; aTocar: boolean; ligada: boolean; prontas: boolean }) {
-  const { projecto, t, aTocar, ligada, prontas } = o;
+interface Desenho {
+  url: string;
+  /** Trechos (ms) em que se cala o resto, antes de um corte. */
+  silencios: [number, number][];
+}
+/** Os tempos são os da exportação (ritmo/desenho.rs). */
+const SILENCIO_DB = -30;
+const CALAR_MS = 30;
+const VOLTAR_MS = 5;
+
+/** Volume (0 a 1) da câmara e da música em `t`: 1, menos nos silêncios antes de certos cortes. */
+export function volumeNoSilencio(silencios: [number, number][], t: number): number {
+  const x = silencios.reduce((m, [i, f]) => Math.max(m, Math.min(1, (t - i) / CALAR_MS, (f - t) / VOLTAR_MS)), 0);
+  return 10 ** ((SILENCIO_DB / 20) * x);
+}
+
+/** Pede o ficheiro ao Rust. À parte de o tocar, porque o leitor precisa de `resto` antes de haver relógio. */
+export function useDesenhoNoVisor(o: { projecto: Projecto; ligada: boolean; prontas: boolean }) {
+  const { projecto, ligada, prontas } = o;
   const audio = useRef<HTMLAudioElement>(null);
-  const [url, setUrl] = useState<string | undefined>();
+  const [desenho, setDesenho] = useState<Desenho | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
-  const som = JSON.stringify(projecto.som);
+  const som = JSON.stringify([projecto.som, projecto.imagem.transicoes, projecto.sons]);
 
   const largar = useCallback(() => {
     audio.current?.pause();
-    setUrl(undefined);
+    setDesenho(null);
   }, []);
 
   useEffect(() => {
@@ -28,8 +45,8 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; t: number; aTocar: bo
     let vivo = true;
     // Ao arrastar um corte vêm muitas mudanças: espera-se pela última.
     const espera = setTimeout(() => {
-      invoke<string | null>("desenho_no_visor", { projecto })
-        .then((f) => vivo && setUrl(f ? convertFileSrc(f) : undefined))
+      invoke<{ caminho: string; silencios: [number, number][] } | null>("desenho_no_visor", { projecto })
+        .then((d) => vivo && setDesenho(d && { url: convertFileSrc(d.caminho), silencios: d.silencios }))
         .catch((e) => {
           if (!vivo) return;
           largar();
@@ -42,6 +59,17 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; t: number; aTocar: bo
     };
   }, [prontas, brutos, transcricoes, linha_do_tempo, som, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const url = desenho?.url;
+  const silencios = ligada ? desenho?.silencios : undefined;
+  const resto = useCallback((t: number) => (silencios?.length ? volumeNoSilencio(silencios, t) : 1), [silencios]);
+  const props = useMemo(
+    () => ({ ref: audio, src: url, preload: "auto" as const, className: "visor-desenho", onError: () => url && setErro("o ficheiro não abre") }),
+    [url],
+  );
+  return { props, nota: erro ? `O som dos cortes não se ouve no visor: ${erro}.` : null, largar, resto, tocador: { audio, url, ligada } };
+}
+
+export function useTocarDesenho({ audio, url, ligada }: ReturnType<typeof useDesenhoNoVisor>["tocador"], t: number, aTocar: boolean) {
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
@@ -50,11 +78,5 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; t: number; aTocar: bo
       return;
     }
     return seguirOVisor(a, t / 1000);
-  }, [t, aTocar, ligada, url]);
-
-  const props = useMemo(
-    () => ({ ref: audio, src: url, preload: "auto" as const, className: "visor-desenho", onError: () => url && setErro("o ficheiro não abre") }),
-    [url],
-  );
-  return { props, nota: erro ? `O som dos cortes não se ouve no visor: ${erro}.` : null, largar };
+  }, [audio, t, aTocar, ligada, url]);
 }

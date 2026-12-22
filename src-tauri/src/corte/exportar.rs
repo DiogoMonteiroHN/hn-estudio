@@ -604,7 +604,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let do_desenho: Vec<&PathBuf> = desenho.ambiente.iter().chain(&desenho.sons).collect();
     // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
     let ambiente = |primeira: usize| desenho.ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
-    let transicoes = |primeira: usize| desenho.sons.as_ref().map(|_| desenho::juntar(primeira + usize::from(desenho.ambiente.is_some()), "transicoes")).unwrap_or_default();
+    let transicoes = |primeira: usize| desenho.sons.as_ref().map(|_| format!("{}{}", desenho.calar, desenho::juntar(primeira + usize::from(desenho.ambiente.is_some()), "transicoes"))).unwrap_or_default();
     let na_medicao = base + usize::from(musica_da_peca.is_some()) + usize::from(pista_dos_sons.is_some());
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
     let medidas_feitas = std::cell::Cell::new(0);

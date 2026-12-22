@@ -50,7 +50,7 @@ pub fn problemas(p: &Projecto) -> Vec<String> {
 }
 
 /// De quando a quando se ouvem as vozes (ms).
-fn vozes(p: &Projecto) -> Vec<(i64, i64)> {
+pub fn vozes(p: &Projecto) -> Vec<(i64, i64)> {
     let mut v: Vec<_> = a_tocar(p).into_iter().filter(|(s, _)| s.tipo == "voz").map(|(s, i)| (i, i + s.duracao_ms)).collect();
     v.sort_unstable();
     v

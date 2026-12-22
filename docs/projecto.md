@@ -118,6 +118,8 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
 ### `som.ambiente` (frente ritmo)
 Verdadeiro nos projectos novos, falso nos antigos: a sala de cada plano prolonga-se até 0,24 s para cada lado do corte, só com som do
 bruto onde se sabe que não há palavras (`src-tauri/src/ritmo/desenho.rs`).
+Os sons das transições (`imagem.transicoes[].som`: `ligado`, `volume_db` de −24 a 6) escolhem-se pelo `codigo`, em `ritmo/sons.rs`: feitos por
+contas, no corte da janela que sai mesmo, 10 dB mais baixos onde alguém fala. Na `aproximacao` cala-se tudo 90 ms antes do corte, se ninguém falar aí.
 
 ### `ritmo` (frente ritmo)
 `ficheiro` (a música a que as batidas pertencem: se for outra, voltam a contar-se), `bpm`, `batidas_ms[]` e `fortes_ms[]`

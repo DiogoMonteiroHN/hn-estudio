@@ -13,7 +13,7 @@ import { CamadasDoMotion } from "../motion/CamadasDoMotion";
 import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import { useSomNoVisor } from "./somNoVisor"; // F2
-import { useDesenhoNoVisor } from "../ritmo/desenhoNoVisor"; // ritmo
+import { useDesenhoNoVisor, useTocarDesenho } from "../ritmo/desenhoNoVisor"; // ritmo
 import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
 import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
@@ -77,7 +77,10 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
   const aOuvir = useProjectoAOuvir(projecto); // Envato: a música ou o efeito que se está a experimentar
   const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas });
-  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), sons.resto);
+  const desenho = useDesenhoNoVisor({ projecto, ligada: !trecho && !antes, prontas }); // ritmo
+  // Quanto se ouve da câmara e da música: menos debaixo de uma voz, e calado antes de certos cortes.
+  const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), resto);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 
@@ -93,10 +96,10 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   /** Há imagem para mostrar aqui: a cópia inteira, ou a parte dela onde está o cursor. */
   const ve = Boolean(aTocarAgora && urlDe(aTocarAgora.bruto_id));
   const blocos = useLegendas(projecto);
-  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: sons.resto }); // F2
+  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: resto }); // F2
   const propsDosSons = useTocarSons(sons.tocador, t, aTocar, !trecho);
   useTocarOQueSeExperimenta(aOuvir.x, aOuvir.x?.musica ? musica.pronta : sons.pronta, leitor);
-  const desenho = useDesenhoNoVisor({ projecto, t, aTocar, ligada: !trecho && !antes, prontas }); // ritmo
+  useTocarDesenho(desenho.tocador, t, aTocar); // ritmo
 
   // As miniaturas da linha do tempo tiram-se das mesmas cópias.
   useEffect(() => {
