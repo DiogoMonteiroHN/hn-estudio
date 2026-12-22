@@ -554,7 +554,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await separador(browser, "Efeitos");
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
-    for (const n of ["Brilho na unha", "Pó de brilho"]) {
+    for (const n of ["Brilho", "Pó de brilho"]) {
       if ((await clicarBotao(browser, n)) !== "ok") throw new Error(`efeito «${n}» indisponível`);
       await browser.waitUntil(() => browser.execute((t) => [...document.querySelectorAll('.im-efeitos button[aria-pressed="true"]')].some((b) => b.textContent.startsWith(t)), n), {
         timeout: 5000, interval: 100, timeoutMsg: `o efeito «${n}» não ficou ligado`,
@@ -562,9 +562,9 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     }
     // A luz que segue a unha: carrega-se no meio do vídeo, segue-se e acende-se. Também tem de sair igual.
     await separador(browser, "Luz");
-    await esperarTexto(browser, "Luz na unha", 5000, "o separador Luz não abriu");
+    await esperarTexto(browser, "Luz deste plano", 5000, "o separador Luz não abriu");
     const comLuz = () => browser.execute(() => document.querySelector('main button[role="switch"]')?.getAttribute("aria-checked"));
-    if ((await clicarBotao(browser, "Luz na unha")) !== "ok") throw new Error("não deixou ligar a luz");
+    if ((await clicarBotao(browser, "Luz n")) !== "ok") throw new Error("não deixou ligar a luz");
     await (await browser.$(".im-apontar")).waitForExist({ timeout: 5000 });
     await (await browser.$(".im-apontar")).click();
     await browser.waitUntil(async () => (await comLuz()) === "true", { timeout: 60_000, interval: 300, timeoutMsg: "a luz não ficou ligada depois de escolher a unha" });

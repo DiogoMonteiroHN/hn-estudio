@@ -1,6 +1,7 @@
 // Imagem · Camadas e keyframes dos efeitos (node --test): npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { proporAssunto } from "../src/ecras/imagem/assunto.ts";
 import * as c from "../src/ecras/imagem/camadas.ts";
 
 const clip = { id: "c", bruto_id: "b", entrada_ms: 1000, saida_ms: 5000, posicao_ms: 0, velocidade: 1 };
@@ -52,8 +53,8 @@ test("do vídeo em pé para o bruto deitado, e o foco da IA que calha neste plan
   assert.ok(Math.abs(x - (0.5 + 0.5 * (1080 / 3413.33))) < 1e-4 && Math.abs(y) < 1e-9);
   const [, , l, a] = c.caixaNoBruto(p, clip, 0.5, 0.5);
   assert.ok(Math.abs(l * 3840 - a * 2160) < 1e-6, "a caixa é quadrada em píxeis");
-  assert.deepEqual(c.focoDaIa(p, clip), { caixa: [0.4, 0.3, 0.1, 0.2], ms: 6000 }, "o meio do plano que a IA viu, mesmo fora do clip");
-  assert.equal(c.focoDaIa(p, { ...clip, saida_ms: 2500 }), null);
+  assert.deepEqual(proporAssunto(p, clip).onde, { caixa: [0.4, 0.3, 0.1, 0.2], ms: 6000 }, "o meio do plano que a IA viu, mesmo fora do clip");
+  assert.equal(proporAssunto(p, { ...clip, saida_ms: 2500 }).onde, null);
   p.ia.planos[1].papel = "fala";
-  assert.equal(c.focoDaIa(p, clip), null, "uma cara não é uma unha");
+  assert.equal(proporAssunto(p, clip).assunto, "cara", "uma cara não é uma unha");
 });

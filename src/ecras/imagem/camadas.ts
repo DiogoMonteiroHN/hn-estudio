@@ -143,22 +143,18 @@ export function noBruto(p: Projecto, clip: Clip, x: number, y: number): [number,
   return [0.5 + ((x - 0.5) * w) / (bw * s), 0.5 + ((y - 0.5) * h) / (bh * s)];
 }
 
-/** Lado da caixa à volta do sítio onde se carrega, em parte da largura do vídeo. */
-const LADO_DA_CAIXA = 0.15;
-export function caixaNoBruto(p: Projecto, clip: Clip, x: number, y: number): [number, number, number, number] {
-  const meio = LADO_DA_CAIXA / 2;
+/** A caixa à volta do sítio onde se carrega; `lado` em parte da largura do vídeo. */
+export function caixaNoBruto(p: Projecto, clip: Clip, x: number, y: number, lado = 0.15): [number, number, number, number] {
+  const meio = lado / 2;
   const alto = (meio * p.destino.largura) / p.destino.altura;
   const [x0, y0] = noBruto(p, clip, x - meio, y - alto);
   const [x1, y1] = noBruto(p, clip, x + meio, y + alto);
   return [x0, y0, x1 - x0, y1 - y0];
 }
 
-/**
- * O que a IA viu neste plano (`ia.planos`), se disse onde olhar: a caixa e o instante do bruto em que ela vale, que é o
- * meio do plano visto (`ia/ver.rs`) e pode cair fora do clip. Em planos de fala a caixa é uma cara: não serve.
- */
-export function focoDaIa(p: Projecto, clip: Clip): { caixa: [number, number, number, number]; ms: number } | null {
-  const comum = (v: { inicio_ms: number; fim_ms: number }) => Math.min(v.fim_ms, clip.saida_ms) - Math.max(v.inicio_ms, clip.entrada_ms);
-  const [v] = (p.ia?.planos ?? []).filter((x) => x.foco && x.papel !== "fala" && x.bruto_id === clip.bruto_id && comum(x) > 0).sort((a, b) => comum(b) - comum(a));
-  return v?.foco ? { caixa: v.foco, ms: Math.round((v.inicio_ms + v.fim_ms) / 2) } : null;
+/** A caixa desenhada no vídeo, entre dois cantos (0 a 1 do quadro). */
+export function caixaDesenhada(p: Projecto, clip: Clip, a: [number, number], b: [number, number]): [number, number, number, number] {
+  const [x0, y0] = noBruto(p, clip, Math.min(a[0], b[0]), Math.min(a[1], b[1]));
+  const [x1, y1] = noBruto(p, clip, Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+  return [x0, y0, x1 - x0, y1 - y0];
 }

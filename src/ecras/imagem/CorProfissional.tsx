@@ -6,6 +6,7 @@ import type { VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo } from "../corte/edicao";
 import type { ImagemDoClip, Ponto, Rodas, UmaCor } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
+import { assuntoDe, dadosDe, proporAssunto, sugestaoDe } from "./assunto";
 import { mudaAlgumaCoisa, vazia } from "./doClip";
 import { Graficos } from "./Graficos";
 import { Cursor, Escolher, Seccao, useImagemDoClip, type DoClip } from "./pecas";
@@ -13,7 +14,12 @@ import { CANTOS_DA_CURVA, comVisual, CORES_PRONTAS, daRoda, naRoda, RODAS_NEUTRA
 
 const VERNIZ = "Muda a cor de tudo, verniz incluído. Antes de entregar, compara com o frasco.";
 
-function Visuais({ c }: { c: DoClip }) {
+const PELE = "Muda também o tom da pele. Vê se continua natural.";
+
+function Visuais({ c, m }: { c: DoClip; m: NoMontar }) {
+  const sugeridos = sugestaoDe(m.projecto)?.visuais ?? [];
+  const p = m.clip && proporAssunto(m.projecto, m.clip);
+  const comPele = p && dadosDe(assuntoDe(c.imagem, m.clip!, p)).trava === "pele";
   const escolhido = visualDe(c.imagem);
   return (
     <>
@@ -22,11 +28,12 @@ function Visuais({ c }: { c: DoClip }) {
           <button key={v.id} type="button" aria-pressed={escolhido === v.id} onClick={() => c.guardar(`Visual: ${v.nome}`, (i) => comVisual(i, v.id))}>
             <b>{v.nome}</b>
             <span>{v.frase}</span>
+            {sugeridos.includes(v.id) && <em>Sugerido</em>}
           </button>
         ))}
       </div>
       {escolhido === null && <p className="mut pequeno">Este plano tem ajustes feitos à mão. Um visual troca-os.</p>}
-      {escolhido !== "natural" && <p className="mut pequeno">{VERNIZ}</p>}
+      {escolhido !== "natural" && <p className="mut pequeno">{comPele ? PELE : VERNIZ}{comPele && p.verniz ? " Compara o verniz com o frasco." : ""}</p>}
     </>
   );
 }
@@ -38,7 +45,7 @@ export function VisuaisProntos(m: NoMontar) {
   return (
     <section className="cartao im-cartao" aria-label="Visuais prontos">
       <h2>Visual</h2>
-      <Visuais c={c} />
+      <Visuais c={c} m={m} />
       {c.nota && <p className="corte-aviso" role="status">{c.nota}</p>}
     </section>
   );
@@ -62,7 +69,7 @@ export function CorProfissional(m: NoMontar) {
       <Seccao nome="Rodas de cor" aberta><AsRodas c={c} /></Seccao>
       <Seccao nome="Curvas"><AsCurvas c={c} /></Seccao>
       <Seccao nome="Mudar só uma cor"><SoUmaCor c={c} /></Seccao>
-      <Seccao nome="Visuais prontos"><Visuais c={c} /></Seccao>
+      <Seccao nome="Visuais prontos"><Visuais c={c} m={m} /></Seccao>
       <Seccao nome="Acabamento">
         {ACABAMENTO.map(([chave, nome]) => (
           <Cursor

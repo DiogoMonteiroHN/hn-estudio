@@ -367,7 +367,7 @@ pub fn seguir(ficheiro: &Path, medidas: (u32, u32), de_ms: i64, ate_ms: i64, par
     let (caminho, perdidas) = tapar_buracos(&todos);
     let pontos: Vec<[f64; 3]> = todos.iter().zip(caminho).map(|(&(n, _), (x, y))| [ms(n), x, y]).collect();
     let sem_ver_ms: Vec<[i64; 2]> = perdidas.into_iter().map(|p| p.map(|i| ms(i) as i64)).collect();
-    Ok(Seguimento { pontos: alisar(&pontos), perdida_ms: sem_ver_ms.iter().map(|p| p[0]).collect(), sem_ver_ms, bruto_id: String::new() })
+    Ok(Seguimento { pontos: alisar(&pontos), perdida_ms: sem_ver_ms.iter().map(|p| p[0]).collect(), sem_ver_ms, ..Default::default() })
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-// Imagem · O que se faz com o rato em cima do vídeo: carregar na unha para a seguir, e arrastar um efeito.
+// Imagem · O que se faz com o rato em cima do vídeo: escolher o que se segue (carregar ou desenhar uma caixa), e arrastar um efeito.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Desenho, Plana } from "./motor";
@@ -13,28 +13,62 @@ function NoQuadro({ children }: { children: ReactNode }) {
 
 const aplicar = (m: Plana, x: number, y: number): [number, number] => [m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]];
 
-/** Espera um clique no vídeo. Devolve o sítio no quadro, de 0 a 1, já sem o zoom que o plano tenha. */
-export function ApontarNoVisor({ destino, frase, escolher, desistir }: { destino: [number, number]; frase: string; escolher: (x: number, y: number) => void; desistir: () => void }) {
+/** Menos do que isto (parte da largura) é um clique e não uma caixa. */
+const ARRASTAR = 0.04;
+type Sitio = [number, number];
+
+/** Espera um clique ou uma caixa desenhada no vídeo. Devolve os sítios no quadro, de 0 a 1, já sem o zoom que o plano tenha. */
+export function ApontarNoVisor({ destino, frase, escolher, desistir }: { destino: Sitio; frase: string; escolher: (a: Sitio, b: Sitio | null) => void; desistir: () => void }) {
+  const [caixa, setCaixa] = useState<[Sitio, Sitio] | null>(null);
+  const arrastou = useRef(false);
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && desistir();
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
   }, [desistir]);
+  const onde = (e: { clientX: number; clientY: number; currentTarget: Element }): Sitio => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const entre = (v: number) => Math.min(1, Math.max(0, v));
+    return [entre((e.clientX - r.left) / r.width), entre((e.clientY - r.top) / r.height)];
+  };
+  const semZoom = ([x, y]: Sitio): Sitio => {
+    const base = quadroNaTela()?.base;
+    if (!base) return [x, y];
+    const [u, v] = aplicar(base, x * destino[0], y * destino[1]);
+    return [u / destino[0], v / destino[1]];
+  };
+  const grande = ([a, b]: [Sitio, Sitio]) => Math.abs(a[0] - b[0]) > ARRASTAR && Math.abs(a[1] - b[1]) > ARRASTAR / 2;
   return (
     <NoQuadro>
       <button
         type="button"
         className="im-apontar"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          arrastou.current = false;
+          setCaixa([onde(e), onde(e)]);
+        }}
+        onPointerMove={(e) => caixa && setCaixa([caixa[0], onde(e)])}
+        onPointerUp={(e) => {
+          if (caixa && grande([caixa[0], onde(e)])) {
+            arrastou.current = true;
+            escolher(semZoom(caixa[0]), semZoom(onde(e)));
+          }
+          setCaixa(null);
+        }}
+        onPointerCancel={() => setCaixa(null)}
         onClick={(e) => {
           e.nativeEvent.stopPropagation(); // senão o visor começava a tocar
-          const r = e.currentTarget.getBoundingClientRect();
-          const [x, y] = [((e.clientX - r.left) / r.width) * destino[0], ((e.clientY - r.top) / r.height) * destino[1]];
-          const base = quadroNaTela()?.base;
-          const [u, v] = base ? aplicar(base, x, y) : [x, y];
-          escolher(u / destino[0], v / destino[1]);
+          if (!arrastou.current) escolher(semZoom(onde(e)), null);
         }}
       >
         <span>{frase}</span>
+        {caixa && grande(caixa) && (
+          <i style={{
+            left: `${Math.min(caixa[0][0], caixa[1][0]) * 100}%`, top: `${Math.min(caixa[0][1], caixa[1][1]) * 100}%`,
+            width: `${Math.abs(caixa[0][0] - caixa[1][0]) * 100}%`, height: `${Math.abs(caixa[0][1] - caixa[1][1]) * 100}%`,
+          }} />
+        )}
       </button>
     </NoQuadro>
   );
@@ -116,7 +150,7 @@ export const centroDaLuz = (): [number, number] | null => {
   return [(b * g - f * c) / det, (e * c - a * g) / det];
 };
 
-/** Mostra em que unha está a luz: um ponto na unha e o contorno da oval. Com o vídeo a tocar esconde-se. */
+/** Mostra onde está a luz: um ponto no que ela segue e o contorno da oval. Com o vídeo a tocar esconde-se. */
 export function MarcaDaLuz({ destino }: { destino: [number, number] }) {
   const ponto = useRef<HTMLDivElement>(null);
   const oval = useRef<HTMLDivElement>(null);

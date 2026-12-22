@@ -17,6 +17,7 @@
 .im-visuais { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .im-visuais button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; font: inherit; font-size: 13px; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: var(--raio-p); cursor: pointer; }
 .im-visuais span { font-size: 11.5px; color: var(--mut); }
+.im-visuais em, .im-efeitos em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--pri-text); }
 .im-visuais button[aria-pressed="true"] { outline: 2px solid var(--brand); border-color: transparent; }
 .im-rodas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .im-rodas > div { display: flex; flex-direction: column; gap: 6px; }
@@ -45,8 +46,9 @@
 .im-losango[data-tem="true"] i { border-color: var(--brand); }
 .im-losango[data-aqui="true"] i { background: var(--brand); }
 .im-bezier { width: 100%; max-width: 230px; align-self: center; background: var(--lane); border-radius: var(--raio-chip); touch-action: none; cursor: pointer; display: block; }
-.im-apontar { position: absolute; inset: 0; z-index: 3; border: 3px solid var(--brand); background: #0003; cursor: crosshair; display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
+.im-apontar { position: absolute; inset: 0; z-index: 3; border: 3px solid var(--brand); background: #0003; cursor: crosshair; touch-action: none; display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
 .im-apontar span { background: #17171c; color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 99px; }
+.im-apontar i { position: absolute; border: 2px dashed #fff; border-radius: 6px; box-shadow: 0 0 0 1px #0006; pointer-events: none; box-sizing: border-box; }
 .im-pega { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px dashed #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006; cursor: move; touch-action: none; box-sizing: border-box; }
 .im-pega[hidden] { display: none; }
 .im-pistas { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow: auto; font-size: 12px; }

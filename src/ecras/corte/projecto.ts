@@ -178,6 +178,8 @@ export interface Seguimento {
   perdida_ms: number[];
   /** De quando a quando não se viu: aí a luz apaga-se. */
   sem_ver_ms: [number, number][];
+  /** `unha`, `cara`, `maos`, `produto`, `quadro` ou `zona`. Vazio = unha. */
+  assunto: string;
   /** De que bruto é este caminho: noutro não vale. Vazio = não se sabe. */
   bruto_id: string;
 }

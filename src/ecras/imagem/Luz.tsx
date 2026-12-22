@@ -1,4 +1,4 @@
-// Imagem · Separador Luz: uma luz oval que segue a unha. Simples: ligar, força, escurecer o resto e quente/frio.
+// Imagem · Separador Luz: uma luz oval que segue o assunto do plano (unha, cara, produto…). Simples: ligar, força, escurecer o resto e quente/frio.
 // Profissional: tamanho, forma, posição, cor e força ao longo do tempo. As contas são as de `imagem/luz.rs`, iguais no
 // visor e no vídeo. O ensaio das camadas (unha, mão, fundo) e o porquê desta escolha estão em docs/luz-ensaio.md.
 import { useMemo } from "react";
@@ -8,13 +8,14 @@ import { clipsDeVideo } from "../corte/edicao";
 import type { Clip, Luz } from "../corte/projecto";
 import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
-import { chaveEm, chavesDe, comValor, focoDaIa, trocarChave, valorEm } from "./camadas";
+import { dadosDe, type Assunto } from "./assunto";
+import { chaveEm, chavesDe, comValor, trocarChave, valorEm } from "./camadas";
+import { avisoDaCor, mudancaDeCor } from "./corDoAssunto";
 import { useMedidaDaUnha } from "./ImagemNoVisor";
 import { comLuz, luzDaUnha, proposta, seguirDe } from "./valoresDaLuz";
 import { Cursor, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
-import { SeguirAUnha, useSeguir, type Seguir } from "./Seguir";
+import { SeguirOAssunto, useSeguir, type Seguir } from "./Seguir";
 import { centroDaLuz, MarcaDaLuz, PegaNoVisor } from "./SobreOVisor";
-import { avisoDoVerniz, mudancaDoVerniz } from "./verniz";
 
 const SEM_PLANOS = <div className="montar-vazio"><p>Primeiro o corte: a luz põe-se plano a plano, e ainda não há nenhum.</p></div>;
 
@@ -49,26 +50,28 @@ const COR: DoCursor[] = [
 
 function useLuz(m: NoMontar, clip: Clip) {
   const d = useImagemDoClip(m);
-  const s = useSeguir(m, clip);
+  const s = useSeguir(m, clip, d.imagem);
   const { peca } = useNavegacao();
-  const produto = /produto/i.test(peca?.tipo ?? "");
-  const foco = useMemo(() => focoDaIa(m.projecto, clip), [m.projecto, clip]);
+  const rigor = m.projecto.objectivo?.codigo === "produto" || /produto/i.test(peca?.tipo ?? "");
   const luz = luzDaUnha(d.imagem);
-  const nova = () => proposta(m.projecto, clip, foco?.caixa ?? null, produto);
-  const ligada = Boolean(luz?.ligada);
+  const nova = (a: Assunto, caixa: [number, number, number, number] | null) => proposta(m.projecto, clip, caixa, rigor, a);
+  /** Mudar de assunto: a oval passa a ser a dele. */
+  const acender = (a: Assunto) => ({ nome: `Luz ${dadosDe(a).no}`, f: (caixa: [number, number, number, number]) => comLuz(nova(a, caixa)) });
   return {
-    d, s, luz, ligada, produto, temFoco: foco !== null,
+    d, s, luz, rigor, acender,
+    ligada: Boolean(luz?.ligada),
     ligar: (sim: boolean) => {
-      if (!sim) return luz && d.guardar("Apagar a luz da unha", comLuz({ ...luz, ligada: false }));
-      const mais = { nome: "Luz na unha", f: comLuz(luz ? { ...luz, ligada: true } : nova()) };
-      // Sem saber onde está a unha não se ilumina ao acaso: a IA diz, ou o Davi carrega nela. A luz acende-se a seguir.
-      if (seguirDe(d.imagem, clip)) d.guardar(mais.nome, mais.f);
-      else if (!s.pelaIa(mais)) s.apontar(mais);
+      if (!sim) return luz && d.guardar("Apagar a luz", comLuz({ ...luz, ligada: false }));
+      const nome = `Luz ${dadosDe(s.assunto).no}`;
+      if (luz && seguirDe(d.imagem, clip)) return d.guardar(nome, comLuz({ ...luz, ligada: true }));
+      // O caminho já existe, de um efeito preso.
+      if (seguirDe(d.imagem, clip)) return d.guardar(nome, comLuz(nova(s.assunto, null)));
+      // Sem saber onde está não se ilumina ao acaso: a IA diz, ou o Davi mostra. A luz acende-se a seguir.
+      if (!s.pelaIa(acender(s.proposta.assunto))) s.apontar(s.assunto, acender(s.assunto));
     },
-    /** Tudo como a IA pôs: a unha que ela viu e os valores dela. */
+    /** Tudo como a IA pôs: o assunto que ela viu e os valores dela. */
     voltar: () => {
-      const mais = { nome: "Voltar à luz da IA", f: comLuz(nova()) };
-      if (!s.pelaIa(mais)) d.guardar("Repor a luz", mais.f);
+      if (!s.pelaIa({ ...acender(s.proposta.assunto), nome: "Voltar à luz da IA" })) d.guardar("Repor a luz", comLuz(nova(s.assunto, null)));
     },
   };
 }
@@ -80,12 +83,19 @@ function Cursores({ quais, luz, d }: { quais: DoCursor[]; luz: Luz; d: DoClip })
   ));
 }
 
-/** Mede a unha no visor, com e sem a luz, e avisa se o verniz deixou de parecer o que é. */
-function Verniz({ produto }: { produto: boolean }) {
+/** Mede no visor, com e sem a luz, e avisa se o verniz, a pele ou o produto deixou de parecer o que é. */
+function CorGuardada({ x }: { x: ReturnType<typeof useLuz> }) {
   const medida = useMedidaDaUnha();
-  if (!medida) return null;
-  const aviso = avisoDoVerniz(mudancaDoVerniz(medida.antes, medida.depois), produto);
-  return aviso ? <p className="corte-aviso" role="status">{aviso}</p> : <p className="mut pequeno">A cor do verniz mantém-se neste momento do vídeo.</p>;
+  const a = dadosDe(x.s.assunto);
+  const aviso = medida && avisoDaCor(mudancaDeCor(medida.antes, medida.depois), a.trava, x.rigor);
+  // Com verniz no plano mas a seguir outra coisa, não se sabe onde ele está para o medir.
+  const verniz = x.s.proposta.verniz && a.trava !== "verniz" && (x.luz?.temperatura !== 0 || x.luz?.tinta !== 0);
+  return (
+    <>
+      {aviso && <p className={aviso.mal ? "corte-aviso" : "mut pequeno"} role={aviso.mal ? "status" : undefined}>{aviso.texto}</p>}
+      {verniz && <p className="corte-aviso">Há verniz neste plano, e a cor da luz pode mudar-lhe o tom. Compara com o frasco.</p>}
+    </>
+  );
 }
 
 function useDestino(m: NoMontar) {
@@ -93,15 +103,16 @@ function useDestino(m: NoMontar) {
   return useMemo<[number, number]>(() => [largura, altura], [largura, altura]);
 }
 
-/** Ligar, onde está a unha e o que o verniz diz: igual nos dois modos. */
+/** Ligar, o que se segue: igual nos dois modos. */
 function Base({ m, clip, x }: { m: NoMontar; clip: Clip; x: ReturnType<typeof useLuz> }) {
   const destino = useDestino(m);
   const ocupado = x.s.estado.tipo !== "parado";
+  const a = dadosDe(x.s.assunto);
   return (
     <>
-      <Interruptor ligado={x.ligada} onMudar={x.ligar} titulo="Luz na unha"
-        detalhe={x.ligada ? "Uma luz suave que vai atrás da unha." : x.temFoco ? "A IA já viu onde está a unha neste plano: é só ligar." : "Liga e carrega na unha, no vídeo."} />
-      {(x.ligada || ocupado) && <SeguirAUnha m={m} clip={clip} c={x.d} s={x.s} luz />}
+      <Interruptor ligado={x.ligada} onMudar={x.ligar} titulo={`Luz ${a.no}`}
+        detalhe={x.ligada ? "Uma luz suave que vai atrás." : x.s.proposta.onde ? "A IA já viu onde está: é só ligar." : "Liga e mostra no vídeo onde está."} />
+      {(x.ligada || ocupado) && <SeguirOAssunto m={m} clip={clip} c={x.d} s={x.s} luz={x.acender} />}
       {x.ligada && <MarcaDaLuz destino={destino} />}
     </>
   );
@@ -120,7 +131,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
       {x.ligada && x.luz && (
         <>
           <Cursores quais={SIMPLES} luz={x.luz} d={x.d} />
-          <Verniz produto={x.produto} />
+          <CorGuardada x={x} />
         </>
       )}
       <p className="mut pequeno">Para clarear ou escurecer o plano todo, usa a exposição, na Cor.</p>
@@ -142,7 +153,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
       <p className="mut pequeno">Plano {clips.findIndex((k) => k.id === clip.id) + 1} de {clips.length}.</p>
       <Base m={m} clip={clip} x={x} />
       {x.ligada && luz && <Ferramentas m={m} clip={clip} d={d} luz={luz} />}
-      {x.ligada && <Verniz produto={x.produto} />}
+      {x.ligada && <CorGuardada x={x} />}
       {luz && <Voltar x={x} s={s} />}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
     </div>
@@ -152,7 +163,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
 function Voltar({ x, s }: { x: ReturnType<typeof useLuz>; s: Seguir }) {
   return (
     <div className="corte-linha">
-      <Botao disabled={s.estado.tipo === "a_seguir"} onClick={x.voltar}>{x.temFoco ? "Voltar ao da IA" : "Repor a luz"}</Botao>
+      <Botao disabled={s.estado.tipo === "a_seguir"} onClick={x.voltar}>{x.s.proposta.onde ? "Voltar ao da IA" : "Repor a luz"}</Botao>
     </div>
   );
 }
@@ -188,7 +199,7 @@ function Ferramentas({ m, clip, d, luz }: { m: NoMontar; clip: Clip; d: DoClip; 
       <Seccao nome="Oval" aberta><Cursores quais={OVAL} luz={luz} d={d} /></Seccao>
       <Seccao nome="Posição">
         <Cursores quais={POSICAO} luz={luz} d={d} />
-        <p className="mut pequeno">Conta a partir da unha. Também podes arrastar no vídeo.</p>
+        <p className="mut pequeno">Conta a partir do que se segue. Também podes arrastar no vídeo.</p>
       </Seccao>
       <Seccao nome="Cor da luz"><Cursores quais={COR} luz={luz} d={d} /></Seccao>
     </>

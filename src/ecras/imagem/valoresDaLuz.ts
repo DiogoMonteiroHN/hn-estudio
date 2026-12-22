@@ -1,5 +1,6 @@
-// Imagem · A luz que segue a unha, no projecto. Só funções puras; as contas da luz estão em `imagem/luz.rs`.
+// Imagem · A luz que segue o assunto do plano (`assunto.ts`), no projecto. Só funções puras; as contas da luz estão em `imagem/luz.rs`.
 import type { Clip, ImagemDoClip, Luz, Projecto, Seguimento } from "../corte/projecto";
+import type { Assunto } from "./assunto";
 
 export const luzDaUnha = (i: Pick<ImagemDoClip, "luz"> | null): Luz | null => i?.luz?.find((l) => l.zona === "unha") ?? null;
 
@@ -21,19 +22,30 @@ export const comLuz = (l: Luz) => (i: ImagemDoClip): ImagemDoClip => ({ ...i, lu
 
 const entre = (v: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, v)));
 
+/** Força, escurecer e suavidade com que se começa, e os limites do tamanho da oval. Numa cara, luz mais fraca e mais espalhada. */
+const PARTIDA: Record<Assunto, { luz: [number, number, number]; tamanho: [min: number, max: number, sem: number]; forma: number }> = {
+  unha: { luz: [25, 25, 60], tamanho: [18, 55, 30], forma: 120 },
+  maos: { luz: [20, 20, 75], tamanho: [40, 130, 75], forma: 100 },
+  cara: { luz: [15, 15, 80], tamanho: [30, 120, 60], forma: 130 },
+  produto: { luz: [20, 25, 65], tamanho: [20, 110, 45], forma: 130 },
+  quadro: { luz: [15, 25, 60], tamanho: [40, 150, 90], forma: 70 },
+  zona: { luz: [20, 20, 70], tamanho: [18, 150, 45], forma: 100 },
+};
+
 /**
- * A luz com que se começa. A IA viu a caixa da unha (`foco`): a oval fica do tamanho dela, com folga. Sem cor nenhuma,
- * para o verniz ficar no tom dele, e mais fraca num vídeo de produto.
+ * A luz com que se começa. A IA (ou o Davi) disse a caixa: a oval fica do tamanho dela, com folga. Sem cor nenhuma, para o
+ * verniz e a pele ficarem no tom deles, e nunca forte num vídeo de produto.
  */
-export function proposta(p: Projecto, clip: Clip, foco: [number, number, number, number] | null, produto: boolean): Luz {
+export function proposta(p: Projecto, clip: Clip, caixa: [number, number, number, number] | null, rigor: boolean, assunto: Assunto = "unha"): Luz {
   const m = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
   const [w, h] = [p.destino.largura, p.destino.altura];
   const [bw, bh] = m?.largura && m.altura ? [m.largura, m.altura] : [w, h];
   const s = Math.max(w / bw, h / bh);
-  const [l, a] = foco ? [foco[2] * bw * s, foco[3] * bh * s] : [0, 0];
+  const [l, a] = caixa ? [caixa[2] * bw * s, caixa[3] * bh * s] : [0, 0];
+  const { luz: [forca, escurecer, suavidade], tamanho: [min, max, semCaixa], forma } = PARTIDA[assunto];
   return {
-    zona: "unha", ligada: true, forca: produto ? 20 : 25, escurecer: 25, temperatura: 0, tinta: 0,
-    tamanho: l > 0 ? entre((l / w) * 160, 18, 55) : 30, forma: l > 0 && a > 0 ? entre((a / l) * 100, 70, 170) : 120,
-    angulo: 0, suavidade: 60, x: 0, y: 0, chaves: [],
+    zona: "unha", ligada: true, forca: rigor ? Math.min(20, forca) : forca, escurecer, temperatura: 0, tinta: 0,
+    tamanho: l > 0 ? entre((l / w) * 160, min, max) : semCaixa, forma: l > 0 && a > 0 ? entre((a / l) * 100, 70, 170) : forma,
+    angulo: 0, suavidade, x: 0, y: 0, chaves: [],
   };
 }

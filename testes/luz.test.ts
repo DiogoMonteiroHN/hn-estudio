@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { comImagem, mudaAlgumaCoisa, vazia } from "../src/ecras/imagem/doClip.ts";
 import { cobre, comLuz, luzDaUnha, proposta, seguirDe, temLuz } from "../src/ecras/imagem/valoresDaLuz.ts";
-import { avisoDoVerniz, mudancaDoVerniz } from "../src/ecras/imagem/verniz.ts";
+import { avisoDaCor, mudancaDeCor } from "../src/ecras/imagem/corDoAssunto.ts";
 
 const clip = { id: "c", bruto_id: "b", entrada_ms: 1000, saida_ms: 5000, posicao_ms: 0, velocidade: 1 };
 const p = { destino: { largura: 1080, altura: 1920 }, brutos: [{ id: "b", media: { largura: 2160, altura: 3840 } }], imagem: { clips: [] } } as unknown as Parameters<typeof proposta>[0];
@@ -33,11 +33,20 @@ test("sem saber onde está a unha não há luz, e o caminho de outro bruto não 
 test("mais força não muda o tom do verniz; uma luz com cor muda e avisa", () => {
   const verniz = [200, 30, 90];
   const mais = verniz.map((v) => v * 1.2);
-  const m = mudancaDoVerniz(verniz, mais);
+  const m = mudancaDeCor(verniz, mais);
   assert.ok(m.tom < 0.01 && m.claro > 5, JSON.stringify(m));
-  assert.equal(avisoDoVerniz(mudancaDoVerniz(verniz, verniz), true), null);
-  const quente = mudancaDoVerniz(verniz, [225, 30, 76]);
-  assert.match(avisoDoVerniz(quente, false) ?? "", /tom do verniz/);
-  assert.match(avisoDoVerniz({ tom: 0, claro: 8 }, true) ?? "", /mais claro.*frasco/);
-  assert.equal(avisoDoVerniz({ tom: 0, claro: 8 }, false), null);
+  assert.equal(avisoDaCor(mudancaDeCor(verniz, verniz), "verniz", true)?.mal, false);
+  const quente = mudancaDeCor(verniz, [225, 30, 76]);
+  assert.match(avisoDaCor(quente, "verniz", false)?.texto ?? "", /tom do verniz/);
+  assert.match(avisoDaCor({ tom: 0, claro: 8 }, "verniz", true)?.texto ?? "", /mais claro.*verdadeira/);
+  assert.equal(avisoDaCor({ tom: 0, claro: 8 }, "verniz", false)?.mal, false);
 });
+
+test("com caras guarda-se o tom da pele; num quadro não há cor a guardar", () => {
+  const pele = [205, 160, 135];
+  assert.match(avisoDaCor(mudancaDeCor(pele, [225, 158, 118]), "pele", false)?.texto ?? "", /tom da pele/);
+  assert.match(avisoDaCor({ tom: 0, claro: 9 }, "pele", false)?.texto ?? "", /pele.*mais clara/);
+  assert.match(avisoDaCor(mudancaDeCor(pele, pele.map((v) => v * 1.05)), "pele", false)?.texto ?? "", /natural/);
+  assert.equal(avisoDaCor(mudancaDeCor(pele, verdes), "nenhuma", true), null);
+});
+const verdes = [60, 200, 90];

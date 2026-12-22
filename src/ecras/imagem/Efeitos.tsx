@@ -1,5 +1,5 @@
 // Imagem · Separador Efeitos. Simples: carrega-se num efeito e fica feito. Profissional: camadas, keyframes, curva do
-// movimento, seguir a unha, mistura, pulsar e desfoque. Tudo por plano; onde cada coisa se desenha sai do Rust
+// movimento, seguir o assunto, mistura, pulsar e desfoque. Tudo por plano; onde cada coisa se desenha sai do Rust
 // (`imagem/efeitos.rs`), igual para o visor e para o vídeo.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,12 +12,13 @@ import { moverCursorDoVisor, cursorDoVisor, useCursorDoVisor } from "../corte/vi
 import type { NoMontar } from "../montar/contexto";
 import { batidasNaLinha } from "../ritmo/ritmo";
 import {
-  caixaNoBruto, chaveEm, chavesDe, comCurva, comValor, curvaActual, CURVAS, focoDaIa, MISTURAS, moverChave, nomeDoTipo, nova, prendeSe, PROPRIEDADES, TIPOS, trocarChave, valorEm,
+  chaveEm, chavesDe, comCurva, comValor, curvaActual, CURVAS, MISTURAS, moverChave, nomeDoTipo, nova, prendeSe, PROPRIEDADES, TIPOS, trocarChave, valorEm,
   type Curva, type TipoDeEfeito,
 } from "./camadas";
+import { dadosDe, sugestaoDe } from "./assunto";
 import { comImagem, imagemDoClip } from "./doClip";
 import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
-import { SeguirAUnha, useSeguir, type Seguir } from "./Seguir";
+import { SeguirOAssunto, useSeguir, type Seguir } from "./Seguir";
 import { centroDaCamada, PegaNoVisor } from "./SobreOVisor";
 
 const SEM_PLANOS = <div className="montar-vazio"><p>Primeiro o corte: os efeitos põem-se plano a plano, e ainda não há nenhum.</p></div>;
@@ -67,7 +68,7 @@ export function EfeitosSimples(m: NoMontar) {
 
 function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
-  const s = useSeguir(m, clip);
+  const s = useSeguir(m, clip, d.imagem);
   const nascer = useNascer(m);
   const { camadas } = d.imagem;
   const de = (tipo: string) => camadas.filter((c) => c.tipo === tipo && c.ligada);
@@ -78,26 +79,36 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
     const ha = de(tipo);
     if (ha.length > 0) return tirar(`Tirar: ${titulo.toLowerCase()}`, ha.map((c) => c.id))(d);
     por(titulo, nascer(tipo, clip, d.imagem))(d);
-    // A IA já disse onde está a unha: segue-se sem perguntar. Senão, o Davi carrega nela.
-    if (prendeSe(tipo) && !d.imagem.seguir && s.estado.tipo === "parado") s.pelaIa();
+    // A IA já disse onde está: segue-se sem perguntar, menos numa cara. Senão, o Davi mostra.
+    if (prendeSe(tipo) && !d.imagem.seguir && s.estado.tipo === "parado" && s.proposta.assunto !== "cara") s.pelaIa();
     if (!tipo.startsWith("zoom")) moverCursorDoVisor(clip.posicao_ms + Math.min(900, duracaoDoClip(clip) / 2));
   };
+  // O objectivo do vídeo diz quais aparecem à frente; um que já esteja posto nunca se esconde.
+  const sugestao = sugestaoDe(m.projecto);
+  const aFrente = sugestao ? TIPOS.filter((t) => sugestao.efeitos.includes(t.id) || de(t.id).length > 0) : TIPOS;
+  const resto = TIPOS.filter((t) => !aFrente.includes(t));
+  const daUnha = s.assunto === "unha";
+  const cartao = (t: (typeof TIPOS)[number]) => (
+    <button key={t.id} type="button" aria-pressed={de(t.id).length > 0} onClick={() => carregar(t.id, t.nome)}>
+      <b>{t.id === "brilho" && !daUnha ? "Brilho" : t.nome}</b>
+      <span>{t.id === "zoom" && semBatidas ? "Aproxima devagar (com música, pulsa na batida)" : prendeSe(t.id) && !daUnha ? `Segue ${dadosDe(s.assunto).o}` : t.frase}</span>
+    </button>
+  );
   return (
     <section className="cartao im-cartao" aria-label="Efeitos deste plano">
       <div>
         <h2>Efeitos deste plano</h2>
-        <p className="mut pequeno">Carrega num efeito para o pôr ou tirar.</p>
+        <p className="mut pequeno">{sugestao?.semEfeitos ?? "Carrega num efeito para o pôr ou tirar."}</p>
       </div>
-      <div className="im-efeitos" role="group" aria-label="Efeitos">
-        {TIPOS.map((t) => (
-          <button key={t.id} type="button" aria-pressed={de(t.id).length > 0} onClick={() => carregar(t.id, t.nome)}>
-            <b>{t.nome}</b>
-            <span>{t.id === "zoom" && semBatidas ? "Aproxima devagar (com música, pulsa na batida)" : t.frase}</span>
-          </button>
-        ))}
-      </div>
+      {aFrente.length > 0 && <div className="im-efeitos" role="group" aria-label="Efeitos">{aFrente.map(cartao)}</div>}
+      {resto.length > 0 && (
+        <details className="corte-definicoes">
+          <summary>{aFrente.length > 0 ? "Outros efeitos" : "Pôr um efeito mesmo assim"}</summary>
+          <div className="im-efeitos" role="group" aria-label="Outros efeitos">{resto.map(cartao)}</div>
+        </details>
+      )}
       {nome && <TextoDoNome key={nome.id} camada={nome} d={d} />}
-      {presos && <SeguirAUnha m={m} clip={clip} c={d} s={s} />}
+      {presos && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
     </section>
   );
@@ -137,7 +148,7 @@ export function EfeitosProfissional(m: NoMontar) {
 
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
-  const s = useSeguir(m, clip);
+  const s = useSeguir(m, clip, d.imagem);
   const nascer = useNascer(m);
   const { camadas } = d.imagem;
   const camada = useEscolhida(clip, camadas);
@@ -146,7 +157,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
     const c = nascer(tipo, clip, d.imagem);
     escolher(clip.id, c.id);
     por(nomeDoTipo(tipo), c)(d);
-    if (prendeSe(tipo) && !d.imagem.seguir && s.estado.tipo === "parado") s.pelaIa();
+    if (prendeSe(tipo) && !d.imagem.seguir && s.estado.tipo === "parado" && s.proposta.assunto !== "cara") s.pelaIa();
   };
   const trocarDeSitio = (id: string, para: 1 | -1) =>
     d.guardar("Ordem das camadas", (i) => {
@@ -228,8 +239,8 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
       <Seccao nome={camada.tipo === "zoom" || camada.tipo === "flash" ? "Ligar à música" : "Seguir e misturar"}>
         {solta && (
           <>
-            <Interruptor ligado={camada.segue} onMudar={(sim) => guardar((c) => ({ ...c, segue: sim }), "Seguir a unha")} titulo="Seguir a unha" />
-            {camada.segue && <SeguirAUnha m={m} clip={clip} c={d} s={s} />}
+            <Interruptor ligado={camada.segue} onMudar={(sim) => guardar((c) => ({ ...c, segue: sim }), "Seguir o assunto")} titulo="Seguir o assunto" />
+            {camada.segue && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
           </>
         )}
         {camada.tipo !== "zoom" && (

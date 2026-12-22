@@ -29,7 +29,8 @@ pub struct ImagemDoClip {
     pub luz: Vec<Luz>,
 }
 
-/// Uma luz numa zona do plano. A da `unha` é uma oval suave que vai atrás do caminho em `seguir`.
+/// Uma luz numa zona do plano. A da `unha` é uma oval suave que vai atrás do caminho em `seguir`, seja o que for que se
+/// segue (`Seguimento::assunto`): o nome ficou de quando só havia unhas.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Luz {
@@ -70,7 +71,7 @@ impl Luz {
     }
 }
 
-/// Onde está a unha em cada instante. Fica guardado no projecto: o vídeo sai igual em qualquer computador.
+/// Onde está o que se segue (uma unha, uma cara, um produto…) em cada instante. Fica guardado no projecto: o vídeo sai igual em qualquer computador.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Seguimento {
@@ -82,6 +83,8 @@ pub struct Seguimento {
     pub sem_ver_ms: Vec<[i64; 2]>,
     /// De que bruto é o caminho: noutro (uma receita, um plano trocado) não vale. Vazio = não se sabe.
     pub bruto_id: String,
+    /// O que se segue: `unha`, `cara`, `maos`, `produto`, `quadro` ou `zona`. Vazio = unha (projectos de antes).
+    pub assunto: String,
 }
 
 impl Seguimento {
