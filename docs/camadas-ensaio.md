@@ -82,8 +82,9 @@ A mesa é uma superfície plana, e na profundidade um plano é uma conta simples
 - A Microsoft mantém o DirectML, mas já não o desenvolve e recomenda o Windows ML em projectos novos. Começar pelo processador e juntar a placa depois.
 
 ## 5. O vídeo de ensaio
-28 s a 1280×720, com o original num canto. Fica fora do git. Mostra luz principal suave, contraluz, cor no fundo, texto e luz a passar por trás,
-foco do fundo para a pessoa; a aula com três luzes (professor, quadro, público); e as unhas com a mesa mais baixa e desfocada.
+32 s a 1280×720, com o original num canto. Fica fora do git. Mostra luz principal suave, contraluz, cor no fundo, texto e luz a passar por trás,
+foco do fundo para a pessoa; a aula com três luzes (professor, quadro, público); as unhas com a mesa mais baixa e desfocada;
+e um caso de falha: o recorte de pessoa (MODNet) num plano de unhas, com buracos na mão.
 - Vi fotogramas seguidos nos bordos e uma linha da imagem ao longo do tempo: os fios de cabelo e o texto por trás aguentam sem saltos.
 - **Tom da pessoa:** a cor no fundo não o mexeu. No conjunto, o matiz mudou 1,4° (mediana) e até 7,8° em 95 % dos pontos.
   Nas unhas: 1,5° nas cores vivas (verniz) e 2,4° no resto das mãos (medianas); 5,8° e 7,8° em 95 % dos pontos. Falta ver se se nota a olho.
@@ -93,8 +94,8 @@ foco do fundo para a pessoa; a aula com três luzes (professor, quadro, público
 Fontes, com luz, cor, desfoque e texto alterados por nós:
 «Linnéa Claeson presenterar sig», Jan Ainali, e «Einführung in den Flipped Classroom», Christian Spannagel (Wikimedia Commons, CC BY 3.0);
 «MOSZI 2010, acrylic nail demo from Hungary #2», Janos Feher (archive.org, CC BY 3.0).
-Só nas medições: um vídeo de Matisaar (CC BY-SA 3.0), um de Sofia Kalixto Chumacero e um de Sha'Boris (CC BY-SA 4.0), do Wikimedia Commons, e «Durable Polishing With Gelish
-gel», Janos Feher (archive.org, CC BY-SA 2.5 HU).
+No caso de falha: «Durable Polishing With Gelish gel», Janos Feher (archive.org, CC BY-SA 2.5 HU).
+Só nas medições: um vídeo de Matisaar (CC BY-SA 3.0), um de Sofia Kalixto Chumacero e um de Sha'Boris (CC BY-SA 4.0), do Wikimedia Commons.
 
 # Desenho proposto — por aprovar, nada disto existe
 
