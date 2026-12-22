@@ -14,9 +14,6 @@ use crate::projecto::ia::{Decisao, MovimentoDoClip, PlanoVisto};
 use crate::projecto::imagem::Movimento;
 use crate::projecto::{novo_id, Clip, ImagemDoClip, Objectivo, Projecto};
 
-/// Enquanto o motor não os desenhar no visor e no vídeo, não se pedem nem se pagam.
-pub const A_VISTA: bool = false;
-
 pub const TIPOS: [&str; 4] = ["aproximar", "recuar", "golpe", "acompanhar"];
 /// Um movimento lento em menos do que isto parece um solavanco.
 const LENTO_MINIMO_MS: i64 = 1500;

@@ -636,7 +636,7 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
 #[tauri::command]
 pub async fn ia_passagens_custo(projecto: Projecto) -> Result<f64, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let m = passagens::a_pedir(&projecto, &objectivo::afinacao(&projecto));
+        let m = passagens::material(&projecto, &objectivo::afinacao(&projecto));
         if passagens::ha_que_escolher(&m) { custo::estimar_texto(passagens::texto(&projecto, &m).len() + 600, 6) } else { 0.0 }
     })
     .await
@@ -649,7 +649,7 @@ pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<p
     let _eu = Ocupado::novo(&format!("passagens {}", projecto.id)).map_err(|_| "a IA já está a ver os cortes deste vídeo".to_string())?;
     let cache = copias::pasta(&app)?;
     let (p, m) = tauri::async_runtime::spawn_blocking(move || {
-        let mut m = passagens::a_pedir(&projecto, &objectivo::afinacao(&projecto));
+        let mut m = passagens::material(&projecto, &objectivo::afinacao(&projecto));
         if objectivo::do_projecto(&projecto).passagens.quais.iter().any(|q| q == "movimento") {
             // Só nas cópias que já existem: fazer uma agora demorava mais do que isto vale.
             passagens::medir_o_movimento(&mut m, &|b, de, ate| {

@@ -98,3 +98,34 @@ jobs:
           name: capturas-ecras
           path: e2e/capturas/
           if-no-files-found: warn
+
+  # Os testes do Rust, ao lado do instalador para não o atrasarem. Optimizados como ele: um defeito do compilador pode só
+  # aparecer assim. Um teste que falhe põe a corrida vermelha; o instalador sai na mesma.
+  testes-rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build # o editor leva o ecrã dentro
+      - name: O que o editor leva consigo (ffmpeg, whisper, camadas)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/ffmpeg-windows.ps1
+          ./scripts/whisper-windows.ps1
+          ./scripts/camadas-windows.ps1
+      - name: Testes do Rust
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/testes-rust-windows.ps1

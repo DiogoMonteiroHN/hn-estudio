@@ -60,7 +60,7 @@ function usePedido(m: NoMontar, que: "passagens" | "camaras", ha: boolean) {
       const novo = r.projecto;
       let serviu = true;
       if (novo) {
-        await edicao.editar(que === "camaras" ? "Escolher as câmaras" : "Escolher as passagens", (p) => {
+        await edicao.editar(que === "camaras" ? "Escolher as câmaras" : "Escolher transições e movimentos", (p) => {
           const q = comEscolhas(p, projecto, novo);
           serviu = q !== null;
           return q ?? p;
@@ -75,7 +75,7 @@ function usePedido(m: NoMontar, que: "passagens" | "camaras", ha: boolean) {
             ? pago.trim()
             : que === "camaras"
               ? `A câmara que se vê já é a certa em todo o vídeo.${pago}`
-              : `${fichaDe(projecto.objectivo.codigo).passagens.quais.length === 0 ? "Não falta nenhum plano." : projecto.imagem.transicoes.length > 0 ? "Mais nenhuma transição fazia falta." : "Nenhuma transição fazia falta: fica corte seco."}${pago}`,
+              : `${fichaDe(projecto.objectivo.codigo).passagens.quais.length === 0 ? "Não falta nada." : projecto.imagem.transicoes.length > 0 ? "Não fazia falta mais nada." : "Não fazia falta nada: fica corte seco e a câmara quieta."}${pago}`,
       });
     } catch (e) {
       setDito({ mau: true, texto: `Não escolhi: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, "")}.` });
@@ -202,10 +202,10 @@ export function PassagensDaIa(m: NoMontar) {
   };
   const onde = (d: Decisao) => clipDaEscolha(projecto, d)!.posicao_ms;
   return (
-    <section className="cartao corte-pilha" aria-label="Entre os planos">
+    <section className="cartao corte-pilha" aria-label="Transições e movimento">
       <div className="corte-pilha-curta">
-        <h2>Entre os planos</h2>
-        <span className="mut pequeno">{usa ? "A regra é o corte seco. A IA só propõe uma transição onde ela ajuda, e diz se falta algum plano." : "Neste género de vídeo é sempre corte seco. A IA só diz se falta algum plano."}</span>
+        <h2>Transições e movimento</h2>
+        <span className="mut pequeno">{usa ? "A regra é o corte seco e a câmara quieta. A IA só propõe uma transição ou um movimento onde ajudam, e diz se falta algum plano." : "Neste género de vídeo é sempre corte seco. A IA só diz se a câmara deve aproximar-se nalgum plano, ou se falta algum."}</span>
       </div>
 
       {faltas.map((d) => (
@@ -242,7 +242,7 @@ export function PassagensDaIa(m: NoMontar) {
           })}
         </ul>
       )}
-      <Pedir x={x} nome={usa ? "Escolher as passagens com a IA" : "Ver se falta algum plano"} outraVez={passagens.length + faltas.length > 0} espera="A IA está a ver os cortes. Demora menos de um minuto." />
+      <Pedir x={x} nome={usa ? "Escolher transições e movimentos com a IA" : "Ver com a IA o que falta"} outraVez={passagens.length + faltas.length > 0} espera="A IA está a ver os cortes. Demora menos de um minuto." />
       {erro && <p className="corte-aviso" role="alert">{erro}</p>}
     </section>
   );

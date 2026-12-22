@@ -168,15 +168,6 @@ pub fn material(p: &Projecto, a: &Afinacao) -> Material {
     Material { cortes, fora, planos, total_ms: aos_ms }
 }
 
-/// O material de um pedido a sério: sem os planos que se podiam mexer, enquanto o motor não os souber desenhar.
-pub fn a_pedir(p: &Projecto, a: &Afinacao) -> Material {
-    let mut m = material(p, a);
-    if !super::movimentos::A_VISTA {
-        m.planos.clear();
-    }
-    m
-}
-
 /// O maior trecho nítido do plano, até 3 s, ao meio dele; `None` se nada se aproveita.
 fn trecho_bom(x: &PlanoVisto) -> Option<TrechoDoBruto> {
     let mut maus: Vec<(i64, i64)> = x.desfocado.iter().map(|d| (d.inicio_ms, d.fim_ms)).collect();
@@ -384,7 +375,9 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
         match codigo {
             Codigo::Luz if luzes >= if m.total_ms > 60_000 { 2 } else { 1 } => continue,
             Codigo::Luz => luzes += 1,
-            Codigo::Movimento if c.anda == Some(None) => continue,
+            // `matches!` e não `== Some(None)`: o Rust 1.97.0, a optimizar, dava esta comparação por certa quando não era
+            // (defeito do compilador, corrigido na 1.97.1).
+            Codigo::Movimento if matches!(c.anda, Some(None)) => continue,
             // Sem saber onde está o que interessa, mergulhava no meio do nada.
             Codigo::Aproximacao if centro.is_none() => continue,
             _ => {}
