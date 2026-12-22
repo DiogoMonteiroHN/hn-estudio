@@ -36,3 +36,9 @@
 
 ## SDK da Anthropic para Rust (`anthropic`) — MIT
 - Crate oficial `anthropic` 0.3, para o Claude ler a transcrição.
+
+## Contagem das batidas — código nosso
+- Nenhuma biblioteca de terceiros: a transformada, o andamento e as batidas estão escritos em
+  `src-tauri/src/ritmo/batidas.rs`. O seguimento das batidas usa o método publicado por D. Ellis («Beat Tracking by
+  Dynamic Programming», 2007), sem código dele. O ficheiro da música lê-se com o ffmpeg que já vai no instalador.
+- As músicas dos testes são geradas pelo próprio teste; nenhum som de terceiros entra no repositório.
