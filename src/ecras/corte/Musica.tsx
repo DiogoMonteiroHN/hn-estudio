@@ -46,7 +46,7 @@ export function useAoAbrirEscolha(f: () => void) {
   }, [f]);
 }
 
-/** Som · Profissional: como a música entra, sai e baixa debaixo da voz. */
+/** Som · Profissional: como a música entra e sai. O quanto baixa debaixo da voz está em ecras/ritmo/SomProfissional. */
 export function MusicaPormenores({ projecto, alterar }: NoMontar) {
   const musica = faixaDaMusica(projecto)?.musica;
   if (!musica) return null;
@@ -54,7 +54,6 @@ export function MusicaPormenores({ projecto, alterar }: NoMontar) {
   return (
     <Cartao titulo="Entrada e saída da música">
       <div className="corte-linha">
-          <Regua rotulo="Baixar debaixo da voz" valor={musica.baixar_db} min={6} max={20} passo={1} texto={(v) => `cerca de ${v} dB`} onMudar={(baixar_db) => mudar({ baixar_db })} />
           <Regua rotulo="Entrada suave" valor={musica.entrada_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ entrada_ms: Math.round(s * 1000) })} />
           <Regua rotulo="Saída suave" valor={musica.saida_ms / 1000} min={0} max={5} passo={0.5} texto={segundos} onMudar={(s) => mudar({ saida_ms: Math.round(s * 1000) })} />
       </div>
