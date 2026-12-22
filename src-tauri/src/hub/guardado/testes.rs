@@ -37,6 +37,8 @@ struct Dentro {
     perder_resposta: bool,
     /// Subidas de vídeo falham.
     recusar_video: bool,
+    /// A gravação na peça falha (o Hub reinicia, a rede cai).
+    recusar_gravar: bool,
 }
 
 type M = Arc<Mutex<Dentro>>;
@@ -104,6 +106,9 @@ async fn peca_(State(m): State<M>, metodo: Method, corpo: Bytes) -> Response {
     let mut d = m.lock().unwrap();
     if metodo == Method::PATCH {
         let c: Value = serde_json::from_slice(&corpo).unwrap();
+        if d.recusar_gravar {
+            return (StatusCode::SERVICE_UNAVAILABLE, "").into_response();
+        }
         if c.get("drive_file_id").is_some() && d.status == "approved" {
             return (StatusCode::BAD_REQUEST, Json(json!({"code": "42501", "message": "A peça está aprovada"}))).into_response();
         }
@@ -416,6 +421,37 @@ async fn copias_dos_brutos_sobem_uma_vez_e_descarregam_inteiras() {
     assert!(descarregar_copia(&c.hub, None, "s", "naoha", &pasta, "C3.mp4", None).await.is_err());
     assert!(descarregar_copia(&c.hub, None, "s", &id, &pasta, "../C4.mp4", None).await.is_err());
     assert_eq!(std::fs::read_dir(&pasta).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn video_final_numa_peca_fechada_nem_comeca_a_subir() {
+    for status in ["approved", "published", "cancelled"] {
+        let c = cena(status).await;
+        let v = c.video(b"x");
+        let r = drive::subir(&c.hub, None, "s", PECA, &v, TipoDeFicheiro::Final, None).await;
+        assert!(r.is_err(), "{status}");
+        assert!(c.m.lock().unwrap().ficheiros.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn se_a_gravacao_falhar_repete_so_a_gravacao() {
+    let c = cena("draft").await;
+    c.m.lock().unwrap().pasta_da_peca = Some("pp".into());
+    c.m.lock().unwrap().recusar_gravar = true;
+    let v = c.video(b"video");
+    let r = drive::subir(&c.hub, None, "s", PECA, &v, TipoDeFicheiro::Final, None).await.unwrap();
+    assert!(r.erro_ao_gravar.is_some() && !r.passou_a_arte_da_peca);
+    assert!(drive::gravar_video_na_peca(&c.hub, PECA, &r.ficheiro).await.is_err());
+    c.m.lock().unwrap().recusar_gravar = false;
+    for _ in 0..2 {
+        assert!(drive::gravar_video_na_peca(&c.hub, PECA, &r.ficheiro).await.unwrap());
+    }
+    let d = c.m.lock().unwrap();
+    assert_eq!(d.arte.as_ref().unwrap(), &(r.ficheiro.file_id.clone(), "video/mp4".into()));
+    assert_eq!(d.pedidos.iter().filter(|p| *p == "subir").count(), 1);
+    assert_eq!(d.escritas.len(), 1, "a segunda vez já lá está");
+    assert_eq!(d.escritas[0]["file_size"], 5);
 }
 
 #[test]

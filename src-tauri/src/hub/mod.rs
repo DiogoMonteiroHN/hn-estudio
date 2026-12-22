@@ -142,6 +142,18 @@ pub async fn hub_subir_para_a_peca(
     drive::subir(&hub, Some(&app), &subida_id, &peca_id, &caminho, tipo, nome).await
 }
 
+/// Repete só a gravação na peça de um vídeo que já está no Drive (`erro_ao_gravar`). Devolve se passou a ser o da peça.
+#[tauri::command]
+pub async fn hub_gravar_video(
+    hub: tauri::State<'_, ClienteDoHub>,
+    peca_id: String,
+    ficheiro: drive::FicheiroNoDrive,
+) -> Result<bool, String> {
+    drive::validar_id(&peca_id)?;
+    drive::recusar_se_fechada(&hub, &peca_id).await?;
+    drive::gravar_video_na_peca(&hub, &peca_id, &ficheiro).await
+}
+
 /// Mede a subida para o Drive com ficheiros de teste (ver `teste.rs`). Progresso pelo evento
 /// `hub://subida` com o `subida_id` dado.
 #[tauri::command]

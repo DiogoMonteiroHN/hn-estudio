@@ -76,6 +76,8 @@ pub struct ResultadoDaSubida {
     pub pasta: PastaDaPeca,
     /// O vídeo final passou a ser a arte da peça no Hub.
     pub passou_a_arte_da_peca: bool,
+    /// O ficheiro está no Drive mas não ficou gravado na peça: repetir só isso com `gravar_video_na_peca`.
+    pub erro_ao_gravar: Option<String>,
 }
 
 /// Aviso de progresso enviado ao ecrã (evento `hub://subida`).
@@ -320,6 +322,9 @@ pub async fn subir(
     });
     let mime = tipo_mime(caminho);
 
+    if tipo == TipoDeFicheiro::Final {
+        recusar_se_fechada(hub, peca_id).await?;
+    }
     let pasta = garantir_pasta(hub, peca_id).await?;
     let destino = match tipo {
         TipoDeFicheiro::Bruto => encontrar_ou_criar(hub, PASTA_DOS_BRUTOS, Some(&pasta.id)).await?.id,
@@ -328,30 +333,57 @@ pub async fn subir(
 
     let ficheiro = enviar_ficheiro(hub, app, subida_id, caminho, total, &destino, &nome, mime).await?;
 
-    let mut passou = false;
+    let ficheiro = FicheiroNoDrive {
+        file_name: ficheiro.file_name.or(Some(nome)),
+        mime_type: ficheiro.mime_type.or(Some(mime.into())),
+        size: Some(total),
+        ..ficheiro
+    };
+    let (mut passou, mut erro_ao_gravar) = (false, None);
     if tipo == TipoDeFicheiro::Final {
-        let peca = ler_peca(hub, peca_id).await?;
-        let tipo_novo = ficheiro.mime_type.as_deref().or(Some(mime));
-        if passa_a_arte(tipo_novo, peca.drive_file_id.as_deref(), peca.file_type.as_deref()) {
-            let _: Vec<Gravado> = hub
-                .escrever(
-                    reqwest::Method::PATCH,
-                    &format!("marketing_creatives?id=eq.{peca_id}&select=id"),
-                    serde_json::json!({
-                        "drive_file_id": ficheiro.file_id,
-                        "drive_file_url": ficheiro.file_url,
-                        "file_name": ficheiro.file_name.clone().unwrap_or(nome.clone()),
-                        "file_type": tipo_novo,
-                        "file_size": total,
-                        // A capa estável é a miniatura pelo id (capaDoCriativo.ts); a guardada fica vazia.
-                        "drive_thumbnail_url": serde_json::Value::Null,
-                    }),
-                )
-                .await?;
-            passou = true;
+        match gravar_video_na_peca(hub, peca_id, &ficheiro).await {
+            Ok(p) => passou = p,
+            Err(e) => erro_ao_gravar = Some(e),
         }
     }
-    Ok(ResultadoDaSubida { ficheiro, pasta, passou_a_arte_da_peca: passou })
+    Ok(ResultadoDaSubida { ficheiro, pasta, passou_a_arte_da_peca: passou, erro_ao_gravar })
+}
+
+/// Uma peça aprovada, publicada ou cancelada não troca de vídeo: diz-se ANTES de subir (o gatilho do Hub só o
+/// recusaria no fim, já com o vídeo no Drive).
+pub(super) async fn recusar_se_fechada(hub: &ClienteDoHub, peca_id: &str) -> Result<(), String> {
+    match super::estado::status_da_peca(hub, peca_id).await?.as_str() {
+        "approved" => Err("A peça já está aprovada. Para mudar o vídeo, quem aprova carrega em «Retirar a aprovação» no Hub.".into()),
+        "published" => Err("A peça já está publicada: não se troca o vídeo.".into()),
+        "cancelled" => Err("A peça está cancelada no Hub.".into()),
+        _ => Ok(()),
+    }
+}
+
+/// Faz de um vídeo já no Drive o vídeo da peça, pela regra do Hub. `false`: a peça tem outro tipo de ficheiro.
+pub async fn gravar_video_na_peca(hub: &ClienteDoHub, peca_id: &str, f: &FicheiroNoDrive) -> Result<bool, String> {
+    let peca = ler_peca(hub, peca_id).await?;
+    if peca.drive_file_id.as_deref() == Some(&f.file_id) {
+        return Ok(true); // já tinha ficado
+    }
+    if !passa_a_arte(f.mime_type.as_deref(), peca.drive_file_id.as_deref(), peca.file_type.as_deref()) {
+        return Ok(false);
+    }
+    hub.escrever::<Gravado>(
+        reqwest::Method::PATCH,
+        &format!("marketing_creatives?id=eq.{peca_id}&select=id"),
+        serde_json::json!({
+            "drive_file_id": f.file_id,
+            "drive_file_url": f.file_url,
+            "file_name": f.file_name,
+            "file_type": f.mime_type,
+            "file_size": f.size,
+            // A capa estável é a miniatura pelo id (capaDoCriativo.ts); a guardada fica vazia.
+            "drive_thumbnail_url": serde_json::Value::Null,
+        }),
+    )
+    .await?;
+    Ok(true)
 }
 
 #[cfg(test)]

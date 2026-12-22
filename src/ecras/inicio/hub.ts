@@ -113,6 +113,8 @@ export type ResultadoDaSubida = {
   };
   pasta: PastaDaPeca;
   passou_a_arte_da_peca: boolean;
+  /** O ficheiro está no Drive mas não ficou na peça: repetir só isso com `hub.gravarVideo(pecaId, ficheiro)`. */
+  erro_ao_gravar: string | null;
 };
 
 export type ResultadoDoTeste = {
@@ -151,6 +153,9 @@ export const hub = {
     tipo: TipoDeFicheiro;
     nome?: string;
   }) => invoke<ResultadoDaSubida>("hub_subir_para_a_peca", a),
+  /** Repete só a gravação na peça, sem subir outra vez. Devolve se passou a ser o vídeo da peça. */
+  gravarVideo: (pecaId: string, ficheiro: ResultadoDaSubida["ficheiro"]) =>
+    invoke<boolean>("hub_gravar_video", { pecaId, ficheiro }),
   testarSubida: (subidaId: string, tamanhosMb: number[]) =>
     invoke<ResultadoDoTeste[]>("hub_testar_subida", { subidaId, tamanhosMb }),
 };

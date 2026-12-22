@@ -481,6 +481,8 @@ pub struct Entregue {
     pub numero: u32,
     pub video: drive::FicheiroNoDrive,
     pub avisos: Vec<String>,
+    /// Ver `ResultadoDaSubida::erro_ao_gravar`.
+    pub erro_ao_gravar: Option<String>,
 }
 
 fn titulo_para_ficheiro(t: &str) -> String {
@@ -509,12 +511,7 @@ pub async fn subir_versao(
         return Err(format!("Não encontro o vídeo {}.", video.display()));
     }
     // Antes de subir seja o que for: numa peça aprovada o Hub não deixa trocar o vídeo.
-    match super::estado::status_da_peca(hub, peca_id).await?.as_str() {
-        "approved" => return Err("A peça já está aprovada. Para mudar o vídeo, quem aprova carrega em «Retirar a aprovação» no Hub.".into()),
-        "published" => return Err("A peça já está publicada: não se troca o vídeo.".into()),
-        "cancelled" => return Err("A peça está cancelada no Hub.".into()),
-        _ => {}
-    }
+    drive::recusar_se_fechada(hub, peca_id).await?;
     let pasta = garantir_pasta(hub, peca_id).await?;
     let sub = encontrar_ou_criar(hub, PASTA_DAS_VERSOES, Some(&pasta.id)).await?.id;
     let maior = listar(hub, &sub, "files").await?.iter().filter_map(|f| ler_nome_da_versao(&f.name)).map(|v| v.0).max();
@@ -526,10 +523,10 @@ pub async fn subir_versao(
     match drive::subir(hub, app, subida_id, peca_id, video, TipoDeFicheiro::Final, Some(nome)).await {
         Ok(r) => {
             let mut avisos = vec![];
-            if !r.passou_a_arte_da_peca {
+            if !r.passou_a_arte_da_peca && r.erro_ao_gravar.is_none() {
                 avisos.push("O vídeo subiu, mas a peça continua com o ficheiro que já tinha (não é um vídeo). Troca-o no Hub.".into());
             }
-            Ok(Entregue { numero, video: r.ficheiro, avisos })
+            Ok(Entregue { numero, video: r.ficheiro, avisos, erro_ao_gravar: r.erro_ao_gravar })
         }
         Err(e) => {
             // Uma versão sem vídeo não é uma versão.

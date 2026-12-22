@@ -4,6 +4,7 @@
 // decide-se QUANDO enviar e guarda-se o estado de cada ficheiro para o ecrã. Nada disto trava o ecrã.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { ResultadoDaSubida } from "./hub";
 import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../corte/projecto";
 
 /**
@@ -264,8 +265,10 @@ export interface Versao {
 }
 export interface Entregue {
   numero: number;
-  video: { fileId: string; fileName: string | null; fileUrl: string | null };
+  video: ResultadoDaSubida["ficheiro"];
   avisos: string[];
+  /** Como em `ResultadoDaSubida`: repetir com `hub.gravarVideo`. */
+  erro_ao_gravar: string | null;
 }
 
 /** Chamar logo que uma exportação acabe bem: é este o projecto que sobe com o vídeo, mesmo que se edite depois. */
