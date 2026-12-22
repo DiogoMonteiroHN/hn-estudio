@@ -25,6 +25,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init()) // F1 · escolher brutos
         .manage(hub::ClienteDoHub::default())
+        .plugin(tauri_plugin_opener::init()) // F3 · links <a target="_blank"> abrem no navegador
         .invoke_handler(tauri::generate_handler![
             versao_do_editor,
             // F1 · projecto
