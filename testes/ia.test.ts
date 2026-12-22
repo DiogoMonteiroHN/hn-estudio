@@ -293,3 +293,30 @@ test("reconhece o bruto que já está na peça, mesmo noutro sítio", () => {
   assert.equal(acha(b("k", "E:/C1.MP4")), "x");
   assert.equal(acha(b("k", "E:/C1.MP4", 6)), undefined);
 });
+
+// ── Versões ──
+import { aindaServem, baseDasPropostas, jaLaEsta, trazer, usar } from "../src/ecras/ia/propostas.ts";
+
+test("usar uma versão troca a montagem toda e desfaz-se; com outro material já não serve", () => {
+  const t = (inicio_ms: number, fim_ms: number) => ({ bruto_id: "a", inicio_ms, fim_ms });
+  const clip = (id: string, entrada_ms: number, saida_ms: number, posicao_ms: number) => ({ id, bruto_id: "a", entrada_ms, saida_ms, posicao_ms, velocidade: 1 });
+  let p = { ...montada(), objectivo: { codigo: "tecnica", texto: "", por: "davi" } } as unknown as Projecto;
+  p.linha_do_tempo = { ...p.linha_do_tempo, editada_a_mao: true, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [clip("c1", 0, 2000, 0), clip("c2", 6000, 8000, 2000)] }] };
+  const v = { id: "v", nome: "Rápida", ideia: "", duracao_ms: 1, fala_fora: [], capitulos: [], sugestoes: [corte("n1", "plano", "aceite")], decisoes: [decisao("n", ["n1"])], clips: [t(0, 2000), t(3000, 5000), t(6000, 8000)] };
+  p = { ...p, ia: { ...p.ia, propostas: [v] as never, propostas_base: baseDasPropostas(p), em_uso: "" } };
+  const q = usar(p, "v");
+  assert.deepEqual([q.corte.sugestoes.map((s) => s.id), q.ia.em_uso, q.linha_do_tempo.editada_a_mao], [["n1"], "v", false]);
+  const h = registar(HISTORICO_VAZIO, { nome: "x", antes: fatiaDe(p), depois: fatiaDe(q) });
+  const volta = andarNoHistorico(q, h, "desfazer")!.p;
+  assert.deepEqual([volta.ia.em_uso, volta.ia.decisoes.length, volta.linha_do_tempo.editada_a_mao], ["", p.ia.decisoes.length, true]);
+  const outro = { ...p, brutos: [...p.brutos, { id: "z" }] } as unknown as Projecto;
+  assert.equal(aindaServem(outro), false);
+  assert.equal(usar(outro, "v"), outro);
+
+  // Trazer só o plano que falta: entra entre os que já lá estão.
+  assert.deepEqual([0, 1, 2].map((n) => jaLaEsta(p, "v", n)), [true, false, true]);
+  assert.deepEqual(trazer(p, "v", 1, "novo").linha_do_tempo.faixas[0].clips.map((c) => c.id), ["c1", "novo", "c2"]);
+  assert.equal(trazer(p, "v", 0, "novo"), p);
+  const semPrimeiro = { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [clip("c2", 6000, 8000, 0)] }] } } as Projecto;
+  assert.deepEqual(trazer(semPrimeiro, "v", 0, "novo").linha_do_tempo.faixas[0].clips.map((c) => c.id), ["novo", "c2"]);
+});

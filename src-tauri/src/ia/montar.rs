@@ -38,7 +38,7 @@ pub struct Pedaco {
 }
 
 impl Pedaco {
-    fn dura(&self) -> i64 {
+    pub(super) fn dura(&self) -> i64 {
         self.fim_ms - self.inicio_ms
     }
     pub(super) fn trecho(&self) -> TrechoDoBruto {
@@ -205,7 +205,7 @@ pub struct Pergunta {
     pub pergunta: String,
 }
 
-const SISTEMA: &str = "És o montador do HN Estúdio, o editor de vídeo de uma marca de unhas em Portugal, que faz vídeos de \
+pub(super) const SISTEMA: &str = "És o montador do HN Estúdio, o editor de vídeo de uma marca de unhas em Portugal, que faz vídeos de \
 técnica, aulas, promoções, testemunhos, eventos e humor. Fazes a primeira montagem; quem decide no fim é o Davi, que vê cada escolha tua e a pode desfazer.\n\
 \n\
 Recebes pedaços numerados dos brutos, um por linha: número, duração, ficheiro e momento, o que se vê, o que se ouve e o que há \
@@ -342,6 +342,11 @@ fn quantos(n: usize, um: &str, varios: &str) -> String {
 
 /// Transforma a resposta em cortes e escolhas, já validados. `p` e `v` são os que se mandaram.
 pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result<Montado, String> {
+    aplicar_com(p, v, m, com_ia, objectivo::do_projecto(p).fala_com_pergunta)
+}
+
+/// `perguntar_a_fala`: a fala que a IA tira fica, e pergunta-se ao Davi.
+pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool, perguntar_a_fala: bool) -> Result<Montado, String> {
     let ficha: &Ficha = objectivo::do_projecto(p);
     let n = v.len();
     let indice = |x: &u32| (*x as usize).checked_sub(1).filter(|&i| i < n);
@@ -358,7 +363,7 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         ordem.sort_unstable();
     }
     // Num testemunho, a fala que a IA tirava fica, e pergunta-se.
-    let fala_em_duvida: Vec<usize> = (0..n).filter(|i| ficha.fala_com_pergunta && !ordem.contains(i) && !v[*i].ouve.is_empty()).collect();
+    let fala_em_duvida: Vec<usize> = (0..n).filter(|i| perguntar_a_fala && !ordem.contains(i) && !v[*i].ouve.is_empty()).collect();
     // Um plano que o Davi já repôs uma vez não volta a sair: entra a seguir ao que lhe vinha antes.
     let do_davi: Vec<&Sugestao> = p.corte.sugestoes.iter().filter(|s| s.tipo == TipoSugestao::Plano && s.estado == EstadoSugestao::Recusada).collect();
     let segura = |i: usize| do_davi.iter().any(|s| mesmo(s, &v[i]));
@@ -463,14 +468,14 @@ pub fn aplicar(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool) -> Result
         if sugestoes[i].tipo != TipoSugestao::TakeRepetido || sugestoes[i].estado != EstadoSugestao::Pendente {
             continue;
         }
-        if !ficha.fala_com_pergunta {
+        if !perguntar_a_fala {
             sugestoes[i].estado = EstadoSugestao::Aceite;
         }
         let s = &sugestoes[i];
         let dito = p.corte.transcricoes.iter().find(|t| t.bruto_id == s.bruto_id).map(|t| super::ver::ouve(Some(&t.palavras), s.inicio_ms, s.fim_ms));
         let mut d = decisao("Escolhi a melhor tentativa".into(), String::new(), dito.unwrap_or_default(), format!("{}.", maiuscula(s.motivo.trim_end_matches('.'))));
         d.sugestao_ids = vec![s.id.clone()];
-        if ficha.fala_com_pergunta {
+        if perguntar_a_fala {
             (d.titulo, d.fez, d.estado) = ("Esta frase parece repetida. Tiro-a?".into(), String::new(), "pergunta".into());
             perguntas.push(d);
         } else {

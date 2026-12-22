@@ -146,6 +146,10 @@ Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trecho
 
 `capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto.
 
+`propostas[]`: montagens diferentes do mesmo material (`ia/propostas.rs`). `id`, `nome`, `ideia`, `duracao_ms`, `clips[]` (trechos, para a ver sem a
+escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoes` e `capitulos` que passam a valer se for escolhida. `em_uso` é o
+`id` da que está no vídeo; `propostas_nota` diz porque são menos; `propostas_base` diz de que material saíram (se mudou, não servem).
+
 `decisoes[]`: cada escolha da IA. `id`, `area` (`corte`, `ritmo`, `cor`…), `titulo`, `viu`, `ouviu`, `fez`, `estado` (`feita`,
 `desfeita` ou `pergunta`), `trancada`, `clip_ids[]`, `sugestao_ids[]` e `ordem[]`. Nas de `corte` (`ia/montar.rs`):
 - `sugestao_ids` são os cortes da escolha em `corte.sugestoes`. Desfazer troca-os: o que saiu volta e o que se guardou sai. Numa

@@ -32,8 +32,16 @@ pub struct Ficha {
     /// A duração do destino não manda.
     pub sem_limite: bool,
     pub capitulos: bool,
+    /// As intenções das versões que se propõem do mesmo material (`propostas.rs`).
+    pub versoes: Vec<Versao>,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Versao {
+    pub nome: String,
+    pub como: String,
 }
 
 static FICHAS: LazyLock<Vec<Ficha>> = LazyLock::new(|| serde_json::from_str(include_str!("objectivos.json")).expect("objectivos.json"));
@@ -81,6 +89,7 @@ mod testes {
             assert!(!f.nome.is_empty() && !f.ver.is_empty() && !f.foco.is_empty() && !f.montar.is_empty(), "{}", f.codigo);
             assert!(f.pausa_minima_ms >= 250 && f.margem_ms * 2 <= f.pausa_minima_ms, "{}", f.codigo);
             assert!(f.papeis.iter().all(|p| super::super::ver::papel_existe(p)), "{}: {:?}", f.codigo, f.papeis);
+            assert!((2..=3).contains(&f.versoes.len()), "{}", f.codigo);
             assert_eq!(FICHAS.iter().filter(|x| x.codigo == f.codigo).count(), 1);
         }
         assert_eq!((ficha("").codigo.as_str(), ficha("de-uma-versao-nova").codigo.as_str()), ("outro", "outro"));

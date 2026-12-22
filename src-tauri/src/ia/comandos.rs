@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, custo, ligacao, medir, montar, objectivo, pedir, planos, ver};
+use super::{aprender, custo, ligacao, medir, montar, objectivo, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -412,6 +412,43 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     let mut montado = fechar(montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso);
     Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: false })
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDasPropostas {
+    #[serde(flatten)]
+    pub feitas: propostas::Feitas,
+    pub custou: f64,
+}
+
+/// Quanto custa pedir versões diferentes do mesmo material, em dólares.
+#[tauri::command]
+pub async fn ia_propostas_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let a = objectivo::afinacao(&projecto);
+        let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
+        let v = montar::pedacos(&p, &a);
+        custo::estimar_texto(montar::pedido(&p, &v, None).len() + 1500, v.len() * objectivo::do_projecto(&p).versoes.len())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Versões diferentes do mesmo material, num só pedido. Não muda o projecto: o ecrã guarda-as para se compararem.
+#[tauri::command]
+pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: Option<(u32, u32)>) -> Result<ResultadoDasPropostas, String> {
+    let _eu = Ocupado::novo(&format!("montar {}", projecto.id)).map_err(|_| "a IA já está a montar esta peça".to_string())?;
+    let a = objectivo::afinacao(&projecto);
+    let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
+    let v = montar::pedacos(&p, &a);
+    propostas::chega(&v)?;
+    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
+    let duracao_s = duracao_s.filter(|_| !objectivo::do_projecto(&p).sem_limite);
+    let (r, gasto) = propostas::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await?;
+    // Uma resposta que não serve também se pagou: diz-se quanto.
+    let regras = aprender::regras(&app, &objectivo::do_projecto(&p).codigo);
+    let feitas = r.and_then(|r| propostas::fazer(&p, &v, r, &regras, &a)).map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
+    Ok(ResultadoDasPropostas { feitas, custou: gasto.dolares })
 }
 
 #[derive(Debug, Serialize)]

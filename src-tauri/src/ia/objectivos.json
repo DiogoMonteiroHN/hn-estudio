@@ -40,7 +40,21 @@
    "Tens o resultado final filmado de perto e nítido?",
    "Filmaste a cor com a luz certa, ao lado do frasco?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Rápida",
+    "como": "o resultado primeiro e só os gestos essenciais, em planos curtos"
+   },
+   {
+    "nome": "Passo a passo",
+    "como": "todos os passos pela ordem, com tempo para se copiar"
+   },
+   {
+    "nome": "Só as mãos",
+    "como": "o mais visual possível: gestos e resultado, com o mínimo de fala"
+   }
+  ]
  },
  {
   "codigo": "produto",
@@ -82,7 +96,21 @@
    "Tens o rótulo nítido e legível?",
    "Filmaste o produto em uso, e não só parado?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Rápida",
+    "como": "o produto e o efeito em poucos planos fortes"
+   },
+   {
+    "nome": "Em uso",
+    "como": "segue o produto a ser aplicado até ao resultado"
+   },
+   {
+    "nome": "Explicada",
+    "como": "para que serve e a quem interessa, pela voz de quem fala"
+   }
+  ]
  },
  {
   "codigo": "falar",
@@ -122,7 +150,21 @@
   "antes_de_desmontar": [
    "Tens a frase de abertura dita inteira, a olhar para a câmara?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Directa",
+    "como": "a frase mais forte a abrir e só o essencial da ideia"
+   },
+   {
+    "nome": "Próxima",
+    "como": "guarda as pausas, os sorrisos e o que mostra a pessoa"
+   },
+   {
+    "nome": "Completa",
+    "como": "o raciocínio inteiro, com os exemplos"
+   }
+  ]
  },
  {
   "codigo": "aula",
@@ -162,7 +204,21 @@
    "O quadro ou o ecrã leem-se no vídeo?",
    "O som ficou bom até ao fim da aula?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Completa",
+    "como": "a aula inteira: só saem enganos, repetições e esperas"
+   },
+   {
+    "nome": "Resumida",
+    "como": "só o que é preciso para aplicar o que se ensinou, com as explicações escolhidas inteiras"
+   },
+   {
+    "nome": "Excerto",
+    "como": "um só assunto da aula, entre 30 e 90 segundos, que se perceba sem ver o resto"
+   }
+  ]
  },
  {
   "codigo": "promocao",
@@ -212,6 +268,20 @@
     "nome": "a forma de inscrição",
     "padrao": "\\b(inscri\\w*|inscrev\\w*|link|site|formulario|whatsapp|telefone|mensagem|email|e-mail|reserva\\w*)\\b"
    }
+  ],
+  "versoes": [
+   {
+    "nome": "Rápida",
+    "como": "o que se ganha, quando, onde e como, sem mais"
+   },
+   {
+    "nome": "Emotiva",
+    "como": "as pessoas e o ambiente da formação primeiro, a informação no fim"
+   },
+   {
+    "nome": "Explicada",
+    "como": "o que se aprende e para quem é, com a informação toda"
+   }
   ]
  },
  {
@@ -255,7 +325,21 @@
   "antes_de_desmontar": [
    "Tens planos gerais, de pessoas e de pormenor?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Rápida",
+    "como": "muitos planos curtos, energia alta"
+   },
+   {
+    "nome": "Emotiva",
+    "como": "menos planos e mais longos, com pessoas e reacções"
+   },
+   {
+    "nome": "Contada",
+    "como": "segue o evento do princípio ao fim"
+   }
+  ]
  },
  {
   "codigo": "testemunho",
@@ -289,7 +373,21 @@
   "antes_de_desmontar": [
    "A pessoa autorizou, e viu ou ouviu o que gravou?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Essencial",
+    "como": "só a frase central e o que a explica"
+   },
+   {
+    "nome": "Próxima",
+    "como": "guarda as hesitações e as pausas com emoção"
+   },
+   {
+    "nome": "Completa",
+    "como": "tudo o que a pessoa contou, sem as esperas"
+   }
+  ]
  },
  {
   "codigo": "humor",
@@ -331,7 +429,21 @@
   "antes_de_desmontar": [
    "Tens a reacção filmada, com tempo antes e depois?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Seca",
+    "como": "o mínimo antes da graça, e acaba logo"
+   },
+   {
+    "nome": "Com tempo",
+    "como": "guarda as pausas e as reacções à volta da graça"
+   },
+   {
+    "nome": "A graça primeiro",
+    "como": "abre com a reacção e só depois mostra o que aconteceu"
+   }
+  ]
  },
  {
   "codigo": "aviso",
@@ -367,7 +479,17 @@
   "antes_de_desmontar": [
    "Ficou dito o que muda, quando e o que é preciso fazer?"
   ],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Só o essencial",
+    "como": "o que muda, quando e o que fazer"
+   },
+   {
+    "nome": "Explicada",
+    "como": "também o porquê e a quem interessa"
+   }
+  ]
  },
  {
   "codigo": "outro",
@@ -396,6 +518,20 @@
    "Se aparece verniz ou produto, a cor é igual à verdadeira?"
   ],
   "antes_de_desmontar": [],
-  "precisa": []
+  "precisa": [],
+  "versoes": [
+   {
+    "nome": "Rápida",
+    "como": "só o mais forte, em planos curtos"
+   },
+   {
+    "nome": "Emotiva",
+    "como": "as pessoas, as reacções e as pausas que contam"
+   },
+   {
+    "nome": "Explicada",
+    "como": "tudo o que é preciso para perceber"
+   }
+  ]
  }
 ]

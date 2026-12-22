@@ -10,6 +10,31 @@ pub struct Ia {
     pub decisoes: Vec<Decisao>,
     /// Onde começa cada assunto, nas aulas. Tempos no bruto.
     pub capitulos: Vec<Capitulo>,
+    /// Montagens diferentes do mesmo material, para comparar (`ia/propostas.rs`). Ficam depois de se escolher uma.
+    pub propostas: Vec<Proposta>,
+    /// Porque são menos do que se pediu; vazio = são todas.
+    pub propostas_nota: String,
+    /// Com que material se fizeram (escrito pelo ecrã): se mudou, já não servem.
+    pub propostas_base: String,
+    /// A que está na linha do tempo; vazio = nenhuma.
+    pub em_uso: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Proposta {
+    pub id: String,
+    pub nome: String,
+    /// O que a distingue das outras, numa frase.
+    pub ideia: String,
+    pub duracao_ms: i64,
+    /// Como fica o vídeo, para a ver sem a escolher.
+    pub clips: Vec<TrechoDoBruto>,
+    /// O que se diz nos brutos e não está nesta versão.
+    pub fala_fora: Vec<String>,
+    pub sugestoes: Vec<super::Sugestao>,
+    pub decisoes: Vec<Decisao>,
+    pub capitulos: Vec<Capitulo>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

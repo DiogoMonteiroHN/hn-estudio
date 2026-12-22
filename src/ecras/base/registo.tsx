@@ -22,6 +22,7 @@ import { VerificacaoFinal } from "../ia/VerificacaoFinal"; // olhos
 import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
+import { TresVersoes } from "../ia/TresVersoes"; // olhos
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo"; // olhos
 import { PedirMudancas } from "../ia/PedirMudancas"; // olhos
 import { VerBrutos } from "../ia/VerBrutos"; // olhos
@@ -51,6 +52,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
   { onde: "ia-fez", primeiro: ["decidir", "rever"], Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", Componente: TresVersoes }, // olhos
   { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: EstePlano },

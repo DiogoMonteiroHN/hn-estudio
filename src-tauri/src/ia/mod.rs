@@ -12,4 +12,5 @@ pub mod ordem;
 pub mod pedir;
 pub mod planos;
 pub mod procurar;
+pub mod propostas;
 pub mod ver;

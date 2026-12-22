@@ -19,12 +19,12 @@ export const jaNoProjecto = (p: Projecto, b: Bruto): Bruto | undefined =>
   p.brutos.find((x) => x.original.caminho === b.original.caminho) ??
   p.brutos.find((x) => x.nome === b.nome && x.original.tamanho_bytes === b.original.tamanho_bytes && x.media.duracao_ms === b.media.duracao_ms);
 
-/** Põe o trecho a seguir ao plano `depoisDe` (ou no fim). Sem vídeo montado não faz nada: é a montagem que o escolhe. */
+/** Põe o trecho a seguir ao plano `depoisDe` (`no-inicio` = antes de todos; outro que não exista = no fim). Sem vídeo montado não faz nada: é a montagem que o escolhe. */
 export function comPlanoNoVideo(p: Projecto, brutoId: string, t: { inicio_ms: number; fim_ms: number }, depoisDe: string | null, id: string): Projecto {
   const clips = clipsDeVideo(p);
   if (clips.length === 0 || !p.brutos.some((b) => b.id === brutoId)) return p;
   const novo: Clip = { id, bruto_id: brutoId, entrada_ms: t.inicio_ms, saida_ms: t.fim_ms, posicao_ms: 0, velocidade: 1 };
   const i = clips.findIndex((c) => c.id === depoisDe);
-  const onde = i < 0 ? clips.length : i + 1;
+  const onde = depoisDe === "no-inicio" ? 0 : i < 0 ? clips.length : i + 1;
   return comClips(p, encostar([...clips.slice(0, onde), novo, ...clips.slice(onde)]), true);
 }

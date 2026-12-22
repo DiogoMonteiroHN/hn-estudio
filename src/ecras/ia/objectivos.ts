@@ -8,6 +8,8 @@ export interface Ficha {
   pistas: string[];
   conferir: string[];
   antes_de_desmontar: string[];
+  /** As intenções das versões que se propõem do mesmo material. */
+  versoes: { nome: string; como: string }[];
   /** O que tem de estar dito ou escrito no vídeo. */
   precisa: { nome: string; padrao: string }[];
 }

@@ -54,7 +54,7 @@ export function semEstesCortes(ia: Ia, ids: string[]): Ia {
 export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"] }): Projecto | null {
   const chave = (x: Projecto) => JSON.stringify([x.objectivo, x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
   if (chave(p) !== chave(base)) return null;
-  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, capitulos: r.capitulos ?? [] } };
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, capitulos: r.capitulos ?? [], em_uso: "" } };
 }
 
 /** Junta um pedido por palavras feito sobre `base`. `null` se o que ele mexe mudou entretanto. */

@@ -44,6 +44,27 @@ export interface Ia {
   decisoes: Decisao[];
   /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
   capitulos?: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  /** Montagens diferentes do mesmo material, para comparar (`ia/propostas.ts`). */
+  propostas?: Proposta[];
+  /** Porque são menos do que se pediu; vazio = são todas. */
+  propostas_nota?: string;
+  /** Com que material se fizeram: se mudou, já não servem. */
+  propostas_base?: string;
+  /** A que está na linha do tempo; vazio = nenhuma. */
+  em_uso?: string;
+}
+
+export interface Proposta {
+  id: string;
+  nome: string;
+  ideia: string;
+  duracao_ms: number;
+  clips: { bruto_id: string; inicio_ms: number; fim_ms: number }[];
+  /** O que se diz nos brutos e não está nesta versão. */
+  fala_fora: string[];
+  sugestoes: Sugestao[];
+  decisoes: Decisao[];
+  capitulos: { bruto_id: string; inicio_ms: number; titulo: string }[];
 }
 
 export interface PlanoVisto {

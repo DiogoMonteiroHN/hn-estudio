@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Decisao, Ia, PlanoVisto, Projecto, Sugestao } from "../corte/projecto";
+import type { Bruto, Clip, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -92,6 +92,11 @@ export interface Aprendido {
 export const iaAprendido = (projecto: Projecto | null) => invoke<Aprendido>("ia_aprendido", { projecto });
 export const iaAprender = (chave: string, sim: boolean) => invoke<Aprendido>("ia_aprender", { chave, sim });
 export const iaEsquecer = (chave: string) => invoke<Aprendido>("ia_esquecer", { chave });
+
+export const iaPropostasCusto = (projecto: Projecto) => invoke<number>("ia_propostas_custo", { projecto });
+/** PAGA-SE. Versões diferentes do mesmo material; `nota` diz porque são menos. Não muda o projecto. */
+export const iaPropostas = (projecto: Projecto, duracaoS: [number, number] | null) =>
+  invoke<{ propostas: Proposta[]; nota: string; custou: number }>("ia_propostas", { projecto, duracaoS });
 
 /** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
 export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });
