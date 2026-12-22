@@ -139,8 +139,8 @@ fn trechos_de_fala(palavras: &[Palavra], duracao_ms: i64) -> Vec<(i64, i64)> {
     let mut v: Vec<(i64, i64)> = Vec::new();
     for w in palavras {
         let t = w.texto.trim();
-        // «[Música]», «(risos)» ou só pontuação não são fala.
-        if t.starts_with(['[', '(']) || !t.chars().any(char::is_alphanumeric) {
+        // Só pontuação não é fala. As etiquetas («[Música]») já saíram à entrada: `fala::sem_etiquetas`.
+        if !t.chars().any(char::is_alphanumeric) {
             continue;
         }
         let (i, f) = ((w.inicio_ms - FOLGA_MS).max(0), (w.fim_ms + FOLGA_MS).min(duracao_ms));
@@ -613,9 +613,10 @@ mod testes {
     #[test]
     fn trechos_de_fala_juntam_e_ignoram_o_que_nao_e_fala() {
         let w = |t: &str, i, f| Palavra { texto: t.into(), inicio_ms: i, fim_ms: f, confianca: None };
-        let v = [w("olá", 1000, 1300), w("a", 1500, 1600), w("[Música]", 3000, 4000), w("…", 4500, 4600), w("fim", 9900, 10_050)];
-        assert_eq!(trechos_de_fala(&v, 10_000), vec![(900, 1700), (9800, 10_000)]);
-        assert!(so_a_fala(&v[2..4], 10_000).is_none());
+        let v = [w("olá", 1000, 1300), w("a", 1500, 1600), w("[Música]", 3000, 4000), w("…", 4500, 4600), w("(olá", 6000, 6300), w("fim", 9900, 10_050)];
+        let v = super::super::fala::sem_etiquetas(v.to_vec());
+        assert_eq!(trechos_de_fala(&v, 10_000), vec![(900, 1700), (5900, 6400), (9800, 10_000)]);
+        assert!(so_a_fala(&[w("…", 4500, 4600)], 10_000).is_none());
     }
 
     #[test]
