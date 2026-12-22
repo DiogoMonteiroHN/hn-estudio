@@ -294,7 +294,7 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
             c.args(["-vf", &filtro(b, dim, "yuv420p")]).args(super::exportar::args_codificador(codec));
         }
         // Todas as imagens, cada uma no seu tempo: nem repetir nem saltar para acertar as imagens por segundo.
-        c.args(["-g", &gop, "-fps_mode", "passthrough", "-enc_time_base:v", "-1"]);
+        c.args(["-g", &gop, "-fps_mode", "passthrough", "-enc_time_base:v", "demux"]); // «-1» deixou de existir no ffmpeg 8
         c.args(["-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "256k"]);
         // A curva vai também escrita no ficheiro, para quem o encontrar no Drive sem o projecto.
         let cor = &b.media.cor;

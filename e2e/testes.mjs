@@ -445,7 +445,10 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
 
     await browser.execute(() => (document.querySelector(".corte-textos").open = true));
     const campo = await browser.$(".corte-textos li input");
-    await campo.setValue("Corrigido à mão");
+    // Como uma pessoa: o `setValue` limpa o campo e sai dele antes de escrever, o que apagava a legenda.
+    await campo.click();
+    await browser.keys(["Control", "a"]);
+    await browser.keys("Corrigido à mão");
     await browser.keys("Enter");
     await browser.waitUntil(async () => (await textoDoEcra(browser)).includes("por ti"), { timeout: 5000, interval: 200, timeoutMsg: "a correcção da legenda não ficou" });
     await browser.waitUntil(async () => (await (await browser.$(".corte-textos li input")).getValue()).startsWith("Corrigido"), {

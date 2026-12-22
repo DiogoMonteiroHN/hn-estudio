@@ -145,6 +145,11 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Resul
     let antes = momentos(&cru.0)?;
     let Some(sala) = ruido(&antes) else { return Ok(None) }; // silêncio digital: não há o que tratar
     let fala: Vec<usize> = (0..antes.len()).filter(|i| db(antes[*i]) > sala + 10.0).collect();
+    // Sem fala não há voz a realçar: o ganho do realce só levantava a sala (de −57 para −23 dB, 22/12/2026).
+    let s = &Som { realcar: s.realcar && !fala.is_empty(), ..s.clone() };
+    if !trata(s) {
+        return Ok(None);
+    }
     let voz = nivel(&antes, &fala).unwrap_or(sala);
     // 3. Trata-se e devolve-se à voz o volume que tinha.
     let meio = Parcial(final_.with_extension("meio.parcial.mp4"));
@@ -154,9 +159,9 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Resul
     let f = format!("aformat=sample_fmts=fltp,{}", filtros(s, sala, voz, if s.limpar == Limpeza::Nao { 0 } else { atraso() }));
     a.extend(os(&["-af", &f, "-c:a", "alac", "-sample_fmt", "s32p"]));
     passo(a, &meio.0, cancelar)?;
-    // Sem fala não há voz a que acertar: fica como saiu (o realce, sem voz, não se aplica ao volume).
+    // Sem fala não há voz a que acertar: fica como saiu.
     let depois = nivel(&momentos(&meio.0)?, &fala);
-    let acerto = depois.map(|d| voz - d).filter(|_| !fala.is_empty()).unwrap_or(0.0).clamp(-40.0, 40.0);
+    let acerto = depois.map(|d| voz - d).unwrap_or(0.0).clamp(-40.0, 40.0);
     let parcial = Parcial(final_.with_extension("parcial.mp4"));
     let mut a = os(&["-i"]);
     a.push(meio.0.clone().into());
@@ -309,6 +314,26 @@ pub(super) mod testes {
         assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
         b.media.audio = None;
         assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Planos só com ruído de sala (mãos a trabalhar, produto): o realce não tem voz e não pode levantar a sala.
+    #[test]
+    fn sem_fala_o_realce_nao_levanta_a_sala() {
+        let pasta = std::env::temp_dir().join(format!("hn-som-{}", crate::projecto::novo_id()));
+        let mut b = bruto_com_ruido(&pasta);
+        let sala = pasta.join("sala.mov");
+        ffmpeg(&["-f", "lavfi", "-i", "color=s=64x64:d=6", "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.01:d=6:r=48000:seed=5",
+                 "-c:v", "libx264", "-c:a", "pcm_s16le", sala.to_str().unwrap()]);
+        b.original.caminho = sala.to_string_lossy().into();
+        let nao = AtomicBool::new(false);
+        let antes = rms(&pcm(&sala), 1.0, 5.0);
+        for limpar in [Limpeza::Nao, Limpeza::Muito] {
+            let s = Som { limpar, realcar: true, ..Default::default() };
+            let f = tratado(&pasta.join("c"), &b, &s, &nao).unwrap().unwrap_or(sala.clone());
+            let depois = rms(&pcm(&f), 1.0, 5.0);
+            assert!(depois < antes + 1.0, "{limpar:?}: a sala passou de {antes:.1} para {depois:.1} dB");
+        }
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }
