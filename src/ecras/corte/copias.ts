@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Bruto } from "./projecto";
+import type { Bruto, Projecto } from "./projecto";
 
 interface CopiaLeve {
   bruto_id: string;
@@ -25,6 +25,8 @@ export type EstadoCopia =
 
 const copiaLeve = (bruto: Bruto) => invoke<CopiaLeve>("corte_copia_leve", { bruto });
 const estadoDaCache = () => invoke<EstadoCache>("corte_copias_estado");
+/** Mantém a cache abaixo do tecto (copias.rs), sem tocar no que este projecto usa. */
+const arrumarCache = (projecto: Projecto) => invoke<unknown>("corte_copias_arrumar", { projecto });
 const limparCache = () => invoke<number>("corte_copias_limpar");
 
 /** O que muda a cópia: outro ficheiro, ou passar a (ou deixar de) ser S-Log3. */
@@ -35,7 +37,8 @@ const chaveDe = (b: Bruto) => {
 
 const A_ESPERA: EstadoCopia = { tipo: "a_espera" };
 
-export function useCopias(brutos: Bruto[], primeiro: string | null) {
+export function useCopias(projecto: Projecto, primeiro: string | null) {
+  const { brutos } = projecto;
   const [estados, setEstados] = useState<Record<string, EstadoCopia>>({});
   const [cache, setCache] = useState<EstadoCache | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -82,6 +85,17 @@ export function useCopias(brutos: Bruto[], primeiro: string | null) {
         lerCache();
       });
   }, [brutos, estados, ocupado, primeiro, lerCache]);
+
+  // Com tudo feito, arruma a cache: uma vez por conjunto de cópias, para as deste projecto contarem como usadas agora.
+  const projectoAgora = useRef(projecto);
+  projectoAgora.current = projecto;
+  const feitas = brutos.length > 0 && !ocupado && brutos.every((b) => estados[chaveDe(b)]) ? brutos.map(chaveDe).join("\n") : null;
+  useEffect(() => {
+    if (!feitas) return;
+    arrumarCache(projectoAgora.current)
+      .then(lerCache)
+      .catch(() => undefined); // não é urgente: tenta-se outra vez na próxima
+  }, [feitas, lerCache]);
 
   const porBruto = useMemo(
     () => Object.fromEntries(brutos.map((b) => [b.id, estados[chaveDe(b)] ?? A_ESPERA])) as Record<string, EstadoCopia>,

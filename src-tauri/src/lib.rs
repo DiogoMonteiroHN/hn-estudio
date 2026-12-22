@@ -73,6 +73,7 @@ pub fn run() {
             corte::copias::corte_copia_leve,
             corte::copias::corte_copias_estado,
             corte::copias::corte_copias_limpar,
+            corte::copias::corte_copias_arrumar,
             // F4 · capa
             capa::capa_guardar,
             capa::capa_abrir_pasta,

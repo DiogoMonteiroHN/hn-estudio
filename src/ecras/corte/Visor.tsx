@@ -34,7 +34,7 @@ export function Visor({ projecto }: PropsDoExtra) {
   );
 
   const [primeiro, setPrimeiro] = useState<string | null>(null);
-  const copias = useCopias(brutos, primeiro);
+  const copias = useCopias(projecto, primeiro);
   const urlDe = useCallback(
     (id: string) => {
       const c = copias.porBruto[id];

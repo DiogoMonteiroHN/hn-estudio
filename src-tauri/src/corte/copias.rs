@@ -8,24 +8,29 @@
 //!   original: se o original mudar, faz-se outra; escrita em `.parcial.mp4` e renomeada no fim.
 //! Os originais nunca se tocam (só se lêem).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 use super::{cor, exportar, ferramentas};
-use crate::projecto::Bruto;
+use crate::projecto::{Bruto, Projecto};
 
 /// Lado menor da cópia, em píxeis.
 pub const LADO_MENOR: u32 = 720;
 /// Imagens-chave por segundo (aprox.): `-g` = fps / 2.
 const CHAVES_POR_SEGUNDO: f64 = 2.0;
+/// Quanto disco podem ocupar as cópias (a ~3 Mbit/s, 20 GB dão umas 15 horas de brutos).
+pub const TECTO_DA_CACHE: u64 = 20_000_000_000;
+/// Um `.parcial.mp4` parado há mais do que isto ficou de um fecho a meio: já ninguém o está a escrever.
+const PARCIAL_ABANDONADO: Duration = Duration::from_secs(10 * 60);
+const FIM_PARCIAL: &str = ".parcial.mp4";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct CopiaLeve {
@@ -114,26 +119,44 @@ fn segundos_de(data: Option<&str>) -> u64 {
     data.and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok()).map(|d| d.timestamp().max(0) as u64).unwrap_or(0)
 }
 
-/// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
-pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
-    let original = PathBuf::from(&b.original.caminho);
-    // Com o disco desligado, a cópia que já existir ainda serve: a chave faz-se com o tamanho e a data guardados.
-    let (tamanho, modificado, no_disco) = match fs::metadata(&original) {
+/// Tamanho e data (s) de um ficheiro. Com o disco desligado valem os que o projecto guardou: a cópia que já existir
+/// ainda serve. O terceiro valor diz se o ficheiro está lá.
+fn tamanho_e_data(caminho: &str, guardado: (u64, Option<&str>)) -> (u64, u64, bool) {
+    match fs::metadata(caminho) {
         Ok(m) => {
             let s = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
             (m.len(), s, true)
         }
-        Err(_) => (b.original.tamanho_bytes, segundos_de(b.original.modificado_em.as_deref()), false),
-    };
-    // Só o S-Log3 muda a imagem: escolher «Rec.709» num bruto por saber não obriga a refazer a cópia.
+        Err(_) => (guardado.0, segundos_de(guardado.1), false),
+    }
+}
+
+/// Curva e gamut que mudam a imagem. Só o S-Log3 a muda: escolher «Rec.709» num bruto por saber não obriga a
+/// refazer a cópia.
+fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
     let curva = b.media.cor.curva.as_deref().filter(|c| *c == "s-log3");
-    let gamut = curva.and(b.media.cor.gamut.as_deref());
-    let k = chave(&b.original.caminho, tamanho, modificado, curva, gamut);
+    (curva, curva.and(b.media.cor.gamut.as_deref()))
+}
+
+/// Chave da cópia de um bruto, e se o original está no disco.
+fn chave_do_bruto(b: &Bruto) -> (String, bool) {
+    let (tamanho, modificado, no_disco) =
+        tamanho_e_data(&b.original.caminho, (b.original.tamanho_bytes, b.original.modificado_em.as_deref()));
+    let (curva, gamut) = cor_do_bruto(b);
+    (chave(&b.original.caminho, tamanho, modificado, curva, gamut), no_disco)
+}
+
+/// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
+pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
+    let original = PathBuf::from(&b.original.caminho);
+    let (curva, gamut) = cor_do_bruto(b);
+    let (k, no_disco) = chave_do_bruto(b);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
     let t = tranca(&k);
     let _guarda = t.lock().unwrap();
     if final_.is_file() {
+        marcar_uso(&final_);
         return Ok(CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 });
     }
     if !no_disco {
@@ -203,19 +226,91 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     })
 }
 
-/// Tamanho da cache e número de cópias.
+/// Um ficheiro .mp4 da pasta das cópias (nunca pastas nem atalhos).
+struct Ficheiro {
+    nome: String,
+    caminho: PathBuf,
+    bytes: u64,
+    /// Última vez que serviu: a data do ficheiro, que `marcar_uso` actualiza.
+    usado: SystemTime,
+}
+
+fn ficheiros(pasta_cache: &Path) -> Vec<Ficheiro> {
+    let Ok(lista) = fs::read_dir(pasta_cache) else { return Vec::new() };
+    lista
+        .flatten()
+        .filter_map(|e| {
+            let nome = e.file_name().into_string().ok().filter(|n| n.ends_with(".mp4"))?;
+            let m = fs::symlink_metadata(e.path()).ok().filter(|m| m.is_file())?;
+            Some(Ficheiro { nome, caminho: e.path(), bytes: m.len(), usado: m.modified().unwrap_or(UNIX_EPOCH) })
+        })
+        .collect()
+}
+
+/// Tamanho da cache e número de cópias prontas.
 pub fn medir(pasta_cache: &Path) -> (u64, usize) {
-    let mut total = 0;
-    let mut n = 0;
-    if let Ok(lista) = fs::read_dir(pasta_cache) {
-        for e in lista.flatten() {
-            if e.path().extension().and_then(|x| x.to_str()) == Some("mp4") {
-                total += e.metadata().map(|m| m.len()).unwrap_or(0);
-                n += 1;
-            }
+    let f = ficheiros(pasta_cache);
+    (f.iter().map(|x| x.bytes).sum(), f.iter().filter(|x| !x.nome.ends_with(FIM_PARCIAL)).count())
+}
+
+/// Dá a cópia por usada agora. Falhar não faz mal: só fica com a data antiga.
+fn marcar_uso(ficheiro: &Path) {
+    if let Ok(f) = fs::OpenOptions::new().append(true).open(ficheiro) {
+        let _ = f.set_modified(SystemTime::now());
+    }
+}
+
+/// Nomes das cópias que este projecto usa: as dos brutos e a da música (mesma fórmula de `musica.rs`).
+pub fn nomes_do_projecto(p: &Projecto) -> HashSet<String> {
+    let brutos = p.brutos.iter().map(|b| format!("{}.mp4", chave_do_bruto(b).0));
+    let musicas = p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()).map(|m| {
+        let (tamanho, modificado, _) = tamanho_e_data(&m.caminho, (0, None));
+        format!("musica-{}.mp4", chave(&m.caminho, tamanho, modificado, None, None))
+    });
+    brutos.chain(musicas).collect()
+}
+
+#[derive(Debug, Default, Serialize, PartialEq)]
+pub struct Arrumacao {
+    pub apagadas: usize,
+    pub libertados: u64,
+}
+
+/// Mantém a cache abaixo de `tecto`: apaga primeiro as cópias usadas há mais tempo, nunca uma de `em_uso` (mesmo que
+/// sozinhas passem do tecto) nem uma que se esteja a fazer. Tira também os parciais abandonados. Só mexe em
+/// ficheiros .mp4 directamente dentro da pasta da cache.
+pub fn arrumar(pasta_cache: &Path, tecto: u64, em_uso: &HashSet<String>, agora: SystemTime) -> Arrumacao {
+    let mut feito = Arrumacao::default();
+    let mut apagar = |f: &Ficheiro| {
+        // Com a tranca da chave: se alguém a tiver, a cópia está a ser feita ou entregue agora.
+        let t = tranca(f.nome.trim_end_matches(".mp4").trim_end_matches(".parcial"));
+        let livre = t.try_lock();
+        if livre.is_err() || fs::remove_file(&f.caminho).is_err() {
+            return false; // no Windows, um ficheiro aberto não se deixa apagar: fica para a próxima
+        }
+        feito.apagadas += 1;
+        feito.libertados += f.bytes;
+        true
+    };
+    let (parciais, mut prontas): (Vec<_>, Vec<_>) =
+        ficheiros(pasta_cache).into_iter().partition(|f| f.nome.ends_with(FIM_PARCIAL));
+    let mut total: u64 = prontas.iter().map(|f| f.bytes).sum();
+    for f in &parciais {
+        let abandonado = agora.duration_since(f.usado).is_ok_and(|d| d > PARCIAL_ABANDONADO);
+        if !abandonado || !apagar(f) {
+            total += f.bytes;
         }
     }
-    (total, n)
+    prontas.sort_by_key(|f| f.usado);
+    for f in &prontas {
+        if total <= tecto {
+            break;
+        }
+        if !em_uso.contains(&f.nome) && apagar(f) {
+            total -= f.bytes;
+        }
+    }
+    feito
 }
 
 #[derive(Debug, Serialize)]
@@ -247,6 +342,19 @@ pub fn corte_copias_estado(app: tauri::AppHandle) -> Result<EstadoCache, String>
     Ok(EstadoCache { pasta: p.display().to_string(), bytes, copias })
 }
 
+/// Depois de as cópias de um projecto estarem prontas: dá-as por usadas e arruma a cache (ver `arrumar`).
+#[tauri::command]
+pub async fn corte_copias_arrumar(app: tauri::AppHandle, projecto: Projecto) -> Result<Arrumacao, String> {
+    let p = pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let em_uso = nomes_do_projecto(&projecto);
+        em_uso.iter().for_each(|n| marcar_uso(&p.join(n)));
+        arrumar(&p, TECTO_DA_CACHE, &em_uso, SystemTime::now())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Apaga as cópias leves (só a cache; os originais não se tocam). Devolve os bytes libertados.
 #[tauri::command]
 pub fn corte_copias_limpar(app: tauri::AppHandle) -> Result<u64, String> {
@@ -270,6 +378,89 @@ mod testes {
         assert_ne!(a, chave("E:/C0001.MP4", 100, 2, Some("s-log3"), None));
         assert_ne!(a, chave("E:/C0001.MP4", 100, 1, Some("rec709"), None));
         assert_eq!(a.len(), 16);
+    }
+
+    fn ficheiro(pasta: &Path, nome: &str, bytes: usize, idade_min: u64, agora: SystemTime) {
+        let f = fs::File::create(pasta.join(nome)).unwrap();
+        f.set_len(bytes as u64).unwrap();
+        f.set_modified(agora - Duration::from_secs(idade_min * 60)).unwrap();
+    }
+
+    fn nomes(pasta: &Path) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(pasta).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn arrumar_apaga_as_mais_antigas_e_poupa_as_do_projecto() {
+        let raiz = std::env::temp_dir().join(format!("hn-tecto-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let pasta = raiz.join("copias");
+        fs::create_dir_all(pasta.join("pasta.mp4")).unwrap();
+        let agora = SystemTime::now();
+        ficheiro(&raiz, "original.mp4", 500, 9999, agora); // fora da cache
+        ficheiro(&pasta, "em-uso.mp4", 100, 900, agora); // a mais antiga, mas o projecto usa-a
+        ficheiro(&pasta, "velha.mp4", 100, 800, agora);
+        ficheiro(&pasta, "a-fazer-se.mp4", 100, 700, agora);
+        ficheiro(&pasta, "musica-velha.mp4", 100, 600, agora);
+        ficheiro(&pasta, "nova.mp4", 100, 5, agora);
+        ficheiro(&pasta, "x.parcial.mp4", 100, 30, agora); // de um fecho a meio
+        ficheiro(&pasta, "y.parcial.mp4", 100, 1, agora); // a fazer-se agora
+        ficheiro(&pasta, "sgamut3.cube", 100, 9999, agora);
+        let em_uso = HashSet::from(["em-uso.mp4".to_string()]);
+        let t = tranca("a-fazer-se");
+        let guarda = t.lock().unwrap();
+
+        // Abaixo do tecto só sai o parcial abandonado.
+        assert_eq!(arrumar(&pasta, 10_000, &em_uso, agora), Arrumacao { apagadas: 1, libertados: 100 });
+        // 600 bytes para 400: saem a velha e a música velha (a que está a ser feita salta-se).
+        assert_eq!(arrumar(&pasta, 400, &em_uso, agora), Arrumacao { apagadas: 2, libertados: 200 });
+        assert_eq!(nomes(&pasta), ["a-fazer-se.mp4", "em-uso.mp4", "nova.mp4", "pasta.mp4", "sgamut3.cube", "y.parcial.mp4"]);
+        drop(guarda);
+        // Nem com tecto zero se apaga o que o projecto usa, o que se está a fazer, nem nada fora da cache.
+        arrumar(&pasta, 0, &em_uso, agora);
+        assert_eq!(nomes(&pasta), ["em-uso.mp4", "pasta.mp4", "sgamut3.cube", "y.parcial.mp4"]);
+        assert!(raiz.join("original.mp4").is_file());
+
+        // Usar uma cópia fá-la passar para o fim da fila.
+        ficheiro(&pasta, "b.mp4", 100, 50, agora);
+        marcar_uso(&pasta.join("em-uso.mp4"));
+        arrumar(&pasta, 200, &HashSet::new(), agora);
+        assert_eq!(nomes(&pasta), ["em-uso.mp4", "pasta.mp4", "sgamut3.cube", "y.parcial.mp4"]);
+        fs::remove_dir_all(&raiz).unwrap();
+    }
+
+    /// O nome que se protege tem de ser o do ficheiro que `musica.rs` (F2) faz.
+    #[test]
+    fn protege_a_copia_da_musica_do_projecto() {
+        if ferramentas::versao("ffmpeg").is_err() {
+            eprintln!("sem ffmpeg: teste saltado");
+            return;
+        }
+        let pasta = std::env::temp_dir().join(format!("hn-tecto-musica-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pasta);
+        fs::create_dir_all(&pasta).unwrap();
+        let som = pasta.join("m.wav");
+        assert!(ferramentas::comando("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2"])
+            .arg(&som)
+            .status()
+            .unwrap()
+            .success());
+        let mut p = crate::projecto::novo("música", None);
+        super::super::musica::definir(&mut p, Some(super::super::musica::ler(&som).unwrap()));
+        let v = p.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == crate::projecto::TipoFaixa::Video).unwrap();
+        v.clips = vec![serde_json::from_value(serde_json::json!({
+            "id": "c", "bruto_id": "b", "entrada_ms": 0, "saida_ms": 2000, "posicao_ms": 0, "velocidade": 1.0
+        }))
+        .unwrap()];
+        let cache = pasta.join("copias");
+        super::super::musica::para_o_visor(&cache, &p).unwrap().expect("cópia da música");
+        let feitos: Vec<String> = nomes(&cache).into_iter().filter(|n| n.ends_with(".mp4")).collect();
+        assert_eq!(feitos.len(), 1, "{feitos:?}");
+        assert!(nomes_do_projecto(&p).contains(&feitos[0]), "{feitos:?}");
+        fs::remove_dir_all(&pasta).unwrap();
     }
 
     #[test]
