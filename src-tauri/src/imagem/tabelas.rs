@@ -223,15 +223,16 @@ impl Tabelas {
 
 // ── Para o visor ──
 
-/// Números de 32 bits (little-endian). Cabeçalho de 16: versão, pontos, lado do cubo (0 = não há), há `acerto` (0/1),
-/// nitidez, cantos, grão, a matriz (9 números, por linhas). Depois `curva`, `acerto` e `cubo`, três números por ponto.
+/// Números de 32 bits (little-endian). Cabeçalho de 18: versão, pontos, lado do cubo (0 = não há), há `acerto` (0/1),
+/// nitidez, cantos, grão, a matriz (9 números, por linhas), halo e profundidade. Depois `curva`, `acerto` e `cubo`, três números por ponto.
 /// Lido em `src/ecras/imagem/motor.ts`.
 pub fn para_o_visor(ajuste: Option<AjusteDeCor>, imagem: Option<ImagemDoClip>, isolar: bool) -> Vec<u8> {
     let imagem = imagem.map(ImagemDoClip::limitada).unwrap_or_default();
     let t = fazer(&ajuste.map(AjusteDeCor::limitado).unwrap_or_default(), Some(&imagem), isolar);
-    let mut v: Vec<f32> = vec![1.0, PONTOS as f32, if t.cubo.is_some() { LADO as f32 } else { 0.0 }, if t.acerto.is_some() { 1.0 } else { 0.0 }];
+    let mut v: Vec<f32> = vec![2.0, PONTOS as f32, if t.cubo.is_some() { LADO as f32 } else { 0.0 }, if t.acerto.is_some() { 1.0 } else { 0.0 }];
     v.extend([imagem.nitidez, imagem.cantos, imagem.grao].map(|x| x as f32));
     v.extend(t.matriz.iter().flatten());
+    v.extend([imagem.halo, imagem.profundidade].map(|x| x as f32));
     for tabela in [Some(&t.curva), t.acerto.as_ref(), t.cubo.as_ref()].into_iter().flatten() {
         v.extend(tabela.iter().flatten());
     }
@@ -325,8 +326,8 @@ mod testes {
         let i = ImagemDoClip { rodas: Some(Rodas { meios: [0.1; 4], ..Default::default() }), uma_cor: Some(UmaCor { tom: 10.0, ..VERMELHO }), cantos: 40.0, ..Default::default() };
         let b = para_o_visor(None, Some(i), false);
         let n = |k: usize| f32::from_le_bytes(b[4 * k..4 * k + 4].try_into().unwrap());
-        assert_eq!((n(0), n(1), n(2), n(3), n(5)), (1.0, 1024.0, 33.0, 1.0, 40.0));
-        assert_eq!(b.len(), 4 * (16 + 3 * (2 * PONTOS + LADO * LADO * LADO)));
-        assert_eq!(para_o_visor(None, None, false).len(), 4 * (16 + 3 * PONTOS));
+        assert_eq!((n(0), n(1), n(2), n(3), n(5)), (2.0, 1024.0, 33.0, 1.0, 40.0));
+        assert_eq!(b.len(), 4 * (18 + 3 * (2 * PONTOS + LADO * LADO * LADO)));
+        assert_eq!(para_o_visor(None, None, false).len(), 4 * (18 + 3 * PONTOS));
     }
 }

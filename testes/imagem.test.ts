@@ -41,11 +41,11 @@ test("a curva desenhada é a que se aplica", () => {
 });
 
 test("tabelas cortadas a meio ou de outra versão não se usam", () => {
-  const v = new Float32Array(16 + 3 * 4);
-  v.set([1, 4]);
+  const v = new Float32Array(18 + 3 * 4);
+  v.set([2, 4]);
   assert.equal(lerTabelas(v.buffer).curva.length, 12);
   assert.throws(() => lerTabelas(v.slice(0, 20).buffer));
-  v[0] = 2;
+  v[0] = 1;
   assert.throws(() => lerTabelas(v.buffer));
 });
 

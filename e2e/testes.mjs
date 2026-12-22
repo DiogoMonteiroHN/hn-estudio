@@ -599,6 +599,16 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     if ((await clicarBotao(browser, "Antes | depois")) !== "ok") throw new Error("botão «Antes | depois» indisponível");
     await browser.pause(300);
     await foto("928-cor");
+    // Igualar os planos: o vídeo de teste não tem mãos. Interessa que se meça de verdade e que diga o que viu, sem erro.
+    if ((await clicarBotao(browser, "Comparar com os outros planos")) !== "ok") throw new Error("botão «Comparar com os outros planos» indisponível");
+    const comparado = () => browser.execute(() => {
+      const c = document.querySelector('section[aria-label="O vídeo todo"]');
+      return c?.querySelector(".im-acertos, .corte-aviso")?.textContent ?? null;
+    });
+    await browser.waitUntil(async () => Boolean(await comparado()), { timeout: 90_000, interval: 300, timeoutMsg: "não acabou de comparar a cor dos planos" });
+    const diz = await comparado();
+    console.log(`[cor] comparar os planos: ${diz}`);
+    if (!/pele|iguais|diferença|Igualar/.test(diz)) throw new Error(`comparar os planos falhou: ${diz}`);
   });
 
   // Imagem: com acabamento profissional o visor passa a ser desenhado pela placa gráfica e o vídeo pelo motor. Guarda-se
@@ -607,7 +617,7 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   await passo("cor profissional: rodas, gráficos, cantos escuros, efeitos e luz no visor", async () => {
     if ((await clicarBotao(browser, "Profissional")) !== "ok") throw new Error("botão «Profissional» indisponível");
     await esperarTexto(browser, "Rodas de cor", 5000, "a Cor não mostrou as ferramentas profissionais");
-    await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento").click());
+    await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento deste plano").click());
     await (await browser.$("#im-cantos")).waitForExist({ timeout: 5000 });
     await browser.execute(() => {
       const c = document.querySelector("#im-cantos");
@@ -725,6 +735,30 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await foto("92855-passo");
     await browser.execute(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Desfazer").click());
     await browser.waitUntil(() => browser.execute(() => !document.querySelector("img.visor-motion")), { timeout: 5000, interval: 200, timeoutMsg: "«Desfazer» não a tirou" });
+  });
+
+  // O acabamento do vídeo todo entra por cima de tudo o que o plano já tem: guarda-se outra vez o que o visor mostra.
+  await passo("acabamento do vídeo todo: halo e profundidade no visor", async () => {
+    await separador(browser, "Cor");
+    await browser.execute(() => [...document.querySelectorAll(".im-seccao summary")].find((x) => x.textContent === "Acabamento do vídeo todo").click());
+    for (const id of ["im-video-halo", "im-video-profundidade"]) {
+      await (await browser.$(`#${id}`)).waitForExist({ timeout: 5000 });
+      await browser.execute((q) => {
+        const c = document.querySelector(`#${q}`);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, "80");
+        c.dispatchEvent(new Event("input", { bubbles: true }));
+        c.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      }, id);
+      await browser.pause(800);
+      const ficou = await browser.execute((q) => document.querySelector(`#${q}`)?.value, id);
+      if (ficou !== "80") throw new Error(`o acabamento «${id}» ficou a ${ficou}`);
+    }
+    await browser.execute(() => document.querySelector(".visor-regua").focus());
+    await browser.keys("Home");
+    for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");
+    await browser.pause(1500);
+    if (noVisor) noVisor = { t: (await visor(browser)).t, cores: await coresNoVisor(browser) };
+    await foto("92857-acabamento");
   });
 
   // Uma transição para o terceiro plano: o visor junta os dois, e o vídeo tem de sair igual a meio dela.

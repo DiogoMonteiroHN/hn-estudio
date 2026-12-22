@@ -18,6 +18,7 @@ import { EstiloEMusica } from "../ritmo/EstiloEMusica"; // ritmo
 import { ChegouDaPasta } from "../ritmo/PastaVigiada"; // ritmo
 import { AberturasELinguas } from "../ritmo/AberturasELinguas"; // ritmo
 import { GuardarReceita } from "../ritmo/GuardarReceita"; // ritmo
+import { VideoTodo } from "../imagem/AcabamentoDoVideo";
 import { CorProfissional, VisuaisProntos } from "../imagem/CorProfissional"; // imagem
 import { ConferirAntesDeDesmontar } from "../ia/Conferir"; // olhos
 import { MontarEmLote } from "../ia/MontarEmLote"; // olhos
@@ -102,6 +103,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "cor", modo: "simples", Componente: VisuaisProntos }, // imagem
   { onde: "cor", modo: "simples", Componente: CorSimples },
   { onde: "cor", modo: "simples", Componente: CorDaCamara }, // ritmo: só com várias câmaras
+  { onde: "cor", modo: "simples", Componente: VideoTodo }, // imagem
   { onde: "cor", modo: "profissional", Componente: CorProfissional }, // imagem
   { onde: "efeitos", modo: "simples", Componente: PassagemSimples }, // imagem
   { onde: "efeitos", modo: "simples", Componente: EfeitosSimples }, // imagem

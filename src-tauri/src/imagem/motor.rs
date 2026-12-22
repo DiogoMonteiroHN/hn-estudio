@@ -1,5 +1,5 @@
 //! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, luz (`luz.rs`), efeitos (a lista de
-//! desenhos vem de `efeitos.rs`) e grão, por esta ordem. O visor faz as mesmas
+//! desenhos vem de `efeitos.rs`), halo e profundidade (`pelicula.rs`) e grão, por esta ordem. O visor faz as mesmas
 //! contas num programa da placa gráfica (`src/ecras/imagem/motor.ts`): **mudar aqui obriga a mudar lá**, e
 //! `scripts/comparar-imagem` compara os dois ponto a ponto.
 //!
@@ -9,6 +9,7 @@
 use super::efeitos::{Desenho, Mistura, Plana, Quadro};
 use super::folhas::Folha;
 use super::luz;
+use super::pelicula;
 use super::transicoes::{self, Passagem};
 use crate::projecto::ImagemDoClip;
 
@@ -29,6 +30,8 @@ pub struct Trecho {
     pub nitidez: f32,
     pub cantos: f32,
     pub grao: f32,
+    pub halo: f32,
+    pub profundidade: f32,
     /// Um por fotograma do trecho; vazio = sem efeitos. Os primeiros `antes` são de antes do princípio (numa passagem).
     pub quadros: Vec<Quadro>,
     pub antes: usize,
@@ -37,7 +40,7 @@ pub struct Trecho {
 impl Trecho {
     pub fn novo(imagens: usize, i: Option<&ImagemDoClip>, quadros: Vec<Quadro>) -> Self {
         let de = |f: fn(&ImagemDoClip) -> f64| i.map_or(0.0, |i| f(i) as f32 / 100.0);
-        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao), quadros, antes: 0 }
+        Trecho { imagens, nitidez: de(|i| i.nitidez), cantos: de(|i| i.cantos), grao: de(|i| i.grao), halo: de(|i| i.halo), profundidade: de(|i| i.profundidade), quadros, antes: 0 }
     }
 
     fn sem_acabamento(&self) -> bool {
@@ -66,6 +69,7 @@ pub struct Rascunho {
     linhas: Vec<f32>,
     grao: [Vec<f32>; 2],
     copia: Vec<u8>,
+    pelicula: pelicula::Grelha,
 }
 
 /// Ruído de um ponto, igual no visor: só contas de inteiros de 32 bits.
@@ -171,7 +175,8 @@ impl Motor {
         let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
         let com_luz = quadro.and_then(|q| q.luz).filter(|z| z.muda());
         let camadas = quadro.and_then(|q| q.separacao.as_ref()).filter(|z| z.quanto > 0.0);
-        if desenhos.is_empty() && com_luz.is_none() && camadas.is_none() {
+        let com_pelicula = t.halo > 0.0 || t.profundidade > 0.0;
+        if desenhos.is_empty() && com_luz.is_none() && camadas.is_none() && !com_pelicula {
             return self.acabar(t, n, imagem, r, true, true);
         }
         // A luz e os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
@@ -187,6 +192,9 @@ impl Motor {
                 (Some(onde), Some((z, m))) => crate::camadas::juntar::mascarar(imagem, &mut placa, l, a, z, m, onde, por),
                 _ => por(imagem),
             }
+        }
+        if com_pelicula {
+            pelicula::aplicar(imagem, l, a, t.halo, t.profundidade, &mut r.pelicula);
         }
         self.acabar(t, n, imagem, r, false, true);
     }
@@ -435,7 +443,7 @@ mod testes {
         Motor::novo(l, a, vec![t], vec![]).tratar(n, &mut v, &mut Rascunho::default());
         v
     }
-    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, quadros: vec![], antes: 0 };
+    const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, halo: 0.0, profundidade: 0.0, quadros: vec![], antes: 0 };
 
     /// Sem rotação vai pelo caminho curto: tem de dar o mesmo que o comprido (que se força com uma rotação que não se vê).
     #[test]

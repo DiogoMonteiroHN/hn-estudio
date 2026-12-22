@@ -19,20 +19,22 @@ export interface Tabelas {
   nitidez: number;
   cantos: number;
   grao: number;
+  halo: number;
+  profundidade: number;
 }
 
 /** Lê o que o comando `imagem_tabelas` devolve (o formato está em `tabelas.rs`, `para_o_visor`). */
 export function lerTabelas(bytes: ArrayBuffer): Tabelas {
   const v = new Float32Array(bytes);
-  if (v[0] !== 1) throw new Error("tabelas de cor de outra versão");
+  if (v[0] !== 2) throw new Error("tabelas de cor de outra versão");
   const [, pontos, lado, comAcerto, nitidez, cantos, grao] = v;
-  let k = 16;
+  let k = 18;
   const tirar = (n: number) => v.subarray(k, (k += 3 * n));
   const curva = tirar(pontos);
   const acerto = comAcerto ? tirar(pontos) : null;
   const cubo = lado ? tirar(lado ** 3) : null;
   if (k !== v.length) throw new Error("tabelas de cor incompletas");
-  return { pontos, lado, matriz: v.slice(7, 16), curva, acerto, cubo, nitidez, cantos, grao };
+  return { pontos, lado, matriz: v.slice(7, 16), curva, acerto, cubo, nitidez, cantos, grao, halo: v[16], profundidade: v[17] };
 }
 
 const VERTICES = `#version 300 es
@@ -149,10 +151,38 @@ void main() {
   sai = s;
 }`;
 
-// No fim: o grão, por cima de tudo, e a imagem direita no ecrã.
+// O halo e a profundidade (`imagem/pelicula.rs`): a luz de cada quadrado da imagem e quanto há nele de quase branco…
+const GRELHA = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D imagem; uniform vec2 destino; uniform int lado;
+out vec4 sai;
+void main() {
+  vec2 canto = floor(gl_FragCoord.xy) * float(lado); vec2 s = vec2(0); int n = lado / 2;
+  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+    float l = dot(texture(imagem, (canto + vec2(x, y) * 2. + 1.) / destino).rgb, vec3(.2126, .7152, .0722));
+    s += vec2(l, clamp((l - .78) / .22, 0., 1.));
+  }
+  sai = vec4(s / float(n * n), 0, 1);
+}`;
+// … misturados com os vizinhos, primeiro ao longo das linhas e depois das colunas.
+const BORRA = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D grelha; uniform ivec2 anda;
+out vec4 sai;
+void main() {
+  ivec2 fim = textureSize(grelha, 0) - 1; vec2 s = vec2(0), total = vec2(0);
+  for (int k = -14; k <= 14; k++) {
+    vec2 p = exp(-float(k * k) / vec2(72., 13.52));
+    s += texelFetch(grelha, clamp(ivec2(gl_FragCoord.xy) + anda * k, ivec2(0), fim), 0).rg * p; total += p;
+  }
+  sai = vec4(s / total, 0, 1);
+}`;
+
+// No fim: o halo, a profundidade e o grão, por cima de tudo, e a imagem direita no ecrã.
 const FIM = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform float grao, corte; uniform uint n; uniform bool virar;
+uniform sampler2D grelha; uniform vec2 pelicula, naGrelha;
 out vec4 sai;
 float ruido(uint x, uint y) {
   uint v = x * 0x8da6b343u ^ y * 0xd8163841u ^ n * 0xcb1ab31fu;
@@ -162,6 +192,12 @@ float ruido(uint x, uint y) {
 void main() {
   vec2 uv = vec2(gl_FragCoord.x, virar ? tamanho.y - gl_FragCoord.y : gl_FragCoord.y) / tamanho;
   vec3 c = texture(imagem, uv).rgb;
+  if (pelicula.x + pelicula.y > 0. && uv.x >= corte) {
+    // Só onde quase não há cor: o verniz e a pele ficam como estão.
+    float max3 = max(c.r, max(c.g, c.b)), min3 = min(c.r, min(c.g, c.b)), livre = 1. - smoothstep(.06, .115, (max3 - min3) / (max3 + .4));
+    vec2 q = texture(grelha, uv * naGrelha).rg; float l = dot(c, vec3(.2126, .7152, .0722));
+    c = c * (1. - pelicula.y * .6 * clamp(q.r - l, 0., .25) * livre) + vec3(.48, .36, .29) * pelicula.x * q.g * (1. - l) * livre;
+  }
   if (grao > 0. && uv.x >= corte) {
     uvec2 p = uvec2(uv * destino); float l = dot(c, vec3(.2126, .7152, .0722));
     float s = (ruido(p.x, p.y) + ruido(p.x + 1u, p.y) + ruido(p.x, p.y + 1u) + ruido(p.x + 1u, p.y + 1u) - 2.) * sqrt(3.);
@@ -323,10 +359,13 @@ interface Partes {
   forma: Programa;
   folha: Programa;
   fim: Programa;
+  grelha: Programa;
+  borra: Programa;
   passagem: Programa;
-  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo" | "planoA" | "planoB", WebGLTexture>;
+  tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo" | "planoA" | "planoB" | "grelhaA" | "grelhaB", WebGLTexture>;
   quadros: [WebGLFramebuffer, WebGLFramebuffer];
   planos: [WebGLFramebuffer, WebGLFramebuffer];
+  grelhas: [WebGLFramebuffer, WebGLFramebuffer];
 }
 
 /** Os desenhos seguidos com a mesma máscara, juntos. */
@@ -351,6 +390,7 @@ export class MotorDoVisor {
   private t: Tabelas | null = null;
   private medida = "";
   private medidaDosPlanos = "";
+  private medidaDaGrelha = "";
   private readonly folhas = new Map<string, WebGLTexture>();
   /** Nasce com o primeiro plano separado em camadas. */
   private camadas: MotorDasCamadas | null = null;
@@ -397,6 +437,8 @@ export class MotorDoVisor {
       fundo: textura(gl.TEXTURE_2D, gl.LINEAR),
       planoA: textura(gl.TEXTURE_2D, gl.LINEAR),
       planoB: textura(gl.TEXTURE_2D, gl.LINEAR),
+      grelhaA: textura(gl.TEXTURE_2D, gl.LINEAR),
+      grelhaB: textura(gl.TEXTURE_2D, gl.LINEAR),
     };
     for (const x of [tex.planoA, tex.planoB]) {
       gl.bindTexture(gl.TEXTURE_2D, x);
@@ -404,9 +446,10 @@ export class MotorDoVisor {
     }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     return new MotorDoVisor({
-      gl, cor: programa(COR), forma: programa(FORMA), folha: programa(FOLHA, CAIXA), fim: programa(FIM), passagem: programa(PASSAGEM), tex,
+      gl, cor: programa(COR), forma: programa(FORMA), folha: programa(FOLHA, CAIXA), fim: programa(FIM), grelha: programa(GRELHA), borra: programa(BORRA), passagem: programa(PASSAGEM), tex,
       quadros: [gl.createFramebuffer()!, gl.createFramebuffer()!],
       planos: [gl.createFramebuffer()!, gl.createFramebuffer()!],
+      grelhas: [gl.createFramebuffer()!, gl.createFramebuffer()!],
     });
   }
 
@@ -503,8 +546,14 @@ export class MotorDoVisor {
       }
     } else if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
 
+    const pelicula = t.halo > 0 || t.profundidade > 0;
+    const naGrelha = pelicula ? this.fazerGrelha(destino) : [1, 1];
+    gl.viewport(0, 0, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, alvo);
     gl.useProgram(fim.p);
+    gl.uniform1i(fim.u.grelha, 5);
+    gl.uniform2f(fim.u.pelicula, t.halo / 100, t.profundidade / 100);
+    gl.uniform2f(fim.u.naGrelha, naGrelha[0], naGrelha[1]);
     gl.uniform1i(fim.u.virar, alvo ? 0 : 1);
     gl.uniform1i(fim.u.imagem, 4);
     gl.uniform2f(fim.u.tamanho, w, h);
@@ -513,6 +562,46 @@ export class MotorDoVisor {
     gl.uniform1f(fim.u.corte, corte);
     gl.uniform1ui(fim.u.n, n);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * Da imagem feita (unidade 4) para a grelha pequena com a luz à volta e o quase branco, que fica na unidade 5. Devolve
+   * que parte da grelha a imagem ocupa.
+   */
+  private fazerGrelha(destino: [number, number]): [number, number] {
+    const { gl, grelha, borra, tex, grelhas } = this.partes;
+    const lado = 2 * Math.max(1, Math.round(Math.min(...destino) / 270));
+    const [l, a] = destino.map((x) => Math.ceil(x / lado));
+    const texturas = [tex.grelhaA, tex.grelhaB];
+    gl.activeTexture(gl.TEXTURE5);
+    if (this.medidaDaGrelha !== `${l}x${a}`) {
+      this.medidaDaGrelha = `${l}x${a}`;
+      texturas.forEach((x, k) => {
+        gl.bindTexture(gl.TEXTURE_2D, x);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, l, a, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, grelhas[k]);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
+      });
+    }
+    gl.viewport(0, 0, l, a);
+    // A textura onde se escreve não pode estar à mão de quem desenha.
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, grelhas[0]);
+    gl.useProgram(grelha.p);
+    gl.uniform1i(grelha.u.imagem, 4);
+    gl.uniform2f(grelha.u.destino, destino[0], destino[1]);
+    gl.uniform1i(grelha.u.lado, lado);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(borra.p);
+    gl.uniform1i(borra.u.grelha, 5);
+    for (const k of [0, 1]) {
+      gl.bindTexture(gl.TEXTURE_2D, texturas[k]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, grelhas[1 - k]);
+      gl.uniform2i(borra.u.anda, 1 - k, k);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texturas[0]);
+    return [destino[0] / (lado * l), destino[1] / (lado * a)];
   }
 
   /** Desenha os dois planos, cada um acabado como sairia sozinho, e junta-os pela transição. `n` é o fotograma do vídeo. */

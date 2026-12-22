@@ -53,5 +53,21 @@ No projecto do ponto 1, já montado, abre «Mais propostas da IA». Cada pedido 
    **Certo:** mostra as mãos ou o quadro quando se fala deles, não anda sempre a trocar, e o plano que escolheste fica como o deixaste.
 8. Na mesma aula, vê se há transições fora da mudança de capítulo. **Certo:** não há nenhuma.
 
+## 6. A imagem (15 minutos)
+Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se com «Desfazer». No fim exporta uma vez só, e compara com o visor.
+1. **Transições.** Escolhe um plano, separador Efeitos, «Passagem para este plano». Experimenta as quatro. **Certo:** o vídeo não muda de duração, o
+   som e as legendas não mexem, e onde não há imagem que sobre diz «Aqui fica corte seco». Diz-me quais usavas.
+2. **Câmara.** Separador Plano, «Movimento de câmara», «Aproximar». **Certo:** anda sem tremer, a unha não sai do quadro e continua nítida no vídeo exportado.
+3. **Velocidade.** No mesmo separador, com um bruto a 50 e sem fala, abranda um gesto. **Certo:** não treme. Com um a 25, diz que não dá para abrandar.
+4. **Capítulos e passos.** Separador Texto. Onde diz «Só visto pela IA», ninguém o disse no vídeo: confirma o nome, muda-o, ou «Não pôr».
+   **Certo:** nenhum nome promete nada, diz tempos ou inventa um produto. Diz-me se a letra e o tamanho te agradam.
+5. **Detalhe.** Separador Plano, «Detalhe em grande plano». Só aparece se houver um plano filmado que ficou de fora.
+6. **Cor igual.** Escolhe o plano com a cor mais certa, separador Cor, «Comparar com os outros planos», e depois «Igualar».
+   **Certo:** a pele fica parecida em todos. **O mais importante:** compara o verniz desses planos com o frasco.
+7. **Acabamento.** No mesmo cartão, «Discreto» e depois «Marcado». **Certo:** a cor do verniz e da pele não muda. Diz-me se se nota, e se é demais.
+8. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
+9. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
+
 ## Ainda ninguém provou
-Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. É o que este teste vem ver.
+Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. Na imagem, falta ainda ver a
+cor igualada entre brutos da Sony e o acabamento num verniz branco ou preto. É o que este teste vem ver.

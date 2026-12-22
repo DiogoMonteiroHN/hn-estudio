@@ -9,6 +9,22 @@ pub struct Imagem {
     pub clips: Vec<ImagemDoClip>,
     /// Passagens entre planos (`imagem/transicoes.rs`). Sem nenhuma, os cortes são secos.
     pub transicoes: Vec<Transicao>,
+    /// O mesmo em todos os planos, por cima do que cada um tem; `null` = nenhum.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acabamento: Option<Acabamento>,
+}
+
+/// O acabamento do vídeo todo, 0 a 100 cada (`imagem/pelicula.rs`; o grão é o de sempre).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Acabamento {
+    pub grao: f64,
+    pub halo: f64,
+    pub profundidade: f64,
+}
+
+fn e_zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 /// A passagem para um clip, a partir do que está antes dele. O que sai de facto (com a imagem que sobra) é o que
@@ -70,6 +86,11 @@ pub struct ImagemDoClip {
     pub nitidez: f64,
     pub cantos: f64,
     pub grao: f64,
+    /// Vêm do acabamento do vídeo todo (`Imagem::acabamento`): não se guardam por plano.
+    #[serde(skip_serializing_if = "e_zero")]
+    pub halo: f64,
+    #[serde(skip_serializing_if = "e_zero")]
+    pub profundidade: f64,
     pub camadas: Vec<Camada>,
     /// O caminho do que se segue (a unha), para as camadas com `segue` e para a luz; `null` = nada se segue.
     pub seguir: Option<Seguimento>,
@@ -359,6 +380,13 @@ fn dentro(x: f64, min: f64, max: f64) -> f64 {
 
 impl ImagemDoClip {
     /// Dentro dos limites (o ficheiro pode vir de fora) e sem o que não faz nada.
+    /// Com o acabamento do vídeo todo. Do grão vale o mais forte dos dois.
+    pub fn com_acabamento(mut self, a: &Acabamento) -> Self {
+        self.grao = self.grao.max(a.grao);
+        (self.halo, self.profundidade) = (a.halo, a.profundidade);
+        self
+    }
+
     pub fn limitada(mut self) -> Self {
         self.rodas = self.rodas.map(|r| Rodas {
             sombras: r.sombras.map(|x| dentro(x, -1.0, 1.0)),
@@ -426,7 +454,7 @@ impl ImagemDoClip {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
-        for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao] {
+        for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao, &mut self.halo, &mut self.profundidade] {
             *x = dentro(*x, 0.0, 100.0);
         }
         self
@@ -438,7 +466,7 @@ impl ImagemDoClip {
 
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
-        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.halo > 0.0 || self.profundidade > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
             || self.camadas_separadas().is_some()
     }
 

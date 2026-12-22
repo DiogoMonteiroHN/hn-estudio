@@ -6,6 +6,7 @@ import type { VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo } from "../corte/edicao";
 import type { ImagemDoClip, Ponto, Rodas, UmaCor } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
+import { AcabamentoProfissional } from "./AcabamentoDoVideo";
 import { assuntoDe, dadosDe, proporAssunto, sugestaoDe } from "./assunto";
 import { mudaAlgumaCoisa, vazia } from "./doClip";
 import { Graficos } from "./Graficos";
@@ -71,7 +72,8 @@ export function CorProfissional(m: NoMontar) {
       <Seccao nome="Curvas"><AsCurvas c={c} /></Seccao>
       <Seccao nome="Mudar só uma cor"><SoUmaCor c={c} /></Seccao>
       <Seccao nome="Visuais prontos"><Visuais c={c} m={m} /></Seccao>
-      <Seccao nome="Acabamento">
+      <Seccao nome="Acabamento do vídeo todo"><AcabamentoProfissional {...m} /></Seccao>
+      <Seccao nome="Acabamento deste plano">
         {ACABAMENTO.map(([chave, nome]) => (
           <Cursor
             key={chave}

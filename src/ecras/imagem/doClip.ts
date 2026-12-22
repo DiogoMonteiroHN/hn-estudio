@@ -1,5 +1,5 @@
 // Imagem · A cor avançada e os efeitos de um clip no projecto. Só funções puras.
-import type { ImagemDoClip, Projecto } from "../corte/projecto";
+import type { Acabamento, ImagemDoClip, Projecto } from "../corte/projecto";
 import { temCamadas } from "../camadas/valores.ts";
 import { temLuz } from "./valoresDaLuz.ts";
 
@@ -22,6 +22,10 @@ export const temMovimento = (i: ImagemDoClip | null): boolean => Boolean(i?.movi
 
 export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;
 
+/** O que se vê neste plano: o dele com o acabamento do vídeo todo (o mesmo que `com_acabamento` em `projecto/imagem.rs`). */
+export const comAcabamento = (i: ImagemDoClip | null, clipId: string, a: Acabamento | null | undefined): ImagemDoClip | null =>
+  a ? { ...(i ?? vazia(clipId)), grao: Math.max(i?.grao ?? 0, a.grao), halo: a.halo, profundidade: a.profundidade } : i;
+
 /** Alguma coisa muda? (o mesmo que `muda_alguma_coisa` em `projecto/imagem.rs`) */
 export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
   Boolean(
@@ -32,6 +36,8 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         i.nitidez > 0 ||
         i.cantos > 0 ||
         i.grao > 0 ||
+        (i.halo ?? 0) > 0 ||
+        (i.profundidade ?? 0) > 0 ||
         i.camadas.some((c) => c.ligada) ||
         temLuz(i) ||
         temMovimento(i) ||

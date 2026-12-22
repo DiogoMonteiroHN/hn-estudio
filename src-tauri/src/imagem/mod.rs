@@ -4,15 +4,19 @@
 //!
 //! - `tabelas.rs`: a cor de um clip em tabelas. O ffmpeg lê-as em `.cube`, o visor recebe os mesmos números.
 //! - `efeitos.rs`: onde e como se desenha cada efeito em cada fotograma; `folhas.rs`: os desenhos deles.
+//! - `igualar.rs`: que ajustes põem a pele igual em todos os planos.
 //! - `luz.rs`: a luz que segue a unha.
 //! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, luz, efeitos, grão), fotograma a fotograma, na exportação.
+//! - `pelicula.rs`: o halo e a profundidade do acabamento do vídeo todo.
 //! - `seguir.rs`: segue a unha entre fotogramas, no computador.
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
 pub mod efeitos;
 pub mod folhas;
+pub mod igualar;
 pub mod luz;
 pub mod motor;
+pub mod pelicula;
 pub mod ponte;
 pub mod realizar;
 pub mod tempo;
@@ -24,9 +28,14 @@ use serde::Serialize;
 
 use crate::projecto::{AjusteDeCor, Bruto, Clip, ImagemDoClip, Projecto, Seguimento};
 
-/// A imagem profissional de um clip, dentro dos limites. `None` se não mudar nada.
+/// A imagem profissional de um clip, dentro dos limites e com o acabamento do vídeo todo. `None` se não mudar nada.
 pub fn do_clip(p: &Projecto, clip: &Clip) -> Option<ImagemDoClip> {
-    p.imagem.clips.iter().find(|i| i.clip_id == clip.id).cloned().map(ImagemDoClip::limitada).filter(|i| i.muda_alguma_coisa())
+    let dele = p.imagem.clips.iter().find(|i| i.clip_id == clip.id).cloned();
+    let i = match (dele, p.imagem.acabamento) {
+        (i, Some(a)) => i.unwrap_or_else(|| ImagemDoClip { clip_id: clip.id.clone(), ..Default::default() }).com_acabamento(&a),
+        (i, None) => i?,
+    };
+    Some(i.limitada()).filter(|i| i.muda_alguma_coisa())
 }
 
 /// O que o visor precisa para um clip: as tabelas da cor e os números do acabamento. `isolar` mostra só o que «mudar só

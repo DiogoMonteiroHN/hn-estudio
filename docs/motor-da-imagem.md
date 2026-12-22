@@ -23,7 +23,7 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
 - **Dois caminhos na exportação:** só com cor, tudo num ffmpeg, como sempre. Com acabamento, um ffmpeg lê, corta e faz a
   cor, o motor trata os fotogramas (vários ao mesmo tempo) e outro ffmpeg junta letras, som e grava (`imagem/ponte.rs`).
 - **Ordem:** S-Log3 → Rec.709 (como hoje) → tamanho do destino → ajuste simples → rodas e curvas → uma só cor → zoom →
-  nitidez → cantos → efeitos → grão → títulos e legendas. A cor faz-se já no tamanho do vídeo final, que é o que o visor tem.
+  nitidez → cantos → luz → efeitos → halo e profundidade → grão → títulos e legendas. A cor faz-se já no tamanho do vídeo final, que é o que o visor tem.
 - **Sem cor profissional num plano, nada muda** em relação ao que havia: mesmo filtro no visor, mesmas contas no vídeo.
 
 ## Porque não de outra forma
@@ -51,6 +51,28 @@ vídeo gravado.
 
 Com os cinco efeitos ligados, noutra medição: 29,0 s, contra 19,2 s do ajuste simples na mesma altura (a máquina estava mais
 ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
+
+## O acabamento do vídeo todo
+- **Um só para todos os planos** (`imagem.acabamento` no projecto): grão, halo e profundidade. Um plano novo já nasce com ele. Do grão vale o mais
+  forte, o do vídeo ou o do plano. Em Simples escolhe-se «Nenhum», «Discreto» ou «Marcado»; em Profissional, os três valores.
+- **Halo:** um pouco de luz quente à volta do que está quase branco. **Profundidade:** o que já é mais escuro do que está à volta escurece mais um nada.
+- **O verniz e a pele estão trancados:** o halo e a profundidade só tocam em pontos quase sem cor. Doze cores, de vernizes e de peles claras a
+  escuras, ficam iguais ponto por ponto com tudo a 100 (teste em `pelicula.rs`). O grão mexe só na luz e a cor média não muda.
+- **Limite:** um verniz branco, preto ou cinzento não se distingue do fundo. Com «Discreto» a média dele muda menos de 3 em 255; junto a um brilho
+  grande nota-se o halo.
+- **Medido** (11 s, 1080×1920, 4 planos, 4 núcleos, sem placa, duas vezes cada): sem nada 18 s; cor igualada 20 s; com halo e profundidade 23 s;
+  «Discreto» 26 s e ficheiro 17 % maior; «Marcado» 31 s e ficheiro 2,2 vezes maior, por causa do grão.
+- **Visor sem placa gráfica,** a tocar: 21 a 34 imagens por segundo, 17 a 24 com o processador a metade. A tela encolhe enquanto toca; parada, é inteira.
+
+## A cor igual em todos os planos
+- **Compara-se a pele** (`imagem/igualar.rs`) com a do plano que o Davi diz que está certo, e não a imagem toda: uma flor vermelha em grande plano
+  puxava o resto para o verde. O sítio do verniz ou do produto, que a IA viu, fica fora da conta.
+- **Só muda a exposição e a temperatura,** nos ajustes simples de cada plano: vê-se, mexe-se e desfaz-se como os outros. Na mesma mão com a mesma
+  luz, a temperatura da pele varia ±20 e a tinta ±45: por isso a tinta não se acerta, e a temperatura só a partir de 22.
+- **Não adivinha:** sem pele que chegue, ou com mais de 0,8 stops ou 90 de temperatura de diferença, não mexe e diz em que planos. Não sabe se são
+  pessoas diferentes, e o ecrã avisa.
+- **Muda o verniz desses planos,** porque muda a cor toda: o ecrã pede para comparar com o frasco.
+- **Demora:** 4 s para quatro planos.
 
 ## Limites conhecidos
 - Seguir a unha: segue o sítio onde se carregou, mesmo com um pincel a passar à frente. Se a unha sai do quadro ou fica tapada mais

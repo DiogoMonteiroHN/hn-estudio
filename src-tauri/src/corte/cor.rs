@@ -118,12 +118,12 @@ const LUMA: [f64; 3] = [0.2126, 0.7152, 0.0722];
 /// 18% de cinzento em sinal Rec.709: o contraste roda à volta daqui.
 const PIVO: f64 = 0.409_007_728_9;
 /// Quanto a temperatura e a tinta mexem nos canais no extremo do cursor, em stops.
-const TEMPERATURA_STOPS: f64 = 0.35;
-const TINTA_STOPS: f64 = 0.25;
+pub const TEMPERATURA_STOPS: f64 = 0.35;
+pub const TINTA_STOPS: f64 = 0.25;
 /// Onde a exposição para cima começa a comprimir, para o branco nunca estoirar.
 const JOELHO_EXPOSICAO: f64 = 0.6;
 
-fn linear_709(v: f64) -> f64 {
+pub fn linear_709(v: f64) -> f64 {
     if v < 0.081 {
         v / 4.5
     } else {
@@ -133,7 +133,7 @@ fn linear_709(v: f64) -> f64 {
 
 /// Ganho de cada canal em luz linear: exposição, temperatura e tinta. Um cinzento mantém a luminância quando só se mexe na
 /// temperatura ou na tinta.
-fn ganhos(a: &AjusteDeCor) -> [f64; 3] {
+pub fn ganhos(a: &AjusteDeCor) -> [f64; 3] {
     let t = a.temperatura / 100.0 * TEMPERATURA_STOPS;
     let g = [2f64.powf(t), 2f64.powf(-a.tinta / 100.0 * TINTA_STOPS), 2f64.powf(-t)];
     let luma: f64 = g.iter().zip(LUMA).map(|(g, l)| g * l).sum();

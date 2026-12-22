@@ -7,11 +7,11 @@ import { eNeutra } from "../corte/corDoClip";
 import { usePreviaDaCor, type VistaDaCor } from "../corte/corNoVisor";
 import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
-import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
+import type { Acabamento, AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
 import { doTempo } from "./tempos";
 import { fimNoBruto, FOLGA_DO_INSTANTE_MS, numeroDaImagem, type Tempo } from "../corte/visorTempo";
-import { imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
+import { comAcabamento, imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { chaveDoTrecho, mascaras, type Trecho } from "../camadas/mascaras";
 import { temCamadas } from "../camadas/valores";
 import { temLuz } from "./valoresDaLuz";
@@ -28,9 +28,15 @@ interface Previa {
   isolar?: boolean;
 }
 let previa: Previa | null = null;
+/** O acabamento do vídeo todo, enquanto se arrasta. */
+let previaDoAcabamento: Acabamento | null = null;
 const ouvintes = new Set<() => void>();
 export function porPreviaDaImagem(p: Previa | null) {
   previa = p;
+  ouvintes.forEach((f) => f());
+}
+export function porPreviaDoAcabamento(a: Acabamento | null) {
+  previaDoAcabamento = a;
   ouvintes.forEach((f) => f());
 }
 const ouvir = (f: () => void) => {
@@ -164,6 +170,7 @@ interface DoVisor {
 /** O que o plano à vista tem de imagem profissional. Pede já o dos outros planos, para o corte não esperar. */
 export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined, tempos: Record<string, Tempo> | null): DoVisor {
   const p = useSyncExternalStore(ouvir, () => previa);
+  const acabamento = useSyncExternalStore(ouvir, () => previaDoAcabamento) ?? projecto.imagem.acabamento;
   const sempre = useSyncExternalStore(ouvir, () => querem > 0);
   const dasCamadas = useSyncExternalStore(ouvir, versaoDasCamadas);
   const corAMexer = usePreviaDaCor();
@@ -188,7 +195,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
     const batidas = [musica?.caminho, musica?.inicio_no_ficheiro_ms, ritmo?.ficheiro, ritmo?.batidas_ms];
     return clipsDeVideo(projecto).flatMap((clip): PedidoDoClip[] => {
       const aMexer = p?.clip_id === clip.id ? p : null;
-      const imagem = aMexer?.imagem ?? imagemDoClip(projecto, clip.id);
+      const imagem = comAcabamento(aMexer?.imagem ?? imagemDoClip(projecto, clip.id), clip.id, acabamento);
       const isolar = Boolean(aMexer?.isolar);
       // O que a IA viu limita o movimento da câmara (`realizar.rs`).
       const vistos = temMovimento(imagem) && (planosVistos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < clip.saida_ms && v.fim_ms > clip.entrada_ms).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
@@ -199,13 +206,13 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
       const media = brutos.find((b) => b.id === clip.bruto_id)?.media;
       return [{
         clip, cor, imagem, isolar,
-        chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao], isolar]),
+        chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao, imagem.halo, imagem.profundidade], isolar]),
         chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem))
           ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id]])
           : "",
       }];
     });
-  }, [tempos, p, corAMexer, sempre, clipId, dasCamadas, doProjecto, chaveDasJanelas, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tempos, p, acabamento, corAMexer, sempre, clipId, dasCamadas, doProjecto, chaveDasJanelas, linha_do_tempo, daPeca, destino, ritmo, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sem lista de dependências nas folhas: só se sabe quais são quando chegam os quadros.
   useEffect(() => {

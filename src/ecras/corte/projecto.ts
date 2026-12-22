@@ -242,6 +242,15 @@ export type QuemManda = "voz" | "misto" | "musica";
 export interface Imagem {
   clips: ImagemDoClip[];
   transicoes: Transicao[];
+  /** O mesmo em todos os planos, por cima do que cada um tem; sem isto, nenhum. */
+  acabamento?: Acabamento | null;
+}
+
+/** O acabamento do vídeo todo, 0 a 100 cada. */
+export interface Acabamento {
+  grao: number;
+  halo: number;
+  profundidade: number;
 }
 
 /** A passagem para um clip (espelho de `Transicao` em `projecto/imagem.rs`). O que sai de facto diz o Rust (`imagem_janelas`). */
@@ -274,6 +283,9 @@ export interface ImagemDoClip {
   nitidez: number;
   cantos: number;
   grao: number;
+  /** Vêm do acabamento do vídeo todo (`comAcabamento`): não se guardam por plano. */
+  halo?: number;
+  profundidade?: number;
   camadas: Camada[];
   seguir: Seguimento | null;
   /** Uma por zona; hoje só há a da `unha`. */
