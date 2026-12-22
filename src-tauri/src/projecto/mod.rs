@@ -63,6 +63,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         ia: Default::default(),
         ritmo: Default::default(),
         imagem: Default::default(),
+        sons: vec![],
     }
 }
 

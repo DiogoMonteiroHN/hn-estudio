@@ -25,6 +25,9 @@ pub struct Ritmo {
     /// `envato`, `hub`, `outra` (ou `artlist`, só em projectos antigos) ou `null`; e a licença escrita pelo Davi.
     pub origem: Option<String>,
     pub licenca: Option<String>,
+    /// O certificado da licença da música, neste computador; e se ela foi feita com IA.
+    pub certificado: Option<String>,
+    pub feito_com_ia: bool,
     /// Os brutos que não foram filmados: vieram de um banco de vídeos ou foram feitos por IA.
     pub fontes: Vec<Fonte>,
     /// Outros vídeos a tirar deste projecto: inícios e línguas (`ritmo::versoes`).
@@ -67,6 +70,7 @@ pub struct Fonte {
     pub bruto_id: String,
     pub origem: Option<String>,
     pub licenca: Option<String>,
+    pub certificado: Option<String>,
     pub feito_com_ia: bool,
 }
 

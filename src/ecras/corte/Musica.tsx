@@ -29,7 +29,7 @@ export function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
 }
 
 /** Outra música: a origem e a licença eram da anterior (ecras/ritmo volta a preenchê-las). */
-export const semOrigem = (p: Projecto): Projecto => ({ ...p, ritmo: { ...p.ritmo, origem: null, licenca: null } });
+export const semOrigem = (p: Projecto): Projecto => ({ ...p, ritmo: { ...p.ritmo, origem: null, licenca: null, certificado: null, feito_com_ia: false } });
 
 const mudarMusica = (p: Projecto, m: Partial<DadosDaMusica>): Projecto => {
   const atual = faixaDaMusica(p)?.musica;

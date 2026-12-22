@@ -270,7 +270,7 @@ pub fn nomes_do_projecto(p: &Projecto) -> HashSet<String> {
         let (tamanho, modificado, _) = tamanho_e_data(&m.caminho, (0, None));
         format!("musica-{}.mp4", chave(&m.caminho, tamanho, modificado, None, None))
     });
-    brutos.chain(musicas).collect()
+    brutos.chain(musicas).chain(super::sons::nome_da_pista(p)).collect()
 }
 
 #[derive(Debug, Default, Serialize, PartialEq)]

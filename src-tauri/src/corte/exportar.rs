@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::{cor, ferramentas, legendas, musica, som};
+use super::{cor, ferramentas, legendas, musica, som, sons as soltos};
 use crate::imagem; // frente «imagem»
 use crate::motion; // F4
 use crate::ritmo::desenho; // ritmo
@@ -200,11 +200,13 @@ fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
     }
     // Vídeo e som juntam-se em separado: um concat conjunto alinha cada segmento pelo mais longo dos dois, e as
     // diferenças de uma fracção de imagem somavam-se a cada corte.
-    g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1[ac]"));
+    // `asetnsamples`: com planos do mesmo bruto fora de ordem, o `amix` que vem a seguir (música, efeitos) dava este som por
+    // acabado no primeiro corte, e a câmara calava-se (medido a 22/12/2026, ffmpeg 6.1).
+    g.push(format!("{juntar_som}concat=n={n_som}:v=0:a=1,asetnsamples=n=1024:p=0[ac]"));
     if video != Video::Nao {
         // Pela ordem de `entradas_args`: brutos, sons tratados, música e só depois os PNG.
         let tratados = entradas.iter().filter_map(|e| entrada_do_som(e)).filter(|s| *s >= entradas.len()).count();
-        let primeira = entradas.len() + tratados + usize::from(musica::musica_do_projecto(p).is_some());
+        let primeira = entradas.len() + tratados + usize::from(musica::musica_do_projecto(p).is_some()) + usize::from(!soltos::a_tocar(p).is_empty());
         let imagens_do_fecho = ((t1 * fps).round() - (t0 * fps).round()) as i64;
         let ass = com_legendas.then_some("ass=filename=legendas.ass:fontsdir=fontes");
         g.extend(motion::filtros(camadas, primeira, d.altura, fps, imagens_do_fecho, ass));
@@ -314,6 +316,7 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
     if let Some(m) = musica::musica_do_projecto(p) {
         v.extend(musica::problemas(m));
     }
+    v.extend(soltos::problemas(p));
     v.extend(motion::problemas(p, clips.iter().map(|c| c.duracao_ms()).sum())); // F4
     let d = &p.destino;
     if d.largura == 0 || d.altura == 0 || d.largura % 2 == 1 || d.altura % 2 == 1 {
@@ -363,6 +366,9 @@ fn recusar_se_for_bruto(p: &Projecto, saida: &Path) -> Result<(), String> {
         if mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c) {
             return Err(format!("esse ficheiro é a música «{}»: escolhe outro nome, para não a apagar", m.nome));
         }
+    }
+    if let Some(s) = p.sons.iter().find(|s| mesmo_ficheiro(saida, Path::new(&s.caminho)) || mesmo_ficheiro(&caminho_parcial(saida), Path::new(&s.caminho))) {
+        return Err(format!("esse ficheiro é o som «{}»: escolhe outro nome, para não o apagar", s.nome));
     }
     Ok(())
 }
@@ -506,12 +512,14 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     let musica_da_peca = musica::musica_do_projecto(p);
     // Com equalizador, compressor ou eco na música, entra a tratada: a mesma que se ouve no visor.
     let ficheiro_da_musica = musica_da_peca.map(|m| musica::a_tocar(sons, m, &p.som.musica, cancelar)).transpose()?;
+    // Efeitos e vozes soltas: uma pista só, já com cada som no sítio. É a mesma que o visor toca.
+    let pista_dos_sons = soltos::pista(sons, p)?;
     let entradas_args = |cmd: &mut std::process::Command| {
         for f in ficheiros.iter().chain(&tratados) {
             cmd.arg("-i").arg(f);
         }
-        // A música (se houver) é a última entrada.
-        if let Some(f) = &ficheiro_da_musica {
+        // Depois, a música e a pista dos sons soltos, se houver.
+        for f in ficheiro_da_musica.iter().chain(&pista_dos_sons) {
             cmd.arg("-i").arg(f);
         }
     };
@@ -522,7 +530,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
     let ambiente = |primeira: usize| desenho.ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
     let transicoes = |primeira: usize| desenho.sons.as_ref().map(|_| desenho::juntar(primeira + usize::from(desenho.ambiente.is_some()), "transicoes")).unwrap_or_default();
-    let na_medicao = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some());
+    let na_medicao = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some()) + usize::from(pista_dos_sons.is_some());
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
     let medir_tudo = |entrada: Option<&Path>, g: &str| -> Result<Option<(f64, f64)>, String> {
         let mut c = ferramentas::comando("ffmpeg");
@@ -566,6 +574,16 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
             musica::antes_do_volume(m, medidas, p.som.voz_db, entradas.len() + tratados.len(), duracao_ms)
         }
         None => String::new(),
+    };
+
+    let com_musica = match &pista_dos_sons {
+        Some(_) => {
+            // Os sons acertam-se pelo volume do que já lá está (voz e música).
+            let fundo = medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{}{com_musica}loudnorm=print_format=json", ambiente(na_medicao))))?;
+            let k = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some());
+            format!("{com_musica}{}", soltos::antes_do_volume(p, fundo, k, duracao_ms))
+        }
+        None => com_musica,
     };
 
     // Volume: ganho FIXO do princípio ao fim e um limitador para os picos. Não se usa o `loudnorm` para aplicar: com

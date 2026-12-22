@@ -20,5 +20,6 @@ pub mod guardadas;
 pub mod importar;
 pub mod som; // F2 · limpar o ruído e realçar a voz
 pub mod sondar;
+pub mod sons; // Envato · efeitos e vozes por cima do vídeo
 pub mod sugerir;
 pub mod whisper;

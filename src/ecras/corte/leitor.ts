@@ -15,7 +15,7 @@ const MARGEM_MS = 8;
 /** Ao fim deste tempo a tocar sem o vídeo andar, o visor diz que está à espera. */
 const ESPERA_MS = 1000;
 
-export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0) {
+export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string | null, fechoMs = 0, volume?: (t: number) => number) {
   const a = useRef<HTMLVideoElement | null>(null);
   const b = useRef<HTMLVideoElement | null>(null);
   const videos = useMemo(() => [a, b] as const, []);
@@ -183,6 +183,10 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
       r.current?.load();
     });
   }, [parar, videos]);
+
+  // Debaixo de uma voz solta, o som da câmara baixa como na exportação.
+  const volumeAgora = volume ? volume(t) : 1;
+  useEffect(() => videos.forEach((v) => v.current && (v.current.volume = volumeAgora)), [volumeAgora, videos]);
 
   // Sem nada para tocar, pára: senão recomeçava sozinho quando entrasse outro bruto.
   useEffect(() => {

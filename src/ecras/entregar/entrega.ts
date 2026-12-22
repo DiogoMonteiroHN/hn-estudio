@@ -146,6 +146,7 @@ export function assinatura(p: Projecto): string {
     p.imagem,
     p.brutos.map((b) => [b.id, b.original.caminho, b.media.cor.curva, b.media.cor.gamut]),
     p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras, t.claude?.inicios_legenda_ms]),
+    ...(p.sons?.length ? [p.sons] : []), // só com sons: um vídeo já exportado continua a corresponder
   ]);
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;

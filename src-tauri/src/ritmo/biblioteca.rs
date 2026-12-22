@@ -32,6 +32,8 @@ pub struct Item {
     pub origem: Option<String>,
     /// Como o Davi a escreveu (ex.: «comercial, até 12/2027»).
     pub licenca: Option<String>,
+    /// O ficheiro do certificado da licença, se veio com ela.
+    pub certificado: Option<String>,
     pub feito_com_ia: bool,
     /// Quando entrou (RFC 3339).
     pub entrou_em: String,
@@ -106,7 +108,7 @@ pub fn juntar(lista: &Path, novos: Vec<Item>) -> Result<Vec<Item>, String> {
     for n in novos {
         match v.iter_mut().find(|x| x.id == n.id) {
             Some(x) if (x.tamanho, x.modificado_s) == (n.tamanho, n.modificado_s) => {}
-            Some(x) => *x = Item { por_perguntar: x.origem.is_none() && n.por_perguntar, origem: x.origem.clone(), licenca: x.licenca.clone(), feito_com_ia: x.feito_com_ia, ..n },
+            Some(x) => *x = Item { por_perguntar: x.origem.is_none() && n.por_perguntar, origem: x.origem.clone(), licenca: x.licenca.clone(), certificado: x.certificado.clone(), feito_com_ia: x.feito_com_ia, ..n },
             None => v.insert(0, n),
         }
     }

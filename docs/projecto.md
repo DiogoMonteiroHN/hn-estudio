@@ -48,6 +48,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `ia` | objecto | `planos` vistos e `decisoes` da IA (abaixo; `projecto/ia.rs`); vazio por omissão |
 | `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
 | `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão |
+| `sons[]` | lista | efeitos sonoros e vozes feitas por IA, por cima do vídeo (abaixo; `corte/sons.rs`); vazio por omissão |
 
 ### `brutos[]`
 | Campo | O que é |
@@ -134,6 +135,14 @@ As propostas por objectivo (receita, som, começos, ideias de texto e cuidados d
 As versões fazem-se na hora de exportar (`src-tauri/src/ritmo/versoes.rs`) e não ficam gravadas: a linha do tempo é sempre a do
 vídeo principal. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
 tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
+
+`certificado` (o ficheiro do certificado da licença, neste computador) e `feito_com_ia` são da música; cada uma das `fontes[]` tem os seus.
+
+### `sons[]` (Envato)
+`id`, `tipo` (`efeito` ou `voz`), `caminho`, `nome`, `duracao_ms`, `clip_id` e `no_bruto_ms` (o instante do plano em que começa: se os
+cortes antes dele mudarem, o som anda com o plano; se o plano sair do vídeo, o som cala-se), `volume_db` (0 = o volume certo ao lado do
+resto), `origem`, `licenca`, `certificado` e `feito_com_ia`. Juntam-se numa pista só, na cache, que o visor toca e a exportação mistura.
+Debaixo de uma `voz`, o resto do som baixa 12 dB.
 
 ### `objectivo` (frente «olhos»)
 `codigo` (`tecnica`, `produto`, `falar`, `aula`, `promocao`, `evento`, `testemunho`, `humor`, `aviso`, `outro`; vazio = por definir),

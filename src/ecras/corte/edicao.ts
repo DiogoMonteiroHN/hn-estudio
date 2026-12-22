@@ -238,13 +238,14 @@ const AREAS: Record<string, Area> = {
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
   ),
   receita: area(
-    ({ ritmo: r }) => r && { receita_id: r.receita_id, visual: r.visual, origem: r.origem, licenca: r.licenca },
+    ({ ritmo: r }) => r && { receita_id: r.receita_id, visual: r.visual, origem: r.origem, licenca: r.licenca, certificado: r.certificado, feito_com_ia: r.feito_com_ia },
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
   ),
   musica: area(naFaixaDaMusica, (p, x) => {
     const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
     return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x ? [...faixas, x] : faixas } };
   }),
+  sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos
   som: area((p) => p.som, (p, som) => ({ ...p, som })),

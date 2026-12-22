@@ -14,6 +14,8 @@ import { camadasDoMotion, fechoMs } from "../motion/tempos";
 import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import { useSomNoVisor } from "./somNoVisor"; // F2
 import { useDesenhoNoVisor } from "../ritmo/desenhoNoVisor"; // ritmo
+import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
+import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
 import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, ondeEsta, pedacoDoTrecho, pedacosDoProjecto, relogio, umaImagem, type Pedaco } from "./visorTempo";
@@ -54,7 +56,10 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const som = useSomNoVisor({ projecto, usados, urlDaCopia });
   const somTratado = som.urlDe;
   const urlDe = useCallback((id: string) => (antes ? null : somTratado(id)) ?? urlDaCopia(id), [antes, somTratado, urlDaCopia]);
-  const leitor = useLeitor(pedacos, urlDe, trecho ? 0 : fechoMs(projecto));
+  const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
+  const aOuvir = useProjectoAOuvir(projecto); // Envato: a música ou o efeito que se está a experimentar
+  const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas });
+  const leitor = useLeitor(pedacos, urlDe, trecho ? 0 : fechoMs(projecto), sons.resto);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 
@@ -65,8 +70,9 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const cor = imagem.tabelas ? null : corSimples;
   const copia = bruto ? copias.porBruto[bruto.id] : undefined;
   const blocos = useLegendas(projecto);
-  const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id));
-  const musica = useMusicaNoVisor({ projecto, t, total, aTocar, ligada: !trecho, prontas }); // F2
+  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: sons.resto }); // F2
+  const propsDosSons = useTocarSons(sons.tocador, t, aTocar, !trecho);
+  useTocarOQueSeExperimenta(aOuvir.x, aOuvir.x?.musica ? musica.pronta : sons.pronta, leitor);
   const desenho = useDesenhoNoVisor({ projecto, t, aTocar, ligada: !trecho && !antes, prontas }); // ritmo
 
   // As miniaturas da linha do tempo tiram-se das mesmas cópias.
@@ -208,6 +214,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           <FiltroDaCor cor={cor} vista={vistaDaCor} />
           <audio {...musica.props} />
           <audio {...desenho.props} />
+          <audio {...propsDosSons} />
           <CamadasDoMotion camadas={camadas.filter((c) => !c.fecho)} t={t} />
           {verLegendas && !trecho && <Legenda blocos={blocos} t={t} projecto={projecto} />}
           <CamadasDoMotion camadas={camadas.filter((c) => c.fecho)} t={t} />
@@ -259,11 +266,11 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
           {vertical && (
             <Botao className="visor-liga" aria-pressed={verZona} onClick={() => setVerZona(!verZona)} title="Onde a rede põe os botões e o texto dela">Zona segura</Botao>
           )}
-          {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); desenho.largar(); }} />}
+          {profissional && <Cache copias={copias} largar={() => { leitor.largar(); musica.largar(); som.largar(); sons.largar(); desenho.largar(); }} />}
         </div>
       </div>
-      {(som.nota || musica.nota || desenho.nota) && (
-        <p className="mut visor-notas">{[som.nota && (antes ? "A ouvir o som de origem." : som.nota), musica.nota, desenho.nota].filter(Boolean).join(" ")}</p>
+      {(som.nota || musica.nota || sons.nota || desenho.nota) && (
+        <p className="mut visor-notas">{[som.nota && (antes ? "A ouvir o som de origem." : som.nota), musica.nota, sons.nota, desenho.nota].filter(Boolean).join(" ")}</p>
       )}
       {imagem.erro && <p className="corte-aviso" role="status">{imagem.erro}</p>}
       {leitor.erro && <p className="corte-erro">{leitor.erro}</p>}

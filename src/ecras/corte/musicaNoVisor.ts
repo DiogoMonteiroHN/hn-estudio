@@ -31,7 +31,7 @@ export function velocidadeDaMusica(falta: number): number {
 /** O relógio parou de andar (à espera de uma cópia): a música espera também. */
 const RELOGIO_PARADO_MS = 250;
 
-const deDb = (db: number) => 10 ** (db / 20);
+export const deDb = (db: number) => 10 ** (db / 20);
 
 /** Quanto do trecho da música toca, em ms: até ao fim da linha do tempo ou do ficheiro. */
 const quantoToca = (m: Musica, total: number) => Math.min(total, m.duracao_ms - m.inicio_no_ficheiro_ms);
@@ -51,7 +51,7 @@ export function seguirOVisor(a: HTMLAudioElement, alvo: number): () => void {
 }
 
 /** 1 em plena fala, 0 longe dela. */
-function haFala(fala: [number, number][], t: number): number {
+export function haFala(fala: [number, number][], t: number): number {
   let x = 0;
   for (const [i, f] of fala) {
     if (t < i - DESCER_MS) break;
@@ -81,8 +81,10 @@ export function useMusicaNoVisor(o: {
   ligada: boolean;
   /** As cópias dos brutos da linha do tempo estão todas feitas. */
   prontas: boolean;
+  /** Quanto baixa debaixo de uma voz solta (0 a 1). */
+  volume?: (t: number) => number;
 }) {
-  const { projecto, t, total, aTocar, ligada, prontas } = o;
+  const { projecto, t, total, aTocar, ligada, prontas, volume } = o;
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
   const { voz_db } = projecto.som;
@@ -90,7 +92,7 @@ export function useMusicaNoVisor(o: {
   const musica = linha_do_tempo.faixas.find((f) => f.tipo === "audio" && !f.mudo && f.musica)?.musica ?? null;
   const comClips = linha_do_tempo.faixas.some((f) => f.tipo === "video" && !f.mudo && f.clips.length > 0);
   const audio = useRef<HTMLAudioElement>(null);
-  const [dados, setDados] = useState<MusicaNoVisor | null>(null);
+  const [dados, setDados] = useState<(MusicaNoVisor & { de: string }) | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   const largar = useCallback(() => {
@@ -112,7 +114,7 @@ export function useMusicaNoVisor(o: {
     let vivo = true;
     const espera = setTimeout(() => {
       invoke<MusicaNoVisor | null>("musica_no_visor", { projecto })
-        .then((d) => vivo && setDados(d))
+        .then((d) => vivo && setDados(d && { ...d, de: musica?.caminho ?? "" }))
         .catch((e) => {
           if (!vivo) return;
           largar();
@@ -134,7 +136,7 @@ export function useMusicaNoVisor(o: {
       a.pause();
       return;
     }
-    a.volume = volumeEm(musica, dados, t, total);
+    a.volume = volumeEm(musica, dados, t, total) * (volume?.(t) ?? 1);
     return seguirOVisor(a, (musica.inicio_no_ficheiro_ms + t) / 1000);
   }, [t, total, aTocar, ligada, musica, dados, url]);
 
@@ -154,5 +156,7 @@ export function useMusicaNoVisor(o: {
         : dados
           ? "Volume da música aproximado: o final é o da exportação."
           : "A preparar a música para o visor…";
-  return { props, nota, largar };
+  /** O que toca já é a música do projecto que se deu (e não a anterior). */
+  const pronta = Boolean(musica && dados?.de === musica.caminho);
+  return { props, nota, largar, pronta };
 }

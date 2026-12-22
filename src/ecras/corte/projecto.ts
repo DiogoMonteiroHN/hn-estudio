@@ -27,6 +27,26 @@ export interface Projecto {
   ia: Ia;
   ritmo: Ritmo;
   imagem: Imagem;
+  /** Efeitos sonoros e vozes feitas por IA, presos a um plano (`corte/sons.rs`). */
+  sons: SomSolto[];
+}
+
+/** Um som por cima do vídeo. Preso a um instante de um plano: se os cortes antes dele mudarem, anda com ele. */
+export interface SomSolto {
+  id: string;
+  /** Debaixo de uma voz, o resto do som baixa. */
+  tipo: "efeito" | "voz";
+  caminho: string;
+  nome: string;
+  duracao_ms: number;
+  clip_id: string;
+  no_bruto_ms: number;
+  /** Acerto à mão, dB (0 = o volume certo ao lado do resto). */
+  volume_db: number;
+  origem: string | null;
+  licenca: string | null;
+  certificado: string | null;
+  feito_com_ia: boolean;
 }
 
 export interface Objectivo {
@@ -144,8 +164,11 @@ export interface Ritmo {
   visual: { cor: AjusteDeCor | null; imagem: ImagemDoClip | null };
   origem: string | null;
   licenca: string | null;
+  /** O certificado da licença da música, neste computador; e se ela foi feita com IA. */
+  certificado?: string | null;
+  feito_com_ia?: boolean;
   /** Os brutos que não foram filmados: de um banco de vídeos ou feitos por IA. */
-  fontes: { bruto_id: string; origem: string | null; licenca: string | null; feito_com_ia: boolean }[];
+  fontes: { bruto_id: string; origem: string | null; licenca: string | null; certificado?: string | null; feito_com_ia: boolean }[];
   /** Outros vídeos a tirar deste projecto (`ritmo/versoes.rs`). */
   versoes: Versoes;
 }

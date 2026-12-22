@@ -58,6 +58,30 @@ pub struct Projecto {
     /// Cor avançada, luz e efeitos por clip (`imagem.rs`, frente «imagem»).
     #[serde(default)]
     pub imagem: super::imagem::Imagem,
+    /// Efeitos sonoros e vozes feitas por IA, presos a um plano (`corte::sons`).
+    #[serde(default)]
+    pub sons: Vec<SomSolto>,
+}
+
+/// Um som por cima do vídeo. Fica preso a um instante de um plano: se os cortes antes dele mudarem, anda com ele.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SomSolto {
+    pub id: String,
+    /// `efeito` ou `voz`: debaixo de uma voz, o resto do som baixa.
+    pub tipo: String,
+    pub caminho: String,
+    pub nome: String,
+    pub duracao_ms: i64,
+    pub clip_id: String,
+    /// O instante do bruto desse plano em que o som começa.
+    pub no_bruto_ms: i64,
+    /// Acerto à mão, dB (0 = o volume certo ao lado do resto).
+    pub volume_db: f64,
+    pub origem: Option<String>,
+    pub licenca: Option<String>,
+    pub certificado: Option<String>,
+    pub feito_com_ia: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

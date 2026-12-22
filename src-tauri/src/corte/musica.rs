@@ -297,7 +297,7 @@ pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path
 }
 
 /// Volume (LUFS) de um ficheiro da cache depois de um filtro. Fica em memória: pergunta-se a cada corte decidido.
-fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
+pub(super) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
     use std::collections::HashMap;
     static MEDIDAS: std::sync::Mutex<Option<HashMap<String, Option<f64>>>> = std::sync::Mutex::new(None);
     let chave = format!("{}|{grafo}", ficheiro.display());
@@ -321,7 +321,7 @@ fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
 }
 
 /// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala).
-fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
+pub(super) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
     let faixa = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video && !f.mudo);
     let usados: std::collections::BTreeSet<&str> =
         faixa.iter().flat_map(|f| &f.clips).map(|c| c.bruto_id.as_str()).collect();
