@@ -19,7 +19,9 @@ let emTeste = false;
 let n = 0;
 
 const quantos = (comando: string) => pedidos.filter((p) => p.comando === comando).length;
-const subidos = () => pedidos.filter((p) => p.comando === "hub_subir_para_a_peca").map((p) => p.a.tipo);
+/** O que subiu para a peça, por ordem. O vídeo final sobe como versão (`hub_subir_versao`). */
+const subidos = () =>
+  pedidos.flatMap((p) => (p.comando === "hub_subir_versao" ? ["final"] : p.comando === "hub_subir_para_a_peca" ? [p.a.tipo] : []));
 
 function projecto(capa: string | null = null): any {
   return {
@@ -64,6 +66,11 @@ beforeEach(() => {
     "plugin:dialog|save": () => "/v/final.mp4",
     hub_estado_da_peca: () => ({ peca_id: PECA, estado: "em_edicao" }),
     hub_subir_para_a_peca: (a) => ({ ficheiro, pasta: {}, passou_a_arte_da_peca: a.tipo === "final", erro_ao_gravar: null }),
+    // A mesma resposta da subida simples, na forma da versão.
+    hub_subir_versao: () => {
+      const r: any = respostas.hub_subir_para_a_peca({ tipo: "final" });
+      return { numero: 1, video: r.ficheiro, avisos: [], erro_ao_gravar: r.erro_ao_gravar };
+    },
     hub_gravar_video: () => true,
   };
 });
