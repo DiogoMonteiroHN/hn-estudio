@@ -19,6 +19,7 @@ import {
   EXTENSOES_VIDEO,
   ferramentasEstado,
   brutosFontes,
+  ficheirosExistem,
   type FonteDoBruto,
   fps,
   nomeDaCurva,
