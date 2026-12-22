@@ -47,6 +47,9 @@ vídeo gravado.
 | + nitidez e cantos | 15,6 s |
 | + grão a 20 | 22,2 s, e o ficheiro fica 3 a 4 vezes maior: o grão é difícil de comprimir |
 
+Com os cinco efeitos ligados, noutra medição: 29,0 s, contra 19,2 s do ajuste simples na mesma altura (a máquina estava mais
+ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
+
 ## Limites conhecidos
 - Seguir a unha: segue o sítio onde se carregou, mesmo com um pincel a passar à frente. Se a unha sai do quadro ou fica tapada mais
   de 0,7 s, avisa em que instante. Numa câmara lenta ou num plano muito desfocado pode perder-se: escolhe-se outra vez.
