@@ -1,8 +1,9 @@
 // F1 · Ecrã «Corte»: projecto da peça (grava sozinho) e brutos importados do computador.
 // Primeiro corte (sugestões, linha do tempo, legendas, exportar) em PrimeiroCorte.tsx.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import {
+  esperarGravacao,
   projectoAbrir,
   projectoCaminhoPorOmissao,
   projectoNovo,
@@ -75,41 +76,57 @@ export default function Corte() {
   const [avisoDestino, setAvisoDestino] = useState<string | null>(null);
   const nav = useNavegacao();
 
+  /** Só vale o último pedido de abrir ou criar: um mais lento não pode trocar o projecto por baixo. */
+  const pedido = useRef(0);
+  const [aAbrir, setAAbrir] = useState(() => !!(nav.peca || lerUltimo())); // o efeito de entrada abre já a seguir
+
   const abrirCaminho = async (c: string) => {
+    const vez = ++pedido.current;
+    setAAbrir(true);
     setErro(null);
     try {
+      // Uma gravação ainda a acabar (saiu-se do Corte e voltou-se logo) daria a versão antiga.
+      await esperarGravacao(c);
       const p = await projectoAbrir(c);
+      if (vez !== pedido.current) return; // entretanto pediu-se outro projecto
       setAvisoDestino(null);
       setCaminho(c);
       setInicial(p);
       guardarUltimo(c);
     } catch (e) {
-      setErro(String(e));
+      if (vez === pedido.current) setErro(String(e));
+    } finally {
+      if (vez === pedido.current) setAAbrir(false);
     }
   };
 
   const criar = async (titulo: string, peca?: PecaNaFila | null) => {
+    const vez = ++pedido.current;
+    setAAbrir(true);
     setErro(null);
     try {
       // O destino vem da peça (o 1.º dos destinos dela); sem peça, ou se não se reconhecer, fica o de omissão.
-      const pedido = peca?.destinos?.[0] ?? null;
-      const { destino, reconhecido } = destinoDoProjecto(pedido);
-      setAvisoDestino(
+      const daPeca = peca?.destinos?.[0] ?? null;
+      const { destino, reconhecido } = destinoDoProjecto(daPeca);
+      const aviso =
         peca && !reconhecido
-          ? pedido
-            ? `O destino da peça («${pedido}») não está na tabela; ficou ${destino.nome}. Muda-o aqui se não for este.`
+          ? daPeca
+            ? `O destino da peça («${daPeca}») não está na tabela; ficou ${destino.nome}. Muda-o aqui se não for este.`
             : `A peça não diz para onde vai; ficou ${destino.nome}. Muda-o aqui se não for este.`
-          : null,
-      );
+          : null;
       const novo = await projectoNovo(titulo || "Peça sem título", destino);
       const p = peca ? { ...novo, peca: { ...novo.peca, id_hub: peca.id, marca: peca.marca ?? null } } : novo;
       const c = await projectoCaminhoPorOmissao(p.id);
+      if (vez !== pedido.current) return; // entretanto pediu-se outro projecto
       if (peca) lembrarProjectoDaPeca(peca.id, c);
+      setAvisoDestino(aviso);
       setCaminho(c);
       setInicial(p);
       guardarUltimo(c);
     } catch (e) {
-      setErro(String(e));
+      if (vez === pedido.current) setErro(String(e));
+    } finally {
+      if (vez === pedido.current) setAAbrir(false);
     }
   };
 
@@ -133,6 +150,8 @@ export default function Corte() {
   }, [projecto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!projecto || !caminho) {
+    // Enquanto abre não se mostra «Começar uma peça»: um clique ali criava um projecto repetido.
+    if (aAbrir) return <div className="ecra corte"><p className="mut" role="status">A abrir o projecto…</p></div>;
     // Criar daqui mantém a ligação à peça escolhida na fila (se houver).
     return <SemProjecto erro={erro} criar={(t) => criar(t, nav.peca)} abrir={abrirCaminho} />;
   }

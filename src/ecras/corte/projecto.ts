@@ -179,6 +179,31 @@ export type EstadoGravacao =
   | { tipo: "por_gravar" }
   | { tipo: "erro"; mensagem: string };
 
+// Gravações pendentes por ficheiro, partilhadas por todos os ecrãs: cada uma espera pela anterior do mesmo
+// ficheiro. Vivem fora do `useProjecto` porque a gravação ao sair de um ecrã acaba depois de ele desaparecer.
+const pendentes = new Map<string, Promise<void>>();
+
+function porNaFila<T>(caminho: string, gravar: () => Promise<T>): Promise<T> {
+  const p = (pendentes.get(caminho) ?? Promise.resolve()).then(gravar);
+  const fim: Promise<void> = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  pendentes.set(caminho, fim);
+  void fim.then(() => {
+    if (pendentes.get(caminho) === fim) pendentes.delete(caminho);
+  });
+  return p;
+}
+
+/**
+ * Espera que acabem as gravações pendentes deste ficheiro (nunca falha; o erro é de quem gravou).
+ * Chamar SEMPRE antes de abrir o projecto do disco ou de lhe escrever por outro caminho (ex.: `capa_guardar`).
+ */
+export async function esperarGravacao(caminho: string): Promise<void> {
+  for (let p = pendentes.get(caminho); p; p = pendentes.get(caminho)) await p;
+}
+
 /**
  * Projecto com gravação automática: cada alteração grava ~1,5 s depois da última (e nunca duas ao mesmo tempo).
  * `alterar` recebe uma função que devolve o projecto novo.
@@ -205,8 +230,10 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
   // As gravações fazem fila: cada uma espera pela anterior e usa a revisão que ela devolveu.
   // Sem isto, uma alteração feita durante uma gravação e logo seguida de sair do ecrã gravava com a
   // revisão antiga, o disco recusava («mais recente») e a alteração perdia-se sem aviso.
-  const fila = useRef<Promise<void>>(Promise.resolve());
-  /** Última revisão gravada por ficheiro (a gravação ao sair pode correr depois de se abrir outro projecto). */
+  /**
+   * Última revisão que ESTE ecrã gravou, por ficheiro. Não é partilhada entre ecrãs: um ecrã com uma cópia antiga
+   * tem de continuar a ser recusado pelo disco, senão passava por cima do trabalho mais novo.
+   */
   const revisoes = useRef<Record<string, { revisao: number; gravado_em: string }>>({});
   const caminhoActual = useRef(caminho);
   caminhoActual.current = caminho;
@@ -246,10 +273,8 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
 
   /** Grava agora, depois da gravação que estiver a decorrer (nunca duas ao mesmo tempo). */
   const gravarAgora = useCallback(() => {
-    const p = fila.current.then(gravarUmaVez);
-    fila.current = p.catch(() => undefined);
-    return p;
-  }, [gravarUmaVez]);
+    return caminho ? porNaFila(caminho, gravarUmaVez) : Promise.resolve();
+  }, [caminho, gravarUmaVez]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -263,11 +288,7 @@ export function useProjecto(caminho: string | null, inicial: Projecto | null) {
         sujo.current = false;
         const c = caminho;
         const p = ultimo.current;
-        const g = fila.current.then(() => gravarEm(c, p)).then(
-          () => undefined,
-          (e) => console.error("Projecto não gravou ao sair do ecrã:", e),
-        );
-        fila.current = g;
+        porNaFila(c, () => gravarEm(c, p)).catch((e) => console.error("Projecto não gravou ao sair do ecrã:", e));
       }
     };
   }, [gravarAgora, gravarEm, caminho]);
