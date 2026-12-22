@@ -57,7 +57,7 @@ fn fnv1a(texto: &str) -> u64 {
 /// Chave da cópia: caminho + tamanho + data de modificação do original + o que muda a imagem (curva, gamut).
 pub fn chave(caminho: &str, tamanho: u64, modificado_s: u64, curva: Option<&str>, gamut: Option<&str>) -> String {
     let base = format!(
-        "v2|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
+        "v3|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
         curva.unwrap_or("-"),
         gamut.unwrap_or("-")
     );
@@ -76,7 +76,8 @@ pub fn filtro(curva: Option<&str>, gamut: Option<&str>) -> String {
     );
     if curva == Some("s-log3") {
         let lut = if gamut == Some("s-gamut3") { "sgamut3.cube" } else { "sgamut3cine.cube" };
-        f.push_str(&format!(",format=gbrp16le,lut3d=file={lut}:interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv"));
+        // As Sony marcam por vezes o S-Log3 como gama completa; a LUT conta os códigos em gama legal (como no exportar).
+        f.push_str(&format!(":in_range=tv,format=gbrp16le,lut3d=file={lut}:interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv"));
     } else {
         f.push_str(":out_color_matrix=bt709:out_range=tv");
     }
@@ -274,7 +275,7 @@ mod testes {
     fn filtro_converte_slog3_e_reduz() {
         let f = filtro(Some("s-log3"), Some("s-gamut3.cine"));
         assert!(f.starts_with("scale="));
-        assert!(f.contains(",format=gbrp16le,lut3d=file=sgamut3cine.cube"));
+        assert!(f.contains(":in_range=tv,format=gbrp16le,lut3d=file=sgamut3cine.cube"));
         assert!(f.ends_with("format=yuv420p"));
         assert!(!filtro(Some("rec709"), None).contains("lut3d"));
     }
@@ -358,7 +359,7 @@ mod testes {
         };
         let visor = ponto(&filtro(Some("s-log3"), Some("s-gamut3.cine")));
         let exportar = ponto(
-            "scale=in_color_matrix=bt709,format=gbrp16le,lut3d=file=sgamut3cine.cube:interp=tetrahedral,\
+            "scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,lut3d=file=sgamut3cine.cube:interp=tetrahedral,\
              scale=1280:720:out_color_matrix=bt709:out_range=tv,format=yuv420p",
         );
         let _ = fs::remove_dir_all(&pasta);
