@@ -1,7 +1,7 @@
 // F1 · Ecrã «Corte»: projecto da peça (grava sozinho) e brutos importados do computador.
 // Primeiro corte (sugestões, linha do tempo, legendas, exportar) em PrimeiroCorte.tsx.
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 import {
   projectoAbrir,
   projectoCaminhoPorOmissao,
@@ -327,6 +327,19 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
       ),
     }));
 
+  // Tirar do projecto um bruto importado por engano. Sai também das transcrições, sugestões e clips; as legendas
+  // fazem-se de novo se ele estava na linha do tempo. O ficheiro original NUNCA se apaga (o editor só guarda o caminho).
+  const tirar = async (b: Bruto) => {
+    const naLinha = projecto.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === b.id));
+    const ok = await ask(
+      `Tirar «${b.nome}» deste projecto?\n\nO ficheiro original fica onde está, não se apaga.` +
+        (naLinha ? "\nSai também da linha do tempo, e as legendas terão de ser feitas de novo." : ""),
+      { title: "Tirar bruto do projecto", kind: "warning", okLabel: "Tirar do projecto", cancelLabel: "Cancelar" },
+    ).catch(() => window.confirm(`Tirar «${b.nome}» deste projecto? O ficheiro original não se apaga.`));
+    if (!ok) return;
+    alterar((p) => semBruto(p, b.id));
+  };
+
   const emFalta = projecto.brutos.filter((b) => existem[b.original.caminho] === false);
   const discos = [...new Set(emFalta.map((b) => b.original.disco).filter(Boolean))];
 
@@ -357,7 +370,7 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
       {projecto.brutos.length > 0 && (
         <ul className="corte-brutos">
           {projecto.brutos.map((b) => (
-            <LinhaBruto key={b.id} b={b} emFalta={existem[b.original.caminho] === false} mudarCurva={mudarCurva} />
+            <LinhaBruto key={b.id} b={b} emFalta={existem[b.original.caminho] === false} mudarCurva={mudarCurva} tirar={tirar} />
           ))}
         </ul>
       )}
@@ -375,7 +388,32 @@ function Brutos(props: { projecto: Projecto; alterar: (f: (p: Projecto) => Proje
   );
 }
 
-function LinhaBruto(props: { b: Bruto; emFalta: boolean; mudarCurva: (id: string, curva: string) => void }) {
+/** O projecto sem o bruto `id`: sai dos brutos, das transcrições, das sugestões e dos clips. */
+export function semBruto(p: Projecto, id: string): Projecto {
+  const tinhaClips = p.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === id));
+  return {
+    ...p,
+    brutos: p.brutos.filter((b) => b.id !== id),
+    corte: {
+      ...p.corte,
+      transcricoes: p.corte.transcricoes.filter((t) => t.bruto_id !== id),
+      sugestoes: p.corte.sugestoes.filter((s) => s.bruto_id !== id),
+    },
+    linha_do_tempo: {
+      ...p.linha_do_tempo,
+      faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => c.bruto_id !== id) })),
+    },
+    // As legendas são da linha do tempo decidida; sem os clips dele ficariam com frases que já não estão lá.
+    legendas: tinhaClips ? { ...p.legendas, blocos: [] } : p.legendas,
+  };
+}
+
+function LinhaBruto(props: {
+  b: Bruto;
+  emFalta: boolean;
+  mudarCurva: (id: string, curva: string) => void;
+  tirar: (b: Bruto) => void;
+}) {
   const { b } = props;
   const m = b.media;
   const detalhes = [
@@ -416,6 +454,9 @@ function LinhaBruto(props: { b: Bruto; emFalta: boolean; mudarCurva: (id: string
           {curva && !["s-log3", "rec709", "hlg"].includes(curva) && <option value={curva}>{nomeDaCurva(curva)}</option>}
         </select>
       </label>
+      <Botao variante="fantasma" onClick={() => props.tirar(b)} aria-label={`Tirar ${b.nome} do projecto`} title="Tirar do projecto (o ficheiro original não se apaga)">
+        Tirar
+      </Botao>
     </li>
   );
 }
