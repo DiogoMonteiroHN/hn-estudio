@@ -10,7 +10,7 @@ import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { chaveEm, chavesDe, comValor, focoDaIa, trocarChave, valorEm } from "./camadas";
 import { useMedidaDaUnha } from "./ImagemNoVisor";
-import { comLuz, luzDaUnha, proposta, seguirDe } from "./luz";
+import { comLuz, luzDaUnha, proposta, seguirDe } from "./valoresDaLuz";
 import { Cursor, Losango, Seccao, useImagemDoClip, useTempoNoClip, type DoClip } from "./pecas";
 import { SeguirAUnha, useSeguir, type Seguir } from "./Seguir";
 import { centroDaLuz, MarcaDaLuz, PegaNoVisor } from "./SobreOVisor";

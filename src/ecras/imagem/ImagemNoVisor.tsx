@@ -7,7 +7,7 @@ import { usePreviaDaCor, type VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo } from "../corte/edicao";
 import type { AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
 import { imagemDoClip, mudaAlgumaCoisa } from "./doClip";
-import { temLuz } from "./luz";
+import { temLuz } from "./valoresDaLuz";
 import { lerFolha, lerQuadros, type QuadrosDoClip } from "./lerEfeitos";
 import { lerTabelas, MotorDoVisor, type Folha, type Quadro, type Tabelas } from "./motor";
 

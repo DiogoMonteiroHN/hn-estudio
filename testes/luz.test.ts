@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { comImagem, mudaAlgumaCoisa, vazia } from "../src/ecras/imagem/doClip.ts";
-import { cobre, comLuz, luzDaUnha, proposta, seguirDe, temLuz } from "../src/ecras/imagem/luz.ts";
+import { cobre, comLuz, luzDaUnha, proposta, seguirDe, temLuz } from "../src/ecras/imagem/valoresDaLuz.ts";
 import { avisoDoVerniz, mudancaDoVerniz } from "../src/ecras/imagem/verniz.ts";
 
 const clip = { id: "c", bruto_id: "b", entrada_ms: 1000, saida_ms: 5000, posicao_ms: 0, velocidade: 1 };

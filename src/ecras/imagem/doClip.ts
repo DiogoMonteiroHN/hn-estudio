@@ -1,6 +1,6 @@
 // Imagem · A cor avançada e os efeitos de um clip no projecto. Só funções puras.
 import type { ImagemDoClip, Projecto } from "../corte/projecto";
-import { temLuz } from "./luz.ts";
+import { temLuz } from "./valoresDaLuz.ts";
 
 export const vazia = (clip_id: string): ImagemDoClip => ({
   clip_id,

@@ -8,7 +8,7 @@ import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { caixaNoBruto, focoDaIa, prendeSe } from "./camadas";
 import { comImagem } from "./doClip";
-import { cobre, seguirDe } from "./luz";
+import { cobre, seguirDe } from "./valoresDaLuz";
 import type { DoClip } from "./pecas";
 import { ApontarNoVisor } from "./SobreOVisor";
 
