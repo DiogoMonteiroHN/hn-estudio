@@ -552,6 +552,38 @@ async function tocarAteAoFim(browser) {
   return { fim, log: await browser.execute(() => window.__hnVisor) };
 }
 
+/** Regista os acontecimentos dos dois vídeos do visor, para se perceber porque prendeu. */
+const vigiarVideos = (browser) =>
+  browser.execute(() => {
+    const diario = (window.__hnDiario = []);
+    const inicio = performance.now();
+    const nomes = "loadstart loadedmetadata loadeddata canplay playing pause waiting stalled suspend abort emptied seeking seeked ended error".split(" ");
+    for (const nome of nomes) {
+      document.addEventListener(nome, (e) => {
+        if (window.__hnDiario !== diario || e.target.tagName !== "VIDEO") return;
+        const k = [...document.querySelectorAll(".visor-quadro video")].indexOf(e.target);
+        diario.push(`${Math.round(performance.now() - inicio)}:v${k}:${nome}@${e.target.currentTime.toFixed(2)}`);
+      }, true);
+    }
+  });
+
+/** O estado dos dois vídeos, e se o ficheiro do que está à vista ainda se consegue ler. */
+const porquePrendeu = (browser) =>
+  browser.execute(async () => {
+    const videos = [...document.querySelectorAll(".visor-quadro video")].map((v) => ({
+      activo: v.className, ficheiro: v.src.slice(-14), pronto: v.readyState, rede: v.networkState, aProcurar: v.seeking,
+      t: v.currentTime, parado: v.paused, erro: v.error?.message, tem: v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0,
+    }));
+    const src = document.querySelector(".visor-quadro video.activo")?.src;
+    const antes = performance.now();
+    const leitura = !src ? "sem src" : await Promise.race([
+      fetch(src, { headers: { range: "bytes=0-99" } }).then((r) => `${r.status} em ${Math.round(performance.now() - antes)} ms`, String),
+      new Promise((r) => setTimeout(() => r("sem resposta em 5 s"), 5000)),
+    ]);
+    const erro = document.querySelector(".visor .corte-erro")?.textContent;
+    return JSON.stringify({ palco: { ...document.querySelector(".visor-palco")?.dataset }, videos, leitura, erro, diario: (window.__hnDiario ?? []).slice(-70) });
+  });
+
 /** Dois brutos e vários cortes: o visor passa de um para o outro e só mostra o que está na linha do tempo gravada. */
 async function testarDoisBrutos(browser, erros) {
   const nome = "corte · visor: dois brutos e vários cortes";
@@ -560,6 +592,7 @@ async function testarDoisBrutos(browser, erros) {
     destinos: ["reels"], notas: [], faltaFilmar: [],
   };
   try {
+    await vigiarVideos(browser);
     await browser.execute((p) => window.__hnTeste.ir("corte", p), peca);
     await esperarTexto(browser, "Importar brutos", 15_000, "o Corte não abriu um projecto para a peça");
     for (const quantos of ["1 importado", "2 importados"]) {
@@ -611,6 +644,7 @@ async function testarDoisBrutos(browser, erros) {
     passar(nome);
   } catch (err) {
     falhar(nome, err.message);
+    console.log(`[visor] dois brutos, porque falhou: ${await porquePrendeu(browser).catch(String)}`);
     await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-visor-dois-brutos.png")).catch(() => undefined);
   } finally {
     await browser.execute(() => window.__hnTeste.ir("inicio", null));
