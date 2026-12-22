@@ -7,7 +7,7 @@ import { Botao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { coresDeDestaque, useMarcaDaPeca } from "../capa/marca";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
-import type { Camada, Clip, ImagemDoClip, Propriedade, Seguimento } from "../corte/projecto";
+import type { Camada, Clip, ImagemDoClip, MascaraDoEfeito, Propriedade, Seguimento } from "../corte/projecto";
 import { moverCursorDoVisor, cursorDoVisor, useCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { batidasNaLinha } from "../ritmo/ritmo";
@@ -15,6 +15,7 @@ import {
   chaveEm, chavesDe, comCurva, comValor, curvaActual, CURVAS, MISTURAS, moverChave, nomeDoTipo, nova, prendeSe, PROPRIEDADES, TIPOS, trocarChave, valorEm,
   type Curva, type TipoDeEfeito,
 } from "./camadas";
+import { nomes, separado } from "../camadas/valores";
 import { dadosDe, sugestaoDe } from "./assunto";
 import { comImagem, imagemDoClip } from "./doClip";
 import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, planoVisto, type DoClip } from "./pecas";
@@ -31,25 +32,28 @@ function useNascer(m: NoMontar) {
   const marca = useMarcaDaPeca(peca?.marca ?? m.projecto.peca.marca);
   const cor = coresDeDestaque(marca.tipo === "lida" ? marca.marca : null)[0].hex;
   return (tipo: TipoDeEfeito, clip: Clip, i: ImagemDoClip | null) =>
-    nova(tipo, clip, { id: crypto.randomUUID(), segue: Boolean(i?.seguir), batidas: batidasNaLinha(m.projecto).length > 0, cor });
+    nova(tipo, clip, { id: crypto.randomUUID(), segue: Boolean(i?.seguir), batidas: batidasNaLinha(m.projecto).length > 0, cor, separado: separado(i?.separacao) });
 }
 
 const por = (nome: string, c: Camada) => (d: DoClip) => d.guardar(nome, (i) => ({ ...i, camadas: [...i.camadas, c] }));
 const tirar = (nome: string, ids: string[]) => (d: DoClip) => d.guardar(nome, (i) => ({ ...i, camadas: i.camadas.filter((x) => !ids.includes(x.id)) }));
 const trocar = (id: string, f: (c: Camada) => Camada) => (i: ImagemDoClip): ImagemDoClip => ({ ...i, camadas: i.camadas.map((x) => (x.id === id ? f(x) : x)) });
 
+const comTexto = (c: Camada) => c.tipo === "nome" || c.tipo === "titulo";
+
 function TextoDoNome({ camada, d }: { camada: Camada; d: DoClip }) {
   const [texto, setTexto] = useState(camada.texto);
   useEffect(() => setTexto(camada.texto), [camada.texto]);
-  const guardar = () => texto.trim() !== camada.texto && d.guardar("Nome do produto", trocar(camada.id, (c) => ({ ...c, texto: texto.trim() })));
+  const oque = nomeDoTipo(camada.tipo);
+  const guardar = () => texto.trim() !== camada.texto && d.guardar(oque, trocar(camada.id, (c) => ({ ...c, texto: texto.trim() })));
   return (
     <label className="im-texto">
-      Nome do produto
+      {oque}
       <input
         className="campo"
         maxLength={40}
         value={texto}
-        placeholder="Por exemplo: HN 123"
+        placeholder={camada.tipo === "titulo" ? "Por exemplo: NOVO" : "Por exemplo: HN 123"}
         onChange={(e) => {
           setTexto(e.target.value);
           d.ver(trocar(camada.id, (c) => ({ ...c, texto: e.target.value })));
@@ -57,7 +61,7 @@ function TextoDoNome({ camada, d }: { camada: Camada; d: DoClip }) {
         onBlur={guardar}
         onKeyDown={(e) => e.key === "Enter" && guardar()}
       />
-      {!texto.trim() && <span className="mut pequeno">Escreve o nome para ele aparecer.</span>}
+      {!texto.trim() && <span className="mut pequeno">Escreve o texto para ele aparecer.</span>}
     </label>
   );
 }
@@ -72,7 +76,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const nascer = useNascer(m);
   const { camadas } = d.imagem;
   const de = (tipo: string) => camadas.filter((c) => c.tipo === tipo && c.ligada);
-  const nome = de("nome")[0];
+  const textos = [...de("nome").slice(0, 1), ...de("titulo").slice(0, 1)];
   const presos = camadas.some((c) => prendeSe(c.tipo) && c.ligada);
   const semBatidas = useMemo(() => batidasNaLinha(m.projecto).length === 0, [m.projecto]);
   const carregar = (tipo: TipoDeEfeito, titulo: string) => {
@@ -107,7 +111,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
           <div className="im-efeitos" role="group" aria-label="Outros efeitos">{resto.map(cartao)}</div>
         </details>
       )}
-      {nome && <TextoDoNome key={nome.id} camada={nome} d={d} />}
+      {textos.map((c) => <TextoDoNome key={c.id} camada={c} d={d} />)}
       {presos && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
     </section>
@@ -174,7 +178,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
         {[...camadas].reverse().map((c) => (
           <li key={c.id}>
             <button type="button" className="im-camada" aria-pressed={c.id === camada?.id} onClick={() => escolher(clip.id, c.id)}>
-              {nomeDoTipo(c.tipo)}{c.tipo === "nome" && c.texto ? `: ${c.texto}` : ""}{c.ligada ? "" : " (escondida)"}
+              {nomeDoTipo(c.tipo)}{comTexto(c) && c.texto ? `: ${c.texto}` : ""}{c.ligada ? "" : " (escondida)"}
             </button>
             <button type="button" className="im-icone" aria-label={`${nomeDoTipo(c.tipo)}: para cima`} disabled={c === camadas[camadas.length - 1]} onClick={() => trocarDeSitio(c.id, 1)}>↑</button>
             <button type="button" className="im-icone" aria-label={`${nomeDoTipo(c.tipo)}: para baixo`} disabled={c === camadas[0]} onClick={() => trocarDeSitio(c.id, -1)}>↓</button>
@@ -194,6 +198,37 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   );
 }
 
+/** Por cima de tudo, ou só numa das camadas em que o plano foi separado. */
+function OndeSeVe({ camada, d }: { camada: Camada; d: DoClip }) {
+  const s = d.imagem.separacao;
+  const ha = separado(s);
+  const k = camada.mascara ?? null;
+  const guardar = (oque: string, mascara: MascaraDoEfeito | null) => d.guardar(oque, trocar(camada.id, (c) => ({ ...c, mascara })));
+  const n = nomes(s);
+  if (!ha && !k) return null;
+  return (
+    <Seccao nome="Onde se vê" aberta={Boolean(k)}>
+      {!ha && <p className="corte-aviso">O plano não está separado, por isso vê-se por cima de tudo. Separa a pessoa do fundo no separador Luz.</p>}
+      <label className="im-escolha">
+        <span>Vê-se</span>
+        <select className="campo" value={k?.camada ?? ""} onChange={(e) => guardar("Onde se vê o efeito", e.target.value ? { inverter: false, suavizar: 0, ...k, camada: e.target.value as MascaraDoEfeito["camada"] } : null)}>
+          <option value="">Por cima de tudo</option>
+          <option value="fundo">{n.atras}</option>
+          <option value="pessoa">Só em: {n.pessoa.toLowerCase()}</option>
+          {(s?.frente || k?.camada === "frente") && <option value="frente">Só em quem está à frente</option>}
+        </select>
+      </label>
+      {k && (
+        <>
+          <Interruptor ligado={k.inverter} titulo="Ao contrário" detalhe="Vê-se em tudo menos aí." onMudar={(sim) => guardar("Máscara ao contrário", { ...k, inverter: sim })} />
+          <Cursor id="im-ef-suavizar" nome="Suavizar o bordo" valor={k.suavizar} min={0} max={100}
+            aoVer={(v) => d.ver(trocar(camada.id, (c) => ({ ...c, mascara: { ...k, suavizar: v } })))} aoLargar={(v) => guardar("Suavizar o bordo", { ...k, suavizar: v })} />
+        </>
+      )}
+    </Seccao>
+  );
+}
+
 function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoClip; s: Seguir; camada: Camada }) {
   const t = useTempoNoClip(clip);
   const nome = nomeDoTipo(camada.tipo);
@@ -202,7 +237,7 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
   const ver = (f: (c: Camada) => Camada) => d.ver(trocar(camada.id, f));
   const { largura, altura } = m.projecto.destino;
   const destino = useMemo<[number, number]>(() => [largura, altura], [largura, altura]);
-  const solta = camada.tipo === "brilho" || camada.tipo === "nome";
+  const solta = camada.tipo === "brilho" || comTexto(camada);
   /** O flash enche o quadro: só se lhe muda a opacidade. */
   const propriedades = camada.tipo === "flash" ? PROPRIEDADES.filter((p) => p.id === "opacidade") : camada.tipo === "po" ? PROPRIEDADES.filter((p) => p.id !== "rotacao")
     : camada.tipo === "zoom" ? PROPRIEDADES.filter((p) => p.id !== "opacidade") : PROPRIEDADES;
@@ -216,7 +251,13 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
         <Botao onClick={() => guardar((c) => ({ ...c, ligada: !c.ligada }), camada.ligada ? "Esconder camada" : "Mostrar camada")}>{camada.ligada ? "Esconder" : "Mostrar"}</Botao>
         <Botao variante="fantasma" onClick={() => tirar(`Tirar: ${nome.toLowerCase()}`, [camada.id])(d)}>Tirar camada</Botao>
       </div>
-      {camada.tipo === "nome" && <TextoDoNome camada={camada} d={d} />}
+      {comTexto(camada) && <TextoDoNome camada={camada} d={d} />}
+      {camada.tipo === "titulo" && (
+        <label className="im-escolha">
+          <span>Cor da letra</span>
+          <input type="color" value={camada.cor ?? "#FFFFFF"} onChange={(e) => guardar((c) => ({ ...c, cor: e.target.value }), "Cor do título")} />
+        </label>
+      )}
       {solta && camada.ligada && (
         <PegaNoVisor onde={onde} destino={destino} nome={nome} aoVer={(dx, dy) => ver(arrastada(dx, dy))}
           aoLargar={(dx, dy) => (dx || dy ? guardar(arrastada(dx, dy), `Mover: ${nome.toLowerCase()}`) : d.parar())} />
@@ -231,6 +272,7 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
         ))}
         <p className="mut pequeno">O losango guarda o valor neste instante. Com dois ou mais, o valor muda de um para o outro.{solta ? " Também podes arrastar no vídeo." : ""}</p>
       </Seccao>
+      {camada.tipo !== "zoom" && <OndeSeVe camada={camada} d={d} />}
       <Seccao nome="Curva do movimento">
         <Escolher rotulo="Curva" itens={CURVAS} valor={CURVAS.find((x) => JSON.stringify(x.curva) === JSON.stringify(curva))?.id ?? null}
           escolher={(id) => guardar((c) => comCurva(c, CURVAS.find((x) => x.id === id)!.curva), "Curva do movimento")} />

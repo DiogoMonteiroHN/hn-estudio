@@ -2,7 +2,8 @@
 //! guardada; as luzes, o desfoque e o foco só a leem. O desenho está em `docs/camadas-ensaio.md`.
 //!
 //! - `modelos.rs`: descarregar e conferir os modelos. `rede.rs`: corrê-los.
-//! - `analisar.rs`: de um plano às máscaras e à distância, e se a separação aguentou.
+//! - `analisar.rs`: de um plano às máscaras e à distância, e se a separação aguentou. `mesa.rs`: o que só a distância separa,
+//!   as mãos da mesa e quem está à frente.
 //! - `quadro.rs`: do projecto aos números de cada fotograma. `juntar.rs`: as contas em cada ponto, iguais às do visor.
 //! - `ficheiro.rs`: como se guardam. `contas.rs`: reduzir, desfocar, movimento.
 
@@ -12,6 +13,7 @@ pub mod contas;
 mod ensaio;
 pub mod ficheiro;
 pub mod juntar;
+pub mod mesa;
 pub mod modelos;
 pub mod quadro;
 pub mod rede;
@@ -30,6 +32,10 @@ pub struct Qualidade {
     pub troca: f32,
     pub acordo: f32,
     pub area: f32,
+    /// `pessoa`, ou `mesa` (mãos e objectos contra a mesa onde estão).
+    pub tipo: String,
+    /// Há um segundo grupo mais perto da câmara (o público de uma aula).
+    pub frente: bool,
 }
 
 use std::path::{Path, PathBuf};
@@ -44,7 +50,7 @@ use crate::projecto::{Bruto, Projecto, Separacao};
 use ficheiro::Ficheiro;
 
 /// Muda quando a análise muda: as antigas refazem-se.
-const VERSAO: u32 = 1;
+const VERSAO: u32 = 2;
 /// O que se analisa a mais de cada lado do plano: dá para o aparar um pouco e para as passagens.
 const FOLGA_MS: i64 = 700;
 /// Um plano maior do que isto demora demais (ver `docs/camadas-ensaio.md`).
@@ -126,7 +132,8 @@ pub fn de_prova(pasta: &Path, b: &Bruto, ate_ms: i64) -> Arc<Ficheiro> {
             let dentro = |x: f32, y: f32| suave((1.0 - (((x - cx) / 45.0).powi(2) + ((y - 170.0) / 100.0).powi(2)).sqrt()) * 6.0 + 0.5);
             let assunto = e.mascara(&img(l, a, &dentro)).unwrap();
             let distancia = e.distancia(&img(l / 2, a / 2, &|x, y| 0.2 + 0.3 * y / 160.0 + 0.1 * x / 90.0 + 0.4 * dentro(x * 2.0, y * 2.0) * (0.8 + 0.2 * (x * 0.2).sin()))).unwrap();
-            ficheiro::Fotograma { assunto, distancia, onde_esta: 0.75, confianca: 1.0, ..Default::default() }
+            let frente = e.mascara(&img(l / 2, a / 2, &|x, y| suave((x - 35.0) / 8.0 + (y - 100.0) / 60.0))).unwrap();
+            ficheiro::Fotograma { assunto, frente, distancia, onde_esta: 0.75, confianca: 1.0, ..Default::default() }
         })
         .collect();
     let qualidade = Qualidade { estado: "boa".into(), ..Default::default() };

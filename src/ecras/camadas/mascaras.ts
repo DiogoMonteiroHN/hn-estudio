@@ -36,17 +36,17 @@ export async function lerFotogramas(bytes: ArrayBuffer): Promise<Mascaras[]> {
   for (let k = 16; k < bytes.byteLength; ) {
     const tamanhos = [k, k + 4, k + 8].map((i) => v.getUint32(i, true));
     k += 12;
-    const [assunto, , distancia] = tamanhos.map((n) => new Uint8Array(bytes, (k += n) - n, n));
+    const [assunto, frente, distancia] = tamanhos.map((n) => new Uint8Array(bytes, (k += n) - n, n));
     feitas.push(
-      Promise.all([descomprimir(assunto), descomprimir(distancia)]).then(([a, d]) => {
+      Promise.all([descomprimir(assunto), descomprimir(distancia), frente.length > 0 ? descomprimir(frente) : null]).then(([a, d, f]) => {
         const n = distLargura * distAltura;
-        if (a.length !== largura * altura || d.length !== 2 * n) throw new Error("máscara incompleta");
+        if (a.length !== largura * altura || d.length !== 2 * n || (f && f.length !== n)) throw new Error("máscara incompleta");
         const dist = new Float32Array(n);
         for (let y = 0; y < distAltura; y++) {
           let s = 0;
           for (let i = y * distLargura; i < (y + 1) * distLargura; i++) dist[i] = ((s = (s + d[i] + (d[n + i] << 8)) & 0xffff) / 4095) * 1.5 - 0.25;
         }
-        return { largura, altura, assunto: a, distLargura, distAltura, distancia: dist };
+        return { largura, altura, assunto: a, distLargura, distAltura, distancia: dist, frente: f };
       }),
     );
   }

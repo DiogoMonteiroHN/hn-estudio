@@ -1,12 +1,13 @@
-// Imagem · As camadas dos efeitos: as cinco que há, com que movimento nascem, e os keyframes. Só funções puras.
+// Imagem · As camadas dos efeitos: as seis que há, com que movimento nascem, e os keyframes. Só funções puras.
 import type { Camada, Chave, Clip, Projecto, Propriedade } from "../corte/projecto";
 
 export type Curva = [number, number, number, number];
-export type TipoDeEfeito = "brilho" | "nome" | "zoom" | "po" | "flash";
+export type TipoDeEfeito = "brilho" | "nome" | "titulo" | "zoom" | "po" | "flash";
 
 export const TIPOS: { id: TipoDeEfeito; nome: string; frase: string }[] = [
   { id: "brilho", nome: "Brilho na unha", frase: "Aparece e segue a unha" },
   { id: "nome", nome: "Nome do produto", frase: "Preso à unha, mexe com ela" },
+  { id: "titulo", nome: "Título grande", frase: "Pode passar por trás da pessoa" },
   { id: "zoom", nome: "Zoom na batida", frase: "A imagem pulsa com a música" },
   { id: "po", nome: "Pó de brilho", frase: "Partículas a cair devagar" },
   { id: "flash", nome: "Entrada em flash", frase: "Clarão no início do plano" },
@@ -35,7 +36,7 @@ const SUAVE = CURVAS[1].curva;
 const SALTO = CURVAS[2].curva;
 
 /** Uma camada nova, já com o movimento dela. Num plano curto, tudo mais depressa para caber. */
-export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: boolean; batidas: boolean; cor: string | null; texto?: string }): Camada {
+export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: boolean; batidas: boolean; cor: string | null; texto?: string; separado?: boolean }): Camada {
   const dura = (clip.saida_ms - clip.entrada_ms) / clip.velocidade;
   const k = Math.min(1, dura / 2600);
   const chaves = (propriedade: Propriedade, v: [number, number][], curva: Curva | null = SUAVE): Chave[] =>
@@ -53,6 +54,11 @@ export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: bo
       };
     case "nome":
       return { ...base, texto: op.texto ?? "", cor: op.cor, chaves: [...chaves("y", [[0.2, -5], [0.7, -13]], SALTO), ...chaves("opacidade", [[0.2, 0], [0.6, 100]], SALTO)] };
+    case "titulo":
+      return {
+        ...base, texto: op.texto ?? "", ...(op.separado && { mascara: { camada: "fundo" as const, inverter: false, suavizar: 0 } }),
+        chaves: [...chaves("y", [[0, -20]]), ...chaves("opacidade", [[0.1, 0], [0.6, 100]])],
+      };
     case "zoom":
       // Sem batidas contadas não há com que pulsar: aproxima devagar até ao fim do plano.
       return op.batidas ? { ...base, pulsar: 9 } : { ...base, chaves: [{ propriedade: "escala", tempo_ms: 0, valor: 100, curva: SUAVE }, { propriedade: "escala", tempo_ms: Math.round(dura), valor: 112, curva: SUAVE }] };

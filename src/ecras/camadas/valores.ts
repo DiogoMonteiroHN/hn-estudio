@@ -1,12 +1,22 @@
 // Camadas · Os ambientes e o que se guarda no projecto. Só funções puras (testes/camadas.test.ts).
-import type { ImagemDoClip, LuzDaCamada, Separacao } from "../corte/projecto";
+import type { Camada, ImagemDoClip, LuzDaCamada, Separacao } from "../corte/projecto";
 
 const serve = (l: LuzDaCamada) => l.ligada && (l.forca !== 0 || l.temperatura !== 0 || l.tinta !== 0);
 
-/** O plano está separado e isso muda alguma coisa (o mesmo que `Separacao::faz_alguma_coisa` em `projecto/imagem.rs`). */
+/** O plano está separado e a separação serve (o mesmo que `Separacao::serve` em `projecto/imagem.rs`). */
+export const separado = (s: Separacao | null | undefined): s is Separacao => Boolean(s && s.ligada && (s.qualidade === "boa" || s.qualidade === "fraca") && s.ate_ms > s.de_ms);
+
+/** As camadas contam: têm luz ou desfoque, ou há um efeito que só se vê numa delas (`camadas_separadas` em `projecto/imagem.rs`). */
 export function temCamadas(i: ImagemDoClip | null): boolean {
   const s = i?.separacao;
-  return Boolean(s && s.ligada && (s.qualidade === "boa" || s.qualidade === "fraca") && s.ate_ms > s.de_ms && (s.desfocar > 0 || (s.forca > 0 && s.luzes.some(serve))));
+  return separado(s) && (s.desfocar > 0 || (s.forca > 0 && s.luzes.some(serve)) || i!.camadas.some((c) => c.ligada && c.mascara));
+}
+
+/** Como se chama cada camada, conforme o que se separou. */
+export function nomes(s: Separacao | null | undefined): Record<LuzDaCamada["camada"], string> & { atras: string; titulo: string } {
+  return s?.tipo === "mesa"
+    ? { pessoa: "Mãos e objectos", fundo: "Mesa", frente: "À frente", atras: "Por trás das mãos", titulo: "Mãos e mesa" }
+    : { pessoa: "Pessoa", fundo: "Fundo", frente: "À frente", atras: "Por trás da pessoa", titulo: "Pessoa e fundo" };
 }
 
 export const LUZ_NEUTRA: LuzDaCamada = {
@@ -69,13 +79,30 @@ export function propor(objectivo: string | undefined): { codigo: CodigoDoAmbient
 
 export function comAmbiente(s: Separacao, codigo: CodigoDoAmbiente, por: string): Separacao {
   const a = AMBIENTES.find((x) => x.codigo === codigo)!;
-  return { ...s, ambiente: codigo, forca: s.forca || 80, desfocar: a.desfocar, luzes: a.luzes.map((l) => ({ ...l })), por };
+  // Nas mãos, metade da luz e sem contorno: o que lá está é pele, verniz e produto.
+  const luzes = s.tipo === "mesa" ? a.luzes.filter((l) => l.tipo !== "contraluz").map((l) => (l.camada === "pessoa" ? { ...l, forca: Math.round(l.forca / 2), relevo: 0 } : { ...l })) : a.luzes.map((l) => ({ ...l }));
+  // Quem está à frente fica um pouco mais escuro do que quem fala.
+  if (s.frente) luzes.push(luz("frente", { camada: "frente", forca: codigo === "estudio" ? -45 : -25 }));
+  return { ...s, ambiente: codigo, forca: s.forca || 80, desfocar: a.desfocar, luzes, por };
 }
 
 /** Uma luz mudada à mão: o ambiente deixa de ter nome. */
 export const comLuzDaCamada = (s: Separacao, id: string, muda: Partial<LuzDaCamada>): Separacao => ({
   ...s, ambiente: "", por: "davi", luzes: s.luzes.map((l) => (l.id === id ? { ...l, ...muda } : l)),
 });
+
+// ── O texto por trás ──
+
+const eTitulo = (c: Camada) => c.tipo === "titulo" && c.mascara?.camada === "fundo" && !c.mascara.inverter;
+export const tituloPorTras = (i: ImagemDoClip): Camada | null => i.camadas.find((c) => eTitulo(c) && c.ligada) ?? null;
+/** Escreve, muda ou (sem texto) tira o título que passa por trás. `novo` só se usa se ainda não houver nenhum. */
+export function comTituloPorTras(i: ImagemDoClip, texto: string, novo: () => Camada): ImagemDoClip {
+  const ha = tituloPorTras(i);
+  if (!texto.trim()) return { ...i, camadas: i.camadas.filter((c) => c !== ha) };
+  // Por baixo dos outros efeitos.
+  if (!ha) return { ...i, camadas: [{ ...novo(), texto }, ...i.camadas] };
+  return { ...i, camadas: i.camadas.map((c) => (c === ha ? { ...c, texto } : c)) };
+}
 
 /** O plano mostra bocados do bruto que não se analisaram (aparou-se para fora): aí as camadas apagam-se. */
 export const cresceu = (s: Separacao, clip: { entrada_ms: number; saida_ms: number }): boolean => clip.entrada_ms < s.de_ms - 100 || clip.saida_ms > s.ate_ms + 100;

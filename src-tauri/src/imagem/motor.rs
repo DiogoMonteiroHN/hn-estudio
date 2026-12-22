@@ -179,11 +179,14 @@ impl Motor {
         if let Some(z) = &com_luz {
             luz::iluminar(imagem, l, a, z);
         }
-        if let Some(z) = camadas {
-            crate::camadas::juntar::juntar(imagem, l, a, z);
-        }
-        for d in desenhos {
-            desenhar(imagem, l, a, d, &self.folhas[d.folha]);
+        let mascaras = camadas.and_then(|z| Some((z, z.ficheiro.ler(z.n).ok()?)));
+        let mut placa = mascaras.as_ref().and_then(|(z, m)| crate::camadas::juntar::juntar(imagem, l, a, z, m, desenhos.iter().any(|d| d.mascara.is_some_and(|k| k.por_tras()))));
+        for juntos in desenhos.chunk_by(|x, y| x.mascara == y.mascara) {
+            let por = |imagem: &mut [u8]| juntos.iter().for_each(|d| desenhar(imagem, l, a, d, &self.folhas[d.folha]));
+            match (juntos[0].mascara, &mascaras) {
+                (Some(onde), Some((z, m))) => crate::camadas::juntar::mascarar(imagem, &mut placa, l, a, z, m, onde, por),
+                _ => por(imagem),
+            }
         }
         self.acabar(t, n, imagem, r, false, true);
     }
@@ -514,7 +517,7 @@ mod testes {
         let branco = super::super::folhas::folha("branco", 64);
         let m = [1.0 / 16.0, 0.0, -1.5, 0.0, 1.0 / 16.0, -1.5];
         for (mistura, espera) in [(Mistura::Normal, 138), (Mistura::Somar, 148), (Mistura::Ecra, 138), (Mistura::Escurecer, 20), (Mistura::Sobrepor, 30)] {
-            let d = Desenho { camada: 0, folha: 0, opacidade: 0.5, mistura, nivel: 0, amostras: 1, de: m, ate: m };
+            let d = Desenho { camada: 0, folha: 0, opacidade: 0.5, mistura, nivel: 0, amostras: 1, de: m, ate: m, mascara: None };
             let mut v = f.clone();
             Motor::novo(l, a, vec![quadro(None, vec![d])], vec![branco.clone()]).tratar(0, &mut v, &mut Rascunho::default());
             assert!((v[30 * l + 30] as i32 - espera).abs() <= 1, "{mistura:?}: {}", v[30 * l + 30]);

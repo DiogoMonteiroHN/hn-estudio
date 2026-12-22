@@ -1,6 +1,6 @@
 // Camadas · Pessoa e fundo tratados à parte, no separador Luz. Simples: separar, escolher um ambiente, desfocar o fundo e a força.
 // Profissional: a luz de cada camada. As contas são as de `camadas/juntar.rs`, iguais no visor e no vídeo.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Botao, Interruptor } from "../base/componentes";
 import { imagemDoPlano } from "../camaras/camaras";
 import { duracaoDoClip } from "../corte/edicao";
@@ -8,8 +8,9 @@ import type { Clip, LuzDaCamada, Separacao } from "../corte/projecto";
 import { Cursor, Seccao, useImagemDoClip, type DoClip } from "../imagem/pecas";
 import type { NoMontar } from "../montar/contexto";
 import "./camadas.css";
-import { cancelar, separacaoDe, separar, useADecorrer, useErro, useModelos, verModelos } from "./separar";
-import { AMBIENTES, comAmbiente, comLuzDaCamada, cresceu, propor } from "./valores";
+import { cancelar, separacaoDe, separar, useADecorrer, useErro, useFalta, useModelos, verModelos } from "./separar";
+import { nova } from "../imagem/camadas";
+import { AMBIENTES, comAmbiente, comLuzDaCamada, comTituloPorTras, cresceu, nomes, propor, tituloPorTras } from "./valores";
 
 const com = (s: Separacao) => (i: DoClip["imagem"]) => ({ ...i, separacao: s });
 /** Perto do que se mediu sem placa gráfica: 10 s por cada segundo de vídeo (docs/camadas-ensaio.md). */
@@ -30,6 +31,7 @@ function Pedir({ m, clip, s }: { m: NoMontar; clip: Clip; s: Separacao | null })
   const a = useADecorrer();
   const erro = useErro(clip.id);
   const modelos = useModelos();
+  const falta = useFalta(m.projecto, clip, s);
   useEffect(verModelos, []);
   if (a?.clip_id === clip.id) {
     return (
@@ -42,24 +44,25 @@ function Pedir({ m, clip, s }: { m: NoMontar; clip: Clip; s: Separacao | null })
       </div>
     );
   }
-  const falta = s && s.qualidade !== "ma" && cresceu(s, imagemDoPlano(m.projecto, clip));
+  const cresceuMais = s && s.qualidade !== "ma" && cresceu(s, imagemDoPlano(m.projecto, clip));
   return (
     <>
       {erro && <p className="corte-erro cam-erro" role="alert">{erro}</p>}
       {s && <span className="cam-fim" data-qualidade={s.qualidade} hidden />}
       {s?.qualidade === "ma" && <p className="corte-aviso" role="status">{s.porque} Fica a luz que segue o assunto, aqui em baixo.</p>}
       {s?.qualidade === "fraca" && <p className="corte-aviso" role="status">{s.porque}</p>}
-      {falta && <p className="corte-aviso">O plano cresceu e falta separar a parte nova.</p>}
-      {(!s || falta) && (
+      {falta && <p className="corte-aviso">Este plano foi separado noutro computador, ou a cópia já saiu deste. Separa outra vez para o veres aqui; no vídeo faz-se sozinho.</p>}
+      {!falta && cresceuMais && <p className="corte-aviso">O plano cresceu e falta separar a parte nova.</p>}
+      {(!s || falta || cresceuMais) && (
         <>
           {!s && (
             <p className="mut pequeno">
-              Dá luz só à pessoa e desfoca só o fundo. Demora {demora(clip)} neste plano, uma vez, sem placa gráfica.
+              Dá luz só à pessoa, ou às mãos em cima de uma mesa, e desfoca só o que está atrás. Demora {demora(clip)} neste plano, uma vez, sem placa gráfica.
               {modelos && !modelos.prontos && ` Na primeira vez descarrega ${Math.round(modelos.falta / 1e6)} MB.`} O vídeo não sai deste computador.
             </p>
           )}
           <div className="corte-linha">
-            <Botao variante="principal" disabled={Boolean(a)} onClick={() => void separar(m, clip)}>{falta ? "Separar a parte nova" : "Separar a pessoa do fundo"}</Botao>
+            <Botao variante="principal" disabled={Boolean(a)} onClick={() => void separar(m, clip)}>{!s ? "Separar a pessoa do fundo" : falta ? "Separar outra vez" : "Separar a parte nova"}</Botao>
           </div>
           {!s && (
             <details className="mut pequeno">
@@ -75,14 +78,14 @@ function Pedir({ m, clip, s }: { m: NoMontar; clip: Clip; s: Separacao | null })
 }
 
 function Ligar({ s, d }: { s: Separacao; d: DoClip }) {
-  return <Interruptor ligado={s.ligada} titulo="Pessoa e fundo à parte" detalhe={s.ligada ? "A pessoa e o fundo têm cada um a sua luz." : "O plano está como foi filmado."}
+  return <Interruptor ligado={s.ligada} titulo={`${nomes(s).titulo} à parte`} detalhe={s.ligada ? `Cada um tem a sua luz.${s.frente ? " Quem está à frente também." : ""}` : "O plano está como foi filmado."}
     onMudar={(sim) => d.guardar(sim ? "Ligar as camadas" : "Desligar as camadas", com({ ...s, ligada: sim }))} />;
 }
 
 function Gerais({ s, d }: { s: Separacao; d: DoClip }) {
   return (
     <>
-      <Cursor id="cam-desfocar" nome="Desfocar o fundo" valor={s.desfocar} min={0} max={100}
+      <Cursor id="cam-desfocar" nome={s.tipo === "mesa" ? "Desfocar a mesa" : "Desfocar o fundo"} valor={s.desfocar} min={0} max={100}
         aoVer={(v) => d.ver(com({ ...s, desfocar: v }))} aoLargar={(v) => d.guardar("Desfocar o fundo", com({ ...s, desfocar: v, por: "davi" }))} />
       <Cursor id="cam-forca" nome="Força da luz" valor={s.forca} min={0} max={100} neutro={80}
         aoVer={(v) => d.ver(com({ ...s, forca: v }))} aoLargar={(v) => d.guardar("Força das camadas", com({ ...s, forca: v, por: "davi" }))} />
@@ -108,19 +111,40 @@ function Ambientes({ m, s, d }: { m: NoMontar; s: Separacao; d: DoClip }) {
   );
 }
 
+/** O título que passa por trás. Vazio, não há nenhum. */
+function TextoPorTras({ s, d, clip }: { s: Separacao; d: DoClip; clip: Clip }) {
+  const ha = tituloPorTras(d.imagem)?.texto ?? "";
+  const [texto, setTexto] = useState(ha);
+  useEffect(() => setTexto(ha), [ha]);
+  const muda = (t: string) => (i: DoClip["imagem"]) => comTituloPorTras(i, t, () => nova("titulo", clip, { id: crypto.randomUUID(), segue: false, batidas: false, cor: null, separado: true }));
+  const guardar = () => texto.trim() !== ha && d.guardar(`${nomes(s).atras}: texto`, muda(texto.trim()));
+  return (
+    <label className="im-texto">
+      Texto {nomes(s).atras.toLowerCase()}
+      <input className="campo cam-texto" maxLength={40} value={texto} placeholder="Por exemplo: NOVO" onBlur={guardar} onKeyDown={(e) => e.key === "Enter" && guardar()}
+        onChange={(e) => {
+          setTexto(e.target.value);
+          d.ver(muda(e.target.value));
+        }} />
+      {ha && <span className="mut pequeno">O sítio, o tamanho e a cor mudam-se nos Efeitos, em Profissional.</span>}
+    </label>
+  );
+}
+
 function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
   const s = separacaoDe(m.projecto, clip);
   const serve = s && s.qualidade !== "ma";
   return (
     <section className="cartao im-cartao" aria-label="Pessoa e fundo">
-      <h2>Pessoa e fundo</h2>
+      <h2>{nomes(s).titulo}</h2>
       {serve && <Ligar s={s} d={d} />}
       <Pedir m={m} clip={clip} s={s} />
       {serve && s.ligada && (
         <>
           <Ambientes m={m} s={s} d={d} />
           <Gerais s={s} d={d} />
+          <TextoPorTras s={s} d={d} clip={clip} />
         </>
       )}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
@@ -128,7 +152,8 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   );
 }
 
-const NOMES: Record<string, string> = { pessoa: "Luz da pessoa", contraluz: "Contraluz", fundo: "Luz do fundo", cor: "Cor no fundo" };
+const TIPOS_DE_LUZ: Record<string, string> = { principal: "luz", contraluz: "contraluz", cor: "cor" };
+const nomeDaLuz = (s: Separacao, l: LuzDaCamada) => `${nomes(s)[l.camada] ?? l.camada}: ${TIPOS_DE_LUZ[l.tipo] ?? l.tipo}`;
 type Numero = "forca" | "temperatura" | "tinta" | "tamanho" | "suavidade" | "x" | "y" | "angulo" | "relevo";
 interface DoCursor {
   id: Numero;
@@ -152,14 +177,14 @@ const MANCHA: DoCursor[] = [
 function cursoresDe(l: LuzDaCamada): DoCursor[] {
   if (l.tipo === "contraluz") return [{ ...FORCA, min: 0 }, DE_ONDE, ...TOM];
   if (l.tipo === "cor") return [{ ...FORCA, nome: "Quanta cor", min: 0 }, ...MANCHA];
-  return l.camada === "pessoa" ? [FORCA, { id: "relevo", nome: "Seguir o relevo", min: 0, max: 100 }, DE_ONDE, ...TOM, ...MANCHA] : [FORCA, ...TOM, ...MANCHA];
+  return l.camada !== "fundo" ? [FORCA, { id: "relevo", nome: "Seguir o relevo", min: 0, max: 100 }, DE_ONDE, ...TOM, ...MANCHA] : [FORCA, ...TOM, ...MANCHA];
 }
 
 function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
   const s = separacaoDe(m.projecto, clip);
   const serve = s && s.qualidade !== "ma";
-  const naPessoa = s?.luzes.some((l) => l.ligada && l.camada === "pessoa" && (l.temperatura !== 0 || l.tinta !== 0));
+  const naPessoa = s?.luzes.some((l) => l.ligada && l.camada !== "fundo" && (l.temperatura !== 0 || l.tinta !== 0));
   return (
     <div className="im-coluna">
       {serve ? <Ligar s={s} d={d} /> : <h2 className="cam-titulo">Pessoa e fundo</h2>}
@@ -167,10 +192,10 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
       {serve && s.ligada && (
         <>
           <Gerais s={s} d={d} />
-          {naPessoa && <p className="corte-aviso">A luz da pessoa tem cor: muda o tom da pele, e do verniz se houver. Compara com o original.</p>}
+          {naPessoa && <p className="corte-aviso">Há uma luz com cor fora do fundo: muda o tom da pele, do verniz ou do produto. Compara com o original.</p>}
           {s.luzes.map((l) => (
-            <Seccao key={l.id} nome={NOMES[l.id] ?? l.id}>
-              <Interruptor ligado={l.ligada} titulo="Ligada" onMudar={(sim) => d.guardar(`${NOMES[l.id] ?? "Luz"}: ${sim ? "ligar" : "desligar"}`, com(comLuzDaCamada(s, l.id, { ligada: sim })))} />
+            <Seccao key={l.id} nome={nomeDaLuz(s, l)}>
+              <Interruptor ligado={l.ligada} titulo="Ligada" onMudar={(sim) => d.guardar(`${nomeDaLuz(s, l)}: ${sim ? "ligar" : "desligar"}`, com(comLuzDaCamada(s, l.id, { ligada: sim })))} />
               {l.tipo === "cor" && (
                 <label className="im-escolha">
                   <span>Cor</span>
@@ -180,7 +205,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
               {cursoresDe(l).map((q) => (
                 <Cursor key={q.id} id={`cam-${l.id}-${q.id}`} nome={q.nome} valor={l[q.id]} min={q.min} max={q.max} unidade={q.unidade}
                   aoVer={(v) => d.ver(com(comLuzDaCamada(s, l.id, { [q.id]: v })))}
-                  aoLargar={(v) => d.guardar(`${NOMES[l.id] ?? "Luz"}: ${q.nome.toLowerCase()}`, com(comLuzDaCamada(s, l.id, { [q.id]: v })))} />
+                  aoLargar={(v) => d.guardar(`${nomeDaLuz(s, l)}: ${q.nome.toLowerCase()}`, com(comLuzDaCamada(s, l.id, { [q.id]: v })))} />
               ))}
             </Seccao>
           ))}

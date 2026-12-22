@@ -1,10 +1,10 @@
 //! O que se faz às camadas em cada fotograma de um clip: do projecto para números. O visor e a exportação só os aplicam
 //! (`juntar.rs`, `src/ecras/camadas/motor.ts`).
 
-use super::juntar::{LuzPosta, NoQuadro, LUZES};
 use crate::corte::exportar;
+use super::juntar::{LuzPosta, MascaraPosta, NoQuadro, LUZES};
 use crate::imagem::efeitos::{Plana, Quadro};
-use crate::projecto::{Clip, ImagemDoClip, LuzDaCamada, Projecto};
+use crate::projecto::{Clip, ImagemDoClip, LuzDaCamada, MascaraDoEfeito, Projecto};
 
 /// Quanto a cor da luz, a 100, puxa cada canal (os mesmos números de `imagem/luz.rs`).
 const QUENTE: f64 = 0.15;
@@ -25,12 +25,17 @@ fn da_cor(cor: &str) -> [f32; 3] {
     c.map(|x| x / m)
 }
 
+fn numero(camada: &str) -> Option<u8> {
+    ["fundo", "pessoa", "frente"].iter().position(|c| *c == camada).map(|n| n as u8)
+}
+
+/// Onde se vê um efeito. Uma camada que esta versão não conhece não esconde nada.
+pub fn mascara(m: &MascaraDoEfeito) -> Option<MascaraPosta> {
+    Some(MascaraPosta { camada: numero(&m.camada)?, inverter: m.inverter, suavizar: (m.suavizar / 100.0) as f32 })
+}
+
 fn posta(l: &LuzDaCamada, forca: f64, (w, h): (f64, f64)) -> Option<LuzPosta> {
-    let camada = match l.camada.as_str() {
-        "fundo" => 0,
-        "pessoa" => 1,
-        _ => return None,
-    };
+    let camada = numero(&l.camada)?;
     let tipo = match l.tipo.as_str() {
         "principal" => 0,
         "contraluz" => 1,

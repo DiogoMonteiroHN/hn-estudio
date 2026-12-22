@@ -322,6 +322,10 @@ export interface Separacao {
   /** `boa`, `fraca` ou `ma` (não se usa: fica a luz oval), e porquê, numa frase. */
   qualidade: string;
   porque: string;
+  /** `mesa` se o que se separou foram as mãos da mesa; senão, a pessoa do fundo. */
+  tipo?: string;
+  /** Há quem esteja à frente da pessoa (o público de uma aula). */
+  frente?: boolean;
   /** O ambiente escolhido, ou vazio se foi mudado à mão. */
   ambiente: string;
   /** Força de todas as luzes, 0 a 100. */
@@ -336,7 +340,8 @@ export interface Separacao {
 /** Uma luz numa só camada. */
 export interface LuzDaCamada {
   id: string;
-  camada: "pessoa" | "fundo";
+  /** `pessoa` (ou as mãos), `fundo` (ou a mesa) ou `frente`. */
+  camada: "pessoa" | "fundo" | "frente";
   tipo: "principal" | "contraluz" | "cor";
   ligada: boolean;
   /** −100 (escurece) a 100. */
@@ -416,11 +421,11 @@ export interface Rodas {
 
 export interface Camada {
   id: string;
-  /** `brilho`, `nome`, `zoom`, `po` ou `flash`. */
+  /** `brilho`, `nome`, `titulo`, `zoom`, `po` ou `flash`. */
   tipo: string;
   ligada: boolean;
   texto: string;
-  /** Fundo do nome (`#RRGGBB`); `null` = rosa Hit Nails. */
+  /** Fundo do nome (`#RRGGBB`), `null` = rosa Hit Nails; ou a letra do título, `null` = branca. */
   cor: string | null;
   /** `normal`, `ecra` (clarear), `somar`, `escurecer` ou `sobrepor`. */
   mistura: string;
@@ -430,6 +435,17 @@ export interface Camada {
   pulsar: number;
   desfoque: boolean;
   chaves: Chave[];
+  /** Só se vê numa das camadas do plano, se ele estiver separado; sem isto, por cima de tudo. */
+  mascara?: MascaraDoEfeito | null;
+}
+
+/** Onde se vê um efeito: `fundo` é por trás da pessoa (espelho em `projecto/imagem.rs`). */
+export interface MascaraDoEfeito {
+  camada: "pessoa" | "fundo" | "frente";
+  /** Em tudo menos nela. */
+  inverter: boolean;
+  /** 0 a 100. */
+  suavizar: number;
 }
 
 export type Propriedade = "x" | "y" | "escala" | "rotacao" | "opacidade";

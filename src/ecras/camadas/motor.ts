@@ -3,7 +3,7 @@
 import type { Plana } from "../imagem/motor.ts";
 
 export interface LuzPosta {
-  /** 0 fundo, 1 pessoa. */
+  /** 0 fundo, 1 pessoa, 2 quem está à frente. */
   camada: number;
   /** 0 principal, 1 contraluz, 2 cor. */
   tipo: number;
@@ -27,6 +27,16 @@ export interface CamadasNoQuadro {
   desvios: [number, number];
   luzes: LuzPosta[];
 }
+/** Onde um efeito se vê: só numa camada ou, ao contrário, em tudo menos nela. */
+export interface MascaraPosta {
+  /** 0 fundo, 1 pessoa, 2 quem está à frente. */
+  camada: number;
+  inverter: boolean;
+  suavizar: number;
+}
+/** Vê-se no fundo e não na pessoa: desenha-se por trás dela. */
+export const porTras = (m: MascaraPosta | null) => m !== null && (m.inverter ? m.camada === 1 : m.camada === 0);
+
 /** As máscaras de um fotograma (`camadas/ficheiro.rs`). */
 export interface Mascaras {
   largura: number;
@@ -35,15 +45,19 @@ export interface Mascaras {
   distLargura: number;
   distAltura: number;
   distancia: Float32Array;
+  /** Com as medidas da distância: que parte do assunto é de quem está à frente. `null` = ninguém. */
+  frente: Uint8Array | null;
 }
 
 const LUZES = 8;
+/** O mesmo que `MACIO` em `juntar.rs`. */
+const MACIO = 18;
 const VERTICES = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1), 0, 1); }`;
 
 const COMUM = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D imagem, mascara, distancia; uniform vec2 destino, pequena; uniform vec3 paraU, paraV;
+uniform sampler2D imagem, mascara, distancia, frente; uniform vec2 destino, pequena; uniform vec3 paraU, paraV;
 vec2 naMascara(vec2 p) { return vec2(dot(paraU, vec3(p, 1)), dot(paraV, vec3(p, 1))); }
 float alfa(vec2 p) { return texture(mascara, naMascara(p)).r; }
 float curva(float de, float ate, float x) { return smoothstep(de, ate, x); }
@@ -76,8 +90,36 @@ void main() {
   sai = s / t;
 }`;
 
+// Quanto se vê de um efeito em cada ponto.
+const ONDE = `${COMUM}
+uniform float quanto; uniform int camada; uniform bool inverter;
+float onde(vec2 p) {
+  vec2 m = naMascara(p); float a = texture(mascara, m).r * quanto, f = texture(frente, m).r;
+  float w = camada == 0 ? 1. - a : camada == 1 ? a * (1. - f) : a * f;
+  return inverter ? 1. - w : w;
+}
+`;
+const ONDE_PEQUENO = `${ONDE}
+out vec4 sai;
+void main() {
+  vec2 o = floor(gl_FragCoord.xy) * 4.; float s = 0.;
+  for (int k = 0; k < 4; k++) s += onde(o + vec2(k & 1, k >> 1) * 2. + 1.) * .25;
+  sai = vec4(s);
+}`;
+// `imagem` é o que lá estava; `antes` e `depois`, onde se desenhou o efeito, sem ele e com ele.
+const MASCARAR = `${ONDE}
+uniform sampler2D antes, depois, macia; uniform vec2 tamanho; uniform float suavizar;
+out vec4 sai;
+void main() {
+  vec2 uv = gl_FragCoord.xy / tamanho, p = uv * destino;
+  vec3 v = texture(imagem, uv).rgb, a = texture(antes, uv).rgb, d = texture(depois, uv).rgb;
+  float w = onde(p);
+  if (suavizar > 0.) w = mix(w, texture(macia, p / (4. * pequena)).r, min(suavizar * 6., 1.));
+  sai = vec4(mix(v, sqrt(clamp(v * v + w * (d * d - a * a), 0., 1.)), notEqual(a, d)), 1);
+}`;
+
 const JUNTAR = `${COMUM}
-uniform sampler2D perto, largo; uniform vec2 tamanho; uniform float quanto, desfocar, ondeEsta, corte;
+uniform sampler2D perto, largo; uniform vec2 tamanho; uniform float quanto, desfocar, ondeEsta, corte; uniform bool soFundo;
 uniform int luzes; uniform ivec2 quais[${LUZES}]; uniform vec4 luzCor[${LUZES}], luzDir[${LUZES}]; uniform vec3 luzU[${LUZES}], luzV[${LUZES}];
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
@@ -111,10 +153,11 @@ void main() {
     fundo = mix(fundo, mix(limpo, g.rgb / max(g.a, 1e-3), f), min(desfocar * 6., 1.) * curva(0., .01, b.a));
   }
   vec3 atras = iluminar(sqrt(fundo), 0, p, vec2(0));
+  if (soFundo) { sai = vec4(mix(v, atras, quanto), 1); return; }
   float h = destino.x * .018;
   vec2 relevo = vec2(longe(p - vec2(h, 0)) - longe(p + vec2(h, 0)), longe(p - vec2(0, h)) - longe(p + vec2(0, h))) * 5.;
-  vec3 frente = iluminar(sqrt(pessoa), 1, p, relevo);
-  sai = vec4(mix(v, sqrt(max(a * frente * frente + (1. - a) * atras * atras, 0.)), quanto), 1);
+  vec3 cima = mix(iluminar(sqrt(pessoa), 1, p, relevo), iluminar(sqrt(pessoa), 2, p, relevo), texture(frente, naMascara(p)).r);
+  sai = vec4(mix(v, sqrt(max(a * cima * cima + (1. - a) * atras * atras, 0.)), quanto), 1);
 }`;
 
 interface Programa {
@@ -122,13 +165,15 @@ interface Programa {
   u: (nome: string) => WebGLUniformLocation | null;
 }
 
-/** Usa as unidades de textura 9 a 14 (as outras são do motor da imagem e das transições) e o seu próprio quadro: não mexe no que o motor da imagem deixou posto. */
+/** Usa as unidades de textura 9 a 17 (as outras são do motor da imagem e das transições) e o seu próprio quadro: não mexe no que o motor da imagem deixou posto. */
 export class MotorDasCamadas {
   private readonly encolher: Programa;
   private readonly desfocar: Programa;
   private readonly junta: Programa;
+  private readonly ondePequeno: Programa;
+  private readonly mascara: Programa;
   private readonly quadro: WebGLFramebuffer;
-  private readonly tex: Record<"mascara" | "distancia" | "pequena" | "meio" | "perto" | "largo" | "sai", WebGLTexture>;
+  private readonly tex: Record<"mascara" | "distancia" | "frente" | "pequena" | "meio" | "perto" | "largo" | "sai" | "placa" | "antes" | "la", WebGLTexture>;
   private medida = "";
   private posta: Mascaras | null = null;
 
@@ -153,7 +198,7 @@ export class MotorDasCamadas {
       const sitios = new Map<string, WebGLUniformLocation | null>();
       return { p, u: (n) => sitios.get(n) ?? sitios.set(n, gl.getUniformLocation(p, n)).get(n)! };
     };
-    [this.encolher, this.desfocar, this.junta] = [ENCOLHER, DESFOCAR, JUNTAR].map(programa) as [Programa, Programa, Programa];
+    [this.encolher, this.desfocar, this.junta, this.ondePequeno, this.mascara] = [ENCOLHER, DESFOCAR, JUNTAR, ONDE_PEQUENO, MASCARAR].map(programa) as [Programa, Programa, Programa, Programa, Programa];
     this.quadro = gl.createFramebuffer()!;
     const textura = () => {
       const x = gl.createTexture()!;
@@ -163,7 +208,7 @@ export class MotorDasCamadas {
       for (const e of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, e, gl.CLAMP_TO_EDGE);
       return x;
     };
-    this.tex = { mascara: textura(), distancia: textura(), pequena: textura(), meio: textura(), perto: textura(), largo: textura(), sai: textura() };
+    this.tex = { mascara: textura(), distancia: textura(), frente: textura(), pequena: textura(), meio: textura(), perto: textura(), largo: textura(), sai: textura(), placa: textura(), antes: textura(), la: textura() };
   }
   private readonly fina: boolean;
 
@@ -177,66 +222,88 @@ export class MotorDasCamadas {
     gl.activeTexture(gl.TEXTURE11);
     gl.bindTexture(gl.TEXTURE_2D, tex.distancia);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, m.distLargura, m.distAltura, 0, gl.RED, gl.FLOAT, m.distancia);
+    gl.activeTexture(gl.TEXTURE15);
+    gl.bindTexture(gl.TEXTURE_2D, tex.frente);
+    if (m.frente) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, m.distLargura, m.distAltura, 0, gl.RED, gl.UNSIGNED_BYTE, m.frente);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
   }
 
-  /** Lê `feita`, junta as camadas e escreve o resultado em `feita` (que é o que `quadroDela` desenha). */
-  juntar(feita: WebGLTexture, quadroDela: WebGLFramebuffer, z: CamadasNoQuadro, m: Mascaras, destino: [number, number], corte: number) {
+  private ler(unidade: number, x: WebGLTexture) {
+    this.gl.activeTexture(this.gl.TEXTURE0 + unidade);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, x);
+    return unidade;
+  }
+  private para(x: WebGLTexture, l: number, a: number) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.quadro);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
+    gl.viewport(0, 0, l, a);
+  }
+  /** Copia o que está no quadro posto agora. */
+  private copiar(para: WebGLTexture) {
+    const { gl } = this;
+    this.ler(9, para);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, gl.canvas.width, gl.canvas.height);
+  }
+  private comuns({ p, u }: Programa, imagem: WebGLTexture, z: CamadasNoQuadro, destino: [number, number]) {
+    const { gl, tex } = this;
+    gl.useProgram(p);
+    gl.uniform1i(u("imagem"), this.ler(9, imagem));
+    gl.uniform1i(u("mascara"), this.ler(10, tex.mascara));
+    gl.uniform1i(u("distancia"), this.ler(11, tex.distancia));
+    gl.uniform1i(u("frente"), this.ler(15, tex.frente));
+    gl.uniform2f(u("destino"), destino[0], destino[1]);
+    gl.uniform2f(u("pequena"), Math.ceil(destino[0] / 4), Math.ceil(destino[1] / 4));
+    gl.uniform3f(u("paraU"), z.m[0], z.m[1], z.m[2]);
+    gl.uniform3f(u("paraV"), z.m[3], z.m[4], z.m[5]);
+  }
+  /** Desfoca `tex.pequena` para `fim`. */
+  private borrar(fim: WebGLTexture, desvio: number, [sl, sa]: [number, number]) {
+    const { gl, tex } = this;
+    const { p, u } = this.desfocar;
+    gl.useProgram(p);
+    gl.uniform1f(u("desvio"), desvio);
+    for (const [de, ate, x, y] of [[tex.pequena, tex.meio, 1, 0], [tex.meio, fim, 0, 1]] as const) {
+      gl.uniform1i(u("de"), this.ler(12, de));
+      gl.uniform2i(u("passo"), x, y);
+      this.para(ate, sl, sa);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+  }
+
+  /**
+   * Lê `feita`, junta as camadas e escreve o resultado em `feita` (que é o que `quadroDela` desenha). Com `querPlaca`, guarda
+   * também o fundo sozinho, para o que se desenha por trás da pessoa.
+   */
+  juntar(feita: WebGLTexture, quadroDela: WebGLFramebuffer, z: CamadasNoQuadro, m: Mascaras, destino: [number, number], corte: number, querPlaca: boolean) {
     const { gl, tex } = this;
     const [w, h] = [gl.canvas.width, gl.canvas.height];
-    const [sl, sa] = [Math.ceil(destino[0] / 4), Math.ceil(destino[1] / 4)];
+    const pequena: [number, number] = [Math.ceil(destino[0] / 4), Math.ceil(destino[1] / 4)];
+    const [sl, sa] = pequena;
     if (this.medida !== `${w}x${h}|${sl}x${sa}`) {
       this.medida = `${w}x${h}|${sl}x${sa}`;
       const [dentro, tipo] = this.fina ? [gl.RGBA16F, gl.HALF_FLOAT] : [gl.RGBA8, gl.UNSIGNED_BYTE];
-      gl.activeTexture(gl.TEXTURE9);
       for (const x of [tex.pequena, tex.meio, tex.perto, tex.largo]) {
-        gl.bindTexture(gl.TEXTURE_2D, x);
+        this.ler(9, x);
         gl.texImage2D(gl.TEXTURE_2D, 0, dentro, sl, sa, 0, gl.RGBA, tipo, null);
       }
-      gl.bindTexture(gl.TEXTURE_2D, tex.sai);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    }
-    this.porMascaras(m);
-    const ler = (unidade: number, x: WebGLTexture) => {
-      gl.activeTexture(gl.TEXTURE0 + unidade);
-      gl.bindTexture(gl.TEXTURE_2D, x);
-      return unidade;
-    };
-    const para = (x: WebGLTexture, l: number, a: number) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.quadro);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
-      gl.viewport(0, 0, l, a);
-    };
-    const comuns = ({ p, u }: Programa) => {
-      gl.useProgram(p);
-      gl.uniform1i(u("imagem"), ler(9, feita));
-      gl.uniform1i(u("mascara"), ler(10, tex.mascara));
-      gl.uniform1i(u("distancia"), ler(11, tex.distancia));
-      gl.uniform2f(u("destino"), destino[0], destino[1]);
-      gl.uniform2f(u("pequena"), sl, sa);
-      gl.uniform3f(u("paraU"), z.m[0], z.m[1], z.m[2]);
-      gl.uniform3f(u("paraV"), z.m[3], z.m[4], z.m[5]);
-    };
-    comuns(this.encolher);
-    para(tex.pequena, sl, sa);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    const { p, u } = this.desfocar;
-    gl.useProgram(p);
-    for (const [k, fim] of [tex.perto, tex.largo].entries()) {
-      if (k === 1 && z.desfocar <= 0) break;
-      gl.uniform1f(u("desvio"), z.desvios[k]);
-      for (const [de, ate, x, y] of [[tex.pequena, tex.meio, 1, 0], [tex.meio, fim, 0, 1]] as const) {
-        gl.uniform1i(u("de"), ler(12, de));
-        gl.uniform2i(u("passo"), x, y);
-        para(ate, sl, sa);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      for (const x of [tex.sai, tex.placa, tex.antes, tex.la]) {
+        this.ler(9, x);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       }
     }
+    this.porMascaras(m);
+    if (z.desfocar <= 0 && z.luzes.length === 0 && !querPlaca) return;
+    this.comuns(this.encolher, feita, z, destino);
+    this.para(tex.pequena, sl, sa);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.borrar(tex.perto, z.desvios[0], pequena);
+    if (z.desfocar > 0) this.borrar(tex.largo, z.desvios[1], pequena);
 
     const j = this.junta;
-    comuns(j);
-    gl.uniform1i(j.u("perto"), ler(13, tex.perto));
-    gl.uniform1i(j.u("largo"), ler(14, z.desfocar > 0 ? tex.largo : tex.perto));
+    this.comuns(j, feita, z, destino);
+    gl.uniform1i(j.u("perto"), this.ler(13, tex.perto));
+    gl.uniform1i(j.u("largo"), this.ler(14, z.desfocar > 0 ? tex.largo : tex.perto));
     gl.uniform2f(j.u("tamanho"), w, h);
     gl.uniform1f(j.u("quanto"), z.quanto);
     gl.uniform1f(j.u("desfocar"), z.desfocar);
@@ -251,12 +318,61 @@ export class MotorDasCamadas {
       gl.uniform3f(j.u(`luzU[${i}]`), l.m[0], l.m[1], l.m[2]);
       gl.uniform3f(j.u(`luzV[${i}]`), l.m[3], l.m[4], l.m[5]);
     });
-    para(tex.sai, w, h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const [so, alvo] of [[1, tex.placa], [0, tex.sai]] as const) {
+      if (so && !querPlaca) continue;
+      gl.uniform1i(j.u("soFundo"), so);
+      this.para(alvo, w, h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     // De volta para onde o motor da imagem espera encontrá-la.
-    gl.activeTexture(gl.TEXTURE9);
-    gl.bindTexture(gl.TEXTURE_2D, feita);
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+    this.copiar(feita);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadroDela);
+  }
+
+  /** Desenha só onde a máscara deixa: `desenhar` põe os efeitos em `quadroDela`. Chama-se depois de `juntar`. */
+  mascarar(feita: WebGLTexture, quadroDela: WebGLFramebuffer, z: CamadasNoQuadro, onde: MascaraPosta, destino: [number, number], desenhar: () => void) {
+    const { gl, tex } = this;
+    const [w, h] = [gl.canvas.width, gl.canvas.height];
+    const atras = porTras(onde);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, quadroDela);
+    this.copiar(tex.la);
+    if (atras) {
+      // Desenha-se no fundo sozinho, que passa por `feita` porque é aí que os efeitos escrevem.
+      this.para(tex.placa, w, h);
+      this.copiar(feita);
+      this.copiar(tex.antes);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, quadroDela);
+    }
+    gl.viewport(0, 0, w, h);
+    desenhar();
+    const usar = (q: Programa) => {
+      this.comuns(q, tex.la, z, destino);
+      gl.uniform1f(q.u("quanto"), z.quanto);
+      gl.uniform1i(q.u("camada"), onde.camada);
+      gl.uniform1i(q.u("inverter"), onde.inverter ? 1 : 0);
+    };
+    if (onde.suavizar > 0) {
+      const pequena: [number, number] = [Math.ceil(destino[0] / 4), Math.ceil(destino[1] / 4)];
+      usar(this.ondePequeno);
+      this.para(tex.pequena, ...pequena);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      this.borrar(tex.largo, Math.max(0.6, ((MACIO * Math.min(...destino)) / 1080) * onde.suavizar), pequena);
+    }
+    const q = this.mascara;
+    usar(q);
+    gl.uniform1i(q.u("antes"), this.ler(16, atras ? tex.antes : tex.la));
+    gl.uniform1i(q.u("depois"), this.ler(17, feita));
+    gl.uniform1i(q.u("macia"), this.ler(14, tex.largo));
+    gl.uniform1f(q.u("suavizar"), onde.suavizar);
+    gl.uniform2f(q.u("tamanho"), w, h);
+    this.para(tex.sai, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (atras) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, quadroDela);
+      this.copiar(tex.placa);
+      this.para(tex.sai, w, h);
+    }
+    this.copiar(feita);
     gl.bindFramebuffer(gl.FRAMEBUFFER, quadroDela);
   }
 }

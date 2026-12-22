@@ -3,7 +3,7 @@
 // (`imagem/motor.rs`). **Mudar um obriga a mudar
 // o outro**; `scripts/comparar-imagem` compara os dois ponto a ponto. Aqui não se inventa cor nenhuma: só se aplica.
 
-import { MotorDasCamadas, type CamadasNoQuadro, type Mascaras } from "../camadas/motor.ts";
+import { MotorDasCamadas, porTras, type CamadasNoQuadro, type MascaraPosta, type Mascaras } from "../camadas/motor.ts";
 
 export interface Tabelas {
   pontos: number;
@@ -238,6 +238,8 @@ export interface Desenho {
   amostras: number;
   de: Plana;
   ate: Plana;
+  /** Só se vê numa das camadas do plano; `null` = por cima de tudo. */
+  mascara: MascaraPosta | null;
 }
 /** A luz que segue a unha, num fotograma (`LuzNoQuadro` em `luz.rs`). */
 export interface LuzNoQuadro {
@@ -325,6 +327,19 @@ interface Partes {
   tex: Record<"fonte" | "tabelas" | "cubo" | "imagem" | "feita" | "fundo" | "planoA" | "planoB", WebGLTexture>;
   quadros: [WebGLFramebuffer, WebGLFramebuffer];
   planos: [WebGLFramebuffer, WebGLFramebuffer];
+}
+
+/** Os desenhos seguidos com a mesma máscara, juntos. */
+function porMascara(desenhos: Desenho[]): Desenho[][] {
+  const grupos: Desenho[][] = [];
+  let antes = "";
+  for (const d of desenhos) {
+    const m = JSON.stringify(d.mascara);
+    if (grupos.length > 0 && m === antes) grupos[grupos.length - 1].push(d);
+    else grupos.push([d]);
+    antes = m;
+  }
+  return grupos;
 }
 
 export class MotorDoVisor {
@@ -471,13 +486,22 @@ export class MotorDoVisor {
 
     this.darForma(t, destino, corte, quadro, quadro?.luz ?? null);
     if (quadro?.separacao && mascaras && quadro.separacao.quanto > 0) {
-      this.camadas ??= new MotorDasCamadas(gl);
-      this.camadas.juntar(tex.feita, quadros[1], quadro.separacao, mascaras, destino, corte);
-      gl.viewport(0, 0, w, h);
-      gl.activeTexture(gl.TEXTURE4);
-      gl.bindTexture(gl.TEXTURE_2D, tex.feita);
-    }
-    if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
+      const camadas = (this.camadas ??= new MotorDasCamadas(gl));
+      const separacao = quadro.separacao;
+      camadas.juntar(tex.feita, quadros[1], separacao, mascaras, destino, corte, quadro.desenhos.some((d) => porTras(d.mascara)));
+      const de_volta = () => {
+        gl.viewport(0, 0, w, h);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, tex.feita);
+      };
+      de_volta();
+      for (const juntos of porMascara(quadro.desenhos)) {
+        const onde = juntos[0].mascara;
+        if (onde) camadas.mascarar(tex.feita, quadros[1], separacao, onde, destino, () => this.efeitos(juntos, destino, corte));
+        else this.efeitos(juntos, destino, corte);
+        de_volta();
+      }
+    } else if (quadro && quadro.desenhos.length > 0) this.efeitos(quadro.desenhos, destino, corte);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, alvo);
     gl.useProgram(fim.p);

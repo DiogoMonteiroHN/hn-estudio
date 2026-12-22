@@ -1,5 +1,5 @@
 // Camadas · Pedir a separação de um plano. Continua mesmo que se mude de plano ou de separador, e guarda-se no projecto ao acabar.
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { imagemDoPlano } from "../camaras/camaras";
@@ -13,7 +13,7 @@ import { comAmbiente, propor } from "./valores";
 interface Feita {
   de_ms: number;
   ate_ms: number;
-  qualidade: { estado: string; porque: string };
+  qualidade: { estado: string; porque: string; tipo: string; frente: boolean };
   nota: string;
 }
 interface Modelos {
@@ -49,8 +49,10 @@ const VAZIA: Separacao = { ligada: true, bruto_id: "", de_ms: 0, ate_ms: 0, qual
 export function comAnalise(p: Projecto, clip: Clip, f: Feita): Projecto {
   return comImagem(p, clip.id, (i) => {
     const antes = i.separacao ?? VAZIA;
-    const s: Separacao = { ...antes, ligada: f.qualidade.estado !== "ma", bruto_id: clip.bruto_id, de_ms: f.de_ms, ate_ms: f.ate_ms, qualidade: f.qualidade.estado, porque: f.qualidade.porque };
-    return { ...i, separacao: s.luzes.length > 0 ? s : comAmbiente(s, propor(p.objectivo?.codigo).codigo, "ia") };
+    const s: Separacao = { ...antes, ligada: f.qualidade.estado !== "ma", bruto_id: clip.bruto_id, de_ms: f.de_ms, ate_ms: f.ate_ms, qualidade: f.qualidade.estado, porque: f.qualidade.porque, tipo: f.qualidade.tipo, frente: f.qualidade.frente };
+    // O que se escolheu fica, se as camadas ainda são as mesmas.
+    const iguais = s.luzes.length > 0 && (antes.tipo || "pessoa") === (s.tipo || "pessoa") && Boolean(antes.frente) === s.frente;
+    return { ...i, separacao: iguais ? s : comAmbiente(s, propor(p.objectivo?.codigo).codigo, "ia") };
   });
 }
 
@@ -82,6 +84,22 @@ export async function separar(m: NoMontar, doSom: Clip) {
     verModelos();
     avisar();
   }
+}
+
+/** Falta a análise neste computador (projecto feito noutro, ou cache limpa): o visor mostra o plano sem camadas. */
+export function useFalta(p: Projecto, clip: Clip, s: Separacao | null): boolean {
+  const [falta, setFalta] = useState(false);
+  const bruto = p.brutos.find((b) => b.id === imagemDoPlano(p, clip).bruto_id);
+  const [id, de, ate] = [bruto?.id, s?.de_ms, s?.ate_ms];
+  useEffect(() => {
+    let vivo = true;
+    setFalta(false);
+    if (bruto && s && s.qualidade !== "ma") invoke("camadas_tempos", { bruto, deMs: s.de_ms, ateMs: s.ate_ms }).catch(() => vivo && setFalta(true));
+    return () => void (vivo = false);
+    // Só quando muda o trecho: o resto do projecto não conta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, de, ate]);
+  return falta;
 }
 
 export const cancelar = () => void invoke("camadas_cancelar");

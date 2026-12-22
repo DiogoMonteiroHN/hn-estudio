@@ -1513,7 +1513,7 @@ mod testes {
 
     /// Os casos que o visor e a exportação têm de fazer igual.
     fn casos() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
-        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, LuzDaCamada, Movimento, Rodas, Seguimento, Separacao, UmaCor};
+        use imagem_do::{Camada, Chave, ImagemDoClip, Luz, LuzDaCamada, MascaraDoEfeito, Movimento, Rodas, Seguimento, Separacao, UmaCor};
         let chave = |propriedade: &str, tempo_ms, valor| Chave { propriedade: propriedade.into(), tempo_ms, valor, curva: Some([0.42, 0.0, 0.58, 1.0]) };
         // Fotograma 3 = 100 ms: tudo a meio do movimento.
         let camada = |tipo: &str, mistura: &str, chaves: Vec<Chave>| Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, texto: "Açaí 12".into(), mistura: mistura.into(), chaves, desfoque: true, ..Default::default() };
@@ -1539,12 +1539,23 @@ mod testes {
             LuzDaCamada { angulo: 320.0, ..da("pessoa", "contraluz", 80.0) },
             LuzDaCamada { tamanho: 90.0, x: 20.0, ..da("fundo", "principal", -60.0) },
             LuzDaCamada { cor: "#E60F7D".into(), tamanho: 140.0, x: -30.0, ..da("fundo", "cor", 70.0) },
+            LuzDaCamada { relevo: 40.0, ..da("frente", "principal", -45.0) },
+        ];
+        // Um título por trás da pessoa, um nome só em cima dela e uma folha em tudo menos em quem está à frente.
+        let so_em = |camada: &str, inverter, suavizar| Some(MascaraDoEfeito { camada: camada.into(), inverter, suavizar });
+        let com_mascara = vec![
+            Camada { texto: "NOVO".into(), mascara: so_em("fundo", false, 0.0), ..camada("titulo", "normal", vec![chave("x", 0, -9.0), chave("x", 300, 9.0)]) },
+            Camada { mascara: so_em("pessoa", true, 0.0), ..camada("nome", "normal", vec![chave("y", 0, 14.0), chave("rotacao", 0, 20.0)]) },
+            Camada { mascara: so_em("pessoa", false, 60.0), ..camada("nome", "normal", vec![chave("y", 0, -8.0), chave("escala", 0, 160.0)]) },
+            Camada { mascara: so_em("frente", true, 0.0), ..camada("brilho", "ecra", vec![chave("escala", 0, 200.0)]) },
         ];
         let separacao = |desfocar, luzes| Some(Separacao { ligada: true, bruto_id: "b".into(), ate_ms: 500, qualidade: "boa".into(), forca: 100.0, desfocar, luzes, ..Default::default() });
         vec![
             ("camadas-desfocar", None, ImagemDoClip { separacao: separacao(80.0, vec![]), ..i.clone() }),
             ("camadas-luzes", None, ImagemDoClip { separacao: separacao(0.0, luzes.clone()), ..i.clone() }),
-            ("camadas-com-tudo", Some(ajuste), ImagemDoClip { separacao: separacao(45.0, luzes), camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), luz: vec![luz.clone()], seguir: seguir.clone(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
+            ("camadas-com-tudo", Some(ajuste), ImagemDoClip { separacao: separacao(45.0, luzes.clone()), camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), luz: vec![luz.clone()], seguir: seguir.clone(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
+            ("camadas-texto", None, ImagemDoClip { separacao: separacao(60.0, luzes.clone()), camadas: com_mascara.clone(), ..i.clone() }),
+            ("camadas-so-mascara", None, ImagemDoClip { separacao: separacao(0.0, vec![]), camadas: com_mascara, ..i.clone() }),
             ("ajuste", Some(ajuste), i.clone()),
             ("rodas-e-curvas", None, ImagemDoClip { rodas: Some(rodas), curvas: [curva.clone(), vec![], vec![], vec![[0.0, 0.1], [1.0, 0.9]]], ..i.clone() }),
             ("uma-cor", None, ImagemDoClip { uma_cor: Some(uma_cor), ..i.clone() }),
@@ -1614,7 +1625,7 @@ mod testes {
                 std::fs::write(pasta.join(format!("{nome}-{q}.rgb")), f).unwrap();
             }
         }
-        for (k, chave) in ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12"].iter().enumerate() {
+        for (k, chave) in ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"].iter().enumerate() {
             std::fs::write(pasta.join(format!("folha-{k}")), imagem::folha_para_o_visor(chave, 270)).unwrap();
         }
     }

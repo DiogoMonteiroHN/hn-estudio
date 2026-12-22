@@ -226,6 +226,8 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   (do nome), `mistura` (`normal`, `ecra`, `somar`, `escurecer`, `sobrepor`), `segue`, `pulsar` (0 a 40 %, em cada batida de `ritmo`),
   `desfoque` e `chaves[]`: `propriedade` (`x`, `y` em % do quadro; `escala`, `opacidade` em %; `rotacao` em graus), `tempo_ms` (no
   clip), `valor` e `curva` (cubic-bezier até à chave seguinte; null = linear). Uma chave só é um valor fixo.
+- `camadas[]` pode ainda ter `mascara` (omitida = por cima de tudo): `camada` (`fundo` = por trás da pessoa, `pessoa`, `frente`), `inverter` e
+  `suavizar` (0 a 100). Só conta com o plano separado. O tipo `titulo` são letras grandes, com a cor em `cor` (null = branca).
 - `seguir` (null ou): `pontos[]` `[ms no bruto, x, y]`, de 0 a 1 no fotograma do bruto, e `perdida_ms[]`. Parte de `ia.planos[].foco`
   (caixa x, y, largura, altura, de 0 a 1 no fotograma do bruto) ou de onde o Davi carregou.
   `sem_ver_ms[]` diz de quando a quando não se viu a unha (ms do bruto) e `bruto_id` de que bruto é o caminho.
@@ -235,7 +237,8 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `suavidade`, `x`, `y` (% do quadro, a contar da unha) e `chaves[]` só com `opacidade` (a força ao longo do tempo).
 - `separacao` (omitido se não houver): a pessoa e o fundo tratados à parte. `ligada`, `bruto_id`, `de_ms` e `ate_ms` (o trecho do bruto que se
   analisou; fora dele não há camadas), `qualidade` (`boa`, `fraca` ou `ma`, que não se usa), `porque`, `ambiente` (`suave`, `estudio`, `marca` ou vazio),
-  `forca` e `desfocar` (0 a 100), `por` (`ia` ou `davi`) e `luzes[]`: `id`, `camada` (`pessoa`, `fundo`), `tipo` (`principal`, `contraluz`, `cor`), `ligada`,
+  `tipo` (`mesa` = mãos e objectos contra a mesa; senão pessoa), `frente` (há quem esteja à frente, como o público),
+  `forca` e `desfocar` (0 a 100), `por` (`ia` ou `davi`) e `luzes[]`: `id`, `camada` (`pessoa`, `fundo`, `frente`), `tipo` (`principal`, `contraluz`, `cor`), `ligada`,
   `forca`, `temperatura`, `tinta` (−100 a 100), `cor` (`#RRGGBB`, só no tipo `cor`), `tamanho` (mancha, % da largura; 0 = a camada toda), `suavidade`,
   `x`, `y` (% a contar do meio), `angulo` (de onde vem: 0 direita, 90 baixo) e `relevo` (0 a 100). As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.

@@ -41,7 +41,9 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
     const separacao: CamadasNoQuadro | null = v[k++] === 1 ? lerCamadas() : null;
     const desenhos = Array.from({ length: v[k++] }, (): Desenho => {
       const [folha, opacidade, mistura, nivel, amostras, camada] = v.subarray(k, (k += 6));
-      return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de: plana(), ate: plana() };
+      const [de, ate] = [plana(), plana()];
+      const [em, inverter, suavizar] = v.subarray(k, (k += 3));
+      return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de, ate, mascara: em < 0 ? null : { camada: em, inverter: inverter === 1, suavizar } };
     });
     return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, separacao, desenhos };
   });

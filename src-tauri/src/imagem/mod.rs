@@ -79,7 +79,8 @@ struct CabecalhoDosQuadros<'a> {
 /// rasto (0 = não há), 6 da base no princípio dele, há luz (0/1), 15 da luz (`m` (6),
 /// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), há camadas (0/1) e, se houver, instante no bruto, `m` (6), quanto,
 /// desfocar, onde está a pessoa, os dois desvios do desfoque, quantas luzes e 16 por luz; quantos desenhos; por desenho:
-/// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6). Lido em `src/ecras/imagem/lerEfeitos.ts`.
+/// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6), e a máscara: em que camada se vê (−1 = em tudo), se é
+/// ao contrário e quanto amacia. Lido em `src/ecras/imagem/lerEfeitos.ts`.
 pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let clips = crate::camaras::imagens(p);
     let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
@@ -123,6 +124,7 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
         for d in &q.desenhos {
             v.extend([d.folha as f32, d.opacidade, d.mistura as u8 as f32, d.nivel as f32, d.amostras as f32, d.camada as f32]);
             v.extend(d.de.iter().chain(&d.ate));
+            v.extend(d.mascara.map_or([-1.0, 0.0, 0.0], |m| [m.camada as f32, if m.inverter { 1.0 } else { 0.0 }, m.suavizar]));
         }
     }
     let mut b = (cabecalho.len() as u32).to_le_bytes().to_vec();

@@ -96,6 +96,12 @@ pub struct Separacao {
     /// `boa`, `fraca` ou `ma` (não se usa: fica a luz oval), e porquê, numa frase.
     pub qualidade: String,
     pub porque: String,
+    /// `mesa` se o que se separou foram as mãos da mesa; senão, a pessoa do fundo.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tipo: String,
+    /// Há quem esteja à frente da pessoa (o público de uma aula).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub frente: bool,
     /// O ambiente escolhido (`suave`, `estudio`, `marca`) ou vazio, se foi mudado à mão.
     pub ambiente: String,
     /// Força de todas as luzes, 0 a 100.
@@ -158,10 +164,13 @@ impl Default for Movimento {
 }
 
 impl Separacao {
-    /// Serve para este bruto e muda alguma coisa.
-    pub fn faz_alguma_coisa(&self) -> bool {
+    /// Está ligada e a análise serviu.
+    pub fn serve(&self) -> bool {
         self.ligada && matches!(self.qualidade.as_str(), "boa" | "fraca") && self.ate_ms > self.de_ms
-            && (self.desfocar > 0.0 || (self.forca > 0.0 && self.luzes.iter().any(LuzDaCamada::faz_alguma_coisa)))
+    }
+    /// Serve e muda alguma coisa por si.
+    pub fn faz_alguma_coisa(&self) -> bool {
+        self.serve() && (self.desfocar > 0.0 || (self.forca > 0.0 && self.luzes.iter().any(LuzDaCamada::faz_alguma_coisa)))
     }
 }
 
@@ -170,7 +179,7 @@ impl Separacao {
 #[serde(default)]
 pub struct LuzDaCamada {
     pub id: String,
-    /// `pessoa` ou `fundo`. Uma que esta versão não conhece guarda-se e não se desenha.
+    /// `pessoa` (ou as mãos), `fundo` (ou a mesa) ou `frente`. Uma que esta versão não conhece guarda-se e não se desenha.
     pub camada: String,
     /// `principal`, `contraluz` ou `cor`.
     pub tipo: String,
@@ -205,7 +214,7 @@ impl Default for LuzDaCamada {
 
 impl LuzDaCamada {
     fn faz_alguma_coisa(&self) -> bool {
-        self.ligada && matches!(self.camada.as_str(), "pessoa" | "fundo") && (self.forca != 0.0 || self.temperatura != 0.0 || self.tinta != 0.0)
+        self.ligada && matches!(self.camada.as_str(), "pessoa" | "fundo" | "frente") && (self.forca != 0.0 || self.temperatura != 0.0 || self.tinta != 0.0)
     }
 }
 
@@ -350,6 +359,9 @@ impl ImagemDoClip {
         });
         for c in &mut self.camadas {
             c.pulsar = dentro(c.pulsar, 0.0, 40.0);
+            if let Some(m) = &mut c.mascara {
+                m.suavizar = dentro(m.suavizar, 0.0, 100.0);
+            }
             limitar_chaves(&mut c.chaves);
         }
         for l in &mut self.luz {
@@ -405,8 +417,9 @@ impl ImagemDoClip {
         self.luz.iter().find(|l| l.faz_alguma_coisa())
     }
 
+    /// As camadas contam se tiverem luz ou desfoque, ou se um efeito só se vir numa delas.
     pub fn camadas_separadas(&self) -> Option<&Separacao> {
-        self.separacao.as_ref().filter(|s| s.faz_alguma_coisa())
+        self.separacao.as_ref().filter(|s| s.faz_alguma_coisa() || (s.serve() && self.camadas.iter().any(|c| c.ligada && c.mascara.is_some())))
     }
 
     pub fn tem_efeitos(&self) -> bool {
@@ -432,11 +445,11 @@ pub struct Rodas {
 #[serde(default)]
 pub struct Camada {
     pub id: String,
-    /// `brilho`, `nome`, `zoom`, `po` ou `flash`.
+    /// `brilho`, `nome`, `titulo`, `zoom`, `po` ou `flash`.
     pub tipo: String,
     pub ligada: bool,
     pub texto: String,
-    /// Cor do fundo do nome (`#RRGGBB`); `null` = rosa Hit Nails.
+    /// Cor do fundo do nome (`#RRGGBB`), `null` = rosa Hit Nails; ou da letra do título, `null` = branca.
     pub cor: Option<String>,
     /// `normal`, `ecra` (clarear), `somar`, `escurecer` ou `sobrepor`.
     pub mistura: String,
@@ -447,6 +460,21 @@ pub struct Camada {
     /// Desfoque de movimento.
     pub desfoque: bool,
     pub chaves: Vec<Chave>,
+    /// Só se vê numa das camadas do plano, se ele estiver separado; `null` = por cima de tudo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mascara: Option<MascaraDoEfeito>,
+}
+
+/// Onde se vê um efeito: `fundo` é por trás da pessoa.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct MascaraDoEfeito {
+    /// `fundo`, `pessoa` ou `frente`. Uma que esta versão não conhece guarda-se e não esconde nada.
+    pub camada: String,
+    /// Em tudo menos nela.
+    pub inverter: bool,
+    /// 0 a 100.
+    pub suavizar: f64,
 }
 
 /// Keyframe: valor de uma propriedade num instante do clip.

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ImagemDoClip, Separacao } from "../src/ecras/corte/projecto.ts";
+import { nova } from "../src/ecras/imagem/camadas.ts";
 import { mudaAlgumaCoisa, vazia } from "../src/ecras/imagem/doClip.ts";
-import { AMBIENTES, comAmbiente, comLuzDaCamada, cresceu, propor, temCamadas } from "../src/ecras/camadas/valores.ts";
+import { AMBIENTES, comAmbiente, comLuzDaCamada, comTituloPorTras, cresceu, propor, temCamadas, tituloPorTras } from "../src/ecras/camadas/valores.ts";
 
 const base: Separacao = { ligada: true, bruto_id: "b", de_ms: 0, ate_ms: 5000, qualidade: "boa", porque: "", ambiente: "", forca: 0, desfocar: 0, luzes: [], por: "ia" };
 const com = (s: Separacao): ImagemDoClip => ({ ...vazia("c"), separacao: s });
@@ -35,4 +36,23 @@ test("a proposta existe para qualquer objectivo, e sabe quando o plano cresceu",
   for (const o of [undefined, "", "aula", "evento", "promocao", "outro"]) assert.ok(AMBIENTES.some((a) => a.codigo === propor(o).codigo) && propor(o).porque);
   assert.equal(cresceu(base, { entrada_ms: 0, saida_ms: 5000 }), false);
   assert.equal(cresceu(base, { entrada_ms: 0, saida_ms: 6000 }), true);
+});
+
+test("nas mãos a luz é metade e sem contorno; quem está à frente tem a sua", () => {
+  const mesa = comAmbiente({ ...base, tipo: "mesa" }, "estudio", "ia");
+  assert.ok(mesa.luzes.every((l) => l.tipo !== "contraluz"));
+  assert.equal(mesa.luzes.find((l) => l.camada === "pessoa")!.forca, AMBIENTES[1].luzes[0].forca / 2);
+  assert.ok(comAmbiente({ ...base, frente: true }, "suave", "ia").luzes.some((l) => l.camada === "frente" && l.forca < 0));
+  assert.ok(comAmbiente(base, "suave", "ia").luzes.every((l) => l.camada !== "frente"));
+});
+
+test("o texto por trás põe-se, muda-se e tira-se, e basta ele para as camadas contarem", () => {
+  const clip = { id: "c", bruto_id: "b", entrada_ms: 0, saida_ms: 4000, posicao_ms: 0, velocidade: 1, cor: null };
+  const novo = () => nova("titulo", clip, { id: "t", segue: false, batidas: false, cor: null, separado: true });
+  const um = comTituloPorTras(com(base), "NOVO", novo);
+  assert.ok(temCamadas(um) && tituloPorTras(um)?.texto === "NOVO");
+  assert.equal(temCamadas({ ...um, separacao: { ...base, qualidade: "ma" } }), false);
+  const dois = comTituloPorTras(um, "JÁ", novo);
+  assert.deepEqual(dois.camadas.map((c) => c.texto), ["JÁ"]);
+  assert.equal(comTituloPorTras(dois, " ", novo).camadas.length, 0);
 });

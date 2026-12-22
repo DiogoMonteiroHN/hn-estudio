@@ -1,5 +1,5 @@
-//! O ficheiro das camadas de um plano: por fotograma, a máscara do assunto (8 bits), a do que está à frente (8 bits) e a
-//! distância (12 bits, mais = mais perto). Cada bloco comprime-se à parte, sem perdas: o visor e a exportação leem **os mesmos
+//! O ficheiro das camadas de um plano: por fotograma, a máscara do assunto (8 bits), que parte dele está à frente (8 bits, com
+//! as medidas da distância; só quando há dois grupos) e a distância (12 bits, mais = mais perto). Cada bloco comprime-se à parte, sem perdas: o visor e a exportação leem **os mesmos
 //! números** e podem saltar para qualquer fotograma. Uma máscara em vídeo perdia isso (docs/camadas-ensaio.md, ponto 4).
 //!
 //! `HNCAM1\n\0`, os blocos, o cabeçalho em JSON e, nos últimos 8 bytes, onde o cabeçalho começa.
@@ -59,6 +59,23 @@ fn abrir(b: &[u8], tamanho: usize) -> Result<Vec<u8>, String> {
     if v.len() == tamanho { Ok(v) } else { Err("bloco de outro tamanho".into()) }
 }
 
+/// Os 12 bits da distância, como `Escritor::distancia` os escreveu.
+fn ler_distancia(d: &[u8], l: usize, a: usize) -> Img {
+    let (baixo, alto) = d.split_at(l * a);
+    let mut v = Vec::with_capacity(l * a);
+    for (b, a) in baixo.chunks_exact(l).zip(alto.chunks_exact(l)) {
+        let mut s = 0u16;
+        v.extend(b.iter().zip(a).map(|(b, a)| {
+            s = s.wrapping_add(*b as u16 | (*a as u16) << 8);
+            s as f32 / PASSOS * 1.5 - 0.25
+        }));
+    }
+    Img { l, a, v }
+}
+fn ler_mascara(b: &[u8], l: usize, a: usize) -> Img {
+    Img { l, a, v: b.iter().map(|x| *x as f32 / 255.0).collect() }
+}
+
 /// Escreve para um `.parcial`; só no fim troca de nome.
 pub struct Escritor {
     f: std::io::BufWriter<File>,
@@ -97,6 +114,22 @@ impl Escritor {
         self.bloco(&dif.iter().map(|x| *x as u8).chain(dif.iter().map(|x| (x >> 8) as u8)).collect::<Vec<_>>())
     }
 
+    /// Volta a ler um bloco já escrito: a segunda passagem da análise não guarda o plano inteiro na memória.
+    fn reler(&mut self, b: Bloco, tamanho: usize) -> Result<Vec<u8>, String> {
+        let e = |e: std::io::Error| format!("não consegui reler as camadas: {e}");
+        self.f.flush().map_err(e)?;
+        let mut v = vec![0u8; b.tamanho as usize];
+        let mut f = File::open(&self.parcial).map_err(e)?;
+        f.seek(SeekFrom::Start(b.onde)).and_then(|_| f.read_exact(&mut v)).map_err(e)?;
+        abrir(&v, tamanho)
+    }
+    pub fn reler_distancia(&mut self, b: Bloco, l: usize, a: usize) -> Result<Img, String> {
+        Ok(ler_distancia(&self.reler(b, l * a * 2)?, l, a))
+    }
+    pub fn reler_mascara(&mut self, b: Bloco, l: usize, a: usize) -> Result<Img, String> {
+        Ok(ler_mascara(&self.reler(b, l * a)?, l, a))
+    }
+
     pub fn acabar(mut self, c: &Cabecalho) -> Result<(), String> {
         let j = serde_json::to_vec(c).map_err(|e| e.to_string())?;
         self.f.write_all(&j).and_then(|_| self.f.write_all(&self.onde.to_le_bytes())).and_then(|_| self.f.flush()).map_err(|e| format!("não consegui guardar as camadas: {e}"))?;
@@ -121,6 +154,7 @@ impl PartialEq for Ficheiro {
 #[derive(Debug, Clone, Default)]
 pub struct Mascaras {
     pub assunto: Img,
+    /// De 0 a 1: que parte do assunto, aqui, é de quem está mais perto da câmara.
     pub frente: Option<Img>,
     pub distancia: Img,
 }
@@ -170,19 +204,12 @@ impl Ficheiro {
     pub fn ler(&self, n: usize) -> Result<Mascaras, String> {
         let x = self.c.fotogramas.get(n).ok_or("esse fotograma não tem camadas")?;
         let [l, a] = self.c.mascara;
-        let mascara = |b: Bloco| -> Result<Img, String> { Ok(Img { l, a, v: abrir(&self.cru(b)?, l * a)?.into_iter().map(|x| x as f32 / 255.0).collect() }) };
         let [dl, da] = self.c.distancia;
-        let d = abrir(&self.cru(x.distancia)?, dl * da * 2)?;
-        let (baixo, alto) = d.split_at(dl * da);
-        let mut v = Vec::with_capacity(dl * da);
-        for (b, a) in baixo.chunks_exact(dl).zip(alto.chunks_exact(dl)) {
-            let mut s = 0u16;
-            v.extend(b.iter().zip(a).map(|(b, a)| {
-                s = s.wrapping_add(*b as u16 | (*a as u16) << 8);
-                s as f32 / PASSOS * 1.5 - 0.25
-            }));
-        }
-        Ok(Mascaras { assunto: mascara(x.assunto)?, frente: (x.frente.tamanho > 0).then(|| mascara(x.frente)).transpose()?, distancia: Img { l: dl, a: da, v } })
+        Ok(Mascaras {
+            assunto: ler_mascara(&abrir(&self.cru(x.assunto)?, l * a)?, l, a),
+            frente: if x.frente.tamanho > 0 { Some(ler_mascara(&abrir(&self.cru(x.frente)?, dl * da)?, dl, da)) } else { None },
+            distancia: ler_distancia(&abrir(&self.cru(x.distancia)?, dl * da * 2)?, dl, da),
+        })
     }
 }
 

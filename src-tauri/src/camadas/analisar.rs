@@ -52,9 +52,9 @@ pub struct Trabalho {
 }
 
 /// Um fotograma pequeno, um canal por imagem, de 0 a 1.
-struct Foto {
-    rgb: [Img; 3],
-    luz: Img,
+pub(super) struct Foto {
+    pub rgb: [Img; 3],
+    pub luz: Img,
 }
 
 impl Foto {
@@ -71,7 +71,7 @@ impl Foto {
     }
 }
 
-struct Leitor {
+pub(super) struct Leitor {
     filho: std::process::Child,
     saida: std::process::ChildStdout,
     b: Vec<u8>,
@@ -80,7 +80,7 @@ struct Leitor {
 }
 
 impl Leitor {
-    fn novo(t: &Trabalho, de_s: f64, segundos: f64, fps: f64, (l, a): (usize, usize)) -> Result<Self, String> {
+    pub fn novo(t: &Trabalho, de_s: f64, segundos: f64, fps: f64, (l, a): (usize, usize)) -> Result<Self, String> {
         let mut filho = ferramentas::comando("ffmpeg")
             .args(["-v", "error", "-ss", &format!("{:.4}", de_s.max(0.0)), "-t", &format!("{segundos:.4}"), "-i"])
             .arg(&t.video)
@@ -93,7 +93,7 @@ impl Leitor {
         let saida = filho.stdout.take().unwrap();
         Ok(Leitor { filho, saida, b: vec![0; l * a * 3], l, a })
     }
-    fn seguinte(&mut self) -> Option<Foto> {
+    pub fn seguinte(&mut self) -> Option<Foto> {
         self.saida.read_exact(&mut self.b).ok()?;
         Some(Foto::de(&self.b, self.l, self.a))
     }
@@ -110,7 +110,7 @@ fn multiplo(x: f64, m: usize) -> usize {
 }
 
 /// Entre dois limites, com a passagem suave.
-fn curva(x: f32, de: f32, ate: f32) -> f32 {
+pub(super) fn curva(x: f32, de: f32, ate: f32) -> f32 {
     suave((x - de) / (ate - de))
 }
 
@@ -238,13 +238,14 @@ fn recta<'a>(pares: impl Iterator<Item = (&'a Img, &'a Img)>) -> (f32, f32) {
 }
 
 /// Junta as duas máscaras: o pequeno decide a zona, o do bordo só manda à volta dele.
-struct Juntar {
+#[derive(Default)]
+pub(super) struct Juntar {
     pessoa: Option<Img>,
     bordo: Option<Img>,
 }
 impl Juntar {
     /// Devolve a máscara e quanto da imagem trocou de lado.
-    fn passo(&mut self, f: &Foto, nova: &Img, bordo: Option<Img>, usa_bordo: bool, mov: Option<&Fluxo>) -> (Img, f32) {
+    pub fn passo(&mut self, f: &Foto, nova: &Img, bordo: Option<Img>, usa_bordo: bool, mov: Option<&Fluxo>) -> (Img, f32) {
         let mut b = nova.cada(|x| curva(x, 0.1, 0.9));
         let mut troca = 0.0;
         if let (Some(m), Some(p)) = (mov, &self.pessoa) {
@@ -287,7 +288,7 @@ impl Juntar {
 /// Encosta a máscara ao contorno verdadeiro. À volta do bordo, a cor de cada ponto diz quanto é pessoa e quanto é fundo, por
 /// comparação com a cor de cada um ali ao lado. Onde as duas cores se parecem, fica o que os modelos disseram.
 /// Sem isto, a máscara sobrava uns pontos para fora e um fundo claro ficava como uma auréola à volta da cabeça.
-fn encostar(f: &Foto, m: Img) -> Img {
+pub(super) fn encostar(f: &Foto, m: Img) -> Img {
     let (l, a) = (m.l, m.a);
     let (pl, pa) = (l / 3, a / 3);
     let pequena = m.mudar(pl, pa);
@@ -319,7 +320,7 @@ fn encostar(f: &Foto, m: Img) -> Img {
 }
 
 /// Se a separação aguentou, em palavras, e a confiança em cada fotograma (0 a 1).
-fn julgar(trocas: &[f32], area: f32, acordo: Option<f32>) -> (Qualidade, Vec<f32>) {
+pub(super) fn julgar(trocas: &[f32], area: f32, acordo: Option<f32>, mesa: bool) -> (Qualidade, Vec<f32>) {
     let mediana = |v: &[f32]| {
         let mut v = v.to_vec();
         v.sort_by(f32::total_cmp);
@@ -333,11 +334,11 @@ fn julgar(trocas: &[f32], area: f32, acordo: Option<f32>) -> (Qualidade, Vec<f32
     let media = trocas.iter().sum::<f32>() / trocas.len().max(1) as f32;
     let tremida = mediana(trocas).max(media * 0.5);
     let falham = confianca.iter().filter(|c| **c < 0.5).count() as f32 / confianca.len().max(1) as f32;
-    let q = |estado: &str, porque: &str| Qualidade { estado: estado.into(), porque: porque.into(), troca: media, acordo: acordo.unwrap_or(1.0), area };
+    let q = |estado: &str, porque: &str| Qualidade { estado: estado.into(), porque: porque.into(), troca: media, acordo: acordo.unwrap_or(1.0), area, tipo: if mesa { "mesa" } else { "pessoa" }.into(), frente: false };
     let q = if area < PESSOA_MINIMA || acordo.is_some_and(|a| a < SEM_ACORDO) {
         q("ma", "Não encontrei ninguém neste plano.")
     } else if tremida > TROCA_FRACA || falham > 0.4 {
-        q("ma", "Neste plano o recorte da pessoa salta de imagem para imagem.")
+        q("ma", if mesa { "Neste plano o recorte das mãos salta de imagem para imagem." } else { "Neste plano o recorte da pessoa salta de imagem para imagem." })
     } else if falham > 0.0 {
         q("fraca", "Em parte do plano o recorte não aguenta: aí as camadas apagam-se.")
     } else if tremida > TROCA_BOA {
@@ -425,7 +426,7 @@ pub fn analisar(t: &Trabalho, andar: &mut dyn FnMut(f64)) -> Result<Qualidade, S
 
     let mut e = Escritor::novo(&t.destino)?;
     let mut leitor = Leitor::novo(t, inicio_s, dura_s, fps, (l, a))?;
-    let mut juntar = Juntar { pessoa: None, bordo: None };
+    let mut juntar = Juntar::default();
     let (mut fotos, mut trocas): (Vec<Fotograma>, Vec<f32>) = (vec![], vec![]);
     let mut areas = 0f32;
     // À espera da distância: a imagem pequena (para o movimento) e a máscara, uma por fotograma a partir de `feitos`.
@@ -451,7 +452,7 @@ pub fn analisar(t: &Trabalho, andar: &mut dyn FnMut(f64)) -> Result<Qualidade, S
                 }
                 espera.push_back((pequena.clone(), m.mudar(dl / 2, da / 2)));
                 antes = Some(pequena);
-                andar(0.04 + 0.95 * n as f64 / total as f64);
+                andar(0.04 + 0.86 * n as f64 / total as f64);
             }
             None => ha_mais = false,
         }
@@ -487,11 +488,22 @@ pub fn analisar(t: &Trabalho, andar: &mut dyn FnMut(f64)) -> Result<Qualidade, S
     if fotos.is_empty() || feitos < fotos.len() {
         return Err("não consegui ler este plano até ao fim".into());
     }
-    let (qualidade, confianca) = julgar(&trocas, areas / fotos.len() as f32, Some(acordo));
+    let (mut qualidade, confianca) = julgar(&trocas, areas / fotos.len() as f32, Some(acordo), false);
     fotos.iter_mut().zip(confianca).for_each(|(f, c)| f.confianca = c);
+    let na_distancia = (dl / 2, da / 2);
+    if qualidade.estado == "ma" {
+        // Sem ninguém: talvez sejam mãos numa mesa.
+        let leitor = Leitor::novo(t, inicio_s, dura_s, fps, (l, a))?;
+        if let Some(q) = super::mesa::separar(leitor, &mut e, &mut fotos, na_distancia, &mut |f| andar(0.9 + 0.09 * f))? {
+            qualidade = q;
+        }
+    } else {
+        qualidade.frente = super::mesa::quem_esta_a_frente(&mut e, &mut fotos, (l, a), na_distancia)?;
+    }
     alisar_onde_esta(&mut fotos);
     let onde = |placa: bool| if placa { "placa gráfica" } else { "processador" };
-    let nota = format!("bordo: {} ({}) · distância: {}", if usa_bordo { "MODNet" } else { "pela imagem" }, onde(bordo_na_placa), onde(distancia_na_placa));
+    let bordo = if qualidade.tipo == "mesa" { "distância menos a mesa".into() } else if usa_bordo { format!("MODNet ({})", onde(bordo_na_placa)) } else { "pela imagem".to_string() };
+    let nota = format!("bordo: {bordo} · distância: {}", onde(distancia_na_placa));
     let c = Cabecalho { inicio_ms: primeiro * 1000.0 / t.fps, fps, mascara: [l, a], distancia: [dl / 2, da / 2], fotogramas: fotos, qualidade: qualidade.clone(), nota };
     e.acabar(&c)?;
     andar(1.0);
@@ -499,7 +511,7 @@ pub fn analisar(t: &Trabalho, andar: &mut dyn FnMut(f64)) -> Result<Qualidade, S
 }
 
 /// A distância da pessoa muda devagar: média de meio segundo, e sem pessoa vale a do fotograma mais perto que a tenha.
-fn alisar_onde_esta(fotos: &mut [Fotograma]) {
+pub(super) fn alisar_onde_esta(fotos: &mut [Fotograma]) {
     let mut v: Vec<f32> = fotos.iter().map(|f| f.onde_esta).collect();
     for ordem in [(1..v.len()).map(|i| (i, i - 1)).collect::<Vec<_>>(), (1..v.len()).rev().map(|i| (i - 1, i)).collect()] {
         for (i, k) in ordem {
@@ -555,7 +567,7 @@ mod testes {
     #[test]
     fn julga_o_que_aguenta_e_o_que_nao_aguenta() {
         let com = |f: &dyn Fn(usize) -> f32| (0..100).map(f).collect::<Vec<_>>();
-        let estado = |v: &[f32], area, acordo| julgar(v, area, Some(acordo)).0.estado;
+        let estado = |v: &[f32], area, acordo| julgar(v, area, Some(acordo), false).0.estado;
         assert_eq!(estado(&com(&|_| 0.001), 0.3, 0.95), "boa");
         // Um corte no próprio vídeo (um fotograma) não é uma falha.
         assert_eq!(estado(&com(&|i| if i == 50 { 0.4 } else { 0.001 }), 0.3, 0.95), "boa");
@@ -564,7 +576,7 @@ mod testes {
         assert_eq!(estado(&com(&|_| 0.0), 0.001, 0.9), "ma");
         assert_eq!(estado(&com(&|_| 0.001), 0.03, 0.1), "ma");
         // Se só falha um bocado, é só aí que se apaga.
-        let (q, c) = julgar(&com(&|i| if i >= 70 { 0.03 } else { 0.001 }), 0.3, Some(0.95));
+        let (q, c) = julgar(&com(&|i| if i >= 70 { 0.03 } else { 0.001 }), 0.3, Some(0.95), false);
         assert_eq!(q.estado, "fraca");
         assert!(c[20] == 1.0 && c[90] < 0.05 && c.windows(2).all(|p| (p[0] - p[1]).abs() < 0.2), "{c:?}");
     }

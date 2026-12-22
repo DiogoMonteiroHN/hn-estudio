@@ -24,6 +24,8 @@ pub struct Desenho {
     /// Do píxel do vídeo para a folha (0 a 1), no princípio e no fim do movimento.
     pub de: Plana,
     pub ate: Plana,
+    /// Só se vê numa das camadas do plano; `None` = por cima de tudo.
+    pub mascara: Option<crate::camadas::juntar::MascaraPosta>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,6 +318,7 @@ fn desenhar(cena: &Cena, camada: usize, c: &Camada, t: f64, quadro_ms: f64, zoom
         return;
     }
     let como = mistura(&c.mistura);
+    let mascara = c.mascara.as_ref().and_then(crate::camadas::quadro::mascara);
     let largura = cena.w as u32;
     let posta = |t: f64, medidas: (f64, f64)| {
         let ancora = cena.ancora(c.segue, t);
@@ -342,11 +345,12 @@ fn desenhar(cena: &Cena, camada: usize, c: &Camada, t: f64, quadro_ms: f64, zoom
         // Quem cresce do nada começa por não ter tamanho: aí não há movimento para desfocar.
         let antes = antes.filter(|b| b.medidas.0 >= 0.5 && b.medidas.1 >= 0.5).unwrap_or(a);
         let amostras = ((antes.distancia(&a) / 1.5).ceil() as usize).clamp(1, AMOSTRAS);
-        sai.push(Desenho { camada, folha, opacidade: opacidade as f32, mistura: como, nivel, amostras, de: antes.inversa(), ate: a.inversa() });
+        sai.push(Desenho { camada, folha, opacidade: opacidade as f32, mistura: como, nivel, amostras, de: antes.inversa(), ate: a.inversa(), mascara });
     };
     let chave = match c.tipo.as_str() {
         "brilho" => "estrela".to_string(),
         "nome" if !c.texto.trim().is_empty() => format!("nome|{}|{}", c.cor.as_deref().unwrap_or("#E60F7D"), c.texto.trim()),
+        "titulo" if !c.texto.trim().is_empty() => format!("titulo|{}|{}", c.cor.as_deref().unwrap_or("#FFFFFF"), c.texto.trim()),
         "flash" => {
             let (folha, px, _) = folhas.folha("branco", largura);
             por(folha, px, Posta { centro: (cena.w / 2.0, cena.h / 2.0), medidas: (cena.w * 2.0, cena.h * 2.0), rotacao: (0.0, 1.0) }, None, opacidade);

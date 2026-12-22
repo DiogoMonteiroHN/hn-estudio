@@ -6,6 +6,9 @@
 //! 1. Uma imagem com um quarto do lado, só com o fundo (o que está por baixo da pessoa não entra), em luz ao quadrado.
 //! 2. Desfoca-se duas vezes: pouco, para saber que cor tem o fundo junto ao bordo; muito, para o fundo desfocado.
 //! 3. Em cada ponto separa-se a cor da pessoa da do fundo, ilumina-se cada uma e juntam-se. Sem luzes nem desfoque, sai o que entrou.
+//!
+//! Um efeito com máscara (`mascarar`) só se vê numa das camadas. Por trás da pessoa desenha-se no fundo sozinho, já iluminado e
+//! desfocado (`Placa`), e a pessoa fica por cima: assim o bordo não guarda a cor do que o texto tapou.
 
 use std::sync::Arc;
 
@@ -19,7 +22,7 @@ pub const LUZES: usize = 8;
 /// Uma luz já em números, para um fotograma.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LuzPosta {
-    /// 0 fundo, 1 pessoa.
+    /// 0 fundo, 1 pessoa, 2 quem está à frente.
     pub camada: u8,
     /// 0 principal, 1 contraluz, 2 cor.
     pub tipo: u8,
@@ -34,6 +37,25 @@ pub struct LuzPosta {
     pub para: [f32; 2],
     pub relevo: f32,
 }
+
+/// Onde um efeito se vê: só numa camada ou, ao contrário, em tudo menos nela.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MascaraPosta {
+    /// 0 fundo, 1 pessoa, 2 quem está à frente.
+    pub camada: u8,
+    pub inverter: bool,
+    /// 0 a 1.
+    pub suavizar: f32,
+}
+impl MascaraPosta {
+    /// Vê-se no fundo e não na pessoa: desenha-se por trás dela.
+    pub fn por_tras(&self) -> bool {
+        matches!((self.camada, self.inverter), (0, false) | (1, true))
+    }
+}
+
+/// O fundo sozinho, com a luz e o desfoque dele (`gbrp`).
+pub struct Placa(Vec<u8>);
 
 /// O que se faz às camadas num fotograma.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +73,13 @@ pub struct NoQuadro {
     /// A distância da pessoa.
     pub onde_esta: f32,
     pub luzes: Vec<LuzPosta>,
+}
+
+impl NoQuadro {
+    /// Há luzes ou desfoque. Sem isso, as camadas só servem de máscara aos efeitos.
+    pub fn muda(&self) -> bool {
+        self.desfocar > 0.0 || !self.luzes.is_empty()
+    }
 }
 
 /// Desvio do desfoque, em pontos da imagem pequena, para um vídeo com 1080 de lado menor.
@@ -159,15 +188,65 @@ fn iluminar(mut c: [f32; 3], camada: u8, luzes: &[LuzPosta], px: f32, py: f32, r
     c.map(|v| v * k)
 }
 
-/// Junta as camadas num fotograma `gbrp`.
-pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro) {
-    let Ok(m) = z.ficheiro.ler(z.n) else { return };
-    juntar_com(imagem, l, a, z, &m);
+/// Quanto se amacia uma máscara no máximo, em pontos da imagem pequena, para um vídeo com 1080 de lado menor.
+const MACIO: f32 = 18.0;
+
+/// Desenha só onde a máscara deixa. `desenhar` recebe a imagem onde pôr os efeitos.
+#[allow(clippy::too_many_arguments)]
+pub fn mascarar(imagem: &mut [u8], placa: &mut Option<Placa>, l: usize, a: usize, z: &NoQuadro, m: &Mascaras, onde: MascaraPosta, desenhar: impl FnOnce(&mut [u8])) {
+    let n = l * a;
+    let mut placa = placa.as_mut().filter(|_| onde.por_tras());
+    let antes = placa.as_ref().map_or_else(|| imagem.to_vec(), |p| p.0.clone());
+    let mut depois = antes.clone();
+    desenhar(&mut depois);
+    let (ml, ma) = (m.assunto.l as f32, m.assunto.a as f32);
+    let quanto = |px: f32, py: f32| {
+        let (u, v) = (z.m[0] * px + z.m[1] * py + z.m[2], z.m[3] * px + z.m[4] * py + z.m[5]);
+        let al = m.assunto.em(u * ml - 0.5, v * ma - 0.5) * z.quanto;
+        let f = m.frente.as_ref().map_or(0.0, |f| f.em(u * f.l as f32 - 0.5, v * f.a as f32 - 0.5));
+        let w = match onde.camada {
+            0 => 1.0 - al,
+            1 => al * (1.0 - f),
+            _ => al * f,
+        };
+        if onde.inverter { 1.0 - w } else { w }
+    };
+    let (sl, sa) = (l.div_ceil(4), a.div_ceil(4));
+    let macia = (onde.suavizar > 0.0).then(|| {
+        let v = (0..sl * sa).map(|k| {
+            let (i, j) = ((k % sl * 4) as f32, (k / sl * 4) as f32);
+            [(1.0, 1.0), (3.0, 1.0), (1.0, 3.0), (3.0, 3.0)].iter().map(|(x, y)| quanto(i + x, j + y)).sum::<f32>() * 0.25
+        });
+        Pequena { l: sl, a: sa, v: v.map(|w| [w; 4]).collect() }.desfocada((MACIO * l.min(a) as f32 / 1080.0 * onde.suavizar).max(0.6))
+    });
+    let (kl, ka) = (1.0 / (4 * sl) as f32, 1.0 / (4 * sa) as f32);
+    let entra = (onde.suavizar * 6.0).min(1.0);
+    for i in 0..n {
+        let muda: [bool; 3] = std::array::from_fn(|c| antes[c * n + i] != depois[c * n + i]);
+        if muda == [false; 3] {
+            continue;
+        }
+        let (px, py) = ((i % l) as f32 + 0.5, (i / l) as f32 + 0.5);
+        let mut w = quanto(px, py);
+        if let Some(g) = &macia {
+            w += (g.em(px * kl, py * ka)[0] - w) * entra;
+        }
+        for c in (0..3).filter(|c| muda[*c]) {
+            let q = |v: u8| (v as f32 / 255.0) * (v as f32 / 255.0);
+            let k = c * n + i;
+            imagem[k] = ((q(imagem[k]) + w * (q(depois[k]) - q(antes[k]))).clamp(0.0, 1.0).sqrt() * 255.0 + 0.5) as u8;
+        }
+    }
+    if let Some(p) = &mut placa {
+        p.0 = depois;
+    }
 }
 
-pub fn juntar_com(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras) {
-    if z.quanto <= 0.0 {
-        return;
+/// Junta as camadas num fotograma `gbrp`. Com `quer_placa`, devolve também o fundo sozinho.
+pub fn juntar(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Mascaras, quer_placa: bool) -> Option<Placa> {
+    let mut placa = quer_placa.then(|| Placa(imagem.to_vec()));
+    if z.quanto <= 0.0 || (!z.muda() && !quer_placa) {
+        return placa;
     }
     let n = l * a;
     // Onde o ponto do vídeo cai na máscara, em pontos dela.
@@ -215,8 +294,9 @@ pub fn juntar_com(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Masca
     let passo = l as f32 * 0.018;
     let larg = l.min(a) as f32 * 0.02;
     let ha = |camada: u8, tipo: u8| z.luzes.iter().any(|x| x.camada == camada && (x.tipo == tipo || tipo == 9));
-    let com_relevo = z.luzes.iter().any(|x| x.camada == 1 && x.tipo == 0 && x.relevo > 0.0);
-    let (com_pessoa, com_fundo) = (ha(1, 9), ha(0, 9));
+    let com_relevo = z.luzes.iter().any(|x| x.camada > 0 && x.tipo == 0 && x.relevo > 0.0);
+    let frente = m.frente.as_ref().filter(|_| ha(1, 9) || ha(2, 9));
+    let (com_pessoa, com_fundo) = (ha(1, 9) || (frente.is_some() && ha(2, 9)), ha(0, 9));
     // Quanto o desfoque entra: com pouco, passa devagar da imagem nítida para a desfocada.
     let entra = (z.desfocar * 6.0).min(1.0);
 
@@ -228,7 +308,7 @@ pub fn juntar_com(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Masca
             let px = x as f32 + 0.5;
             let i = y * l + x;
             let al = alfa(px, py);
-            if al >= 0.999 && !com_pessoa || al <= 0.001 && !com_fundo && largo.is_none() {
+            if !quer_placa && (al >= 0.999 && !com_pessoa || al <= 0.001 && !com_fundo && largo.is_none()) {
                 continue;
             }
             let v = [vr[i], vg[i], vb[i]].map(|c| c as f32 / 255.0);
@@ -249,7 +329,12 @@ pub fn juntar_com(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Masca
                 let c = iluminar(fundo.map(f32::sqrt), 0, &z.luzes, px, py, [0.0; 2], |_| 0.0);
                 fundo = c.map(|c| c * c);
             }
-            let mut frente = pessoa;
+            if let Some(p) = &mut placa {
+                for (c, k) in [2usize, 0, 1].into_iter().enumerate() {
+                    p.0[k * n + i] = ((v[c] + (fundo[c].max(0.0).sqrt() - v[c]) * z.quanto) * 255.0 + 0.5) as u8;
+                }
+            }
+            let mut de_cima = pessoa;
             if com_pessoa && al > 0.001 {
                 let relevo = if com_relevo {
                     // A superfície vira-se para o lado em que se afasta.
@@ -257,14 +342,21 @@ pub fn juntar_com(imagem: &mut [u8], l: usize, a: usize, z: &NoQuadro, m: &Masca
                 } else {
                     [0.0; 2]
                 };
-                let c = iluminar(pessoa.map(f32::sqrt), 1, &z.luzes, px, py, relevo, |d| perto.em((px + d[0] * larg) * kl, (py + d[1] * larg) * ka)[3]);
-                frente = c.map(|c| c * c);
+                let fora = |d: [f32; 2]| perto.em((px + d[0] * larg) * kl, (py + d[1] * larg) * ka)[3];
+                let mut c = iluminar(pessoa.map(f32::sqrt), 1, &z.luzes, px, py, relevo, fora);
+                if let Some(f) = frente {
+                    let (u, v) = uv(px, py);
+                    let f = f.em(u * dl - 0.5, v * da - 0.5);
+                    c = entre(c, iluminar(pessoa.map(f32::sqrt), 2, &z.luzes, px, py, relevo, fora), f);
+                }
+                de_cima = c.map(|c| c * c);
             }
             let s: [f32; 3] = std::array::from_fn(|k| {
-                let c = (al * frente[k] + (1.0 - al) * fundo[k]).max(0.0).sqrt();
+                let c = (al * de_cima[k] + (1.0 - al) * fundo[k]).max(0.0).sqrt();
                 v[k] + (c - v[k]) * z.quanto
             });
             [vr[i], vg[i], vb[i]] = s.map(|c| (c * 255.0 + 0.5) as u8);
         }
     }
+    placa
 }
