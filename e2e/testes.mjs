@@ -564,11 +564,22 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.keys("Home");
     for (let i = 0; i < 18; i++) await browser.keys("ArrowRight");
     await browser.pause(1500);
+    // Média ponto a ponto: encolher a imagem com o `drawImage` deu 7,5 de diferença onde há 0,6 (medido a 22/12/2026).
     const cores = await browser.execute((l, a) => {
-      const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
-      c.imageSmoothingQuality = "high";
-      c.drawImage(document.querySelector(".visor-imagem canvas"), 0, 0, l, a);
-      return [...c.getImageData(0, 0, l, a).data].filter((_, i) => i % 4 !== 3);
+      const tela = document.querySelector(".visor-imagem canvas");
+      const [w, h] = [tela.width, tela.height];
+      const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
+      c.drawImage(tela, 0, 0);
+      const d = c.getImageData(0, 0, w, h).data;
+      const [soma, quantos] = [new Array(l * a * 3).fill(0), new Array(l * a).fill(0)];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const b = Math.floor((y * a) / h) * l + Math.floor((x * l) / w);
+          quantos[b]++;
+          for (let k = 0; k < 3; k++) soma[b * 3 + k] += d[(y * w + x) * 4 + k];
+        }
+      }
+      return soma.map((v, n) => v / quantos[Math.floor(n / 3)]);
     }, ...GRELHA);
     noVisor = { t: (await visor(browser)).t, cores };
     await foto("9285-cor-profissional");
@@ -593,8 +604,8 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
   if (noVisor) {
     await passo("o vídeo exportado é igual ao que o visor mostrava", async () => {
       const { media, pior } = compararComOVideo(path.join(pastaExportar, "Teste automatico.mp4"), noVisor);
-      console.log(`[imagem] visor e vídeo aos ${Math.round(noVisor.t)} ms: diferença média ${media.toFixed(1)}, pior bloco ${pior} (em 255)`);
-      if (media > 5 || pior > 30) throw new Error(`o visor e o vídeo não batem certo: média ${media.toFixed(1)}, pior ${pior}`);
+      console.log(`[imagem] visor e vídeo aos ${Math.round(noVisor.t)} ms: diferença média ${media.toFixed(1)}, pior bloco ${pior.toFixed(1)} (em 255)`);
+      if (media > 3 || pior > 12) throw new Error(`o visor e o vídeo não batem certo: média ${media.toFixed(1)}, pior ${pior.toFixed(1)}`);
     });
   }
 

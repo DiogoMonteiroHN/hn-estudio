@@ -8,6 +8,8 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
 | O quê | Quem faz a conta | No visor | Na exportação |
 |---|---|---|---|
 | Cor (ajuste simples, rodas, curvas, mudar só uma cor) | `imagem/tabelas.rs`: tabelas de cor por clip | WebGL2, `ecras/imagem/motor.ts` | ffmpeg: `lut1d`, `colorchannelmixer`, `lut3d` |
+| Efeitos (zoom, brilho, nome, pó, flash) | `imagem/efeitos.rs`: por fotograma, onde e como se desenha cada coisa; `folhas.rs`: os desenhos | o mesmo programa WebGL2 | `imagem/motor.rs` |
+| Seguir a unha | `imagem/seguir.rs`, uma vez; o caminho fica no projecto | lê o caminho | lê o caminho |
 | Acabamento (nitidez, cantos, grão) | números do clip | o mesmo programa WebGL2 | `imagem/motor.rs`, fotograma a fotograma |
 
 - **Tabelas:** uma curva por canal com 1024 pontos e a matriz da saturação (o ajuste de sempre), outra de 1024 para rodas e
@@ -18,8 +20,8 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
   números inteiros: sai igual ponto por ponto.
 - **Dois caminhos na exportação:** só com cor, tudo num ffmpeg, como sempre. Com acabamento, um ffmpeg lê, corta e faz a
   cor, o motor trata os fotogramas (vários ao mesmo tempo) e outro ffmpeg junta letras, som e grava (`imagem/ponte.rs`).
-- **Ordem:** S-Log3 → Rec.709 (como hoje) → tamanho do destino → ajuste simples → rodas e curvas → uma só cor → nitidez →
-  cantos → grão → títulos e legendas. A cor faz-se já no tamanho do vídeo final, que é o que o visor tem.
+- **Ordem:** S-Log3 → Rec.709 (como hoje) → tamanho do destino → ajuste simples → rodas e curvas → uma só cor → zoom →
+  nitidez → cantos → efeitos → grão → títulos e legendas. A cor faz-se já no tamanho do vídeo final, que é o que o visor tem.
 - **Sem cor profissional num plano, nada muda** em relação ao que havia: mesmo filtro no visor, mesmas contas no vídeo.
 
 ## Porque não de outra forma
@@ -46,5 +48,8 @@ vídeo gravado.
 | + grão a 20 | 22,2 s, e o ficheiro fica 3 a 4 vezes maior: o grão é difícil de comprimir |
 
 ## Limites conhecidos
+- Seguir a unha: segue o sítio onde se carregou, mesmo com um pincel a passar à frente. Se a unha sai do quadro ou fica tapada mais
+  de 0,7 s, avisa em que instante. Numa câmara lenta ou num plano muito desfocado pode perder-se: escolhe-se outra vez.
+- Num computador sem placa gráfica o Chromium converte mal o azul das cópias (até 12 em 255); o vídeo sai certo.
 - O visor toca cópias de 720 px: a nitidez vê-se nele mais suave do que no vídeo feito a partir do original.
 - Sem WebGL2 o visor mostra só o ajuste simples e di-lo; o vídeo sai completo.

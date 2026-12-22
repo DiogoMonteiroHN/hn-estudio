@@ -49,3 +49,7 @@
 - Guarda-se neste computador e no projecto só o caminho do ficheiro, a origem, a licença como o Davi a escreveu e se foi
   feito com IA. Nenhum ficheiro se copia para o repositório nem se apaga.
 - O aviso de que a licença «Social» do Artlist não cobre anúncios pagos vem da página da licença, lida a 22/12/2026.
+
+## fontdue (nome do produto nos efeitos) — MIT, Apache-2.0 ou Zlib, à escolha
+- Crate `fontdue` 0.9 (com `ttf-parser`, MIT ou Apache-2.0): desenha as letras com a Montserrat que já vai no programa.
+- Seguir a unha, o brilho e o pó são código e desenhos nossos: não há modelos nem imagens de terceiros.

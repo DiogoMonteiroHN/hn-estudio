@@ -587,6 +587,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     let entrada_do_motor = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some()) + camadas.len();
     let video = if com_motor { Video::Motor(entrada_do_motor) } else { Video::Clips };
     let g2 = grafo_com(p, &clips, &entradas, &com_som, video, !blocos.is_empty(), &camadas, fecho_ms, &format!("{com_musica}{audio_final}"));
+    let g2 = format!("{g2};[vout]{}[vfim]", cor::ETIQUETAS_709);
     let mut c2 = ferramentas::comando("ffmpeg");
     c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
     entradas_args(&mut c2);
@@ -594,7 +595,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     if com_motor {
         c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
     }
-    c2.args(["-filter_complex", &g2, "-map", "[vout]", "-map", "[aout]"]);
+    c2.args(["-filter_complex", &g2, "-map", "[vfim]", "-map", "[aout]"]);
     c2.args(args_codificador(cod));
     c2.args(["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c2.args(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
@@ -637,6 +638,15 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
         volume_alvo_lufs: d.volume_lufs,
         legendas: blocos.len(),
     })
+}
+
+/// Gama, matriz, curva e primárias que o ficheiro diz ter.
+#[cfg(test)]
+pub(super) fn etiquetas_de_cor(f: &Path) -> String {
+    let o = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_range,color_space,color_transfer,color_primaries", "-of", "csv=p=0"])
+        .arg(f).output().unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
 #[cfg(test)]
@@ -917,6 +927,7 @@ mod testes {
             .args(["-vf", "scale=in_color_matrix=bt709:in_range=tv,format=rgb24", "-fps_mode", "passthrough", "-f", "rawvideo", "-"]).output().unwrap();
         let tamanho = 270 * 480 * 3;
         assert_eq!(o.stdout.len() / tamanho, 28, "0,928 s a 30 fps");
+        assert_eq!(etiquetas_de_cor(&saida), "tv,bt709,bt709,bt709");
         // Longe dos contornos finos (o 4:2:0 mistura-os), a cor é a do motor.
         let ver = |f: &[u8], x: usize, y: usize| -> [f64; 3] { std::array::from_fn(|i| f[(y * 270 + x) * 3 + i] as f64) };
         let ultimo = &o.stdout[27 * tamanho..];
@@ -1194,6 +1205,7 @@ mod testes {
         assert_eq!(r.legendas, 1);
         let media = super::super::sondar::sondar(&saida).unwrap();
         assert_eq!((media.largura, media.altura), (Some(1080), Some(1920)));
+        assert_eq!(etiquetas_de_cor(&saida), "tv,bt709,bt709,bt709");
         assert!((media.duracao_ms - 2000).abs() < 150, "duração {}", media.duracao_ms);
         // Volume final medido de novo: −14 ± 1 LUFS.
         let m = Command::new("ffmpeg").args(["-hide_banner", "-nostats", "-i"]).arg(&saida)

@@ -24,6 +24,11 @@ pub fn codigos_do_log(bits: Option<u32>) -> &'static str {
     if bits == Some(8) { "zscale=rangein=limited:range=limited,format=yuv420p|yuv422p|yuv444p|yuv420p10le|yuv422p10le," } else { "" }
 }
 
+/// Etiquetas de cor do ficheiro, no fim do grafo de filtros. As opções `-color_primaries` e `-color_trc` do ffmpeg já não
+/// chegam: na versão do instalador (9.1) o ficheiro saía só com a matriz e o resto «unknown», e o visor e os leitores
+/// adivinhavam pelo tamanho (medido a 22/12/2026 num vídeo de 720×640: um encarnado 204,32,48 via-se 189,13,50).
+pub const ETIQUETAS_709: &str = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
+
 /// S-Log3 (código 10 bits) → reflexão linear (0,18 = cinzento médio).
 pub fn slog3_para_linear(cv: f64) -> f64 {
     if cv >= 171.210_294_692_9 {

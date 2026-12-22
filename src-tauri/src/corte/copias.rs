@@ -62,7 +62,7 @@ pub(crate) fn fnv1a(texto: &str) -> u64 {
 /// Chave da cópia: caminho + tamanho + data de modificação do original + o que muda a imagem (curva, gamut).
 pub fn chave(caminho: &str, tamanho: u64, modificado_s: u64, curva: Option<&str>, gamut: Option<&str>) -> String {
     let base = format!(
-        "v4|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
+        "v5|{caminho}|{tamanho}|{modificado_s}|{}|{}|{LADO_MENOR}",
         curva.unwrap_or("-"),
         gamut.unwrap_or("-")
     );
@@ -183,7 +183,7 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
     // Corre dentro da cache: a LUT vai por nome relativo (evita escapar caminhos do Windows no filtro).
     c.current_dir(pasta_cache).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1", "-i"]).arg(&original);
     c.args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
-    c.arg(format!("{}{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut)));
+    c.arg(format!("{}{},{}", if curva.is_some() { cor::codigos_do_log(b.media.bits) } else { "" }, filtro(curva, gamut), cor::ETIQUETAS_709));
     c.args(args_codificador(exportar::codificador(), gop));
     c.args(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]);
     c.args(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000", "-movflags", "+faststart"]);
@@ -517,6 +517,7 @@ mod testes {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&medidas.stdout).trim(), "1280,720,yuv420p");
+        assert_eq!(exportar::etiquetas_de_cor(Path::new(&c.caminho)), "tv,bt709,bt709,bt709", "sem etiquetas o visor adivinha as cores");
         assert!(fazer(&cache, &b, &|_| {}).unwrap().em_cache);
         // Sem S-Log3, a curva escolhida não muda a cópia.
         let mut por_saber = b.clone();

@@ -166,6 +166,12 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
 - `uma_cor` (null ou): `centro` (0 a 360°), `largura` (5 a 90°) e `minimo` (0 a 1, quão viva) dizem que cor é; `tom` (−60 a 60°),
   `forca` e `luz` (−100 a 100) o que lhe acontece.
 - `nitidez`, `cantos` e `grao`: 0 a 100.
+- `camadas[]` (efeitos; a última fica por cima): `id`, `tipo` (`brilho`, `nome`, `zoom`, `po`, `flash`), `ligada`, `texto` e `cor`
+  (do nome), `mistura` (`normal`, `ecra`, `somar`, `escurecer`, `sobrepor`), `segue`, `pulsar` (0 a 40 %, em cada batida de `ritmo`),
+  `desfoque` e `chaves[]`: `propriedade` (`x`, `y` em % do quadro; `escala`, `opacidade` em %; `rotacao` em graus), `tempo_ms` (no
+  clip), `valor` e `curva` (cubic-bezier até à chave seguinte; null = linear). Uma chave só é um valor fixo.
+- `seguir` (null ou): `pontos[]` `[ms no bruto, x, y]`, de 0 a 1 no fotograma do bruto, e `perdida_ms[]`. Parte de `ia.planos[].foco`
+  (caixa x, y, largura, altura, de 0 a 1 no fotograma do bruto) ou de onde o Davi carregou.
 
 ## Exemplo mínimo
 ```json
