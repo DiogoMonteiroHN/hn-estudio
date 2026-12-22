@@ -323,13 +323,13 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
               ? "arrasta pelo vídeo ou toca numa miniatura"
               : aAbrirExportado
                 ? "a abrir o vídeo exportado…"
-                : "escolhe o vídeo exportado da peça"}
+                : "exporta primeiro, em «Rever e entregar»: o vídeo abre aqui sozinho"}
           </span>
           <label className="botao botao-secundario capa-escolher">
             {videoUrl ? "Outro vídeo" : "Escolher o vídeo"}
             <input type="file" accept="video/*" onChange={escolherVideo} hidden />
           </label>
-          <span className="mono capa-tempo">{videoUrl ? textoTempo(tempo) : "—"}</span>
+          {videoUrl && <span className="mono capa-tempo">{textoTempo(tempo)}</span>}
         </div>
 
         {erroVideo && (

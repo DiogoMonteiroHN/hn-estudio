@@ -35,7 +35,7 @@ test("uma pergunta da IA passa à frente, e o corte dela não se conta duas veze
 test("com os brutos vistos e a IA disponível, manda a IA montar; depois de montar, manda ver", () => {
   const visto = (estados: string[]) => {
     const p = projecto(["a"], ["a"], estados);
-    (p.ia.planos as unknown[]).push({ id: "v" });
+    (p.ia.planos as unknown[]).push({ id: "v", bruto_id: "a", papel: "processo", etiquetas: [] });
     return p;
   };
   const MONTAR = "Deixa a IA montar o vídeo";
@@ -53,4 +53,13 @@ test("com os brutos vistos e a IA disponível, manda a IA montar; depois de mont
   assert.equal(aSeguir(montado, true).titulo, "Vê o que a IA montou");
   // As escolhas da IA só ficam no topo se ela montou: senão o botão delas competia com «Rever e entregar».
   assert.equal(aSeguir(montado, true).passo, "rever");
+});
+
+test("o passo diz o nome dos botões que estão no ecrã: enquanto houver vídeos por ver, é «Ver com a IA primeiro»", () => {
+  const p = projecto(["a"], ["a"], ["pendente"]);
+  assert.match(aSeguir(p, true).texto, /«Ver com a IA primeiro»/);
+  assert.doesNotMatch(aSeguir(p, true).texto, /«Montar com a IA»/);
+  (p.ia.planos as unknown[]).push({ id: "v", bruto_id: "a", papel: "processo", etiquetas: [] });
+  assert.match(aSeguir(p, true).texto, /«Montar com a IA»/);
+  assert.doesNotMatch(aSeguir(projecto(["a"], ["a"], ["pendente"]), false).texto, /IA/);
 });

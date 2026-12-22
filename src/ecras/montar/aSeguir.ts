@@ -1,5 +1,6 @@
 // O que o Davi tem a fazer agora no Montar, numa frase. Sem isto a coluna da IA é uma lista de cartões todos iguais.
 import type { Projecto, Sugestao } from "../corte/projecto";
+import { porVerNoProjecto } from "../ia/planos.ts"; // olhos
 
 export type Passo = "importar" | "analisar" | "decidir" | "ver" | "rever"; // rever: ver o que a IA montou
 
@@ -20,7 +21,9 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
   // Quem já decidiu os cortes todos à mão, ou trocou planos, não precisa que a IA monte.
   const podeMontar = temIa && !montada && p.ia.planos.length > 0 && porOuvir === 0 && !p.linha_do_tempo.editada_a_mao
     && (porDecidir > 0 || p.corte.sugestoes.length === 0);
-  if (p.brutos.length === 0) return { passo: "importar", titulo: "Importa o que filmaste", texto: "Escolhe os vídeos no cartão, ou no disco externo." };
+  // Os nomes dos botões que estão mesmo no ecrã (EscolhasDaIa): mudam enquanto houver vídeos que a IA não viu.
+  const comoMontar = porVerNoProjecto(p) > 0 ? "Carrega em «Ver com a IA primeiro»; depois ela monta." : "Carrega em «Montar com a IA».";
+  if (p.brutos.length === 0) return { passo: "importar", titulo: "Importa o que filmaste", texto: "Carrega em «Importar brutos», à direita: do cartão ou do disco externo." };
   // Decidir vem antes de ouvir mais: o que falta ouvir pode ser um vídeo que se juntou a meio.
   if (perguntas.length > 0) {
     return {
@@ -29,13 +32,13 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
       texto: porDecidir > 0 ? `Depois ${porDecidir === 1 ? "falta decidir 1 corte" : `faltam decidir ${porDecidir} cortes`}.` : "O resto já está montado.",
     };
   }
-  if (podeMontar) return { passo: "decidir", titulo: "Deixa a IA montar o vídeo", texto: "Carrega em «Montar com a IA». Podes desfazer cada escolha." };
+  if (podeMontar) return { passo: "decidir", titulo: "Deixa a IA montar o vídeo", texto: `${comoMontar} Podes desfazer cada escolha.` };
   if (porDecidir > 0) {
     return {
       passo: "decidir",
       titulo: porDecidir === 1 ? "Decide 1 corte" : `Decide ${porDecidir} cortes`,
       texto: temIa && !montada && !p.linha_do_tempo.editada_a_mao
-        ? "Um a um, ou todos de uma vez com «Montar com a IA»."
+        ? `Um a um, ou deixa a IA decidir. ${comoMontar}`
         : "Vê cada um e carrega em «Aceitar» ou «Agora não».",
     };
   }

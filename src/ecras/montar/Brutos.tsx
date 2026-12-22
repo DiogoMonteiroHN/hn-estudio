@@ -277,12 +277,5 @@ function Ferramentas() {
   if (!estado) return null;
   const faltam = Object.entries(estado).flatMap(([nome, r]) => ("Err" in r ? [`${nome}: ${r.Err}`] : []));
   if (faltam.length > 0) return <p className="corte-erro" role="alert">O editor está incompleto, volta a instalá-lo. {faltam.join(" · ")}</p>;
-  return (
-    <details className="corte-definicoes">
-      <summary>Estado do editor</summary>
-      {Object.entries(estado).map(([nome, r]) => (
-        <div key={nome} className="corte-estado"><span className="ponto ok" />{"Ok" in r ? r.Ok.split(" Copyright")[0].replace(" version", "") : nome}</div>
-      ))}
-    </details>
-  );
+  return null; // tudo no sítio: não há nada a dizer ao Davi
 }

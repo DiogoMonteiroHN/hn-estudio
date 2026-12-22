@@ -271,7 +271,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
         <Lugar onde="entregar" projecto={projecto} caminho={aberto.caminho} />
         <Passo
           n={1}
-          titulo="Verificar"
+          titulo="Antes de exportar"
           feito={Boolean(verif && !impedido && projecto.capa?.imagem)}
           nota={
             !verif ? (erroVerif ? undefined : "A verificar…") : impedido ? "Isto impede exportar:" : "Cortes decididos, brutos e música no sítio."
@@ -313,7 +313,7 @@ function Passos({ aberto, pecaId, noHub }: { aberto: Aberto; pecaId: string | nu
         <Texto daFila={noHub.daFila} ligado={noHub.ligado} pecaId={pecaId} />
         <Subir projecto={projecto} e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} />
         <ParaAprovar e={e} pecaId={pecaId} noHub={noHub} pronto={pronto} visto={Boolean(x?.visto)} temCapa={Boolean(projecto.capa?.imagem)} />
-        <DoHub pecaId={pecaId} noHub={noHub} />
+        {pecaId && <DoHub pecaId={pecaId} noHub={noHub} />}
         <Lugar onde="entregar" fim projecto={projecto} caminho={aberto.caminho} />
       </div>
     </div>
@@ -435,7 +435,7 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
       titulo="Subir para a peça"
       feito={pronto && tudo}
       nota={
-        !pecaId ? "Este projecto não está ligado a uma peça do Hub."
+        !pecaId ? "Este projecto não está ligado a uma peça do Hub. Escolhe a peça em Hoje para o ligar."
         : !noHub.ligado ? "Entra no Hub, em Hoje, para subir."
         : !noHub.estado ? (noHub.erro ?? "A ler a peça no Hub…")
         : tudo ? "Está tudo na pasta da peça, no Drive."

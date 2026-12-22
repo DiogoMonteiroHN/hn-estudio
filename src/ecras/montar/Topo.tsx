@@ -11,9 +11,9 @@ import { EstadoDoProjectoNoHub } from "../inicio/NoHub"; // F3
 
 function textoGravacao(estado: EstadoGravacao, agora: number): string {
   switch (estado.tipo) {
-    case "a_gravar": return "A gravar…";
-    case "por_gravar": return "Por gravar";
-    case "erro": return "Não gravou";
+    case "a_gravar": return "A guardar…";
+    case "por_gravar": return "Por guardar";
+    case "erro": return "Não guardou";
     case "gravado": {
       const s = Math.max(0, Math.round((agora - estado.em.getTime()) / 1000));
       return s < 60 ? `Guardado há ${s} s` : `Guardado há ${Math.round(s / 60)} min`;
