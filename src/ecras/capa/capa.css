@@ -75,3 +75,8 @@
 .capa-cor.escolhida { outline: 2px solid var(--fg); outline-offset: 2px; }
 .capa-campo-rotulo { display: flex; flex-direction: column; gap: 6px; }
 .capa-aviso { padding: 8px 10px; border-radius: var(--raio-p); border: 1px solid var(--warn); color: var(--warn); font-size: 12px; }
+.capa-propostas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 48px; }
+.capa-proposta { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 3px 10px 3px 3px; border: 1px solid var(--border); border-radius: var(--raio-p); background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600; }
+.capa-proposta:hover { border-color: var(--mut); }
+.capa-proposta.escolhida { border-color: var(--fg); outline: 1px solid var(--fg); }
+.capa-proposta img { height: 40px; width: 40px; object-fit: cover; border-radius: var(--raio-chip); display: block; }

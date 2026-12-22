@@ -21,6 +21,7 @@ import {
 } from "./marca";
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
 import { CENTRO_4_5, dentro, type Rect } from "../base/zonaSegura";
+import { proporFotogramas, type Proposta } from "./fotogramas";
 import { useProjectoDaCapa } from "./projectoDaCapa";
 import "./capa.css";
 
@@ -110,6 +111,8 @@ export function Capa() {
   const [duracao, setDuracao] = useState(0);
   const [tempo, setTempo] = useState(0);
   const [miniaturas, setMiniaturas] = useState<Miniatura[]>([]);
+  /** Momentos nítidos, bem expostos e parados; null enquanto se procuram. */
+  const [propostas, setPropostas] = useState<Proposta[] | null>(null);
   const [imagem, setImagem] = useState<Fonte | null>(null);
   const [antes, setAntes] = useState<Fonte | null>(null);
 
@@ -204,9 +207,13 @@ export function Capa() {
     if (!videoUrl) return;
     let cancelado = false;
     setMiniaturas([]);
+    setPropostas(null);
+    // Primeiro as miniaturas, que se vêem logo; as propostas demoram uns segundos.
     tirarMiniaturas(videoUrl, () => cancelado)
       .then((m) => !cancelado && setMiniaturas(m))
-      .catch(() => undefined);
+      .then(() => (cancelado ? [] : proporFotogramas(videoUrl, () => cancelado)))
+      .catch(() => [] as Proposta[])
+      .then((p) => !cancelado && setPropostas(p));
     return () => {
       cancelado = true;
     };
@@ -327,6 +334,31 @@ export function Capa() {
           })}
         </div>
 
+        {videoUrl && !erroVideo && (
+          <div className="capa-propostas" role="group" aria-label="Fotogramas propostos">
+            <span className="pequeno forte">Propostas</span>
+            {propostas?.map((p) => (
+              <button
+                key={p.tempo}
+                type="button"
+                className={`capa-proposta ${!imagem && Math.abs(p.tempo - tempo) < 0.02 ? "escolhida" : ""}`}
+                onClick={() => irPara(p.tempo)}
+                aria-label={`Proposta aos ${textoTempo(p.tempo)}`}
+              >
+                <img src={p.url} alt="" />
+                <span className="mono">{textoTempo(p.tempo)}</span>
+              </button>
+            ))}
+            <span className="mut pequeno">
+              {propostas === null
+                ? "A medir a nitidez, a luz e o movimento…"
+                : propostas.length === 0
+                  ? "Nenhum momento nítido e bem exposto: escolhe à mão."
+                  : "Momentos nítidos, com boa luz e pouco movimento. Não sabem o que está na imagem: vê se servem."}
+            </span>
+          </div>
+        )}
+
         <input
           type="range"
           className="capa-arrastar"
@@ -339,8 +371,7 @@ export function Capa() {
           aria-label="Posição no vídeo"
         />
         <div className="mut pequeno">
-          Usa o vídeo já exportado (Rec.709): um bruto em S-Log3 aparece lavado. Sugestões automáticas do fotograma
-          (unha nítida, cara de frente, resultado final) — em breve.
+          Usa o vídeo já exportado (Rec.709): um bruto em S-Log3 aparece lavado.
         </div>
 
         <video
