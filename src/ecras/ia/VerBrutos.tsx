@@ -141,7 +141,7 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
       <div className="corte-pilha-curta">
         <h2>O que a IA viu</h2>
         {falta.length === 0 && planos.length > 0 && (
-          <span className="mut pequeno">{planos.length} planos em {brutos.length === 1 ? "1 bruto" : `${brutos.length} brutos`}. Carrega num para o ver.</span>
+          <span className="mut pequeno">{planos.length === 1 ? "1 plano" : `${planos.length} planos`} em {brutos.length === 1 ? "1 bruto" : `${brutos.length} brutos`}. Carrega num para o ver.</span>
         )}
       </div>
 

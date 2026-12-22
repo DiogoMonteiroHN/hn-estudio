@@ -13,7 +13,7 @@ import "./ia.css";
 
 export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
   const [texto, setTexto] = useState("");
-  const [r, setR] = useState<Procura | null>(null);
+  const [r, setR] = useState<(Procura & { de: string }) | null>(null);
   const [aJuntar, setAJuntar] = useState<string | null>(null);
   const [dito, setDito] = useState<{ mau: boolean; texto: string } | null>(null);
   const vistos = projecto.ia.planos.length;
@@ -24,7 +24,7 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
   useEffect(() => {
     let vivo = true;
     const espera = setTimeout(() => {
-      iaProcurar(texto).then((x) => vivo && setR(x)).catch((e) => vivo && setDito({ mau: true, texto: String(e) }));
+      iaProcurar(texto).then((x) => vivo && setR({ ...x, de: texto })).catch((e) => vivo && setDito({ mau: true, texto: String(e) }));
     }, texto ? 250 : 0);
     return () => {
       vivo = false;
@@ -70,7 +70,7 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
       <div className="corte-campo">
         <input type="search" aria-label="O que procuras" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: pétala de perto" />
       </div>
-      {texto.trim().length > 1 && r.achados.length === 0 && <p className="mut pequeno" role="status">Não há nenhum plano com isso. Tenta uma palavra só.</p>}
+      {texto.trim().length > 1 && r.de === texto && r.achados.length === 0 && <p className="mut pequeno" role="status">Não há nenhum plano com isso. Tenta uma palavra só.</p>}
       {r.achados.length > 0 && (
         <ul className="ia-planos">
           {r.achados.map((a) => {

@@ -891,7 +891,10 @@ async function testarProcurarEAprender(browser, passo, foto) {
       await browser.waitUntil(async () => (await planos()) > 0, { timeout: 15_000, interval: 300, timeoutMsg: "a linha do tempo não abriu" });
       const quantos = await planos();
       await caixa.setValue("pétalas ensaio");
-      await esperarTexto(browser, "Primeira pétala, de ensaio", 10_000, "não achou o plano");
+      // Na lista da procura: a mesma frase também aparece no cartão do plano à frente.
+      await (await browser.$(".ia-achado")).waitForDisplayed({ timeout: 10_000, timeoutMsg: "não achou o plano" });
+      const achou = await browser.execute(() => document.querySelector(".ia-achado").textContent);
+      if (!achou.includes("Primeira pétala, de ensaio")) throw new Error(`achou outro plano: ${achou}`);
       await foto("96d-procurar");
       if ((await clicarBotao(browser, "Pôr no vídeo")) !== "ok") throw new Error("botão «Pôr no vídeo» indisponível");
       await browser.waitUntil(async () => (await planos()) === quantos + 1, { timeout: 15_000, interval: 300, timeoutMsg: "o plano não entrou" });
