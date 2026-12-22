@@ -14,7 +14,8 @@ import "./camaras.css";
 const RENOVA_S = 0.7;
 
 export function EscolherCamara({ projecto, edicao }: { projecto: Projecto; edicao: Edicao }) {
-  return temCamaras(projecto) ? <Camaras projecto={projecto} edicao={edicao} /> : null;
+  // Antes do primeiro corte ainda não há planos a que dar câmara.
+  return temCamaras(projecto) && clipsDeVideo(projecto).length > 0 ? <Camaras projecto={projecto} edicao={edicao} /> : null;
 }
 
 function Camaras({ projecto, edicao }: { projecto: Projecto; edicao: Edicao }) {

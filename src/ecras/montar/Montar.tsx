@@ -22,6 +22,7 @@ import { ContextoPalco, type NoMontar } from "./contexto";
 import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
 import { useMontagem } from "./montagem";
+import { jaMontado } from "./aSeguir";
 import { useASeguir } from "./useASeguir";
 import "../corte/corte.css";
 import "./montar.css";
@@ -278,7 +279,7 @@ function Registados({ onde, modo, montar }: { onde: Separador | LugarDoMontar; m
   const agora = (x: RegistoNoMontar) => "primeiro" in x && [x.primeiro].flat().includes(passo);
   const doSitio = NO_MONTAR.filter((x) => x.onde === onde && (!x.modo || x.modo === "ambos" || x.modo === modo));
   // Na coluna da IA, o que não é preciso agora fica recolhido por grupos (base/registo.tsx).
-  const porMontar = passo === "importar" || passo === "montar";
+  const porMontar = !jaMontado(montar.projecto) && passo !== "ver";
   const grupoDe = (x: RegistoNoMontar): GrupoDaIa | null => {
     const g = "grupo" in x ? x.grupo : undefined;
     return !g || agora(x) || (g === "preparar" && porMontar) ? null : g;
