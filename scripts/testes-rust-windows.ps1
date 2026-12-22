@@ -12,8 +12,15 @@ gh release download latest --repo $repo --pattern $nome --dir $tmp --clobber
 if ($LASTEXITCODE -ne 0) { throw "não descarreguei $nome" }
 Expand-Archive -Path (Join-Path $tmp $nome) -DestinationPath $tmp -Force
 $pasta = Get-ChildItem -Path $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin/ffmpeg.exe') } | Select-Object -First 1
-$env:PATH = "$(Join-Path $pasta.FullName 'bin');$env:PATH"
 Set-Location (Join-Path $PSScriptRoot '../src-tauri')
 # A mesma característica que o `tauri build` liga: sem ela, metade voltava a compilar-se.
-cargo test --release --lib --features tauri/custom-protocol
+cargo test --release --lib --features tauri/custom-protocol --no-run --message-format=json | ForEach-Object {
+  $m = $_ | ConvertFrom-Json
+  if ($m.reason -eq 'compiler-artifact' -and $m.profile.test -and $m.executable) { $programa = $m.executable }
+  if ($m.reason -eq 'compiler-message') { Write-Host $m.message.rendered }
+}
+if ($LASTEXITCODE -ne 0 -or -not $programa) { throw 'os testes não compilaram' }
+# Corre-se o programa e não o `cargo test`: esse põe `target/release` à frente no PATH, e lá está o ffmpeg do instalador.
+$env:PATH = "$(Join-Path $pasta.FullName 'bin');$env:PATH"
+& $programa
 exit $LASTEXITCODE
