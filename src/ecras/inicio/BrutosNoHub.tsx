@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
 import { arquivoCancelar, arquivoFazer, arquivoPasta, ficheirosExistem, megabytes, type ProgressoDoArquivo } from "../corte/api";
 import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
-import { ePecaDoHub, guardarJa, GUARDAR_NO_HUB } from "./guardado";
+import { ABRIR_DO_HUB, AINDA_NAO_ABRE, ePecaDoHub, guardarJa, GUARDAR_NO_HUB } from "./guardado";
 import { ouvirSubidas } from "./hub";
 
 interface Trabalho {
@@ -184,7 +184,7 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
             </Botao>
           ) : (
             <>
-              {aDescarregar.length > 0 && (
+              {ABRIR_DO_HUB && aDescarregar.length > 0 && (
                 <Botao onClick={() => void descarregar(projecto, caminho, aDescarregar)}>
                   Descarregar {aDescarregar.length} em falta{peso ? ` (${megabytes(peso)})` : ""}
                 </Botao>
@@ -205,6 +205,9 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
           </div>
           <span className="mut">{t.texto}</span>
         </div>
+      )}
+      {!ABRIR_DO_HUB && aDescarregar.length > 0 && (
+        <p className="corte-aviso">{AINDA_NAO_ABRE} Para trabalhar com os brutos em falta, liga o disco onde estão.</p>
       )}
       {t.erros.map((e) => (
         <p key={e} className="corte-erro">{e}</p>

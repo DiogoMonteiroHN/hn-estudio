@@ -51,8 +51,9 @@ Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`
   (a mesma régua do calendário do Hub) e o Davi tem-na (marketing can_edit, medido a 21/12/2026). Não se fez porque o texto se escreve no calendário do Hub; se o Diogo quiser editar no editor, é só escrever na mesma tabela, sem nada novo no Hub.
 
 ## O projecto guardado com a peça (22/12/2026)
-🔴 **Feito mas DESLIGADO** (`GUARDAR_NO_HUB` em `guardado.ts`) até o Hub ter no ar as duas funções abaixo. Decisão do Diogo:
-projecto, versões e brutos são **só para a equipa**; o vídeo final e a capa ficam legíveis por link, porque saem para as redes.
+Decisão do Diogo: projecto, versões e brutos são **só para a equipa**; o vídeo final e a capa ficam legíveis por link, porque
+saem para as redes. **Guardar está ligado; abrir o que está no Hub está DESLIGADO** (`ABRIR_DO_HUB` em `guardado.ts`) até o Hub
+ter a função de descarregar: o ecrã diz que ainda não dá.
 - **Subir:** `google-drive-upload` com `x-acesso: equipa`. Só `aberto_com_link: false` na resposta conta como fechado; com
   `true`, `null` ou sem o campo, o ficheiro vai para o lixo, diz-se porquê e não sobe mais nenhum até reabrir o editor.
 - **Descarregar:** `marketing-ficheiro-da-peca?peca=…&ficheiro=…` (proposta ao Hub, por construir), com `Range` para continuar
@@ -63,7 +64,7 @@ Hub já tem: `google-drive-list`, `google-drive-find-or-create-folder` e `google
 
 | Na pasta da peça | O que é |
 |---|---|
-| `Projecto/projecto · r42 · <quem>.hnestudio` | o projecto; vale o que chegou por último |
+| `Projecto/projecto · r42 · <quem> · <chave>.hnestudio` | o projecto; vale o que chegou por último. A chave identifica a gravação: compara-se sem descarregar |
 | `Versões/v2 · <quem>.hnestudio` | o projecto que fez o vídeo entregue «<título> v2.mp4» |
 
 - **Quando sobe:** 1 min depois da última mudança (5 min no máximo, a editar sem parar), ao sair do Corte, e ao abrir o

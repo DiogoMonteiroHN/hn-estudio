@@ -32,11 +32,14 @@ import type { PecaNaFila } from "../base/tipos";
 import { PrimeiroCorte } from "./PrimeiroCorte";
 import { ExtrasDoCorte } from "./extras";
 import {
+  ABRIR_DO_HUB,
+  AINDA_NAO_ABRE,
   enviarAoSair,
   ePecaDoHub,
   lembrarProjectoDaPeca,
   noHubDaPeca,
   projectoDaPeca,
+  quando,
   trazerDoHub,
   verificarNoHub,
 } from "../inicio/guardado"; // F3
@@ -126,7 +129,7 @@ export default function Corte() {
   };
 
   /** Não se sabe se a peça já tem projecto no Hub (sem rede ou sem sessão): pergunta-se antes de começar outro. */
-  const [semSaber, setSemSaber] = useState<{ peca: PecaNaFila; motivo: string } | null>(null);
+  const [semSaber, setSemSaber] = useState<{ peca: PecaNaFila; titulo: string; motivo: string } | null>(null);
 
   /** O projecto de uma peça que não o tem neste computador: o que está no Hub ou, se não houver, um novo. */
   const procurarOuCriar = async (peca: PecaNaFila) => {
@@ -139,11 +142,21 @@ export default function Corte() {
       const noHub = await noHubDaPeca(peca.id);
       if (vez !== pedido.current) return;
       if (!noHub) return await criar(peca.titulo, peca);
+      if (!ABRIR_DO_HUB) {
+        const quem = noHub.quem ? ` por ${noHub.quem}` : "";
+        setSemSaber({
+          peca,
+          titulo: `Esta peça já tem um projecto, guardado no Hub a ${quando(noHub.em)}${quem}.`,
+          motivo: `${AINDA_NAO_ABRE} Continua no computador onde foi gravado.`,
+        });
+        setAAbrir(false);
+        return;
+      }
       const t = await trazerDoHub(peca.id, noHub.ficheiro_id, null);
       if (vez === pedido.current) await abrirCaminho(t.caminho);
     } catch (e) {
       if (vez !== pedido.current) return;
-      setSemSaber({ peca, motivo: String(e) });
+      setSemSaber({ peca, titulo: "Não consegui ver se esta peça já tem um projecto guardado no Hub.", motivo: String(e) });
       setAAbrir(false);
     }
   };
@@ -186,12 +199,12 @@ export default function Corte() {
   }, [projecto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (semSaber) {
-    const { peca, motivo } = semSaber;
+    const { peca, titulo, motivo } = semSaber;
     return (
       <div className="ecra corte">
         <section className="cartao corte-pilha" role="alert">
           <h2>{peca.titulo}</h2>
-          <p>Não consegui ver se esta peça já tem um projecto guardado no Hub. {motivo}</p>
+          <p>{titulo} {motivo}</p>
           <div className="corte-linha">
             <Botao variante="principal" onClick={() => void procurarOuCriar(peca)}>Tentar outra vez</Botao>
             <Botao

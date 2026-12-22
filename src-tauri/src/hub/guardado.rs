@@ -5,7 +5,7 @@
 //! `x-acesso: equipa` (ninguém o abre só com o link) e lê-se pela `marketing-ficheiro-da-peca`, com a sessão.
 //!
 //! Na pasta da peça:
-//! - `Projecto/projecto · r42 · <quem>.hnestudio` — o projecto; o mais recente é o que vale;
+//! - `Projecto/projecto · r42 · <quem> · <chave>.hnestudio` — o projecto; o mais recente é o que vale;
 //! - `Versões/v2 · <quem>.hnestudio` — o projecto que fez o vídeo entregue «<título> v2.mp4».
 //!
 //! 🔴 Vivem em SUBPASTAS e nada aqui escreve na peça: guardar o projecto não muda a arte, não toca numa
@@ -69,6 +69,8 @@ pub struct NoHub {
     pub em: Option<String>,
     pub quem: Option<String>,
     pub revisao: Option<u64>,
+    #[serde(skip)]
+    chave: String,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -129,17 +131,30 @@ fn limpo(nome: &str) -> String {
     n.trim().to_string()
 }
 
-fn nome_do_projecto(revisao: u64, quem: &str) -> String {
-    format!("projecto{SEPARADOR}r{revisao}{SEPARADOR}{}.{EXTENSAO}", limpo(quem))
+/// O que distingue esta gravação de qualquer outra: vai no nome do ficheiro, para comparar sem o descarregar.
+/// A primeira parte é o projecto, a segunda a gravação.
+fn chave(projecto_id: &str, revisao: u64, gravado_em: &str) -> String {
+    let id: String = projecto_id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
+    let h = format!("{projecto_id}|{revisao}|{gravado_em}")
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    format!("{id}-{h:016x}")
 }
 
-fn ler_nome_do_projecto(nome: &str) -> Option<(u64, Option<String>)> {
+fn nome_do_projecto(p: &Projecto, quem: &str) -> String {
+    let c = chave(&p.id, p.revisao, &p.gravado_em);
+    format!("projecto{SEPARADOR}r{}{SEPARADOR}{}{SEPARADOR}{c}.{EXTENSAO}", p.revisao, limpo(quem))
+}
+
+/// (revisão, quem, chave)
+fn ler_nome_do_projecto(nome: &str) -> Option<(u64, Option<String>, String)> {
     let mut partes = nome.strip_suffix(&format!(".{EXTENSAO}"))?.split(SEPARADOR);
     if partes.next()? != "projecto" {
         return None;
     }
     let r = partes.next()?.strip_prefix('r')?.parse().ok()?;
-    Some((r, partes.next().map(str::to_string).filter(|q| !q.is_empty())))
+    let quem = partes.next().map(str::to_string).filter(|q| !q.is_empty());
+    Some((r, quem, partes.next().unwrap_or_default().to_string()))
 }
 
 fn nome_da_versao(numero: u32, quem: &str) -> String {
@@ -160,8 +175,8 @@ async fn o_do_hub(hub: &ClienteDoHub, pasta_da_peca: Option<&str>) -> Result<Opt
         .await?
         .into_iter()
         .filter_map(|f| {
-            let (revisao, quem) = ler_nome_do_projecto(&f.name)?;
-            Some(NoHub { ficheiro_id: f.id, em: f.created_time, quem, revisao: Some(revisao) })
+            let (revisao, quem, chave) = ler_nome_do_projecto(&f.name)?;
+            Some(NoHub { ficheiro_id: f.id, em: f.created_time, quem, revisao: Some(revisao), chave })
         })
         .max_by(|a, b| a.em.cmp(&b.em)))
 }
@@ -222,11 +237,10 @@ pub async fn situacao(hub: &ClienteDoHub, peca_id: &str, caminho: Option<&Path>)
     };
     let aqui = NesteComputador { em: p.gravado_em.clone(), revisao: p.revisao };
     let Some(no_hub) = no_hub else { return Ok(Situacao::SoNesteComputador { local: aqui }) };
-    comparar(hub, peca_id, caminho, &p, aqui, no_hub).await
+    comparar(peca_id, caminho, &p, aqui, no_hub)
 }
 
-async fn comparar(
-    hub: &ClienteDoHub,
+fn comparar(
     peca_id: &str,
     caminho: &Path,
     p: &Projecto,
@@ -237,21 +251,24 @@ async fn comparar(
     if let Some(l) = ligacao.as_ref().filter(|l| l.ficheiro_id.as_deref() == Some(&no_hub.ficheiro_id)) {
         return Ok(Situacao::Certo { por_enviar: !l.igual_a(p), local, hub: no_hub });
     }
-    // O do Hub não é a base conhecida. Pode ser o mesmo projecto (o `.hub` perdeu-se) ou um envio nosso
-    // que chegou sem resposta; só o conteúdo o diz.
-    let outro = descarregar_projecto(hub, &no_hub.ficheiro_id, peca_id).await?;
-    let nosso = outro.id == p.id
-        && ((outro.revisao == p.revisao && outro.gravado_em == p.gravado_em)
-            || ligacao.and_then(|l| l.a_enviar).is_some_and(|(r, em)| r == outro.revisao && em == outro.gravado_em));
-    if !nosso {
-        return Ok(Situacao::Diferentes { local, hub: no_hub, outro_projecto: outro.id != p.id });
-    }
+    // O do Hub não é a base conhecida. Pode ser o mesmo projecto (o `.hub` perdeu-se) ou um envio nosso que chegou
+    // sem resposta: a chave no nome diz qual.
+    let enviado = ligacao.and_then(|l| l.a_enviar);
+    let nossa = [Some((p.revisao, p.gravado_em.clone())), enviado]
+        .into_iter()
+        .flatten()
+        .find(|(r, em)| chave(&p.id, *r, em) == no_hub.chave);
+    let Some((revisao, gravado_em)) = nossa else {
+        let do_projecto = |c: &str| c.split('-').next().map(str::to_string);
+        let outro_projecto = do_projecto(&no_hub.chave) != do_projecto(&chave(&p.id, 0, ""));
+        return Ok(Situacao::Diferentes { local, hub: no_hub, outro_projecto });
+    };
     let l = Ligacao {
         peca_id: peca_id.into(),
         projecto_id: p.id.clone(),
         ficheiro_id: Some(no_hub.ficheiro_id.clone()),
-        revisao: outro.revisao,
-        gravado_em: outro.gravado_em,
+        revisao,
+        gravado_em,
         em: no_hub.em.clone(),
         a_enviar: None,
     };
@@ -284,7 +301,7 @@ pub async fn enviar(hub: &ClienteDoHub, peca_id: &str, caminho: &Path, por_cima_
     if let Some(no_hub) = o_do_hub(hub, Some(&pasta.id)).await? {
         if por_cima_de != Some(no_hub.ficheiro_id.as_str()) {
             let local = NesteComputador { em: p.gravado_em.clone(), revisao: p.revisao };
-            match comparar(hub, peca_id, caminho, &p, local, no_hub).await? {
+            match comparar(peca_id, caminho, &p, local, no_hub)? {
                 Situacao::Certo { por_enviar: false, hub, .. } => {
                     return Ok(Envio::Guardado { em: hub.em, enviado_agora: false })
                 }
@@ -302,7 +319,7 @@ pub async fn enviar(hub: &ClienteDoHub, peca_id: &str, caminho: &Path, por_cima_
     gravar_ligacao(caminho, &l)?;
 
     let sub = encontrar_ou_criar(hub, PASTA_DO_PROJECTO, Some(&pasta.id)).await?.id;
-    let f = subir_projecto(hub, peca_id, &sub, &nome_do_projecto(p.revisao, &quem_sou(hub).await), &p).await?;
+    let f = subir_projecto(hub, peca_id, &sub, &nome_do_projecto(&p, &quem_sou(hub).await), &p).await?;
     let em = Some(projecto::agora());
     gravar_ligacao(
         caminho,

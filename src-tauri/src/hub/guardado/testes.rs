@@ -233,7 +233,8 @@ async fn guarda_sozinho_e_so_quando_mudou() {
         assert!(matches!(c.enviar(&f).await, Envio::Guardado { enviado_agora: true, .. }));
     }
     // O que ele próprio lá tinha posto vai para o lixo: fica um só.
-    assert_eq!(c.m.lock().unwrap().vivos("Projecto"), ["projecto · r3 · Ana  Teste.hnestudio"]);
+    let vivos = c.m.lock().unwrap().vivos("Projecto");
+    assert!(vivos.len() == 1 && vivos[0].starts_with("projecto · r3 · Ana  Teste · "), "{vivos:?}");
 }
 
 #[tokio::test]
@@ -339,6 +340,7 @@ async fn resposta_perdida_nao_e_outra_pessoa() {
     // Sem o `.hub` ao lado, o mesmo conteúdo reconhece-se.
     std::fs::remove_file(caminho_da_ligacao(&a)).unwrap();
     assert!(matches!(c.enviar(&a).await, Envio::Guardado { enviado_agora: false, .. }));
+    assert!(!c.m.lock().unwrap().pedidos.contains(&"descarga".into()), "comparar não descarrega nada");
 }
 
 #[tokio::test]
@@ -522,7 +524,11 @@ async fn se_a_gravacao_falhar_repete_so_a_gravacao() {
 
 #[test]
 fn nomes() {
-    assert_eq!(ler_nome_do_projecto(&nome_do_projecto(42, "Ana/B")), Some((42, Some("AnaB".into()))));
+    let mut p = projecto::novo("x", None);
+    p.revisao = 42;
+    let c = chave(&p.id, 42, &p.gravado_em);
+    assert_eq!(ler_nome_do_projecto(&nome_do_projecto(&p, "Ana/B")), Some((42, Some("AnaB".into()), c.clone())));
+    assert_ne!(c, chave(&p.id, 42, "outra hora"));
     assert_eq!(ler_nome_do_projecto("notas.hnestudio"), None);
     assert_eq!(ler_nome_da_versao(&nome_da_versao(3, "Ana")), Some((3, Some("Ana".into()))));
     assert_eq!(versao_do_video("O meu Reel v12.mp4"), Some(12));

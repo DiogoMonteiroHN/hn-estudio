@@ -1,7 +1,7 @@
 // F3 · No Corte: se o projecto está guardado no Hub e, quando há dois diferentes, a escolha entre eles.
 import { useState } from "react";
 import { Botao } from "../base/componentes";
-import { ficarComOMeu, trazerDoHub, useEstadoNoHub, useTextoNoHub, type Diferentes } from "./guardado";
+import { ABRIR_DO_HUB, AINDA_NAO_ABRE, ficarComOMeu, quando, trazerDoHub, useEstadoNoHub, useTextoNoHub, type Diferentes } from "./guardado";
 
 export function EstadoDoProjectoNoHub({ caminho }: { caminho: string }) {
   const t = useTextoNoHub(caminho);
@@ -16,11 +16,6 @@ export function EstadoDoProjectoNoHub({ caminho }: { caminho: string }) {
     </>
   );
 }
-
-const quando = (em: string | null) =>
-  em && !isNaN(Date.parse(em))
-    ? new Date(em).toLocaleString("pt-PT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
-    : "sem data";
 
 /** Os dois projectos diferentes, lado a lado. Nada sobe nem se troca sem escolher. */
 export function EscolherProjecto(props: { caminho: string; pecaId: string | null; antes: () => Promise<unknown>; abrir: (caminho: string) => void }) {
@@ -37,7 +32,7 @@ export function EscolherProjecto(props: { caminho: string; pecaId: string | null
       await props.antes(); // o que ainda não estava gravado no disco
       await f();
     } catch (e) {
-      setErro(String(e));
+      setErro(e instanceof Error ? e.message : String(e));
     } finally {
       setAFazer(false);
     }
@@ -76,10 +71,13 @@ export function EscolherProjecto(props: { caminho: string; pecaId: string | null
           <strong>No Hub</strong> · guardado a {quando(d.hub.em)}
           {d.hub.quem ? ` por ${d.hub.quem}` : ""}
         </span>
-        <Botao disabled={aFazer} onClick={() => void trazer(d)}>
+        <Botao disabled={aFazer || !ABRIR_DO_HUB} onClick={() => void trazer(d)}>
           Abrir o do Hub
         </Botao>
       </div>
+      {!ABRIR_DO_HUB && (
+        <p className="corte-aviso">{AINDA_NAO_ABRE} Se queres ficar com o do Hub, continua no computador onde foi gravado.</p>
+      )}
       {erro && <p className="corte-erro">{erro}</p>}
     </section>
   );

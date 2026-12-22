@@ -8,11 +8,16 @@ import type { ResultadoDaSubida } from "./hub";
 import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../corte/projecto";
 
 /**
- * 🔴 DESLIGADO até o Hub ter no ar as duas funções de que isto precisa (22/12/2026). O Diogo decidiu que projecto, versões
- * e brutos ficam «só para a equipa»: sobem com `x-acesso: equipa` e abrem-se pela `marketing-ficheiro-da-peca`. Enquanto
- * estiver desligado nada disto sobe nem aparece no ecrã. Só os testes simulados o ligam.
+ * Guardar no Hub: ligado desde 22/12/2026. O Diogo decidiu que projecto, versões e brutos ficam «só para a equipa»: sobem
+ * com `x-acesso: equipa` e só contam como guardados se o Hub confirmar que ficaram fechados (`drive.rs`).
  */
-export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB === "1";
+export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB !== "0";
+/**
+ * 🔴 Abrir o que está no Hub: DESLIGADO até a `marketing-ficheiro-da-peca` existir (à espera do OK do Bruno). Um ficheiro
+ * fechado não se descarrega pelo link. Enquanto isso o ecrã diz que ainda não dá. Só os testes simulados o ligam.
+ */
+export const ABRIR_DO_HUB = import.meta.env.VITE_ABRIR_DO_HUB === "1";
+export const AINDA_NAO_ABRE = "Abrir neste computador o que está guardado no Hub ainda não dá.";
 
 export interface NoHub {
   ficheiro_id: string;
@@ -243,6 +248,7 @@ export async function trazerDoHub(
   ficheiroId: string,
   caminho: string | null,
 ): Promise<{ caminho: string; copia: string | null }> {
+  if (!ABRIR_DO_HUB) throw new Error(AINDA_NAO_ABRE);
   const trazer = () =>
     invoke<{ caminho: string; copia: string | null }>("hub_projecto_trazer", { pecaId, ficheiroId, caminho });
   const t = await (caminho ? porNaFila(caminho, trazer) : trazer());
@@ -297,9 +303,11 @@ export const subirVersao = async (a: { subidaId: string; pecaId: string; video: 
   return invoke<Entregue>("hub_subir_versao", a);
 };
 
-/** Uma versão antiga como cópia para editar. Abrir com `nav.ir("corte", { ...peca, projecto: caminho })`. */
-export const abrirVersao = (pecaId: string, ficheiroId: string) =>
-  invoke<string>("hub_abrir_versao", { pecaId, ficheiroId });
+/** Uma versão antiga como cópia para editar (só com `ABRIR_DO_HUB`). Abrir com `nav.ir("corte", { ...peca, projecto: caminho })`. */
+export const abrirVersao = async (pecaId: string, ficheiroId: string) => {
+  if (!ABRIR_DO_HUB) throw new Error(AINDA_NAO_ABRE);
+  return invoke<string>("hub_abrir_versao", { pecaId, ficheiroId });
+};
 
 // ── Para o ecrã ──
 
@@ -312,6 +320,12 @@ export function useEstadoNoHub(caminho: string | null): EstadoNoHub | null {
     () => (caminho ? (ficheiros.get(caminho)?.estado ?? null) : null),
   );
 }
+
+/** «22 de dezembro às 10:51» */
+export const quando = (em: string | null) =>
+  em && !isNaN(Date.parse(em))
+    ? new Date(em).toLocaleString("pt-PT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+    : "sem data";
 
 export function haQuantoTempo(em: string | null, agora = Date.now()): string {
   const t = em ? Date.parse(em) : NaN;
