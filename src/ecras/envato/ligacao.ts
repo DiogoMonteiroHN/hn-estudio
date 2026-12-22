@@ -1,6 +1,7 @@
 // Envato · A ligação da conta de quem entrou no Hub, a mesma em Hoje, Som e Plano.
 import { useEffect, useSyncExternalStore } from "react";
-import { envatoDesligar, envatoEstado, envatoLigar, falhaDe, type EstadoDaEnvato, type Falha } from "./api";
+import { useSessaoDoHub } from "../inicio/hub";
+import { envatoDesligar, envatoEstado, envatoLigar, falhaDe, useInterruptor, type EstadoDaEnvato, type Falha } from "./api";
 
 interface Conta {
   estado: EstadoDaEnvato | null;
@@ -10,14 +11,49 @@ interface Conta {
 }
 let conta: Conta = { estado: null, falha: null, aFazer: null, aviso: null };
 const ouvintes = new Set<() => void>();
+const ouvir = (f: () => void) => {
+  ouvintes.add(f);
+  return () => void ouvintes.delete(f);
+};
 const mudar = (m: Partial<Conta>) => {
   conta = { ...conta, ...m };
   ouvintes.forEach((f) => f());
 };
 
+// Quem está na lista decide-o o Hub. Lembra-se a última resposta para, sem rede, se dizer isso em vez de desaparecer.
+const CHAVE = "hn-estudio.envato.pode";
+const lembrar = (pode: boolean) => {
+  try {
+    if (pode) localStorage.setItem(CHAVE, "sim");
+    else localStorage.removeItem(CHAVE);
+  } catch {
+    /* sem armazenamento: só aparece com rede */
+  }
+};
+const podia = () => {
+  try {
+    return localStorage.getItem(CHAVE) === "sim";
+  } catch {
+    return false;
+  }
+};
+/** Só para quem o Hub deixa usar a Envato; os outros nem a vêem. Com o interruptor desligado, nem se pergunta. */
+export function useEnvatoAVista(): boolean {
+  const ha = useInterruptor();
+  const { estado } = useSyncExternalStore(ouvir, () => conta);
+  const pessoa = useSessaoDoHub().quem?.utilizador_id;
+  // Entrou, saiu ou trocou de pessoa no Hub: a conta é a de quem lá está.
+  useEffect(() => {
+    if (ha) void verConta();
+  }, [ha, pessoa]);
+  return ha && (estado ? estado.pode : podia());
+}
+
 export async function verConta() {
   try {
-    mudar({ estado: await envatoEstado(), falha: null });
+    const estado = await envatoEstado();
+    lembrar(estado.pode);
+    mudar({ estado, falha: null });
   } catch (e) {
     mudar({ estado: null, falha: falhaDe(e) });
   }
@@ -47,16 +83,4 @@ export async function desligarConta() {
   mudar({ aFazer: null });
 }
 
-export function useConta(): Conta {
-  const c = useSyncExternalStore(
-    (f) => {
-      ouvintes.add(f);
-      return () => void ouvintes.delete(f);
-    },
-    () => conta,
-  );
-  useEffect(() => {
-    void verConta();
-  }, []);
-  return c;
-}
+export const useConta = (): Conta => useSyncExternalStore(ouvir, () => conta);

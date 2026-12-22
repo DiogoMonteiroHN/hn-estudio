@@ -108,7 +108,8 @@ Não é a arte: `drive_file_id` num reels continua a ser o vídeo. Sem capa, tud
 subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 
 ## Envato no editor (22/12/2026 — escondida; falta a Envato aceitar por escrito uma aplicação nossa)
-- Cada pessoa liga a sua conta, em **Hoje**. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
+- **Só quem estiver em `editor_envato_pessoas`, no Hub, a pode ligar e ver** (decisão do Diogo, 22/12/2026: a conta é usada por uma pessoa só).
+  A lista nasce vazia. O Hub decide; o editor só esconde. Liga-se em **Hoje**. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
 - **Dois interruptores, ambos desligados:** `VITE_ENVATO=1` ao compilar mostra os cartões; no Hub, `editor_envato_config.ligada`.
 - A volta do navegador chega a `127.0.0.1` (portas 47811 a 47813, `src-tauri/src/hub/envato.rs`) e o editor entrega-a ao Hub com a
   sessão de quem começou: assim, um link começado por outra pessoa não liga a conta de ninguém à dela.
@@ -128,11 +129,17 @@ subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 ### Para ligar, por esta ordem
 1. O Diogo recebe a resposta **escrita** da Envato: aceita uma aplicação nossa, o ficheiro vem no pedido, e se cobre anúncios pagos.
 2. Hub: juntar o ramo `claude/editor-envato` ao `main`, aplicar `20261222280000_editor_envato.sql` e publicar a função `editor-envato`.
-3. Compilar uma versão do editor com `VITE_ENVATO=1`, só para quem testa, e pôr `editor_envato_config.ligada = true`.
-4. Uma pessoa liga a conta dela em Hoje: é aí que se regista a nossa aplicação na Envato.
-5. Ver a lista verdadeira das ferramentas (juntar nesse dia uma forma de a ver) e acertar, só em `_shared/editorEnvato.ts`: `MAPA`, `lerItem`,
+3. Compilar uma versão do editor com `VITE_ENVATO=1` e instalá-la no computador de quem vai usar a Envato.
+4. Na base do Hub, pôr essa pessoa na lista e ligar o interruptor (o id é o dela no Hub; não se escreve neste repositório):
+   `insert into public.editor_envato_pessoas (user_id) values ('<id>');` e
+   `update public.editor_envato_config set ligada = true;`
+5. É **essa pessoa**, e mais ninguém, que faz a primeira ligação, em Hoje, com a conta Envato dela: é aí que se regista a nossa
+   aplicação na Envato.
+6. Ver a lista verdadeira das ferramentas (juntar nesse dia uma forma de a ver) e acertar, só em `_shared/editorEnvato.ts`: `MAPA`, `lerItem`,
    `lerFicheiro`, `lerCusto`, `lerTrabalho` e `porqueRecusou`, com o servidor a fingir dos testes igual a ela. Publicar outra vez.
-6. Provar com um item de cada tipo e uma geração barata: preço dito, créditos gastos, licença, certificado e o vídeo exportado.
-7. Pôr `VITE_ENVATO: "1"` no passo `npx tauri build` de `.github/workflows/windows.yml`: a partir daí aparece a todos.
+7. A mesma pessoa faz os ensaios, no computador dela: um item de cada tipo e uma geração barata. Conferir preço dito, créditos gastos, licença, certificado e o vídeo exportado.
+8. Pôr `VITE_ENVATO: "1"` no passo `npx tauri build` de `.github/workflows/windows.yml`: os instaladores seguintes trazem-na, e continua a
+   ver-se só para quem está na lista.
 
-Para desligar tudo de repente: `editor_envato_config.ligada = false`.
+Para desligar tudo de repente: `editor_envato_config.ligada = false`. Para tirar alguém: primeiro essa pessoa
+desliga a conta em Hoje (fora da lista deixa de ver o cartão), e só depois se apaga a linha dela.

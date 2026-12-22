@@ -19,12 +19,12 @@ export async function envatoAFingir(pasta) {
   gerar("neve.webm", ...lavfi("color=c=0x3366cc:s=540x960:r=30:d=5"), "-c:v", "libvpx-vp9", "-b:v", "500k", "-deadline", "realtime");
 
   /** O que o servidor recebeu e como responde. */
-  const e = { pedidos: [], ligada: false, erro: null, caiu: false, passos: 0, endereco: "" };
+  const e = { pedidos: [], ligada: false, pode: true, erro: null, caiu: false, passos: 0, endereco: "" };
   const item = (id, nome, mais) => ({ id, nome, autor: "Autora a fingir", duracao_s: 20, pagina: null, previa: `${e.endereco}/${mais.ficheiro}`, miniatura: null, bpm: null, impedido: null, ...mais, ficheiro: undefined });
   const ficheiro = (f, nome, ia, creditos) => ({ url: `${e.endereco}/${f}`, nome, licenca: "LIC-TESTE", creditos, certificado: `${e.endereco}/certificado.txt`, feito_com_ia: ia });
   const responder = (c) => {
     switch (c.accao) {
-      case "estado": return { pode: true, disponivel: true, ligada: e.ligada };
+      case "estado": return { pode: e.pode, disponivel: e.pode, ligada: e.pode && e.ligada };
       case "iniciar": e.volta = c.volta; return { url: `${e.endereco}/autorizar`, estado: "E-1" };
       case "terminar": e.ligada = c.codigo === "C-1" && c.estado === "E-1"; return { ligada: e.ligada };
       case "desligar": e.ligada = false; return { ligada: false, revogada: true };
@@ -114,6 +114,18 @@ export async function testarEnvato(browser, passo, foto, e) {
   await ir("hoje");
   await browser.pause(1800); // o Montar grava ao sair
   const antes = await projecto();
+
+  await passo("envato: quem o Hub não deixa nem a vê", async () => {
+    e.pode = false;
+    await ir("filmar");
+    await ir("hoje");
+    await espera("a Envato continua à vista de quem não está na lista", async () => !(await cartao(HOJE)));
+    await ir("montar/som");
+    await browser.pause(1500);
+    if (await cartao(SOM)) throw new Error("aparece em Som a quem não está na lista");
+    e.pode = true;
+    await ir("hoje");
+  });
 
   await passo("envato: ligar a conta em Hoje", async () => {
     await diz(HOJE, "Ligar a minha conta");

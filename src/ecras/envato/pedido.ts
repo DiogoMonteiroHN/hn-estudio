@@ -41,4 +41,4 @@ export const usePedidoDeAmbiente = () =>
     },
     () => pedido,
   );
-export { useEnvatoAVista } from "./api";
+export { useEnvatoAVista } from "./ligacao";

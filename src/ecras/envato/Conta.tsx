@@ -1,9 +1,6 @@
 // Envato · Em Hoje: ligar e desligar a conta. E o mesmo convite, mais curto, nos sítios que precisam dela.
-import { useEffect } from "react";
 import { Botao, Cartao } from "../base/componentes";
-import { useSessaoDoHub } from "../inicio/hub";
-import { useEnvatoAVista } from "./api";
-import { desligarConta, ligarConta, useConta, verConta } from "./ligacao";
+import { desligarConta, ligarConta, useConta, useEnvatoAVista, verConta } from "./ligacao";
 
 export function ContaDaEnvato() {
   const aVista = useEnvatoAVista();
@@ -33,12 +30,6 @@ function Conta() {
 /** Porque ainda não se pode usar a Envato, e o que fazer. Não mostra nada quando está tudo pronto. */
 export function FaltaAConta({ caducou = false }: { caducou?: boolean }) {
   const { estado, falha, aFazer } = useConta();
-  const { quem } = useSessaoDoHub();
-  // Entrou, saiu ou trocou de pessoa no Hub: a conta Envato é a de quem lá está.
-  const pessoa = quem?.utilizador_id;
-  useEffect(() => {
-    void verConta();
-  }, [pessoa]);
   if (falha?.codigo === "sem_sessao") return <p className="mut">Entra primeiro com a tua conta do Hub, em Hoje.</p>;
   if (!estado) {
     if (!falha) return <p className="mut" role="status">A ver a tua conta Envato…</p>;
@@ -49,7 +40,6 @@ export function FaltaAConta({ caducou = false }: { caducou?: boolean }) {
       </div>
     );
   }
-  if (!estado.pode) return <p className="mut">A tua conta do Hub ainda não pode usar a Envato. Fala com o Diogo.</p>;
   if (!estado.disponivel) return <p className="mut">A Envato ainda não está ligada no Hub.</p>;
   if (estado.ligada) return null;
   return (

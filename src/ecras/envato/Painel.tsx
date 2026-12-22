@@ -14,11 +14,11 @@ import { avisarQueMudou } from "../ritmo/PastaVigiada";
 import { compassoDe, musicaDe, semExtensao } from "../ritmo/ritmo";
 import type { Contagem } from "../ritmo/api";
 import {
-  envatoAcompanhar, envatoAmostra, envatoCusto, envatoGerar, envatoGuardar, envatoLicenciar, envatoProcurar, envatoVer, eSom, falhaDe, useEnvatoAVista,
+  envatoAcompanhar, envatoAmostra, envatoCusto, envatoGerar, envatoGuardar, envatoLicenciar, envatoProcurar, envatoVer, eSom, falhaDe,
   type Amostra, type Custo, type Falha, type FicheiroDaEnvato, type Guardado, type ItemDaEnvato, type Uso,
 } from "./api";
 import { FaltaAConta } from "./Conta";
-import { useConta, verConta } from "./ligacao";
+import { useConta, useEnvatoAVista, verConta } from "./ligacao";
 import { comCorDeEcra, ondeCai, somSolto, trechoDeAmbiente, type Direitos } from "./entrar";
 import { experimentar, useAExperimentar } from "./experimentar";
 import { esquecerPedido, usePedidoDeAmbiente } from "./pedido";

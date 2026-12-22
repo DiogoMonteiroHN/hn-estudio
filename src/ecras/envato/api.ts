@@ -7,8 +7,8 @@ import type { Contagem } from "../ritmo/api";
 
 /** Escondida até a Envato aceitar por escrito uma aplicação nossa. O Hub tem o seu próprio interruptor. */
 const ENVATO = import.meta.env.VITE_ENVATO === "1";
-/** Também aparece nos testes automáticos, que têm uma Envato a fingir (`HN_TESTE_ENVATO`). */
-export function useEnvatoAVista(): boolean {
+/** Esta versão traz a Envato? Também nos testes automáticos, que têm uma a fingir (`HN_TESTE_ENVATO`). */
+export function useInterruptor(): boolean {
   const [sim, setSim] = useState(ENVATO);
   useEffect(() => {
     void testeGanchos().then((g) => g.envato && setSim(true));
