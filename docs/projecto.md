@@ -114,6 +114,10 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
+### `som.ambiente` (frente ritmo)
+Verdadeiro nos projectos novos, falso nos antigos: a sala de cada plano prolonga-se até 0,24 s para cada lado do corte, só com som do
+bruto onde se sabe que não há palavras (`src-tauri/src/ritmo/desenho.rs`).
+
 ### `ritmo` (frente ritmo)
 `ficheiro` (a música a que as batidas pertencem: se for outra, voltam a contar-se), `bpm`, `batidas_ms[]` e `fortes_ms[]`
 (tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por

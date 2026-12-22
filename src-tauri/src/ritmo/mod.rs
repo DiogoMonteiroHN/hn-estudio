@@ -9,9 +9,11 @@ use crate::corte::ferramentas;
 
 pub mod batidas;
 pub mod biblioteca;
+pub mod desenho;
 pub mod disco;
 pub mod encaixe;
 pub mod receitas;
+pub mod sons;
 pub mod traduzir;
 pub mod objectivos;
 pub mod versoes;

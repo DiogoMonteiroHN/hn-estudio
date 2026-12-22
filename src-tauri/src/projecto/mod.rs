@@ -56,7 +56,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
         linha_do_tempo: LinhaDoTempo::default(),
         corte: Corte::default(),
         legendas: Legendas::default(),
-        som: Som::default(),
+        som: Som { ambiente: true, ..Default::default() },
         capa: None,
         motion: Default::default(),
         objectivo: Default::default(),

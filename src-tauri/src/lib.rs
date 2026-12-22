@@ -105,6 +105,7 @@ pub fn run() {
             ritmo::biblioteca::biblioteca_responder, // ritmo
             ritmo::biblioteca::biblioteca_tirar, // ritmo
             ritmo::biblioteca::biblioteca_ouvir, // ritmo
+            ritmo::desenho::desenho_no_visor,
             ritmo::versoes::versoes_planear, // ritmo
             ritmo::versoes::versoes_projecto, // ritmo
             ritmo::versoes::versoes_traduzir, // ritmo

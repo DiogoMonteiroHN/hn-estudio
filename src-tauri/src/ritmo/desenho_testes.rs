@@ -1,0 +1,74 @@
+use super::*;
+use crate::projecto::{novo, AudioInfo, Bruto, Clip, Media, Original, Palavra, Transcricao};
+
+/// Dois brutos de 8 s com um tom cada um (300 e 900 Hz) e palavras onde se disser.
+fn projecto(clips: &[(&str, i64, i64)], fala: &[(&str, &[(i64, i64)])]) -> Projecto {
+    let mut p = novo("x", None);
+    for id in ["a", "b"] {
+        p.brutos.push(Bruto {
+            id: id.into(), nome: id.into(),
+            original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            comprimido: None, claquete: None, ruido_da_sala: None,
+            media: Media { duracao_ms: 8000, audio: Some(AudioInfo::default()), ..Default::default() },
+        });
+        let palavras = fala.iter().filter(|x| x.0 == id).flat_map(|x| x.1).map(|(i, f)| Palavra { texto: "olá".into(), inicio_ms: *i, fim_ms: *f, confianca: None }).collect();
+        p.corte.transcricoes.push(Transcricao { bruto_id: id.into(), palavras, ..Default::default() });
+    }
+    p.linha_do_tempo.faixas[0].clips = clips.iter().enumerate()
+        .map(|(i, (b, e, s))| Clip { id: format!("c{i}"), bruto_id: b.to_string(), entrada_ms: *e, saida_ms: *s, posicao_ms: 0, velocidade: 1.0, cor: None }).collect();
+    p
+}
+fn ver(p: &Projecto) -> Vec<(String, i64, i64, i64, bool)> {
+    caudas(p, &exportar::clips_de_video(p)).into_iter().map(|c| (c.bruto_id, c.de_ms, c.ate_ms, c.posicao_ms, c.apaga)).collect()
+}
+
+#[test]
+fn a_sala_prolonga_se_para_os_dois_lados_do_corte() {
+    let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
+    assert_eq!(ver(&p), [("a".into(), 3000, 3240, 2000, true), ("b".into(), 1760, 2000, 1760, false)]);
+}
+
+#[test]
+fn nunca_volta_ao_video_uma_palavra_que_se_cortou() {
+    // Depois da saída de «a» há uma palavra aos 3150; antes da entrada de «b», uma que acaba aos 1990.
+    let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[("a", &[(3150, 3600)]), ("b", &[(1500, 1990)])]);
+    let v = ver(&p);
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert!(v[0].0 == "a" && v[0].2 <= 3150);
+    // Bruto por ouvir: não se sabe o que lá está dito.
+    let mut q = p.clone();
+    q.corte.transcricoes.clear();
+    assert!(ver(&q).is_empty());
+}
+
+#[test]
+fn sem_corte_a_serio_ou_desligado_nao_ha_nada() {
+    assert!(ver(&projecto(&[("a", 0, 2000), ("a", 2000, 4000)], &[])).is_empty(), "o mesmo bruto a continuar");
+    let mut p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
+    p.som.ambiente = false;
+    assert!(ver(&p).is_empty());
+    let antigo: crate::projecto::Som = serde_json::from_str("{}").unwrap();
+    assert!(!antigo.ambiente, "um projecto antigo sai como saía");
+}
+
+#[test]
+fn a_faixa_tem_o_tamanho_do_video_e_o_som_no_sitio() {
+    if ferramentas::comando("ffmpeg").arg("-version").output().is_err() {
+        return;
+    }
+    let d = std::env::temp_dir().join(format!("hn-desenho-{}", crate::projecto::novo_id()));
+    std::fs::create_dir_all(&d).unwrap();
+    for (n, hz) in [("a", 300), ("b", 900)] {
+        let r = ferramentas::comando("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("sine=f={hz}:r=48000:d=8")]).arg(d.join(format!("{n}.wav"))).status().unwrap();
+        assert!(r.success());
+    }
+    let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
+    let f = para_exportar(&p, &exportar::clips_de_video(&p), 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), &AtomicBool::new(false)).unwrap();
+    assert!(f.sons.is_none());
+    let s = ler_trecho(&f.ambiente.unwrap(), 0, 9000).unwrap();
+    assert_eq!(s.len(), 4 * TAXA);
+    let forca = |de: i64, ate: i64| (s[amostras(de) as usize..amostras(ate) as usize].iter().map(|x| x[0] * x[0]).sum::<f32>()).sqrt();
+    assert_eq!((forca(0, 1755), forca(2245, 4000)), (0.0, 0.0));
+    assert!(forca(1760, 1800) < forca(1960, 2000) && forca(2000, 2040) > forca(2200, 2240));
+    std::fs::remove_dir_all(d).unwrap();
+}

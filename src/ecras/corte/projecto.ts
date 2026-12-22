@@ -289,6 +289,8 @@ export interface Som {
   /** Som profissional da voz (o som dos brutos) e da música; tudo a 0 = não muda */
   voz: Pista;
   musica: Pista;
+  /** O som da sala continua de um plano para o outro (ritmo/desenho.rs) */
+  ambiente: boolean;
 }
 
 export interface Pista {

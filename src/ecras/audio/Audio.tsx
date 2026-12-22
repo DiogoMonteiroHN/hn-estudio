@@ -71,6 +71,12 @@ function SomDaVoz({ projecto, alterar }: { projecto: Projecto; alterar: (f: (p: 
           titulo="Realçar a voz"
           detalhe="mais clara, e as frases com volumes mais próximos"
         />
+        <Interruptor
+          ligado={som.ambiente}
+          onMudar={(ambiente) => mudar({ ambiente })}
+          titulo="Ligar os planos"
+          detalhe="o som da sala continua de um plano para o outro, e os cortes notam-se menos"
+        />
         {ruidosa && (
           <p className="corte-aviso" role="status">
             Há ruído perto da voz, e realçar também o levanta. Experimenta «Limpar o ruído».

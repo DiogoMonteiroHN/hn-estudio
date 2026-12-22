@@ -257,7 +257,7 @@ pub fn medir(pasta_cache: &Path) -> (u64, usize) {
 }
 
 /// Dá a cópia por usada agora. Falhar não faz mal: só fica com a data antiga.
-pub(super) fn marcar_uso(ficheiro: &Path) {
+pub(crate) fn marcar_uso(ficheiro: &Path) {
     if let Ok(f) = fs::OpenOptions::new().append(true).open(ficheiro) {
         let _ = f.set_modified(SystemTime::now());
     }

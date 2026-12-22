@@ -21,7 +21,7 @@ use crate::projecto::{Faixa, Musica, Palavra, Pista, Projecto, TipoFaixa};
 pub const ID_DA_FAIXA: &str = "m1";
 
 /// Volume a que se põem a voz e a música antes de misturar.
-const REFERENCIA_LUFS: f64 = -14.0;
+pub const REFERENCIA_LUFS: f64 = -14.0;
 /// Uma voz a −14 LUFS anda pelos −17 dBFS (RMS por canal); a música começa a descer acima do limiar.
 const VOZ_TIPICA_DB: f64 = -17.0;
 const LIMIAR_DB: f64 = -40.0;
@@ -133,7 +133,7 @@ pub fn e_voz(lufs: Option<f64>) -> Option<f64> {
 }
 
 /// Trechos com fala na linha do tempo (ms), com uma folga e juntos quando estão perto.
-fn trechos_de_fala(palavras: &[Palavra], duracao_ms: i64) -> Vec<(i64, i64)> {
+pub fn trechos_de_fala(palavras: &[Palavra], duracao_ms: i64) -> Vec<(i64, i64)> {
     const FOLGA_MS: i64 = 100;
     const JUNTAR_MS: i64 = 400;
     let mut v: Vec<(i64, i64)> = Vec::new();
@@ -339,6 +339,24 @@ fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
     Ok((tempo > 0.0).then(|| 10.0 * (potencia / tempo).log10()))
 }
 
+/// O volume a que se ouve a peça no visor (LUFS), que toca os brutos como foram gravados: o da voz; sem fala, o da música
+/// (que aí vai à referência) ou o do som da câmara.
+pub fn volume_no_visor(pasta: &Path, p: &Projecto) -> Result<f64, String> {
+    if let Some(v) = e_voz(voz_nas_copias(pasta, p)?) {
+        return Ok(v);
+    }
+    if musica_do_projecto(p).is_some() {
+        return Ok(REFERENCIA_LUFS);
+    }
+    let usados: std::collections::BTreeSet<String> = super::exportar::clips_de_video(p).into_iter().map(|c| c.bruto_id).collect();
+    let mut mais_alto = f64::NEG_INFINITY;
+    for b in p.brutos.iter().filter(|b| usados.contains(&b.id) && b.media.audio.is_some()) {
+        let c = super::copias::fazer(pasta, b, &|_| {})?;
+        mais_alto = mais_alto.max(medir(Path::new(&c.caminho), "[0:a]loudnorm=print_format=json[aout]").unwrap_or(f64::NEG_INFINITY));
+    }
+    Ok(if mais_alto.is_finite() { mais_alto.clamp(-50.0, -10.0) } else { REFERENCIA_LUFS })
+}
+
 /// `None` = nada a tocar: sem música, em mudo, ou ainda sem linha do tempo (antes da análise não se sabe onde há fala).
 pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>, String> {
     let Some(m) = musica_do_projecto(p) else { return Ok(None) };
@@ -401,6 +419,23 @@ mod testes {
         let t = String::from_utf8_lossy(&r.stderr).to_string();
         assert!(r.status.success(), "{t}");
         t
+    }
+
+    #[test]
+    fn a_mistura_nao_perde_o_fim_do_som() {
+        let d = std::env::temp_dir().join(format!("hn-fim-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (voz, mus, sai) = (d.join("voz.wav"), d.join("mus.wav"), d.join("sai.wav"));
+        ffmpeg(&["-f", "lavfi", "-i", "sine=f=300:r=48000:d=10.65", "-ac", "2", voz.to_str().unwrap()]);
+        for (duracao, camara) in [(30, SomDaCamara::Voz(-20.0)), (4, SomDaCamara::Voz(-20.0)), (30, SomDaCamara::SemFala(None))] {
+            ffmpeg(&["-f", "lavfi", "-i", &format!("sine=f=5000:r=44100:d={duracao}"), mus.to_str().unwrap()]);
+            let g = antes_do_volume(&musica(&mus, duracao * 1000), Medidas { camara, musica: Some(-20.0) }, 0.0, 1, 10_650);
+            let ambiente = crate::ritmo::desenho::juntar(0, "ambiente");
+            let g = format!("[0:a]{ambiente}{g}volume=0dB,aresample=192000,alimiter=limit=0.8:level=false,aresample=48000[o]");
+            ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[o]", "-c:a", "pcm_s16le", sai.to_str().unwrap()]);
+            assert_eq!(pcm(&sai).len(), 511_200, "{duracao} s, {camara:?}");
+        }
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     /// Volume médio (dB) de um trecho, só acima de 3 kHz (onde a «voz» de 300 Hz não tem nada: é só música).

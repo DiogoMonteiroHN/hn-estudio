@@ -71,7 +71,7 @@ impl Protegido {
         self.fala.iter().any(|(i, f)| *i < ate && *f > de)
     }
     /// Até onde pode andar uma ponta que está em `x`, para trás e para a frente, sem tocar em fala.
-    fn folga(&self, x: i64) -> (i64, i64) {
+    pub(super) fn folga(&self, x: i64) -> (i64, i64) {
         if self.fala.iter().any(|(i, f)| *i < x && x < *f) {
             return (x, x); // já está em cima de fala (corte feito à mão): não se mexe
         }

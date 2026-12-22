@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use super::{cor, ferramentas, legendas, musica, som};
 use crate::imagem; // frente «imagem»
 use crate::motion; // F4
+use crate::ritmo::desenho; // ritmo
 use crate::projecto::{Bruto, Clip, Projecto, TipoFaixa};
 
 #[derive(Debug, Clone, Serialize)]
@@ -259,11 +260,12 @@ fn medida_do_loudnorm(stderr: &str) -> Option<Medida> {
 const FOLGA_DO_PICO_DB: f64 = 0.5;
 
 /// Ganho fixo e limitador de picos. O limitador corre a 192 kHz para apanhar os picos reais entre amostras. O ganho não
-/// passa de 40 dB: acima disso só se estava a levantar o ruído de uma gravação quase muda.
-fn volume_final(ganho_db: f64, pico_dbtp: f64) -> String {
+/// passa de 40 dB: acima disso só se estava a levantar o ruído de uma gravação quase muda. `sons` = as transições, que já
+/// vêm ao volume final e entram entre os dois.
+fn volume_final(ganho_db: f64, pico_dbtp: f64, sons: &str) -> String {
     let limite = 10f64.powf((pico_dbtp - FOLGA_DO_PICO_DB) / 20.0).clamp(0.0625, 1.0);
     format!(
-        "volume={:.2}dB,aresample=192000,alimiter=limit={limite:.4}:attack=5:release=50:level=false,aresample=48000",
+        "volume={:.2}dB,{sons}aresample=192000,alimiter=limit={limite:.4}:attack=5:release=50:level=false,aresample=48000",
         ganho_db.min(40.0)
     )
 }
@@ -389,7 +391,7 @@ fn guardar_pronto(parcial: Parcial, saida: &Path) -> Result<(PathBuf, Option<Str
 }
 
 /// Apaga o ficheiro parcial se a exportação não chegar ao fim (erro ou cancelada).
-pub(super) struct Parcial(pub(super) PathBuf);
+pub(crate) struct Parcial(pub(crate) PathBuf);
 impl Drop for Parcial {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
@@ -513,6 +515,14 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
             cmd.arg("-i").arg(f);
         }
     };
+    // Ambiente entre planos e sons das transições (ritmo::desenho), do tamanho do vídeo.
+    let som_de = |id: &str| com_som(id).and_then(|k| ficheiros.iter().chain(&tratados).nth(k).cloned());
+    let desenho = desenho::para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, cancelar)?;
+    let do_desenho: Vec<&PathBuf> = desenho.ambiente.iter().chain(&desenho.sons).collect();
+    // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
+    let ambiente = |primeira: usize| desenho.ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
+    let transicoes = |primeira: usize| desenho.sons.as_ref().map(|_| desenho::juntar(primeira + usize::from(desenho.ambiente.is_some()), "transicoes")).unwrap_or_default();
+    let na_medicao = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some());
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
     let medir_tudo = |entrada: Option<&Path>, g: &str| -> Result<Option<(f64, f64)>, String> {
         let mut c = ferramentas::comando("ffmpeg");
@@ -521,7 +531,12 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
             Some(f) => {
                 c.arg("-i").arg(f);
             }
-            None => entradas_args(&mut c),
+            None => {
+                entradas_args(&mut c);
+                do_desenho.iter().for_each(|f| {
+                    c.arg("-i").arg(f);
+                });
+            }
         }
         c.args(["-filter_complex", g, "-map", "[aout]", "-f", "null", "-"]);
         let (bem, stderr) = correr(c, cancelar, &|_| {})?;
@@ -534,7 +549,7 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     let com_musica = match musica_da_peca {
         Some(m) => {
             let medir_camara = |antes: &str| {
-                medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{antes}loudnorm=print_format=json")))
+                medir(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{}{antes}loudnorm=print_format=json", ambiente(na_medicao))))
             };
             // A voz mede-se só onde há palavras; sem fala, a música é o som principal.
             let voz = match musica::so_a_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms) {
@@ -557,14 +572,17 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     // fala real o pico nunca deixa o modo linear, ele passa ao dinâmico sem avisar, e as pausas (sala, música) sobem e
     // descem. Medido a 22/12/2026 com fala real: o dinâmico dava −15,3 LUFS e o ganho nas pausas variava 2 a 5 dB;
     // assim dá −14,4 LUFS e varia 0,1 dB. O limitador tira um pouco de volume, por isso mede-se outra vez e corrige-se.
-    let medir_som = |fim: &str| medir_tudo(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{com_musica}{fim}loudnorm=print_format=json")));
+    let medir_som = |fim: &str| medir_tudo(None, &grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, &format!("{}{com_musica}{fim}loudnorm=print_format=json", ambiente(na_medicao))));
     let medida = medir_som("")?.filter(|(i, _)| i.is_finite());
+    // As entradas do desenho de som vêm depois de todas as outras: dos PNG e dos fotogramas do motor.
+    let com_motor = clips.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
+    let no_fim = na_medicao + camadas.len() + usize::from(com_motor);
     let audio_final = match medida {
         Some((volume, pico)) => {
             let mut ganho = d.volume_lufs - volume;
             if pico + ganho > d.pico_real_dbtp - FOLGA_DO_PICO_DB {
                 for _ in 0..3 {
-                    let Some((obtido, _)) = medir_som(&format!("{},", volume_final(ganho, d.pico_real_dbtp)))? else { break };
+                    let Some((obtido, _)) = medir_som(&format!("{},", volume_final(ganho, d.pico_real_dbtp, "")))? else { break };
                     let falta = d.volume_lufs - obtido;
                     if !falta.is_finite() || falta.abs() <= 0.5 {
                         break;
@@ -572,21 +590,20 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
                     ganho += falta;
                 }
             }
-            volume_final(ganho, d.pico_real_dbtp)
+            volume_final(ganho, d.pico_real_dbtp, &transicoes(no_fim))
         }
         // Silêncio total (ou medida ilegível): não mexe no volume.
-        None => "anull".to_string(),
+        None => format!("{}anull", transicoes(no_fim)),
     };
 
     // 2.ª passagem: tudo.
     let cod = codificador();
     // Com acabamento ou efeitos, o vídeo passa pelo motor da imagem a meio; sem isso, faz-se tudo num ffmpeg só.
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
-    let com_motor = clips.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
-    // Os fotogramas do motor são a última entrada: depois dos brutos, dos sons, da música e dos PNG.
-    let entrada_do_motor = entradas.len() + tratados.len() + usize::from(musica_da_peca.is_some()) + camadas.len();
+    // Os fotogramas do motor entram depois dos brutos, dos sons, da música e dos PNG.
+    let entrada_do_motor = na_medicao + camadas.len();
     let video = if com_motor { Video::Motor(entrada_do_motor) } else { Video::Clips };
-    let g2 = grafo_com(p, &clips, &entradas, &com_som, video, !blocos.is_empty(), &camadas, fecho_ms, &format!("{com_musica}{audio_final}"));
+    let g2 = grafo_com(p, &clips, &entradas, &com_som, video, !blocos.is_empty(), &camadas, fecho_ms, &format!("{}{com_musica}{audio_final}", ambiente(no_fim)));
     let g2 = format!("{g2};[vout]{}[vfim]", cor::ETIQUETAS_709);
     let mut c2 = ferramentas::comando("ffmpeg");
     c2.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
@@ -594,6 +611,9 @@ pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, f
     motion::entradas(&mut c2, &camadas, fps); // F4: depois da música
     if com_motor {
         c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
+    }
+    for f in &do_desenho {
+        c2.arg("-i").arg(f);
     }
     c2.args(["-filter_complex", &g2, "-map", "[vfim]", "-map", "[aout]"]);
     c2.args(args_codificador(cod));

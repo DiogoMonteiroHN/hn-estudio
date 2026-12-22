@@ -136,6 +136,9 @@ pub struct Som {
     pub voz: Pista,
     #[serde(default)]
     pub musica: Pista,
+    /// O som da sala continua de um plano para o outro (`ritmo::desenho`). Ligado nos projectos novos.
+    #[serde(default)]
+    pub ambiente: bool,
 }
 
 /// Equalizador, compressor, «s» e eco de uma pista (separador Som, Profissional). Tudo a 0 = não muda.
