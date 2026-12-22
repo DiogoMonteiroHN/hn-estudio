@@ -51,4 +51,6 @@ test("com os brutos vistos e chave, manda a IA montar; depois de montar, manda v
   const montado = visto(["aceite"]);
   (montado.ia.decisoes as unknown[]).push({ area: "corte", estado: "feita", sugestao_ids: ["s0"] });
   assert.equal(aSeguir(montado, true).titulo, "Vê o que a IA montou");
+  // As escolhas da IA só ficam no topo se ela montou: senão o botão delas competia com «Rever e entregar».
+  assert.equal(aSeguir(montado, true).passo, "rever");
 });

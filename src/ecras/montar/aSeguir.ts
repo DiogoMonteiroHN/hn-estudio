@@ -1,7 +1,7 @@
 // O que o Davi tem a fazer agora no Montar, numa frase. Sem isto a coluna da IA é uma lista de cartões todos iguais.
 import type { Projecto, Sugestao } from "../corte/projecto";
 
-export type Passo = "importar" | "analisar" | "decidir" | "ver";
+export type Passo = "importar" | "analisar" | "decidir" | "ver" | "rever"; // rever: ver o que a IA montou
 
 /** Os cortes propostos que ninguém decidiu, sem os que já aparecem como pergunta da IA. */
 export function cortesPorDecidir(p: Projecto): Sugestao[] {
@@ -42,5 +42,5 @@ export function aSeguir(p: Projecto, temChave = false): { passo: Passo; titulo: 
   if (porOuvir > 0) {
     return { passo: "analisar", titulo: "Deixa a IA propor os cortes", texto: "Escolhe a música, se o vídeo levar, e carrega em «Analisar»." };
   }
-  return { passo: "ver", titulo: montada && temChave ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Rever e entregar»." };
+  return { passo: montada ? "rever" : "ver", titulo: montada && temChave ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Rever e entregar»." };
 }

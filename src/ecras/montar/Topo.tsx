@@ -108,7 +108,7 @@ export function Topo(props: {
         <Botao onClick={() => andar("desfazer")} disabled={!feito} title={feito ? `Desfazer: ${feito.nome} (Ctrl+Z)` : "Nada para desfazer"}>Desfazer</Botao>
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>
         {/* Só chama a atenção quando já não há nada por decidir. */}
-        <Botao variante={passo === "ver" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
+        <Botao variante={passo === "ver" || passo === "rever" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
       </div>
       {props.avisoDestino && <p className="corte-aviso corte-largo">{props.avisoDestino}</p>}
       {nota && <p className="corte-aviso corte-largo" role="status">{nota}</p>}

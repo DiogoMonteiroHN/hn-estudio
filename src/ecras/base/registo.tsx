@@ -44,7 +44,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: EstiloEMusica }, // ritmo
   { onde: "ia-fez", Componente: AnalisarBrutos },
   { onde: "ia-fez", Componente: VerBrutos }, // olhos
-  { onde: "ia-fez", primeiro: ["decidir", "ver"], Componente: EscolhasDaIa }, // olhos
+  { onde: "ia-fez", primeiro: ["decidir", "rever"], Componente: EscolhasDaIa }, // olhos
   { onde: "ia-fez", primeiro: "decidir", Componente: SugestoesDoCorte },
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: EstePlano },
