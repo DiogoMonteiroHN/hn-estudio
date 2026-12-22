@@ -1622,6 +1622,103 @@ async function testarCapaDaPeca(browser, erros, video) {
   }
 }
 
+/** Uma aula por duas câmaras: a das mãos começou 5,2 s depois, com outra cor e o mesmo som mais baixo e com ruído por cima. */
+function gerarAula() {
+  const som = "anoisesrc=color=pink:seed=7:duration=76:r=48000,volume='0.05+0.95*abs(sin(t*3.1)*sin(t*1.7+1)*sin(t*0.37+0.4))':eval=frame";
+  const uma = (nome, cor, de, dura, mais) => {
+    const f = path.join(aqui, nome);
+    const r = spawnSync(process.env.FFMPEG, ["-y", "-loglevel", "error", "-f", "lavfi", "-i", `color=c=${cor}:size=320x180:rate=30:duration=${dura}`,
+      "-f", "lavfi", "-i", `${som},atrim=start=${de},asetpts=PTS-STARTPTS${mais}`, "-c:v", "libvpx-vp9", "-b:v", "200k", "-deadline", "realtime", "-cpu-used", "8", "-c:a", "libopus", "-t", String(dura), f], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`a aula de teste não se fez: ${r.stderr || r.error}`);
+    return f;
+  };
+  return [uma("aula-cara.webm", "red", 0, 72, ""), uma("aula-maos.webm", "blue", 5.2, 66, ",volume=0.3,aeval=val(0)+0.004*(random(1)-0.5):c=same")];
+}
+
+/** Várias câmaras: o editor junta-as pelo som, troca-se com a tecla 2, e o som continua a ser o da primeira. */
+async function testarCamaras(browser, erros) {
+  const nome = "várias câmaras: junta pelo som, troca com a tecla 2 e o som não muda";
+  try {
+    const ficheiros = gerarAula();
+    const projecto = await browser.execute(async (ficheiros) => {
+      const invocar = window.__TAURI_INTERNALS__.invoke;
+      const p = await invocar("projecto_abrir", { caminho: localStorage.getItem("hn-estudio.corte.ultimo-projecto") });
+      const lidos = await invocar("brutos_importar", { caminhos: ficheiros, pecaIdHub: null });
+      return { p, lidos };
+    }, ficheiros);
+    const brutos = projecto.lidos.map((x) => x.bruto ?? { falhou: x.erro });
+    if (brutos.some((b) => b.falhou)) throw new Error(`não importou: ${JSON.stringify(brutos)}`);
+    const [cara] = brutos;
+    const clip = (id, entrada_ms, posicao_ms) => ({ id, bruto_id: cara.id, entrada_ms, saida_ms: entrada_ms + 2000, posicao_ms, velocidade: 1, cor: null });
+    const p = projecto.p;
+    const caminho = path.join(aqui, "aula-teste.hnestudio");
+    writeFileSync(caminho, JSON.stringify({
+      formato: p.formato, versao: p.versao, id: "teste-camaras", criado_em: p.criado_em, gravado_em: p.gravado_em, revisao: 0,
+      peca: { ...p.peca, id_hub: null, titulo: "Aula de teste" }, destino: p.destino, brutos,
+      corte: { ...p.corte, transcricoes: [], sugestoes: [] },
+      linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: true, faixas: p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").slice(0, 1).map((f) => ({ ...f, clips: [clip("a1", 10_000, 0), clip("a2", 12_000, 2000), clip("a3", 30_000, 4000)] })) },
+    }));
+    const ler = () => JSON.parse(readFileSync(caminho, "utf8"));
+    await browser.execute((c) => {
+      localStorage.setItem("hn-estudio.corte.ultimo-projecto", c);
+      window.__hnTeste.ir("montar/plano", null);
+    }, caminho);
+    await esperarTexto(browser, "São da mesma aula?", 60_000, "não perguntou se são da mesma aula");
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-96-mesma-aula.png"));
+    if ((await clicarBotao(browser, "Sim, são da mesma aula")) !== "ok") throw new Error("não deixou confirmar");
+    await browser.waitUntil(() => ler().gravacoes?.[0]?.confirmada, { timeout: 15_000, interval: 300, timeoutMsg: "não ficou confirmada no ficheiro" });
+    const maos = ler().gravacoes[0].camaras.flatMap((c) => c.ficheiros).find((f) => f.bruto_id !== cara.id);
+    if (Math.abs(maos.inicio_ms - 5200) > 20) throw new Error(`as mãos começam aos 5200 ms e o editor diz ${maos.inicio_ms}`);
+    await browser.waitUntil(async () => (await visor(browser))?.copia === "pronta", { timeout: 60_000, interval: 300, timeoutMsg: "as cópias das câmaras não ficaram prontas" });
+
+    await (await browser.$(".visor-regua")).click();
+    await browser.keys("Home");
+    await browser.pause(500);
+    await browser.keys("2");
+    const planos = () => ler().linha_do_tempo.faixas.find((f) => f.tipo === "video").clips;
+    await browser.waitUntil(() => Boolean(planos()[0].camara), { timeout: 10_000, interval: 200, timeoutMsg: "a tecla 2 não trocou de câmara" });
+    if (planos().some((c) => c.bruto_id !== cara.id)) throw new Error("trocar de câmara mudou o som");
+    await browser.pause(800);
+    // O que os dois <audio> tocam, contra o instante que o visor mostra.
+    await browser.execute(() => {
+      const palco = document.querySelector(".visor-palco");
+      const log = (window.__hnSomDaAula = []);
+      const ver = () => {
+        const v = palco.querySelector("video.activo");
+        const sons = [...document.querySelectorAll("audio.visor-som-da-aula")].filter((a) => !a.paused);
+        if (v && !v.paused && !v.seeking) log.push([Number(palco.dataset.pedaco), v.currentTime * 1000, sons.map((a) => a.currentTime * 1000), v.volume]);
+        if (log.length < 5000 && window.__hnSomDaAula === log) requestAnimationFrame(ver);
+      };
+      ver();
+    });
+    const { log } = await tocarAteAoFim(browser);
+    const src = (k) => new Set(log.filter((l) => l[0] === k).map((l) => l[3]));
+    const [s0, s1, s2] = [src(0), src(1), src(2)];
+    if (s0.size !== 1 || s1.size !== 1 || [...s0][0] === [...s1][0] || [...s1][0] !== [...s2][0]) throw new Error("a imagem não trocou de câmara onde devia");
+    const som = await browser.execute(() => window.__hnSomDaAula.splice(0));
+    if (som.some((x) => x[3] > 0)) throw new Error("ouve-se também o som da câmara");
+    // Do ficheiro das mãos para o do som: mais 5200 ms. Os 300 ms a seguir a um salto são para o som arrancar.
+    const desvios = som.flatMap(([k, ms, sons], i) => {
+      const noSom = ms + (k === 0 ? maos.inicio_ms : 0);
+      const inicio = [10_000, 12_000, 30_000][k];
+      if (i < 5 || (k !== 1 && noSom - inicio < 300)) return [];
+      return [sons.length === 1 ? Math.abs(sons[0] - noSom) : 9999];
+    }).sort((a, b) => a - b);
+    const [meio, pior] = [desvios[desvios.length >> 1], desvios.at(-1)];
+    console.log(`[camaras] desvio do som no visor: mediana ${Math.round(meio)} ms, pior ${Math.round(pior)} ms (${desvios.length} imagens); acerto ${maos.inicio_ms.toFixed(1)} ms`);
+    if (!desvios.length || meio > 60) throw new Error(`o som anda ${Math.round(meio)} ms fora da imagem`);
+    await browser.saveScreenshot(path.join(CAPTURAS, "claro-97-camaras.png"));
+    const novos = await erros();
+    if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
+    passar(nome);
+  } catch (err) {
+    falhar(nome, err.message);
+    await browser.saveScreenshot(path.join(CAPTURAS, "FALHOU-camaras.png")).catch(() => undefined);
+  } finally {
+    await browser.execute(() => window.__hnTeste.ir("hoje", null));
+  }
+}
+
 async function main() {
   mkdirSync(CAPTURAS, { recursive: true });
   if (!existsSync(APP)) throw new Error(`não encontrei a app em ${APP}`);
@@ -1810,6 +1907,7 @@ async function main() {
       copyFileSync(semFala, brutoDoCorte);
       await testarBrutoSemFala(browser, erros, pastaExportar);
       await testarMotion(browser, erros, pastaExportar);
+      await testarCamaras(browser, erros); // deixa a aula como último projecto: fica para o fim
     }
     if (video) await testarCapaDaPeca(browser, erros, video);
     else passar("capa da peça no projecto", "saltado: sem ffmpeg para gerar o vídeo de teste");

@@ -19,6 +19,8 @@ e2e/bruto-teste.webm
 e2e/bruto-teste-2.webm
 e2e/bruto-fala.webm
 e2e/bruto-tom.webm
+e2e/aula-*.webm
+e2e/aula-teste.hnestudio*
 e2e/frase-*.wav
 e2e/musica-teste.wav
 e2e/exportado/
