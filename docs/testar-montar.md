@@ -12,10 +12,14 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 3. Anota o custo e o tempo, e carrega em «Montar com a IA».
    **Certo:** mostra os três passos (ouvir, ver, montar) e acaba com o vídeo na linha do tempo.
 4. Diz-me quanto demorou e quanto custou. Da primeira vez o tempo é um palpite.
-5. Responde às perguntas da IA, se as houver, e vê o vídeo até ao fim. Diz-me que cortes não farias.
-6. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Refazer» e «Desfazer» funcionam.
-7. «Rever e entregar», «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.
-8. Por baixo de «Exportar» diz a quantas imagens por segundo sai. Com vídeos da câmara a 25 ou 50, **certo:** diz 25. Publica um assim nos Reels
+5. **Preparação da filmagem.** Vê se ainda aparecem mãos a pôr o produto no sítio, a câmara a focar ou alguém a arrumar a mesa. **Certo:** não
+   aparecem, e nas escolhas há «Tirei a preparação da filmagem». Carrega em «Ver» nessa escolha: diz-me se tirou alguma coisa boa. Volta com «Desfazer».
+   Com alguém a falar por cima, a IA é avisada e decide ela: diz-me se deixou passar alguma. Um vídeo visto antes de 23/12/2026 tem de ser
+   visto outra vez: em «O que a IA viu» diz quanto custa.
+6. Responde às perguntas da IA, se as houver, e vê o vídeo até ao fim. Diz-me que cortes não farias.
+7. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Refazer» e «Desfazer» funcionam.
+8. «Rever e entregar», «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.
+9. Por baixo de «Exportar» diz a quantas imagens por segundo sai. Com vídeos da câmara a 25 ou 50, **certo:** diz 25. Publica um assim nos Reels
    e vê se fica bem. Se o Instagram se queixar, «Sair a 30» muda só o ficheiro: os cortes ficam iguais. Diz-me o que aconteceu.
 
 ## 2. Uma promoção de formação (5 minutos)

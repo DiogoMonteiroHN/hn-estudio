@@ -172,7 +172,8 @@ objectivo) estão **só** em `src-tauri/src/ia/objectivos.json`, lido pelo motor
 sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
 altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).
 Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trechos em que **nada** está nítido; `assunto_desfocado`
-é a IA que o diz, quando o nítido é outra coisa. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
+é a IA que o diz, quando o nítido é outra coisa. `preparacao[]` são os trechos em que ainda se preparava a filmagem (mãos a enquadrar
+o produto, câmara a focar), que a IA marca imagem a imagem: sem fala, nunca entram na montagem (`ia/montar.rs`, `maus`). Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
 
 `capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto.
 

@@ -10,7 +10,7 @@ import type { NoMontar } from "../montar/contexto";
 import { iaCancelar, iaEstado, iaImagem, iaPreparar, iaVer, type EstadoDoBruto, type ProgressoDaIa } from "./api";
 import { useDisponivel } from "./disponivel";
 import { fichaDe } from "./fichas";
-import { comPlanos, dolares, notas, passouDoDito, porJuntar } from "./planos";
+import { comPlanos, dolares, notas, passouDoDito, porJuntar, porPagar } from "./planos";
 import "./ia.css";
 
 export interface Trabalho {
@@ -56,7 +56,7 @@ export async function verTudo(projecto: Projecto, caminho: string, dito: number,
       if (doProjecto(id).aParar) break;
       try {
         const e = await iaPreparar(projecto, b.id);
-        const mais = rever ? e.rever : 0;
+        const mais = rever || e.antigo ? e.rever : 0;
         if (e.por_ver + mais > 0) porVer.push({ b, custo: e.custo + (mais > 0 ? e.custo_de_rever : 0) });
         else await juntar(e);
       } catch (e) {
@@ -134,7 +134,7 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
   if (brutos.length === 0) return null;
   const planos = projecto.ia.planos.filter((x) => brutos.some((b) => b.id === x.bruto_id));
   const falta = (estados ?? []).filter((e) => e.por_ver > 0);
-  const custo = t.confirmar ?? falta.reduce((s, e) => s + e.custo, 0);
+  const custo = t.confirmar ?? (estados ?? []).reduce((s, e) => s + porPagar(e), 0);
   const palpite = t.confirmar === null && falta.some((e) => !e.preparado);
   const soImagem = calados(projecto);
   const porOuvir = brutos.some((b) => b.media.audio && !soImagem.has(b.id) && !projecto.corte.transcricoes.some((x) => x.bruto_id === b.id));
@@ -179,14 +179,14 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
           <details className="corte-definicoes">
             <summary>Ver mais</summary>
             <div className="corte-pilha">
-              <p className="mut pequeno">A IA olha para uns fotogramas de cada plano e diz o que lá está, o que ficou desfocado e que marcas se leem. Essas imagens vão para a Anthropic.</p>
+              <p className="mut pequeno">A IA olha para uns fotogramas de cada plano e diz o que lá está, o que ficou desfocado, onde ainda se preparava a filmagem e que marcas se leem. Essas imagens vão para a Anthropic.</p>
               <p className="mut pequeno">Cada bruto só se paga uma vez, mesmo que o uses noutra peça. Sem isto, montas à mão como sempre.</p>
               {porOuvir && <p className="mut pequeno">Se fizeres antes o primeiro corte, a IA também sabe o que se diz em cada plano.</p>}
             </div>
           </details>
         </>
       ) : (estados ?? []).some((e) => e.rever > 0) && disponivel?.ia === null ? (
-        <Rever estados={estados ?? []} objectivo={projecto.objectivo.codigo} rever={(dito) => void verTudo(projecto, caminho, dito, true)} />
+        <Rever estados={estados ?? []} objectivo={projecto.objectivo.codigo} rever={(dito) => void verTudo(projecto, caminho, dito, !(estados ?? []).some((e) => e.antigo))} />
       ) : null}
 
       {t.custou !== null && <p className="mut pequeno" role="status">Custou {dolares(t.custou)}.</p>}
@@ -198,7 +198,16 @@ export function VerBrutos({ projecto, caminho }: NoMontar) {
 
 /** O que se viu serve para qualquer objectivo; rever só o descreve a pensar neste. Nunca se faz sem se pedir. */
 function Rever({ estados, objectivo, rever }: { estados: EstadoDoBruto[]; objectivo: string; rever: (dito: number) => void }) {
-  const custo = estados.reduce((s, e) => s + e.custo_de_rever, 0);
+  const antigos = estados.some((e) => e.antigo);
+  const custo = estados.reduce((s, e) => s + (antigos && !e.antigo ? 0 : e.custo_de_rever), 0);
+  if (antigos) {
+    return (
+      <div className="corte-pilha-curta">
+        <p className="pequeno">A IA agora reconhece a preparação da filmagem: mãos a pôr o produto no sítio e a câmara a focar. Estes vídeos foram vistos antes disso. Para essas partes saírem, ela tem de os ver outra vez. Se o vídeo já está montado, carrega depois em «Montar outra vez».</p>
+        <div><Botao onClick={() => rever(custo)}>Ver outra vez, cerca de {dolares(custo)}</Botao></div>
+      </div>
+    );
+  }
   return (
     <details className="corte-definicoes">
       <summary>Visto para outro objectivo</summary>

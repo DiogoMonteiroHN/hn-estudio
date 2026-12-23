@@ -58,7 +58,7 @@ fn pontos(quer: &[String], x: &PlanoVisto, nome: &str) -> Option<u32> {
 }
 
 fn estragado(x: &PlanoVisto) -> bool {
-    let mau: i64 = x.desfocado.iter().map(|d| d.fim_ms - d.inicio_ms).sum();
+    let mau: i64 = x.maus().iter().map(|(i, f)| f - i).sum();
     x.assunto_desfocado || mau * 2 >= x.fim_ms - x.inicio_ms
 }
 

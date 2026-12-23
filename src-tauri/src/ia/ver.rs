@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::corte::{claude::MODELO, sugerir};
 use crate::projecto::ia::PlanoVisto;
-use crate::projecto::{Objectivo, Palavra};
+use crate::projecto::{Objectivo, Palavra, Trecho};
 
 use super::objectivo;
 
@@ -93,6 +93,8 @@ pub struct Descrito {
     pub foco: Vec<Caixa>,
     /// O que interessa está desfocado ou tremido em quase todas as imagens do plano.
     pub assunto_desfocado: bool,
+    /// Os números das imagens deste plano em que ainda se prepara a filmagem; vazio se em nenhuma.
+    pub preparacao: Vec<u32>,
     /// Nomes de marcas que se leem na imagem.
     pub marcas: Vec<String>,
     /// O que não se consegue ver bem, numa frase; vazio se não há dúvidas.
@@ -124,11 +126,18 @@ plano, diz do quê para quê.\n\
 mostrar-se), `produto` (um frasco ou uma embalagem é o que se mostra), `demonstracao` (alguém mostra a outros como se faz), \
 `quadro` (quadro, diapositivo ou ecrã é o que se vê), `reaccao` (a cara ou o gesto de quem reage), `publico` (pessoas a \
 assistir, a aprender ou a conviver), `espaco` (o sítio, sem ninguém em destaque), `ambiente` (outro plano de ambiente), `grafismo` (genérico, cartão ou \
-texto posto na edição), `descartar` (câmara a ser pousada, tapada ou sem assunto).\n\
+texto posto na edição), `descartar` (câmara a ser pousada, tapada ou sem assunto, ou o plano inteiro a preparar a filmagem).\n\
 - `foco`: uma caixa justa, em pontos, à volta do que deve ficar sempre dentro do enquadramento; o objectivo do vídeo, mais \
 abaixo, diz o quê. Escolhe a imagem do meio do plano. Vazia se não há nada que mande.\n\
 - `assunto_desfocado`: verdadeiro só se o que interessa está desfocado ou tremido em quase todas as imagens, mesmo que o \
 fundo esteja nítido.\n\
+- `preparacao`: os números das imagens em que ainda se está a preparar a filmagem e não a filmar o que interessa. São: mãos que \
+põem, viram, afastam ou chegam o produto ou a mão à câmara para o enquadrar ou para ela focar; mãos que entram só para arrumar a mesa, a luz \
+ou o fundo, ou que saem depois de o fazer; a câmara a procurar o foco ou o enquadramento, com o que interessa ainda desfocado, cortado ou \
+a tremer; alguém a ligar, a desligar ou a tocar na câmara. Compara as imagens seguidas: se o produto anda de um lado para o outro e só \
+depois fica quieto e nítido, as de antes são preparação. NÃO é preparação o trabalho que o vídeo mostra: aplicar, pintar, limar, secar, \
+abrir um frasco para o usar, ou mostrar de propósito o produto ou o resultado já nítido, mesmo com as mãos a mexer. Num vídeo de \
+bastidores, preparar é o assunto: aí não marques. Vê imagem a imagem: um plano pode começar em preparação e acabar bem.\n\
 - `marcas`: nomes de marcas que consegues LER em frascos, roupa, cartazes ou objectos, tal como estão escritos. Não \
 adivinhes a marca pela forma do frasco.\n\
 - `duvida`: o que não dá para perceber nas imagens e era preciso para usar bem o plano; vazio se está claro.\n\
@@ -262,18 +271,46 @@ pub fn aplicar(planos: &[AVer], r: &Resposta, marca: Option<&str>) -> Vec<PlanoV
                 marcas.push(m);
             }
         }
+        let marcada: Vec<bool> = imagens.clone().map(|n| d.preparacao.contains(&(n as u32))).collect();
+        let ms: Vec<i64> = a.fotogramas.iter().map(|f| f.ms).collect();
+        let tudo = !marcada.is_empty() && marcada.iter().all(|&x| x);
+        let trechos = preparacao(a.plano, &ms, &marcada);
         feitos.push(PlanoVisto {
             descricao,
             etiquetas,
             foco,
             marcas_de_outros: marcas,
-            papel: d.papel.nome().into(),
+            papel: if tudo { Papel::Descartar } else { d.papel }.nome().into(),
             assunto_desfocado: d.assunto_desfocado,
+            preparacao: trechos,
             duvida: frase(&d.duvida, 200),
             ..a.plano.clone()
         });
     }
     feitos
+}
+
+/// Quanto se confia numa imagem boa para os lados dela, quando ao lado há preparação: entre duas imagens passaram segundos.
+const FOLGA_DA_IMAGEM_MS: i64 = 250;
+
+/// Das imagens marcadas aos trechos. Entre uma imagem má e uma boa não se sabe onde a coisa muda: conta como má quase até à boa.
+fn preparacao(p: &PlanoVisto, ms: &[i64], marcada: &[bool]) -> Vec<Trecho> {
+    let mut v: Vec<Trecho> = Vec::new();
+    let mut k = 0;
+    while k < ms.len() {
+        if !marcada[k] {
+            k += 1;
+            continue;
+        }
+        let ate = (k..ms.len()).find(|&j| !marcada[j]).unwrap_or(ms.len());
+        let inicio_ms = if k == 0 { p.inicio_ms } else { (ms[k - 1] + FOLGA_DA_IMAGEM_MS).min(ms[k]) };
+        let fim_ms = if ate == ms.len() { p.fim_ms } else { (ms[ate] - FOLGA_DA_IMAGEM_MS).max(ms[ate - 1]) };
+        if fim_ms > inicio_ms {
+            v.push(Trecho { inicio_ms, fim_ms });
+        }
+        k = ate;
+    }
+    v
 }
 
 /// Pontos da imagem → 0–1 do fotograma. `None` se a caixa não tem sentido.
@@ -304,6 +341,7 @@ mod testes {
             papel: Papel::Processo,
             foco: vec![],
             assunto_desfocado: false,
+            preparacao: vec![],
             marcas: vec![],
             duvida: String::new(),
         }
@@ -331,6 +369,27 @@ mod testes {
         assert_eq!(v[0].marcas_de_outros, ["GELISH"]);
     }
 
+    /// Dez segundos, uma imagem a cada dois: as mãos põem o frasco no sítio nas duas primeiras e voltam na última.
+    #[test]
+    fn as_imagens_marcadas_viram_trechos_a_deixar_de_fora() {
+        let p = PlanoVisto { inicio_ms: 10_000, fim_ms: 20_000, ..Default::default() };
+        let fotos = || [10_300, 13_000, 15_000, 17_000, 19_700].map(|ms| Fotograma { ms, ..fotograma() }).into();
+        let outro = plano(0);
+        let a = [
+            AVer { plano: &outro, fotogramas: vec![fotograma(), fotograma()], ouve: String::new() },
+            AVer { plano: &p, fotogramas: fotos(), ouve: String::new() },
+        ];
+        let com = |v: Vec<u32>| {
+            let r = Resposta { planos: vec![Descrito { preparacao: v, ..descrito(2) }] };
+            let x = aplicar(&a, &r, None).remove(0);
+            (x.papel.clone(), x.preparacao.iter().map(|t| (t.inicio_ms, t.fim_ms)).collect::<Vec<_>>())
+        };
+        // As imagens deste plano são da 3 à 7; a 1 é do outro e não conta.
+        assert_eq!(com(vec![1, 3, 4, 7]), ("processo".into(), vec![(10_000, 14_750), (17_250, 20_000)]));
+        assert_eq!(com(vec![]), ("processo".into(), vec![]));
+        assert_eq!(com(vec![3, 4, 5, 6, 7]), ("descartar".into(), vec![(10_000, 20_000)]));
+    }
+
     #[test]
     fn caixas_sem_tamanho_nao_servem() {
         let f = fotograma();
@@ -353,7 +412,7 @@ mod testes {
     async fn pedido_resposta_e_recusa() {
         let p = plano(0);
         let a = [AVer { plano: &p, fotogramas: vec![fotograma()], ouve: "«olá»".into() }];
-        let boa = r#"{"planos":[{"plano":1,"descricao":"Mão aberta","etiquetas":["mao"],"papel":"resultado","foco":[],"assunto_desfocado":true,"marcas":[],"duvida":""}]}"#;
+        let boa = r#"{"planos":[{"plano":1,"descricao":"Mão aberta","etiquetas":["mao"],"papel":"resultado","foco":[],"assunto_desfocado":true,"preparacao":[],"marcas":[],"duvida":""}]}"#;
         let (v, pedido) = com_resposta(&a, boa, "end_turn").await;
         assert_eq!(v.planos.len(), 1);
         assert!(v.planos[0].assunto_desfocado && v.falha.is_none());

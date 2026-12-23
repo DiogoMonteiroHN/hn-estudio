@@ -13,8 +13,9 @@ use super::custo::Gasto;
 use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Media, Original};
 
-/// Muda quando a divisão em planos ou a escolha dos fotogramas passa a ser outra. O que já se pagou continua a servir.
-const RECEITA: u32 = 1;
+/// Muda quando a divisão em planos, a escolha dos fotogramas ou o que se pede à IA passa a ser outro. O que já se pagou continua a
+/// servir. 2 (23/12/2026): a preparação da filmagem marca-se à parte.
+const RECEITA: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Guardado {
@@ -78,13 +79,19 @@ impl Guardado {
         let Some(de) = self.planos.iter().find(|x| x.plano.id == id).cloned() else { return };
         for x in self.planos.iter_mut().filter(|x| x.igual_a == id) {
             let (id, i, f, desfocado) = (x.plano.id.clone(), x.plano.inicio_ms, x.plano.fim_ms, std::mem::take(&mut x.plano.desfocado));
-            x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, ..de.plano.clone() };
+            // Os trechos de preparação são do outro plano: os tempos não servem aqui.
+            x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, preparacao: vec![], ..de.plano.clone() };
             x.visto_para = de.visto_para.clone();
         }
     }
 
     pub fn por_ver(&self) -> usize {
         self.planos.iter().filter(|p| p.por_ver()).count()
+    }
+
+    /// Já visto e pago, mas antes da receita de agora: serve, só não sabe tudo o que hoje se procura.
+    pub fn antigo(&self) -> bool {
+        self.receita != RECEITA && !self.velho()
     }
 
     /// Ainda não se pagou nada e a divisão é de uma receita antiga: vale a pena dividir outra vez.

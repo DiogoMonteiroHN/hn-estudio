@@ -153,6 +153,8 @@ export interface PlanoVisto {
   descricao: string;
   etiquetas: string[];
   desfocado: { inicio_ms: number; fim_ms: number }[];
+  /** Trechos em que ainda se preparava a filmagem; falta nos projectos de antes de 23/12/2026. */
+  preparacao?: { inicio_ms: number; fim_ms: number }[];
   /** 0–1 do fotograma: x, y, largura, altura. */
   foco: [number, number, number, number] | null;
   marcas_de_outros: string[];

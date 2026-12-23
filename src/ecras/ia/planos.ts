@@ -12,9 +12,13 @@ export function comPlanos(p: Projecto, vistos: Pick<EstadoDoBruto, "bruto_id" | 
   return { ...p, ia: { ...p.ia, planos: [...ficam, ...novos.flatMap((v) => v.planos)] } };
 }
 
-/** Brutos já vistos (nesta ou noutra peça) de que o projecto ainda não tem tudo. */
+/** Brutos já vistos (nesta ou noutra peça) de que o projecto ainda não tem tudo, ou só tem o que se viu antes. */
 export function porJuntar(p: Projecto, estados: EstadoDoBruto[]): EstadoDoBruto[] {
-  return estados.filter((e) => e.planos.length > p.ia.planos.filter((x) => x.bruto_id === e.bruto_id).length);
+  return estados.filter((e) => {
+    const ha = new Set(p.ia.planos.filter((x) => x.bruto_id === e.bruto_id).map((x) => x.id));
+    // Visto outra vez noutra peça: os planos são outros, e valem os novos. Um visto antigo nunca tira o lugar a um novo.
+    return e.planos.length > ha.size || (e.antigo === false && e.por_ver === 0 && e.planos.some((x) => !ha.has(x.id)));
+  });
 }
 
 /** Brutos que a IA ainda não viu (os pretos marcam-se sozinhos: não contam como vistos). */
@@ -26,6 +30,9 @@ export function dolares(v: number): string {
   if (v > 0 && v < 0.01) return "menos de 1 cêntimo de dólar";
   return `${v.toFixed(2).replace(".", ",")} dólares`;
 }
+
+/** O que se paga por este bruto ao montar com a IA: o que falta ver e o que se viu antes de ela marcar a preparação da filmagem. */
+export const porPagar = (e: EstadoDoBruto): number => e.custo + (e.antigo ? e.custo_de_rever : 0);
 
 /** Pede-se outra vez licença quando a conta certa passa bastante do que se tinha dito. */
 export const passouDoDito = (dito: number, certo: number) => certo > dito * 1.25 && certo - dito > 0.05;
@@ -43,6 +50,8 @@ export function notas(x: PlanoVisto): Nota[] {
   const mau = x.desfocado.reduce((s, d) => s + d.fim_ms - d.inicio_ms, 0);
   if (x.assunto_desfocado) v.push({ tipo: "aviso", texto: "O que interessa está desfocado" });
   if (mau > 0) v.push({ tipo: "aviso", texto: mau >= 0.8 * (x.fim_ms - x.inicio_ms) ? "Desfocado ou tremido" : `${segundos(mau)} desfocados ou tremidos` });
+  const prepara = (x.preparacao ?? []).reduce((s, d) => s + d.fim_ms - d.inicio_ms, 0);
+  if (prepara > 0) v.push({ tipo: "aviso", texto: prepara >= 0.8 * (x.fim_ms - x.inicio_ms) ? "Ainda a preparar a filmagem" : `${segundos(prepara)} ainda a preparar a filmagem` });
   if (x.marcas_de_outros.length > 0) v.push({ tipo: "pergunta", texto: `Lê-se ${x.marcas_de_outros.map((m) => `«${m}»`).join(", ")}` });
   if (x.duvida) v.push({ tipo: "info", texto: x.duvida });
   return v;

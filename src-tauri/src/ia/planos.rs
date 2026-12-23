@@ -4,7 +4,7 @@
 //! que se vê muda mais (outro gesto, outro enquadramento), de preferência fora das palavras.
 
 use super::medir::{Amostra, Medidas};
-use crate::projecto::ia::PlanoVisto;
+use crate::projecto::ia::{juntos, PlanoVisto};
 use crate::projecto::{novo_id, Palavra, Trecho};
 
 /// Um pedaço nunca fica mais curto do que isto por se dividir.
@@ -66,7 +66,11 @@ fn partir(m: &Medidas, muda: &[f32], palavras: &[Palavra], t: Trecho, maximo: i6
 /// Os planos de um bruto, por ordem e sem buracos. Os pretos saem já marcados (não vão à IA).
 pub fn dividir(bruto_id: &str, m: &Medidas, palavras: &[Palavra]) -> Vec<PlanoVisto> {
     let pretos = super::medir::pretos(m);
-    let desfocados = super::medir::desfocados(m);
+    let mut desfocados: Vec<(i64, i64)> = super::medir::desfocados(m).iter().map(|t| (t.inicio_ms, t.fim_ms)).collect();
+    if m.duracao_ms < COMPRIDO_MS {
+        desfocados.extend(super::medir::a_acertar(m).iter().map(|t| (t.inicio_ms, t.fim_ms)));
+    }
+    let desfocados = juntos(desfocados, 0);
     let mut marcas: Vec<i64> = vec![0];
     marcas.extend(pretos.iter().flat_map(|t| [t.inicio_ms, t.fim_ms]));
     marcas.extend(&m.cortes_ms);
@@ -100,7 +104,7 @@ pub fn dividir(bruto_id: &str, m: &Medidas, palavras: &[Palavra]) -> Vec<PlanoVi
         v.extend(partes.into_iter().map(|t| {
             let desfocado = desfocados
                 .iter()
-                .map(|d| Trecho { inicio_ms: d.inicio_ms.max(t.inicio_ms), fim_ms: d.fim_ms.min(t.fim_ms) })
+                .map(|&(i, f)| Trecho { inicio_ms: i.max(t.inicio_ms), fim_ms: f.min(t.fim_ms) })
                 .filter(|d| d.fim_ms > d.inicio_ms)
                 .collect();
             let mut p = PlanoVisto { id: novo_id(), bruto_id: bruto_id.into(), inicio_ms: t.inicio_ms, fim_ms: t.fim_ms, desfocado, ..Default::default() };
@@ -155,15 +159,25 @@ pub fn iguais(m: &Medidas, planos: &[PlanoVisto]) -> Vec<Option<usize>> {
     v
 }
 
-/// Que momentos mostrar à IA: um por cada 4 s, de 1 a 4, repartidos pelo plano, cada um no ponto mais nítido por perto. Num bruto
-/// comprido chega um se a imagem está parada, e dois se muda.
+/// Quantas imagens de um plano se mostram, fora dos brutos compridos: uma por cada 2 s, de 1 a 5. Mais afastadas, não se via quando
+/// acaba a preparação da filmagem. ⚠️ Vezes `ver::POR_PEDIDO`, tem de caber nas 60 imagens por pedido que o Hub aceita.
+pub fn quantos(dura_ms: i64) -> i64 {
+    ((dura_ms + 1000) / 2000).clamp(1, 5)
+}
+
+/// Que momentos mostrar à IA, repartidos pelo plano, cada um no ponto mais nítido por perto; no arranque e no fim do bruto, mesmo
+/// encostado à ponta. Num bruto comprido chega um se a imagem está parada, e dois se muda.
 pub fn fotogramas(m: &Medidas, p: &PlanoVisto) -> Vec<i64> {
     let dura = p.fim_ms - p.inicio_ms;
-    let n = if m.duracao_ms >= COMPRIDO_MS { if parado(m, p) { 1 } else { 2 } } else { ((dura + 2000) / 4000).clamp(1, 4) };
+    let n = if m.duracao_ms >= COMPRIDO_MS { if parado(m, p) { 1 } else { 2 } } else { quantos(dura) };
     let mut v: Vec<i64> = (0..n)
         .map(|k| {
-            let alvo = p.inicio_ms + dura * (2 * k + 1) / (2 * n);
-            let folga = (dura / (3 * n)).min(1000);
+            let alvo = match k {
+                0 if n > 1 && p.inicio_ms == 0 => (dura / (2 * n)).min(300),
+                k if n > 1 && k == n - 1 && p.fim_ms == m.duracao_ms => p.fim_ms - (dura / (2 * n)).min(300),
+                k => p.inicio_ms + dura * (2 * k + 1) / (2 * n),
+            };
+            let folga = (dura / (3 * n)).min(600);
             m.amostras
                 .iter()
                 .filter(|a| (a.ms - alvo).abs() <= folga && a.ms >= p.inicio_ms && a.ms < p.fim_ms && !a.preto)
@@ -232,12 +246,26 @@ mod testes {
     #[test]
     fn escolhe_poucos_fotogramas_e_os_mais_nitidos() {
         let mut m = medidas(&[(12, 100.0, false)]);
-        m.amostras[13].nitidez = Some(0.9); // 2,6 s, perto dos 2 s
+        m.amostras[17].nitidez = Some(0.9); // 3,4 s, perto dos 3,6 s
         let p = |inicio_ms, fim_ms| PlanoVisto { inicio_ms, fim_ms, ..Default::default() };
         let f = fotogramas(&m, &p(0, 12_000));
-        assert_eq!((f.len(), f[0]), (3, 2600));
+        assert_eq!((f.len(), f[1]), (5, 3400));
+        assert!(f[0] < 1000 && f[4] >= 11_000, "o arranque e o fim vêem-se: {f:?}");
         assert!(f.windows(2).all(|x| x[0] < x[1]));
         assert_eq!(fotogramas(&m, &p(3000, 4000)).len(), 1);
+    }
+
+    /// O foco a procurar no arranque não chega a «desfocado», mas é muito pior do que o resto do take.
+    #[test]
+    fn o_foco_a_acertar_no_arranque_fica_marcado() {
+        let mut m = medidas(&[(10, 100.0, false)]);
+        m.amostras[..8].iter_mut().for_each(|a| a.nitidez = Some(0.26)); // 1,6 s
+        m.amostras[25].nitidez = Some(0.25); // um gesto a meio não conta
+        let v = dividir("b", &m, &[]);
+        assert_eq!(v.iter().flat_map(|p| p.maus()).collect::<Vec<_>>(), [(0, 1600)]);
+        // Meio take menos nítido já não é o arranque: é o que se filmou.
+        m.amostras[..25].iter_mut().for_each(|a| a.nitidez = Some(0.26));
+        assert!(dividir("b", &m, &[]).iter().all(|p| p.maus().is_empty()));
     }
 
     /// Vinte minutos: quadro A, quadro B, outra vez o A, e o A com uma frase nova num canto.
@@ -255,6 +283,6 @@ mod testes {
         let c = medidas(&[(20, 60.0, false), (20, 60.0, false)]);
         let p: Vec<PlanoVisto> = (0..2).map(|k| PlanoVisto { inicio_ms: k * 20_000, fim_ms: (k + 1) * 20_000, ..Default::default() }).collect();
         assert_eq!(iguais(&c, &p), [None, None]);
-        assert_eq!(fotogramas(&c, &p[0]).len(), 4);
+        assert_eq!(fotogramas(&c, &p[0]).len(), 5);
     }
 }

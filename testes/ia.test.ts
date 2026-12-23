@@ -1,7 +1,7 @@
 // Frente «olhos»: juntar ao projecto o que a IA viu, o custo e as notas de cada plano.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comPlanos, dolares, notas, passouDoDito, porJuntar, porVerNoProjecto } from "../src/ecras/ia/planos.ts";
+import { comPlanos, dolares, notas, passouDoDito, porJuntar, porPagar, porVerNoProjecto } from "../src/ecras/ia/planos.ts";
 import type { PlanoVisto, Projecto } from "../src/ecras/corte/projecto.ts";
 
 const plano = (id: string, bruto_id: string, mais: Partial<PlanoVisto> = {}): PlanoVisto => ({
@@ -10,7 +10,7 @@ const plano = (id: string, bruto_id: string, mais: Partial<PlanoVisto> = {}): Pl
 });
 const projecto = (brutos: string[], planos: PlanoVisto[]) =>
   ({ brutos: brutos.map((id) => ({ id })), ia: { planos, decisoes: [] } }) as unknown as Projecto;
-const estado = (bruto_id: string, planos: PlanoVisto[]) => ({ bruto_id, preparado: true, por_ver: 0, custo: 0, gasto: 0, planos, maior_bom_ms: null });
+const estado = (bruto_id: string, planos: PlanoVisto[]) => ({ bruto_id, preparado: true, por_ver: 0, custo: 0, rever: 0, custo_de_rever: 0, gasto: 0, planos, maior_bom_ms: null });
 
 test("os planos novos trocam os do mesmo bruto e os de brutos tirados saem", () => {
   const p = projecto(["a", "b"], [plano("a1", "a"), plano("b1", "b"), plano("z1", "tirado")]);
@@ -25,6 +25,12 @@ test("só se junta o que o projecto ainda não tem", () => {
   const e = [estado("a", [plano("a1", "a")]), estado("b", [plano("b1", "b")])];
   assert.deepEqual(porJuntar(p, e).map((x) => x.bruto_id), ["b"]);
   assert.equal(porJuntar(comPlanos(p, e), e).length, 0);
+  // Visto outra vez: valem os planos novos. O que se viu à antiga nunca tira o lugar a um novo.
+  const outro = estado("a", [plano("a9", "a")]);
+  assert.equal(porJuntar(p, [{ ...outro, antigo: false }]).length, 1);
+  assert.equal(porJuntar(p, [{ ...outro, antigo: true }]).length, 0);
+  assert.equal(porPagar({ ...outro, custo: 0.1, custo_de_rever: 0.2, antigo: false }).toFixed(2), "0.10");
+  assert.equal(porPagar({ ...outro, custo: 0.1, custo_de_rever: 0.2, antigo: true }).toFixed(2), "0.30");
 });
 
 test("um bruto só com planos pretos ou por ver ainda não foi visto pela IA", () => {
@@ -46,6 +52,7 @@ test("as notas dizem o que há a rever em cada plano", () => {
   assert.deepEqual(n.map((x) => x.tipo), ["aviso", "aviso", "pergunta", "info"]);
   assert.equal(n[1].texto, "1,2 s desfocados ou tremidos");
   assert.equal(notas(plano("x", "a", { desfocado: [{ inicio_ms: 0, fim_ms: 4000 }] }))[0].texto, "Desfocado ou tremido");
+  assert.equal(notas(plano("x", "a", { preparacao: [{ inicio_ms: 0, fim_ms: 1500 }] }))[0].texto, "1,5 s ainda a preparar a filmagem");
 });
 
 // ── As escolhas ──
@@ -238,6 +245,8 @@ test("a verificação final aponta o sítio no vídeo e nunca dá a cor por cert
     ["Os passos estão todos e pela ordem certa?", undefined],
     ["A cor do verniz é igual à verdadeira? Compara com o frasco", undefined],
   ]);
+  const mexe = { ...p, ia: { decisoes: [], planos: [plano("Frasco", "a", { inicio_ms: 9000, fim_ms: 13_000, preparacao: [{ inicio_ms: 9000, fim_ms: 11_000 }] })] } } as unknown as Projecto;
+  assert.ok(verificacaoFinal(mexe, ficha("tecnica")).some((x) => !x.ok && x.texto === "«Frasco»: ainda se vê a preparar a filmagem" && x.aos_ms === 0));
   assert.deepEqual(verificacaoFinal({ ...p, linha_do_tempo: { faixas: [] } } as unknown as Projecto, ficha("tecnica")), []);
 });
 
@@ -269,6 +278,7 @@ test("do plano achado usa-se o maior trecho nítido", () => {
   const x = (desfocado: [number, number][]) => trechoBom({ inicio_ms: 1000, fim_ms: 9000, desfocado: desfocado.map(([inicio_ms, fim_ms]) => ({ inicio_ms, fim_ms })) });
   assert.deepEqual(x([]), { inicio_ms: 1000, fim_ms: 9000 });
   assert.deepEqual(x([[8000, 9000], [1000, 2500]]), { inicio_ms: 2500, fim_ms: 8000 });
+  assert.deepEqual(trechoBom({ inicio_ms: 0, fim_ms: 9000, desfocado: [{ inicio_ms: 3000, fim_ms: 4000 }], preparacao: [{ inicio_ms: 0, fim_ms: 3000 }] }), { inicio_ms: 4000, fim_ms: 9000 });
   assert.deepEqual(x([[1000, 8900]]), { inicio_ms: 1000, fim_ms: 9000 }, "sem nada nítido, vai inteiro");
 });
 

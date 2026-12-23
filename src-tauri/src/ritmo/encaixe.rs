@@ -34,14 +34,14 @@ pub struct Encaixe {
 /// Trechos do bruto (ms) que não se podem cortar nem deixar entrar.
 pub(super) struct Protegido {
     fala: Vec<(i64, i64)>,
-    /// Desfocado: não se corta aqui por causa disto, mas não se deixa entrar mais.
+    /// Desfocado ou a preparar a filmagem: não se corta aqui por causa disto, mas não se deixa entrar mais.
     maus: Vec<(i64, i64)>,
     /// O bruto tem som e ainda não foi ouvido: não se sabe onde há fala.
     pub(super) por_ouvir: bool,
 }
 
 pub(super) fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
-    let maus = p.ia.planos.iter().filter(|x| x.bruto_id == b.id).flat_map(|x| &x.desfocado).map(|t| (t.inicio_ms, t.fim_ms)).collect();
+    let maus = p.ia.planos.iter().filter(|x| x.bruto_id == b.id).flat_map(|x| x.maus()).collect();
     let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == b.id) else {
         return Protegido { fala: vec![], maus, por_ouvir: b.media.audio.is_some() };
     };

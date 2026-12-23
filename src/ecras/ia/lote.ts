@@ -5,6 +5,7 @@ import { iaEstado, iaMontarCusto } from "./api";
 import { iaDisponivel } from "./disponivel";
 import { correrFila } from "./fila";
 import { montarPeca } from "./montarPeca"; // ecrã
+import { porPagar } from "./planos";
 import { pararDeVer } from "./VerBrutos";
 
 export interface Peca {
@@ -44,7 +45,7 @@ export async function pecasPorMontar(): Promise<Peca[]> {
 /** Quanto custa ver e montar uma peça, em dólares. A transcrição do ElevenLabs paga-se à parte. */
 export async function custoDaPeca(p: Projecto): Promise<number> {
   const [e, m] = await Promise.all([iaEstado(p), iaMontarCusto(p)]);
-  return e.reduce((s, x) => s + x.custo, m);
+  return e.reduce((s, x) => s + porPagar(x), m);
 }
 
 let fila: NaFila[] = [];

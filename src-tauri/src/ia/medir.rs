@@ -278,6 +278,38 @@ pub fn desfocados(m: &Medidas) -> Vec<Trecho> {
     trechos(m, DESFOQUE_MINIMO_MS, |a| a.nitidez.map(|x| x < NITIDEZ_MINIMA))
 }
 
+/// Arranque e fim de cada take em que a câmara ainda não acertou: bem menos nítido do que o resto do mesmo take, sem chegar a
+/// contar como desfocado. Só nas pontas: a meio, menos nitidez é muitas vezes um gesto.
+pub fn a_acertar(m: &Medidas) -> Vec<Trecho> {
+    const PARTE: f32 = 0.6;
+    const MINIMO_MS: i64 = 400;
+    const MAXIMO_MS: i64 = 4000;
+    let mut marcas = vec![0];
+    marcas.extend(&m.cortes_ms);
+    marcas.push(m.duracao_ms);
+    let mut v = Vec::new();
+    for par in marcas.windows(2) {
+        let (i, f) = (par[0], par[1]);
+        let mut n: Vec<(i64, f32)> = m.amostras.iter().filter(|a| a.ms >= i && a.ms < f).filter_map(|a| Some((a.ms, a.nitidez?))).collect();
+        let mut soltas: Vec<f32> = n.iter().map(|x| x.1).collect();
+        soltas.sort_by(f32::total_cmp);
+        let Some(&bom) = soltas.get(soltas.len() * 3 / 4).filter(|&&x| x >= NITIDEZ_MINIMA) else { continue };
+        let mut serve = |t: Trecho| {
+            if (MINIMO_MS..=MAXIMO_MS).contains(&(t.fim_ms - t.inicio_ms)) {
+                v.push(t);
+            }
+        };
+        if let Some(x) = n.iter().find(|x| x.1 >= PARTE * bom) {
+            serve(Trecho { inicio_ms: i, fim_ms: x.0 });
+        }
+        n.reverse();
+        if let Some(x) = n.iter().find(|x| x.1 >= PARTE * bom) {
+            serve(Trecho { inicio_ms: x.0 + ms_do_fotograma(PASSO), fim_ms: f });
+        }
+    }
+    v
+}
+
 pub fn pretos(m: &Medidas) -> Vec<Trecho> {
     trechos(m, PRETO_MINIMO_MS, |a| Some(a.preto))
 }

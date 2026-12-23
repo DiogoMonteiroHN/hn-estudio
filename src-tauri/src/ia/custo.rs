@@ -20,7 +20,7 @@ pub fn da_imagem(largura: u32, altura: u32) -> u64 {
 }
 
 /// Instruções e formato da resposta, em cada pedido.
-const FIXO_POR_PEDIDO: u64 = 2700;
+const FIXO_POR_PEDIDO: u64 = 3100;
 /// Texto que acompanha cada imagem.
 const TEXTO_POR_IMAGEM: u64 = 25;
 /// O que se escreve por plano, e o que o modelo pensa por pedido. ⚠️ Por acertar com o primeiro bruto pago.

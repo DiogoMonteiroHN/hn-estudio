@@ -74,7 +74,7 @@ pub fn planos_no_som(p: &Projecto, bruto_id: &str) -> Option<Vec<PlanoVisto>> {
                 let (i, a) = (no_som(x.inicio_ms), no_som(x.fim_ms));
                 (a > i).then(|| PlanoVisto {
                     bruto_id: bruto_id.into(), inicio_ms: i, fim_ms: a, descricao: format!("[{}] {}", c.nome, x.descricao),
-                    desfocado: vec![], assunto_desfocado: false, ..x.clone()
+                    desfocado: vec![], preparacao: vec![], assunto_desfocado: false, ..x.clone()
                 })
             }));
         }
@@ -94,7 +94,7 @@ fn visto(p: &Projecto, t: &camaras::Trecho) -> Visto {
         mau_ms += if x.papel == "descartar" || x.assunto_desfocado {
             comum
         } else {
-            x.desfocado.iter().map(|d| em_comum((t.entrada_ms, t.saida_ms), (d.inicio_ms, d.fim_ms))).sum()
+            x.maus().into_iter().map(|d| em_comum((t.entrada_ms, t.saida_ms), d)).sum()
         };
         let texto = format!("({}) {}", x.papel, x.descricao);
         if comum * 4 >= t.saida_ms - t.entrada_ms && !textos.contains(&texto) {

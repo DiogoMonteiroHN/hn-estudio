@@ -14,13 +14,15 @@ use super::aprender;
 use super::custo::Gasto;
 use super::objectivo::{self, Ficha};
 use crate::corte::sugerir::{self, Afinacao};
-use crate::projecto::ia::{Capitulo, Decisao, PlanoVisto, TrechoDoBruto};
+use crate::projecto::ia::{juntos, Capitulo, Decisao, PlanoVisto, TrechoDoBruto};
 use crate::projecto::{novo_id, Bruto, EstadoSugestao, Objectivo, Palavra, Projecto, Sugestao, TipoSugestao};
 
 /// Frases mais curtas do que isto juntam-se à seguinte.
 const FRASE_CURTA_MS: i64 = 1500;
 /// Um plano sem fala não se encurta para menos do que isto.
 pub(super) const PLANO_MINIMO_MS: i64 = 800;
+/// Um trecho mau mais curto do que isto não vale um corte.
+const MAU_MINIMO_MS: i64 = 300;
 /// Quanto dois trechos têm de ter em comum para serem o mesmo (em relação ao mais curto).
 const MESMO: f64 = 0.5;
 
@@ -36,6 +38,8 @@ pub struct Pedaco {
     pub planos: Vec<PlanoVisto>,
     /// A pausa que isto era, quando é um silêncio com imagem que interessa.
     pub pausa: Option<String>,
+    /// Separado dos vizinhos por estar desfocado ou ainda a preparar a filmagem.
+    pub mau: bool,
 }
 
 impl Pedaco {
@@ -48,11 +52,14 @@ impl Pedaco {
     fn desfocado_ms(&self) -> i64 {
         self.planos.iter().flat_map(|p| &p.desfocado).map(|d| (d.fim_ms.min(self.fim_ms) - d.inicio_ms.max(self.inicio_ms)).max(0)).sum()
     }
-    /// Sem fala e sem nada que se aproveite: preto, câmara a ser pousada, ou quase todo desfocado.
+    pub(super) fn preparacao_ms(&self) -> i64 {
+        self.planos.iter().flat_map(|p| &p.preparacao).map(|d| em_comum((d.inicio_ms, d.fim_ms), (self.inicio_ms, self.fim_ms))).sum()
+    }
+    /// Sem fala e sem nada que se aproveite: preto, a preparar a filmagem, câmara a ser pousada ou a focar.
     fn nao_presta(&self) -> bool {
         self.ouve.is_empty()
             && !self.planos.is_empty()
-            && (self.planos.iter().all(|p| p.papel == "descartar") || self.desfocado_ms() * 10 >= self.dura() * 8)
+            && (self.mau || self.planos.iter().all(|p| p.papel == "descartar" || p.assunto_desfocado) || self.desfocado_ms() * 10 >= self.dura() * 8)
     }
 }
 
@@ -105,12 +112,56 @@ pub(super) fn pedaco(p: &Projecto, bruto_id: &str, i: i64, f: i64) -> Pedaco {
         comum > 0 && comum * 4 >= (f - i).min(x.fim_ms - x.inicio_ms)
     };
     let planos = planos_de(p, bruto_id).into_iter().filter(conta).map(Cow::into_owned).collect();
-    Pedaco { bruto_id: bruto_id.into(), inicio_ms: i, fim_ms: f, ouve: ouve.join(" "), planos, pausa: None }
+    Pedaco { bruto_id: bruto_id.into(), inicio_ms: i, fim_ms: f, ouve: ouve.join(" "), planos, pausa: None, mau: false }
 }
 
-/// Parte um trecho em pedaços: com fala, entre frases; sem fala, onde o plano muda.
+/// O que não se aproveita entre dois momentos sem fala: ainda a preparar a filmagem ou desfocado. O que sobra pelo meio e não chega a
+/// um plano conta também. Numa aula só sai a preparação: um desfoque a meio de uma demonstração não a parte.
+fn maus(p: &Projecto, bruto_id: &str, i: i64, f: i64) -> Vec<(i64, i64)> {
+    let aula = objectivo::do_projecto(p).sem_limite;
+    let dentro = planos_de(p, bruto_id)
+        .iter()
+        .flat_map(|x| if aula { x.preparacao.iter().map(|t| (t.inicio_ms, t.fim_ms)).collect() } else { x.maus() })
+        .map(|(a, b)| (a.max(i), b.min(f)))
+        .filter(|(a, b)| b > a)
+        .collect();
+    let mut v = juntos(dentro, 0);
+    v.retain(|(a, b)| b - a >= MAU_MINIMO_MS);
+    let mut v = juntos(v, PLANO_MINIMO_MS - 1);
+    if let Some(x) = v.first_mut().filter(|x| x.0 - i < PLANO_MINIMO_MS) {
+        x.0 = i;
+    }
+    if let Some(x) = v.last_mut().filter(|x| f - x.1 < PLANO_MINIMO_MS) {
+        x.1 = f;
+    }
+    v
+}
+
+/// Parte um trecho em pedaços: com fala, entre frases; sem fala, onde o plano muda e à volta do que não se aproveita.
 pub(super) fn partir(p: &Projecto, bruto_id: &str, i: i64, f: i64, a: &Afinacao) -> Vec<Pedaco> {
     let frases: Vec<_> = sugerir::frases(palavras_de(p, bruto_id), a).into_iter().filter(|x| x.fim_ms > i && x.inicio_ms < f).collect();
+    if frases.is_empty() {
+        let maus = maus(p, bruto_id, i, f);
+        if !maus.is_empty() {
+            let mut v = Vec::new();
+            let mut de = i;
+            for (a, b) in maus {
+                if a > de {
+                    v.extend(partir_em(p, bruto_id, de, a, &frases));
+                }
+                v.push(Pedaco { mau: true, ..pedaco(p, bruto_id, a, b) });
+                de = b;
+            }
+            if f > de {
+                v.extend(partir_em(p, bruto_id, de, f, &frases));
+            }
+            return v;
+        }
+    }
+    partir_em(p, bruto_id, i, f, &frases)
+}
+
+fn partir_em(p: &Projecto, bruto_id: &str, i: i64, f: i64, frases: &[sugerir::Frase]) -> Vec<Pedaco> {
     let (marcas, minimo): (Vec<i64>, i64) = if frases.is_empty() {
         (planos_de(p, bruto_id).iter().map(|x| x.inicio_ms).collect(), PLANO_MINIMO_MS)
     } else {
@@ -144,7 +195,8 @@ pub fn pedacos(p: &Projecto, a: &Afinacao) -> Vec<Pedaco> {
                 .iter()
                 .filter(|x| ficha.papeis.contains(&x.papel) && !x.assunto_desfocado)
                 .map(|x| em_comum((s.inicio_ms, s.fim_ms), (x.inicio_ms, x.fim_ms)))
-                .sum();
+                .sum::<i64>()
+                - maus(p, &b.id, s.inicio_ms, s.fim_ms).iter().map(|(i, f)| f - i).sum::<i64>();
             s.estado == EstadoSugestao::Pendente && s.tipo == TipoSugestao::Pausa && visto >= ficha.silencio_ms
         };
         let trechos = |pausa: bool| -> Vec<(i64, i64)> {
@@ -224,6 +276,8 @@ se repete, se foge ao assunto ou se o vídeo não cabe na duração pedida.\n\
 - Pedaços sem fala: fica com os que mostram alguma coisa nova e encurta-os em `aparar` para o momento que interessa. Pedaços \
 com fala nunca se encurtam.\n\
 - Deixa de fora o que está desfocado, tremido, tapado ou repetido, a não ser que a fala dele faça falta.\n\
+- Nunca mostres a filmagem a ser preparada: mãos a pôr ou a enquadrar o produto, a câmara a focar, a mesa a ser arrumada. O que se diz \
+enquanto isso (combinar o plano, «já está a gravar?», conversa de quem filma) não é do vídeo e sai também.\n\
 - Fica dentro da duração pedida. Se o material não chega para o mínimo, usa o que há e não repitas pedaços.\n\
 \n\
 Cada pedaço aparece em `ordem` ou em `fora`, nunca nos dois. Em `fora`, junta os que saem pelo mesmo motivo; `titulo` e \
@@ -247,6 +301,9 @@ pub(super) fn linha(n: usize, x: &Pedaco, brutos: &[Bruto]) -> String {
     let mut conta = Vec::new();
     if x.desfocado_ms() > 0 {
         conta.push(format!("{} desfocados ou tremidos", seg(x.desfocado_ms())));
+    }
+    if x.preparacao_ms() > 0 {
+        conta.push(format!("{} ainda a preparar a filmagem", seg(x.preparacao_ms())));
     }
     if x.planos.iter().any(|p| p.assunto_desfocado) {
         conta.push("o que interessa está desfocado".into());
@@ -365,7 +422,8 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         }
     }
     if ordem.is_empty() {
-        return Err("a IA não escolheu plano nenhum".into());
+        let nada = !v.is_empty() && v.iter().all(Pedaco::nao_presta);
+        return Err(if nada { "nada do que foi filmado se aproveita: está desfocado, preto ou ainda a preparar a filmagem" } else { "a IA não escolheu plano nenhum" }.into());
     }
     if ficha.ordem_fixa {
         ordem.sort_unstable();
@@ -403,6 +461,23 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
     let mut grupos: Vec<(String, String, Vec<usize>)> = Vec::new();
     let maus: Vec<usize> = fora.iter().copied().filter(|&i| v[i].nao_presta()).collect();
     fora.retain(|i| !maus.contains(i));
+    let (preparar, maus): (Vec<usize>, Vec<usize>) = maus.into_iter().partition(|&i| v[i].preparacao_ms() * 2 >= v[i].dura());
+    // Um silêncio que fica pode ter partes más pelo meio: saem só elas.
+    let partes: Vec<Pedaco> = ordem
+        .iter()
+        .map(|&i| &v[i])
+        .filter(|x| x.pausa.is_some())
+        .flat_map(|x| self::maus(p, &x.bruto_id, x.inicio_ms, x.fim_ms).into_iter().map(|(i, f)| Pedaco { mau: true, ..pedaco(p, &x.bruto_id, i, f) }))
+        .filter(|x| !do_davi.iter().any(|s| mesmo(s, x)))
+        .collect();
+    if !preparar.is_empty() || !partes.is_empty() {
+        let x: Vec<&Pedaco> = preparar.iter().map(|&i| &v[i]).chain(&partes).collect();
+        let dura: i64 = x.iter().map(|x| x.dura()).sum();
+        let fez = format!("Saíram {}. Ainda se estava a pôr tudo no sítio ou a câmara a focar, sem ninguém a falar.", seg(dura));
+        let mut d = decisao("Tirei a preparação da filmagem".into(), viu(&x), String::new(), fez);
+        d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, &d.titulo, EstadoSugestao::Aceite)).collect();
+        feitas.push(d);
+    }
     if !maus.is_empty() {
         grupos.push(("Tirei o que não se aproveita".into(), "Imagem preta, câmara a mexer ou tudo desfocado, sem ninguém a falar.".into(), maus));
     }
@@ -781,6 +856,52 @@ pub(super) mod testes {
         let p = sem_o_que_a_ia_pode_refazer(&exemplo(), &a());
         let v = pedacos(&p, &a());
         assert!(aplicar(&p, &v, &Montagem { ordem: vec![0, 99], ..Default::default() }, true).is_err());
+    }
+
+    fn trecho(inicio_ms: i64, fim_ms: i64) -> Trecho {
+        Trecho { inicio_ms, fim_ms }
+    }
+
+    /// O que o Diogo viu a 23/12/2026: mãos a enquadrar o produto e a câmara a focar entravam no vídeo com o resto do plano.
+    #[test]
+    fn a_preparacao_da_filmagem_nunca_entra() {
+        let mut p = exemplo();
+        p.ia.planos[3].preparacao = vec![trecho(0, 1750)]; // as mãos põem o frasco no sítio
+        p.ia.planos[3].desfocado = vec![trecho(1700, 2300)]; // e a câmara ainda foca
+        p.ia.planos[1].preparacao = vec![trecho(8000, 10_000)]; // no fim de um silêncio que fica
+        let p = sem_o_que_a_ia_pode_refazer(&p, &a());
+        let v = pedacos(&p, &a());
+        let b: Vec<_> = v.iter().filter(|x| x.bruto_id == "b").map(|x| (x.inicio_ms, x.fim_ms, x.mau)).collect();
+        assert_eq!(b, [(0, 2300, true), (2300, 6000, false), (6000, 12_000, true)]);
+        // Mesmo que a IA peça tudo.
+        let tudo = Montagem { ordem: (1..=v.len() as u32).collect(), ..Default::default() };
+        let q = com(&p, aplicar(&p, &v, &tudo, true).unwrap());
+        let m = montado(&q);
+        assert!(m.contains(&("b".into(), 2300, 6000)), "{m:?}");
+        assert!(m.iter().all(|x| x.0 != "a" || x.2 <= 8000 || x.1 >= 9800), "o silêncio fica sem a preparação: {m:?}");
+        assert!(titulos(&q).contains(&"Tirei a preparação da filmagem"), "{:?}", titulos(&q));
+        crate::projecto::validar(&q).unwrap();
+
+        // O Davi quer esse bocado: volta, e a IA não o torna a tirar.
+        let mut q = q;
+        trocar(&mut q, "Tirei a preparação", "desfeita");
+        let queria = montado(&q);
+        assert!(queria.iter().any(|x| x.0 == "b" && x.1 == 0), "{queria:?}");
+        let p2 = sem_o_que_a_ia_pode_refazer(&q, &a());
+        let v2 = pedacos(&p2, &a());
+        let tudo = Montagem { ordem: (1..=v2.len() as u32).collect(), ..Default::default() };
+        assert_eq!(montado(&com(&p2, aplicar(&p2, &v2, &tudo, true).unwrap())), queria);
+    }
+
+    /// Com alguém a falar nada sai sozinho: a IA é avisada e decide.
+    #[test]
+    fn com_fala_a_preparacao_so_se_avisa() {
+        let mut p = exemplo();
+        p.ia.planos[0].preparacao = vec![trecho(0, 2700)];
+        let p = sem_o_que_a_ia_pode_refazer(&p, &a());
+        let v = pedacos(&p, &a());
+        assert!(!v[0].mau && !v[0].nao_presta());
+        assert!(pedido(&p, &v, None).contains("ainda a preparar a filmagem"));
     }
 
     fn de(codigo: &str) -> Projecto {

@@ -2,11 +2,11 @@
 import { clipsDeVideo, comClips, encostar } from "../corte/edicao.ts";
 import type { Bruto, Clip, PlanoVisto, Projecto } from "../corte/projecto";
 
-/** O maior trecho seguido do plano sem desfoque; o plano inteiro se nada se aproveita. */
-export function trechoBom(x: Pick<PlanoVisto, "inicio_ms" | "fim_ms" | "desfocado">): { inicio_ms: number; fim_ms: number } {
+/** O maior trecho seguido do plano sem desfoque nem preparação da filmagem; o plano inteiro se nada se aproveita. */
+export function trechoBom(x: Pick<PlanoVisto, "inicio_ms" | "fim_ms" | "desfocado" | "preparacao">): { inicio_ms: number; fim_ms: number } {
   let melhor = { inicio_ms: x.inicio_ms, fim_ms: x.inicio_ms };
   let de = x.inicio_ms;
-  for (const d of [...x.desfocado].sort((a, b) => a.inicio_ms - b.inicio_ms).concat({ inicio_ms: x.fim_ms, fim_ms: x.fim_ms })) {
+  for (const d of [...x.desfocado, ...(x.preparacao ?? [])].sort((a, b) => a.inicio_ms - b.inicio_ms).concat({ inicio_ms: x.fim_ms, fim_ms: x.fim_ms })) {
     const ate = Math.min(d.inicio_ms, x.fim_ms);
     if (ate - de > melhor.fim_ms - melhor.inicio_ms) melhor = { inicio_ms: de, fim_ms: ate };
     de = Math.max(de, d.fim_ms);

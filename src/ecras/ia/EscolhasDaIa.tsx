@@ -15,7 +15,7 @@ import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./dec
 import { useDisponivel } from "./disponivel";
 import { fichaDe } from "./fichas";
 import { capitulosNoVideo, faltaDizer } from "./objectivos";
-import { dolares, porVerNoProjecto } from "./planos";
+import { dolares, porPagar, porVerNoProjecto } from "./planos";
 import { verTudo } from "./VerBrutos";
 import "./ia.css";
 
@@ -184,7 +184,7 @@ function useCustoDeVer(projecto: Projecto, porVer: number): number | null {
   useEffect(() => {
     if (porVer === 0) return;
     let vivo = true;
-    void iaEstado(projecto).then((e) => vivo && setCusto(e.reduce((s, x) => s + x.custo, 0))).catch(() => undefined);
+    void iaEstado(projecto).then((e) => vivo && setCusto(e.reduce((s, x) => s + porPagar(x), 0))).catch(() => undefined);
     return () => {
       vivo = false;
     };

@@ -89,6 +89,8 @@ pub struct PlanoVisto {
     pub etiquetas: Vec<String>,
     /// Trechos desfocados, medidos no computador (não pela IA). Tempos no bruto.
     pub desfocado: Vec<super::Trecho>,
+    /// Trechos em que ainda se prepara a filmagem (mãos a pôr o produto no sítio, câmara a acertar), vistos pela IA. Tempos no bruto.
+    pub preparacao: Vec<super::Trecho>,
     /// O que se deve ver sempre (unha, produto), 0–1 do fotograma: x, y, largura, altura.
     pub foco: Option<[f64; 4]>,
     /// Marcas de outros que se leem, para perguntar ao Davi.
@@ -100,6 +102,26 @@ pub struct PlanoVisto {
     pub assunto_desfocado: bool,
     /// O que a IA não conseguiu ver bem, numa frase; vazio = sem dúvidas.
     pub duvida: String,
+}
+
+impl PlanoVisto {
+    /// O que não se aproveita: desfocado ou ainda a preparar a filmagem. Por ordem e sem sobreposições.
+    pub fn maus(&self) -> Vec<(i64, i64)> {
+        juntos(self.desfocado.iter().chain(&self.preparacao).map(|t| (t.inicio_ms, t.fim_ms)).collect(), 0)
+    }
+}
+
+/// Trechos por ordem, com os que se tocam (ou têm menos de `folga` pelo meio) num só.
+pub fn juntos(mut v: Vec<(i64, i64)>, folga: i64) -> Vec<(i64, i64)> {
+    v.sort_unstable();
+    let mut r: Vec<(i64, i64)> = Vec::new();
+    for (i, f) in v {
+        match r.last_mut() {
+            Some(u) if i - u.1 <= folga => u.1 = u.1.max(f),
+            _ => r.push((i, f)),
+        }
+    }
+    r
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

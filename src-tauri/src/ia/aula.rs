@@ -46,7 +46,7 @@ vê o mesmo que na linha de cima. Os pedaços marcados «antes» e «depois» s�
 eles. As pausas e as frases repetidas já saíram.\n\
 \n\
 Fica tudo, pela ordem em que está, a não ser o que puseres em `fora`:\n\
-- `fora`: só enganos, repetições sem nada de novo, conversa que não é da aula e esperas em que nada acontece. Junta os que saem \
+- `fora`: só enganos, repetições sem nada de novo, conversa que não é da aula, a câmara e a mesa a serem preparadas e esperas em que nada acontece. Junta os que saem \
 pelo mesmo motivo. `titulo` (no passado) e `porque` são para o Davi: concretos, curtos, sem números de pedaços. Na dúvida, não tires: \
 fica, ou põe em `perguntas`.\n\
 - `aparar`: pedaços compridos sem fala em que se espera; o que fica vai de `de` até `ate`, em segundos a partir do início do pedaço.\n\
@@ -77,6 +77,7 @@ fn linha(n: usize, x: &Pedaco, anterior: Option<&Pedaco>, brutos: &[Bruto]) -> S
     let ficheiro = if mudou { brutos.iter().find(|b| b.id == x.bruto_id).map(|b| format!("{} ", b.nome)).unwrap_or_default() } else { String::new() };
     let visto = if !mudou && anterior.is_some_and(|a| ve(a) == ve(x)) { "=".into() } else { ve(x) };
     let ouve = if x.ouve.is_empty() { "ninguém fala".into() } else { format!("«{}»", x.ouve) };
+    let ouve = if x.preparacao_ms() * 2 >= x.dura() { format!("{ouve} (ainda a preparar a filmagem)") } else { ouve };
     format!("{n} | {} | {ficheiro}{} | {visto} | {ouve}", seg(x.dura()), relogio(x.inicio_ms))
 }
 
@@ -192,6 +193,7 @@ mod testes {
             .map(|i| Pedaco {
                 bruto_id: "a".into(),
                 // Uma pausa maior a seguir ao 130.
+                mau: false,
                 inicio_ms: i * 5000 + if i >= 130 { 20_000 } else { 0 },
                 fim_ms: i * 5000 + 4000 + if i >= 130 { 20_000 } else { 0 },
                 ouve: if i % 10 == 9 { String::new() } else { format!("frase {i}") },

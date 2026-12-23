@@ -12,6 +12,8 @@ export interface EstadoDoBruto {
   /** Planos vistos com outro objectivo, e quanto custa voltar a vê-los. Só se o Davi quiser. */
   rever: number;
   custo_de_rever: number;
+  /** Visto antes de a IA saber marcar a preparação da filmagem. */
+  antigo?: boolean;
   /** Quanto já se gastou com este bruto, em todas as peças. */
   gasto: number;
   planos: PlanoVisto[];

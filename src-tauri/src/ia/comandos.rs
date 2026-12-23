@@ -29,6 +29,8 @@ pub struct EstadoDoBruto {
     /// Planos vistos com outro objectivo, e quanto custa voltar a vê-los para este. Nunca é preciso: só se o Davi quiser.
     pub rever: usize,
     pub custo_de_rever: f64,
+    /// Visto antes de a IA saber marcar a preparação da filmagem: vale a pena ver outra vez.
+    pub antigo: bool,
     /// Quanto já se gastou com este bruto, em todas as peças.
     pub gasto: f64,
     pub planos: Vec<PlanoVisto>,
@@ -45,7 +47,7 @@ fn maior_bom_ms(planos: &[Plano]) -> i64 {
         if x.papel == "descartar" || x.assunto_desfocado {
             maus.push((x.inicio_ms, x.fim_ms));
         } else {
-            maus.extend(x.desfocado.iter().map(|d| (d.inicio_ms, d.fim_ms)));
+            maus.extend(x.maus());
         }
     }
     maus.sort_unstable();
@@ -113,10 +115,16 @@ fn medidas_da_imagem(l: u32, a: u32) -> (u32, u32) {
     (par(l), par(a))
 }
 
+/// Visto antes de se marcar a preparação da filmagem. Num bruto comprido mostra-se uma imagem ou duas por plano: vê-lo outra vez
+/// custava muito e dizia pouco.
+fn antigo(g: &Guardado, b: &Bruto) -> bool {
+    g.antigo() && b.media.duracao_ms < planos::COMPRIDO_MS
+}
+
 fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
     if !crate::camaras::tem_imagem(b) {
         // Um gravador de som: não há nada para ver.
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
     }
     let deitada = b.media.rotacao.rem_euclid(180) == 90;
     let (l, a) = (b.media.largura.unwrap_or(1920), b.media.altura.unwrap_or(1080));
@@ -126,30 +134,37 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         // Já visto noutro computador: o projecto traz os planos e não há nada a pagar.
         let do_projecto: Vec<PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == b.id && !x.papel.is_empty()).cloned().collect();
         if !do_projecto.is_empty() {
-            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
+            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
         }
         // Um palpite pela duração, até se dividir em planos.
         let segundos = (b.media.duracao_ms.max(1000) / 1000) as usize;
         let n = segundos.div_ceil(8).min(60);
-        let imagens = segundos.div_ceil(4).clamp(1, n * 4);
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), rever: 0, custo_de_rever: 0.0, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+        let imagens = segundos.div_ceil(2).clamp(1, n * 5);
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
     };
-    let conta = |falta: &[&Plano]| {
+    let antigo = antigo(g, b);
+    let conta = |falta: &[&Plano], imagens: usize| {
         let letras: usize = palavras(p, &b.id).map_or(0, |ws| {
             ws.iter().filter(|w| falta.iter().any(|f| w.inicio_ms >= f.plano.inicio_ms && w.inicio_ms < f.plano.fim_ms)).map(|w| w.texto.len() + 1).sum()
         });
-        custo::estimar(falta.len(), falta.iter().map(|f| f.fotogramas_ms.len()).sum(), por_imagem, letras)
+        custo::estimar(falta.len(), imagens, por_imagem, letras)
     };
     let falta: Vec<&Plano> = g.planos.iter().filter(|x| x.por_ver()).collect();
     let codigo = &objectivo::do_projecto(p).codigo;
-    let rever: Vec<&Plano> = g.planos.iter().filter(|x| x.visto_para_outro(codigo)).collect();
+    let rever: Vec<&Plano> = g.planos.iter().filter(|x| if antigo { x.visto() && !x.fotogramas_ms.is_empty() } else { x.visto_para_outro(codigo) }).collect();
+    let imagens = |v: &[&Plano]| v.iter().map(|x| x.fotogramas_ms.len()).sum::<usize>();
+    // Um bruto antigo volta a dividir-se, já com as imagens que hoje se mostram.
+    let de_novo = |v: &[&Plano]| {
+        if antigo { v.iter().map(|x| planos::quantos(x.plano.fim_ms - x.plano.inicio_ms) as usize).sum() } else { imagens(v) }
+    };
     EstadoDoBruto {
         bruto_id: b.id.clone(),
         preparado: true,
         por_ver: falta.len(),
-        custo: conta(&falta),
+        custo: conta(&falta, imagens(&falta)),
         rever: rever.len(),
-        custo_de_rever: conta(&rever),
+        custo_de_rever: conta(&rever, de_novo(&rever)),
+        antigo: antigo && !rever.is_empty(),
         gasto: g.gasto.dolares,
         planos: g.planos.iter().filter(|x| x.visto()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
         maior_bom_ms: Some(maior_bom_ms(&g.planos)),
@@ -191,6 +206,13 @@ fn preparar(pasta: &Path, cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, p
     if let Some(g) = guardado::do_bruto(pasta, b) {
         return Ok(g);
     }
+    let g = dividir(cache, b, ouvido, progresso)?;
+    guardado::guardar(pasta, &g)?;
+    Ok(g)
+}
+
+/// Mede e divide de novo, sem guardar.
+fn dividir(cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, progresso: &dyn Fn(&str, f64)) -> Result<Guardado, String> {
     let fonte = crate::corte::arquivo::fonte(b)?.caminho();
     let copia = copias::fazer(cache, b, &|f| progresso("A preparar a imagem neste computador", f * 0.7))?;
     let vez = pesado::vez("Procura de planos", &b.nome, pesado::Peso::Normal, Some(&CANCELAR)).ok_or(medir::CANCELADO)?;
@@ -211,9 +233,7 @@ fn preparar(pasta: &Path, cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, p
             igual_a: igual.map(|i| divididos[i].id.clone()).unwrap_or_default(),
         })
         .collect();
-    let g = Guardado::novo(guardado::chave(&fonte)?, b, planos);
-    guardado::guardar(pasta, &g)?;
-    Ok(g)
+    Ok(Guardado::novo(guardado::chave(&fonte)?, b, planos))
 }
 
 #[tauri::command]
@@ -348,7 +368,14 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
     let (g, copia, falta) = {
         let (app, b, projecto, pasta) = (app.clone(), b.clone(), projecto.clone(), pasta.clone());
         tauri::async_runtime::spawn_blocking(move || {
-            let g = preparar(&pasta, &cache, &b, palavras(&projecto, &b.id), &|t, f| avisar(&app, &b.id, t, f))?;
+            let anda = |t: &str, f| avisar(&app, &b.id, t, f);
+            let mut g = preparar(&pasta, &cache, &b, palavras(&projecto, &b.id), &anda)?;
+            if antigo(&g, &b) {
+                // Só se guarda por cima do que lá está quando a IA responder: até lá, o que já se pagou não se perde.
+                let gasto = g.gasto;
+                g = dividir(&cache, &b, palavras(&projecto, &b.id), &anda)?;
+                g.gasto = gasto;
+            }
             // Visto e pago: a cópia só faz falta se houver planos por ver.
             let falta = a_mostrar(&g, &objectivo::do_projecto(&projecto).codigo, rever);
             let copia = if !falta.is_empty() { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem neste computador", f))?.caminho) } else { PathBuf::new() };
@@ -433,7 +460,8 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
         // Todas as câmaras se vêem, mas só uma se ouve.
         let calados = crate::camaras::calados(&projecto);
         for b in &projecto.brutos {
-            c.ver += estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref()).custo;
+            let e = estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref());
+            c.ver += e.custo + if e.antigo { e.custo_de_rever } else { 0.0 };
             if calados.contains(&b.id) {
                 continue;
             }
@@ -855,7 +883,13 @@ mod testes {
         let g = preparar(&vistos, &cache, &outra.brutos[0], None, &|_, _| {}).unwrap();
         let e = estado(&outra, &outra.brutos[0], Some(&g));
         assert_eq!((e.por_ver, e.custo), (0, 0.0));
-        assert!(!e.planos.is_empty() && e.planos.iter().all(|x| x.bruto_id == outra.brutos[0].id));
+        assert!(!e.planos.is_empty() && e.planos.iter().all(|x| x.bruto_id == outra.brutos[0].id) && !e.antigo);
+
+        // Pago antes de se marcar a preparação da filmagem: serve, e diz-se quanto custa vê-lo outra vez.
+        let mut velho = g.clone();
+        (velho.receita, velho.gasto.dolares) = (1, 0.05);
+        let e = estado(&outra, &outra.brutos[0], Some(&velho));
+        assert!(e.antigo && e.rever > 0 && e.custo_de_rever > 0.0 && e.por_ver == 0 && !e.planos.is_empty());
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

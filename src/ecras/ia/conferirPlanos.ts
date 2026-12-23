@@ -96,9 +96,11 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
         const maus = x.desfocado.map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f > d.i);
         const ms = maus.reduce((s, d) => s + d.f - d.i, 0);
         if (x.assunto_desfocado) return [{ ok: false, texto: `«${x.descricao}»: o que interessa está desfocado`, aos_ms: noVideo(c, i) }];
+        const prepara = (x.preparacao ?? []).map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f - d.i >= 400);
+        if (prepara.length > 0) return [{ ok: false, texto: `«${x.descricao}»: ainda se vê a preparar a filmagem`, aos_ms: noVideo(c, prepara[0].i) }];
         return ms >= 400 ? [{ ok: false, texto: `«${x.descricao}»: ${seg(ms)} desfocados ou tremidos`, aos_ms: noVideo(c, maus[0].i) }] : [];
       }),
-      "Nada desfocado no que a IA viu",
+      "Nada desfocado nem a preparar a filmagem no que a IA viu",
     );
     const marcas = new Map<string, Ponto>();
     for (const { x, c, i } of usados) {
