@@ -31,6 +31,8 @@ const MAXIMO_MS: i64 = 5 * 60 * 1000;
 const TREMOR_MS: f64 = 300.0;
 /// Fracção de fotogramas em que não se percebeu a câmara, a partir da qual não se confia.
 const DEMASIADAS_FALHAS: f64 = 0.35;
+/// Passo entre dois fotogramas (parte da largura) a partir do qual, fora do plano, já se estava a mudar a câmara de sítio.
+const A_MUDAR_DE_SITIO: f32 = 0.02;
 
 // ── Medir ──
 
@@ -184,18 +186,33 @@ pub fn medir(ficheiro: &Path, medidas: (u32, u32), dura_ms: i64, de_ms: i64, ate
     if lidos < 5 || tempos.len() < lidos {
         return Err("não consegui ler este plano".into());
     }
-    let falhas = passos.iter().filter(|p| p.is_none()).count() as f64 / passos.len().max(1) as f64;
+    let dentro = so_o_que_serve(&passos, &tempos[..lidos], l as f32, (de_ms as f64, ate_ms as f64));
     let (mut x, mut y, mut roda) = (0.0f64, 0.0f64, 0.0f64);
     let certo = |v: f64, casas: f64| (v * casas).round() / casas;
-    let mut pontos = vec![[certo(tempos[0], 100.0), 0.0, 0.0, 0.0]];
-    for (p, ms) in passos.iter().zip(&tempos[1..]) {
+    let mut pontos = vec![[certo(tempos[dentro.start], 100.0), 0.0, 0.0, 0.0]];
+    for (p, ms) in passos[dentro.clone()].iter().zip(&tempos[dentro.start + 1..]) {
         let (dx, dy, r) = p.unwrap_or_default();
         (x, y, roda) = (x + f64::from(dx) / l as f64, y + f64::from(dy) / l as f64, roda + f64::from(r).to_degrees());
         pontos.push([certo(*ms, 100.0), certo(x, 1e6), certo(y, 1e6), certo(roda, 1e4)]);
     }
+    let do_plano: Vec<_> = passos.iter().zip(&tempos[1..]).filter(|(_, t)| **t > de_ms as f64 && **t < ate_ms as f64).map(|(p, _)| p.is_none()).collect();
+    let falhas = do_plano.iter().filter(|f| **f).count() as f64 / do_plano.len().max(1) as f64;
     let tremor = tremor(&pontos, de_ms, ate_ms);
     let qualidade = if falhas > DEMASIADAS_FALHAS { "fraca" } else { "boa" };
     Ok(Estabilizacao { pontos, tremor: certo(tremor, 1e3), qualidade: qualidade.into(), ..Default::default() })
+}
+
+/// Que passos ficam (`passos[i]` vai do fotograma `i` ao seguinte): os do plano, e à volta dele só enquanto a câmara está no sítio.
+/// Antes e depois de um plano bom é quando se enquadra e se pega na câmara. Contado, isso dava o plano por mal medido, e ele ficava a
+/// tremer; e ampliava-o por causa de um movimento que nem se vê.
+fn so_o_que_serve(passos: &[Option<(f32, f32, f32)>], tempos: &[f64], largura: f32, (de, ate): (f64, f64)) -> std::ops::Range<usize> {
+    let quieta = |p: &Option<(f32, f32, f32)>| p.is_some_and(|(x, y, r)| x.hypot(y) < largura * A_MUDAR_DE_SITIO && r.abs() < 0.03);
+    // O fotograma que se vê no princípio do plano é o último que já passou.
+    let a = tempos.partition_point(|t| *t <= de).saturating_sub(1).min(passos.len());
+    let z = tempos.partition_point(|t| *t < ate).saturating_sub(1).clamp(a, passos.len());
+    let antes = passos[..a].iter().rev().take_while(|p| quieta(p)).count();
+    let depois = passos[z..].iter().take_while(|p| quieta(p)).count();
+    a - antes..z + depois
 }
 
 /// O mesmo a cada um, repartido pelos fios e pela ordem em que vinham.
@@ -462,6 +479,23 @@ pub(crate) mod testes {
             }
         }
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// À volta de um plano bom enquadra-se e pega-se na câmara: isso não conta para o plano, nem entra no caminho dele.
+    #[test]
+    fn o_que_se_mexeu_antes_e_depois_do_plano_nao_o_estraga() {
+        let tempos: Vec<f64> = (0..200).map(|i| i as f64 * 40.0).collect();
+        let passo = |i: usize| match i {
+            0..=39 => None,                      // a mão à frente da câmara
+            40..=44 => Some((60.0, 0.0, 0.0)),   // a câmara a ser posta no sítio
+            150..=199 => Some((0.0, 25.0, 0.0)), // a câmara a sair
+            i => Some((if i % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.0)),
+        };
+        let passos: Vec<_> = (0..199).map(passo).collect();
+        assert_eq!(so_o_que_serve(&passos, &tempos, 360.0, (2400.0, 5600.0)), 45..150);
+        // Um plano que já apanha uma falha fica inteiro à mesma; e um ao princípio do ficheiro também.
+        assert_eq!(so_o_que_serve(&passos, &tempos, 360.0, (1200.0, 5600.0)), 30..150);
+        assert_eq!(so_o_que_serve(&passos, &tempos, 360.0, (0.0, 1000.0)), 0..24);
     }
 
     /// Um solavanco que não cabe no que se pode ampliar: corrige-se o que dá, sem saltos novos.

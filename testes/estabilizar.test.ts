@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip, Estabilizacao, Projecto } from "../src/ecras/corte/projecto.ts";
 import { comImagem, estaFirme, imagemDoClip } from "../src/ecras/imagem/doClip.ts";
-import { acertarAoVisto, cobreOPlano, comMedidos, comNivel, medidaDe, nivelDe, porMedir, type Correccao } from "../src/ecras/imagem/firme.ts";
+import { acertarAoVisto, cobreOPlano, comMedidos, comNivel, medidaDe, nivelDe, nivelPara, porMedir, tremeSemRemedio, type Correccao } from "../src/ecras/imagem/firme.ts";
 import type { Quadro } from "../src/ecras/imagem/motor.ts";
 
 const clip = (id: string, dura = 2000) => ({ id, bruto_id: "b", entrada_ms: 1000, saida_ms: 1000 + dura, posicao_ms: 0, velocidade: 1 }) as Clip;
@@ -17,12 +17,16 @@ test("só se liga sozinho no que treme, e o que o Davi escolheu fica", () => {
   const p = comMedidos(vazio, [{ clip_id: "treme", e: e(0.6) }, { clip_id: "quieto", e: e(0.02) }, { clip_id: "liso", e: e(0.6, { qualidade: "fraca" }) }, { clip_id: "saiu", e: e(1) }], existe, "ia");
   const de = (id: string) => imagemDoClip(p, id);
   assert.deepEqual(["treme", "quieto", "liso", "saiu"].map((id) => estaFirme(de(id))), [true, false, false, false]);
-  assert.equal(nivelDe(de("treme")!.estabilizar!), "suave");
+  // Muito tremor pede o «forte»; pouco, o «suave».
+  assert.equal(nivelDe(de("treme")!.estabilizar!), "forte");
+  assert.deepEqual([nivelPara(e(0.2)), nivelPara(e(0.05)), nivelPara(e(0.6, { qualidade: "fraca" }))], ["suave", null, null]);
+  assert.deepEqual([tremeSemRemedio(e(0.6, { qualidade: "fraca" })), tremeSemRemedio(e(0.6))], [true, false]);
   // O caminho medido guarda-se mesmo desligado: escolher depois é na hora.
   assert.ok(medidaDe(de("quieto"), clip("quieto")));
   const q = comImagem(p, "treme", comNivel(e(0.6), null, "davi"));
   const faltam = (x: Projecto, ...c: Clip[]) => porMedir(x, c.map((k) => ({ clip: k, visto: k }))).map((k) => k.clip.id);
   assert.deepEqual(faltam(q, clip("treme", 9000), clip("quieto"), clip("novo"), clip("aula", 120_000)), ["novo"]);
+  assert.deepEqual(faltam(q, clip("liso")), ["liso"], "o que não se percebeu mede-se outra vez");
   assert.equal(estaFirme(imagemDoClip(q, "treme")), false);
 });
 

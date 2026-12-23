@@ -5,7 +5,7 @@ import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import type { Clip, Estabilizacao, Projecto } from "../corte/projecto";
-import { cobreOPlano, comMedidos, comNivel, medidaDe, porMedir, treme, type Nivel } from "./firme";
+import { cobreOPlano, comMedidos, comNivel, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
 import { comImagem, imagemDoClip } from "./doClip";
 
 export interface AEstabilizar {
@@ -71,13 +71,13 @@ export function pararDeEstabilizar(id: string) {
   if (ler(id).clip_id) mudar(id, { aParar: true });
 }
 
-/** Mede os planos todos e estabiliza os que tremem. Devolve quantos ficaram estabilizados agora. */
-export async function estabilizarTodos(p: Projecto, caminho: string, por: "ia" | "davi", parou: () => boolean = () => false): Promise<number> {
-  if (ler(p.id).clip_id) return 0;
+/** Mede os planos todos e estabiliza os que tremem. Devolve quantos estabilizou agora, e quantos tremem sem se conseguir tratar. */
+export async function estabilizarTodos(p: Projecto, caminho: string, por: "ia" | "davi", parou: () => boolean = () => false): Promise<{ firmes: number; aTremer: number }> {
+  if (ler(p.id).clip_id) return { firmes: 0, aTremer: 0 };
   const lista = porMedir(p, clipsDeVideo(p).map((clip) => ({ clip, visto: imagemDoPlano(p, clip) })));
   if (lista.length === 0) {
     mudar(p.id, { ...NADA, nota: "Os planos já estavam todos vistos. Os de mais de um minuto escolhem-se um a um." });
-    return 0;
+    return { firmes: 0, aTremer: 0 };
   }
   const medidos: { clip_id: string; e: Estabilizacao }[] = [];
   let falhas = 0;
@@ -98,7 +98,8 @@ export async function estabilizarTodos(p: Projecto, caminho: string, por: "ia" |
     throw x;
   }
   const n = medidos.filter((x) => treme(x.e)).length;
+  const aTremer = medidos.filter((x) => tremeSemRemedio(x.e)).length;
   const frase = n === 0 ? "Nenhum dos planos que vi treme ao ponto de se notar." : n === 1 ? "Estabilizei 1 plano." : `Estabilizei ${n} planos.`;
   mudar(p.id, { ...NADA, nota: [parado ? "Paraste a meio." : null, frase, falhas > 0 ? `${falhas === 1 ? "1 plano não se conseguiu" : `${falhas} planos não se conseguiram`} medir.` : null].filter(Boolean).join(" ") });
-  return n;
+  return { firmes: n, aTremer };
 }

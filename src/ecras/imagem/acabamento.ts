@@ -62,5 +62,10 @@ export function comAcertos(p: Projecto, acertos: Acerto[]): Projecto {
   const faixas = p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => (cores.has(c.id) ? { ...c, cor: cores.get(c.id)! } : c)) } : f));
   return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } };
 }
+/** O mesmo, quando ninguém está a ver: só os planos a que ainda não se escolheu cor. */
+export function comAcertosNosLivres(p: Projecto, acertos: Acerto[]): Projecto {
+  const livres = new Set(clipsDeVideo(p).filter((c) => !corDoPlano(p, c)).map((c) => c.id));
+  return comAcertos(p, acertos.filter((a) => livres.has(a.clip_id)));
+}
 /** O que a proposta viu: se isto mudar, já não serve. */
 export const chaveDosPlanos = (p: Projecto) => JSON.stringify(clipsDeVideo(p).map((c) => planoAIgualar(p, c)));

@@ -11,6 +11,8 @@ export const NIVEIS: { id: Nivel; nome: string; frase: string; forca: number }[]
 ];
 /** Abaixo disto (% da largura) o tremor não se vê: 1,6 píxeis num vídeo de 1080. */
 export const TREMOR_QUE_SE_VE = 0.15;
+/** A partir daqui (0,3 %: três píxeis em 1080) o «suave» ainda deixa um resto que se nota num plano parado. */
+export const TREMOR_FORTE = 0.3;
 /** Nos planos todos de uma vez, só os até aqui: um plano de minutos é uma aula em tripé. */
 const MAXIMO_EM_TODOS_MS = 60_000;
 
@@ -24,6 +26,10 @@ export const nivelDe = (e: Estabilizacao | null): Nivel | null => (!e?.ligada ? 
 
 /** Vale a pena mexer-lhe sem ninguém pedir? */
 export const treme = (e: Estabilizacao): boolean => e.qualidade === "boa" && e.tremor >= TREMOR_QUE_SE_VE;
+/** Treme, mas não se percebeu bem a câmara: não se mexe, e diz-se a quem vai ver. */
+export const tremeSemRemedio = (e: Estabilizacao): boolean => e.qualidade !== "boa" && e.tremor >= TREMOR_QUE_SE_VE;
+/** O que se escolhe sozinho para este plano. */
+export const nivelPara = (e: Estabilizacao): Nivel | null => (!treme(e) ? null : e.tremor >= TREMOR_FORTE ? "forte" : "suave");
 
 export const comNivel = (e: Estabilizacao, nivel: Nivel | null, por: "ia" | "davi") => (i: ImagemDoClip): ImagemDoClip => ({
   ...i,
@@ -36,12 +42,13 @@ export const porMedir = (p: Projecto, clips: { clip: Clip; visto: Clip }[]) =>
     const i = imagemDoClip(p, clip.id);
     if (i?.estabilizar?.por === "davi" && medidaDe(i, visto)) return false;
     const e = medidaDe(i, visto);
-    return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !(e && cobreOPlano(e, visto));
+    // Os que ficaram «fraca» medem-se outra vez: até 23/12/2026 também contavam os segundos em que se pegava na câmara.
+    return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !(e && e.qualidade === "boa" && cobreOPlano(e, visto));
   });
 
 /** Guarda o que se mediu; fica ligado só nos que tremem. Os que entretanto saíram ou mudaram de bruto não contam. */
 export const comMedidos = (p: Projecto, medidos: { clip_id: string; e: Estabilizacao }[], existe: (id: string, bruto: string) => boolean, por: "ia" | "davi"): Projecto =>
-  medidos.filter((x) => existe(x.clip_id, x.e.bruto_id)).reduce((q, x) => comImagem(q, x.clip_id, comNivel(x.e, treme(x.e) ? "suave" : null, por)), p);
+  medidos.filter((x) => existe(x.clip_id, x.e.bruto_id)).reduce((q, x) => comImagem(q, x.clip_id, comNivel(x.e, nivelPara(x.e), por)), p);
 
 // ── A tocar no visor ──
 
