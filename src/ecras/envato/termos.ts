@@ -65,3 +65,7 @@ export function fraseDoCusto(c: { creditos: number | null; restam: number | null
   return { texto: `Gasta ${creditos(c.creditos)} da tua conta Envato.${restam === null ? "" : ` Ficas com ${String(restam - c.creditos).replace(".", ",")}.`}`, chega: true };
 }
 export const fraseDoGasto = (n: number | null) => (n === null ? "" : ` Gastou ${creditos(n)}.`);
+
+/** O formato do vídeo onde vai entrar, para uma imagem ou um vídeo gerado não vir deitado num Reel. */
+export type Formato = "9:16" | "16:9" | "1:1";
+export const formatoDe = (d: { largura: number; altura: number }): Formato => (d.altura > d.largura ? "9:16" : d.altura < d.largura ? "16:9" : "1:1");

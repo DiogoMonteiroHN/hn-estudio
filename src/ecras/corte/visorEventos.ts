@@ -91,3 +91,29 @@ export const useCopiasProntas = () =>
     },
     () => prontas,
   );
+
+// ── Quantas cópias leves já há, para o cartão dos brutos mostrar o que falta ──
+
+export interface Preparacao {
+  prontos: number;
+  total: number;
+  fraccao: number;
+}
+let preparacao: Preparacao | null = null;
+const aOuvirAPreparacao = new Set<() => void>();
+
+/** Só o visor chama isto; `null` quando não há nada a fazer. */
+export function publicarPreparacao(p: Preparacao | null) {
+  if (JSON.stringify(p) === JSON.stringify(preparacao)) return;
+  preparacao = p;
+  aOuvirAPreparacao.forEach((f) => f());
+}
+
+export const usePreparacao = () =>
+  useSyncExternalStore(
+    (f) => {
+      aOuvirAPreparacao.add(f);
+      return () => void aOuvirAPreparacao.delete(f);
+    },
+    () => preparacao,
+  );

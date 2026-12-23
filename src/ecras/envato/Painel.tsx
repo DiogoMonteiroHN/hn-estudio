@@ -23,7 +23,7 @@ import { comCorDeEcra, ondeCai, ondeToca, somSolto, trechoDeAmbiente, type Direi
 import { experimentar, useAExperimentar } from "./experimentar";
 import { esquecerPedido, usePedidoDeAmbiente } from "./pedido";
 import { pendente, porPendente, tirarPendente, usePendentes, type Pendente } from "./pendentes";
-import { fraseDoCusto, fraseDoGasto, nuncaSeGera, porqueNaoSeGera, termosPara } from "./termos";
+import { formatoDe, fraseDoCusto, fraseDoGasto, nuncaSeGera, porqueNaoSeGera, termosPara } from "./termos";
 import "./envato.css";
 
 const NOMES: Record<Uso, string> = { musica: "Música", efeito: "Efeito", voz: "Voz", video: "Vídeo", imagem: "Imagem" };
@@ -188,7 +188,7 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
       if (c.accao === "licenciar") return guardar(x, await envatoLicenciar(x.pedido, c.item.id, projecto.peca.titulo, peca));
       porPendente(x);
       try {
-        const r = await envatoGerar(x.pedido, c.uso, c.texto, peca);
+        const r = await envatoGerar(x.pedido, c.uso, c.texto, peca, formatoDe(projecto.destino), c.custo?.creditos ?? null);
         if ("a_fazer" in r) return "A Envato está a fazê-lo. Aparece aqui quando estiver pronto.";
         return await guardar(x, r);
       } catch (e) {
@@ -253,7 +253,7 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
     }
     void fazer("A ver quanto custa…", async () => {
       // A Envato pode não saber dizer o custo: confirma-se na mesma, a dizê-lo.
-      const custo = await envatoCusto(u, q).catch((e) => {
+      const custo = await envatoCusto(u, q, formatoDe(projecto.destino)).catch((e) => {
         if (falhaDe(e).codigo) throw e;
         return null;
       });

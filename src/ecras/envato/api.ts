@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { testeGanchos } from "../corte/api";
 import type { Musica } from "../corte/projecto";
 import type { Contagem } from "../ritmo/api";
+import type { Formato } from "./termos";
 
 /** Ligada nos instaladores (`windows.yml`). Quem a vê decide-o o Hub, que tem o seu próprio interruptor. */
 const ENVATO = import.meta.env.VITE_ENVATO === "1";
@@ -82,12 +83,13 @@ export const envatoProcurar = (texto: string, tipo: Uso) => invoke<ItemDaEnvato[
 export const envatoVer = (pagina: string) => invoke<void>("hub_envato_ver", { pagina });
 /** Um item de cada vez, quando a pessoa carrega: a Envato proíbe descargas em massa. */
 export const envatoAmostra = (url: string, uso: Uso) => invoke<Amostra>("hub_envato_amostra", { url, uso });
-export const envatoCusto = (tipo: Uso, texto: string) => invoke<Custo>("hub_envato_custo", { tipo, texto });
+export const envatoCusto = (tipo: Uso, texto: string, formato: Formato) => invoke<Custo>("hub_envato_custo", { tipo, texto, formato });
 /** Gastam: chamar só depois de a pessoa confirmar, com um `pedido` novo por confirmação. */
 export const envatoLicenciar = (pedido: string, item: string, projecto: string, peca: string | null) =>
   invoke<FicheiroDaEnvato>("hub_envato_licenciar", { pedido, confirmado: true, item, projecto, peca });
-export const envatoGerar = (pedido: string, tipo: Uso, texto: string, peca: string | null) =>
-  invoke<FicheiroDaEnvato | { a_fazer: true }>("hub_envato_gerar", { pedido, confirmado: true, tipo, texto, peca });
+/** `maximo`: o preço que a pessoa viu; se entretanto subiu, a Envato não gera nem cobra. */
+export const envatoGerar = (pedido: string, tipo: Uso, texto: string, peca: string | null, formato: Formato, maximo: number | null) =>
+  invoke<FicheiroDaEnvato | { a_fazer: true }>("hub_envato_gerar", { pedido, confirmado: true, tipo, texto, peca, formato, maximo });
 /** Não gasta: pergunta como está uma geração que ficou a fazer-se. */
 export const envatoAcompanhar = (pedido: string) => invoke<FicheiroDaEnvato | { a_fazer: true }>("hub_envato_acompanhar", { pedido });
 /** Descarrega o que já se pagou; pode repetir-se. */

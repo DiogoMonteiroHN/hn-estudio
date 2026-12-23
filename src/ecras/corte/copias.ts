@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Bruto, Projecto } from "./projecto";
+import { publicarPreparacao } from "./visorEventos";
 import type { Parte } from "./visorTempo";
 
 interface CopiaLeve {
@@ -114,6 +115,15 @@ export function useCopias(projecto: Projecto, primeiro: string | null) {
     () => Object.fromEntries(brutos.map((b) => [b.id, estados[chaveDe(b)] ?? A_ESPERA])) as Record<string, EstadoCopia>,
     [brutos, estados],
   );
+
+  // Uma que falhou conta como acabada: o visor já diz o que correu mal.
+  useEffect(() => {
+    const e = Object.values(porBruto);
+    const prontos = e.filter((x) => x.tipo === "pronta" || x.tipo === "erro").length;
+    const aMeio = e.reduce((t, x) => t + (x.tipo === "a_fazer" ? x.fraccao : 0), 0);
+    publicarPreparacao(prontos < e.length ? { prontos, total: e.length, fraccao: Math.round(((prontos + aMeio) / e.length) * 100) / 100 } : null);
+  }, [porBruto]);
+  useEffect(() => () => publicarPreparacao(null), []);
 
   const tentarOutraVez = useCallback((b: Bruto) => {
     setEstados((m) => {

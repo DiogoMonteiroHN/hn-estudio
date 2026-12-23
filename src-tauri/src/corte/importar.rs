@@ -57,6 +57,23 @@ pub fn importar(caminhos: &[String]) -> Vec<Importado> {
         .collect()
 }
 
+/// O ficheiro está num disco de rede? Ler daí depende da ligação, e o ecrã avisa.
+#[cfg(windows)]
+pub fn na_rede(caminho: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+    const REMOTO: u32 = 4; // DRIVE_REMOTE
+    let largo: Vec<u16> = caminho.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut raiz = [0u16; 261];
+    // SAFETY: buffers válidos, tamanho passado correctamente, cadeias terminadas em zero.
+    unsafe { GetVolumePathNameW(largo.as_ptr(), raiz.as_mut_ptr(), raiz.len() as u32) != 0 && GetDriveTypeW(raiz.as_ptr()) == REMOTO }
+}
+
+#[cfg(not(windows))]
+pub fn na_rede(_caminho: &Path) -> bool {
+    false
+}
+
 /// Etiqueta (nome) do disco onde está o ficheiro, no Windows. Serve para dizer «liga o disco X» ao reabrir.
 #[cfg(windows)]
 pub fn etiqueta_do_disco(caminho: &Path) -> Option<String> {

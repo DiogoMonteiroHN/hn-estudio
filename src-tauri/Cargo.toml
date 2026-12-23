@@ -46,6 +46,7 @@ fontdue = { version = "0.9", default-features = false, features = ["simd"] }
 # Camadas · pessoa, fundo e distância (camadas/): o ONNX Runtime carrega-se da pasta `camadas\` da instalação, num processo à parte
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "directml", "api-20"] }
 flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] } # o que se licencia na Envato vem quase sempre num ZIP
 sha2 = "0.11" # conferir os modelos descarregados
 
 # F1 · nome do disco dos brutos (Windows)

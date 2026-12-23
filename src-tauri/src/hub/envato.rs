@@ -1,7 +1,7 @@
 //! A Envato pelo Hub: cada pessoa liga a SUA conta, e o Hub é que fala com a Envato (função `editor-envato`). O editor abre
 //! o navegador, recebe a volta neste computador e entrega-a ao Hub; nunca vê nem guarda a autorização.
 //!
-//! Os instaladores trazem-na (`VITE_ENVATO`); só a vê quem o Hub deixar. Os nomes das ferramentas estão por confirmar.
+//! Os instaladores trazem-na (`VITE_ENVATO`); só a vê quem o Hub deixar.
 //!
 //! Licenciar e gerar gastam: só com `confirmado`, uma vez, e nunca se repetem sozinhos. Guardar o ficheiro é outro passo, e
 //! esse pode repetir-se sem voltar a pagar. Uma geração que demora fica no Hub e pergunta-se por ela (`acompanhar`).
@@ -195,14 +195,24 @@ async fn pedir<T: DeserializeOwned>(hub: &ClienteDoHub, corpo: Value) -> Result<
 
 /// Só https e só nos domínios da Envato (o Hub já o conferiu; aqui abre-se ou descarrega-se neste computador).
 fn da_envato(url: &Url) -> bool {
+    em(url, &["envato.com", "envatousercontent.com"])
+}
+/// De onde se descarrega: a Envato, ou o armazém onde ela tem os ficheiros (o endereço assinado vem dela, pelo Hub, que tem a mesma lista).
+fn do_armazem(url: &Url) -> bool {
+    da_envato(url) || em(url, &["amazonaws.com", "cloudfront.net"])
+}
+fn em(url: &Url, dominios: &[&str]) -> bool {
     if let Some(f) = a_fingir() {
         return url.origin() == f.origin();
     }
     let casa = url.host_str().unwrap_or_default();
-    url.scheme() == "https" && url.port().is_none() && ["envato.com", "envatousercontent.com"].iter().any(|d| casa == *d || casa.strip_suffix(d).is_some_and(|r| r.ends_with('.')))
+    url.scheme() == "https" && url.port().is_none() && dominios.iter().any(|d| casa == *d || casa.strip_suffix(*d).is_some_and(|r| r.ends_with('.')))
 }
 fn endereco(url: &str) -> Result<Url, String> {
     Url::parse(url).ok().filter(da_envato).ok_or_else(|| "Esse endereço não é da Envato.".into())
+}
+fn endereco_do_ficheiro(url: &str) -> Result<Url, String> {
+    Url::parse(url).ok().filter(do_armazem).ok_or_else(|| "Esse endereço não é da Envato.".into())
 }
 
 // ─── Ligar a conta ──────────────────────────────────────────────────────────
@@ -295,7 +305,7 @@ fn caminho_livre(pasta: &Path, f: &FicheiroDaEnvato) -> Result<PathBuf, String> 
 
 /// Cliente que só segue desvios para dentro da Envato.
 fn cliente() -> Result<reqwest::Client, String> {
-    let desvios = reqwest::redirect::Policy::custom(|a| if a.previous().len() < 5 && da_envato(a.url()) { a.follow() } else { a.stop() });
+    let desvios = reqwest::redirect::Policy::custom(|a| if a.previous().len() < 5 && do_armazem(a.url()) { a.follow() } else { a.stop() });
     reqwest::Client::builder().redirect(desvios).connect_timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())
 }
 
@@ -394,13 +404,61 @@ fn copia_para_ver(pasta: &Path, de: &Path, som: bool) -> Result<PathBuf, String>
     Ok(destino)
 }
 
+/// O ficheiro de dentro do ZIP que serve para isto: do género certo e, entre esses, o maior (o completo, e não o corte de 30 s
+/// nem a miniatura). Fica ao lado do ZIP, com o nome dele. `None`: não há nenhum.
+fn do_zip(zip: &Path, uso: Uso) -> Result<Option<PathBuf>, String> {
+    const NAO_ABRIU: &str = "Não consegui abrir o ZIP da Envato";
+    let extensoes: &[&str] = match uso {
+        // O WAV e o MP3 da mesma música vêm muitas vezes juntos: o maior é o WAV, sem perdas.
+        Uso::Musica | Uso::Efeito | Uso::Voz => &["wav", "aif", "aiff", "flac", "mp3", "m4a"],
+        Uso::Video => &["mp4", "mov", "webm", "mxf"],
+        Uso::Imagem => &["jpg", "jpeg", "png", "webp"],
+    };
+    let ext = |n: &str| Path::new(n).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|_| NAO_ABRIU)?;
+    let mut melhor: Option<(usize, u64, String)> = None;
+    for i in 0..z.len() {
+        let f = z.by_index(i).map_err(|_| NAO_ABRIU)?;
+        let nome = f.name().replace('\\', "/");
+        let (curto, e) = (nome.rsplit('/').next().unwrap_or_default(), ext(&nome));
+        // O macOS mete lá cópias com «._» que não são nada.
+        if !f.is_file() || curto.starts_with('.') || nome.contains("__MACOSX") || !extensoes.contains(&e.as_str()) || biblioteca_nao_le(uso, curto) {
+            continue;
+        }
+        if melhor.as_ref().is_none_or(|m| f.size() > m.1) {
+            melhor = Some((i, f.size(), e));
+        }
+    }
+    let Some((i, _, e)) = melhor else { return Ok(None) };
+    let (destino, parcial) = (zip.with_extension(&e), zip.with_extension("parcial"));
+    let mut copiar = || -> std::io::Result<u64> {
+        use std::io::Read;
+        let mut de = z.by_index(i).map_err(std::io::Error::other)?.take(MAXIMO_BYTES);
+        let n = std::io::copy(&mut de, &mut std::fs::File::create(&parcial)?)?;
+        std::fs::rename(&parcial, &destino)?;
+        Ok(n)
+    };
+    copiar().map_err(|e| {
+        let _ = std::fs::remove_file(&parcial);
+        format!("{NAO_ABRIU} (disco cheio?): {e}")
+    })?;
+    Ok(Some(destino))
+}
+/// Um som ou vídeo que a biblioteca não conheça não entraria no vídeo.
+fn biblioteca_nao_le(uso: Uso, nome: &str) -> bool {
+    uso != Uso::Imagem && biblioteca::tipo_de(Path::new(nome)).is_none()
+}
+
 /// O que se descarregou, pronto a pôr no vídeo.
 fn preparar(lista: &Path, cache: &Path, caminho: &Path, uso: Uso, f: &FicheiroDaEnvato, certificado: Option<String>) -> Result<Guardado, String> {
     let nome = |c: &Path| c.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let e = |x: &str| caminho.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
     let base = Guardado { caminho: caminho.to_string_lossy().into_owned(), nome: nome(caminho), certificado: certificado.clone(), ..Default::default() };
     if e("zip") {
-        let aviso = format!("Veio num ZIP: abre-o, em {}, e junta o que está lá dentro.", caminho.display());
+        if let Some(dentro) = do_zip(caminho, uso)? {
+            return preparar(lista, cache, &dentro, uso, f, certificado);
+        }
+        let aviso = format!("Veio num ZIP sem nada que o editor saiba usar aqui. Está em {}.", caminho.display());
         return Ok(Guardado { aviso: Some(aviso), ..base });
     }
     let som = matches!(uso, Uso::Musica | Uso::Efeito | Uso::Voz);
@@ -416,7 +474,7 @@ fn preparar(lista: &Path, cache: &Path, caminho: &Path, uso: Uso, f: &FicheiroDa
 
 /// O certificado vai para «Certificados», com o nome do ficheiro a que pertence. Se falhar, o ficheiro serve na mesma.
 async fn guardar_certificado(http: &reqwest::Client, url: &str, de: &Path) -> Option<PathBuf> {
-    let url = endereco(url).ok()?;
+    let url = endereco_do_ficheiro(url).ok()?;
     let ext = Path::new(url.path()).extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| ["pdf", "txt"].contains(&e.as_str())).unwrap_or("pdf".into());
     let pasta = de.parent()?.join("Certificados");
     tokio::fs::create_dir_all(&pasta).await.ok()?;
@@ -515,8 +573,8 @@ async fn amostra(cache: &Path, url: &str, uso: Uso) -> Result<Amostra, Falha> {
 
 /// Quanto custa gerar isto. Não gasta.
 #[tauri::command]
-pub async fn hub_envato_custo(hub: tauri::State<'_, ClienteDoHub>, tipo: Uso, texto: String) -> Result<Custo, Falha> {
-    pedir(&hub, json!({ "accao": "custo", "tipo": tipo, "texto": texto })).await
+pub async fn hub_envato_custo(hub: tauri::State<'_, ClienteDoHub>, tipo: Uso, texto: String, formato: String) -> Result<Custo, Falha> {
+    pedir(&hub, json!({ "accao": "custo", "tipo": tipo, "texto": texto, "formato": formato })).await
 }
 
 /// Como está uma geração que ficou a fazer-se. Não gasta.
@@ -553,8 +611,12 @@ pub async fn hub_envato_gerar(
     tipo: Uso,
     texto: String,
     peca: Option<String>,
+    formato: String,
+    maximo: Option<f64>,
 ) -> Result<Geracao, Falha> {
-    pedir(&hub, json!({ "accao": "gerar", "pedido": pedido, "confirmado": confirmado, "tipo": tipo, "texto": texto, "peca": peca })).await
+    // A Envato só aceita um máximo inteiro.
+    let maximo = maximo.map(|m| m.ceil() as u64);
+    pedir(&hub, json!({ "formato": formato, "maximo": maximo, "accao": "gerar", "pedido": pedido, "confirmado": confirmado, "tipo": tipo, "texto": texto, "peca": peca })).await
 }
 
 /// Descarrega o que já se licenciou ou gerou para «Documentos/HN Estúdio/Envato» (pasta permanente: os projectos guardam o
@@ -562,7 +624,7 @@ pub async fn hub_envato_gerar(
 #[tauri::command]
 pub async fn hub_envato_guardar(app: tauri::AppHandle, ficheiro: FicheiroDaEnvato, uso: Uso) -> Result<Guardado, Falha> {
     let pasta = app.path().document_dir().map_err(|e| e.to_string())?.join("HN Estúdio").join("Envato");
-    let url = endereco(&ficheiro.url)?;
+    let url = endereco_do_ficheiro(&ficheiro.url)?;
     tokio::fs::create_dir_all(&pasta).await.map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
     let destino = caminho_livre(&pasta, &ficheiro)?;
     let http = cliente()?;
@@ -611,8 +673,11 @@ mod testes {
             assert!(endereco(bom).is_ok(), "{bom}");
         }
         for mau in ["http://app.envato.com/", "https://mauenvato.com/", "https://envato.com.mau.pt/", "https://envato.com:8443/", "https://envato.com@mau.pt/", "file:///c:/x", "x"] {
-            assert!(endereco(mau).is_err(), "{mau}");
+            assert!(endereco(mau).is_err() && endereco_do_ficheiro(mau).is_err(), "{mau}");
         }
+        // O armazém serve para descarregar, nunca para abrir no navegador.
+        let s3 = "https://x.s3.us-east-1.amazonaws.com/f?X-Amz-Signature=1";
+        assert!(endereco_do_ficheiro(s3).is_ok() && endereco(s3).is_err());
     }
 
     /// Volta com o `state` errado, depois com o certo; o Hub recebe o código e a mesma volta que se lhe disse.
@@ -708,7 +773,21 @@ mod testes {
         let efeito = gerar(&["sine=d=0.3"], "Sino.wav");
         assert!((250..=350).contains(&preparar(&lista, &cache, &efeito, Uso::Efeito, &ficheiro("Sino.wav"), None).unwrap().duracao_ms));
         assert_eq!(conhecidos().len(), 1);
-        std::fs::write(p.join("x.zip"), b"PK").unwrap();
+        // O que se licencia vem num ZIP: tira-se o ficheiro completo, não o corte nem o lixo do macOS.
+        let mut z = zip::ZipWriter::new(std::fs::File::create(p.join("Natal.zip")).unwrap());
+        let curto = gerar(&["sine=d=0.2"], "curto.wav");
+        let completo = gerar(&["sine=d=0.9"], "completo.wav");
+        for (nome, de) in [("../Natal/curto.wav", &curto), ("Natal/completo.wav", &completo), ("__MACOSX/Natal/._completo.wav", &completo), ("Natal/licenca.txt", &completo)] {
+            z.start_file(nome, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, &std::fs::read(de).unwrap()).unwrap();
+        }
+        z.finish().unwrap();
+        let g = preparar(&lista, &cache, &p.join("Natal.zip"), Uso::Efeito, &ficheiro("Natal.zip"), None).unwrap();
+        assert_eq!((g.caminho.clone(), g.serve), (p.join("Natal.wav").to_string_lossy().into_owned(), true));
+        assert!((850..=950).contains(&g.duracao_ms), "{}", g.duracao_ms);
+        let mut z = zip::ZipWriter::new(std::fs::File::create(p.join("x.zip")).unwrap());
+        z.start_file("fonte.psd", zip::write::SimpleFileOptions::default()).unwrap();
+        z.finish().unwrap();
         let z = preparar(&lista, &cache, &p.join("x.zip"), Uso::Musica, &ficheiro("x.zip"), None).unwrap();
         assert!(!z.serve && z.aviso.unwrap().contains("ZIP"));
         std::fs::remove_dir_all(p).unwrap();

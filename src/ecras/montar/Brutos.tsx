@@ -1,11 +1,9 @@
 // Separador Plano: os brutos do projecto (importar, curva de cor, tirar), as cópias no Hub e o estado do ffmpeg.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import { cadenciaAoImportar } from "../corte/cadencia";
-import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
+import type { Bruto, Projecto } from "../corte/projecto";
 import {
   brutosFontes,
-  brutosImportar,
   duracao,
   EXTENSOES_GRAVADOR,
   EXTENSOES_VIDEO,
@@ -19,6 +17,8 @@ import {
 import { Botao } from "../base/componentes";
 import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
 import type { NoMontar } from "./contexto";
+import { importarBrutos, useImportacao } from "./importacao";
+import { usePreparacao } from "../corte/visorEventos";
 import { calados, gravacoesSem, temImagem } from "../camaras/camaras"; // várias câmaras
 
 export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
@@ -33,9 +33,8 @@ export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
 
 function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: Projecto) => Projecto) => void }) {
   const { projecto, alterar } = props;
-  const [aImportar, setAImportar] = useState(0);
-  const [erros, setErros] = useState<{ caminho: string; erro: string }[]>([]);
-  const [avisos, setAvisos] = useState<{ caminho: string; aviso: string }[]>([]);
+  const { aLer, erros, avisos, naRede } = useImportacao(projecto.id);
+  const preparar = usePreparacao();
   const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
 
   const soImagem = calados(projecto);
@@ -69,27 +68,7 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
     if (!escolha) return;
     const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
     if (lista.length === 0) return;
-    setAImportar(lista.length);
-    setErros([]);
-    setAvisos([]);
-    try {
-      // Com o id da peça, a F2 avisa quando o QR da claquete é de outra peça (e não preenche a cena).
-      const r = await brutosImportar(lista, projecto.peca.id_hub);
-      setAvisos(r.flatMap((i) => (i.aviso ? [{ caminho: i.caminho, aviso: i.aviso }] : [])));
-      const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
-      setErros(r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])));
-      // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
-      if (novos.length) {
-        await alterarProjecto(props.caminho, projecto.id, (p) => cadenciaAoImportar({
-          ...p,
-          brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id))],
-        }));
-      }
-    } catch (e) {
-      setErros([{ caminho: "", erro: String(e) }]);
-    } finally {
-      setAImportar(0);
-    }
+    await importarBrutos(projecto, props.caminho, lista);
   };
 
   const mudarCurva = (id: string, curva: string) =>
@@ -141,10 +120,22 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
               : `${projecto.brutos.length} importado${projecto.brutos.length === 1 ? "" : "s"}`}
           </div>
         </div>
-        <Botao variante={projecto.brutos.length === 0 ? "principal" : "secundario"} onClick={importar} disabled={aImportar > 0}>
-          {aImportar > 0 ? `A ler ${aImportar}…` : "Importar brutos"}
+        <Botao variante={projecto.brutos.length === 0 ? "principal" : "secundario"} onClick={importar} disabled={aLer !== null}>
+          {aLer ? "A importar…" : "Importar brutos"}
         </Botao>
       </div>
+
+      {aLer && (
+        <Barra fraccao={aLer.fraccao || null} nome="Importação dos brutos">
+          {[`A ler os vídeos: ${aLer.prontos} de ${aLer.total}`, aLer.nome, aLer.falta].filter(Boolean).join(" · ")}
+        </Barra>
+      )}
+      {!aLer && preparar && (
+        <Barra fraccao={preparar.fraccao || null} nome="Preparação dos brutos">
+          {`A preparar para ver: ${preparar.prontos} de ${preparar.total}. Já podes trabalhar.`}
+          {naRede && " Estão na rede, por isso demora mais. Os originais ficam onde estão."}
+        </Barra>
+      )}
 
       {emFalta.length > 0 && (
         <p className="corte-aviso">
@@ -197,6 +188,18 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
         </div>
       )}
     </section>
+  );
+}
+
+function Barra({ fraccao, nome, children }: { fraccao: number | null; nome: string; children: ReactNode }) {
+  const pct = fraccao == null ? undefined : Math.round(fraccao * 100);
+  return (
+    <div className="corte-pilha-curta">
+      <div className="mut" role="status">{children}</div>
+      <div className="corte-barra" role="progressbar" aria-label={nome} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className={pct === undefined ? "indeterminada" : ""} style={{ width: pct === undefined ? "30%" : `${pct}%` }} />
+      </div>
+    </div>
   );
 }
 

@@ -99,3 +99,8 @@ test("o material deles sem etiqueta de cor é de ecrã; o que a traz fica como e
   assert.deepEqual(x.trechoDeAmbiente(12_000), { inicio_ms: 0, fim_ms: 4000 });
   assert.deepEqual(x.trechoDeAmbiente(1500), { inicio_ms: 0, fim_ms: 1500 });
 });
+
+test("o que se gera pede-se no formato do vídeo onde entra", async () => {
+  const { formatoDe } = await import("../src/ecras/envato/termos.ts");
+  assert.deepEqual([[1080, 1920], [1080, 1350], [1920, 1080], [1080, 1080]].map(([largura, altura]) => formatoDe({ largura, altura })), ["9:16", "9:16", "16:9", "1:1"]);
+});

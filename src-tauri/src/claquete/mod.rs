@@ -103,6 +103,8 @@ type Aviso = Box<dyn Fn(&str) + Send + Sync>;
 pub struct Nucleo {
     pub dados: Mutex<Dados>,
     ficheiro: Option<PathBuf>,
+    /// Um a gravar de cada vez: vários brutos importam-se ao mesmo tempo.
+    gravar: Mutex<()>,
     pub emparelhamento: Mutex<Emparelhamento>,
     ficheiro_telemovel: Option<PathBuf>,
     aviso: Option<Aviso>,
@@ -114,6 +116,7 @@ impl Nucleo {
         Nucleo {
             dados: Mutex::new(dados),
             ficheiro: None,
+            gravar: Mutex::new(()),
             emparelhamento: Mutex::new(Emparelhamento::novo()),
             ficheiro_telemovel: None,
             aviso: None,
@@ -138,6 +141,7 @@ impl Nucleo {
             emparelhamento: Mutex::new(Emparelhamento::de_ficheiro(&ficheiro_telemovel)),
             ficheiro_telemovel: Some(ficheiro_telemovel),
             ficheiro: Some(ficheiro),
+            gravar: Mutex::new(()),
             aviso: Some(aviso),
         }
     }
@@ -151,6 +155,7 @@ impl Nucleo {
     /// Guarda e avisa o ecrã. Chamar sempre depois de mudar `dados`.
     pub fn mudou(&self) {
         if let Some(f) = &self.ficheiro {
+            let _um_de_cada_vez = self.gravar.lock().unwrap_or_else(|e| e.into_inner());
             let texto = serde_json::to_string_pretty(&*self.dados.lock().unwrap()).unwrap_or_default();
             if let Err(e) = guardar(f, &texto) {
                 eprintln!("claquete: não consegui guardar {}: {e}", f.display());
@@ -353,7 +358,7 @@ pub async fn claquete_ler_brutos(
         for caminho in caminhos {
             let amostra = ruido::amostra_de_ruido(Path::new(&caminho));
             n.dados.lock().unwrap().guardar_amostra(&caminho, amostra);
-            let r = match leitor::ler_qr_do_bruto(&ffmpeg, Path::new(&caminho)) {
+            let r = match leitor::ler_qr_do_bruto(&ffmpeg, Path::new(&caminho), None) {
                 Ok(Some(claquete)) => {
                     let res = n.dados.lock().unwrap().arrumar_bruto(&claquete, &caminho);
                     match res {
@@ -402,13 +407,15 @@ impl From<&RefClaquete> for crate::projecto::Claquete {
 /// Para a F1, ao importar um bruto no projecto: lê o QR, arruma o bruto na lista de planos
 /// e devolve o que vai para `brutos[].claquete` do projecto. `Ok(None)` = sem claquete.
 /// A peça do QR vem em `RefClaquete::peca_id` (= `peca.id_hub`), para a F1 avisar se for de outra peça.
-pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path) -> Result<Option<RefClaquete>, String> {
+/// `passo` avisa que o silêncio da sala já está visto (falta o QR).
+pub fn ler_e_arrumar(app: &AppHandle, caminho: &Path, duracao_ms: i64, passo: &dyn Fn()) -> Result<Option<RefClaquete>, String> {
     let estado = app.state::<EstadoClaquete>();
     let n = estado.nucleo(app);
     let c = caminho.to_string_lossy();
     let amostra = ruido::amostra_de_ruido(caminho);
     n.dados.lock().unwrap().guardar_amostra(&c, amostra);
-    let Some(r) = leitor::ler_qr_do_bruto(&leitor::localizar_ffmpeg(), caminho)? else {
+    passo();
+    let Some(r) = leitor::ler_qr_do_bruto(&leitor::localizar_ffmpeg(), caminho, Some(duracao_ms))? else {
         // Entrou no projecto sem claquete: fica em «Por arrumar» no ecrã «Planos».
         let m = format!("sem claquete nos primeiros {} s", leitor::SEGUNDOS_A_PROCURAR);
         n.dados.lock().unwrap().juntar_por_arrumar(&c, &m);

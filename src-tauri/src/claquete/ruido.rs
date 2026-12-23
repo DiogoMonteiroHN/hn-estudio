@@ -27,10 +27,26 @@ pub fn escolher(silencios: &[(i64, i64)]) -> Option<Trecho> {
     Some(Trecho { inicio_ms: i, fim_ms: fim })
 }
 
+/// O que se ouve: chega para o silêncio e o princípio da fala. Antes ouvia-se o bruto inteiro, duas vezes, e numa aula ou num
+/// disco de rede isso era quase todo o tempo da importação.
+const A_OUVIR_S: &str = "20";
+
 /// Amostra de ruído no início do bruto, se houver. Erros do ffmpeg = sem amostra (não impede a importação).
 pub fn amostra_de_ruido(bruto: &Path) -> Option<Trecho> {
-    let s = crate::corte::audio::silencios(bruto, SEM_FIM, DURACAO_MINIMA_MS).ok()?;
-    escolher(&s)
+    // Um bocado de som neste computador: o detector passa por ele duas vezes, o bruto só se lê uma.
+    let som = std::env::temp_dir().join(format!("hn-sala-{}.wav", crate::projecto::novo_id()));
+    let r = crate::corte::ferramentas::comando("ffmpeg")
+        .args(["-v", "error", "-y", "-nostdin", "-t", A_OUVIR_S, "-i"])
+        .arg(bruto)
+        .args(["-vn", "-c:a", "pcm_s16le"])
+        .arg(&som)
+        .output();
+    let s = match r {
+        Ok(r) if r.status.success() => crate::corte::audio::silencios(&som, SEM_FIM, DURACAO_MINIMA_MS).ok(),
+        _ => None,
+    };
+    let _ = std::fs::remove_file(&som);
+    escolher(&s?)
 }
 
 #[cfg(test)]

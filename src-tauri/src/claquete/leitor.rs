@@ -36,30 +36,90 @@ fn comando(ffmpeg: &Path) -> Command {
     c
 }
 
-/// Lê o QR de um bruto. `Ok(None)` = não há claquete nos primeiros segundos.
+/// Lê o QR de um bruto. `Ok(None)` = não há claquete nos primeiros segundos. `duracao_ms`: a do bruto, se já se souber.
 ///
-/// 1.ª passagem: 4 fotogramas/s reduzidos a 1280 px (rápida). Se nada e o bruto for maior do que isso,
-/// 2.ª passagem: 2 fotogramas/s até 3840 px — um QR pequeno num 4K fica com quadrados de 2 px depois de
-/// reduzido e só se lê na resolução original. Só corre nos brutos sem QR à 1.ª.
-pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path) -> Result<Option<RefClaquete>, String> {
-    let (r, maior_largura) = passagem(ffmpeg, bruto, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA)?;
-    if r.is_some() || maior_largura < LARGURA_MAXIMA as usize {
-        return Ok(r);
+/// Primeiro só as imagens-chave: numa câmara há uma a cada meio segundo, e o ffmpeg salta o resto sem o ler do disco
+/// (medido a 23/12/2026 num 4K a 100 Mbit/s: 8 MB em vez de 2 × 107 MB, 0,4 s em vez de 4,9 s). Num vídeo com poucas
+/// (telemóvel, gravação de ecrã) lê-se como antes, tudo: 4 fotogramas/s reduzidos a 1280 px e, se nada e o bruto for
+/// maior do que isso, 2 fotogramas/s até 3840 px.
+pub fn ler_qr_do_bruto(ffmpeg: &Path, bruto: &Path, duracao_ms: Option<i64>) -> Result<Option<RefClaquete>, String> {
+    if let Ok(p) = pelas_chaves(ffmpeg, bruto) {
+        let procurados = duracao_ms.filter(|d| *d > 0).map_or(SEGUNDOS_A_PROCURAR as f64, |d| (d as f64 / 1000.0).min(SEGUNDOS_A_PROCURAR as f64));
+        if p.achado.is_some() || (p.fotogramas > 0 && p.fotogramas as f64 >= procurados * CHAVES_QUE_CHEGAM) {
+            return Ok(p.achado);
+        }
     }
-    Ok(passagem(ffmpeg, bruto, 2, LARGURA_SEGUNDA_PASSAGEM)?.0)
+    let p = passagem(ffmpeg, bruto, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA)?;
+    if p.achado.is_some() || p.largura < LARGURA_MAXIMA as usize {
+        return Ok(p.achado);
+    }
+    Ok(passagem(ffmpeg, bruto, 2, LARGURA_SEGUNDA_PASSAGEM)?.achado)
 }
+
+/// Imagens-chave por segundo que chegam para não perder uma claquete (a 2.ª passagem também via 2 por segundo).
+const CHAVES_QUE_CHEGAM: f64 = 1.5;
 
 const LARGURA_SEGUNDA_PASSAGEM: u32 = 3840;
 
-/// Uma leitura dos primeiros segundos. Devolve o QR (se houver) e a largura dos fotogramas lidos.
-fn passagem(ffmpeg: &Path, bruto: &Path, fps: u32, largura_max: u32) -> Result<(Option<RefClaquete>, usize), String> {
+/// O que uma leitura viu: o QR (se houver), quantos fotogramas e a largura deles.
+#[derive(Debug, PartialEq)]
+struct Passagem {
+    achado: Option<RefClaquete>,
+    fotogramas: usize,
+    largura: usize,
+}
+
+/// Uma leitura dos primeiros segundos, com todas as imagens.
+fn passagem(ffmpeg: &Path, bruto: &Path, fps: u32, largura_max: u32) -> Result<Passagem, String> {
     let filtro = format!("fps={fps},scale='min({largura_max},iw)':-2,format=gray");
+    correr(ffmpeg, bruto, &[], &filtro, &mut |l, a, px| procurar_qr(l, a, px))
+}
+
+/// Só as imagens-chave, no máximo duas por segundo (há câmaras em que todas o são), no tamanho original até 3840 px. Cada uma
+/// procura-se primeiro reduzida, que é rápido, e logo a seguir inteira: um QR pequeno só se lê assim.
+fn pelas_chaves(ffmpeg: &Path, bruto: &Path) -> Result<Passagem, String> {
+    let filtro = format!("select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.45)',scale='min({LARGURA_SEGUNDA_PASSAGEM},iw)':-2,format=gray");
+    correr(ffmpeg, bruto, &["-discard:v", "nokey", "-skip_frame", "nokey"], &filtro, &mut |l, a, px| {
+        let vezes = l.div_ceil(LARGURA_MAXIMA as usize);
+        if vezes > 1 {
+            let (l2, a2, menor) = reduzir(l, a, &px, vezes);
+            if let Some(r) = procurar_qr(l2, a2, menor) {
+                return Some(r);
+            }
+        }
+        procurar_qr(l, a, px)
+    })
+}
+
+/// Média de quadrados `n`×`n`.
+fn reduzir(l: usize, a: usize, px: &[u8], n: usize) -> (usize, usize, Vec<u8>) {
+    let (l2, a2) = (l / n, a / n);
+    let mut out = Vec::with_capacity(l2 * a2);
+    for y in 0..a2 {
+        for x in 0..l2 {
+            let soma: u32 = (0..n).map(|dy| px[(y * n + dy) * l + x * n..][..n].iter().map(|p| *p as u32).sum::<u32>()).sum();
+            out.push((soma / (n * n) as u32) as u8);
+        }
+    }
+    (l2, a2, out)
+}
+
+/// Corre o ffmpeg nos primeiros segundos e entrega os fotogramas a `procurar`, até ele achar.
+fn correr(
+    ffmpeg: &Path,
+    bruto: &Path,
+    antes: &[&str],
+    filtro: &str,
+    procurar: &mut dyn FnMut(usize, usize, Vec<u8>) -> Option<RefClaquete>,
+) -> Result<Passagem, String> {
     let mut filho = comando(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-t"])
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+        .args(antes)
+        .arg("-t")
         .arg(SEGUNDOS_A_PROCURAR.to_string())
         .arg("-i")
         .arg(bruto)
-        .args(["-an", "-vf", &filtro, "-f", "image2pipe", "-vcodec", "pgm", "-"])
+        .args(["-an", "-vf", filtro, "-fps_mode", "passthrough", "-f", "image2pipe", "-vcodec", "pgm", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -67,32 +127,27 @@ fn passagem(ffmpeg: &Path, bruto: &Path, fps: u32, largura_max: u32) -> Result<(
         .map_err(|e| format!("não consegui abrir o ffmpeg ({}): {e}", ffmpeg.display()))?;
 
     let mut saida = BufReader::new(filho.stdout.take().expect("stdout com pipe"));
-    let mut largura = 0usize;
-    let mut algum_fotograma = false;
-    let mut achado = None;
+    let mut p = Passagem { achado: None, fotogramas: 0, largura: 0 };
     while let Some((l, a, pixeis)) = ler_pgm(&mut saida)? {
-        algum_fotograma = true;
-        largura = largura.max(l);
-        if let Some(r) = procurar_qr(l, a, pixeis) {
-            achado = Some(r);
-            break;
+        p.fotogramas += 1;
+        p.largura = p.largura.max(l);
+        p.achado = procurar(l, a, pixeis);
+        if p.achado.is_some() {
+            let _ = filho.kill();
+            let _ = filho.wait();
+            return Ok(p);
         }
-    }
-    if achado.is_some() {
-        let _ = filho.kill();
-        let _ = filho.wait();
-        return Ok((achado, largura));
     }
     let mut erro = String::new();
     if let Some(mut e) = filho.stderr.take() {
         let _ = e.read_to_string(&mut erro);
     }
     let estado = filho.wait().map_err(|e| e.to_string())?;
-    if !estado.success() && !algum_fotograma {
+    if !estado.success() && p.fotogramas == 0 {
         let erro = erro.lines().last().unwrap_or("").trim().to_string();
         return Err(format!("o ffmpeg não conseguiu ler o ficheiro: {erro}"));
     }
-    Ok((None, largura))
+    Ok(p)
 }
 
 /// Lê um PGM binário (P5) do tubo. `Ok(None)` no fim do tubo.
@@ -407,7 +462,7 @@ mod testes {
             .status()
             .unwrap();
         assert!(estado.success());
-        assert_eq!(ler_qr_do_bruto(&ffmpeg, &video).unwrap(), Some(r));
+        assert_eq!(ler_qr_do_bruto(&ffmpeg, &video, None).unwrap(), Some(r));
 
         // QR pequeno num 4K: quadrados de 5 px no original, ~1,7 px depois de reduzido a 1280 (só a 2.ª passagem lê).
         let pequeno = RefClaquete { peca_id: "exemplo-1".into(), cena: 1, plano: 2, take: 9 };
@@ -429,15 +484,17 @@ mod testes {
         let estado = Command::new(&ffmpeg)
             .args(["-y", "-loglevel", "error", "-loop", "1", "-t", "2", "-r", "25", "-i"])
             .arg(&pgm4k)
-            .args(["-vf", "pad=3840:2160:1700:900:gray,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18"])
+            .args(["-vf", "pad=3840:2160:1700:900:gray,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-g", "12"])
             .arg(&video4k)
             .status()
             .unwrap();
         assert!(estado.success());
-        let (primeira, largura) = passagem(&ffmpeg, &video4k, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA).unwrap();
-        assert_eq!((primeira, largura), (None, 1280), "este caso tem de precisar da 2.ª passagem");
+        let primeira = passagem(&ffmpeg, &video4k, FOTOGRAMAS_POR_SEGUNDO, LARGURA_MAXIMA).unwrap();
+        assert_eq!((primeira.achado, primeira.largura), (None, 1280), "este caso tem de precisar do tamanho inteiro");
+        let chaves = pelas_chaves(&ffmpeg, &video4k).unwrap();
+        assert_eq!((chaves.achado.as_ref(), chaves.fotogramas), (Some(&pequeno), 1), "acha-se logo na primeira imagem-chave");
         let inicio = std::time::Instant::now();
-        assert_eq!(ler_qr_do_bruto(&ffmpeg, &video4k).unwrap(), Some(pequeno));
+        assert_eq!(ler_qr_do_bruto(&ffmpeg, &video4k, Some(2000)).unwrap(), Some(pequeno));
         eprintln!("4K: lido em {:?}", inicio.elapsed());
 
         let sem = pasta.join("sem.mp4");
@@ -446,8 +503,8 @@ mod testes {
             .arg(&sem)
             .status()
             .unwrap();
-        assert_eq!(ler_qr_do_bruto(&ffmpeg, &sem).unwrap(), None);
-        assert!(ler_qr_do_bruto(&ffmpeg, &pasta.join("nao-existe.mp4")).is_err());
+        assert_eq!(ler_qr_do_bruto(&ffmpeg, &sem, None).unwrap(), None);
+        assert!(ler_qr_do_bruto(&ffmpeg, &pasta.join("nao-existe.mp4"), None).is_err());
         let _ = std::fs::remove_dir_all(&pasta);
     }
 }

@@ -9,6 +9,8 @@ export interface Importado {
   erro: string | null;
   /** F2: o QR do bruto é de outra peça — a cena/plano não foram usados (mostrar ao Davi). */
   aviso: string | null;
+  /** Está numa pasta da rede (NAS). */
+  na_rede: boolean;
 }
 
 type Resultado<T> = { Ok: T } | { Err: string };
@@ -19,8 +21,8 @@ export interface EstadoFerramentas {
 }
 
 /** `pecaIdHub`: a peça do Hub deste projecto, para recusar a claquete de um QR de outra peça. */
-export const brutosImportar = (caminhos: string[], pecaIdHub?: string | null) =>
-  invoke<Importado[]>("brutos_importar", { caminhos, pecaIdHub: pecaIdHub ?? null });
+export const brutosImportar = (caminhos: string[], pecaIdHub?: string | null, pedido?: string) =>
+  invoke<Importado[]>("brutos_importar", { caminhos, pecaIdHub: pecaIdHub ?? null, pedido: pedido ?? null });
 export const ferramentasEstado = () => invoke<EstadoFerramentas>("ferramentas_estado");
 export const ficheirosExistem = (caminhos: string[]) => invoke<boolean[]>("ficheiros_existem", { caminhos });
 

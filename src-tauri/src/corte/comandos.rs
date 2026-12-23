@@ -1,5 +1,9 @@
 //! Comandos do Tauri do primeiro corte (chamados pelo ecrã com `invoke`).
 
+use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
 use serde::Serialize;
 
 use super::{ferramentas, importar};
@@ -10,25 +14,85 @@ pub struct ImportadoComAviso {
     #[serde(flatten)]
     pub importado: importar::Importado,
     pub aviso: Option<String>,
+    pub na_rede: bool,
+}
+
+/// Quantos brutos se lêem ao mesmo tempo. Cada um passa a maior parte do tempo à espera do disco ou da rede.
+const AO_MESMO_TEMPO: usize = 3;
+/// Dados do vídeo, silêncio da sala, claquete.
+const PASSOS: usize = 3;
+
+/// Evento `importar-progresso`: `prontos` de `total`, e `fraccao` do trabalho todo.
+#[derive(Clone, Serialize)]
+struct ProgressoDaImportacao {
+    pedido: String,
+    prontos: usize,
+    total: usize,
+    fraccao: f64,
+    nome: String,
+    segundos_restantes: Option<u64>,
+}
+
+/// Faz `trabalho` a cada item, `ao_mesmo_tempo` de cada vez, e devolve os resultados pela ordem dos itens.
+fn varios<T: Sync, R: Send>(itens: &[T], ao_mesmo_tempo: usize, trabalho: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let seguinte = AtomicUsize::new(0);
+    let feitos: Vec<Mutex<Option<R>>> = itens.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..ao_mesmo_tempo.min(itens.len()) {
+            s.spawn(|| loop {
+                let i = seguinte.fetch_add(1, Ordering::Relaxed);
+                let Some(x) = itens.get(i) else { break };
+                let r = trabalho(x);
+                *feitos[i].lock().unwrap() = Some(r);
+            });
+        }
+    });
+    feitos.into_iter().filter_map(|m| m.into_inner().unwrap()).collect()
 }
 
 /// Importa os ficheiros escolhidos. Corre fora da linha do ecrã (o ffprobe pode demorar em discos lentos).
 /// Também lê a claquete QR de cada bruto (F2) e escreve cena/plano/take em `bruto.claquete` — só se o QR for da
 /// peça deste projecto (`peca_id_hub`); se for de outra, não se usa e volta um `aviso` para o ecrã.
+/// Com `pedido`, vai dizendo como corre (`importar-progresso`).
 #[tauri::command]
 pub async fn brutos_importar(
     app: tauri::AppHandle,
     caminhos: Vec<String>,
     peca_id_hub: Option<String>,
+    pedido: Option<String>,
 ) -> Result<Vec<ImportadoComAviso>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let r = importar::importar(&caminhos);
-        let mut v = Vec::with_capacity(r.len());
-        for mut i in r {
+        let inicio = std::time::Instant::now();
+        let (passos, prontos) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let total = caminhos.len();
+        let avisar = |caminho: &str| {
+            let Some(pedido) = &pedido else { return };
+            let fraccao = passos.load(Ordering::Relaxed) as f64 / (total * PASSOS).max(1) as f64;
+            let _ = app.emit("importar-progresso", ProgressoDaImportacao {
+                pedido: pedido.clone(),
+                prontos: prontos.load(Ordering::Relaxed),
+                total,
+                fraccao,
+                nome: std::path::Path::new(caminho).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                // Com menos do que isto feito, a conta salta muito.
+                segundos_restantes: (fraccao > 0.15).then(|| (inicio.elapsed().as_secs_f64() * (1.0 - fraccao) / fraccao) as u64),
+            });
+        };
+        varios(&caminhos, AO_MESMO_TEMPO, |c| {
+            let caminho = std::path::Path::new(c);
+            let dados = Cell::new(0);
+            let passo = || {
+                dados.set(dados.get() + 1);
+                passos.fetch_add(1, Ordering::Relaxed);
+                avisar(c);
+            };
+            avisar(c);
+            let mut i = importar::importar(std::slice::from_ref(c)).remove(0);
+            passo();
             let mut aviso = None;
             if let Some(b) = i.bruto.as_mut() {
                 // Sem QR ou erro a ler: o bruto entra na mesma, sem claquete (arruma-se à mão no ecrã da F2).
-                if let Ok(Some(q)) = crate::claquete::ler_e_arrumar(&app, std::path::Path::new(&i.caminho)) {
+                if let Ok(Some(q)) = crate::claquete::ler_e_arrumar(&app, caminho, b.media.duracao_ms, &passo) {
                     let outra = crate::claquete::titulo_da_peca(&app, &q.peca_id);
                     match crate::claquete::claquete_para_o_projecto(&q, peca_id_hub.as_deref(), outra) {
                         Ok(c) => b.claquete = Some(c),
@@ -36,13 +100,16 @@ pub async fn brutos_importar(
                     }
                 }
                 // Silêncio da sala no início do bruto (F2): amostra de ruído para limpar o som mais tarde.
-                if let Some(r) = crate::claquete::amostra_de_ruido_guardada(&app, std::path::Path::new(&i.caminho)) {
+                if let Some(r) = crate::claquete::amostra_de_ruido_guardada(&app, caminho) {
                     b.ruido_da_sala = Some(crate::projecto::Trecho { inicio_ms: r.inicio_ms, fim_ms: r.fim_ms });
                 }
             }
-            v.push(ImportadoComAviso { importado: i, aviso });
-        }
-        v
+            passos.fetch_add(PASSOS - dados.get(), Ordering::Relaxed);
+            prontos.fetch_add(1, Ordering::Relaxed);
+            avisar(c);
+            let na_rede = importar::na_rede(caminho);
+            ImportadoComAviso { importado: i, aviso, na_rede }
+        })
     })
     .await
     .map_err(|e| e.to_string())
@@ -586,6 +653,21 @@ pub fn corte_legendas_verificar(projecto: Projecto) -> VerificacaoLegendas {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn varios_ao_mesmo_tempo_saem_pela_ordem() {
+        let agora = AtomicUsize::new(0);
+        let maximo = AtomicUsize::new(0);
+        let r = varios(&[30u64, 1, 20, 1, 1, 10], 3, |ms| {
+            maximo.fetch_max(agora.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(*ms));
+            agora.fetch_sub(1, Ordering::SeqCst);
+            ms * 2
+        });
+        assert_eq!(r, [60, 2, 40, 2, 2, 20]);
+        assert!((2..=3).contains(&maximo.load(Ordering::SeqCst)));
+        assert!(varios(&[] as &[u8], 3, |x| *x).is_empty());
+    }
 
     /// Defeito 6: um vídeo sem faixa de som fazia falhar a extracção da voz e nunca entrava na linha do tempo.
     #[test]

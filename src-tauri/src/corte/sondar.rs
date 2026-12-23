@@ -216,9 +216,54 @@ pub fn cor_do_xml_sony(texto: &str, fonte: &str) -> Option<Cor> {
     Some(Cor { curva: Some(curva), gamut, fonte: Some(fonte.into()) })
 }
 
-/// Lê até `n` bytes do início e do fim do ficheiro, à procura do XML embutido.
+fn xml_em(buf: &[u8]) -> Option<String> {
+    let i = encontrar(buf, b"<NonRealTimeMeta")?;
+    let fim = encontrar(&buf[i..], b"</NonRealTimeMeta>").map(|j| i + j + 18).unwrap_or(buf.len().min(i + 64 * 1024));
+    Some(String::from_utf8_lossy(&buf[i..fim]).into_owned())
+}
+
+/// As caixas de um MP4/MOV (posição e tamanho), menos a da imagem e do som. `None` se não for um, ou estiver a meio.
+fn caixas_sem_a_imagem(f: &mut File, tamanho: u64) -> Option<Vec<(u64, u64)>> {
+    let mut v = Vec::new();
+    let mut pos = 0u64;
+    while pos < tamanho {
+        let mut c = [0u8; 16];
+        f.seek(SeekFrom::Start(pos)).ok()?;
+        f.read_exact(&mut c[..8]).ok()?;
+        let n = match u32::from_be_bytes(c[..4].try_into().ok()?) {
+            0 => tamanho - pos,
+            1 => {
+                f.read_exact(&mut c[8..]).ok()?;
+                u64::from_be_bytes(c[8..].try_into().ok()?)
+            }
+            n => u64::from(n),
+        };
+        let fim = pos.checked_add(n).filter(|fim| n >= 8 && *fim <= tamanho)?;
+        if !c[4..8].iter().all(|b| b.is_ascii_graphic() || *b == b' ' || *b == 0xa9) || v.len() > 200 {
+            return None;
+        }
+        if &c[4..8] != b"mdat" {
+            v.push((pos, n));
+        }
+        pos = fim;
+    }
+    v.sort_by_key(|(_, n)| *n); // o XML vem numa caixa pequena; o índice da imagem pode ter vários MB
+    Some(v)
+}
+
+/// O XML embutido. Num MP4 vai-se direito às caixas onde pode estar; noutro ficheiro lêem-se 8 MB do início e do fim.
 fn procurar_xml_embutido(caminho: &Path) -> Option<String> {
     const N: u64 = 8 * 1024 * 1024;
+    let mut mp4 = File::open(caminho).ok()?;
+    let inteiro = mp4.metadata().ok()?.len();
+    if let Some(caixas) = caixas_sem_a_imagem(&mut mp4, inteiro) {
+        return caixas.into_iter().find_map(|(pos, n)| {
+            mp4.seek(SeekFrom::Start(pos)).ok()?;
+            let mut buf = Vec::new();
+            (&mut mp4).take(n.min(64 * 1024 * 1024)).read_to_end(&mut buf).ok()?;
+            xml_em(&buf)
+        });
+    }
     let mut f = File::open(caminho).ok()?;
     let tamanho = f.metadata().ok()?.len();
     let mut pedacos = vec![0u64];
@@ -229,9 +274,8 @@ fn procurar_xml_embutido(caminho: &Path) -> Option<String> {
         f.seek(SeekFrom::Start(inicio)).ok()?;
         let mut buf = Vec::with_capacity(N.min(tamanho) as usize);
         (&mut f).take(N).read_to_end(&mut buf).ok()?;
-        if let Some(i) = encontrar(&buf, b"<NonRealTimeMeta") {
-            let fim = encontrar(&buf[i..], b"</NonRealTimeMeta>").map(|j| i + j + 18).unwrap_or(buf.len().min(i + 64 * 1024));
-            return Some(String::from_utf8_lossy(&buf[i..fim]).into_owned());
+        if let Some(x) = xml_em(&buf) {
+            return Some(x);
         }
     }
     None
@@ -324,6 +368,12 @@ mod testes {
         let cor = cor_da_sony(&clip2).unwrap();
         assert_eq!(cor.fonte.as_deref(), Some("xml-sony-embutido"));
         assert_eq!(cor.curva.as_deref(), Some("s-log3"));
+        // Num MP4 a sério: a imagem não se lê, e o XML da caixa «meta» acha-se
+        let caixa = |tipo: &[u8; 4], dentro: &[u8]| [&(dentro.len() as u32 + 8).to_be_bytes()[..], tipo, dentro].concat();
+        let engodo = XML_SONY.replace("s-log3-cine", "s-log2");
+        let clip4 = pasta.join("C0015.MP4");
+        std::fs::write(&clip4, [caixa(b"ftyp", b"XAVC"), caixa(b"mdat", engodo.as_bytes()), caixa(b"moov", &[0; 500]), caixa(b"meta", XML_SONY.as_bytes())].concat()).unwrap();
+        assert_eq!(cor_da_sony(&clip4).unwrap().curva.as_deref(), Some("s-log3"));
         // Sem nada
         let clip3 = pasta.join("C0014.MP4");
         std::fs::write(&clip3, b"nada").unwrap();

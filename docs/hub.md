@@ -122,17 +122,16 @@ subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
   resultado, cor e pessoas nunca se geram em imagem nem vídeo: recusa o editor e recusa o Hub. É uma lista de palavras: trava o engano.
 - **O que entra** leva origem, licença, certificado (na pasta «Certificados») e «feito com IA»: música em `ritmo`, efeitos e vozes em
   `sons`, vídeos e imagens em `ritmo.fontes`. Uma imagem entra como plano parado. Os ficheiros ficam em «Documentos/HN Estúdio/Envato»;
-  um ZIP fica lá, por abrir.
+  de um ZIP tira-se o ficheiro que serve, e o ZIP fica lá.
 - **Para a IA que monta** propor ambiente: `pedirAmbiente()` em `src/ecras/envato/pedido.ts`. Preenche o cartão; não gasta nem põe nada.
-- 🔴 **Por provar:** só correu contra uma Envato a fingir. Os nomes e campos das ferramentas verdadeiras não se conhecem.
+- **As ferramentas verdadeiras** conhecem-se desde 23/12/2026 (80, guardadas ao ligar a primeira conta). O preço pede-se à própria ferramenta de gerar
+  com `dry_run`; gerar devolve um trabalho, por que se pergunta de 10 em 10 s; o ficheiro pede-se à parte. O que se licencia vem quase sempre num
+  **ZIP**, e o editor tira de lá sozinho o ficheiro que serve.
+- 🔴 **Por provar com a conta verdadeira:** a Envato não declara os campos das respostas. Uma que o Hub não perceba deixa a forma dela (nomes dos
+  campos, sem conteúdo) em `editor_envato_config.ferramentas`, com o nome «resposta de …»: é com isso que se acerta `_shared/editorEnvato.ts`.
 
 ### O que falta, por esta ordem
-1. A pessoa que está na lista entra na conta Envato dela, em Hoje: «Ligar a minha conta». É aí que se regista a nossa aplicação na Envato.
-   Lido a 23/12/2026 no que a Envato publica (`/.well-known/`): aceita registo de aplicações, sem segredo, com PKCE, como fazemos. **Não se sabe**
-   se aceita a volta a `127.0.0.1` nem uma aplicação que não esteja nas que ela nomeia: vê-se nesse primeiro login.
-2. Esse login guarda a lista verdadeira das ferramentas em `editor_envato_config.ferramentas`. Com ela acerta-se, só em `_shared/editorEnvato.ts` do Hub:
-   `MAPA`, `lerItem`, `lerFicheiro`, `lerCusto`, `lerTrabalho` e `porqueRecusou`, com o servidor a fingir dos testes igual. Publicar outra vez.
-   **Até lá, procurar, licenciar e gerar respondem «A Envato mudou a forma de pedir isto»**, sem gastar nada.
+1. ~~Ligar a primeira conta~~ e 2. ~~acertar as ferramentas~~: feito a 23/12/2026.
 3. A mesma pessoa faz os ensaios, no computador dela: um item de cada tipo e uma geração barata. Conferir preço dito, créditos gastos, licença,
    certificado e o vídeo exportado.
 4. Resposta **escrita** da Envato, antes de usar o que vier dela num vídeo publicado: aceita uma aplicação nossa, e a licença cobre anúncios pagos?
