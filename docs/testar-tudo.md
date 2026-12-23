@@ -1,12 +1,12 @@
 # HN Estúdio: o teste final
 
-Instalador **#200**. São cinco partes, cerca de 70 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
+Instalador **#201**. São cinco partes, cerca de 70 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
 Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 **Quando algo falhar:** uma imagem do ecrã inteiro e o número do passo, por exemplo «2.3». Não apagues nada antes.
 
 ## Antes de começar
-- Instala o #200 por cima do que tens. Os projectos ficam.
+- Instala o #201 por cima do que tens. Os projectos ficam.
 - No Hub, em Marketing, cria a peça **«TESTE editor»**, tipo Reels, com o teu nome. Não a ponhas no calendário nem a mandes aprovar.
 - Junta os vídeos:
   - **A.** Dois ou três do Davi, de unhas, com a mesa à vista. Pelo menos um gesto a 50 imagens por segundo, sem fala.
