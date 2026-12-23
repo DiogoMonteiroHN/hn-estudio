@@ -1,8 +1,10 @@
 // O que se faz aos planos depois de montados, aqui no computador e sem custo: tirar o tremor e, numa técnica, pôr a unha sempre no
-// mesmo sítio. Se não der, a montagem fica feita na mesma.
+// mesmo sítio e o logótipo pequeno em baixo. Se não der, a montagem fica feita na mesma.
+import { lerMarca } from "../capa/marca";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { alterarProjecto } from "../corte/projecto";
 import { estabilizarTodos } from "../imagem/estabilizarPlanos";
+import { acertarMarca } from "../motion/MarcaNoVideo";
 import { iaEnquadrar } from "./api";
 import { comEnquadramento } from "./passagens";
 
@@ -15,6 +17,7 @@ export async function acabarOsPlanos(id: string, caminho: string, parou: () => b
   if (parou()) return notas;
   // Depois de estabilizar: isso também amplia, e conta para o sítio da unha.
   if (await enquadrar(id, caminho).catch(() => false)) notas.push("Pus a unha no mesmo sítio nos vários passos");
+  if (await porMarca(id, caminho).catch(() => false)) notas.push("Pus o logótipo pequeno em baixo");
   return notas;
 }
 
@@ -25,4 +28,10 @@ export async function enquadrar(id: string, caminho: string): Promise<boolean> {
   if (!e || (!e.decisao && e.tirar.length === 0)) return false;
   await edicaoDe(caminho, id).editar("Pôr a unha sempre no mesmo sítio", (q) => comEnquadramento(q, e));
   return e.decisao !== null;
+}
+
+/** O Montar também o faz ao abrir a peça; aqui é para quem vai do lote direito ao Entregar. */
+async function porMarca(id: string, caminho: string): Promise<boolean> {
+  const p = await alterarProjecto(caminho, id, (x) => x);
+  return p !== null && (await acertarMarca(p, caminho, { estado: await lerMarca(p.peca.marca), cor: "" }));
 }

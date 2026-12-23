@@ -14,6 +14,8 @@ export interface Ficha {
   passagens: { quais: string[] };
   /** O que tem de estar dito ou escrito no vídeo. */
   precisa: { nome: string; padrao: string }[];
+  /** O logótipo pequeno em baixo liga-se sozinho (ecras/motion/marcaPequena.ts). */
+  marca_fixa?: boolean;
 }
 
 /** «Promoção do curso de gel» tem pistas de três: ganha o primeiro desta lista. */

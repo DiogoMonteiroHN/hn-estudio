@@ -103,6 +103,19 @@ pub struct Motion {
     /// Aberturas de capítulo e nomes de passo, por cima do princípio de uma parte (`motion::pecas`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pecas: Vec<PecaDoMotion>,
+    /// O logótipo pequeno, do princípio ao fim do vídeo. `None`: ainda ninguém o pôs nem tirou.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marca: Option<MarcaPequena>,
+}
+
+/// Do elemento só se usam `ligado`, `logo_id`, `imagem` e `desenho`: está sempre no mesmo sítio e não tem tempos.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct MarcaPequena {
+    /// `davi` quando ele a ligou, desligou ou lhe escolheu o logótipo. Até lá, segue o objectivo (`ecras/motion/marcaPequena.ts`).
+    pub por: String,
+    #[serde(flatten)]
+    pub elemento: ElementoMotion,
 }
 
 /// Uma peça entre partes. Fica presa ao que se filmou e não à linha do tempo: remontar ou trocar planos leva-a atrás.
@@ -129,6 +142,7 @@ impl Default for Motion {
             nome: ElementoMotion { inicio_ms: 3000, duracao_ms: 3500, ..Default::default() },
             fecho: ElementoMotion { duracao_ms: 2000, ..Default::default() },
             pecas: vec![],
+            marca: None,
         }
     }
 }
@@ -146,7 +160,7 @@ pub struct ElementoMotion {
     pub duracao_ms: i64,
     /// Cor da marca escolhida (`#RRGGBB`); `null` = a primeira da marca.
     pub cor: Option<String>,
-    /// Logo da marca no Hub (só no fecho); `null` = o primeiro.
+    /// Logo da marca no Hub (no fecho e na marca pequena); `null` = o primeiro que sirva.
     pub logo_id: Option<String>,
     /// PNG transparente do tamanho do destino, desenhado pelo ecrã Motion.
     pub imagem: Option<String>,

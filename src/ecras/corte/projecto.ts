@@ -522,6 +522,14 @@ export interface Motion {
   fecho: ElementoMotion;
   /** Aberturas de capítulo e nomes de passo. Não vem quando não há. */
   pecas?: PecaDoMotion[];
+  /** O logótipo pequeno, do princípio ao fim. Não vem enquanto ninguém o pôs nem tirou. */
+  marca?: MarcaPequena;
+}
+
+/** Espelho de `MarcaPequena` em `projecto/modelo.rs`: só se usam `ligado`, `logo_id`, `imagem` e `desenho`. */
+export interface MarcaPequena extends ElementoMotion {
+  /** `davi` quando ele a ligou, desligou ou lhe escolheu o logótipo. */
+  por: string;
 }
 
 /** Espelho de `PecaDoMotion` em `projecto/modelo.rs`: presa ao bruto, não à linha do tempo. `inicio_ms` não se usa. */

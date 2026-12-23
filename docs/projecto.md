@@ -45,7 +45,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `legendas` | objecto | `estilo` e `blocos[]` (abaixo) |
 | `som` | objecto | tratamento do som (abaixo); por omissão, nenhum |
 | `capa` | objecto ou null | `tempo_ms` (fotograma na linha do tempo), `imagem` (caminho), `titulo` — escrito pela F4 |
-| `motion` | objecto | `abertura`, `nome` e `fecho` (ver abaixo) — escrito pela F4; desligado por omissão |
+| `motion` | objecto | `abertura`, `nome`, `fecho`, `pecas` e `marca` (ver abaixo) — escrito pela F4; desligado por omissão |
 | `ia` | objecto | `planos` vistos e `decisoes` da IA (abaixo; `projecto/ia.rs`); vazio por omissão |
 | `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
 | `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão. `acabamento` (`grao`, `halo`, `profundidade`, 0 a 100) vale para todos os planos; sem ele, nenhum. Lê-se com `imagem::do_clip` (Rust) ou `comAcabamento` (ecrã), que já o juntam |
@@ -224,6 +224,12 @@ quando se remonta ou se troca a ordem. O número conta-se pela ordem no vídeo e
 uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas). Uma `frase` não leva
 número, sai com o plano em que está, e desenha-se onde a IA viu que o produto não está (`ecras/motion/sitio.ts`): o sítio faz parte de `desenho`,
 por isso mudar o movimento da câmara ou o plano desenha-a de novo.
+
+`marca` (não vem enquanto ninguém a pôs nem tirou): o logótipo pequeno em branco, em baixo à esquerda, do princípio ao fim. Usa `ligado`, `logo_id`,
+`imagem` e `desenho` de um elemento, e `por`: `ia` enquanto segue o objectivo (`marca_fixa` na ficha: hoje só a técnica), `davi` assim que ele a liga, a
+desliga ou lhe escolhe o logótipo. Liga-se sozinha já com a imagem feita, e só se a peça tiver marca no Hub; um vídeo exportado e igual ao projecto não
+muda. Serve o primeiro logótipo sem fundo (`medirLogo`); se nenhum servir, o nome da marca em letra. Fica por cima do que as redes tapam e, se houver
+fala, por cima das legendas. Sai enquanto se lê o `nome`, e o cartão do fecho tapa-a.
 
 ### `imagem.clips[]` (cor avançada, acabamento e efeitos; `docs/motor-da-imagem.md`)
 `clip_id` diz de que clip é; sem entrada, o clip não tem nada disto. Aplica-se depois do `cor` do clip. Um clip dividido ou

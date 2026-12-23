@@ -12,6 +12,9 @@ export interface Camada {
   inicio_ms: number;
   fim_ms: number;
   fecho: boolean;
+  /** A marca pequena: parada, e só não se vê em `salta`. */
+  fixa?: boolean;
+  salta?: [number, number] | null;
 }
 
 export const fechoMs = (p: Projecto) => (p.motion?.fecho.ligado ? Math.max(0, p.motion.fecho.duracao_ms) : 0);
@@ -41,23 +44,29 @@ export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMo
 
 export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
   if (!p.motion || clipsMs <= 0) return [];
-  const { abertura, nome, fecho } = p.motion;
-  const doVideo = [abertura, nome].flatMap((e: ElementoMotion) => {
+  const { abertura, nome, fecho, marca } = p.motion;
+  const doVideo = (e: ElementoMotion): Camada[] => {
     const inicio_ms = Math.max(0, e.inicio_ms);
     const fim_ms = Math.min(clipsMs, inicio_ms + e.duracao_ms);
     return e.ligado && e.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: e.imagem, inicio_ms, fim_ms, fecho: false }] : [];
-  });
+  };
+  const doNome = doVideo(nome);
+  // Por baixo de tudo: o nome de quem fala fica no mesmo canto, e o cartão do fecho tapa-a.
+  const fixa: Camada[] = marca?.ligado && marca.imagem
+    ? [{ imagem: marca.imagem, inicio_ms: 0, fim_ms: Infinity, fecho: false, fixa: true, salta: doNome[0] ? [doNome[0].inicio_ms, doNome[0].fim_ms] : null }]
+    : [];
   const pecas = ondeFicamAsPecas(p, clipsMs).flatMap(({ peca, inicio_ms, fim_ms }) =>
     peca.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: peca.imagem, inicio_ms, fim_ms, fecho: false }] : []);
   const noFim = fechoMs(p) > 0 && fecho.imagem
     ? [{ imagem: fecho.imagem, inicio_ms: clipsMs, fim_ms: clipsMs + fechoMs(p), fecho: true }]
     : [];
-  return [...doVideo, ...pecas, ...noFim];
+  return [...fixa, ...doVideo(abertura), ...doNome, ...pecas, ...noFim];
 }
 
 /** Opacidade e subida (em % da altura) neste instante; `null` = não se vê. */
 export function aparencia(c: Camada, t: number): { opacidade: number; subida: number } | null {
   if (t < c.inicio_ms || t > c.fim_ms) return null;
+  if (c.fixa) return c.salta && t >= c.salta[0] && t <= c.salta[1] ? null : { opacidade: 1, subida: 0 };
   const entrada = Math.min(1, (t - c.inicio_ms) / TRANSICAO_MS);
   const saida = c.fecho ? 1 : Math.min(1, (c.fim_ms - t) / TRANSICAO_MS);
   return { opacidade: Math.min(entrada, saida), subida: c.fecho ? 0 : 100 * SUBIDA * (1 - entrada) ** 3 };

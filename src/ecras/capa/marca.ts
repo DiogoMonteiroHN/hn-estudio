@@ -44,6 +44,9 @@ export function logosDesenhaveis(m: MarcaDoHub): LogoDaMarca[] {
   return m.logotipos.filter((l) => ["PNG", "SVG", "JPG", "JPEG", "WEBP"].includes(l.formato.toUpperCase()));
 }
 
+/** Os que podem não ter fundo. Um PNG também o pode ter: só se sabe ao abri-lo. */
+export const logosSemFundo = (m: MarcaDoHub): LogoDaMarca[] => logosDesenhaveis(m).filter((l) => !l.formato.toUpperCase().startsWith("JP"));
+
 /** Cores para o destaque do título: principais primeiro, sem repetir, só hex válidos. */
 export function coresDeDestaque(m: MarcaDoHub | null): CorDaMarca[] {
   const base: CorDaMarca = { nome: "Rosa Hit Nails", grupo: "principal", hex: marcaHN.rosa };
@@ -75,15 +78,19 @@ export function useMarcaDaPeca(codigo: string | null | undefined): EstadoDaMarca
     }
     let vivo = true;
     setEstado({ tipo: "a_ler" });
-    invoke<MarcaDoHub>("hub_marca", { codigo })
-      .then((marca) => vivo && setEstado({ tipo: "lida", marca }))
-      .catch((e) => vivo && setEstado({ tipo: "indisponivel", motivo: String(e) }));
+    void lerMarca(codigo).then((e) => vivo && setEstado(e));
     return () => {
       vivo = false;
     };
   }, [codigo]);
   return estado;
 }
+
+/** O mesmo que `useMarcaDaPeca`, uma vez e fora de um componente. */
+export const lerMarca = (codigo: string | null | undefined): Promise<EstadoDaMarca> =>
+  !codigo
+    ? Promise.resolve({ tipo: "sem_marca" })
+    : invoke<MarcaDoHub>("hub_marca", { codigo }).then((marca) => ({ tipo: "lida" as const, marca }), (e) => ({ tipo: "indisponivel" as const, motivo: String(e) }));
 
 /** Carrega o ficheiro do logo do Hub para uma imagem que o canvas desenha. */
 export async function carregarLogo(logo: LogoDaMarca): Promise<HTMLImageElement> {

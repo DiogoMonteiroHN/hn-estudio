@@ -4,9 +4,9 @@ import { letra, marca } from "../../tema/tokens";
 import { caixaRedonda, desenharTitulo, encaixar, type Fonte } from "../capa/desenho";
 import { letraSobre } from "../capa/marca";
 import type { Rect } from "../base/zonaSegura";
-import { arrumarFrase, emLinhas, LINHA, topoDasPecas, type Ocupado, type Quadro } from "./sitio";
+import { arrumarFrase, emLinhas, LINHA, MARCA, sitioDaMarca, topoDasPecas, type Ocupado, type Quadro } from "./sitio";
 
-export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase";
+export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase" | "marca";
 
 export interface OpcoesDoElemento {
   largura: number;
@@ -14,7 +14,7 @@ export interface OpcoesDoElemento {
   texto: string;
   texto2: string;
   cor: string;
-  /** Logo da marca ou, sem ele, o nome dela. */
+  /** Logo da marca ou, sem ele, o nome dela. Na marca pequena já vem em branco (`logoEmBranco`). */
   logo: Fonte | string;
   /** Altura, a contar de baixo, que as legendas ocupam (px do destino): o nome fica por cima. */
   legendas: number;
@@ -47,7 +47,7 @@ export function desenharElemento(canvas: HTMLCanvasElement, qual: Elemento, o: O
   ctx.scale(u, u);
   const q = { l: o.largura / u, a: o.altura / u };
   const r =
-    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "frase" ? frase(ctx, q, o, o.legendas / u) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
+    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "frase" ? frase(ctx, q, o, o.legendas / u) : qual === "marca" ? marcaPequena(ctx, q, o, o.legendas / u) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
   return r && { x: r.x * u, y: r.y * u, largura: r.largura * u, altura: r.altura * u };
 }
 
@@ -161,6 +161,32 @@ function frase(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, le
   ctx.shadowColor = "transparent";
   ctx.textAlign = "left";
   return { x, y, largura: b.l, altura: b.a };
+}
+
+/** O logótipo em branco e um pouco transparente, com sombra para se ver por cima de uma toalha branca. */
+function marcaPequena(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {
+  const { logo } = o;
+  let m = { l: 0, a: 36 };
+  if (typeof logo === "string") {
+    m.a = letraQueCaiba(ctx, logo, 700, m.a, MARCA.l * 1.4);
+    m.l = ctx.measureText(logo).width;
+  } else m = encaixar(logo, MARCA.l, MARCA.a);
+  const { x, y } = sitioDaMarca(q, m, legendas);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = marca.branco;
+  ctx.imageSmoothingQuality = "high";
+  const desenhar = () => (typeof logo === "string" ? ctx.fillText(logo, x, y + m.a * 0.54) : ctx.drawImage(logo.imagem, x, y, m.l, m.a));
+  // A sombra não acompanha a escala da tela. Uma justa às linhas, que são finas, e outra larga.
+  const u = ctx.getTransform().a;
+  ctx.shadowColor = "rgba(0,0,0,.75)";
+  for (const borrao of [5, 22]) {
+    ctx.shadowBlur = borrao * u;
+    ctx.globalAlpha = 0.6;
+    desenhar();
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowColor = "transparent";
+  return { x, y, largura: m.l, altura: m.a };
 }
 
 function nome(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {

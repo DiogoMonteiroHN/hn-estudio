@@ -76,8 +76,10 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
 10. **Vídeo de produto.** Numa peça com o objectivo «Produto ou colecção», monta com a IA. **Certo:** um só cenário, uma ideia de cada vez, planos
    sempre diferentes do anterior, e acaba no produto inteiro. No separador Texto aparecem as frases propostas: **certo** é não inventarem nada, e
    depois de postas nunca taparem o rótulo. Se puseres uma num plano em que não há lugar, avisa.
-11. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
-12. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
+11. **Marca pequena.** Num vídeo de técnica com marca no Hub, aparece sozinha em baixo à esquerda. **Certo:** lê-se em cima do claro e do escuro, não
+   tapa a unha nem as legendas, e desaparece no fecho. Desliga-a e liga-a no separador Texto.
+12. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
+13. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
 
 ## Ainda ninguém provou
 Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. Na imagem, falta ainda ver a

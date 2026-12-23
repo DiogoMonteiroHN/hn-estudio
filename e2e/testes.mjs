@@ -1579,16 +1579,17 @@ async function testarMotion(browser, erros, pastaExportar) {
     await ligar("Título de abertura");
     await (await browser.$('section[aria-label="Título de abertura"] input')).setValue("Teste *automático*");
     await ligar("Fecho com logo");
-    await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".visor-motion").length === 2), {
-      timeout: 20_000, interval: 300, timeoutMsg: "o título e o fecho não chegaram ao visor",
+    await ligar("Marca pequena"); // sem marca no Hub sai o nome em letra
+    await browser.waitUntil(() => browser.execute(() => document.querySelectorAll(".visor-motion").length === 3), {
+      timeout: 20_000, interval: 300, timeoutMsg: "o título, o fecho e a marca pequena não chegaram ao visor",
     });
     const { total } = await visor(browser);
     if (Math.abs(total - antes - 2000) > 1) throw new Error(`o fecho devia acrescentar 2000 ms: ${antes} → ${total}`);
     await browser.execute(() => [...document.querySelectorAll('section[aria-label="Título de abertura"] button')].find((b) => b.textContent === "Ver").click());
     await browser.waitUntil(() => browser.execute(() => {
-      const x = document.querySelector('.visor-motion[data-visivel="true"]');
-      return Boolean(x && x.naturalWidth === 1080 && x.style.opacity === "1");
-    }), { timeout: 10_000, interval: 200, timeoutMsg: "«Ver» não mostrou o título" });
+      const v = [...document.querySelectorAll('.visor-motion[data-visivel="true"]')];
+      return v.length === 2 && v.every((x) => x.naturalWidth === 1080 && x.style.opacity === "1");
+    }), { timeout: 10_000, interval: 200, timeoutMsg: "«Ver» não mostrou o título com a marca pequena" });
     await browser.pause(300);
     await browser.saveScreenshot(path.join(CAPTURAS, "claro-97-motion.png"));
 

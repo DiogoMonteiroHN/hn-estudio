@@ -5,12 +5,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { Botao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, escalar, type Rect } from "../base/zonaSegura";
-import { carregarLogo, coresDeDestaque, logosDesenhaveis, useMarcaDaPeca, type EstadoDaMarca } from "../capa/marca";
+import { carregarLogo, coresDeDestaque, logosDesenhaveis, logosSemFundo, useMarcaDaPeca, type EstadoDaMarca, type MarcaDoHub } from "../capa/marca";
 import { alterarProjecto, type ElementoMotion, type PecaDoMotion, type Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { desenharElemento, type Elemento } from "./desenho";
-import { alturaDasLegendas, ondeEstaOProduto } from "./sitio";
+import { logoEmBranco } from "./marcaPequena";
+import { alturaDasLegendas, legendasDoVideo, ocupadoEmBaixo, ondeEstaOProduto } from "./sitio";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
@@ -38,20 +39,52 @@ export interface DaMarca {
 /** O que decide o desenho: primeiro o que é do projecto, depois o que vem da marca. */
 function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
   const l = p.legendas.estilo;
+  const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
+  if (qual === "marca") {
+    const doProjecto = JSON.stringify([1, e.logo_id, p.destino.largura, p.destino.altura, legendasDoVideo(p)]);
+    return { doProjecto, tudo: `${doProjecto}§${JSON.stringify(marca && [marca.nome, ...logosAProvar(marca, e.logo_id).map((x) => x.id)])}` };
+  }
+  const embaixo = ocupadoEmBaixo(p);
   const doProjecto = JSON.stringify([
     1, e.texto.trim(), e.texto_2.trim(), e.cor, qual === "fecho" ? e.logo_id : null, p.destino.largura, p.destino.altura,
     qual === "nome" || qual === "frase" ? [l.margem_fundo_pct, l.tamanho_px] : null,
-    ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion)] : []),
+    ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion), ...(embaixo === alturaDasLegendas(p) ? [] : [embaixo])] : []),
   ]);
-  const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   const logo = marca && qual === "fecho" ? (e.logo_id ?? logosDesenhaveis(marca)[0]?.id ?? marca.nome) : null;
   return { doProjecto, tudo: `${doProjecto}§${JSON.stringify([e.cor ? null : m.cor, logo])}` };
 }
 
-const temTexto = (qual: Elemento, e: ElementoMotion) => qual === "fecho" || e.texto.trim() !== "";
+/** Para a marca pequena: o que ele escolheu ou, por ordem, os que podem não ter fundo. Cada um que se prova é uma ida ao Hub. */
+function logosAProvar(marca: MarcaDoHub, id: string | null) {
+  const lista = logosSemFundo(marca);
+  const escolhido = lista.filter((x) => x.id === id);
+  return escolhido.length ? escolhido : lista.slice(0, 6);
+}
+
+/** O primeiro sem fundo, em branco; `null` se nenhum serve. */
+async function logoPequeno(marca: MarcaDoHub, id: string | null) {
+  const lista = logosAProvar(marca, id);
+  let falhou: unknown = null;
+  for (const l of lista) {
+    try {
+      const img = await carregarLogo(l);
+      const logo = logoEmBranco({ imagem: img, largura: img.naturalWidth, altura: img.naturalHeight });
+      if (logo) return logo;
+    } catch (e) {
+      falhou = e;
+    }
+  }
+  if (falhou) throw falhou; // não se leu: o nome em letra não é o que se pediu
+  if (id && lista[0]?.id === id) throw new Error("este logótipo tem fundo e, em branco, ficava uma mancha. Escolhe outro");
+  return null;
+}
+
+const temTexto = (qual: Elemento, e: ElementoMotion) => qual === "fecho" || qual === "marca" || e.texto.trim() !== "";
 
 export function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca): string | null {
   if (!e.ligado || !temTexto(qual, e) || m.estado.tipo === "a_ler") return null;
+  // Sem se saber de quem é o vídeo não se põe a marca pequena de outra, nem se troca a que já lá está pelo nome em letra.
+  if (qual === "marca" && (m.estado.tipo === "indisponivel" || (m.estado.tipo === "sem_marca" && e.desenho && !e.desenho.endsWith("§null")))) return null;
   const k = chaves(qual, e, p, m);
   // Sem o Hub não se refaz só por faltar a marca: perdia-se o logo que já lá está.
   const serve = m.estado.tipo === "indisponivel" ? e.desenho?.startsWith(`${k.doProjecto}§`) : e.desenho === k.tudo;
@@ -62,6 +95,7 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   await Promise.all(["800", "700", "600"].map((peso) => document.fonts.load(`${peso} 60px Montserrat`))).catch(() => undefined);
   const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   let logo: Parameters<typeof desenharElemento>[2]["logo"] = (marca?.nome ?? "HIT NAILS").toLocaleUpperCase("pt-PT");
+  if (marca && qual === "marca") logo = (await logoPequeno(marca, e.logo_id)) ?? logo;
   if (marca && qual === "fecho") {
     const lista = logosDesenhaveis(marca);
     const l = lista.find((x) => x.id === e.logo_id) ?? lista[0];
@@ -75,7 +109,7 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   const rect = desenharElemento(canvas, qual, {
     largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua,
     ocupado: qual === "frase" ? ondeEstaOProduto(p, e as PecaDoMotion) : null,
-    legendas: alturaDasLegendas(p),
+    legendas: qual === "marca" ? legendasDoVideo(p) : qual === "frase" ? ocupadoEmBaixo(p) : alturaDasLegendas(p),
   });
   const png = await new Promise<Blob>((ok, falha) =>
     canvas.toBlob((b) => (b ? ok(b) : falha(new Error("o canvas não gerou o PNG"))), "image/png"),

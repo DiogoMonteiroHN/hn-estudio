@@ -1043,7 +1043,13 @@ impl VideoEmBlocos<'_> {
     /// Os títulos que se vêem neste bloco.
     fn camadas(&self, n: usize) -> Vec<motion::Camada> {
         let b = &self.partes[n];
-        self.camadas.iter().filter(|c| if c.fecho { self.e_o_ultimo(n) } else { c.inicio_ms < b.fim_ms && c.fim_ms > b.inicio_ms }).cloned().collect()
+        let aqui = |inicio: i64, fim: i64| inicio < b.fim_ms && fim > b.inicio_ms;
+        self.camadas
+            .iter()
+            .filter(|c| if c.fecho { self.e_o_ultimo(n) } else { aqui(c.inicio_ms, c.fim_ms) })
+            // O que a marca pequena salta noutro bloco não muda este.
+            .map(|c| motion::Camada { salta: c.salta.filter(|s| aqui(s.0, s.1)), ..c.clone() })
+            .collect()
     }
 
     /// Muda quando muda alguma coisa que se veja neste bloco: um bloco com o mesmo nome serve tal e qual.
@@ -1067,7 +1073,7 @@ impl VideoEmBlocos<'_> {
         // As batidas mexem nos efeitos.
         let ritmo = imagem.iter().any(Option::is_some).then_some(&self.p.ritmo);
         let legendas: Vec<_> = self.legendas.iter().filter(|l| l.inicio_ms < b.fim_ms && l.fim_ms > b.inicio_ms).collect();
-        let camadas: Vec<_> = self.camadas(n).into_iter().map(|c| (data(&c.imagem), c.imagem, c.inicio_ms, c.fim_ms)).collect();
+        let camadas: Vec<_> = self.camadas(n).into_iter().map(|c| (data(&c.imagem), c.imagem, c.inicio_ms, c.fim_ms, c.salta)).collect();
         let pedacos: Vec<_> = b.pedacos.iter().map(|c| (&c.clip, c.desde, c.imagens)).collect();
         let tudo = serde_json::json!([
             "b2", self.cod, self.p.destino, pedacos, b.inicio_ms, b.primeira_imagem, self.imagens_do_fecho(n), brutos, imagem, ritmo,

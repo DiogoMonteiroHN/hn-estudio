@@ -14,6 +14,14 @@ const DE_PE = 1.5;
 /** No 9:16, abaixo do topo das redes, dentro do 4:5 e por cima do terço do meio, onde estão o rosto e a unha. */
 export const topoDasPecas = (q: Quadro) => (q.a > q.l * DE_PE ? 310 : q.a * 0.1);
 
+/** Até onde se pode escrever em baixo: no 9:16 o quinto de baixo é das redes. */
+const fundoLivre = (q: Quadro, legendas: number) => Math.min(q.a * (q.a > q.l * DE_PE ? 0.8 : 0.92), q.a - legendas) - 30;
+
+/** O tamanho máximo da marca pequena, num quadro com 1080 de lado menor. */
+export const MARCA: Quadro = { l: 230, a: 96 };
+/** Em baixo à esquerda, por cima do que as redes tapam e das legendas. */
+export const sitioDaMarca = (q: Quadro, bloco: Quadro, legendas: number) => ({ x: q.l * 0.09, y: fundoLivre(q, legendas) - bloco.a });
+
 /** O clip em que a peça cai. */
 export const clipDaPeca = (p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined =>
   clipsDeVideo(p).find((c) => c.bruto_id === x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - 1500);
@@ -65,7 +73,7 @@ export interface Sitio {
 export function sitioLivre(q: Quadro, bloco: Quadro, ocupado: Ocupado | null, legendas = 0): Sitio {
   const dePe = q.a > q.l * DE_PE;
   const topo = topoDasPecas(q);
-  const fundo = Math.min(q.a * (dePe ? 0.8 : 0.92), q.a - legendas) - 30;
+  const fundo = fundoLivre(q, legendas);
   const x = (y: number, direita: boolean) => {
     // Do meio para baixo, à direita, estão os botões das redes.
     const fim = q.l * (dePe && y + bloco.a > q.a * 0.45 ? 0.87 : 0.91);
@@ -123,11 +131,24 @@ export function arrumarFrase(texto: string, q: Quadro, medir: (s: string, t: num
 /** Altura, a contar de baixo, de duas linhas de legenda (px do destino). */
 export const alturaDasLegendas = (p: Projecto): number => (p.destino.altura * p.legendas.estilo.margem_fundo_pct) / 100 + 2 * p.legendas.estilo.tamanho_px * 1.25;
 
+/** Há alguma coisa dita, e por isso escrita em baixo, nos planos que estão no vídeo. */
+const temLegendas = (p: Projecto): boolean => {
+  const clips = clipsDeVideo(p);
+  return (p.corte?.transcricoes ?? []).some((t) => t.palavras.some((w) =>
+    clips.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms) &&
+    (p.legendas.textos.find((x) => x.bruto_id === t.bruto_id && x.inicio_ms === w.inicio_ms)?.texto ?? w.texto).trim() !== ""));
+};
+/** Para a marca pequena, que fica o vídeo todo: sem legendas não há nada por cima do qual pôr-se. */
+export const legendasDoVideo = (p: Projecto): number => (temLegendas(p) ? Math.round(alturaDasLegendas(p)) : 0);
+/** Para uma frase: as legendas e, se a houver por cima delas, a marca pequena. */
+export const ocupadoEmBaixo = (p: Projecto): number =>
+  alturaDasLegendas(p) + (p.motion?.marca?.ligado && temLegendas(p) ? ((MARCA.a + 30) * Math.min(p.destino.largura, p.destino.altura)) / 1080 : 0);
+
 /** Antes de desenhar: esta frase cabe onde o produto não está? A letra mede-se por alto. `por_ver`: a IA não viu onde ele está. */
 export function lugarDaFrase(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms" | "texto">): "livre" | "tapa" | "por_ver" {
   const ocupado = ondeEstaOProduto(p, x);
   if (!ocupado) return "por_ver";
   const u = Math.min(p.destino.largura, p.destino.altura) / 1080;
   const q = { l: p.destino.largura / u, a: p.destino.altura / u };
-  return arrumarFrase(x.texto.trim(), q, (s, t) => s.length * t * 0.62, ocupado, alturaDasLegendas(p) / u).sitio.livre ? "livre" : "tapa";
+  return arrumarFrase(x.texto.trim(), q, (s, t) => s.length * t * 0.62, ocupado, ocupadoEmBaixo(p) / u).sitio.livre ? "livre" : "tapa";
 }
