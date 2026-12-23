@@ -63,7 +63,7 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
    som e as legendas não mexem, e onde não há imagem que sobre diz «Aqui fica corte seco». Diz-me quais usavas.
 2. **Câmara.** Separador Plano, «Movimento de câmara», «Aproximar». **Certo:** anda sem tremer, a unha não sai do quadro e continua nítida no vídeo exportado.
 3. **Velocidade.** No mesmo separador, com um bruto a 50 e sem fala, abranda um gesto. **Certo:** não treme. Com um a 25, diz que não dá para abrandar.
-4. **Capítulos e passos.** Separador Texto. Onde diz «Só visto pela IA», ninguém o disse no vídeo: confirma o nome, muda-o, ou «Não pôr».
+4. **Capítulos, passos e frases.** Separador Texto. Onde diz «Só visto pela IA», ninguém o disse no vídeo: confirma o nome, muda-o, ou «Não pôr».
    **Certo:** nenhum nome promete nada, diz tempos ou inventa um produto. Diz-me se a letra e o tamanho te agradam.
 5. **Detalhe.** Separador Plano, «Detalhe em grande plano». Só aparece se houver um plano filmado que ficou de fora.
 6. **Cor igual.** Escolhe o plano com a cor mais certa, separador Cor, «Comparar com os outros planos», e depois «Igualar».
@@ -73,8 +73,11 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
    borda e nada parece gelatina. Depois «Estabilizar todos os que tremem»: diz-me se mexeu nalgum que estava bem, ou se deixou algum a tremer.
 9. **Enquadramento igual.** Num vídeo de técnica acabado de montar, passa de passo para passo. **Certo:** a unha fica quase no mesmo sítio e do mesmo
    tamanho, nunca cortada nem desfocada. Em «Transições e movimento», «Pus a unha sempre no mesmo sítio», carrega em «Desfazer» e compara.
-10. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
-11. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
+10. **Vídeo de produto.** Numa peça com o objectivo «Produto ou colecção», monta com a IA. **Certo:** um só cenário, uma ideia de cada vez, planos
+   sempre diferentes do anterior, e acaba no produto inteiro. No separador Texto aparecem as frases propostas: **certo** é não inventarem nada, e
+   depois de postas nunca taparem o rótulo. Se puseres uma num plano em que não há lugar, avisa.
+11. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
+12. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
 
 ## Ainda ninguém provou
 Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. Na imagem, falta ainda ver a

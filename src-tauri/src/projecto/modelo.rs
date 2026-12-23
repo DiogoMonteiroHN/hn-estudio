@@ -110,7 +110,7 @@ pub struct Motion {
 #[serde(default)]
 pub struct PecaDoMotion {
     pub id: String,
-    /// `capitulo` ou `passo`. Um tipo que esta versão não conhece guarda-se e não se vê.
+    /// `capitulo`, `passo` ou `frase`. Um tipo que esta versão não conhece guarda-se e não se vê.
     pub tipo: String,
     pub bruto_id: String,
     /// O instante do bruto onde a parte começa.

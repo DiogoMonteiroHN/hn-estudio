@@ -10,6 +10,9 @@ pub struct Ia {
     pub decisoes: Vec<Decisao>,
     /// Onde começa cada assunto, nas aulas. Tempos no bruto.
     pub capitulos: Vec<Capitulo>,
+    /// O que se propõe escrever por cima do vídeo, uma ideia por plano (vídeos de produto). Tempos no bruto.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frases: Vec<Capitulo>,
     /// O que o espectador crítico disse da última vez que viu o vídeo montado (`ia/espectador.rs`).
     pub critica: Option<Critica>,
     /// Montagens diferentes do mesmo material, para comparar (`ia/propostas.rs`). Ficam depois de se escolher uma.
@@ -65,6 +68,8 @@ pub struct Proposta {
     pub sugestoes: Vec<super::Sugestao>,
     pub decisoes: Vec<Decisao>,
     pub capitulos: Vec<Capitulo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frases: Vec<Capitulo>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

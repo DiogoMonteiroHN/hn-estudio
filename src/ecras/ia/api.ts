@@ -41,6 +41,7 @@ export interface Montado {
   decisoes: Decisao[];
   avisos: string[];
   capitulos: NonNullable<Ia["capitulos"]>;
+  frases?: Ia["frases"];
   custou: number;
   /** Falso quando se montou só com as regras do corte. */
   com_ia: boolean;

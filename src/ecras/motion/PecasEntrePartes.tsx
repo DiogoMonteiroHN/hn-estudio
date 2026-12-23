@@ -1,4 +1,4 @@
-// Imagem · Peças entre partes, no Montar: capítulos e passos (separador Texto), o detalhe em grande plano (separador Plano), e
+// Imagem · Peças entre partes, no Montar: capítulos, passos e frases (separador Texto), o detalhe em grande plano (separador Plano), e
 // quem as desenha, que está sempre montado: mudar de separador não pode deixar uma peça por fazer.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
@@ -9,10 +9,15 @@ import { Foto } from "../ia/VerBrutos";
 import type { NoMontar } from "../montar/contexto";
 import { desenharEGuardar, porDesenhar, useDaMarca } from "./Motion";
 import { comDetalhe, comPecas, detalhesPara, mudarPeca, novaPeca, numeros, pecasNoVideo, proporPecas, sitioEm, tirarPeca, type TipoDePeca } from "./pecas";
+import { lugarDaFrase } from "./sitio";
 import { TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
-const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo" };
+const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo", frase: "Frase" };
+const POR_ESCREVER: Record<TipoDePeca, string> = { capitulo: "Título do capítulo", passo: "Nome do passo", frase: "Uma ideia" };
+const VARIOS: Record<TipoDePeca, string> = { capitulo: "os capítulos", passo: "os passos", frase: "as frases" };
+const DE_ONDE = { fala: "Ouve-se", titulo: "Está no título da peça", imagem: "Só visto pela IA" };
+const SEM_LUGAR = { livre: null, tapa: "O produto enche este plano e a frase fica por cima dele. Encurta-a ou passa-a para outro plano.", por_ver: "A IA não viu onde está o produto neste plano: confirma no visor que a frase não o tapa." };
 const erros = new Map<string, string>();
 const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
@@ -63,19 +68,19 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
       const t = textos[chaveDe(s)];
       return novaPeca({ ...s, texto: t ?? s.texto }, t === undefined ? "ia" : "davi", crypto.randomUUID());
     });
-    void editar(`Pôr os ${deQue}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...novas]));
+    void editar(`Pôr ${varios}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...novas]));
   };
   const juntar = (tipo: TipoDePeca) => {
     if (!clip) return;
-    const s = sitioEm(clip, cursorDoVisor()?.t_ms ?? clip.posicao_ms, tipo, tipo === "capitulo" ? "Título do capítulo" : "Nome do passo");
+    const s = sitioEm(clip, cursorDoVisor()?.t_ms ?? clip.posicao_ms, tipo, POR_ESCREVER[tipo]);
     void editar(`Juntar ${NOME[tipo].toLowerCase()}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), novaPeca(s, "davi", crypto.randomUUID())]));
   };
-  const deQue = propostas[0]?.tipo === "capitulo" ? "capítulos" : "passos";
+  const varios = VARIOS[propostas[0]?.tipo ?? "passo"];
   return (
-    <section className="cartao corte-pilha" aria-label="Capítulos e passos">
+    <section className="cartao corte-pilha" aria-label="Capítulos, passos e frases">
       <div className="corte-pilha-curta">
-        <h2>Capítulos e passos</h2>
-        <span className="mut pequeno">Por cima do princípio de cada parte. O vídeo não fica mais comprido.</span>
+        <h2>Capítulos, passos e frases</h2>
+        <span className="mut pequeno">Por cima do vídeo, no princípio de cada parte. As frases põem-se onde o produto não está. O vídeo não fica mais comprido.</span>
       </div>
       {propostas.length > 0 && (
         <>
@@ -85,16 +90,16 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
               <div key={chave} className="motion-peca">
                 <Texto valor={textos[chave] ?? x.texto} nome={`Nome proposto: ${x.texto}`} mudar={(t) => setTextos((v) => ({ ...v, [chave]: t }))} />
                 <Botao onClick={() => setTextos((v) => ({ ...v, [chave]: "" }))}>Não pôr</Botao>
-                <span className="mut pequeno">{x.de === "fala" ? "Ouve-se" : "Só visto pela IA"}</span>
+                <span className="mut pequeno">{DE_ONDE[x.de]}</span>
               </div>
             );
           })}
           {propostas.some((x) => x.de === "imagem") && (
-            <p className="corte-aviso">O que diz «só visto pela IA» não foi dito no vídeo: é o que ela achou que via. Confirma cada nome, ou muda-o, antes de o pôr.</p>
+            <p className="corte-aviso">O que diz «só visto pela IA» não foi dito no vídeo: é o que ela achou que via. Confirma cada um, ou muda-o, antes de o pôr.</p>
           )}
           <div className="corte-linha">
             <Botao variante="principal" onClick={porPropostas}>
-              {propostas.some((x) => x.de === "imagem") ? "Confirmo, pôr" : "Pôr"} {propostas.length === 1 ? "este" : `estes ${propostas.length} ${deQue}`}
+              {propostas.some((x) => x.de === "imagem") ? "Confirmo, pôr" : "Pôr"} {propostas.length === 1 ? (propostas[0].tipo === "frase" ? "esta" : "este") : varios.replace(" ", ` ${propostas.length} `)}
             </Botao>
           </div>
         </>
@@ -105,16 +110,20 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
           <Texto valor={x.texto} nome={`${NOME[x.tipo]} aos ${segundos(inicio_ms)}`} mudar={(texto) => void editar(`Mudar ${NOME[x.tipo].toLowerCase()}`, (p) => mudarPeca(p, x.id, { texto, por: "davi", desenho: null }))} />
           <Botao onClick={() => moverCursorDoVisor(inicio_ms + TRANSICAO_MS + 200)}>Ver</Botao>
           <Botao variante="fantasma" onClick={() => void editar(`Tirar ${NOME[x.tipo].toLowerCase()}`, (p) => tirarPeca(p, x.id))}>Tirar</Botao>
+          {x.tipo === "frase" && <AvisoDoLugar aviso={SEM_LUGAR[lugarDaFrase(projecto, x)]} />}
         </div>
       ))}
       <div className="corte-linha">
         <Botao disabled={!clip} onClick={() => juntar("capitulo")} title="Começa onde está o cursor">Capítulo aqui</Botao>
         <Botao disabled={!clip} onClick={() => juntar("passo")} title="Começa onde está o cursor">Passo aqui</Botao>
+        <Botao disabled={!clip} onClick={() => juntar("frase")} title="Começa onde está o cursor e sai com o plano">Frase aqui</Botao>
       </div>
       {nota && <p className="corte-aviso" role="status">{nota}</p>}
     </section>
   );
 }
+
+const AvisoDoLugar = ({ aviso }: { aviso: string | null }) => aviso && <p className="corte-aviso motion-aviso">{aviso}</p>;
 
 /** Guarda ao sair do campo ou com Enter: uma mudança só no «Desfazer», e não uma por letra. Vazio não se guarda. */
 function Texto({ valor, nome, mudar }: { valor: string; nome: string; mudar: (t: string) => void }) {

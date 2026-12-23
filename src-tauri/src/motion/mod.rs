@@ -46,7 +46,7 @@ fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
         .motion
         .pecas
         .iter()
-        .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo"))
+        .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo" | "frase"))
         .filter_map(|x| {
             let mut pos = 0;
             for c in &clips {
@@ -54,7 +54,9 @@ fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
                 if c.bruto_id == x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - CORTADO_MS {
                     let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
                     let inicio = pos + ((x.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
-                    return Some((x, inicio, (inicio + x.elemento.duracao_ms).min(clips_ms)));
+                    // Uma frase fala do plano em que está: sai com ele.
+                    let ate = if x.tipo == "frase" { clips_ms.min(pos + c.duracao_ms()) } else { clips_ms };
+                    return Some((x, inicio, (inicio + x.elemento.duracao_ms).min(ate)));
                 }
                 pos += c.duracao_ms();
             }
@@ -114,7 +116,12 @@ pub fn problemas(p: &Projecto, clips_ms: i64) -> Vec<String> {
     ver("O nome em baixo", &p.motion.nome, false);
     ver("O fecho", &p.motion.fecho, true);
     for (x, inicio, fim) in pecas(p, clips_ms) {
-        let nome = format!("{} «{}»", if x.tipo == "capitulo" { "A abertura do capítulo" } else { "O nome do passo" }, x.elemento.texto.trim());
+        let que = match x.tipo.as_str() {
+            "capitulo" => "A abertura do capítulo",
+            "frase" => "A frase",
+            _ => "O nome do passo",
+        };
+        let nome = format!("{que} «{}»", x.elemento.texto.trim());
         ver(&nome, &ElementoMotion { inicio_ms: inicio, duracao_ms: fim - inicio, ..x.elemento.clone() }, false);
     }
     v
@@ -179,7 +186,7 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
 /// Grava o PNG em `<pasta do projecto>/<nome do projecto>-motion/<elemento>-<resumo>.png`. O nome vem do conteúdo: uma
 /// versão antiga do projecto continua a ter a imagem dela.
 fn gravar(projecto: &Path, elemento: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    if !matches!(elemento, "abertura" | "nome" | "fecho" | "capitulo" | "passo") {
+    if !matches!(elemento, "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase") {
         return Err("elemento do Motion desconhecido".into());
     }
     crate::capa::medidas_png(bytes)?;
@@ -254,6 +261,9 @@ mod testes {
         // Trocada a ordem dos planos, cada peça vai com o dela.
         p.linha_do_tempo.faixas[0].clips = vec![clip("c", 9800, 14_000), crate::projecto::Clip { posicao_ms: 4200, ..clip("a", 500, 2500) }];
         assert_eq!(em(&p, 6200), vec![(0, 2500), (4700, 6200)]);
+        // Uma frase sai com o plano dela, mesmo que durasse mais.
+        p.motion.pecas = vec![peca("f", "frase", 13_000)];
+        assert_eq!(em(&p, 6200), vec![(3200, 4200)]);
         // Num ficheiro de antes disto não há peças, e sem elas nada se escreve.
         p.motion.pecas.clear();
         assert!(!serde_json::to_string(&p.motion).unwrap().contains("pecas"));

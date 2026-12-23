@@ -32,6 +32,9 @@ pub struct Ficha {
     /// A duração do destino não manda.
     pub sem_limite: bool,
     pub capitulos: bool,
+    /// Uma frase curta por ideia, por cima do vídeo e longe do produto. Só se propõem (`ecras/motion/pecas.ts`).
+    #[serde(default)]
+    pub frases: bool,
     /// Material comprido: a fala lê-se numa forma compacta, com as legendas feitas por regras, e monta-se por partes (`aula.rs`).
     pub por_partes: bool,
     /// As intenções das versões que se propõem do mesmo material (`propostas.rs`).

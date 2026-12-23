@@ -133,6 +133,7 @@ pub fn fazer(p: &Projecto, v: &[Pedaco], r: Resposta, regras: &BTreeSet<String>,
             sugestoes: montado.sugestoes,
             decisoes: montado.decisoes,
             capitulos: montado.capitulos,
+            frases: montado.frases,
         };
         if feitas.iter().any(|f| iguais(f, &nova)) {
             repetidas += 1;
@@ -182,7 +183,7 @@ mod testes {
         assert_eq!(f.propostas.iter().map(|x| x.nome.as_str()).collect::<Vec<_>>(), ["Rápida", "Passo a passo"], "a terceira era a segunda com outro nome");
         assert!(f.nota.contains("quase iguais"));
         for x in &f.propostas {
-            let mut q = com(&b.0, montar::Montado { sugestoes: x.sugestoes.clone(), decisoes: x.decisoes.clone(), avisos: vec![], capitulos: vec![] });
+            let mut q = com(&b.0, montar::Montado { sugestoes: x.sugestoes.clone(), decisoes: x.decisoes.clone(), avisos: vec![], capitulos: vec![], frases: vec![] });
             assert_eq!(montado(&q), x.clips.iter().map(|c| (c.bruto_id.clone(), c.inicio_ms, c.fim_ms)).collect::<Vec<_>>());
             assert!(x.sugestoes.iter().all(|s| s.estado != EstadoSugestao::Pendente || x.decisoes.iter().any(|d| d.estado == "pergunta" && d.sugestao_ids.contains(&s.id))));
             q.ia.propostas = f.propostas.clone();

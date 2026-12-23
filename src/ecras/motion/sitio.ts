@@ -1,0 +1,133 @@
+// Onde se escreve uma frase para não tapar o produto. Só contas; o desenho é de `desenho.ts`.
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
+import type { Clip, PecaDoMotion, Projecto } from "../corte/projecto";
+import { estaFirme, imagemDoClip } from "../imagem/doClip.ts";
+
+export interface Quadro {
+  l: number;
+  a: number;
+}
+/** De 0 a 1 no quadro do vídeo: esquerda, topo, direita, fundo. */
+export type Ocupado = [number, number, number, number];
+
+const DE_PE = 1.5;
+/** No 9:16, abaixo do topo das redes, dentro do 4:5 e por cima do terço do meio, onde estão o rosto e a unha. */
+export const topoDasPecas = (q: Quadro) => (q.a > q.l * DE_PE ? 310 : q.a * 0.1);
+
+/** O clip em que a peça cai. */
+export const clipDaPeca = (p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined =>
+  clipsDeVideo(p).find((c) => c.bruto_id === x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - 1500);
+
+/** O que o produto ocupa enquanto a frase se lê, com o que a câmara se aproxima. `null` = a IA não o viu. */
+export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms">): Ocupado | null {
+  const clip = clipDaPeca(p, x);
+  if (!clip) return null;
+  const de = Math.max(clip.entrada_ms, x.no_bruto_ms);
+  const ate = Math.min(clip.saida_ms, de + Math.min(x.duracao_ms, duracaoDoClip(clip)) * clip.velocidade);
+  const caixas = (p.ia?.planos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < ate && v.fim_ms > de).flatMap((v) => (v.foco ? [v.foco] : []));
+  if (caixas.length === 0) return null;
+  const media = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
+  const [w, h] = [p.destino.largura, p.destino.altura];
+  const [bw, bh] = media?.largura && media.altura ? [media.largura, media.altura] : [w, h];
+  const s = Math.max(w / bw, h / bh);
+  const i = imagemDoClip(p, clip.id);
+  const m = i?.movimento;
+  const q = Math.max(1, m?.quanto ?? 1);
+  /** Onde fica o centro com a câmara a pô-lo em `alvo`, até onde houver imagem (`fixado`, em `imagem/realizar.rs`). */
+  const posto = (c: number, alvo: number) => {
+    const longe = 0.5 + (c - 0.5) * q;
+    return longe + Math.max(-(q - 1) / 2, Math.min((q - 1) / 2, alvo - longe));
+  };
+  const v = caixas.flatMap(([cx, cy, l, a]): Ocupado[] => {
+    const [mx, my] = [0.5 + ((cx + l / 2 - 0.5) * bw * s) / w, 0.5 + ((cy + a / 2 - 0.5) * bh * s) / h];
+    const [ml, ma] = [(l * bw * s * q) / w / 2, (a * bh * s * q) / h / 2];
+    const em = (x: number, y: number): Ocupado => [x - ml, y - ma, x + ml, y + ma];
+    // Uma aproximação cresce à volta do produto; «fixar» põe-no no sítio dele; «acompanhar» leva-o de onde está para o meio.
+    if (m?.tipo === "fixar") return [em(posto(mx, m.alvo?.[0] ?? mx), posto(my, m.alvo?.[1] ?? my))];
+    return m?.tipo === "acompanhar" ? [em(mx, my), em(posto(mx, 0.5), posto(my, 0.5))] : [em(mx, my)];
+  });
+  const r: Ocupado = [Math.min(...v.map((c) => c[0])), Math.min(...v.map((c) => c[1])), Math.max(...v.map((c) => c[2])), Math.max(...v.map((c) => c[3]))];
+  // Estabilizar também amplia, à volta do meio, até isto (`imagem/estabilizar.rs`).
+  const firme = estaFirme(i) ? 1.04 + (0.16 * i!.estabilizar!.forca) / 100 : 1;
+  const fora = r.map((n, k) => (k < 2 ? Math.min : Math.max)(n, 0.5 + (n - 0.5) * firme));
+  return fora.map((n) => Math.round(Math.max(0, Math.min(1, n)) * 100) / 100) as Ocupado;
+}
+
+export interface Sitio {
+  x: number;
+  y: number;
+  direita: boolean;
+  /** Falso: o produto enche o quadro, e a frase fica por cima dele. */
+  livre: boolean;
+}
+
+/** O sítio mais alto em que o bloco cabe sem tocar no produto, do lado que ele deixa livre. `legendas`: o que elas ocupam em baixo. */
+export function sitioLivre(q: Quadro, bloco: Quadro, ocupado: Ocupado | null, legendas = 0): Sitio {
+  const dePe = q.a > q.l * DE_PE;
+  const topo = topoDasPecas(q);
+  const fundo = Math.min(q.a * (dePe ? 0.8 : 0.92), q.a - legendas) - 30;
+  const x = (y: number, direita: boolean) => {
+    // Do meio para baixo, à direita, estão os botões das redes.
+    const fim = q.l * (dePe && y + bloco.a > q.a * 0.45 ? 0.87 : 0.91);
+    return direita ? fim - bloco.l : q.l * 0.09;
+  };
+  if (!ocupado) return { x: x(topo, false), y: topo, direita: false, livre: true };
+  const folga = 28;
+  const [e, t, d, f] = [ocupado[0] * q.l - folga, ocupado[1] * q.a - folga, ocupado[2] * q.l + folga, ocupado[3] * q.a + folga];
+  const lados = (ocupado[0] + ocupado[2]) / 2 < 0.5 ? [true, false] : [false, true];
+  for (let y = topo; y + bloco.a <= fundo; y += 20) {
+    for (const direita of lados) {
+      const x0 = x(y, direita);
+      if (x0 >= d || x0 + bloco.l <= e || y >= f || y + bloco.a <= t) return { x: x0, y, direita, livre: true };
+    }
+  }
+  return { x: x(topo, false), y: topo, direita: false, livre: false };
+}
+
+/** Parte o texto em linhas, com a medida que se der. */
+export function emLinhas(texto: string, max: number, medir: (s: string) => number): string[] {
+  const linhas: string[] = [];
+  for (const p of texto.split(/\s+/)) {
+    const junta = linhas.length > 0 ? `${linhas[linhas.length - 1]} ${p}` : p;
+    if (linhas.length > 0 && medir(junta) <= max) linhas[linhas.length - 1] = junta;
+    else linhas.push(p);
+  }
+  return linhas;
+}
+
+export interface FraseArrumada extends Quadro {
+  /** O tamanho da letra. */
+  t: number;
+  linhas: string[];
+  sitio: Sitio;
+}
+/** Entre linhas. */
+export const LINHA = 1.16;
+
+/** O tamanho, as linhas e o sítio da frase: larga e grande e, se não couber ao lado do produto, mais estreita e depois mais pequena. */
+export function arrumarFrase(texto: string, q: Quadro, medir: (s: string, t: number) => number, ocupado: Ocupado | null, legendas: number): FraseArrumada {
+  let melhor: (FraseArrumada & { serve: boolean }) | null = null;
+  for (const t of [68, 60, 52, 46]) {
+    for (const parte of [0.74, 0.5, 0.36, 0.24]) {
+      const linhas = emLinhas(texto, q.l * parte, (s) => medir(s, t));
+      const bloco = { l: Math.max(...linhas.map((s) => medir(s, t))), a: linhas.length * t * LINHA };
+      const serve = linhas.length <= 3 && bloco.l <= q.l * 0.78;
+      const x = { t, linhas, ...bloco, serve, sitio: sitioLivre(q, bloco, ocupado, legendas) };
+      if (serve && x.sitio.livre) return x;
+      if (!melhor || (serve && !melhor.serve)) melhor = x;
+    }
+  }
+  return melhor!;
+}
+
+/** Altura, a contar de baixo, de duas linhas de legenda (px do destino). */
+export const alturaDasLegendas = (p: Projecto): number => (p.destino.altura * p.legendas.estilo.margem_fundo_pct) / 100 + 2 * p.legendas.estilo.tamanho_px * 1.25;
+
+/** Antes de desenhar: esta frase cabe onde o produto não está? A letra mede-se por alto. `por_ver`: a IA não viu onde ele está. */
+export function lugarDaFrase(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms" | "texto">): "livre" | "tapa" | "por_ver" {
+  const ocupado = ondeEstaOProduto(p, x);
+  if (!ocupado) return "por_ver";
+  const u = Math.min(p.destino.largura, p.destino.altura) / 1080;
+  const q = { l: p.destino.largura / u, a: p.destino.altura / u };
+  return arrumarFrase(x.texto.trim(), q, (s, t) => s.length * t * 0.62, ocupado, alturaDasLegendas(p) / u).sitio.livre ? "livre" : "tapa";
+}

@@ -58,10 +58,10 @@ export function semEstesCortes(ia: Ia, ids: string[]): Ia {
  * Junta uma montagem que a IA acabou de fazer sobre `base`. `null` se entretanto o corte ou as escolhas mudaram: por
  * cima disso, a montagem desfazia o que o Davi acabou de decidir.
  */
-export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"] }): Projecto | null {
+export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"] }): Projecto | null {
   const chave = (x: Projecto) => JSON.stringify([x.objectivo, x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
   if (chave(p) !== chave(base)) return null;
-  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, capitulos: r.capitulos ?? [], em_uso: "" } };
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" } };
 }
 
 /** Junta um pedido por palavras feito sobre `base`. `null` se o que ele mexe mudou entretanto. */

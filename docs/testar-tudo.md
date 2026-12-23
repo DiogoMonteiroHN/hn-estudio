@@ -29,7 +29,7 @@ Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 No projecto da parte 1:
 1. **Transições.** Efeitos, «Passagem para este plano»: experimenta as quatro com som. **Diz-me** quais usavas.
 2. **Velocidade.** Plano: abranda o gesto filmado a 50. **Certo:** não treme.
-3. **Passos.** Texto, «Capítulos e passos». **Certo:** nenhum nome inventa tempos, promessas ou produtos.
+3. **Passos.** Texto, «Capítulos, passos e frases». **Certo:** nenhum nome inventa tempos, promessas ou produtos.
 4. **Cor igual.** Cor: escolhe o plano com a cor mais certa, «Comparar com os outros planos» e «Igualar».
    **O mais importante:** compara o verniz com o frasco.
 5. **Acabamento.** «Discreto» e depois «Marcado». **Certo:** o verniz e a pele não mudam de cor.

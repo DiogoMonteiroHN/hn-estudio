@@ -99,6 +99,8 @@ export interface Ia {
   decisoes: Decisao[];
   /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
   capitulos?: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  /** O que se propõe escrever por cima do vídeo, uma ideia por plano (vídeos de produto). Tempos no bruto. */
+  frases?: { bruto_id: string; inicio_ms: number; titulo: string }[];
   /** O que o espectador crítico disse da última vez (`ia/Espectador.tsx`). */
   critica?: Critica | null;
   /** Montagens diferentes do mesmo material, para comparar (`ia/propostas.ts`). */
@@ -142,6 +144,7 @@ export interface Proposta {
   sugestoes: Sugestao[];
   decisoes: Decisao[];
   capitulos: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  frases?: { bruto_id: string; inicio_ms: number; titulo: string }[];
 }
 
 export interface PlanoVisto {
@@ -524,7 +527,7 @@ export interface Motion {
 /** Espelho de `PecaDoMotion` em `projecto/modelo.rs`: presa ao bruto, não à linha do tempo. `inicio_ms` não se usa. */
 export interface PecaDoMotion extends ElementoMotion {
   id: string;
-  tipo: "capitulo" | "passo";
+  tipo: "capitulo" | "passo" | "frase";
   bruto_id: string;
   no_bruto_ms: number;
   por: string;

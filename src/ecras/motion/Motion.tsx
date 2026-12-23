@@ -6,10 +6,11 @@ import { Botao, Interruptor } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { avisosDaZonaSegura, escalar, type Rect } from "../base/zonaSegura";
 import { carregarLogo, coresDeDestaque, logosDesenhaveis, useMarcaDaPeca, type EstadoDaMarca } from "../capa/marca";
-import { alterarProjecto, type ElementoMotion, type Projecto } from "../corte/projecto";
+import { alterarProjecto, type ElementoMotion, type PecaDoMotion, type Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { desenharElemento, type Elemento } from "./desenho";
+import { alturaDasLegendas, ondeEstaOProduto } from "./sitio";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
@@ -39,7 +40,8 @@ function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
   const l = p.legendas.estilo;
   const doProjecto = JSON.stringify([
     1, e.texto.trim(), e.texto_2.trim(), e.cor, qual === "fecho" ? e.logo_id : null, p.destino.largura, p.destino.altura,
-    qual === "nome" ? [l.margem_fundo_pct, l.tamanho_px] : null,
+    qual === "nome" || qual === "frase" ? [l.margem_fundo_pct, l.tamanho_px] : null,
+    ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion)] : []),
   ]);
   const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   const logo = marca && qual === "fecho" ? (e.logo_id ?? logosDesenhaveis(marca)[0]?.id ?? marca.nome) : null;
@@ -70,10 +72,10 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   }
   const { largura, altura } = p.destino;
   const canvas = document.createElement("canvas");
-  const s = p.legendas.estilo;
   const rect = desenharElemento(canvas, qual, {
     largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua,
-    legendas: (altura * s.margem_fundo_pct) / 100 + 2 * s.tamanho_px * 1.25, // duas linhas de legenda
+    ocupado: qual === "frase" ? ondeEstaOProduto(p, e as PecaDoMotion) : null,
+    legendas: alturaDasLegendas(p),
   });
   const png = await new Promise<Blob>((ok, falha) =>
     canvas.toBlob((b) => (b ? ok(b) : falha(new Error("o canvas não gerou o PNG"))), "image/png"),

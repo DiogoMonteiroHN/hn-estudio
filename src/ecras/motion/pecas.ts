@@ -6,13 +6,16 @@ import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
 import { comPlanoNoVideo, trechoBom } from "../ia/juntar.ts";
 import { vistoEm } from "../imagem/assunto.ts";
 import { comImagem } from "../imagem/doClip.ts";
+import { clipDaPeca, lugarDaFrase } from "./sitio.ts";
 import { ondeFicamAsPecas } from "./tempos.ts";
 
 export type TipoDePeca = PecaDoMotion["tipo"];
-const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600 };
+const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600, frase: 3000 };
 /** Entre dois nomes de passo, pelo menos isto: mais juntos, só se lia texto. */
 const ENTRE_PASSOS_MS = 2500;
 const MAXIMO_DE_PASSOS = 6;
+/** Menos do que isto não se lê. */
+const FRASE_MINIMA_MS = 1200;
 
 export type Sitio = Pick<PecaDoMotion, "tipo" | "bruto_id" | "no_bruto_ms" | "texto">;
 
@@ -50,7 +53,8 @@ export function nomeCurto(t: string): string {
 // ── Um nome nunca afirma mais do que se vê ou se ouve ──
 
 const simples = (t: string) => t.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const palavras = (t: string) => simples(t).split(/[^a-z0-9]+/).filter(Boolean);
+// «30g» lê-se como «30 g».
+const palavras = (t: string) => simples(t).replace(/(\d)([a-z])/g, "$1 $2").split(/[^a-z0-9]+/).filter(Boolean);
 const PROMESSA = /\b(dura(m|r|douro|doura|cao)?|garant\w*|melhor(es)?|perfeit[oa]s?|nunca|sempre|sem (dor|lascar|estragar|danificar|quimic\w*)|segur[oa]s?|saudave(l|is)|cura(r|do|da)?|seca(gem|r|do|da)?|catalisa\w*|minutos?|segundos?|semanas?|dias?|horas?|resistente|inquebrave(l|is)|hipoalergenic\w*|vegan\w*|profissional)\b/;
 
 /** Um tempo, um número, uma promessa ou um nome próprio (de produto, de marca): coisas que uma imagem não prova. */
@@ -64,11 +68,35 @@ function ouviuSe(p: Projecto, bruto_id: string, i: number, f: number, nome: stri
 }
 
 export interface PropostaDePeca extends Sitio {
-  /** De onde vem o nome: ouviu-se, ou é só o que a IA viu na imagem. */
-  de: "fala" | "imagem";
+  /** De onde vem o nome: ouviu-se, está no título da peça, ou é só o que a IA viu na imagem. */
+  de: "fala" | "titulo" | "imagem";
 }
 
-/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica. Nada se põe sozinho. */
+/** As frases de um vídeo de produto: uma por ideia, e só onde há lugar ao lado do produto. */
+function proporFrases(p: Projecto): PropostaDePeca[] {
+  const [ja, a] = [pecasNoVideo(p), p.motion.abertura];
+  const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
+  const doTitulo = new Set(palavras(p.peca?.titulo ?? ""));
+  let ultima = -Infinity;
+  return (p.ia?.frases ?? []).flatMap((f): PropostaDePeca[] => {
+    const clip = clipDaPeca(p, { bruto_id: f.bruto_id, no_bruto_ms: f.inicio_ms });
+    if (!clip) return [];
+    const fim = clip.posicao_ms + duracaoDoClip(clip);
+    const quando = Math.max(clip.posicao_ms + Math.max(0, f.inicio_ms - clip.entrada_ms) / clip.velocidade, livreDe);
+    const texto = nomeCurto(f.titulo);
+    if (!texto || fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
+    const s = sitioEm(clip, quando, "frase", texto);
+    const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
+    const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
+    const de = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, clip.saida_ms, texto) ? "fala" : noTitulo ? "titulo" : "imagem";
+    // Um número, um nome ou uma promessa que ninguém escreveu nem disse, não se propõe.
+    if ((de === "imagem" && afirma(texto)) || lugarDaFrase(p, { ...s, duracao_ms: DURA.frase }) === "tapa") return [];
+    ultima = quando;
+    return [{ ...s, de }];
+  });
+}
+
+/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, num de produto. Nada se põe sozinho. */
 export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
   const ja = pecasNoVideo(p);
@@ -91,7 +119,7 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
     capitulos.forEach((c) => por("capitulo", c.titulo.trim(), c.aos_ms));
     return v.map((x) => x.s);
   }
-  if (p.objectivo?.codigo !== "tecnica") return [];
+  if (p.objectivo?.codigo !== "tecnica") return proporFrases(p);
   let ultimo = "";
   for (const c of clips) {
     const x = vistoEm(p, c);

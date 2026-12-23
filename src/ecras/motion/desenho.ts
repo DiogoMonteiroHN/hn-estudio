@@ -4,8 +4,9 @@ import { letra, marca } from "../../tema/tokens";
 import { caixaRedonda, desenharTitulo, encaixar, type Fonte } from "../capa/desenho";
 import { letraSobre } from "../capa/marca";
 import type { Rect } from "../base/zonaSegura";
+import { arrumarFrase, emLinhas, LINHA, topoDasPecas, type Ocupado, type Quadro } from "./sitio";
 
-export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo";
+export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase";
 
 export interface OpcoesDoElemento {
   largura: number;
@@ -19,6 +20,8 @@ export interface OpcoesDoElemento {
   legendas: number;
   /** Para a palavra «Capítulo». */
   lingua?: string;
+  /** Onde está o produto, para a frase não o tapar. */
+  ocupado?: Ocupado | null;
 }
 const CAPITULO: Record<string, string> = { pt: "Capítulo", es: "Capítulo", en: "Chapter", fr: "Chapitre", it: "Capitolo", de: "Kapitel" };
 
@@ -44,11 +47,9 @@ export function desenharElemento(canvas: HTMLCanvasElement, qual: Elemento, o: O
   ctx.scale(u, u);
   const q = { l: o.largura / u, a: o.altura / u };
   const r =
-    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
+    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "frase" ? frase(ctx, q, o, o.legendas / u) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : fecho(ctx, q, o);
   return r && { x: r.x * u, y: r.y * u, largura: r.largura * u, altura: r.altura * u };
 }
-
-type Quadro = { l: number; a: number };
 
 function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): Rect | null {
   // No 9:16, abaixo do topo das redes e dentro do 4:5; por cima do terço do meio, onde estão o rosto e a unha.
@@ -56,18 +57,9 @@ function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento)
   return desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, topo, q.l, 3);
 }
 
-/** No 9:16, abaixo do topo das redes, dentro do 4:5 e por cima do terço do meio, onde estão o rosto e a unha. */
-const topoDasPecas = (q: Quadro) => (q.a > q.l * 1.5 ? 310 : q.a * 0.1);
-
 /** Parte o texto em linhas à letra que estiver posta. */
 function linhasDe(ctx: CanvasRenderingContext2D, texto: string, max: number): string[] {
-  const linhas: string[] = [];
-  for (const p of texto.split(/\s+/)) {
-    const junta = linhas.length > 0 ? `${linhas[linhas.length - 1]} ${p}` : p;
-    if (linhas.length > 0 && ctx.measureText(junta).width <= max) linhas[linhas.length - 1] = junta;
-    else linhas.push(p);
-  }
-  return linhas;
+  return emLinhas(texto, max, (s) => ctx.measureText(s).width);
 }
 
 /** «Capítulo 2» numa etiqueta da cor da marca e o título por baixo, à esquerda, com sombra larga para se ler em qualquer imagem. */
@@ -143,6 +135,32 @@ function passo(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): R
     ctx.textAlign = "left";
   }
   return { x, y, largura: antes + l, altura: a };
+}
+
+/** Uma ideia, em letra branca e sem caixa, onde o produto não está. Até três linhas; encolhe até caber ao lado dele. */
+function frase(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {
+  const texto = o.texto.trim();
+  if (!texto) return null;
+  const medir = (s: string, t: number) => {
+    ctx.font = `700 ${t}px ${letra}`;
+    return ctx.measureText(s).width;
+  };
+  const b = arrumarFrase(texto, q, medir, o.ocupado ?? null, legendas);
+  const { x, y, direita } = b.sitio;
+  ctx.font = `700 ${b.t}px ${letra}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = direita ? "right" : "left";
+  ctx.shadowColor = "rgba(0,0,0,.6)";
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = marca.branco;
+  b.linhas.forEach((l, i) => {
+    // Duas vezes, como no capítulo: uma sombra só não chega por cima de um fundo claro.
+    for (let k = 0; k < 2; k++) ctx.fillText(l, direita ? x + b.l : x, y + (i + 0.5) * b.t * LINHA);
+  });
+  ctx.shadowColor = "transparent";
+  ctx.textAlign = "left";
+  return { x, y, largura: b.l, altura: b.a };
 }
 
 function nome(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {

@@ -6,4 +6,4 @@
 .motion-cor { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-campo); padding: 0; }
 .motion-cor[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
 .motion-peca { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
-.motion-peca > .mut { grid-column: 1 / -1; }
+.motion-peca > .mut, .motion-peca > .motion-aviso { grid-column: 1 / -1; }

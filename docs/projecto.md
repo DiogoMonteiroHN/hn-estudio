@@ -175,13 +175,14 @@ Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trecho
 é a IA que o diz, quando o nítido é outra coisa. `preparacao[]` são os trechos em que ainda se preparava a filmagem (mãos a enquadrar
 o produto, câmara a focar), que a IA marca imagem a imagem: sem fala, nunca entram na montagem (`ia/montar.rs`, `maus`). Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
 
-`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto.
+`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, só nos vídeos de produto: o que a
+IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`motion.pecas`).
 
 `critica` (null ou): o que o espectador crítico disse (`ia/espectador.rs`). `resumo` e `pontos[]`: `aos_ms`, `o_que`, `porque`, `correccao`, `accoes[]`
 (mudanças presas a trechos dos brutos; vazia = faz-se à mão) e `estado` (vazio, `feito` ou `recusado`; o recusado não volta a ser dito).
 
 `propostas[]`: montagens diferentes do mesmo material (`ia/propostas.rs`). `id`, `nome`, `ideia`, `duracao_ms`, `clips[]` (trechos, para a ver sem a
-escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoes` e `capitulos` que passam a valer se for escolhida. `em_uso` é o
+escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoes`, `capitulos` e `frases` que passam a valer se for escolhida. `em_uso` é o
 `id` da que está no vídeo; `propostas_nota` diz porque são menos; `propostas_base` diz de que material saíram (se mudou, não servem).
 
 `decisoes[]`: cada escolha da IA. `id`, `area` (`corte`, `ritmo`, `cor`…), `titulo`, `viu`, `ouviu`, `fez`, `estado` (`feita`,
@@ -217,10 +218,12 @@ acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por b
 `src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
 versão do formato não sobe.
 
-`pecas[]` (não vem quando não há): aberturas de capítulo e nomes de passo. Cada uma tem `id`, `tipo` (`capitulo` ou `passo`), `bruto_id`,
+`pecas[]` (não vem quando não há): aberturas de capítulo, nomes de passo e frases. Cada uma tem `id`, `tipo` (`capitulo`, `passo` ou `frase`), `bruto_id`,
 `no_bruto_ms` (onde a parte começa, no bruto), `por` e os campos de um elemento, sem usar `inicio_ms` nem `texto_2`. Presas ao bruto, seguem o plano
 quando se remonta ou se troca a ordem. O número conta-se pela ordem no vídeo e uma sozinha não o leva. A que ficar num trecho cortado não se vê. Cada
-uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas).
+uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas). Uma `frase` não leva
+número, sai com o plano em que está, e desenha-se onde a IA viu que o produto não está (`ecras/motion/sitio.ts`): o sítio faz parte de `desenho`,
+por isso mudar o movimento da câmara ou o plano desenha-a de novo.
 
 ### `imagem.clips[]` (cor avançada, acabamento e efeitos; `docs/motor-da-imagem.md`)
 `clip_id` diz de que clip é; sem entrada, o clip não tem nada disto. Aplica-se depois do `cor` do clip. Um clip dividido ou

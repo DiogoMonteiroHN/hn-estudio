@@ -121,11 +121,12 @@
   "fala_com_pergunta": false,
   "sem_limite": false,
   "capitulos": false,
+  "frases": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
-  "ver": "Interessa o produto: qual é, que cor ou acabamento, se o rótulo se lê, se está em uso, em detalhe ou em conjunto.",
+  "ver": "Interessa o produto: qual é, que cor ou acabamento, se o rótulo se lê, se está em uso. A descrição diz sempre a distância (de perto, inteiro, vários juntos) e o cenário (fundo escuro, mesa branca, mão): é só por ela que depois se monta.",
   "foco": "o produto ou o rótulo; se está em uso, o sítio onde se aplica",
-  "montar": "É a apresentação de um produto ou de uma colecção. O produto aparece cedo, nítido e com o rótulo legível, e mostra-se em uso ou no resultado. Não uses um plano de um produto quando se fala de outro. Varia entre detalhe e conjunto, com planos sem fala de 1 a 3 segundos.",
+  "montar": "É a apresentação de um produto ou de uma colecção. Mostra uma ideia de cada vez, com o que houver e por esta ordem: o produto inteiro, nítido e com o rótulo legível; o pormenor; o que há de novo (o tamanho, a embalagem, a cor); o produto em uso ou no resultado; a gama toda junta. Acaba no produto inteiro. Cada plano mostra outra coisa ou outra distância: nunca dois seguidos quase iguais. Se o mesmo produto foi filmado em cenários ou com luzes diferentes, fica com o que tiver mais planos bons, se chegarem para o vídeo; os planos em uso podem ser noutro. Não uses um plano de um produto quando se fala de outro. Planos sem fala: 1 a 3 segundos; só um em que o produto se revela devagar (fumo, luz, líquido, a embalagem a abrir) pode chegar aos 7. Com voz a explicar, manda a voz. Em `frases` escreve de duas a cinco, uma por ideia, no pedaço em que ela aparece: no máximo cinco palavras, sem ponto. Diz só o que se vê, o que se ouve ou o que está no título da peça: não inventes preços, quantidades, nomes nem promessas.",
   "corte": "Nomes, cores, preços e quantidades nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "O nome e o preço do produto estão certos?",
@@ -133,7 +134,9 @@
   ],
   "antes_de_desmontar": [
    "Tens o rótulo nítido e legível?",
-   "Filmaste o produto em uso, e não só parado?"
+   "Filmaste o produto em uso, e não só parado?",
+   "Tens o produto inteiro, de perto e com a gama toda, sempre no mesmo cenário?",
+   "Deixaste espaço vazio ao lado ou por cima do produto, para a frase?"
   ],
   "precisa": [],
   "versoes": [

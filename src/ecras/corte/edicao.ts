@@ -264,10 +264,10 @@ const AREAS: Record<string, Area> = {
   imagem: area((p) => p.imagem, (p, imagem) => ({ ...p, imagem })),
   // olhos: as escolhas da IA e os cortes que só existem por causa delas (os outros repõem-se pelos `estados`).
   ia: area(
-    (p) => ({ decisoes: p.ia?.decisoes ?? [], capitulos: p.ia?.capitulos ?? [], em_uso: p.ia?.em_uso ?? "", critica: p.ia?.critica ?? null, planos: p.corte.sugestoes.filter((s) => s.tipo === "plano") }),
+    (p) => ({ decisoes: p.ia?.decisoes ?? [], capitulos: p.ia?.capitulos ?? [], frases: p.ia?.frases ?? [], em_uso: p.ia?.em_uso ?? "", critica: p.ia?.critica ?? null, planos: p.corte.sugestoes.filter((s) => s.tipo === "plano") }),
     (p, x) => ({
       ...p,
-      ia: { ...p.ia, decisoes: x.decisoes, capitulos: x.capitulos ?? p.ia.capitulos, em_uso: x.em_uso, critica: x.critica },
+      ia: { ...p.ia, decisoes: x.decisoes, capitulos: x.capitulos ?? p.ia.capitulos, frases: x.frases ?? p.ia.frases, em_uso: x.em_uso, critica: x.critica },
       corte: { ...p.corte, sugestoes: [...p.corte.sugestoes.filter((s) => s.tipo !== "plano"), ...x.planos] },
     }),
   ),

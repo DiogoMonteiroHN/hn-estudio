@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { afirma, comDetalhe, comPecas, detalhesPara, nomeCurto, novaPeca, numeros, pecasNoVideo, proporPecas } from "../src/ecras/motion/pecas.ts";
+import { arrumarFrase, lugarDaFrase, ondeEstaOProduto, sitioLivre } from "../src/ecras/motion/sitio.ts";
 
 type P = Parameters<typeof proporPecas>[0];
 const clip = (id: string, e: number, s: number, posicao_ms: number) => ({ id, bruto_id: "b", entrada_ms: e, saida_ms: s, posicao_ms, velocidade: 1 });
@@ -57,4 +58,59 @@ test("um nome não afirma mais do que se vê: sem tempos, promessas nem produtos
   const dito = "agora vamos aplicar o rubro vivo".split(" ").map((texto, i) => ({ texto, inicio_ms: 10_500 + i * 300, fim_ms: 10_700 + i * 300 }));
   const comFala = projecto({ ...base, corte: { sugestoes: [], transcricoes: [{ bruto_id: "b", palavras: dito }] } });
   assert.deepEqual(proporPecas(comFala).map((x) => x.de), ["imagem", "fala", "imagem"]);
+});
+
+const estilo = { margem_fundo_pct: 22, tamanho_px: 60 };
+const deProduto = (frases: [number, string][], mais: object = {}) =>
+  projecto({
+    objectivo: { codigo: "produto", texto: "", por: "" }, legendas: { textos: [], estilo }, peca: { titulo: "Base nova, agora em 30 g" },
+    ia: { ...projecto().ia, frases: frases.map(([inicio_ms, titulo]) => ({ bruto_id: "b", inicio_ms, titulo })) }, ...mais,
+  });
+
+test("num vídeo de produto propõem-se as frases da IA, cada uma no seu plano e sem inventar nada", () => {
+  const p = deProduto([[0, "O mesmo produto."], [2500, "Um novo tamanho"], [10_000, "30g"], [12_500, "Dura 30 semanas"], [20_000, "Curta demais"]]);
+  assert.deepEqual(proporPecas(p).map((x) => [x.tipo, x.texto, x.no_bruto_ms, x.de]), [["frase", "O mesmo produto", 0, "imagem"], ["frase", "Um novo tamanho", 2500, "imagem"], ["frase", "30g", 10_000, "titulo"]]);
+  // Por baixo do título de abertura espera que ele saia; a que já lá está não se propõe outra vez.
+  const q = deProduto([[0, "O mesmo produto"]], { motion: { abertura: { ...parado, ligado: true }, nome: parado, fecho: parado } });
+  assert.equal(proporPecas(q)[0].no_bruto_ms, 2500);
+  const posta = comPecas(q, [novaPeca(proporPecas(q)[0], "ia", "x")]);
+  assert.deepEqual([proporPecas(posta), numeros(posta).size], [[], 0]);
+  // Sai com o plano dela.
+  const fim = comPecas(p, [novaPeca({ tipo: "frase", bruto_id: "b", no_bruto_ms: 3500, texto: "O mesmo" }, "davi", "y")]);
+  assert.deepEqual(pecasNoVideo(fim).map((x) => [x.inicio_ms, x.fim_ms]), [[3500, 5000]]);
+});
+
+test("a frase fica onde o produto não está", () => {
+  const q = { l: 1080, a: 1920 };
+  const tapa = (s: { x: number; y: number }, b: { l: number; a: number }, [e, t, d, f]: number[]) => s.x < d * q.l && s.x + b.l > e * q.l && s.y < f * q.a && s.y + b.a > t * q.a;
+  const bloco = { l: 400, a: 160 };
+  // Ao centro, por cima dele; à esquerda até ao topo, passa para a direita; em cima, desce.
+  for (const [produto, direita] of [[[0.3, 0.35, 0.7, 0.75], false], [[0, 0.05, 0.45, 0.8], true], [[0.55, 0.05, 1, 0.8], false], [[0, 0, 1, 0.4], null]] as const) {
+    const s = sitioLivre(q, bloco, [...produto] as [number, number, number, number]);
+    assert.ok(s.livre && !tapa(s, bloco, [...produto]), JSON.stringify([produto, s]));
+    assert.ok(s.x >= 0 && s.x + bloco.l <= q.l && s.y >= 300 && s.y + bloco.a <= q.a * 0.8, "dentro da zona segura");
+    if (direita !== null) assert.equal(s.direita, direita);
+  }
+  assert.equal(sitioLivre(q, bloco, [0.02, 0.02, 0.98, 0.98]).livre, false);
+  // Num vídeo deitado com o produto ao meio, estreita-se para caber ao lado.
+  const ao_lado = arrumarFrase("O mesmo produto, agora maior", { l: 1920, a: 1080 }, (s, t) => s.length * t * 0.62, [0.35, 0.1, 0.72, 0.95], 280);
+  assert.ok(ao_lado.sitio.livre && ao_lado.linhas.length <= 3);
+  assert.equal(arrumarFrase("Uma frase comprida demais para se ler de relance no vídeo", q, (s, t) => s.length * t * 0.62, null, 0).linhas.length, 3);
+  // Um plano em que o produto enche o quadro não leva frase.
+  const cheio = (foco: number[] | null) => deProduto([[0, "O mesmo produto"]], { ia: { planos: [plano("p1", 0, 6000, "x", { foco })], decisoes: [], capitulos: [], frases: [{ bruto_id: "b", inicio_ms: 0, titulo: "O mesmo produto" }] } });
+  assert.deepEqual([proporPecas(cheio([0.02, 0.02, 0.96, 0.96])).length, proporPecas(cheio([0.3, 0.4, 0.4, 0.3])).length], [0, 1]);
+  const x = { bruto_id: "b", no_bruto_ms: 0, duracao_ms: 3000, texto: "O mesmo produto" };
+  assert.deepEqual([[0.02, 0.02, 0.96, 0.96], [0.3, 0.4, 0.4, 0.3], null].map((f) => lugarDaFrase(cheio(f), x)), ["tapa", "livre", "por_ver"]);
+});
+
+test("onde está o produto conta com o corte ao centro e com a câmara", () => {
+  const x = { bruto_id: "b", no_bruto_ms: 0, duracao_ms: 3000 };
+  const com = (movimento: object | null, media: object = {}) => ondeEstaOProduto(deProduto([], {
+    brutos: [{ id: "b", media: { duracao_ms: 90_000, ...media } }], ia: { planos: [plano("p1", 0, 6000, "x", { foco: [0.4, 0.4, 0.2, 0.2] })], decisoes: [], capitulos: [] },
+    imagem: { clips: movimento ? [{ clip_id: "1", movimento, camadas: [], luz: [] }] : [] },
+  }), x);
+  assert.deepEqual(com(null), [0.4, 0.4, 0.6, 0.6]);
+  assert.deepEqual(com(null, { largura: 3840, altura: 2160 }), [0.18, 0.4, 0.82, 0.6], "um bruto deitado num vídeo ao alto");
+  assert.deepEqual(com({ tipo: "aproximar", quanto: 1.5, foco: [0.5, 0.5] }), [0.35, 0.35, 0.65, 0.65]);
+  assert.deepEqual(com({ tipo: "fixar", quanto: 1.5, foco: [0.5, 0.5], alvo: [0.6, 0.9] }), [0.45, 0.6, 0.75, 0.9], "vai até onde houver imagem");
 });
