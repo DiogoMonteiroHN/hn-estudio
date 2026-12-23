@@ -6,9 +6,10 @@ $ErrorActionPreference = 'Stop'
 $repo = 'BtbN/FFmpeg-Builds'
 $binarios = Join-Path $PSScriptRoot '../src-tauri/binaries'
 $nome = (Get-Content (Join-Path $binarios 'ffmpeg-VERSAO.txt') -Raw).Trim() -replace '-lgpl-', '-gpl-'
+$etiqueta = (Get-Content (Join-Path $binarios 'ffmpeg-ETIQUETA.txt') -Raw).Trim()
 $tmp = Join-Path $env:RUNNER_TEMP 'ffmpeg-testes'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-gh release download latest --repo $repo --pattern $nome --dir $tmp --clobber
+gh release download $etiqueta --repo $repo --pattern $nome --dir $tmp --clobber
 if ($LASTEXITCODE -ne 0) { throw "não descarreguei $nome" }
 Expand-Archive -Path (Join-Path $tmp $nome) -DestinationPath $tmp -Force
 $pasta = Get-ChildItem -Path $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin/ffmpeg.exe') } | Select-Object -First 1

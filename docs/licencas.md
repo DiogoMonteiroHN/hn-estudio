@@ -4,7 +4,7 @@
 - **O quê:** os executáveis `ffmpeg.exe` e `ffprobe.exe`, ao lado de `hn-estudio.exe` na pasta de instalação.
   O editor chama-os como programas separados (não estão ligados ao código do editor).
 - **De onde:** builds automáticas **LGPL** de [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
-  (`ffmpeg-n<versão>-latest-win64-lgpl-<versão>.zip`, a versão estável mais recente no dia da compilação),
+  (`ffmpeg-n<versão>-…-win64-lgpl-<versão>.zip`, a versão estável da publicação com data mais recente),
   descarregadas no GitHub Actions por `scripts/ffmpeg-windows.ps1`. Não entram no git.
 - **Que versão foi:** o instalador traz `licencas/ffmpeg-VERSAO.txt` com o nome exacto do zip, e o log da corrida
   «Instalador Windows» mostra-o no passo «ffmpeg LGPL para o instalador».
