@@ -4,6 +4,7 @@ import type { Clip, PecaDoMotion, PlanoVisto, Projecto } from "../corte/projecto
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
 import { comPlanoNoVideo, trechoBom } from "../ia/juntar.ts";
+import { ePublicidade } from "../imagem/acabamento.ts";
 import { vistoEm } from "../imagem/assunto.ts";
 import { comImagem } from "../imagem/doClip.ts";
 import { clipDaPeca, lugarDaFrase } from "./sitio.ts";
@@ -67,9 +68,12 @@ function ouviuSe(p: Projecto, bruto_id: string, i: number, f: number, nome: stri
   return nomes.length > 0 && nomes.every((w) => ditas.has(w));
 }
 
+/** Num anúncio diz-se pouco, e nunca duas vezes a mesma coisa. */
+const FRASES_DE_ANUNCIO = 3;
+
 export interface PropostaDePeca extends Sitio {
-  /** De onde vem o nome: ouviu-se, está no título da peça, ou é só o que a IA viu na imagem. */
-  de: "fala" | "titulo" | "imagem";
+  /** De onde vem o nome: ouviu-se, está no título da peça, a IA leu-o no rótulo, ou é só o que ela viu na imagem. */
+  de: "fala" | "titulo" | "rotulo" | "imagem";
 }
 
 /** As frases de um vídeo de produto: uma por ideia, e só onde há lugar ao lado do produto. */
@@ -78,21 +82,35 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
   const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
   const doTitulo = new Set(palavras(p.peca?.titulo ?? ""));
   let ultima = -Infinity;
+  const anuncio = ePublicidade(p);
+  const ditasJa = new Set(ja.filter((x) => x.peca.tipo === "frase").map((x) => simples(x.peca.texto)));
   return (p.ia?.frases ?? []).flatMap((f): PropostaDePeca[] => {
     const clip = clipDaPeca(p, { bruto_id: f.bruto_id, no_bruto_ms: f.inicio_ms });
     if (!clip) return [];
     const fim = clip.posicao_ms + duracaoDoClip(clip);
     const quando = Math.max(clip.posicao_ms + Math.max(0, f.inicio_ms - clip.entrada_ms) / clip.velocidade, livreDe);
-    const texto = nomeCurto(f.titulo);
-    if (!texto || fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
-    const s = sitioEm(clip, quando, "frase", texto);
-    const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
-    const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
-    const de = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, clip.saida_ms, texto) ? "fala" : noTitulo ? "titulo" : "imagem";
-    // Um número, um nome ou uma promessa que ninguém escreveu nem disse, não se propõe.
-    if ((de === "imagem" && afirma(texto)) || lugarDaFrase(p, { ...s, duracao_ms: DURA.frase }) === "tapa") return [];
-    ultima = quando;
-    return [{ ...s, de }];
+    if (fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
+    // Num anúncio, se a frase não se prova, serve o nome que se leu no produto.
+    for (const texto of new Set([nomeCurto(f.titulo), ...(anuncio ? [nomeCurto(f.lido ?? "")] : [])])) {
+      if (!texto || (anuncio && (ditasJa.has(simples(texto)) || ditasJa.size >= FRASES_DE_ANUNCIO))) continue;
+      const s = sitioEm(clip, quando, "frase", texto);
+      const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
+      const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
+      const noRotulo = () => {
+        const visto = new Set(palavras(`${f.lido ?? ""} ${vistoEm(p, clip)?.descricao ?? ""}`));
+        return anuncio && !comNumero && !PROMESSA.test(simples(texto)) && /[A-ZÀ-Þ]/.test(texto) && ditas.length > 0 && ditas.every((w) => visto.has(w));
+      };
+      const de = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, clip.saida_ms, texto) ? "fala" : noTitulo ? "titulo" : noRotulo() ? "rotulo" : "imagem";
+      // Um número, um nome ou uma promessa que ninguém escreveu nem disse, não se propõe.
+      if (de === "imagem" && afirma(texto)) continue;
+      const lugar = lugarDaFrase(p, { ...s, duracao_ms: DURA.frase });
+      // Num anúncio, sem se saber onde está o produto também não se põe: ninguém a vai confirmar antes de ver o vídeo.
+      if (lugar === "tapa" || (anuncio && lugar === "por_ver")) continue;
+      ultima = quando;
+      ditasJa.add(simples(texto));
+      return [{ ...s, de }];
+    }
+    return [];
   });
 }
 

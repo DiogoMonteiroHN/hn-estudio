@@ -18,6 +18,9 @@ use crate::projecto::{ElementoMotion, PecaDoMotion, Projecto};
 
 /// Quanto demora a entrada e a saída.
 pub const TRANSICAO_MS: i64 = 400;
+/// O cartão escuro da publicidade: quanto demora a tapar a última imagem, e a apagar-se tudo no fim.
+const ENTRADA_ESCURA_MS: i64 = 900;
+const APAGAR_MS: i64 = 500;
 /// Quanto sobe ao entrar, num quadro de 1920 de altura.
 const SUBIDA_PX: f64 = 40.0;
 /// Menos do que isto no ecrã não se lê.
@@ -32,10 +35,22 @@ pub struct Camada {
     pub inicio_ms: i64,
     pub fim_ms: i64,
     pub fecho: bool,
+    /// Só no fecho: o cartão da publicidade, que entra devagar e acaba em preto.
+    pub escuro: bool,
     /// A marca pequena: do princípio ao fim, parada e sem entrada nem saída.
     pub fixa: bool,
     /// Quando é que a marca pequena não se vê.
     pub salta: Option<(i64, i64)>,
+}
+
+impl Camada {
+    fn entrada_ms(&self) -> i64 {
+        if self.escuro { ENTRADA_ESCURA_MS.min((self.fim_ms - self.inicio_ms) * 2 / 5) } else { TRANSICAO_MS }
+    }
+    /// Quanto leva o cartão escuro a ir para preto. Num cartão curto, as duas coisas encolhem, para o logótipo se chegar a ver inteiro.
+    fn apagar_ms(&self) -> i64 {
+        APAGAR_MS.min((self.fim_ms - self.inicio_ms) / 4)
+    }
 }
 
 /// Quanto o fecho acrescenta ao fim do vídeo.
@@ -94,7 +109,7 @@ pub fn camadas(p: &Projecto, clips_ms: i64) -> Vec<Camada> {
         }
     }
     if let (true, Some(i)) = (fecho_ms(p) > 0, &p.motion.fecho.imagem) {
-        v.push(Camada { imagem: i.into(), inicio_ms: clips_ms, fim_ms: clips_ms + fecho_ms(p), fecho: true, ..Default::default() });
+        v.push(Camada { imagem: i.into(), inicio_ms: clips_ms, fim_ms: clips_ms + fecho_ms(p), fecho: true, escuro: p.imagem.acabamento.as_ref().is_some_and(|a| a.cena > 0.0), ..Default::default() });
     }
     v
 }
@@ -156,7 +171,7 @@ pub fn entradas(c: &mut std::process::Command, camadas: &[Camada], fps: f64) {
         }
         // Uma imagem a menos no fim (já transparente): se passasse do vídeo, o `overlay` acrescentava-lhe uma imagem.
         // O fecho só precisa da entrada, depois repete-se a última.
-        let dura = if x.fecho { TRANSICAO_MS + 200 } else { x.fim_ms - x.inicio_ms - 40 };
+        let dura = if x.fecho { x.entrada_ms() + 200 } else { x.fim_ms - x.inicio_ms - 40 };
         c.args(["-loop", "1", "-framerate", &format!("{fps}"), "-t", &seg(dura), "-i"]).arg(&x.imagem);
     }
 }
@@ -181,12 +196,12 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
             *actual = format!("s{i}");
             return;
         }
-        let ini = seg(x.inicio_ms);
+        let (ini, entra) = (seg(x.inicio_ms), seg(x.entrada_ms()));
         // O fecho fica até ao fim do ficheiro; os outros também saem.
         let sair = if x.fecho { String::new() } else { format!(",fade=t=out:st={}:d={t}:alpha=1", seg(x.fim_ms - x.inicio_ms - TRANSICAO_MS)) };
         // Matriz 709 explícita: sem ela o ffmpeg passava o PNG para YUV em BT.601 e as cores da marca saíam desviadas.
         g.push(format!(
-            "[{}:v]format=rgba,fade=t=in:st=0:d={t}:alpha=1{sair},scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS-STARTPTS+{ini}/TB[m{i}]",
+            "[{}:v]format=rgba,fade=t=in:st=0:d={entra}:alpha=1{sair},scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS-STARTPTS+{ini}/TB[m{i}]",
             primeira + i
         ));
         let y = if x.fecho { "0".into() } else { format!("{subida:.2}*pow(1-clip((t-{ini})/{t},0,1),3)") };
@@ -205,7 +220,8 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
     if let Some((i, x)) = fecho {
         let mut actual = depois.to_string();
         sobrepor(&mut g, &mut actual, i, x);
-        g.push(format!("[{actual}]null[vout]"));
+        let apagar = if x.escuro { format!("fade=t=out:st={}:d={}", seg(x.fim_ms - x.apagar_ms()), seg(x.apagar_ms())) } else { "null".into() };
+        g.push(format!("[{actual}]{apagar}[vout]"));
     }
     g
 }
@@ -272,6 +288,24 @@ mod testes {
         let g = filtros(&c, 2, 1920, 30.0, 60, 0, Some("ass=x"));
         assert_eq!(g[0], "[vc]tpad=stop_mode=clone:stop=60,setpts=N/30/TB[vf]");
         assert!(g.iter().any(|f| f == "[s1]ass=x[vl]") && g.last().unwrap() == "[s2]null[vout]", "{g:?}");
+    }
+
+    #[test]
+    fn o_cartao_da_publicidade_entra_devagar_e_acaba_em_preto() {
+        let mut p = crate::projecto::novo("x", None);
+        p.motion.fecho = elemento(0, 3000);
+        assert!(!camadas(&p, 6000)[0].escuro);
+        p.imagem.acabamento = Some(crate::projecto::imagem::Acabamento { cena: 100.0, ..Default::default() });
+        let c = camadas(&p, 6000);
+        let g = filtros(&c, 2, 1920, 30.0, 90, 0, None);
+        assert!(g.iter().any(|f| f.contains("fade=t=in:st=0:d=0.900:alpha=1,scale")), "{g:?}");
+        assert_eq!(g.last().unwrap(), "[s0]fade=t=out:st=8.500:d=0.500[vout]");
+        let mut e = std::process::Command::new("ffmpeg");
+        entradas(&mut e, &c, 30.0);
+        assert!(e.get_args().any(|a| a == "1.100"), "a imagem dura até acabar de entrar; depois repete-se a última");
+        // Num cartão de um segundo as duas coisas encolhem: o logótipo chega a ver-se inteiro.
+        p.motion.fecho = elemento(0, 1000);
+        assert_eq!((camadas(&p, 0)[0].entrada_ms(), camadas(&p, 0)[0].apagar_ms()), (400, 250));
     }
 
     #[test]

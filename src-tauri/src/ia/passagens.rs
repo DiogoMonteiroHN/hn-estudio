@@ -356,9 +356,8 @@ pub async fn pedir(cliente: &anthropic::Client, o: &Objectivo, texto: String, co
 /// O centro do que interessa, do fotograma do bruto para o quadro do vídeo (que enche e corta ao meio).
 fn no_quadro(p: &Projecto, x: &PlanoVisto) -> Option<[f64; 2]> {
     let [fx, fy, fl, fa] = x.foco?;
-    let m = &p.brutos.iter().find(|b| b.id == x.bruto_id)?.media;
-    let (l, a) = (f64::from(m.largura?), f64::from(m.altura?));
-    let (l, a) = if m.rotacao.rem_euclid(180) == 90 { (a, l) } else { (l, a) };
+    let (l, a) = p.brutos.iter().find(|b| b.id == x.bruto_id)?.media.medidas()?;
+    let (l, a) = (f64::from(l), f64::from(a));
     let (dl, da) = (f64::from(p.destino.largura.max(1)), f64::from(p.destino.altura.max(1)));
     let escala = (dl / l).max(da / a);
     let onde = |c: f64, bruto: f64, destino: f64| ((c * bruto * escala - (bruto * escala - destino) / 2.0) / destino).clamp(0.1, 0.9);

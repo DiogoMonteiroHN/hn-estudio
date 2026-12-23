@@ -1,4 +1,4 @@
-//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, luz (`luz.rs`), efeitos (a lista de
+//! O que uma tabela de cor não faz, fotograma a fotograma, na exportação: zoom, nitidez, cantos, luz (`luz.rs` e `cena.rs`), efeitos (a lista de
 //! desenhos vem de `efeitos.rs`), halo e profundidade (`pelicula.rs`) e grão, por esta ordem. O visor faz as mesmas
 //! contas num programa da placa gráfica (`src/ecras/imagem/motor.ts`): **mudar aqui obriga a mudar lá**, e
 //! `scripts/comparar-imagem` compara os dois ponto a ponto.
@@ -7,6 +7,7 @@
 //! do destino.
 
 use super::efeitos::{Desenho, Mistura, Plana, Quadro};
+use super::cena;
 use super::folhas::Folha;
 use super::luz;
 use super::pelicula;
@@ -174,15 +175,19 @@ impl Motor {
         }
         let desenhos = quadro.map_or(&[][..], |q| &q.desenhos);
         let com_luz = quadro.and_then(|q| q.luz).filter(|z| z.muda());
+        let com_cena = quadro.and_then(|q| q.cena);
         let camadas = quadro.and_then(|q| q.separacao.as_ref()).filter(|z| z.quanto > 0.0);
         let com_pelicula = t.halo > 0.0 || t.profundidade > 0.0;
-        if desenhos.is_empty() && com_luz.is_none() && camadas.is_none() && !com_pelicula {
+        if desenhos.is_empty() && com_luz.is_none() && com_cena.is_none() && camadas.is_none() && !com_pelicula {
             return self.acabar(t, n, imagem, r, true, true);
         }
         // A luz e os efeitos ficam por cima da nitidez e dos cantos, e por baixo do grão.
         self.acabar(t, n, imagem, r, true, false);
         if let Some(z) = &com_luz {
             luz::iluminar(imagem, l, a, z);
+        }
+        if let Some(z) = &com_cena {
+            cena::aplicar(imagem, l, a, z);
         }
         let mascaras = camadas.and_then(|z| Some((z, z.ficheiro.ler(z.n).ok()?)));
         let mut placa = mascaras.as_ref().and_then(|(z, m)| crate::camadas::juntar::juntar(imagem, l, a, z, m, desenhos.iter().any(|d| d.mascara.is_some_and(|k| k.por_tras()))));

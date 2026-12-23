@@ -106,8 +106,8 @@ export interface Ia {
   decisoes: Decisao[];
   /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
   capitulos?: { bruto_id: string; inicio_ms: number; titulo: string }[];
-  /** O que se propõe escrever por cima do vídeo, uma ideia por plano (vídeos de produto). Tempos no bruto. */
-  frases?: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  /** O que se propõe escrever por cima do vídeo, uma ideia por plano (vídeos de produto). Tempos no bruto. `lido`: o nome que a IA leu no produto desse plano. */
+  frases?: { bruto_id: string; inicio_ms: number; titulo: string; lido?: string }[];
   /** O que o espectador crítico disse da última vez (`ia/Espectador.tsx`). */
   critica?: Critica | null;
   /** Montagens diferentes do mesmo material, para comparar (`ia/propostas.ts`). */
@@ -151,7 +151,7 @@ export interface Proposta {
   sugestoes: Sugestao[];
   decisoes: Decisao[];
   capitulos: { bruto_id: string; inicio_ms: number; titulo: string }[];
-  frases?: { bruto_id: string; inicio_ms: number; titulo: string }[];
+  frases?: { bruto_id: string; inicio_ms: number; titulo: string; lido?: string }[];
 }
 
 export interface PlanoVisto {
@@ -268,6 +268,10 @@ export interface Acabamento {
   grao: number;
   halo: number;
   profundidade: number;
+  /** A luz de publicidade: o produto aceso, a volta a cair para escuro e uma faixa de luz a atravessar (`imagem/cena.rs`). */
+  cena?: number;
+  /** Escolhido por alguém: montar outra vez não o troca. */
+  escolhido?: boolean;
 }
 
 /** A passagem para um clip (espelho de `Transicao` em `projecto/imagem.rs`). O que sai de facto diz o Rust (`imagem_janelas`). */
@@ -303,12 +307,17 @@ export interface ImagemDoClip {
   /** Vêm do acabamento do vídeo todo (`comAcabamento`): não se guardam por plano. */
   halo?: number;
   profundidade?: number;
+  cena?: number;
+  /** Onde está o produto neste plano, medido na imagem (x, y, largura, altura, 0 a 1): é para lá que vai a luz de cena. */
+  produto?: [number, number, number, number] | null;
   camadas: Camada[];
   seguir: Seguimento | null;
   /** Uma por zona; hoje só há a da `unha`. */
   luz: Luz[];
   /** A câmara a mexer dentro do plano; `null` = parada. */
   movimento: Movimento | null;
+  /** Quis-se a câmara parada neste plano: nenhuma montagem a volta a pôr a andar. */
+  parada?: boolean;
   /** Um trecho mais devagar ou mais depressa; `null` = sempre igual. */
   velocidade?: Velocidade | null;
   /** Pessoa e fundo tratados à parte; sem isto, o plano é uma imagem só. */

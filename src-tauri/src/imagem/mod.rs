@@ -3,6 +3,7 @@
 //! (ffmpeg e `motor.rs`) só aplicam o que daqui sai.
 //!
 //! - `tabelas.rs`: a cor de um clip em tabelas. O ffmpeg lê-as em `.cube`, o visor recebe os mesmos números.
+//! - `cena.rs`: a luz de cena do acabamento «Publicidade».
 //! - `efeitos.rs`: onde e como se desenha cada efeito em cada fotograma; `folhas.rs`: os desenhos deles.
 //! - `estabilizar.rs`: tira o tremor de um plano filmado à mão.
 //! - `igualar.rs`: que ajustes põem a pele igual em todos os planos.
@@ -13,6 +14,7 @@
 //! - `seguir.rs`: segue a unha entre fotogramas, no computador.
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
+pub mod cena;
 pub mod efeitos;
 pub mod estabilizar;
 pub mod folhas;
@@ -97,7 +99,8 @@ struct CabecalhoDosQuadros<'a> {
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
 /// espaços até ser múltiplo de 4, e números f32. Por fotograma: há zoom (0/1), 6 do zoom, posições do
 /// rasto (0 = não há), 6 da base no princípio dele, há luz (0/1), 15 da luz (`m` (6),
-/// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), há camadas (0/1) e, se houver, instante no bruto, `m` (6), quanto,
+/// força, escurecer, suavidade, cor (3), unha (2), quanto se vê), há luz de cena (0/1), 9 dela (`m` (6), força, onde vai a faixa, quanto
+/// já acendeu), há camadas (0/1) e, se houver, instante no bruto, `m` (6), quanto,
 /// desfocar, onde está a pessoa, os dois desvios do desfoque, quantas luzes e 16 por luz,
 /// há foco (0/1) e, se houver, distância, abertura, quanto está na pessoa e os três desvios; quantos desenhos; por desenho:
 /// folha, opacidade, mistura, nível, amostras, camada, `de` (6), `ate` (6), e a máscara: em que camada se vê (−1 = em tudo), se é
@@ -132,6 +135,9 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
         v.push(if q.luz.is_some() { 1.0 } else { 0.0 });
         let z = q.luz.unwrap_or_default();
         v.extend(z.m.iter().chain(&[z.forca, z.escurecer, z.suavidade]).chain(&z.cor).chain(&z.unha).chain(&[z.visivel]));
+        v.push(if q.cena.is_some() { 1.0 } else { 0.0 });
+        let z = q.cena.unwrap_or_default();
+        v.extend(z.m.iter().chain(&[z.forca, z.onde, z.acesa]));
         v.push(if q.separacao.is_some() { 1.0 } else { 0.0 });
         if let Some(z) = &q.separacao {
             let desvios = crate::camadas::juntar::desvios(p.destino.largura as usize, p.destino.altura as usize, z.desfocar);
@@ -213,7 +219,7 @@ pub async fn imagem_seguir(app: tauri::AppHandle, bruto: Bruto, de_ms: i64, ate_
     let pasta = crate::corte::copias::pasta(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
-        let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
+        let medidas = bruto.media.medidas().unwrap_or((1080, 1920));
         let caminho = seguir::seguir(std::path::Path::new(&copia.caminho), medidas, de_ms, ate_ms, partida_ms, caixa)?;
         Ok(Seguimento { bruto_id: bruto.id, ..caminho })
     })
@@ -227,8 +233,26 @@ pub async fn imagem_reflexo(app: tauri::AppHandle, bruto: Bruto, ms: i64, caixa:
     let pasta = crate::corte::copias::pasta(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
-        let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
+        let medidas = bruto.media.medidas().unwrap_or((1080, 1920));
         reflexo::reflexo(std::path::Path::new(&copia.caminho), medidas, ms, caixa)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Onde está o produto em cada um destes planos (x, y, largura e altura, de 0 a 1 no fotograma), para a luz de cena e para as frases
+/// não lhe caírem em cima. `None` = não se distingue do fundo.
+#[tauri::command]
+pub async fn imagem_produto(app: tauri::AppHandle, planos: Vec<(Bruto, i64, i64)>) -> Result<Vec<Option<[f64; 4]>>, String> {
+    let pasta = crate::corte::copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        planos
+            .iter()
+            .map(|(b, de, ate)| {
+                let copia = crate::corte::copias::fazer(&pasta, b, &|_| {})?;
+                cena::produto(std::path::Path::new(&copia.caminho), *de, *ate, b.media.medidas().is_none_or(|(l, a)| a > l))
+            })
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())?

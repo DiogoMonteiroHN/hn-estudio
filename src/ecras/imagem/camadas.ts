@@ -1,5 +1,6 @@
 // Imagem · As camadas dos efeitos: as quatro que há, com que movimento nascem, e os keyframes. Só funções puras.
 import type { Camada, Chave, Clip, Projecto, Propriedade } from "../corte/projecto";
+import { medidasDoBruto } from "./medidas.ts";
 
 export type Curva = [number, number, number, number];
 export type TipoDeEfeito = "brilho" | "nome" | "titulo" | "zoom";
@@ -136,9 +137,8 @@ export const curvaActual = curvaDa;
 
 /** Do quadro do vídeo (0 a 1) para o fotograma do bruto (0 a 1): o vídeo enche o quadro e corta-se ao centro. */
 export function noBruto(p: Projecto, clip: Clip, x: number, y: number): [number, number] {
-  const m = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
   const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = m?.largura && m.altura ? [m.largura, m.altura] : [w, h];
+  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
   const s = Math.max(w / bw, h / bh);
   return [0.5 + ((x - 0.5) * w) / (bw * s), 0.5 + ((y - 0.5) * h) / (bh * s)];
 }

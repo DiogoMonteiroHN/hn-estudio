@@ -2,6 +2,7 @@
 // e as contas de cada fotograma são de `imagem/transicoes.rs`.
 import type { Clip, Projecto, Transicao } from "../corte/projecto";
 import { proporAssunto, vistoEm } from "./assunto.ts";
+import { medidasDoBruto } from "./medidas.ts";
 
 export type TipoDePassagem = "movimento" | "aproximacao" | "foco" | "luz";
 export const PASSAGENS: { id: TipoDePassagem; nome: string; frase: string; duracao_ms: number }[] = [
@@ -21,9 +22,8 @@ export const passagemDe = (p: Projecto, clipId: string): Transicao | null => p.i
 
 /** Do fotograma do bruto (0 a 1) para o quadro: o vídeo enche-o e corta-se ao centro. */
 function noQuadro(p: Projecto, clip: Clip, x: number, y: number): [number, number] {
-  const m = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
   const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = m?.largura && m.altura ? [m.largura, m.altura] : [w, h];
+  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
   const s = Math.max(w / bw, h / bh);
   const dentro = (v: number) => Math.round(Math.max(0.1, Math.min(0.9, v)) * 100) / 100;
   return [dentro(0.5 + ((x - 0.5) * bw * s) / w), dentro(0.5 + ((y - 0.5) * bh * s) / h)];

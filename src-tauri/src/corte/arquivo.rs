@@ -118,8 +118,7 @@ pub fn brutos_usados(p: &Projecto) -> Vec<&Bruto> {
 /// Medidas da cópia (já com a rotação aplicada, como o ffmpeg a entrega): o suficiente para encher o destino depois de
 /// recortar, sem aumentar. Pares, como o 4:2:0 pede.
 pub fn medidas(b: &Bruto, d: &Destino) -> Option<(u32, u32)> {
-    let (l, a) = (b.media.largura.filter(|v| *v > 0)?, b.media.altura.filter(|v| *v > 0)?);
-    let (l, a) = if b.media.rotacao.rem_euclid(180) == 90 { (a, l) } else { (l, a) };
+    let (l, a) = b.media.medidas()?;
     let escala = (d.largura as f64 / l as f64).max(d.altura as f64 / a as f64).min(1.0);
     let par = |v: u32| (((v as f64 * escala / 2.0) - 1e-6).ceil() as u32 * 2).max(2);
     Some((par(l), par(a)))

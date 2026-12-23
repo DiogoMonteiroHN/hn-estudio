@@ -2,6 +2,7 @@
 //! fotograma, ONDE e COMO se desenha cada coisa; quem desenha é o visor (`motor.ts`) e a exportação (`motor.rs`), a partir
 //! da mesma lista. Os desenhos (estrela, nome…) também nascem aqui, uma vez (`folhas.rs`).
 
+use super::cena::{self, CenaNoQuadro};
 use super::luz::{self, LuzNoQuadro};
 use super::realizar::Camara;
 use crate::projecto::{Camada, Chave, Clip, ImagemDoClip, Projecto, Seguimento};
@@ -45,6 +46,7 @@ pub struct Quadro {
     /// Num movimento rápido: a base no princípio do obturador, e quantas posições se juntam até `base`.
     pub rasto: Option<(Plana, usize)>,
     pub luz: Option<LuzNoQuadro>,
+    pub cena: Option<CenaNoQuadro>,
     /// Pessoa e fundo tratados à parte (`crate::camadas`).
     pub separacao: Option<crate::camadas::juntar::NoQuadro>,
     pub desenhos: Vec<Desenho>,
@@ -134,6 +136,13 @@ impl Cena<'_> {
             (None, None) => unreachable!(),
         };
         (centro.0 + (x - 0.5) * self.bruto.0, centro.1 + (y - 0.5) * self.bruto.1)
+    }
+
+    /// O centro e as meias medidas do que se vê de uma caixa do bruto, em píxeis do vídeo sem zoom.
+    fn no_video(&self, [x, y, l, a]: [f64; 4]) -> ((f64, f64), (f64, f64)) {
+        let em = |v: f64, bruto: f64, max: f64| (max / 2.0 + (v - 0.5) * bruto).clamp(0.0, max);
+        let ((x0, x1), (y0, y1)) = ((em(x, self.bruto.0, self.w), em(x + l, self.bruto.0, self.w)), (em(y, self.bruto.1, self.h), em(y + a, self.bruto.1, self.h)));
+        (((x0 + x1) / 2.0, (y0 + y1) / 2.0), ((x1 - x0) / 2.0, (y1 - y0) / 2.0))
     }
 }
 
@@ -283,13 +292,13 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     let luz = imagem.luz_da_unha().zip(seguir);
     let camara = imagem.movimento.as_ref().and_then(|m| Camara::nova(p, clip, m, seguir));
     let estavel = super::estabilizar::do_plano(p, clip);
-    if ligadas.is_empty() && luz.is_none() && camara.is_none() && estavel.is_none() {
+    if ligadas.is_empty() && luz.is_none() && camara.is_none() && estavel.is_none() && imagem.cena <= 0.0 {
         return Vec::new();
     }
     let d = &p.destino;
     let (w, h) = (d.largura as f64, d.altura as f64);
     let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
-    let (bw, bh) = media.and_then(|m| Some((m.largura? as f64, m.altura? as f64))).filter(|m| m.0 > 0.0 && m.1 > 0.0).unwrap_or((w, h));
+    let (bw, bh) = media.and_then(|m| m.medidas()).map_or((w, h), |(l, a)| (l as f64, a as f64));
     let encher = (w / bw).max(h / bh);
     let cena = Cena {
         w,
@@ -301,6 +310,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
         seguir,
         batidas: crate::ritmo::encaixe::batidas_na_linha(p).iter().map(|b| b.0 as f64).collect(),
     };
+    let produto = cena.no_video(imagem.produto.unwrap_or(cena::NO_MEIO));
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;
     let dura = clip.duracao_ms() as f64;
@@ -339,6 +349,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                 let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));
                 luz::no_quadro(l, luz::visivel(s, cena.no_bruto(t)), t, (w, h), unha, escala, roda)
             });
+            q.cena = (imagem.cena > 0.0).then(|| cena::no_quadro(imagem.cena, produto, q.base, (t / dura, inicio_ms as f64 + t), (w, h)));
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
                 desenhar(&cena, n, c, t, quadro_ms, &|t| com(estavel.as_ref().map(|e| Zoom::do_estavel(e.escala, e.entre(cena.no_bruto(t)))), zooms(t)), folhas, &mut q.desenhos);
             }

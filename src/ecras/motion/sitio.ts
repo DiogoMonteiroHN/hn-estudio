@@ -1,7 +1,9 @@
 // Onde se escreve uma frase para não tapar o produto. Só contas; o desenho é de `desenho.ts`.
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, PecaDoMotion, Projecto } from "../corte/projecto";
+import { ePublicidade } from "../imagem/acabamento.ts";
 import { estaFirme, imagemDoClip } from "../imagem/doClip.ts";
+import { medidasDoBruto } from "../imagem/medidas.ts";
 
 export interface Quadro {
   l: number;
@@ -33,10 +35,12 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
   const de = Math.max(clip.entrada_ms, x.no_bruto_ms);
   const ate = Math.min(clip.saida_ms, de + Math.min(x.duracao_ms, duracaoDoClip(clip)) * clip.velocidade);
   const caixas = (p.ia?.planos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < ate && v.fim_ms > de).flatMap((v) => (v.foco ? [v.foco] : []));
+  // Com a luz de publicidade o sítio do produto está medido na imagem, e vale mais do que o que a IA viu.
+  const medido = ePublicidade(p) ? imagemDoClip(p, clip.id)?.produto : null;
+  if (medido) caixas.splice(0, caixas.length, medido);
   if (caixas.length === 0) return null;
-  const media = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
   const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = media?.largura && media.altura ? [media.largura, media.altura] : [w, h];
+  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
   const s = Math.max(w / bw, h / bh);
   const i = imagemDoClip(p, clip.id);
   const m = i?.movimento;
@@ -128,6 +132,59 @@ export function arrumarFrase(texto: string, q: Quadro, medir: (s: string, t: num
   return melhor!;
 }
 
+export interface AnuncioArrumado {
+  /** O tamanho da primeira linha e o da segunda. */
+  t: [number, number];
+  /** A primeira parte, em maiúsculas, numa linha ou duas. */
+  linhas: string[];
+  segunda: string;
+  y: number;
+  l: number;
+  a: number;
+  livre: boolean;
+}
+/** Partida em até `n` linhas o mais iguais que der; uma palavra só não se parte. */
+function repartida(texto: string, n: number, medir: (s: string) => number): string[] {
+  const p = texto.split(/\s+/);
+  if (n < 2 || p.length < 2) return [texto];
+  const partes = p.slice(1).map((_, k) => [p.slice(0, k + 1).join(" "), ...repartida(p.slice(k + 1).join(" "), n - 1, medir)]);
+  return partes.map((v) => ({ v, l: Math.max(...v.map(medir)) })).sort((a, b) => a.l - b.l)[0].v;
+}
+
+/** O espaço entre as letras, em parte do tamanho delas. */
+export const ESPACO = [0.24, 0.14] as const;
+const ENTRE = [1.24, 1.8] as const;
+
+/**
+ * Uma frase de anúncio: ao meio, em maiúsculas espaçadas, e a segunda parte («Linha Rosa · Gel Cristal») mais pequena por baixo. Só na
+ * faixa vazia por cima do produto ou, se não couber, por baixo dele. `medir`: 0 é a primeira parte, 1 a segunda.
+ */
+export function arrumarAnuncio(texto: string, q: Quadro, medir: (s: string, t: number, parte: 0 | 1) => number, ocupado: Ocupado | null, legendas: number): AnuncioArrumado {
+  const [primeira, ...resto] = texto.split(/\s*·\s*/).filter(Boolean);
+  const [um, segunda] = [(primeira ?? "").toLocaleUpperCase("pt-PT"), resto.join(" · ")];
+  const topo = topoDasPecas(q);
+  const folga = 24;
+  let ultimo: AnuncioArrumado | null = null;
+  // Antes uma linha um pouco menor do que duas; e duas, com tamanhos parecidos: «A GAMA / LINHA ROSA».
+  for (const [t1, quantas] of [[66, 1], [58, 1], [50, 1], [66, 2], [58, 2], [50, 2], [44, 2], [44, 3], [36, 3]] as const) {
+    const t2 = Math.round(t1 * 0.64);
+    const linhas = repartida(um, quantas, (s) => medir(s, t1, 0));
+    const l = Math.max(...linhas.map((s) => medir(s, t1, 0)), segunda ? medir(segunda, t2, 1) : 0);
+    const a = linhas.length * t1 * ENTRE[0] + (segunda ? t2 * ENTRE[1] : 0);
+    const cabe = (y: number, largo: number) => l <= q.l * largo && y + a <= fundoLivre(q, legendas);
+    const emCima = cabe(topo, 0.84) && (!ocupado || topo + a + folga <= ocupado[1] * q.a);
+    // Em baixo, à direita, estão os botões das redes.
+    const y2 = ocupado ? Math.max(topo, ocupado[3] * q.a + folga) : topo;
+    const x = { t: [t1, t2] as [number, number], linhas, segunda, l, a, y: emCima ? topo : y2, livre: emCima || cabe(y2, 0.74) };
+    if (x.livre) return x;
+    ultimo = { ...x, y: topo };
+  }
+  // Uma frase dele que não cabe de maneira nenhuma encolhe até à margem: nunca se corta.
+  const u = ultimo!;
+  const e = Math.min(1, (q.l * 0.84) / u.l);
+  return { ...u, t: [Math.floor(u.t[0] * e), Math.floor(u.t[1] * e)], l: u.l * e, a: u.a * e };
+}
+
 /** Altura, a contar de baixo, de duas linhas de legenda (px do destino). */
 export const alturaDasLegendas = (p: Projecto): number => (p.destino.altura * p.legendas.estilo.margem_fundo_pct) / 100 + 2 * p.legendas.estilo.tamanho_px * 1.25;
 
@@ -150,5 +207,7 @@ export function lugarDaFrase(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no
   if (!ocupado) return "por_ver";
   const u = Math.min(p.destino.largura, p.destino.altura) / 1080;
   const q = { l: p.destino.largura / u, a: p.destino.altura / u };
+  // Em maiúsculas e com espaço entre elas, cada letra ocupa bem mais.
+  if (ePublicidade(p)) return arrumarAnuncio(x.texto.trim(), q, (s, t, parte) => s.length * t * (parte === 0 ? 0.96 : 0.74), ocupado, ocupadoEmBaixo(p) / u).livre ? "livre" : "tapa";
   return arrumarFrase(x.texto.trim(), q, (s, t) => s.length * t * 0.62, ocupado, ocupadoEmBaixo(p) / u).sitio.livre ? "livre" : "tapa";
 }

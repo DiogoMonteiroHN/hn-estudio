@@ -97,4 +97,6 @@ export function proporMovimento(p: Projecto, clip: Clip, anterior: Clip | null, 
 }
 
 /** Com este movimento, ou com a câmara parada. */
-export const comMovimento = (m: Movimento | null) => (i: ImagemDoClip): ImagemDoClip => ({ ...i, movimento: m });
+export const comMovimento = (m: Movimento | null) => ({ parada: _, ...i }: ImagemDoClip): ImagemDoClip => ({ ...i, movimento: m });
+/** Parada porque alguém o quis: fica assim nas montagens seguintes. */
+export const comCamaraParada = (i: ImagemDoClip): ImagemDoClip => ({ ...i, movimento: null, parada: true });

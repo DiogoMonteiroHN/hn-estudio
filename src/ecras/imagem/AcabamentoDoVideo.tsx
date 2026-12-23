@@ -9,13 +9,13 @@ import { ACABAMENTOS, acabamentoDe, chaveDosPlanos, comAcabamentoDoVideo, comAce
 import { porPreviaDoAcabamento } from "./ImagemNoVisor";
 import { Cursor, Escolher } from "./pecas";
 
-const FIOS = [["grao", "Grão"], ["halo", "Halo à volta do branco"], ["profundidade", "Profundidade"]] as const;
+const FIOS = [["grao", "Grão"], ["halo", "Halo à volta do branco"], ["profundidade", "Profundidade"], ["cena", "Luz de publicidade"]] as const;
 
 function useAcabamento({ projecto, edicao }: NoMontar) {
   const [nota, setNota] = useState<string | null>(null);
   const por = (a: Acabamento) => {
     setNota(null);
-    void edicao.editar("Acabamento do vídeo", (p) => comAcabamentoDoVideo(p, a))
+    void edicao.editar("Acabamento do vídeo", (p) => comAcabamentoDoVideo(p, { ...a, escolhido: true }))
       .catch((e) => setNota(`Não ficou feito: ${String(e)}`))
       .finally(() => porPreviaDoAcabamento(null));
   };
@@ -32,7 +32,7 @@ export function VideoTodo(m: NoMontar) {
       <Igualar key={m.clip.id} {...m} />
       <p className="pequeno im-titulo">Acabamento</p>
       <Escolher rotulo="Acabamento do vídeo" itens={ACABAMENTOS} valor={nomeDoAcabamento(agora)} escolher={(id) => por({ ...ACABAMENTOS.find((x) => x.id === id)!.valores })} />
-      <p className="mut pequeno">Igual em todos os planos: um grão fino, um pouco de luz à volta do que está branco e o fundo um nada mais fundo. O halo e o fundo não tocam na pele nem no verniz com cor.</p>
+      <p className="mut pequeno">Igual em todos os planos: um grão fino, um pouco de luz à volta do que está branco e o fundo um nada mais fundo. O halo e o fundo não tocam na pele nem no verniz com cor. «Publicidade» acende o produto e escurece a volta, sem lhe mudar a cor.</p>
       {agora !== null && nomeDoAcabamento(agora) !== "nenhum" && <p className="mut pequeno">Exportar demora mais, e o ficheiro fica maior por causa do grão.</p>}
       {nota && <p className="corte-aviso" role="status">{nota}</p>}
     </section>
@@ -45,7 +45,7 @@ export function AcabamentoProfissional(m: NoMontar) {
   return (
     <>
       {FIOS.map(([chave, nome]) => (
-        <Cursor key={chave} id={`im-video-${chave}`} nome={nome} valor={agora[chave]} min={0} max={100}
+        <Cursor key={chave} id={`im-video-${chave}`} nome={nome} valor={agora[chave] ?? 0} min={0} max={100}
           aoVer={(v) => porPreviaDoAcabamento({ ...agora, [chave]: v })} aoLargar={(v) => por({ ...agora, [chave]: v })} />
       ))}
       <p className="mut pequeno">Vale para todos os planos. Do grão conta o mais forte: este ou o do plano.</p>

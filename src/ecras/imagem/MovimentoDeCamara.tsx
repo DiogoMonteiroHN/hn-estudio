@@ -9,7 +9,7 @@ import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { caixaNoBruto } from "./camadas";
 import { imagemDoClip } from "./doClip";
-import { comMovimento, daParaMexer, FIXAR, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
+import { comCamaraParada, comMovimento, daParaMexer, FIXAR, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
 import { Cursor, Escolher, Seccao, useImagemDoClip, useTempoNoClip, planoVisto } from "./pecas";
 import { SeguirOAssunto, useSeguir } from "./Seguir";
 import { ApontarNoVisor } from "./SobreOVisor";
@@ -44,7 +44,7 @@ function useMovimento(m: NoMontar, clip: Clip) {
   const proposta = useMemo(() => limite && proporMovimento(projecto, clip, anterior, limite), [projecto, clip, anterior, limite]);
   const por = (nome: string, x: Movimento | null) => d.guardar(nome, comMovimento(x));
   const escolher = (tipo: TipoDeMovimento | null) => {
-    if (!tipo || !limite) return por("Câmara parada", null);
+    if (!tipo || !limite) return d.guardar("Câmara parada", comCamaraParada);
     const novo = novoMovimento(projecto, clip, tipo, limite, naPalavra(projecto, m.clip ?? clip, t));
     const nome = `Câmara: ${nomeDoMovimento(tipo).toLowerCase()}`;
     if (tipo === "acompanhar" && !seguirDe(d.imagem, clip)) {
@@ -86,7 +86,7 @@ function Escolhas({ m, clip, x }: { m: NoMontar; clip: Clip; x: Estado }) {
       {(actual?.tipo === "acompanhar" || s.estado.tipo !== "parado") && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
       {actual?.tipo === "acompanhar" && !seguir && s.estado.tipo === "parado" && <p className="corte-aviso">Sem saber o que seguir, a câmara fica parada.</p>}
       {actual?.tipo === "acompanhar" && seguir && !cobre(seguir, clip) && <p className="corte-aviso">Na parte que falta seguir, a câmara fica onde estava.</p>}
-      <p className="mut pequeno">{fraseDoLimite(limite)}</p>
+      {actual?.por !== "montagem" && <p className="mut pequeno">{fraseDoLimite(limite)}</p>}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
     </>
   );

@@ -64,6 +64,21 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   «Discreto» 26 s e ficheiro 17 % maior; «Marcado» 31 s e ficheiro 2,2 vezes maior, por causa do grão.
 - **Visor sem placa gráfica,** a tocar: 21 a 34 imagens por segundo, 17 a 24 com o processador a metade. A tela encolhe enquanto toca; parada, é inteira.
 
+## A luz de publicidade
+- **O que é** (`acabamento.cena`, 0 a 100; `imagem/cena.rs` e `FORMA` em `motor.ts`, as mesmas contas): o produto com a luz toda, o que está à
+  volta a cair para escuro, uma faixa de luz larga que atravessa o plano, e a luz a acender nos primeiros 0,7 s do vídeo.
+- **A cor do produto não muda:** dentro da oval os três canais multiplicam-se pelo mesmo número. Cá fora, o fundo fica mais vivo e mais frio ao cair.
+- **Onde está o produto** mede-se na imagem (`imagem_produto`), em cada montagem, e guarda-se em `imagem.clips[].produto`. Sem medida, a luz fica ao meio.
+- **O que muda no vídeo todo** quando ela está ligada (`ePublicidade`): a câmara anda devagar em todos os planos e os cortes são secos, sem pedir
+  transições à IA (`ecras/ia/publicidade.ts`); as frases vão ao meio, em maiúsculas espaçadas, só na faixa vazia por cima ou por baixo do produto;
+  o cartão do fim é escuro, com o logótipo em branco, entra em 0,9 s e apaga-se em 0,5 s
+  (menos, num cartão com menos de 2,3 s, para o logótipo se chegar a ver inteiro).
+- **Uma câmara muito lenta** (até 1,1) anda mesmo quando o produto já enche o quadro (`DEVAGAR`, em `realizar.rs`): num pormenor ele já está cortado.
+  Só a que a montagem põe; um plano que alguém quis parado (`parada`) não volta a andar.
+- **Montar outra vez** troca o «Discreto» que a montagem de antes punha sozinha. O que alguém escolheu (`acabamento.escolhido`) fica.
+  Com alguém a explicar (`alguemExplica`) põe-se o «Discreto»: a luz escurecia a pessoa. Se o objectivo deixar de ser «Produto», a luz e a câmara de publicidade que a montagem pôs saem.
+- **Um projecto a sério, sem abrir o programa:** `HN_PECA=peca.json HN_GUARDAR=final.mp4 cargo test --release --lib exportar_uma_peca -- --ignored`.
+
 ## A cor igual em todos os planos
 - **Compara-se a pele** (`imagem/igualar.rs`) com a do plano que o Davi diz que está certo, e não a imagem toda: uma flor vermelha em grande plano
   puxava o resto para o verde. O sítio do verniz ou do produto, que a IA viu, fica fora da conta.
@@ -74,11 +89,11 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Muda o verniz desses planos,** porque muda a cor toda: o ecrã pede para comparar com o frasco.
 - **Demora:** 4 s para quatro planos.
 - **Sozinha, no vídeo de um clique** (`igualar::imagem_igualar_sozinho`, com `cor_igual` na ficha): compara pela pele e, sem pele, pelo branco das tampas
-  e dos rótulos. Só corre nos objectivos em que a cor dos planos tem de ser a mesma.
+  e dos rótulos. Só corre nos objectivos em que a cor dos planos tem de ser a mesma. Num vídeo com a luz de publicidade, brancos todos cinzentos sobem até `BRANCO_LIMPO`, no máximo 0,35 stops; nos outros ficam como foram filmados.
 
 ## O vídeo sai acabado
-- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: tira o tremor e escolhe o trecho mais firme, acerta o enquadramento, iguala a
-  cor, pede as transições à IA, põe as frases, o cartão da marca e o acabamento da ficha. Cada passo que falhar salta-se e diz-se; o resto segue.
+- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, tira o tremor e escolhe o trecho mais firme, acerta o
+  enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
 - **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
 ## Limites conhecidos

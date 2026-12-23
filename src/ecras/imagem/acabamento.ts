@@ -10,14 +10,30 @@ export const ACABAMENTOS = [
   { id: "nenhum", nome: "Nenhum", valores: SEM_ACABAMENTO },
   { id: "discreto", nome: "Discreto", valores: { grao: 8, halo: 40, profundidade: 40 } },
   { id: "marcado", nome: "Marcado", valores: { grao: 16, halo: 80, profundidade: 80 } },
-] as const;
+  { id: "publicidade", nome: "Publicidade", valores: { grao: 8, halo: 40, profundidade: 40, cena: 100 } },
+] as const satisfies readonly { id: string; nome: string; valores: Acabamento }[];
 
-const iguais = (a: Acabamento, b: Acabamento) => a.grao === b.grao && a.halo === b.halo && a.profundidade === b.profundidade;
+const iguais = (a: Acabamento, b: Acabamento) => a.grao === b.grao && a.halo === b.halo && a.profundidade === b.profundidade && (a.cena ?? 0) === (b.cena ?? 0);
 export const acabamentoDe = (p: Projecto): Acabamento => p.imagem.acabamento ?? SEM_ACABAMENTO;
-/** Qual dos três é, ou `null` se foi mexido em Profissional. */
+/** Qual deles é, ou `null` se foi mexido em Profissional. */
 export const nomeDoAcabamento = (a: Acabamento) => ACABAMENTOS.find((x) => iguais(x.valores, a))?.id ?? null;
 /** Tudo a zero sai do projecto. */
 export const comAcabamentoDoVideo = (p: Projecto, a: Acabamento): Projecto => ({ ...p, imagem: { ...p.imagem, acabamento: iguais(a, SEM_ACABAMENTO) ? undefined : a } });
+
+/** Com a luz de publicidade, as frases e o cartão do fim também têm outro desenho. */
+export const ePublicidade = (p: Projecto): boolean => (p.imagem.acabamento?.cena ?? 0) > 0;
+/**
+ * O acabamento desta montagem. Na primeira, o do objectivo; nas outras, só troca o «Discreto» que a montagem de antes punha sozinha.
+ * Sem `id`, o objectivo não pede nenhum. O que alguém escolheu fica sempre, e «Nenhum» também: não se escreve, por isso numa peça já montada não se adivinha.
+ */
+export function acabamentoAoMontar(p: Projecto, id: string | undefined, primeira: boolean): Projecto {
+  const ha = p.imagem.acabamento;
+  // Mudou-se o objectivo de «Produto» para outro: a luz de publicidade não fica no vídeo de antes.
+  if (ha && !ha.escolhido && nomeDoAcabamento(ha) === "publicidade" && id !== "publicidade") return comAcabamentoDoVideo(p, { ...(ACABAMENTOS.find((x) => x.id === id)?.valores ?? SEM_ACABAMENTO) });
+  const valores = ACABAMENTOS.find((x) => x.id === id)?.valores;
+  const daMontagem = ha && !ha.escolhido && nomeDoAcabamento(ha) === "discreto" && id !== "discreto";
+  return valores && (daMontagem || (primeira && !ha)) ? comAcabamentoDoVideo(p, { ...valores }) : p;
+}
 
 // ── A cor igual em todos os planos ──
 

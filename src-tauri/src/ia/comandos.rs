@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
+use super::{aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, publicidade, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -533,7 +533,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
         Ok::<_, String>(montado)
     };
     // Uma aula não se encurta para caber no destino.
-    let duracao_s = duracao_s.filter(|_| !objectivo::do_projecto(&projecto).sem_limite);
+    let duracao_s = publicidade::duracao_s(&p, &v, duracao_s.filter(|_| !objectivo::do_projecto(&projecto).sem_limite));
     if com_ia {
         let resposta = match ligacao::cliente(&app, Operacao::Montar).await {
             Err(e) => Err(e),
@@ -559,7 +559,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 r
             }),
         };
-        let (mut por_conferir, mut mal_filmado) = (None, vec![]);
+        let (mut por_conferir, mut mal_filmado, mut falta_filmar) = (None, vec![], None);
         let resposta = match resposta {
             Ok(mut m) => {
                 aprender::antes(&mut m, &v, &regras);
@@ -567,13 +567,15 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 let de_perto = conferir_escolhidos(&app, &p, &v, m).await;
                 gasto.mais(&de_perto.gasto);
                 (por_conferir, mal_filmado) = (de_perto.aviso, de_perto.mal_filmado);
-                Ok(de_perto.montagem)
+                let mut m = de_perto.montagem;
+                falta_filmar = publicidade::acertar(&p, &v, &mut m, &regras);
+                Ok(m)
             }
             e => e,
         };
         match resposta.and_then(|m| fechar(m, true)) {
             Ok(mut montado) => {
-                montado.avisos.extend(por_conferir);
+                montado.avisos.extend(por_conferir.into_iter().chain(falta_filmar));
                 return Ok(ResultadoDeMontar { montado, mal_filmado, custou: gasto.dolares, com_ia: true });
             }
             Err(e) => aviso = Some(format!("Montei só com as regras do corte. {}.", maiuscula(e.trim_end_matches('.')))),
@@ -581,8 +583,9 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     }
     let mut sem_ia = montar::sem_ia(&v);
     aprender::antes(&mut sem_ia, &v, &regras);
+    let falta_filmar = publicidade::acertar(&p, &v, &mut sem_ia, &regras);
     let mut montado = fechar(sem_ia, false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
-    montado.avisos.extend(aviso);
+    montado.avisos.extend(aviso.into_iter().chain(falta_filmar));
     Ok(ResultadoDeMontar { montado, mal_filmado: vec![], custou: gasto.dolares, com_ia: false })
 }
 
@@ -599,6 +602,9 @@ async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::
     let grupos = conferir::grupos(p, v, &m);
     let mut r = DePerto { montagem: m, mal_filmado: vec![], gasto: custo::Gasto::default(), aviso: None };
     if grupos.is_empty() {
+        // Com várias câmaras confirmadas não se vêem. Num vídeo de produto, em que são só eles que contam, isso diz-se.
+        let sozinhos = publicidade::regra_da(p, v, &r.montagem).is_some() && montar::escolhidos(v, &r.montagem).iter().any(|&i| !montar::reposto(p, &v[i]));
+        r.aviso = sozinhos.then(|| "Não vi de perto os planos escolhidos. Confirma se algum mostra a filmagem a ser preparada.".into());
         return r;
     }
     let falhou = |e: &str| Some(format!("Não consegui ver de perto os planos escolhidos ({}). Confirma se algum mostra a filmagem a ser preparada.", e.trim_end_matches('.')));
@@ -621,7 +627,8 @@ async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::
         respostas.push(resposta.map_err(|e| r.aviso = falhou(&e)).ok());
     }
     r.mal_filmado = conferir::mal_filmado(v, &grupos, &respostas);
-    match conferir::aplicar(v, &r.montagem, &grupos, &respostas) {
+    r.montagem.vozes = conferir::vozes(v, &grupos, &respostas);
+    match conferir::aplicar(v, &r.montagem, &grupos, &respostas, publicidade::regra_da(p, v, &r.montagem).is_some()) {
         Some(m) => {
             let (antes, agora) = (conferir::dura(v, &r.montagem), conferir::dura(v, &m));
             if agora * 2 < antes && r.aviso.is_none() {
@@ -765,7 +772,7 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
     let v = montar::pedacos(&p, &a);
     propostas::chega(&v)?;
     let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
-    let duracao_s = duracao_s.filter(|_| !objectivo::do_projecto(&p).sem_limite);
+    let duracao_s = publicidade::duracao_s(&p, &v, duracao_s.filter(|_| !objectivo::do_projecto(&p).sem_limite));
     let (r, gasto) = propostas::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await?;
     // Uma resposta que não serve também se pagou: diz-se quanto.
     let regras = aprender::regras(&app, &objectivo::do_projecto(&p).codigo);

@@ -3,7 +3,8 @@
 //!
 //! Os planos chegam aqui como se vêem (`camaras::imagens`): com várias câmaras, já a apontar para o ficheiro da imagem.
 //!
-//! Duas coisas mandam sempre: não se aproxima além do que o bruto tem (`limite`), e o assunto que a IA viu nunca sai do quadro.
+//! Duas coisas mandam sempre: não se aproxima além do que o bruto tem (`limite`), e o assunto que a IA viu nunca sai do quadro
+//! (a não ser num andar muito pequeno, `DEVAGAR`).
 
 use serde::Serialize;
 
@@ -16,6 +17,9 @@ const MOLE: f64 = 1.15;
 const MAXIMO: f64 = 1.6;
 /// Abaixo disto não se nota: fica parado.
 const MINIMO: f64 = 1.05;
+/// Um andar tão pequeno, à volta do próprio assunto, não o corta de forma que se note: num plano muito de perto, que já o corta, a câmara
+/// ficava parada e era logo esse o que mais parecia uma fotografia.
+const DEVAGAR: f64 = 1.1;
 /// Folga entre o assunto e a borda do quadro.
 const FOLGA: f64 = 0.96;
 /// Arranque e paragem longos, com o meio a andar sempre igual.
@@ -44,8 +48,7 @@ pub fn dos_pixeis(p: &Projecto, clip: &Clip) -> f64 {
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
 pub fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
-    let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
-    let (bw, bh) = media.and_then(|m| Some((m.largura? as f64, m.altura? as f64))).filter(|m| m.0 > 0.0 && m.1 > 0.0).unwrap_or((w, h));
+    let (bw, bh) = p.brutos.iter().find(|b| b.id == clip.bruto_id).and_then(|b| b.media.medidas()).map_or((w, h), |(l, a)| (l as f64, a as f64));
     let k = (w / bw).max(h / bh);
     ((bw * k, bh * k), k)
 }
@@ -99,7 +102,8 @@ pub fn tamanho(p: &Projecto, clip: &Clip, m: &Movimento) -> f64 {
         // Parado, um pouco também conta. Se corta o assunto, vê-o quem escolhe o sítio (`ia/enquadrar.rs`).
         return m.quanto.clamp(1.0, dos_pixeis(p, clip).max(1.0));
     }
-    let q = m.quanto.clamp(1.0, limite(p, clip).maximo);
+    let devagar = m.por == "montagem" && m.quanto <= DEVAGAR && matches!(m.tipo.as_str(), "aproximar" | "recuar");
+    let q = m.quanto.clamp(1.0, if devagar { dos_pixeis(p, clip).max(1.0) } else { limite(p, clip).maximo });
     if q < MINIMO || !matches!(m.tipo.as_str(), "aproximar" | "golpe" | "recuar" | "acompanhar") { 1.0 } else { q }
 }
 
@@ -257,6 +261,21 @@ mod testes {
         let l = de(2160, 3840, Some([0.15, 0.2, 0.7, 0.3]));
         assert_eq!((l.maximo, l.porque), (1.37, "assunto"));
         assert_eq!(de(2160, 3840, Some([0.0, 0.2, 0.5, 0.3])).maximo, 1.0, "encostada à borda, não se mexe");
+    }
+
+    /// Um plano muito de perto já corta o produto: sem isto era o único que ficava parado.
+    #[test]
+    fn um_andar_devagar_nao_para_por_o_produto_encher_o_quadro() {
+        let (mut p, c) = projecto(2160, 3840, Some([0.0, 0.1, 1.0, 0.8]));
+        let mov = |tipo, quanto| Movimento { por: "montagem".into(), ..mov(tipo, quanto) };
+        assert_eq!([mov("aproximar", 1.07), mov("recuar", 1.07), mov("aproximar", 1.2), mov("golpe", 1.07)].map(|m| tamanho(&p, &c, &m)), [1.07, 1.07, 1.0, 1.0]);
+        assert_eq!(tamanho(&p, &c, &Movimento { por: "davi".into(), ..mov("aproximar", 1.07) }), 1.0, "só o que a montagem de um anúncio põe");
+        // O que o bruto não tem, não se inventa.
+        (p.brutos[0].media.largura, p.brutos[0].media.altura) = (Some(720), Some(1280));
+        assert_eq!(tamanho(&p, &c, &mov("aproximar", 1.07)), 1.0);
+        // Um telemóvel grava deitado e pede que se rode: conta como se vê.
+        (p.brutos[0].media.largura, p.brutos[0].media.altura, p.brutos[0].media.rotacao) = (Some(3840), Some(2160), -90);
+        assert_eq!(encher(&p, &c), ((1080.0, 1920.0), 0.5));
     }
 
     #[test]

@@ -35,6 +35,8 @@ const BRANCO_MINIMO: f64 = 0.02;
 const QUASE_SEM_COR: f64 = 0.11;
 /// Abaixo disto (0 a 1, como se vê) é cinzento ou sombra: diz a cor da luz, mas não quanta há.
 const BRANCO_CLARO: f64 = 0.72;
+/// O branco de um vídeo acabado não é cinzento: num anúncio, se nenhum plano chega aqui, sobem todos na direcção disto.
+const BRANCO_LIMPO: f64 = 0.85;
 /// Até onde se corrige pelo branco: stops, temperatura e tinta. E abaixo de quanto não se nota.
 /// A tinta é a mais prudente: a tampa branca de um frasco cor-de-rosa apanha-lhe a cor, e tirá-la toda esverdeava o resto.
 const LIMITES_DO_BRANCO: [f64; 3] = [0.35, 50.0, 30.0];
@@ -201,7 +203,7 @@ fn a_quatro<R: Send>(planos: &[PlanoAIgualar], f: impl Fn(&PlanoAIgualar) -> Res
 
 fn do_bruto(brutos: &[Bruto], p: &PlanoAIgualar, onde: &(impl Fn(&Bruto) -> Result<PathBuf, String> + Sync)) -> Result<(Vec<u8>, (usize, usize)), String> {
     let b = brutos.iter().find(|b| b.id == p.bruto_id).ok_or("falta um dos vídeos")?;
-    ler(&onde(b)?, (b.media.largura.unwrap_or(1080), b.media.altura.unwrap_or(1920)), p)
+    ler(&onde(b)?, b.media.medidas().unwrap_or((1080, 1920)), p)
 }
 
 /// O que falta a cada plano para a pele ficar como em `certo`. `onde` diz que ficheiro se lê de cada bruto.
@@ -236,12 +238,12 @@ fn pelo_branco(esta: [f64; 3], certo: [f64; 3], alvo: Option<f64>) -> [f64; 3] {
 
 /// Ninguém disse que plano está certo. Compara-se o que houver em mais planos, o branco ou a pele. Só muda os que ainda não têm cor
 /// escolhida; os outros contam para a média, como se vêem.
-pub fn igualar_sozinho(brutos: &[Bruto], planos: &[PlanoAIgualar], onde: impl Fn(&Bruto) -> Result<PathBuf, String> + Sync) -> Result<Vec<Acerto>, String> {
+pub fn igualar_sozinho(brutos: &[Bruto], planos: &[PlanoAIgualar], limpo: bool, onde: impl Fn(&Bruto) -> Result<PathBuf, String> + Sync) -> Result<Vec<Acerto>, String> {
     let medidos = a_quatro(planos, |p| do_bruto(brutos, p, &onde).map(|(v, m)| (branco(&v), pele(&v, m, p.fora)))).into_iter().collect::<Result<Vec<_>, _>>()?;
-    Ok(decidir_sozinho(planos, &medidos))
+    Ok(decidir_sozinho(planos, &medidos, limpo))
 }
 
-fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<[f64; 3]>, Option<[f64; 3]>)]) -> Vec<Acerto> {
+fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<[f64; 3]>, Option<[f64; 3]>)], limpo: bool) -> Vec<Acerto> {
     let ajuste = |p: &PlanoAIgualar| p.cor.map(AjusteDeCor::limitado).unwrap_or_default();
     let sem = |p: &PlanoAIgualar, estado| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda: [0.0; 2] };
     let (com_branco, com_pele) = (medidos.iter().filter(|m| m.0.is_some()).count(), medidos.iter().filter(|m| m.1.is_some()).count());
@@ -257,7 +259,7 @@ fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<[f64; 3]>, Optio
             return planos.iter().map(|p| sem(p, "sem_pele")).collect();
         };
         let luzes: Vec<f64> = brancos.iter().map(|c| luma(*c)).filter(|l| *l > cor::linear_709(BRANCO_CLARO)).map(f64::log2).collect();
-        let alvo = do_meio(&luzes, |l| *l);
+        let alvo = do_meio(&luzes, |l| *l).map(|l| if limpo { l.max(cor::linear_709(BRANCO_LIMPO).log2()) } else { l });
         return juntos()
             .map(|(p, m)| match m.0 {
                 None => sem(p, "sem_pele"),
@@ -285,8 +287,8 @@ pub async fn imagem_igualar(app: tauri::AppHandle, brutos: Vec<Bruto>, certo: Pl
 
 /// O mesmo sem ninguém escolher o plano certo, para quando a IA acaba o vídeo.
 #[tauri::command]
-pub async fn imagem_igualar_sozinho(app: tauri::AppHandle, brutos: Vec<Bruto>, planos: Vec<PlanoAIgualar>) -> Result<Vec<Acerto>, String> {
-    com_as_copias(app, brutos, move |brutos, onde| igualar_sozinho(brutos, &planos, onde)).await
+pub async fn imagem_igualar_sozinho(app: tauri::AppHandle, brutos: Vec<Bruto>, planos: Vec<PlanoAIgualar>, limpo: bool) -> Result<Vec<Acerto>, String> {
+    com_as_copias(app, brutos, move |brutos, onde| igualar_sozinho(brutos, &planos, limpo, onde)).await
 }
 
 async fn com_as_copias<F>(app: tauri::AppHandle, brutos: Vec<Bruto>, f: F) -> Result<Vec<Acerto>, String>
@@ -368,7 +370,7 @@ mod testes {
         let luzes = [[1.0; 3], [0.99, 0.96, 1.03], [0.86, 0.83, 0.88], [1.06, 1.0, 0.94]];
         let planos: Vec<_> = (0..4).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
         let medidos: Vec<_> = luzes.iter().map(|g| (branco(&tampa(*g, true)), None)).collect();
-        let v = decidir_sozinho(&planos, &medidos);
+        let v = decidir_sozinho(&planos, &medidos, false);
         let vistas: Vec<[f64; 3]> = v.iter().zip(&medidos).map(|(a, m)| {
             let g = cor::ganhos(&a.cor.unwrap_or_default());
             std::array::from_fn(|k| m.0.unwrap()[k] * g[k])
@@ -379,17 +381,29 @@ mod testes {
         }
         // O que o Davi já escolheu não muda; e o que já está igual também não.
         let escolhido = PlanoAIgualar { cor: Some(AjusteDeCor { exposicao: 0.1, ..Default::default() }), ..planos[1].clone() };
-        assert_eq!(decidir_sozinho(&[planos[0].clone(), escolhido], &medidos[..2])[1].cor, None);
+        assert_eq!(decidir_sozinho(&[planos[0].clone(), escolhido], &medidos[..2], false)[1].cor, None);
         // Um branco que é creme em todos os planos já está igual: não se torna branco à força.
         let creme = (branco(&tampa([1.03, 1.0, 0.95], true)), None);
-        assert!(decidir_sozinho(&planos[..2], &[creme, creme]).iter().all(|a| a.estado == "igual"));
+        assert!(decidir_sozinho(&planos[..2], &[creme, creme], false).iter().all(|a| a.estado == "igual"));
+    }
+
+    /// Os brancos do vídeo de 23/12/2026 andavam pelos 197: todos iguais, e todos cinzentos.
+    #[test]
+    fn brancos_cinzentos_sobem_e_os_claros_ficam() {
+        let planos: Vec<_> = (0..2).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
+        let com = |v: f64, limpo| decidir_sozinho(&planos, &[(Some([cor::linear_709(v); 3]), None), (Some([cor::linear_709(v); 3]), None)], limpo).iter().map(|a| a.muda[0]).collect::<Vec<_>>();
+        let muda = |v: f64| com(v, true);
+        assert!(muda(0.77).iter().all(|m| (0.25..=0.35).contains(m)), "{:?}", muda(0.77));
+        assert_eq!(muda(0.9), [0.0; 2]);
+        assert_eq!(muda(0.6), [0.0; 2], "isto já não é o branco da luz");
+        assert_eq!(com(0.77, false), [0.0; 2], "só num anúncio: noutro vídeo, iguais entre si já estão bem");
     }
 
     #[test]
     fn um_fundo_rosa_claro_nao_passa_por_branco() {
         assert_eq!(branco(&tampa([1.0; 3], false)), None);
         assert!(branco(&tampa([1.0; 3], true)).is_some());
-        assert_eq!(decidir_sozinho(&[plano(None)], &[(None, None)])[0].estado, "sem_pele");
+        assert_eq!(decidir_sozinho(&[plano(None)], &[(None, None)], false)[0].estado, "sem_pele");
     }
 
     #[test]

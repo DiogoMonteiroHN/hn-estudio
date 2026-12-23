@@ -1070,6 +1070,8 @@ impl VideoEmBlocos<'_> {
         let limites: Vec<_> = b.pedacos.iter().map(|x| imagem::realizar::limite(self.p, &self.clips[x.de])).collect();
         // E a fala, a cena e o tamanho do bruto limitam a velocidade.
         let tempos: Vec<_> = b.pedacos.iter().map(|x| imagem::tempo::do_plano(self.p, &self.clips[x.de])).collect();
+        // A faixa de luz da cena atravessa o plano inteiro, e um bloco pode ter só um pedaço dele.
+        let inteiros: Vec<_> = b.pedacos.iter().filter(|x| imagem::do_clip(self.p, &x.clip).is_some_and(|i| i.cena > 0.0)).map(|x| self.clips[x.de].duracao_ms()).collect();
         // As batidas mexem nos efeitos.
         let ritmo = imagem.iter().any(Option::is_some).then_some(&self.p.ritmo);
         let legendas: Vec<_> = self.legendas.iter().filter(|l| l.inicio_ms < b.fim_ms && l.fim_ms > b.inicio_ms).collect();
@@ -1077,7 +1079,7 @@ impl VideoEmBlocos<'_> {
         let pedacos: Vec<_> = b.pedacos.iter().map(|c| (&c.clip, c.desde, c.imagens)).collect();
         let tudo = serde_json::json!([
             "b2", self.cod, self.p.destino, pedacos, b.inicio_ms, b.primeira_imagem, self.imagens_do_fecho(n), brutos, imagem, ritmo,
-            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos,
+            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos, inteiros,
         ]);
         let t = tudo.to_string();
         Ok(format!("{:016x}{:08x}", super::copias::fnv1a(&t), t.len()))
@@ -1614,6 +1616,11 @@ mod testes {
             ("efeitos", None, ImagemDoClip { camadas: mistura_toda.clone(), ..i.clone() }),
             ("luz", None, ImagemDoClip { luz: vec![luz.clone()], seguir: seguir.clone(), ..i.clone() }),
             ("luz-com-tudo", Some(ajuste), ImagemDoClip { luz: vec![luz], seguir, camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
+            ("cena", None, ImagemDoClip { cena: 100.0, produto: Some([0.3, 0.35, 0.4, 0.3]), ..i.clone() }),
+            ("cena-com-tudo", Some(ajuste), ImagemDoClip {
+                cena: 80.0, halo: 60.0, grao: 10.0, nitidez: 20.0, camadas: mistura_toda.clone(),
+                movimento: Some(Movimento { tipo: "aproximar".into(), inicio_ms: 0, fim_ms: 500, quanto: 1.2, foco: [0.4, 0.5], ..Default::default() }), ..i.clone()
+            }),
             ("golpe", None, ImagemDoClip { movimento: Some(Movimento { tipo: "golpe".into(), inicio_ms: 40, fim_ms: 340, quanto: 1.15, foco: [0.3, 0.4], ..Default::default() }), nitidez: 40.0, ..i.clone() }),
             ("tudo", Some(ajuste), ImagemDoClip { rodas: Some(rodas), curvas: [curva, vec![], vec![], vec![]], uma_cor: Some(uma_cor), nitidez: 40.0, cantos: 40.0, grao: 30.0, ..i }),
         ]

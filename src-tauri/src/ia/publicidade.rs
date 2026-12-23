@@ -1,0 +1,197 @@
+//! Um vídeo de produto sem voz monta-se como um anúncio: um plano por cenário, curtos, do pormenor até à gama toda, em 12 a 16 segundos.
+//! Estava pedido à IA em palavras, e o vídeo saía com o mesmo cenário duas vezes e um plano parado de 7 segundos. Aqui o computador
+//! confirma: a IA diz que planos mostram o mesmo cenário e a que distância (`cenas`), e as contas são feitas aqui.
+//!
+//! Com alguém a explicar, manda a voz e nada disto se aplica.
+
+use std::collections::BTreeSet;
+
+use serde::Deserialize;
+
+use super::aprender;
+use super::montar::{self, seg, Fora, Montagem, Pedaco};
+use super::objectivo;
+use crate::projecto::Projecto;
+
+/// Na ficha do objectivo (`objectivos.json`). Tempos em milésimos.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Publicidade {
+    /// O vídeo todo, sem o cartão do fim.
+    pub total_ms: (i64, i64),
+    pub plano_ms: (i64, i64),
+    pub planos: usize,
+}
+
+/// Com esta parte do material a ser falada, é uma pessoa a explicar.
+const E_A_VOZ: f64 = 0.25;
+/// Depois de se ver quem fala: menos do que isto dito a quem vê o vídeo não o segura. As palavras, porque um «assim… está bom» arrastado
+/// também leva quatro segundos.
+const VOZ_MS: i64 = 4000;
+const VOZ_PALAVRAS: usize = 10;
+const PASSO_MS: i64 = 50;
+
+/// A regra deste vídeo, se for de produto e ninguém o explicar. `v`: tudo o que há para montar.
+pub fn regra(p: &Projecto, v: &[Pedaco]) -> Option<&'static Publicidade> {
+    let r = objectivo::do_projecto(p).publicidade.as_ref()?;
+    let dura = |com_fala: bool| v.iter().filter(|x| !x.nao_presta() && (!com_fala || !x.ouve.is_empty())).map(Pedaco::dura).sum::<i64>() as f64;
+    (dura(true) < E_A_VOZ * dura(false).max(1.0)).then_some(r)
+}
+
+/// A regra desta montagem. Se se viu de perto quem fala no que se escolheu, conta isso, e não quanto se falou no material todo: uma
+/// explicação curta entre muitos planos do produto manda, e quem filma pode ter falado o tempo todo.
+pub fn regra_da(p: &Projecto, v: &[Pedaco], m: &Montagem) -> Option<&'static Publicidade> {
+    let r = objectivo::do_projecto(p).publicidade.as_ref()?;
+    let falados: Vec<usize> = montar::escolhidos(v, m).into_iter().filter(|&i| !v[i].ouve.is_empty()).collect();
+    let viu = |i: usize| m.vozes.get(&(i as u32 + 1)).copied();
+    if falados.iter().any(|&i| viu(i).is_none()) {
+        return regra(p, v);
+    }
+    let a_quem_ve: Vec<&Pedaco> = falados.iter().filter(|&&i| viu(i) == Some(true)).map(|&i| &v[i]).collect();
+    let palavras: usize = a_quem_ve.iter().map(|x| x.ouve.split_whitespace().count()).sum();
+    let voz = a_quem_ve.iter().map(|x| x.dura()).sum::<i64>() >= VOZ_MS && palavras >= VOZ_PALAVRAS;
+    (!voz).then_some(r)
+}
+
+/// A duração que se pede à IA: a da regra ou, sem ela, a do destino.
+pub fn duracao_s(p: &Projecto, v: &[Pedaco], do_destino: Option<(u32, u32)>) -> Option<(u32, u32)> {
+    regra(p, v).map(|r| ((r.total_ms.0 / 1000) as u32, (r.total_ms.1 / 1000) as u32)).or(do_destino)
+}
+
+/// O cenário de cada um dos `quais`: o mesmo número é o mesmo cenário. Do que a IA não disse, cada ficheiro é um, a não ser que ela tenha
+/// visto lá planos diferentes.
+fn cenarios(v: &[Pedaco], m: &Montagem, quais: &[usize]) -> Vec<usize> {
+    let mut de: Vec<usize> = (0..quais.len()).collect();
+    let mut juntar = |a: usize, b: usize| {
+        let (x, y) = (de[a], de[b]);
+        de.iter_mut().filter(|k| **k == y).for_each(|k| *k = x);
+    };
+    for c in &m.cenas {
+        let dela: Vec<usize> = (0..quais.len()).filter(|&k| c.pedacos.contains(&(quais[k] as u32 + 1))).collect();
+        dela.windows(2).for_each(|w| juntar(w[0], w[1]));
+    }
+    let dita = |k: usize| m.cenas.iter().any(|c| c.pedacos.contains(&(quais[k] as u32 + 1)));
+    let mesmo_plano = |a: &Pedaco, b: &Pedaco| a.planos.is_empty() || b.planos.is_empty() || a.planos.iter().any(|x| b.planos.iter().any(|y| x.id == y.id));
+    for a in 0..quais.len() {
+        for b in a + 1..quais.len() {
+            let (x, y) = (&v[quais[a]], &v[quais[b]]);
+            if x.bruto_id == y.bruto_id && !(dita(a) && dita(b)) && mesmo_plano(x, y) {
+                juntar(a, b);
+            }
+        }
+    }
+    de
+}
+
+/// A última vale: o que se viu nas imagens (`conferir`) escreve-se depois do que se leu nas descrições.
+fn a_distancia(m: &Montagem, i: usize, qual: &str) -> bool {
+    m.cenas.iter().rev().find(|c| c.pedacos.contains(&(i as u32 + 1))).is_some_and(|c| c.distancia.trim().eq_ignore_ascii_case(qual))
+}
+
+/// O momento à volta do qual se corta.
+fn melhor(v: &[Pedaco], m: &Montagem, i: usize, (de, ate): (i64, i64)) -> i64 {
+    let serve = |t: &i64| (de..ate).contains(t);
+    m.melhor_visto.get(&(i as u32 + 1)).copied().filter(serve).or_else(|| v[i].melhores().into_iter().find(serve)).unwrap_or((de + ate) / 2)
+}
+
+/// Quanto dura cada plano para o vídeo chegar ao meio da faixa, sabendo o que há de cada um.
+fn dura_cada(ha: &[i64], r: &Publicidade) -> i64 {
+    let quer = (r.total_ms.0 + r.total_ms.1) / 2;
+    let mut t = r.plano_ms.0;
+    while t < r.plano_ms.1 && ha.iter().map(|h| t.min(*h)).sum::<i64>() < quer {
+        t += PASSO_MS;
+    }
+    t
+}
+
+/// Acerta a montagem à regra. O que o Davi já repôs fica sempre; o que se aprendeu com ele (a ordem, não encurtar) também manda.
+/// Devolve o que ele deve saber, se o material não chegar.
+pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSet<String>) -> Option<String> {
+    let r = regra_da(p, v, m)?;
+    let todos = montar::escolhidos(v, m);
+    let fixo = |i: usize| montar::reposto(p, &v[i]);
+    // Umas palavras soltas de quem filma não são a voz do vídeo.
+    let (fica, falados): (Vec<usize>, Vec<usize>) = todos.iter().copied().partition(|&i| v[i].ouve.is_empty() || fixo(i));
+    if fica.is_empty() {
+        return None;
+    }
+    let ha = |i: usize| { let (de, ate) = montar::o_que_fica(v, m, i); ate - de };
+    let cenario = cenarios(v, m, &fica);
+    // De cada cenário, o que tem a melhor imagem e mais por onde cortar; entre iguais, o que a IA pôs primeiro.
+    let vale = |i: usize| (fixo(i), m.melhor_visto.contains_key(&(i as u32 + 1)) || !v[i].melhores().is_empty(), ha(i).min(r.plano_ms.1));
+    let mut ordem: Vec<usize> = Vec::new();
+    let mut repetidos: Vec<usize> = Vec::new();
+    for (k, &i) in fica.iter().enumerate() {
+        let ganha = (0..fica.len()).filter(|&j| cenario[j] == cenario[k]).fold(k, |g, j| if vale(fica[j]) > vale(fica[g]) || (vale(fica[j]) == vale(fica[g]) && j < g) { j } else { g });
+        // Onde ele repôs um plano, quis os dois.
+        let quis = (0..fica.len()).any(|j| cenario[j] == cenario[k] && fixo(fica[j]));
+        if ganha == k || quis { ordem.push(i) } else { repetidos.push(i) }
+    }
+    let (perto, gama) = (|i: usize| a_distancia(m, i, "pormenor"), |i: usize| a_distancia(m, i, "gama"));
+    let mexe = !aprendido.contains(aprender::ORDEM);
+    let antes = ordem.clone();
+    if mexe {
+        // Acaba na gama toda e abre no pormenor. Sem um destes, fica como a IA o pôs.
+        if let Some(k) = ordem.iter().rposition(|&i| gama(i)) {
+            let i = ordem.remove(k);
+            ordem.push(i);
+        }
+        if let Some(k) = ordem.iter().position(|&i| perto(i)).filter(|&k| k + 1 < ordem.len() || ordem.len() == 1) {
+            let i = ordem.remove(k);
+            ordem.insert(0, i);
+        }
+    }
+    // A mais: saem do meio os que têm menos por onde escolher.
+    let mut a_mais: Vec<usize> = Vec::new();
+    let cabem = r.planos + ordem.iter().filter(|&&i| fixo(i)).count();
+    while ordem.len() > cabem {
+        let Some(k) = (1..ordem.len() - 1).rev().filter(|&k| !fixo(ordem[k])).min_by_key(|&k| vale(ordem[k])) else { break };
+        a_mais.push(ordem.remove(k));
+    }
+    let mudou = mexe && ordem.iter().ne(antes.iter().filter(|i| ordem.contains(i)));
+    let mut ha: Vec<i64> = ordem.iter().map(|&i| ha(i)).collect();
+    if !aprendido.contains(aprender::APARAR) {
+        // Quem montou encurtou sem ver. Se por isso o vídeo não chega ao mínimo, vai-se buscar mais ao que não se viu de perto.
+        if ha.iter().map(|h| r.plano_ms.1.min(*h)).sum::<i64>() < r.total_ms.0 {
+            for (&i, h) in ordem.iter().zip(ha.iter_mut()) {
+                if *h < r.plano_ms.1 && !fixo(i) && v[i].ouve.is_empty() && !m.melhor_visto.contains_key(&(i as u32 + 1)) {
+                    let meio = melhor(v, m, i, montar::o_que_fica(v, m, i));
+                    let t = montar::a_volta_de((v[i].inicio_ms, v[i].fim_ms), meio, r.plano_ms.1);
+                    montar::encurtar(v, m, i, t);
+                    *h = t.1 - t.0;
+                }
+            }
+        }
+        let cada = dura_cada(&ha, r);
+        for (&i, &h) in ordem.iter().zip(&ha) {
+            if h > cada && !fixo(i) && v[i].ouve.is_empty() {
+                let dentro = montar::o_que_fica(v, m, i);
+                let meio = melhor(v, m, i, dentro);
+                montar::encurtar(v, m, i, montar::a_volta_de(dentro, meio, cada));
+            }
+        }
+    }
+    let numeros = |x: &[usize]| x.iter().map(|&i| i as u32 + 1).collect::<Vec<u32>>();
+    m.ordem = numeros(&ordem);
+    m.frases.retain(|f| m.ordem.contains(&f.pedaco));
+    if mudou {
+        m.porque_da_ordem = "Abre no pormenor e acaba com a gama toda à vista, quando a há.".into();
+    }
+    for (saem, titulo, porque) in [
+        (falados, "Tirei conversa solta", "Num vídeo de produto sem ninguém a explicar, umas palavras soltas são de quem filma"),
+        (a_mais, "Deixei planos a mais de fora", "Com mais planos cada um passava depressa demais"),
+        (repetidos, "Fiquei com um plano de cada cenário", "Mostravam o mesmo, no mesmo sítio, e pareciam repetidos"),
+    ] {
+        if !saem.is_empty() {
+            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: titulo.into(), porque: porque.into() });
+        }
+    }
+    let total: i64 = ordem.iter().map(|&i| montar::o_que_fica(v, m, i)).map(|(de, ate)| ate - de).sum();
+    (total < r.total_ms.0 * 3 / 4).then(|| {
+        let n = ordem.len();
+        format!("Só há {n} {} bem {}: o vídeo ficou com {}. Para ficar maior sem repetir, falta filmar outros.", if n == 1 { "cenário" } else { "cenários diferentes" }, if n == 1 { "filmado" } else { "filmados" }, seg(total))
+    })
+}
+
+#[cfg(test)]
+#[path = "publicidade_testes.rs"]
+mod testes;

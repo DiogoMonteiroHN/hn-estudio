@@ -9,6 +9,7 @@ import { carregarLogo, coresDeDestaque, logosDesenhaveis, logosSemFundo, useMarc
 import { alterarProjecto, type ElementoMotion, type PecaDoMotion, type Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
+import { ePublicidade } from "../imagem/acabamento";
 import { desenharElemento, type Elemento } from "./desenho";
 import { serveNoCartao } from "./fecho";
 import { logoEmBranco } from "./marcaPequena";
@@ -37,6 +38,9 @@ export interface DaMarca {
   cor: string;
 }
 
+/** Com a luz de publicidade, a frase e o cartão do fim têm o desenho de um anúncio. */
+const deAnuncio = (qual: Elemento, p: Projecto) => (qual === "frase" || qual === "fecho") && ePublicidade(p);
+
 /** O que decide o desenho: primeiro o que é do projecto, depois o que vem da marca. */
 function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
   const l = p.legendas.estilo;
@@ -50,6 +54,7 @@ function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
     1, e.texto.trim(), e.texto_2.trim(), e.cor, qual === "fecho" ? e.logo_id : null, p.destino.largura, p.destino.altura,
     qual === "nome" || qual === "frase" ? [l.margem_fundo_pct, l.tamanho_px] : null,
     ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion), ...(embaixo === alturaDasLegendas(p) ? [] : [embaixo])] : []),
+    ...(deAnuncio(qual, p) ? ["anuncio"] : []),
   ]);
   const logo = marca && qual === "fecho" ? (e.logo_id ?? logosDesenhaveis(marca)[0]?.id ?? marca.nome) : null;
   return { doProjecto, tudo: `${doProjecto}§${JSON.stringify([e.cor ? null : m.cor, logo])}` };
@@ -77,6 +82,24 @@ async function logoPequeno(marca: MarcaDoHub, id: string | null) {
   }
   if (falhou) throw falhou; // não se leu: o nome em letra não é o que se pediu
   if (id && lista[0]?.id === id) throw new Error("este logótipo tem fundo e, em branco, ficava uma mancha. Escolhe outro");
+  return null;
+}
+
+/** Para o cartão escuro: o escolhido ou, por ordem, o primeiro que fique bem todo em branco. Os que têm um fundo liso perdem-no. */
+async function logoBranco(marca: MarcaDoHub, id: string | null) {
+  const todos = [...logosSemFundo(marca), ...logosDesenhaveis(marca)];
+  const lista = [...new Set([...todos.filter((x) => x.id === id), ...todos])].slice(0, 8);
+  let falhou: unknown = null;
+  for (const l of lista) {
+    try {
+      const img = await carregarLogo(l);
+      const logo = logoEmBranco({ imagem: img, largura: img.naturalWidth, altura: img.naturalHeight }, true);
+      if (logo) return logo;
+    } catch (e) {
+      falhou = e;
+    }
+  }
+  if (falhou) throw falhou; // não se leu: o nome em letra não é o que se pediu
   return null;
 }
 
@@ -109,13 +132,17 @@ export function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: D
 }
 
 export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca, caminho: string, lingua = "pt") {
-  await Promise.all(["800", "700", "600"].map((peso) => document.fonts.load(`${peso} 60px Montserrat`))).catch(() => undefined);
+  await Promise.all(["800", "700", "600", "500"].map((peso) => document.fonts.load(`${peso} 60px Montserrat`))).catch(() => undefined);
   const marca = m.estado.tipo === "lida" ? m.estado.marca : null;
   let logo: Parameters<typeof desenharElemento>[2]["logo"] = (marca?.nome ?? "HIT NAILS").toLocaleUpperCase("pt-PT");
   if (marca && qual === "marca") logo = (await logoPequeno(marca, e.logo_id)) ?? logo;
-  if (marca && qual === "fecho") {
+  const anuncio = deAnuncio(qual, p);
+  if (marca && qual === "fecho" && anuncio) logo = (await logoBranco(marca, e.logo_id)) ?? logo;
+  else if (marca && qual === "fecho") {
     const lista = logosDesenhaveis(marca);
-    const l = lista.find((x) => x.id === e.logo_id) ?? lista[0];
+    // Sem um escolhido, o que se vê bem em branco: o primeiro da lista pode ser ele próprio branco.
+    const id = e.logo_id ?? (await logoDoFecho(marca));
+    const l = lista.find((x) => x.id === id) ?? lista[0];
     if (l) {
       const img = await carregarLogo(l);
       logo = { imagem: img, largura: img.naturalWidth, altura: img.naturalHeight };
@@ -124,7 +151,7 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   const { largura, altura } = p.destino;
   const canvas = document.createElement("canvas");
   const rect = desenharElemento(canvas, qual, {
-    largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua,
+    largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua, anuncio,
     ocupado: qual === "frase" ? ondeEstaOProduto(p, e as PecaDoMotion) : null,
     legendas: qual === "marca" ? legendasDoVideo(p) : qual === "frase" ? ocupadoEmBaixo(p) : alturaDasLegendas(p),
   });

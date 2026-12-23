@@ -48,7 +48,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | `motion` | objecto | `abertura`, `nome`, `fecho`, `pecas` e `marca` (ver abaixo) — escrito pela F4; desligado por omissão |
 | `ia` | objecto | `planos` vistos e `decisoes` da IA (abaixo; `projecto/ia.rs`); vazio por omissão |
 | `ritmo` | objecto | batidas da música e quem manda nos cortes (`projecto/ritmo.rs`); vazio por omissão |
-| `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão. `acabamento` (`grao`, `halo`, `profundidade`, 0 a 100) vale para todos os planos; sem ele, nenhum. Lê-se com `imagem::do_clip` (Rust) ou `comAcabamento` (ecrã), que já o juntam |
+| `imagem` | objecto | cor avançada, luz e efeitos por clip (`projecto/imagem.rs`); vazio por omissão. `acabamento` (`grao`, `halo`, `profundidade` e `cena`, a luz de publicidade, 0 a 100; `escolhido` = foi alguém que o pôs) vale para todos os planos; sem ele, nenhum. Lê-se com `imagem::do_clip` (Rust) ou `comAcabamento` (ecrã), que já o juntam |
 | `sons[]` | lista | efeitos sonoros e vozes feitas por IA, por cima do vídeo (abaixo; `corte/sons.rs`); vazio por omissão |
 
 ### `brutos[]`
@@ -182,7 +182,7 @@ a cada 800 ms, até 3 pedidos. O computador encurta à volta das boas, troca por
 mau junta-se a `fraco` (`comMalFilmado`), para a música não o voltar a pôr ao acertar os cortes. Não se faz nas aulas nem com várias câmaras; as
 versões (`propostas.rs`) e os pedidos por palavras (`pedir.rs`) usam as notas, mas não são vistos de perto. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
 
-`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, só nos vídeos de produto: o que a
+`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, só nos vídeos de produto, e pode ter `lido` (o nome que a IA leu no produto desse plano): o que a
 IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`motion.pecas`).
 
 `critica` (null ou): o que o espectador crítico disse (`ia/espectador.rs`). `resumo` e `pontos[]`: `aos_ms`, `o_que`, `porque`, `correccao`, `accoes[]`
@@ -246,6 +246,7 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
 - `uma_cor` (null ou): `centro` (0 a 360°), `largura` (5 a 90°) e `minimo` (0 a 1, quão viva) dizem que cor é; `tom` (−60 a 60°),
   `forca` e `luz` (−100 a 100) o que lhe acontece.
 - `nitidez`, `cantos` e `grao`: 0 a 100.
+- `produto` (omitido se não se mediu): onde está o produto, para a luz de publicidade e para as frases: x, y, largura e altura, de 0 a 1 no fotograma do bruto.
 - `camadas[]` (efeitos; a última fica por cima): `id`, `tipo` (`brilho`, `nome`, `titulo`, `zoom`; o `po` e o `flash` de projectos antigos já não se desenham), `ligada`, `texto` e `cor`
   (do nome), `mistura` (`normal`, `ecra`, `somar`, `escurecer`, `sobrepor`), `segue`, `pulsar` (0 a 40 %, em cada batida de `ritmo`),
   `desfoque` e `chaves[]`: `propriedade` (`x`, `y` em % do quadro; `escala`, `opacidade` em %; `rotacao` em graus), `tempo_ms` (no
@@ -270,8 +271,9 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
 
 - `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, ou `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo), `inicio_ms` e `fim_ms` no
   clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
-  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia` ou `davi`). Só `tipo`,
-  tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta.
+  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, que se refaz em cada montagem). Só `tipo`,
+  tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta. A excepção é a da `montagem`, até 1,1.
+- `parada` (omitido se falso): alguém quis a câmara parada neste plano, e nenhuma montagem a volta a pôr a andar.
 
 - `velocidade` (null = sempre igual; `imagem/tempo.rs`): `inicio_ms` e `fim_ms` do trecho no clip, `quanto` (vezes a velocidade do clip, 0,4 a 3),
   `porque` e `por`. **O clip dura o mesmo**: `saida_ms` não muda, e o que se vê acaba antes dela (a abrandar) ou depois (a acelerar, se sobrar

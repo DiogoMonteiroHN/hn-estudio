@@ -124,13 +124,24 @@
   "capitulos": false,
   "cor_igual": true,
   "acaba_com_marca": true,
-  "acabamento": "discreto",
+  "acabamento": "publicidade",
+  "publicidade": {
+   "total_ms": [
+    12000,
+    16000
+   ],
+   "plano_ms": [
+    1600,
+    3000
+   ],
+   "planos": 7
+  },
   "frases": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
-  "ver": "Interessa o produto: qual é, que cor ou acabamento, se o rótulo se lê, se está em uso. A descrição diz sempre a distância (de perto, inteiro, vários juntos) e o cenário (fundo escuro, mesa branca, mão): é só por ela que depois se monta.",
+  "ver": "Interessa o produto: qual é, que cor ou acabamento, se está em uso. Se o rótulo se lê, a descrição traz o que lá está escrito, tal e qual. A descrição diz sempre a distância (de perto, inteiro, vários juntos) e o cenário (fundo escuro, mesa branca, mão): é só por ela que depois se monta. Isto é um anúncio: mãos a tirar a película ou a tampa, a abrir a embalagem, a pôr, a virar ou só a segurar o produto não servem, mesmo nítidas. Mãos, só a aplicar o produto numa unha.",
   "foco": "o produto ou o rótulo; se está em uso, o sítio onde se aplica",
-  "montar": "É a apresentação de um produto ou de uma colecção. Mostra uma ideia de cada vez, com o que houver e por esta ordem: o produto inteiro, nítido e com o rótulo legível; o pormenor; o que há de novo (o tamanho, a embalagem, a cor); o produto em uso ou no resultado; a gama toda junta. Acaba no produto inteiro. Cada plano mostra outra coisa ou outra distância: nunca dois quase iguais no mesmo vídeo, nem o mesmo cenário com os mesmos frascos no mesmo sítio duas vezes. Se não houver planos diferentes que cheguem, o vídeo fica mais curto. Se o mesmo produto foi filmado em cenários ou com luzes diferentes, fica com o que tiver mais planos bons, se chegarem para o vídeo; os planos em uso podem ser noutro. Não uses um plano de um produto quando se fala de outro. Planos sem fala: 1 a 3 segundos, e quanto menos se mexer lá dentro, mais curto; só um em que o produto se revela devagar (fumo, luz, líquido, a embalagem a abrir) pode chegar aos 7, e nunca um plano parado. Entre dois planos parecidos, ganha o que tem alguma coisa a mexer. Com voz a explicar, manda a voz. Em `frases` escreve de duas a cinco, uma por ideia, no pedaço em que ela aparece: no máximo cinco palavras, sem ponto. Diz só o que se vê, o que se ouve ou o que está no título da peça: não inventes preços, quantidades, nomes nem promessas.",
+  "montar": "É a apresentação de um produto ou de uma colecção, feita como um anúncio de televisão: poucos planos, curtos e muito bonitos, e nenhum repetido. Abre com o plano mais de perto (a textura, o brilho, o rótulo), segue para o produto inteiro, para outras arrumações e outros produtos, e acaba com a gama toda junta. Um só plano de cada cenário: o mesmo fundo com os mesmos frascos no mesmo sítio, mesmo de outro ficheiro ou de outro ângulo, é um plano repetido. Mas usa todos os cenários diferentes que houver bem filmados, até sete. Em `cenas` junta TODOS os pedaços sem fala pelo cenário, também os que deixas de fora, e diz a distância de cada grupo. Cada plano fica com 2 a 3 segundos, à volta da melhor imagem. Ficam de fora as mãos a tirar a película, a abrir a embalagem, a pôr ou a segurar o produto: só entram mãos a aplicá-lo numa unha. Entre dois planos parecidos, ganha o que tem alguma coisa a mexer (o gel a cair, o brilho a passar). Não uses um plano de um produto quando se fala de outro. Se alguém explica o produto, manda a voz: aí segue-se o que ela diz, e os planos duram o que a frase durar. Em `frases` escreve duas a quatro, só em planos que não sejam o primeiro e nunca em planos seguidos se houver outros: uma ou duas palavras, como num anúncio, ou o nome da linha e o do produto separados por « · » («Linha Rosa · Gel Cristal»). Diz só o que se lê no rótulo, o que se ouve ou o que está no título da peça: não inventes preços, quantidades, nomes nem promessas.",
   "corte": "Nomes, cores, preços e quantidades nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "O nome e o preço do produto estão certos?",
@@ -138,15 +149,16 @@
   ],
   "antes_de_desmontar": [
    "Tens o rótulo nítido e legível?",
-   "Filmaste o produto em uso, e não só parado?",
-   "Tens o produto inteiro, de perto e com a gama toda, sempre no mesmo cenário?",
-   "Deixaste espaço vazio ao lado ou por cima do produto, para a frase?"
+   "Alguma coisa mexe em cada plano (o gel a cair, a luz a passar, o prato a rodar), sem mãos à vista?",
+   "Tens cinco a sete cenários diferentes: muito de perto, inteiro, vários juntos e a gama toda?",
+   "Deixaste espaço vazio por cima ou por baixo do produto, para a frase?"
   ],
   "precisa": [],
   "versoes": [
    {
     "nome": "Rápida",
-    "como": "o produto e o efeito em poucos planos fortes"
+    "como": "o produto e o efeito em poucos planos fortes",
+    "anuncio": true
    },
    {
     "nome": "Em uso",

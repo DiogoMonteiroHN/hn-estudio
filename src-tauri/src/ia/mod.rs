@@ -20,5 +20,6 @@ pub mod pedir;
 pub mod planos;
 pub mod procurar;
 pub mod propostas;
+pub mod publicidade;
 pub mod velocidades;
 pub mod ver;

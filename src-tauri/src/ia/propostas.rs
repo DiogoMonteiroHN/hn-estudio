@@ -99,10 +99,15 @@ pub fn fazer(p: &Projecto, v: &[Pedaco], r: Resposta, regras: &BTreeSet<String>,
     let ficha = objectivo::do_projecto(p);
     let mut feitas: Vec<Proposta> = Vec::new();
     let mut repetidas = 0;
-    for x in r.versoes.into_iter().take(ficha.versoes.len()) {
+    let mut falta_filmar = None;
+    for (k, x) in r.versoes.into_iter().take(ficha.versoes.len()).enumerate() {
         let mut m = x.montagem;
         aprender::antes(&mut m, v, regras);
         montar::pela_melhor_imagem(v, &mut m);
+        let pedida = ficha.versoes.iter().find(|y| y.nome.eq_ignore_ascii_case(x.nome.trim())).unwrap_or(&ficha.versoes[k]);
+        if pedida.anuncio {
+            falta_filmar = super::publicidade::acertar(p, v, &mut m, regras);
+        }
         // Aqui não se pergunta frase a frase: o Davi compara as versões e vê o que cada uma deixou por dizer (`fala_fora`).
         let Ok(mut montado) = montar::aplicar_com(p, v, &m, true, false) else { continue };
         aprender::depois(p, &mut montado, regras, a);
@@ -152,6 +157,7 @@ pub fn fazer(p: &Projecto, v: &[Pedaco], r: Resposta, regras: &BTreeSet<String>,
         (true, true, 0) => "O material não deu para mais versões diferentes.".into(),
         (true, true, _) => "As outras saíam quase iguais, por isso não as mostro.".into(),
     };
+    let nota = [nota, falta_filmar.unwrap_or_default()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
     Ok(Feitas { propostas: feitas, nota })
 }
 

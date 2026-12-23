@@ -363,7 +363,7 @@ pub async fn imagem_estabilizar(app: tauri::AppHandle, bruto: crate::projecto::B
     tauri::async_runtime::spawn_blocking(move || {
         let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
         let vez = pesado::vez("Medir o tremor", &bruto.nome, pesado::Peso::Urgente, None);
-        let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
+        let medidas = bruto.media.medidas().unwrap_or((1080, 1920));
         let e = medir(Path::new(&copia.caminho), medidas, bruto.media.duracao_ms, de_ms, ate_ms, &|f| {
             if let Some(v) = &vez {
                 v.andar(f);

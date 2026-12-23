@@ -399,6 +399,14 @@ pub struct Media {
     pub audio: Option<AudioInfo>,
 }
 
+impl Media {
+    /// Largura e altura como o vídeo se vê: um telemóvel grava deitado e pede ao leitor que o rode.
+    pub fn medidas(&self) -> Option<(u32, u32)> {
+        let (l, a) = (self.largura.filter(|v| *v > 0)?, self.altura.filter(|v| *v > 0)?);
+        Some(if self.rotacao.rem_euclid(180) == 90 { (a, l) } else { (l, a) })
+    }
+}
+
 /// Curva e espaço de cor do bruto.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Cor {

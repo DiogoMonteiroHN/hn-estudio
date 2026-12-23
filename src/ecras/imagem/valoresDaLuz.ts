@@ -1,6 +1,7 @@
 // Imagem · A luz que segue o assunto do plano (`assunto.ts`), no projecto. Só funções puras; as contas da luz estão em `imagem/luz.rs`.
 import type { Clip, ImagemDoClip, Luz, Projecto, Seguimento } from "../corte/projecto";
 import type { Assunto } from "./assunto";
+import { medidasDoBruto } from "./medidas.ts";
 
 export const luzDaUnha = (i: Pick<ImagemDoClip, "luz"> | null): Luz | null => i?.luz?.find((l) => l.zona === "unha") ?? null;
 
@@ -37,9 +38,8 @@ const PARTIDA: Record<Assunto, { luz: [number, number, number]; tamanho: [min: n
  * verniz e a pele ficarem no tom deles, e nunca forte num vídeo de produto.
  */
 export function proposta(p: Projecto, clip: Clip, caixa: [number, number, number, number] | null, rigor: boolean, assunto: Assunto = "unha"): Luz {
-  const m = p.brutos.find((b) => b.id === clip.bruto_id)?.media;
   const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = m?.largura && m.altura ? [m.largura, m.altura] : [w, h];
+  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
   const s = Math.max(w / bw, h / bh);
   const [l, a] = caixa ? [caixa[2] * bw * s, caixa[3] * bh * s] : [0, 0];
   const { luz: [forca, escurecer, suavidade], tamanho: [min, max, semCaixa], forma } = PARTIDA[assunto];

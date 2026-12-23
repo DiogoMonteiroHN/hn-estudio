@@ -79,11 +79,13 @@ void main() {
   sai = vec4(c, 1);
 }`;
 
-// Segunda volta: zoom, nitidez, cantos e a luz que segue a unha (as contas de `imagem/luz.rs`), em píxeis do vídeo final (`destino`).
+// Segunda volta: zoom, nitidez, cantos a luz que segue a unha (as contas de `imagem/luz.rs`) e a luz de cena (as de
+// `imagem/cena.rs`), em píxeis do vídeo final (`destino`).
 const FORMA = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D imagem; uniform vec2 tamanho, destino; uniform vec3 baseU, baseV, antesU, antesV; uniform int posicoes; uniform float nitidez, cantos, corte;
 uniform bool comLuz; uniform vec3 luzU, luzV, luz, luzCor;
+uniform bool comCena; uniform vec3 cenaU, cenaV, cena;
 out vec4 sai;
 const vec3 LUMA = vec3(.2126, .7152, .0722);
 vec3 ler(vec2 p) {
@@ -117,6 +119,20 @@ void main() {
     c *= 1. + (luzCor - 1.) * dentro;
     float m = max(c.r, max(c.g, c.b)), g = luz.x * dentro;
     c *= min((1. + g) / (1. + g * min(m, 1.)), 1. / max(m, 1e-4)) * (1. - luz.y * (1. - dentro));
+  }
+  if (comCena) {
+    // «cena» leva força, por onde vai a faixa e quanto já acendeu.
+    float raio = length(vec2(dot(cenaU, vec3(p, 1)), dot(cenaV, vec3(p, 1)))), fora = smoothstep(.85, 1.85, raio) * cena.x;
+    c = min(c, 1.);
+    float m = max(c.r, max(c.g, c.b)), k = 1. - .68 * fora, longe = ((p.x + .35 * p.y) / destino.x - cena.y) / .28;
+    if (m > 0.) {
+      float s = 1. - min(c.r, min(c.g, c.b)) / m, viva = mix(s, max(s, .70), smoothstep(.03, .12, s));
+      c = m - (m - c) * (1. + (viva / max(s, 1e-3) - 1.) * fora);
+      c.b += (m - c.b) * .28 * fora;
+      c *= k; m *= k;
+      float g = (.3 * exp(-longe * longe) - .06) * cena.x;
+      c *= (g > 0. ? min((1. + g) / (1. + g * m), 1. / max(m, 1e-4)) : 1. + g) * cena.z;
+    }
   }
   sai = vec4(c, 1);
 }`;
@@ -293,11 +309,22 @@ export interface LuzNoQuadro {
   unha: [number, number];
   visivel: number;
 }
+/** A luz de cena num fotograma (`CenaNoQuadro` em `cena.rs`). */
+export interface CenaNoQuadro {
+  /** Do píxel do vídeo para a oval: centro em (0, 0), contorno à distância 1. */
+  m: Plana;
+  forca: number;
+  /** Por onde vai a faixa, em larguras do vídeo. */
+  onde: number;
+  /** Quanto já acendeu, no princípio do vídeo. */
+  acesa: number;
+}
 export interface Quadro {
   base: Plana | null;
   /** Num movimento rápido da câmara: a base no princípio do obturador, e quantas posições se juntam até `base`. */
   rasto: { de: Plana; posicoes: number } | null;
   luz: LuzNoQuadro | null;
+  cena: CenaNoQuadro | null;
   /** Pessoa e fundo tratados à parte (`ecras/camadas/motor.ts`). */
   separacao: CamadasNoQuadro | null;
   desenhos: Desenho[];
@@ -673,6 +700,13 @@ export class MotorDoVisor {
       gl.uniform3f(forma.u.luzV, luz.m[3], luz.m[4], luz.m[5]);
       gl.uniform3f(forma.u.luz, luz.forca, luz.escurecer, luz.suavidade);
       gl.uniform3f(forma.u.luzCor, ...luz.cor);
+    }
+    const cena = quadro?.cena;
+    gl.uniform1i(forma.u.comCena, cena ? 1 : 0);
+    if (cena) {
+      gl.uniform3f(forma.u.cenaU, cena.m[0], cena.m[1], cena.m[2]);
+      gl.uniform3f(forma.u.cenaV, cena.m[3], cena.m[4], cena.m[5]);
+      gl.uniform3f(forma.u.cena, cena.forca, cena.onde, cena.acesa);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

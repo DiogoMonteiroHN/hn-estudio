@@ -10,7 +10,7 @@ const parado = { ligado: false, inicio_ms: 0, duracao_ms: 2500, texto: "", image
 const clip = { id: "1", bruto_id: "b", entrada_ms: 0, saida_ms: 6000, posicao_ms: 0, velocidade: 1 };
 const projecto = (motion: object = {}, mais: object = {}) => ({
   destino: { largura: 1080, altura: 1920, fps: 25 }, linha_do_tempo: { faixas: [{ tipo: "video", mudo: false, clips: [clip] }] },
-  corte: { transcricoes: [] }, legendas: { estilo: { margem_fundo_pct: 25, tamanho_px: 64 }, textos: [] },
+  imagem: { clips: [], transicoes: [] }, corte: { transcricoes: [] }, legendas: { estilo: { margem_fundo_pct: 25, tamanho_px: 64 }, textos: [] },
   motion: { abertura: parado, nome: parado, fecho: parado, ...motion }, ...mais,
 }) as unknown as P;
 const dita = (texto: string) => ({ corte: { transcricoes: [{ bruto_id: "b", palavras: [{ texto, inicio_ms: 1000, fim_ms: 1300 }] }] } });

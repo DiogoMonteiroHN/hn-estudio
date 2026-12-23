@@ -50,12 +50,18 @@ pub struct Ficha {
     pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
+    /// Sem ninguém a explicar, monta-se como um anúncio (`publicidade.rs`).
+    #[serde(default)]
+    pub publicidade: Option<super::publicidade::Publicidade>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Versao {
     pub nome: String,
     pub como: String,
+    /// É a que se monta como um anúncio (`publicidade`). As outras têm a intenção delas.
+    #[serde(default)]
+    pub anuncio: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

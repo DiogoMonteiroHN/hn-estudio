@@ -29,7 +29,7 @@ export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null =
 
 /** O que se vê neste plano: o dele com o acabamento do vídeo todo (o mesmo que `com_acabamento` em `projecto/imagem.rs`). */
 export const comAcabamento = (i: ImagemDoClip | null, clipId: string, a: Acabamento | null | undefined): ImagemDoClip | null =>
-  a ? { ...(i ?? vazia(clipId)), grao: Math.max(i?.grao ?? 0, a.grao), halo: a.halo, profundidade: a.profundidade } : i;
+  a ? { ...(i ?? vazia(clipId)), grao: Math.max(i?.grao ?? 0, a.grao), halo: a.halo, profundidade: a.profundidade, cena: a.cena } : i;
 
 /** Alguma coisa muda? (o mesmo que `muda_alguma_coisa` em `projecto/imagem.rs`) */
 export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
@@ -43,6 +43,7 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         i.grao > 0 ||
         (i.halo ?? 0) > 0 ||
         (i.profundidade ?? 0) > 0 ||
+        (i.cena ?? 0) > 0 ||
         i.camadas.some((c) => c.ligada) ||
         temLuz(i) ||
         temMovimento(i) ||
@@ -54,7 +55,7 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
 export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
   const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
-  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.velocidade || nova.separacao || nova.seguir || nova.estabilizar ? [...outras, nova] : outras } };
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.velocidade || nova.separacao || nova.seguir || nova.estabilizar || nova.produto || nova.parada ? [...outras, nova] : outras } };
 }
 
 /** O visual deste plano (rodas, curvas e acabamento) em todos os `ids`. A «só uma cor», os efeitos e o ponto seguido são de cada um. */

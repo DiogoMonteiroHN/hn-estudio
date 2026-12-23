@@ -94,7 +94,7 @@ fn numa_aula_so_entre_capitulos() {
     let mut p = video("aula", &[("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000)]);
     p.corte.transcricoes = vec![fala("a", &[(8000, "acabou.")]), fala("b", &[(5200, "outro assunto."), (8000, "fim.")]), fala("c", &[(5200, "mais.")])];
     assert!(podem(&p).is_empty());
-    p.ia.capitulos = vec![crate::projecto::ia::Capitulo { bruto_id: "c".into(), inicio_ms: 5000, titulo: "A lima".into() }];
+    p.ia.capitulos = vec![crate::projecto::ia::Capitulo { bruto_id: "c".into(), inicio_ms: 5000, titulo: "A lima".into(), ..Default::default() }];
     assert_eq!(podem(&p), ["2"]);
     let m = material(&p, &a());
     assert!(texto(&p, &m).contains("começa o capítulo «A lima»"));

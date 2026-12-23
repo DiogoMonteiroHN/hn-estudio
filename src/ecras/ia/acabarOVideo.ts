@@ -1,12 +1,14 @@
-// Do vídeo montado ao vídeo acabado, no mesmo clique: os planos firmes, a cor igual, as transições e os movimentos, as frases e o cartão
-// da marca no fim. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as transições se pagam.
+// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
+// frases e o cartão da marca no fim. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as
+// transições se pagam, e com a luz de publicidade não as há: os cortes são secos e a câmara anda devagar (`publicidade.ts`).
 // O que falhar fica por fazer e diz-se: a montagem já está feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { alterarProjecto, type Projecto } from "../corte/projecto";
-import { ACABAMENTOS, comAcabamentoDoVideo, comAcertosNosLivres, planoAIgualar, type Acerto } from "../imagem/acabamento";
+import { imagemDoPlano } from "../camaras/camaras";
+import { acabamentoAoMontar, comAcertosNosLivres, ePublicidade, planoAIgualar, type Acerto } from "../imagem/acabamento";
 import { fechoPorTocar } from "../motion/fecho";
 import { desenharEGuardar, logoDoFecho, porDesenhar, type DaMarca } from "../motion/Motion";
 import { comFrasesDaIa } from "../motion/pecas";
@@ -16,13 +18,14 @@ import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens } from "./api";
 import { fichaDe } from "./fichas";
 import { comEscolhas } from "./passagens";
+import { alguemExplica, comCamaraLenta, comProdutos, semAsDaIa, semCamaraLenta } from "./publicidade";
 
 export interface Acabar {
   id: string;
   caminho: string;
   /** Sem ela não se escolhem transições nem movimentos. */
   comIa: boolean;
-  /** A primeira montagem desta peça: só então se põe o acabamento, porque «Nenhum» não fica escrito em lado nenhum. */
+  /** A primeira montagem desta peça: só então se põe um acabamento onde não há nenhum, porque «Nenhum» não fica escrito em lado nenhum. */
   primeira: boolean;
   parou?: () => boolean;
   /** O que se está a fazer agora, para o ecrã. */
@@ -48,14 +51,23 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
     await f().catch((e) => avisos.push(`${falhou}: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, "")}`));
   };
 
+  const inicio = await deAgora();
+  const ficha = fichaDe(inicio.objectivo.codigo);
+  if (clipsDeVideo(inicio).length === 0) return { feito, avisos, custou };
+  // Primeiro, porque decide como se faz o resto.
+  const acabamento = ficha.acabamento === "publicidade" && alguemExplica(inicio) ? "discreto" : ficha.acabamento;
+  if (acabamentoAoMontar(inicio, acabamento, a.primeira) !== inicio) {
+    await passo("A dar o acabamento", "O acabamento ficou por pôr", () => editar("Acabamento do vídeo", (q) => acabamentoAoMontar(q, acabamento, a.primeira)).then(() => undefined));
+  }
+  const agora = await deAgora();
+  const publicidade = ePublicidade(agora);
+  if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+
+  if (a.parou?.()) return { feito, avisos, custou };
   a.dizer?.("A tirar o tremor dos planos");
   const planos = await acabarOsPlanos(id, caminho, a.parou);
   feito.push(...planos.feito);
   avisos.push(...planos.avisos);
-
-  const inicio = await deAgora();
-  const ficha = fichaDe(inicio.objectivo.codigo);
-  if (clipsDeVideo(inicio).length === 0) return { feito, avisos, custou };
 
   if (ficha.cor_igual) {
     await passo("A pôr a cor igual em todos os planos", "A cor ficou como foi filmada", async () => {
@@ -63,7 +75,23 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (n > 0) feito.push(n === 1 ? "Acertei a cor de 1 plano pela dos outros" : `Acertei a cor de ${n} planos, para ficarem iguais`);
     });
   }
-  if (a.comIa) {
+  if (publicidade) {
+    await passo("A pôr a luz e a câmara em cada plano", "A luz ficou ao meio da imagem, sem procurar o produto", async () => {
+      const p = await deAgora();
+      const clips = clipsDeVideo(p);
+      const planos = clips.flatMap((c) => {
+        const x = imagemDoPlano(p, c);
+        const bruto = p.brutos.find((b) => b.id === x.bruto_id);
+        return bruto ? [{ c, plano: [bruto, x.entrada_ms, x.saida_ms] }] : [];
+      });
+      // Sem saber onde está o produto, a luz fica ao meio, e a câmara anda na mesma.
+      let erro: unknown = null;
+      const caixas = await invoke<([number, number, number, number] | null)[]>("imagem_produto", { planos: planos.map((x) => x.plano) }).catch((e) => { erro = e; return []; });
+      await editar("Luz e câmara de publicidade", (q) => comCamaraLenta(comProdutos(semAsDaIa(q), planos.map((x) => x.c), caixas)));
+      if (erro) throw erro;
+      feito.push("Pus a luz no produto e a câmara a andar devagar");
+    });
+  } else if (a.comIa) {
     await passo("A escolher as transições e os movimentos", "As transições ficaram por escolher", async () => {
       const p = await deAgora();
       const r = await iaPassagens(p);
@@ -101,13 +129,11 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       else if (falta) avisos.push(falta);
     });
   }
-  const { acabamento } = ficha;
-  if (a.primeira && acabamento) {
-    await passo("A dar o acabamento", "O acabamento ficou por pôr", () =>
-      editar("Acabamento do vídeo", (q) => (q.imagem.acabamento ? q : comAcabamentoDoVideo(q, { ...ACABAMENTOS.find((x) => x.id === acabamento)!.valores }))));
-  }
   return { feito, avisos, custou };
 }
+
+/** Escurece devagar, lê-se e apaga-se. */
+const FECHO_ESCURO_MS = 3000;
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -116,7 +142,7 @@ async function igualarCores(p: Projecto, editar: ReturnType<typeof edicaoDe>["ed
   const planos = clipsDeVideo(p).map((c) => planoAIgualar(p, c));
   if (planos.length < 2) return 0;
   const brutos = p.brutos.filter((b) => planos.some((x) => x.bruto_id === b.id));
-  const acertos = await invoke<Acerto[]>("imagem_igualar_sozinho", { brutos, planos });
+  const acertos = await invoke<Acerto[]>("imagem_igualar_sozinho", { brutos, planos, limpo: ePublicidade(p) });
   const n = acertos.filter((x) => x.cor).length;
   if (n > 0) await editar("Pôr a cor igual em todos os planos", (q) => comAcertosNosLivres(q, acertos));
   return n;
@@ -129,19 +155,24 @@ async function daMarca(p: Projecto): Promise<DaMarca> {
 
 /**
  * O cartão com a marca no fim. Só com a marca lida do Hub (sem ela podia sair o nome de outra) e já desenhado: ligado por desenhar, não
- * deixava exportar. Devolve `null` se o pôs, "" se não era preciso, ou o que faltou.
+ * deixava exportar. Um que já lá está volta a desenhar-se se o estilo do vídeo mudou. Devolve `null` se o pôs, "" se não era preciso, ou o que faltou.
  */
 async function porFecho(p: Projecto, caminho: string, editar: ReturnType<typeof edicaoDe>["editar"]): Promise<string | null> {
-  if (!fechoPorTocar(p)) return "";
+  const novo = fechoPorTocar(p);
+  if (!novo && !p.motion.fecho.ligado) return "";
   const m = await daMarca(p);
+  if (!novo && m.estado.tipo !== "lida") return "";
   if (m.estado.tipo === "sem_marca") return "Sem cartão no fim: a peça não tem marca no Hub";
   if (m.estado.tipo !== "lida") return "Sem cartão no fim: a marca não se leu do Hub";
-  const logo_id = await logoDoFecho(m.estado.marca);
-  if (!logo_id) return "Sem cartão no fim: nenhum logótipo da marca se vê bem em branco";
-  const e = { ...p.motion.fecho, ligado: true, logo_id, texto_2: propostaPara(p)?.fecho ?? "" };
+  const anuncio = ePublicidade(p);
+  // No cartão escuro o logótipo sai todo em branco: serve qualquer um que não tenha fundo.
+  const logo_id = novo ? (anuncio ? null : await logoDoFecho(m.estado.marca)) : p.motion.fecho.logo_id;
+  if (novo && !anuncio && !logo_id) return "Sem cartão no fim: nenhum logótipo da marca se vê bem em branco";
+  const e = novo ? { ...p.motion.fecho, ligado: true, logo_id, texto_2: propostaPara(p)?.fecho ?? "", ...(anuncio && { duracao_ms: FECHO_ESCURO_MS }) } : p.motion.fecho;
   const desenho = porDesenhar("fecho", e, p, m);
   if (!desenho) return "";
   const { imagem } = await desenharEGuardar("fecho", e, p, m, caminho);
-  await editar("Pôr a marca no fim", (q) => (fechoPorTocar(q) ? { ...q, motion: { ...q.motion, fecho: { ...e, imagem, desenho } } } : q));
-  return null;
+  const igual = (q: Projecto) => (novo ? fechoPorTocar(q) : JSON.stringify(q.motion.fecho) === JSON.stringify(e));
+  await editar("Pôr a marca no fim", (q) => (igual(q) ? { ...q, motion: { ...q.motion, fecho: { ...e, imagem, desenho } } } : q));
+  return novo ? null : "";
 }

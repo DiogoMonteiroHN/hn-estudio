@@ -69,7 +69,7 @@ fn encurta_a_volta_do_que_esta_bem_filmado() {
     let (p, v) = material();
     let (m, b) = (escolha(&v), n(&v, "b", 0));
     let g = grupos(&p, &v, &m);
-    let com = |o: Olhado| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![o] })]).unwrap();
+    let com = |o: Olhado| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![o] })], false).unwrap();
     // Imagens aos 0,4 1,3 2,1 3,0 3,9 4,7 e 5,6 s. Nas quatro primeiras ainda se arranja o frasco: dos 2 s pedidos passa para o fim.
     let r = no_video(&p, &v, &com(olhado(b, &[5, 6, 7], 6)));
     assert_eq!((r[0].0.as_str(), r[0].2 - r[0].1), ("b", 2000), "{r:?}");
@@ -94,7 +94,7 @@ fn o_que_nao_serve_troca_se_por_uma_reserva_ou_sai() {
     let (mut m, b, reserva) = (escolha(&v), n(&v, "b", 0), n(&v, "b", 12_000));
     m.frases = vec![FrasePedida { pedaco: b as u32 + 1, texto: "A flor".into() }];
     let g = grupos(&p, &v, &m);
-    let com_troca = |troca: usize| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![Olhado { troca: troca as u32, ..olhado(b, &[], 0) }] })]).unwrap();
+    let com_troca = |troca: usize| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![Olhado { troca: troca as u32, ..olhado(b, &[], 0) }] })], false).unwrap();
     let r = com_troca(reserva + 1);
     assert_eq!(no_video(&p, &v, &r)[0], ("b".into(), 15_000, 17_000), "o mesmo sítio e a mesma duração, à volta da melhor imagem");
     assert!(r.frases.is_empty(), "a frase era do plano que saiu");
@@ -108,11 +108,11 @@ fn o_que_nao_serve_troca_se_por_uma_reserva_ou_sai() {
     }
     // Um plano de que não falou, ou um grupo que falhou, fica como estava.
     let igual = no_video(&p, &v, &m);
-    assert_eq!(no_video(&p, &v, &aplicar(&v, &m, &g, &[Some(Resposta::default())]).unwrap()), igual);
-    assert_eq!(no_video(&p, &v, &aplicar(&v, &m, &g, &[None]).unwrap()), igual);
+    assert_eq!(no_video(&p, &v, &aplicar(&v, &m, &g, &[Some(Resposta::default())], false).unwrap()), igual);
+    assert_eq!(no_video(&p, &v, &aplicar(&v, &m, &g, &[None], false).unwrap()), igual);
     // Se não sobrava nada, não se deixa o Davi sem vídeo.
     let so = Montagem { ordem: vec![b as u32 + 1], ..Default::default() };
-    assert!(aplicar(&v, &so, &grupos(&p, &v, &so), &[Some(Resposta { planos: vec![olhado(b, &[], 0)] })]).is_none());
+    assert!(aplicar(&v, &so, &grupos(&p, &v, &so), &[Some(Resposta { planos: vec![olhado(b, &[], 0)] })], false).is_none());
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn so_a_conversa_de_quem_filma_sai_da_fala() {
     let (p, v) = material();
     let m = escolha(&v);
     let g = grupos(&p, &v, &m);
-    let com = |conversa: bool| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![Olhado { conversa, ..olhado(1, &[], 0) }] })]).unwrap();
+    let com = |conversa: bool| aplicar(&v, &m, &g, &[Some(Resposta { planos: vec![Olhado { conversa, ..olhado(1, &[], 0) }] })], false).unwrap();
     assert_eq!(com(false).ordem, m.ordem, "a imagem não tira uma frase");
     let r = com(true);
     assert_eq!(r.ordem, [m.ordem[0], 1]);

@@ -42,8 +42,24 @@ export function medirLogo(dados: ArrayLike<number>, largura: number, altura: num
   return x1 < 0 || soma / 255 / (l * a) > CHEIO ? null : { x: x0, y: y0, l, a };
 }
 
-/** O logótipo todo em branco e sem as margens, ou `null` se tiver fundo. */
-export function logoEmBranco(f: Fonte): Fonte | null {
+/**
+ * Torna transparente um fundo liso, da cor dos cantos: o ponto fica tanto mais opaco quanto mais longe está dessa cor. Muda `dados`
+ * (RGBA). Falso se o fundo não for liso, ou se nada se distinguir dele.
+ */
+export function tirarFundoLiso(dados: { [i: number]: number }, largura: number, altura: number): boolean {
+  const cantos = [0, largura - 1, (altura - 1) * largura, altura * largura - 1].map((k) => [0, 1, 2, 3].map((c) => dados[k * 4 + c]));
+  const fundo = cantos[0];
+  if (cantos.some((x) => x[3] < 250 || x.some((v, c) => Math.abs(v - fundo[c]) > 12))) return false;
+  const longe = (k: number) => Math.max(...[0, 1, 2].map((c) => Math.abs(dados[k * 4 + c] - fundo[c])));
+  let maior = 0;
+  for (let k = 0; k < largura * altura; k++) maior = Math.max(maior, longe(k));
+  if (maior < 40) return false;
+  for (let k = 0; k < largura * altura; k++) dados[k * 4 + 3] = Math.round(255 * Math.max(0, Math.min(1, (longe(k) - 14) / (0.7 * maior - 14))));
+  return true;
+}
+
+/** O logótipo todo em branco e sem as margens, ou `null` se tiver fundo. `tirarFundo`: um fundo liso tira-se. */
+export function logoEmBranco(f: Fonte, tirarFundo = false): Fonte | null {
   const e = 1000 / Math.max(f.largura, f.altura, 1);
   const tela = (l: number, a: number) => {
     const c = document.createElement("canvas");
@@ -53,7 +69,9 @@ export function logoEmBranco(f: Fonte): Fonte | null {
   const inteiro = tela(f.largura * e, f.altura * e);
   const { width, height } = inteiro.c;
   inteiro.ctx.drawImage(f.imagem, 0, 0, width, height);
-  const m = medirLogo(inteiro.ctx.getImageData(0, 0, width, height).data, width, height);
+  const imagem = inteiro.ctx.getImageData(0, 0, width, height);
+  if (tirarFundo && tirarFundoLiso(imagem.data, width, height)) inteiro.ctx.putImageData(imagem, 0, 0);
+  const m = medirLogo(imagem.data, width, height);
   if (!m) return null;
   const { c, ctx } = tela(m.l, m.a);
   ctx.drawImage(inteiro.c, -m.x, -m.y);

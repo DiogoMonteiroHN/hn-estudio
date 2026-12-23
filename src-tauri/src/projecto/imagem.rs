@@ -21,6 +21,12 @@ pub struct Acabamento {
     pub grao: f64,
     pub halo: f64,
     pub profundidade: f64,
+    /// A luz de cena (`imagem/cena.rs`).
+    #[serde(skip_serializing_if = "e_zero")]
+    pub cena: f64,
+    /// Escolhido por alguém: montar outra vez não o troca.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub escolhido: bool,
 }
 
 fn e_zero(x: &f64) -> bool {
@@ -91,6 +97,11 @@ pub struct ImagemDoClip {
     pub halo: f64,
     #[serde(skip_serializing_if = "e_zero")]
     pub profundidade: f64,
+    #[serde(skip_serializing_if = "e_zero")]
+    pub cena: f64,
+    /// Onde está o produto no fotograma do bruto (x, y, largura e altura, de 0 a 1), para a luz de cena; `null` = não se mediu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub produto: Option<[f64; 4]>,
     pub camadas: Vec<Camada>,
     /// O caminho do que se segue (a unha), para as camadas com `segue` e para a luz; `null` = nada se segue.
     pub seguir: Option<Seguimento>,
@@ -98,6 +109,9 @@ pub struct ImagemDoClip {
     pub luz: Vec<Luz>,
     /// Movimento de câmara dentro do plano; `null` = câmara parada.
     pub movimento: Option<Movimento>,
+    /// O Davi quis a câmara parada neste plano: nenhuma montagem a volta a pôr a andar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub parada: bool,
     /// Um trecho do plano mais devagar ou mais depressa; `null` = sempre igual.
     pub velocidade: Option<Velocidade>,
     /// Pessoa e fundo tratados à parte (`crate::camadas`); `null` = o plano é uma imagem só.
@@ -423,7 +437,7 @@ impl ImagemDoClip {
     /// Com o acabamento do vídeo todo. Do grão vale o mais forte dos dois.
     pub fn com_acabamento(mut self, a: &Acabamento) -> Self {
         self.grao = self.grao.max(a.grao);
-        (self.halo, self.profundidade) = (a.halo, a.profundidade);
+        (self.halo, self.profundidade, self.cena) = (a.halo, a.profundidade, a.cena);
         self
     }
 
@@ -497,9 +511,10 @@ impl ImagemDoClip {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
-        for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao, &mut self.halo, &mut self.profundidade] {
+        for x in [&mut self.nitidez, &mut self.cantos, &mut self.grao, &mut self.halo, &mut self.profundidade, &mut self.cena] {
             *x = dentro(*x, 0.0, 100.0);
         }
+        self.produto = self.produto.filter(|c| c.iter().all(|x| x.is_finite() && (0.0..=1.0).contains(x)) && c[2] > 0.0 && c[3] > 0.0);
         self
     }
 
@@ -509,7 +524,7 @@ impl ImagemDoClip {
 
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
-        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.halo > 0.0 || self.profundidade > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
+        self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.halo > 0.0 || self.profundidade > 0.0 || self.cena > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
             || self.camadas_separadas().is_some() || self.estabilizar.as_ref().is_some_and(Estabilizacao::faz_alguma_coisa)
     }
 

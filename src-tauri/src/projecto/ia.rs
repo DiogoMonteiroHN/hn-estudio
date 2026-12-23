@@ -78,6 +78,9 @@ pub struct Capitulo {
     pub bruto_id: String,
     pub inicio_ms: i64,
     pub titulo: String,
+    /// Só numa frase de anúncio: o nome que a IA leu no produto desse plano.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lido: String,
 }
 
 /// Um trecho de um bruto que a IA viu. Tempos no bruto.

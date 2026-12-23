@@ -1,0 +1,220 @@
+use super::super::montar::testes::{com, montado};
+use super::super::montar::{pedacos, sem_o_que_a_ia_pode_refazer, Aparo, Cena, FrasePedida};
+use super::*;
+use crate::corte::sugerir::Afinacao;
+use crate::projecto::ia::PlanoVisto;
+use crate::projecto::{novo, Bruto, EstadoSugestao, Media, Original, Sugestao, TipoSugestao, Transcricao};
+
+/// Oito ficheiros sem fala, um plano de 10 s cada, com a melhor imagem aos 6 s.
+fn material(codigo: &str) -> (Projecto, Vec<Pedaco>) {
+    let mut p = novo("Colecção nova", None);
+    p.objectivo.codigo = codigo.into();
+    for k in 0..8 {
+        let id = format!("b{k}");
+        p.brutos.push(Bruto {
+            id: id.clone(), nome: format!("C{k:04}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+            comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None, ruido_da_sala: None,
+        });
+        p.corte.transcricoes.push(Transcricao { bruto_id: id.clone(), ..serde_json::from_value(serde_json::json!({ "bruto_id": id, "motor": "scribe", "palavras": [] })).unwrap() });
+        p.ia.planos.push(PlanoVisto { id: id.clone(), bruto_id: id, inicio_ms: 0, fim_ms: 10_000, papel: "produto".into(), descricao: format!("Plano {k}"), melhor_ms: vec![6000], ..Default::default() });
+    }
+    let p = sem_o_que_a_ia_pode_refazer(&p, &Afinacao::default());
+    let v = pedacos(&p, &Afinacao::default());
+    assert_eq!(v.len(), 8);
+    (p, v)
+}
+fn cena(pedacos: &[u32], distancia: &str) -> Cena {
+    Cena { pedacos: pedacos.to_vec(), distancia: distancia.into() }
+}
+fn dura(v: &[Pedaco], m: &Montagem) -> Vec<i64> {
+    montar::escolhidos(v, m).into_iter().map(|i| montar::o_que_fica(v, m, i)).map(|(i, f)| f - i).collect()
+}
+
+/// O que saiu no vídeo de 23/12/2026: 28 segundos, o mesmo cenário duas vezes e um plano parado de 7 s.
+#[test]
+fn um_plano_por_cenario_do_pormenor_a_gama_em_doze_a_dezasseis_segundos() {
+    let (p, v) = material("produto");
+    let mut m = Montagem {
+        ordem: vec![1, 2, 3, 4, 5, 6, 7],
+        cenas: vec![cena(&[2, 7], "inteiro"), cena(&[1], "inteiro"), cena(&[3], "pormenor"), cena(&[4], "inteiro"), cena(&[5], "inteiro"), cena(&[6], "gama")],
+        frases: vec![FrasePedida { pedaco: 7, texto: "Outra vez".into() }, FrasePedida { pedaco: 4, texto: "Linha Rosa · Gel Cristal".into() }],
+        ..Default::default()
+    };
+    assert_eq!(acertar(&p, &v, &mut m, &BTreeSet::new()), None);
+    assert_eq!(m.ordem, [3, 1, 2, 4, 5, 6], "abre no pormenor, acaba na gama, e o 7 mostrava o mesmo que o 2");
+    let d = dura(&v, &m);
+    assert!(d.iter().all(|x| (1600..=3000).contains(x)) && (12_000..=16_000).contains(&d.iter().sum::<i64>()), "{d:?}");
+    assert!(montar::escolhidos(&v, &m).iter().all(|&i| { let (a, b) = montar::o_que_fica(&v, &m, i); a < 6000 && 6000 < b }), "à volta da melhor imagem");
+    assert_eq!(m.frases.len(), 1, "a frase do plano que saiu foi com ele");
+    assert_eq!((m.fora[0].titulo.as_str(), m.fora[0].pedacos.as_slice()), ("Fiquei com um plano de cada cenário", &[7][..]));
+    // E chega ao vídeo assim.
+    let fim = montado(&com(&p, montar::aplicar(&p, &v, &m, true).unwrap()));
+    assert_eq!(fim.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["b2", "b0", "b1", "b3", "b4", "b5"]);
+    assert!((12_000..=16_000).contains(&fim.iter().map(|x| x.2 - x.1).sum::<i64>()), "{fim:?}");
+}
+
+#[test]
+fn sem_a_ia_cada_ficheiro_e_um_cenario_e_nao_passam_de_sete() {
+    let (p, v) = material("produto");
+    let mut m = montar::sem_ia(&v);
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!((m.ordem.len(), m.ordem[0], *m.ordem.last().unwrap()), (7, 1, 8));
+    assert!((12_000..=16_000).contains(&dura(&v, &m).iter().sum::<i64>()));
+    // Dois pedaços do mesmo plano, sem a IA dizer que são cenários diferentes, são o mesmo.
+    let mut dois = v.clone();
+    (dois[1].bruto_id, dois[1].planos) = ("b0".into(), v[0].planos.clone());
+    let mut m = Montagem { ordem: vec![1, 2, 3], ..Default::default() };
+    let falta = acertar(&p, &dois, &mut m, &BTreeSet::new()).unwrap();
+    assert_eq!(m.ordem, [1, 3]);
+    assert!(falta.starts_with("Só há 2 cenários diferentes bem filmados: o vídeo ficou com 6,0 s."), "{falta}");
+}
+
+#[test]
+fn so_manda_num_produto_sem_ninguem_a_explicar_e_respeita_o_davi() {
+    let tudo = || Montagem { ordem: (1..=8).collect(), ..Default::default() };
+    // Outro objectivo: fica como a IA o montou.
+    let (p, v) = material("tecnica");
+    let mut m = tudo();
+    assert!(acertar(&p, &v, &mut m, &BTreeSet::new()).is_none() && m.ordem.len() == 8 && m.aparar.is_empty());
+    // Alguém a explicar em três dos oito: manda a voz, e a duração é a do destino.
+    let (p, mut v) = material("produto");
+    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((12, 16)));
+    v.iter_mut().take(3).for_each(|x| x.ouve = "este gel é auto-nivelante".into());
+    let mut m = tudo();
+    assert!(acertar(&p, &v, &mut m, &BTreeSet::new()).is_none() && m.ordem.len() == 8);
+    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((7, 60)));
+    // Umas palavras num só: é quem filma, e sai.
+    v.iter_mut().skip(1).for_each(|x| x.ouve.clear());
+    let mut m = tudo();
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert!(!m.ordem.contains(&1) && m.fora.iter().any(|f| f.titulo == "Tirei conversa solta" && f.pedacos == [1]));
+    // O que se aprendeu com ele: não trocar a ordem nem encurtar.
+    let mut m = Montagem { cenas: vec![cena(&[3], "pormenor"), cena(&[2], "gama")], aparar: vec![Aparo { pedaco: 2, de: 1.0, ate: 9.0 }], ordem: vec![2, 3, 4], ..Default::default() };
+    let aprendido = [aprender::ORDEM, aprender::APARAR].map(String::from).into_iter().collect();
+    acertar(&p, &v, &mut m, &aprendido);
+    assert_eq!((m.ordem.as_slice(), m.aparar.len()), (&[2, 3, 4][..], 1));
+}
+
+#[test]
+fn o_que_se_viu_nas_imagens_vale_mais_do_que_as_descricoes() {
+    let (p, v) = material("produto");
+    // Pelas descrições eram todos diferentes; vistos, o primeiro e o quarto são o mesmo.
+    let m = Montagem { ordem: vec![1, 2, 3, 4], cenas: (1..=4).map(|n| cena(&[n], "inteiro")).collect(), ..Default::default() };
+    let g = super::super::conferir::grupos(&p, &v, &m);
+    assert_eq!(g.len(), 1);
+    let mut primeira = 1;
+    let planos = g[0].planos.iter().map(|(i, ms)| {
+        let boas: Vec<u32> = (primeira..primeira + ms.len() as u32).collect();
+        primeira += ms.len() as u32;
+        super::super::conferir::Olhado { plano: *i as u32 + 1, melhor: boas[2], boas, cenario: [1, 2, 3, 1][*i], distancia: ["inteiro", "gama", "pormenor", "inteiro"][*i].into(), rotulo: ["Linha Rosa · Gel Cristal", "", "Linha Rosa", ""][*i].into(), ..Default::default() }
+    });
+    let r = super::super::conferir::Resposta { planos: planos.collect() };
+    let mut m = super::super::conferir::aplicar(&v, &m, &g, &[Some(r)], true).unwrap();
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!(m.ordem, [3, 1, 2]);
+    // O nome lido no rótulo vai com o plano dele; o primeiro plano fica sem nada escrito.
+    let frases = montar::aplicar(&p, &v, &m, true).unwrap().frases;
+    assert_eq!(frases.iter().map(|f| (f.titulo.as_str(), f.lido.as_str())).collect::<Vec<_>>(), [("Linha Rosa · Gel Cristal", "Linha Rosa · Gel Cristal")]);
+    let melhor = g[0].planos[0].1[2];
+    let (a, b) = montar::o_que_fica(&v, &m, 0);
+    assert!(a <= melhor && melhor < b && b - a == 3000, "à volta da melhor imagem que se viu, e não da que estava escrita: {a} {melhor} {b}");
+}
+
+/// Uma proposta de várias câmaras a que se respondeu «não são» não deixa os planos por ver.
+#[test]
+fn uma_proposta_recusada_nao_desliga_a_vista_de_perto() {
+    let (mut p, v) = material("produto");
+    let m = Montagem { ordem: vec![1, 2], ..Default::default() };
+    let gravacao = |confirmada| vec![crate::projecto::camaras::Gravacao { id: "g".into(), confirmada, recusada: !confirmada, ..Default::default() }];
+    p.gravacoes = gravacao(false);
+    assert_eq!(super::super::conferir::grupos(&p, &v, &m).len(), 1);
+    p.gravacoes = gravacao(true);
+    assert!(super::super::conferir::grupos(&p, &v, &m).is_empty());
+}
+
+/// Quem explica pouco, entre muitos planos do produto, também manda; e quem filma não, mesmo a falar por cima de tudo.
+#[test]
+fn depois_de_se_ver_quem_fala_conta_isso_e_nao_quanto_se_falou() {
+    let (p, mut v) = material("produto");
+    v[0].ouve = "este gel é auto-nivelante e por isso espalha-se sozinho na unha".into();
+    let com_voz = |ordem: &[u32], vozes: &[(u32, bool)]| Montagem { ordem: ordem.to_vec(), vozes: vozes.iter().copied().collect(), ..Default::default() };
+    let mut m = com_voz(&[1, 2, 3, 4, 5, 6], &[(1, true)]);
+    assert!(regra(&p, &v).is_some() && acertar(&p, &v, &mut m, &BTreeSet::new()).is_none());
+    assert_eq!((m.ordem.len(), m.fora.len()), (6, 0), "10 s a explicar: o vídeo é dessa pessoa");
+    v[0].ouve = "assim está bom".into();
+    assert!(regra_da(&p, &v, &m).is_some(), "três palavras não são uma explicação, mesmo que a IA fique na dúvida");
+    // O contrário: fala-se em todos os planos, e é sempre quem filma.
+    v.iter_mut().for_each(|x| x.ouve = "mais para a direita".into());
+    let mut m = com_voz(&[1, 2, 3, 4, 5, 6], &[(1, false), (2, false), (3, false), (4, false), (5, false), (6, false)]);
+    assert!(regra(&p, &v).is_none() && regra_da(&p, &v, &m).is_some());
+    m.vozes.remove(&6);
+    assert!(regra_da(&p, &v, &m).is_none(), "um por ver: vale a conta do material todo");
+}
+
+#[test]
+fn o_que_ele_repos_nao_tira_outro() {
+    let (mut p, v) = material("produto");
+    let mut m = montar::sem_ia(&v);
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    let saiu = (1..=8).find(|n| !m.ordem.contains(n)).unwrap() as usize - 1;
+    let x = &v[saiu];
+    p.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Plano, bruto_id: x.bruto_id.clone(), inicio_ms: x.inicio_ms, fim_ms: x.fim_ms, motivo: String::new(), estado: EstadoSugestao::Recusada });
+    assert!(montar::reposto(&p, x));
+    let mut m = montar::sem_ia(&v);
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!(m.ordem.len(), 8, "ficam os oito, como ele os deixou");
+    // E dois do mesmo cenário, se um deles foi reposto.
+    let n = saiu as u32 + 1;
+    let mut m = Montagem { ordem: vec![1, n, 8], cenas: vec![cena(&[1, n], "inteiro"), cena(&[8], "gama")], ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!(m.ordem, [1, n, 8]);
+}
+
+#[test]
+fn num_so_ficheiro_cada_plano_visto_e_um_cenario() {
+    let (p, v) = material("produto");
+    let mut junto = v[..6].to_vec();
+    for (k, x) in junto.iter_mut().enumerate() {
+        (x.bruto_id, x.inicio_ms, x.fim_ms) = ("b0".into(), k as i64 * 10_000, k as i64 * 10_000 + 10_000);
+        x.planos.iter_mut().for_each(|y| (y.inicio_ms, y.fim_ms, y.melhor_ms) = (x.inicio_ms, x.fim_ms, vec![x.inicio_ms + 6000]));
+    }
+    let mut m = montar::sem_ia(&junto);
+    assert_eq!(acertar(&p, &junto, &mut m, &BTreeSet::new()), None);
+    assert_eq!(m.ordem.len(), 6);
+}
+
+/// A IA encurtou às cegas e ninguém viu de perto: o vídeo não fica curto por isso.
+#[test]
+fn sem_vista_de_perto_vai_buscar_mais_ao_que_ha() {
+    let (p, v) = material("produto");
+    let m = Montagem { ordem: vec![1, 2, 3, 4], aparar: (1..=4).map(|n| Aparo { pedaco: n, de: 5.0, ate: 7.0 }).collect(), ..Default::default() };
+    let mut a = m.clone();
+    assert_eq!(acertar(&p, &v, &mut a, &BTreeSet::new()), None);
+    assert_eq!(dura(&v, &a), [3000; 4]);
+    assert!(montar::escolhidos(&v, &a).iter().all(|&i| { let (de, ate) = montar::o_que_fica(&v, &a, i); de < 6000 && 6000 < ate }));
+    // O que se viu de perto tem o tamanho do que está bem filmado, e não se alarga.
+    let mut b = Montagem { melhor_visto: (1..=4).map(|n| (n, 6000)).collect(), ..m };
+    acertar(&p, &v, &mut b, &BTreeSet::new());
+    assert_eq!(dura(&v, &b), [2000; 4]);
+}
+
+/// Uma reserva que mostra o mesmo que um dos vistos não entra a fazer de cenário novo.
+#[test]
+fn a_reserva_que_entra_continua_a_ser_do_cenario_dela() {
+    let (p, v) = material("produto");
+    let m = Montagem { ordem: vec![1, 2, 3, 4], cenas: vec![cena(&[2, 7], "inteiro"), cena(&[1], "inteiro"), cena(&[3], "inteiro"), cena(&[4], "inteiro")], ..Default::default() };
+    let g = super::super::conferir::grupos(&p, &v, &m);
+    assert!(g.len() == 1 && g[0].reservas.iter().any(|r| r.0 == 6), "{g:?}");
+    let mut primeira = 1;
+    let planos = g[0].planos.iter().map(|(i, ms)| {
+        let boas: Vec<u32> = (primeira..primeira + ms.len() as u32).collect();
+        primeira += ms.len() as u32;
+        let mau = *i == 2;
+        super::super::conferir::Olhado { plano: *i as u32 + 1, melhor: if mau { 0 } else { boas[0] }, boas: if mau { vec![] } else { boas }, troca: if mau { 7 } else { 0 }, porque: "Vê-se uma mão".into(), cenario: *i as u32 + 1, distancia: "inteiro".into(), ..Default::default() }
+    });
+    let r = super::super::conferir::Resposta { planos: planos.collect() };
+    let mut m = super::super::conferir::aplicar(&v, &m, &g, &[Some(r)], true).unwrap();
+    assert!(m.ordem.contains(&7));
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert!(m.ordem.contains(&2) != m.ordem.contains(&7) && m.ordem.len() == 3, "{:?}", m.ordem);
+}

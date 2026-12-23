@@ -85,10 +85,7 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
     let tempo = crate::imagem::tempo::do_plano(p, clip);
     let d = &p.destino;
     let (w, h) = (d.largura as f64, d.altura as f64);
-    let (bw, bh) = match (bruto.media.largura, bruto.media.altura) {
-        (Some(l), Some(a)) if l > 0 && a > 0 => (l as f64, a as f64),
-        _ => (w, h),
-    };
+    let (bw, bh) = bruto.media.medidas().map_or((w, h), |(l, a)| (l as f64, a as f64));
     let encher = (w / bw).max(h / bh);
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let do_bruto = super::fps_do_bruto(bruto);

@@ -211,8 +211,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
       return [{
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao, imagem.halo, imagem.profundidade], isolar]),
-        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem) || estaFirme(imagem))
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, estaFirme(imagem) && resumo(imagem.estabilizar!), imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id]])
+        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem) || estaFirme(imagem) || (imagem.cena ?? 0) > 0)
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, estaFirme(imagem) && resumo(imagem.estabilizar!), imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id], ...((imagem.cena ?? 0) > 0 ? [imagem.cena, imagem.produto] : [])])
           : "",
       }];
     });

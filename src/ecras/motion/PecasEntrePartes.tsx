@@ -16,7 +16,7 @@ import "./motion.css";
 const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo", frase: "Frase" };
 const POR_ESCREVER: Record<TipoDePeca, string> = { capitulo: "Título do capítulo", passo: "Nome do passo", frase: "Uma ideia" };
 const VARIOS: Record<TipoDePeca, string> = { capitulo: "os capítulos", passo: "os passos", frase: "as frases" };
-const DE_ONDE = { fala: "Ouve-se", titulo: "Está no título da peça", imagem: "Só visto pela IA" };
+const DE_ONDE = { fala: "Ouve-se", titulo: "Está no título da peça", rotulo: "Lido no rótulo", imagem: "Só visto pela IA" };
 const SEM_LUGAR = { livre: null, tapa: "O produto enche este plano e a frase fica por cima dele. Encurta-a ou passa-a para outro plano.", por_ver: "A IA não viu onde está o produto neste plano: confirma no visor que a frase não o tapa." };
 const erros = new Map<string, string>();
 const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;

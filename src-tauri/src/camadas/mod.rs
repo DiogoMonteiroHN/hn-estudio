@@ -241,7 +241,7 @@ pub fn fazer(b: &Bruto, de_ms: i64, ate_ms: i64, exacto: bool, parar: &AtomicBoo
 
 /// As medidas da cópia leve (`copias::filtro`: 720 no lado menor, pares).
 fn medidas_da_copia(b: &Bruto) -> [usize; 2] {
-    let (l, a) = (b.media.largura.unwrap_or(1080).max(2) as f64, b.media.altura.unwrap_or(1920).max(2) as f64);
+    let (l, a) = b.media.medidas().map_or((1080.0, 1920.0), |(l, a)| (l.max(2) as f64, a.max(2) as f64));
     let k = (720.0 / l.min(a)).min(1.0);
     [l, a].map(|x| ((x * k / 2.0).round() as usize * 2).max(2))
 }

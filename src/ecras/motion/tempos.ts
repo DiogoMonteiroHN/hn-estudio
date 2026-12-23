@@ -1,17 +1,23 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
 import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
+import { ePublicidade } from "../imagem/acabamento.ts";
 
 export const TRANSICAO_MS = 400;
 /** Quanto sobe ao entrar, em parte da altura do quadro. */
 const SUBIDA = 40 / 1920;
 export const MINIMO_MS = 2 * TRANSICAO_MS;
+/** O cartão escuro da publicidade: quanto demora a tapar a última imagem, e a apagar-se tudo no fim. */
+const ENTRADA_ESCURA_MS = 900;
+const APAGAR_MS = 500;
 
 export interface Camada {
   imagem: string;
   inicio_ms: number;
   fim_ms: number;
   fecho: boolean;
+  /** Só no fecho: o cartão da publicidade, que entra devagar e acaba em preto. */
+  escuro?: boolean;
   /** A marca pequena: parada, e só não se vê em `salta`. */
   fixa?: boolean;
   salta?: [number, number] | null;
@@ -58,7 +64,7 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
   const pecas = ondeFicamAsPecas(p, clipsMs).flatMap(({ peca, inicio_ms, fim_ms }) =>
     peca.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: peca.imagem, inicio_ms, fim_ms, fecho: false }] : []);
   const noFim = fechoMs(p) > 0 && fecho.imagem
-    ? [{ imagem: fecho.imagem, inicio_ms: clipsMs, fim_ms: clipsMs + fechoMs(p), fecho: true }]
+    ? [{ imagem: fecho.imagem, inicio_ms: clipsMs, fim_ms: clipsMs + fechoMs(p), fecho: true, escuro: ePublicidade(p) }]
     : [];
   return [...fixa, ...doVideo(abertura), ...doNome, ...pecas, ...noFim];
 }
@@ -67,7 +73,13 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
 export function aparencia(c: Camada, t: number): { opacidade: number; subida: number } | null {
   if (t < c.inicio_ms || t > c.fim_ms) return null;
   if (c.fixa) return c.salta && t >= c.salta[0] && t <= c.salta[1] ? null : { opacidade: 1, subida: 0 };
-  const entrada = Math.min(1, (t - c.inicio_ms) / TRANSICAO_MS);
+  const entrada = Math.min(1, (t - c.inicio_ms) / (c.escuro ? Math.min(ENTRADA_ESCURA_MS, ((c.fim_ms - c.inicio_ms) * 2) / 5) : TRANSICAO_MS));
   const saida = c.fecho ? 1 : Math.min(1, (c.fim_ms - t) / TRANSICAO_MS);
   return { opacidade: Math.min(entrada, saida), subida: c.fecho ? 0 : 100 * SUBIDA * (1 - entrada) ** 3 };
+}
+
+/** Quanto de preto está por cima de tudo, no fim do cartão escuro (0 a 1). */
+export function apagado(c: Camada, t: number): number {
+  const dura = Math.min(APAGAR_MS, (c.fim_ms - c.inicio_ms) / 4); // num cartão curto, para o logótipo se chegar a ver inteiro
+  return c.escuro ? Math.max(0, Math.min(1, (t - (c.fim_ms - dura)) / dura)) : 0;
 }
