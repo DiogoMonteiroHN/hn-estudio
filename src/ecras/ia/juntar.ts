@@ -2,16 +2,22 @@
 import { clipsDeVideo, comClips, encostar } from "../corte/edicao.ts";
 import type { Bruto, Clip, PlanoVisto, Projecto } from "../corte/projecto";
 
-/** O maior trecho seguido do plano sem desfoque nem preparação da filmagem; o plano inteiro se nada se aproveita. */
-export function trechoBom(x: Pick<PlanoVisto, "inicio_ms" | "fim_ms" | "desfocado" | "preparacao">): { inicio_ms: number; fim_ms: number } {
+/** O maior trecho seguido do plano sem desfoque nem preparação da filmagem, e sem o que é fraco se sobrar bastante; o plano inteiro se nada
+ * se aproveita. */
+export function trechoBom(x: Pick<PlanoVisto, "inicio_ms" | "fim_ms" | "desfocado" | "preparacao" | "fraco">): { inicio_ms: number; fim_ms: number } {
+  const maus = [...x.desfocado, ...(x.preparacao ?? [])];
+  return maiorSem(x, [...maus, ...(x.fraco ?? [])]) ?? maiorSem(x, maus) ?? { inicio_ms: x.inicio_ms, fim_ms: x.fim_ms };
+}
+
+function maiorSem(x: { inicio_ms: number; fim_ms: number }, maus: { inicio_ms: number; fim_ms: number }[]) {
   let melhor = { inicio_ms: x.inicio_ms, fim_ms: x.inicio_ms };
   let de = x.inicio_ms;
-  for (const d of [...x.desfocado, ...(x.preparacao ?? [])].sort((a, b) => a.inicio_ms - b.inicio_ms).concat({ inicio_ms: x.fim_ms, fim_ms: x.fim_ms })) {
+  for (const d of [...maus].sort((a, b) => a.inicio_ms - b.inicio_ms).concat({ inicio_ms: x.fim_ms, fim_ms: x.fim_ms })) {
     const ate = Math.min(d.inicio_ms, x.fim_ms);
     if (ate - de > melhor.fim_ms - melhor.inicio_ms) melhor = { inicio_ms: de, fim_ms: ate };
     de = Math.max(de, d.fim_ms);
   }
-  return melhor.fim_ms - melhor.inicio_ms >= 800 ? melhor : { inicio_ms: x.inicio_ms, fim_ms: x.fim_ms };
+  return melhor.fim_ms - melhor.inicio_ms >= 800 ? melhor : null;
 }
 
 /** O mesmo ficheiro, já neste projecto: pelo sítio ou, se mudou de sítio, pelo nome, tamanho e duração. */

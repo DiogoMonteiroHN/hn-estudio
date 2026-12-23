@@ -53,10 +53,11 @@ test("as notas dizem o que há a rever em cada plano", () => {
   assert.equal(n[1].texto, "1,2 s desfocados ou tremidos");
   assert.equal(notas(plano("x", "a", { desfocado: [{ inicio_ms: 0, fim_ms: 4000 }] }))[0].texto, "Desfocado ou tremido");
   assert.equal(notas(plano("x", "a", { preparacao: [{ inicio_ms: 0, fim_ms: 1500 }] }))[0].texto, "1,5 s ainda a preparar a filmagem");
+  assert.deepEqual(notas(plano("x", "a", { fraco: [{ inicio_ms: 0, fim_ms: 2000 }] })), [{ tipo: "info", texto: "2,0 s fracos: só entram à falta de melhor" }]);
 });
 
 // ── As escolhas ──
-import { comMontagem, escolhasDoTrecho, responder, semEstesCortes, trancar, trocar } from "../src/ecras/ia/decisoes.ts";
+import { comMalFilmado, comMontagem, escolhasDoTrecho, responder, semEstesCortes, trancar, trocar } from "../src/ecras/ia/decisoes.ts";
 import { fatiaDe, HISTORICO_VAZIO, andarNoHistorico, registar } from "../src/ecras/corte/edicao.ts";
 
 const corte = (id: string, tipo: string, estado: string, inicio_ms = 0, fim_ms = 1000) => ({ id, tipo, estado, bruto_id: "a", inicio_ms, fim_ms, motivo: "" });
@@ -104,6 +105,17 @@ test("a montagem que chega tarde não passa por cima do que se decidiu entretant
   const r = { sugestoes: [], decisoes: [] };
   assert.equal(comMontagem(montada(), base, r)?.corte.sugestoes.length, 0);
   assert.equal(comMontagem(trocar(montada(), "tirei"), base, r), null);
+});
+
+test("o que se viu de perto e não presta fica escrito no plano, sem repetir nem sair dele", () => {
+  const p = [plano("x", "a", { inicio_ms: 0, fim_ms: 6000, fraco: [{ inicio_ms: 0, fim_ms: 1000 }], melhor_ms: [500, 4000] }), plano("y", "a", { inicio_ms: 6000, fim_ms: 9000 }), plano("z", "b", { inicio_ms: 0, fim_ms: 6000 })];
+  const q = comMalFilmado(p as never, [{ bruto_id: "a", inicio_ms: 800, fim_ms: 3000 }, { bruto_id: "a", inicio_ms: 5000, fim_ms: 7000 }]);
+  assert.deepEqual(q[0].fraco, [{ inicio_ms: 0, fim_ms: 3000 }, { inicio_ms: 5000, fim_ms: 6000 }]);
+  assert.deepEqual(q[0].melhor_ms, [500, 4000]);
+  assert.deepEqual(q[1].fraco, [{ inicio_ms: 6000, fim_ms: 7000 }]);
+  assert.equal(q[2], p[2]);
+  assert.deepEqual(comMalFilmado(p as never, [{ bruto_id: "a", inicio_ms: 0, fim_ms: 800 }])[0].melhor_ms, [4000]);
+  assert.equal(p[0].fraco?.length, 1, "não mexe no que recebe");
 });
 
 test("o desfazer geral repõe as escolhas e os cortes que vieram com elas", () => {
@@ -280,6 +292,9 @@ test("do plano achado usa-se o maior trecho nítido", () => {
   assert.deepEqual(x([[8000, 9000], [1000, 2500]]), { inicio_ms: 2500, fim_ms: 8000 });
   assert.deepEqual(trechoBom({ inicio_ms: 0, fim_ms: 9000, desfocado: [{ inicio_ms: 3000, fim_ms: 4000 }], preparacao: [{ inicio_ms: 0, fim_ms: 3000 }] }), { inicio_ms: 4000, fim_ms: 9000 });
   assert.deepEqual(x([[1000, 8900]]), { inicio_ms: 1000, fim_ms: 9000 }, "sem nada nítido, vai inteiro");
+  const comFraco = (fraco: [number, number]) => trechoBom({ inicio_ms: 0, fim_ms: 6000, desfocado: [{ inicio_ms: 0, fim_ms: 1000 }], fraco: [{ inicio_ms: fraco[0], fim_ms: fraco[1] }] });
+  assert.deepEqual(comFraco([1000, 3000]), { inicio_ms: 3000, fim_ms: 6000 });
+  assert.deepEqual(comFraco([1000, 5800]), { inicio_ms: 1000, fim_ms: 6000 }, "sem o fraco não sobrava um plano");
 });
 
 test("o plano achado entra a seguir ao do cursor, e desfaz-se", () => {

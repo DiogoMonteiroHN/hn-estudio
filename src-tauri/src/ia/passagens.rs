@@ -174,7 +174,7 @@ pub fn material(p: &Projecto, a: &Afinacao) -> Material {
 
 /// O maior trecho nítido do plano, até 3 s, ao meio dele; `None` se nada se aproveita.
 fn trecho_bom(x: &PlanoVisto) -> Option<TrechoDoBruto> {
-    let maus = x.maus();
+    let maus = x.a_evitar();
     let (mut melhor, mut de) = ((0, 0), x.inicio_ms);
     for (i, f) in maus.into_iter().chain([(x.fim_ms, x.fim_ms)]) {
         let ate = i.min(x.fim_ms);

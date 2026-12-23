@@ -74,7 +74,7 @@ pub fn planos_no_som(p: &Projecto, bruto_id: &str) -> Option<Vec<PlanoVisto>> {
                 let (i, a) = (no_som(x.inicio_ms), no_som(x.fim_ms));
                 (a > i).then(|| PlanoVisto {
                     bruto_id: bruto_id.into(), inicio_ms: i, fim_ms: a, descricao: format!("[{}] {}", c.nome, x.descricao),
-                    desfocado: vec![], preparacao: vec![], assunto_desfocado: false, ..x.clone()
+                    desfocado: vec![], preparacao: vec![], fraco: vec![], melhor_ms: vec![], assunto_desfocado: false, ..x.clone()
                 })
             }));
         }

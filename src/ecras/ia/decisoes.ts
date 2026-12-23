@@ -1,5 +1,5 @@
 // As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
-import type { Decisao, Ia, Projecto, Sugestao } from "../corte/projecto";
+import type { Decisao, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto } from "../corte/projecto";
 
 type Estado = Sugestao["estado"];
 const comEstado = (p: Projecto, ids: string[], novo: (s: Sugestao) => Estado): Projecto["corte"] => ({
@@ -58,10 +58,27 @@ export function semEstesCortes(ia: Ia, ids: string[]): Ia {
  * Junta uma montagem que a IA acabou de fazer sobre `base`. `null` se entretanto o corte ou as escolhas mudaram: por
  * cima disso, a montagem desfazia o que o Davi acabou de decidir.
  */
-export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"] }): Projecto | null {
+export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"]; mal_filmado?: TrechoDoBruto[] }): Projecto | null {
   const chave = (x: Projecto) => JSON.stringify([x.objectivo, x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
   if (chave(p) !== chave(base)) return null;
-  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" } };
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, planos: comMalFilmado(p.ia.planos, r.mal_filmado ?? []), capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" } };
+}
+
+/** O que se viu de perto e não está bem filmado passa a fraco: não volta a entrar ao acertar os cortes à música nem noutra montagem. */
+export function comMalFilmado(planos: PlanoVisto[], maus: TrechoDoBruto[]): PlanoVisto[] {
+  return planos.map((x) => {
+    const daqui = maus
+      .filter((t) => t.bruto_id === x.bruto_id && t.inicio_ms < x.fim_ms && t.fim_ms > x.inicio_ms)
+      .map((t) => ({ inicio_ms: Math.max(t.inicio_ms, x.inicio_ms), fim_ms: Math.min(t.fim_ms, x.fim_ms) }));
+    if (daqui.length === 0) return x;
+    const fraco: typeof daqui = [];
+    for (const t of [...(x.fraco ?? []), ...daqui].sort((a, b) => a.inicio_ms - b.inicio_ms)) {
+      const ultimo = fraco[fraco.length - 1];
+      if (ultimo && t.inicio_ms <= ultimo.fim_ms) ultimo.fim_ms = Math.max(ultimo.fim_ms, t.fim_ms);
+      else fraco.push({ ...t });
+    }
+    return { ...x, fraco, melhor_ms: (x.melhor_ms ?? []).filter((ms) => !daqui.some((t) => ms >= t.inicio_ms && ms < t.fim_ms)) };
+  });
 }
 
 /** Junta um pedido por palavras feito sobre `base`. `null` se o que ele mexe mudou entretanto. */

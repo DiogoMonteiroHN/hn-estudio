@@ -93,6 +93,13 @@ export interface Objectivo {
   por: string;
 }
 
+/** Tempos no bruto. */
+export interface TrechoDoBruto {
+  bruto_id: string;
+  inicio_ms: number;
+  fim_ms: number;
+}
+
 /** O que a IA viu e decidiu (espelho de `projecto/ia.rs`). */
 export interface Ia {
   planos: PlanoVisto[];
@@ -158,6 +165,9 @@ export interface PlanoVisto {
   desfocado: { inicio_ms: number; fim_ms: number }[];
   /** Trechos em que ainda se preparava a filmagem; falta nos projectos de antes de 23/12/2026. */
   preparacao?: { inicio_ms: number; fim_ms: number }[];
+  /** Trechos que só se usam à falta de melhor, e os momentos que a IA escolheria primeiro. */
+  fraco?: { inicio_ms: number; fim_ms: number }[];
+  melhor_ms?: number[];
   /** 0–1 do fotograma: x, y, largura, altura. */
   foco: [number, number, number, number] | null;
   marcas_de_outros: string[];

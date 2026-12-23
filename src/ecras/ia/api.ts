@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Critica, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao } from "../corte/projecto";
+import type { Bruto, Clip, Critica, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -12,7 +12,7 @@ export interface EstadoDoBruto {
   /** Planos vistos com outro objectivo, e quanto custa voltar a vê-los. Só se o Davi quiser. */
   rever: number;
   custo_de_rever: number;
-  /** Visto antes de a IA saber marcar a preparação da filmagem. */
+  /** Visto antes de a IA dar uma nota a cada imagem. */
   antigo?: boolean;
   /** Quanto já se gastou com este bruto, em todas as peças. */
   gasto: number;
@@ -42,6 +42,8 @@ export interface Montado {
   avisos: string[];
   capitulos: NonNullable<Ia["capitulos"]>;
   frases?: Ia["frases"];
+  /** O que a IA viu de perto e não está bem filmado. */
+  mal_filmado?: TrechoDoBruto[];
   custou: number;
   /** Falso quando se montou só com as regras do corte. */
   com_ia: boolean;

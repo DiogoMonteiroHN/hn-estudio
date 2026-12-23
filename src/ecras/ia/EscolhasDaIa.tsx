@@ -139,7 +139,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       <Capitulos projecto={projecto} />
       {decisoes.length > 0 && <AprenderComEsta projecto={projecto} />}
 
-      {m.aMontar && <p className="mut pequeno" role="status">{andamento || "A IA está a montar. Demora menos de um minuto."}</p>}
+      {m.aMontar && <p className="mut pequeno" role="status">{andamento || "A IA está a montar e a ver de perto os planos que escolheu. Demora um ou dois minutos."}</p>}
       <details className="corte-definicoes">
         <summary>{escolhas.length === 0 ? "Montar outra vez" : `Ver ${escolhas.length === 1 ? "a escolha" : `as ${escolhas.length} escolhas`} e porquê`}</summary>
         <div className="corte-pilha">

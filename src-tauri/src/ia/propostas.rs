@@ -102,6 +102,7 @@ pub fn fazer(p: &Projecto, v: &[Pedaco], r: Resposta, regras: &BTreeSet<String>,
     for x in r.versoes.into_iter().take(ficha.versoes.len()) {
         let mut m = x.montagem;
         aprender::antes(&mut m, v, regras);
+        montar::pela_melhor_imagem(v, &mut m);
         // Aqui não se pergunta frase a frase: o Davi compara as versões e vê o que cada uma deixou por dizer (`fala_fora`).
         let Ok(mut montado) = montar::aplicar_com(p, v, &m, true, false) else { continue };
         aprender::depois(p, &mut montado, regras, a);

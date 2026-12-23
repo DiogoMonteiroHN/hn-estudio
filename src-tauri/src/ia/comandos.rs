@@ -1,7 +1,7 @@
 //! Comandos do Tauri para ver os brutos. Dois passos: `ia_preparar` (no computador, grátis) divide e mede; `ia_ver` (pago)
 //! mostra à IA o que falta ver. O ecrã junta os planos ao projecto e mostra o custo antes e depois.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -11,10 +11,10 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, aula, camara, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
+use super::{aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
-use crate::projecto::ia::PlanoVisto;
+use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
 use crate::projecto::{Bruto, Palavra, Projecto};
 
 /// Como está um bruto, para o ecrã.
@@ -29,7 +29,7 @@ pub struct EstadoDoBruto {
     /// Planos vistos com outro objectivo, e quanto custa voltar a vê-los para este. Nunca é preciso: só se o Davi quiser.
     pub rever: usize,
     pub custo_de_rever: f64,
-    /// Visto antes de a IA saber marcar a preparação da filmagem: vale a pena ver outra vez.
+    /// Visto antes de a IA dar uma nota a cada imagem: vale a pena ver outra vez.
     pub antigo: bool,
     /// Quanto já se gastou com este bruto, em todas as peças.
     pub gasto: f64,
@@ -108,14 +108,18 @@ fn palavras<'a>(p: &'a Projecto, id: &str) -> Option<&'a [Palavra]> {
     p.corte.transcricoes.iter().find(|t| t.bruto_id == id).map(|t| t.palavras.as_slice())
 }
 
-/// Medidas da imagem que se manda (lado maior `LADO`, números pares).
+/// Medidas da imagem que se manda (lado maior `ver::LADO`, números pares).
 fn medidas_da_imagem(l: u32, a: u32) -> (u32, u32) {
-    let f = (f64::from(ver::LADO) / f64::from(l.max(a))).min(1.0);
+    medidas_com_lado(ver::LADO, l, a)
+}
+
+fn medidas_com_lado(lado: u32, l: u32, a: u32) -> (u32, u32) {
+    let f = (f64::from(lado) / f64::from(l.max(a))).min(1.0);
     let par = |x: u32| ((f64::from(x) * f / 2.0).round() as u32 * 2).max(2);
     (par(l), par(a))
 }
 
-/// Visto antes de se marcar a preparação da filmagem. Num bruto comprido mostra-se uma imagem ou duas por plano: vê-lo outra vez
+/// Visto antes de cada imagem levar uma nota. Num bruto comprido mostra-se uma imagem ou duas por plano: vê-lo outra vez
 /// custava muito e dizia pouco.
 fn antigo(g: &Guardado, b: &Bruto) -> bool {
     g.antigo() && b.media.duracao_ms < planos::COMPRIDO_MS
@@ -398,6 +402,8 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
 pub struct ResultadoDeMontar {
     #[serde(flatten)]
     pub montado: montar::Montado,
+    /// Visto de perto e mal filmado: o ecrã junta-o ao que se sabe dos planos.
+    pub mal_filmado: Vec<TrechoDoBruto>,
     pub custou: f64,
     /// Falso quando se montou só com as regras do corte.
     pub com_ia: bool,
@@ -435,7 +441,7 @@ fn custo_de_montar(p: &Projecto) -> f64 {
     let a = objectivo::afinacao(p);
     let p = montar::sem_o_que_a_ia_pode_refazer(p, &a);
     let v = montar::pedacos(&p, &a);
-    if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) }
+    if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) + conferir::custo(&p, &v) }
 }
 
 /// O que custa preparar o que falta, passo a passo, em dólares. O que já está feito vale zero.
@@ -475,10 +481,12 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
             }
         }
         c.montar = if projecto.corte.transcricoes.is_empty() {
-            let segundos = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms / 1000).sum::<i64>() as usize;
+            let ms = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms).sum::<i64>();
+            let segundos = (ms / 1000) as usize;
             // Um pedaço por cada ~4,5 s, e as partes da aula.
             let pedacos = segundos * 2 / 9;
-            (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum()
+            (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum::<f64>()
+                + conferir::custo_pela_duracao(&projecto, ms)
         } else {
             custo_de_montar(&projecto)
         };
@@ -511,8 +519,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     let (mut gasto, mut aviso) = (custo::Gasto::default(), None);
     // A resposta da IA, acertada ao que já se aprendeu com o Davi.
     let regras = aprender::regras(&app, &objectivo::do_projecto(&projecto).codigo);
-    let fechar = |mut m: montar::Montagem, com_ia: bool| {
-        aprender::antes(&mut m, &v, &regras);
+    let fechar = |m: montar::Montagem, com_ia: bool| {
         let mut montado = montar::aplicar(&p, &v, &m, com_ia)?;
         aprender::depois(&p, &mut montado, &regras, &a);
         Ok::<_, String>(montado)
@@ -544,14 +551,114 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 r
             }),
         };
+        let (mut por_conferir, mut mal_filmado) = (None, vec![]);
+        let resposta = match resposta {
+            Ok(mut m) => {
+                aprender::antes(&mut m, &v, &regras);
+                montar::pela_melhor_imagem(&v, &mut m);
+                let de_perto = conferir_escolhidos(&app, &p, &v, m).await;
+                gasto.mais(&de_perto.gasto);
+                (por_conferir, mal_filmado) = (de_perto.aviso, de_perto.mal_filmado);
+                Ok(de_perto.montagem)
+            }
+            e => e,
+        };
         match resposta.and_then(|m| fechar(m, true)) {
-            Ok(montado) => return Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: true }),
+            Ok(mut montado) => {
+                montado.avisos.extend(por_conferir);
+                return Ok(ResultadoDeMontar { montado, mal_filmado, custou: gasto.dolares, com_ia: true });
+            }
             Err(e) => aviso = Some(format!("Montei só com as regras do corte. {}.", maiuscula(e.trim_end_matches('.')))),
         }
     }
-    let mut montado = fechar(montar::sem_ia(&v), false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
+    let mut sem_ia = montar::sem_ia(&v);
+    aprender::antes(&mut sem_ia, &v, &regras);
+    let mut montado = fechar(sem_ia, false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso);
-    Ok(ResultadoDeMontar { montado, custou: gasto.dolares, com_ia: false })
+    Ok(ResultadoDeMontar { montado, mal_filmado: vec![], custou: gasto.dolares, com_ia: false })
+}
+
+/// A montagem depois de se verem de perto os planos dela. Se não deu, é a mesma, e `aviso` di-lo.
+struct DePerto {
+    montagem: montar::Montagem,
+    mal_filmado: Vec<TrechoDoBruto>,
+    gasto: custo::Gasto,
+    aviso: Option<String>,
+}
+
+/// Mostra à IA os planos que ela escolheu sem ver, e acerta a montagem.
+async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::Pedaco], m: montar::Montagem) -> DePerto {
+    let grupos = conferir::grupos(p, v, &m);
+    let mut r = DePerto { montagem: m, mal_filmado: vec![], gasto: custo::Gasto::default(), aviso: None };
+    if grupos.is_empty() {
+        return r;
+    }
+    let falhou = |e: &str| Some(format!("Não consegui ver de perto os planos escolhidos ({}). Confirma se algum mostra a filmagem a ser preparada.", e.trim_end_matches('.')));
+    avisar(app, &p.id, "A IA vai ver de perto os planos que escolheu", 0.6);
+    let fotos = match fotos_dos_escolhidos(app, p, v, &grupos).await {
+        Ok(f) => f,
+        Err(e) => {
+            r.aviso = falhou(&e);
+            return r;
+        }
+    };
+    avisar(app, &p.id, "A IA está a ver de perto os planos que escolheu", 0.75);
+    let pedidos = grupos.iter().zip(&fotos).map(|(g, f)| async move { conferir::olhar(&ligacao::cliente(app, Operacao::Ver).await?, &p.objectivo, v, g, f).await });
+    let mut respostas = Vec::new();
+    for resposta in futures_util::future::join_all(pedidos).await {
+        let resposta = resposta.and_then(|(x, g)| {
+            r.gasto.mais(&g);
+            x
+        });
+        respostas.push(resposta.map_err(|e| r.aviso = falhou(&e)).ok());
+    }
+    r.mal_filmado = conferir::mal_filmado(v, &grupos, &respostas);
+    match conferir::aplicar(v, &r.montagem, &grupos, &respostas) {
+        Some(m) => {
+            let (antes, agora) = (conferir::dura(v, &r.montagem), conferir::dura(v, &m));
+            if agora * 2 < antes && r.aviso.is_none() {
+                r.aviso = Some(format!("Sem os planos que não serviam, o vídeo ficou com {} em vez de {}. Falta material bem filmado.", montar::seg(agora), montar::seg(antes)));
+            }
+            r.montagem = m;
+        }
+        None => r.aviso = Some("Vistos de perto, nenhum dos planos escolhidos está bem filmado. Deixei a montagem para veres, mas talvez falte filmar.".into()),
+    }
+    r
+}
+
+/// As imagens de cada grupo, tiradas das cópias leves. Quatro de cada vez: são muitas, e pequenas.
+async fn fotos_dos_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::Pedaco], grupos: &[conferir::Grupo]) -> Result<Vec<Vec<Fotograma>>, String> {
+    let cache = copias::pasta(app)?;
+    let pedidas: Vec<Vec<(String, i64)>> = grupos.iter().map(|g| g.imagens().into_iter().map(|(i, ms)| (v[i].bruto_id.clone(), ms)).collect()).collect();
+    let (app, p) = (app.clone(), p.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut de: HashMap<&str, (PathBuf, (u32, u32))> = HashMap::new();
+        for (id, _) in pedidas.iter().flatten() {
+            if !de.contains_key(id.as_str()) {
+                let copia = PathBuf::from(copias::fazer(&cache, bruto(&p, id)?, &|f| avisar(&app, &p.id, "A preparar a imagem neste computador", f))?.caminho);
+                let (l, a) = medir::medidas_do_video(&copia)?;
+                de.insert(id, (copia, medidas_com_lado(conferir::LADO, l, a)));
+            }
+        }
+        let _vez = pesado::vez("Fotogramas para a IA", "", pesado::Peso::Urgente, None);
+        pedidas.iter().map(|g| em_quatro(g, |(id, ms)| tirar(&de[id.as_str()].0, *ms, de[id.as_str()].1))).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Faz `f` a cada um, quatro ao mesmo tempo, e devolve pela mesma ordem.
+fn em_quatro<T: Sync, R: Send>(v: &[T], f: impl Fn(&T) -> Result<R, String> + Sync) -> Result<Vec<R>, String> {
+    let n = v.len().div_ceil(4).max(1);
+    let f = &f;
+    std::thread::scope(|s| {
+        let partes: Vec<_> = v.chunks(n).map(|c| s.spawn(move || c.iter().map(f).collect::<Result<Vec<R>, String>>())).collect();
+        let mut tudo = Vec::with_capacity(v.len());
+        for x in partes {
+            tudo.extend(x.join().map_err(|_| "não consegui tirar os fotogramas".to_string())??);
+        }
+        Ok(tudo)
+    })
 }
 
 // ───────────────────────── Espectador crítico ─────────────────────────
@@ -818,6 +925,14 @@ mod testes {
         let mut p = crate::projecto::novo("prova", None);
         p.brutos.push(crate::corte::importar::importar_um(video).unwrap());
         p
+    }
+
+    #[test]
+    fn em_quatro_devolve_pela_ordem_e_para_no_erro() {
+        let v: Vec<i64> = (0..10).collect();
+        assert_eq!(em_quatro(&v, |x| Ok(x * 2)).unwrap(), (0..10).map(|x| x * 2).collect::<Vec<_>>());
+        assert_eq!(em_quatro(&v, |&x| if x == 7 { Err("sete".to_string()) } else { Ok(x) }).unwrap_err(), "sete");
+        assert!(em_quatro(&[] as &[i64], |x| Ok(*x)).unwrap().is_empty());
     }
 
     #[test]

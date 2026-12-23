@@ -31,7 +31,7 @@ export function dolares(v: number): string {
   return `${v.toFixed(2).replace(".", ",")} dólares`;
 }
 
-/** O que se paga por este bruto ao montar com a IA: o que falta ver e o que se viu antes de ela marcar a preparação da filmagem. */
+/** O que se paga por este bruto ao montar com a IA: o que falta ver e o que se viu antes de ela dar uma nota a cada imagem. */
 export const porPagar = (e: EstadoDoBruto): number => e.custo + (e.antigo ? e.custo_de_rever : 0);
 
 /** Pede-se outra vez licença quando a conta certa passa bastante do que se tinha dito. */
@@ -53,6 +53,8 @@ export function notas(x: PlanoVisto): Nota[] {
   const prepara = (x.preparacao ?? []).reduce((s, d) => s + d.fim_ms - d.inicio_ms, 0);
   if (prepara > 0) v.push({ tipo: "aviso", texto: prepara >= 0.8 * (x.fim_ms - x.inicio_ms) ? "Ainda a preparar a filmagem" : `${segundos(prepara)} ainda a preparar a filmagem` });
   if (x.marcas_de_outros.length > 0) v.push({ tipo: "pergunta", texto: `Lê-se ${x.marcas_de_outros.map((m) => `«${m}»`).join(", ")}` });
+  const fraco = (x.fraco ?? []).reduce((s, d) => s + d.fim_ms - d.inicio_ms, 0);
+  if (fraco > 0) v.push({ tipo: "info", texto: `${segundos(fraco)} fracos: só entram à falta de melhor` });
   if (x.duvida) v.push({ tipo: "info", texto: x.duvida });
   return v;
 }

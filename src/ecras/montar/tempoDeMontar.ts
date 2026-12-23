@@ -1,8 +1,8 @@
 // Quanto demora ouvir, ver e montar. Da primeira vez é um palpite; depois conta-se pelo que demorou neste computador.
 const CHAVE = "hn-estudio.montar.ritmo";
-/** Palpite: 30 s por minuto de vídeo, e um minuto para montar. */
+/** Palpite: 30 s por minuto de vídeo, e minuto e meio para montar e ver de perto o que se escolheu. */
 const PALPITE = 0.5;
-const FIXO_MS = 60_000;
+const FIXO_MS = 90_000;
 
 /** `ritmo`: ms de trabalho por ms de vídeo. */
 export function minutosDeMontar(videoMs: number, ritmo: number | null): number {

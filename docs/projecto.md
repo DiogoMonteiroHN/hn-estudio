@@ -172,8 +172,15 @@ objectivo) estão **só** em `src-tauri/src/ia/objectivos.json`, lido pelo motor
 sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
 altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).
 Há dois desfoques diferentes: `desfocado[]` mede-se no computador e são trechos em que **nada** está nítido; `assunto_desfocado`
-é a IA que o diz, quando o nítido é outra coisa. `preparacao[]` são os trechos em que ainda se preparava a filmagem (mãos a enquadrar
-o produto, câmara a focar), que a IA marca imagem a imagem: sem fala, nunca entram na montagem (`ia/montar.rs`, `maus`). Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
+é a IA que o diz, quando o nítido é outra coisa. A IA dá uma nota a **cada imagem** (`ia/ver.rs`, `Nota`): `preparacao[]` são os trechos
+que não podem aparecer (mãos a enquadrar o produto, câmara a focar), `fraco[]` os que só servem à falta de melhor, e `melhor_ms[]` os momentos
+que ela escolheria primeiro. Sem fala, `preparacao` nunca entra na montagem, e `fraco` só entra se não houver 30 s de imagem boa
+(`ia/montar.rs`, `maus`).
+
+Quem monta lê texto e não vê nada. Por isso, depois de escolher, a IA **olha de perto para os planos escolhidos** (`ia/conferir.rs`): uma imagem
+a cada 800 ms, até 3 pedidos. O computador encurta à volta das boas, troca por uma reserva o plano que não tem nenhuma, ou tira-o. O que se viu
+mau junta-se a `fraco` (`comMalFilmado`), para a música não o voltar a pôr ao acertar os cortes. Não se faz nas aulas nem com várias câmaras; as
+versões (`propostas.rs`) e os pedidos por palavras (`pedir.rs`) usam as notas, mas não são vistos de perto. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
 
 `capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, só nos vídeos de produto: o que a
 IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`motion.pecas`).

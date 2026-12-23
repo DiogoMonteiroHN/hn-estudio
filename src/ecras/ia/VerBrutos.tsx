@@ -203,7 +203,7 @@ function Rever({ estados, objectivo, rever }: { estados: EstadoDoBruto[]; object
   if (antigos) {
     return (
       <div className="corte-pilha-curta">
-        <p className="pequeno">A IA agora reconhece a preparação da filmagem: mãos a pôr o produto no sítio e a câmara a focar. Estes vídeos foram vistos antes disso. Para essas partes saírem, ela tem de os ver outra vez. Se o vídeo já está montado, carrega depois em «Montar outra vez».</p>
+        <p className="pequeno">A IA agora dá uma nota a cada imagem, e só monta com as boas. Estes vídeos foram vistos antes disso. Para as partes fracas e a preparação da filmagem saírem, ela tem de os ver outra vez. Se o vídeo já está montado, carrega depois em «Montar outra vez».</p>
         <div><Botao onClick={() => rever(custo)}>Ver outra vez, cerca de {dolares(custo)}</Botao></div>
       </div>
     );

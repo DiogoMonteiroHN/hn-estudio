@@ -12,10 +12,11 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 3. Anota o custo e o tempo, e carrega em «Montar com a IA».
    **Certo:** mostra os três passos (ouvir, ver, montar) e acaba com o vídeo na linha do tempo.
 4. Diz-me quanto demorou e quanto custou. Da primeira vez o tempo é um palpite.
-5. **Preparação da filmagem.** Vê se ainda aparecem mãos a pôr o produto no sítio, a câmara a focar ou alguém a arrumar a mesa. **Certo:** não
-   aparecem, e nas escolhas há «Tirei a preparação da filmagem». Carrega em «Ver» nessa escolha: diz-me se tirou alguma coisa boa. Volta com «Desfazer».
-   Com alguém a falar por cima, a IA é avisada e decide ela: diz-me se deixou passar alguma. Um vídeo visto antes de 23/12/2026 tem de ser
-   visto outra vez: em «O que a IA viu» diz quanto custa.
+5. **A escolha das partes.** Enquanto monta, aparece «A IA está a ver de perto os planos que escolheu». Depois vê o vídeo. **Certo:** não há mãos a
+   pôr o produto no sítio, a câmara a focar nem alguém a arrumar a mesa. Nas escolhas pode haver «Tirei a preparação da filmagem» e «Tirei planos
+   que não serviam», com o que se via de errado. Carrega em «Ver» nelas: diz-me se tirou alguma coisa boa. Volta com «Desfazer».
+   Se ainda aparecer uma parte má, diz-me o segundo do vídeo e o que se vê. Um vídeo visto antes desta versão tem de ser visto outra vez: em
+   «O que a IA viu» diz quanto custa.
 6. Responde às perguntas da IA, se as houver, e vê o vídeo até ao fim. Diz-me que cortes não farias.
 7. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Refazer» e «Desfazer» funcionam.
 8. «Rever e entregar», «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.

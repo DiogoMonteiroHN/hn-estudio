@@ -41,7 +41,7 @@ pub(super) struct Protegido {
 }
 
 pub(super) fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
-    let maus = p.ia.planos.iter().filter(|x| x.bruto_id == b.id).flat_map(|x| x.maus()).collect();
+    let maus = p.ia.planos.iter().filter(|x| x.bruto_id == b.id).flat_map(|x| x.a_evitar()).collect();
     let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == b.id) else {
         return Protegido { fala: vec![], maus, por_ouvir: b.media.audio.is_some() };
     };

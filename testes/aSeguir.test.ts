@@ -50,7 +50,7 @@ test("depois de a IA montar, manda ver; os cortes decididos à mão não pedem m
 
 test("o tempo de montar: um palpite da primeira vez, depois o que demorou neste computador", () => {
   assert.equal(minutosDeMontar(60_000, null), 2);
-  assert.equal(minutosDeMontar(90 * 60_000, null), 46);
+  assert.equal(minutosDeMontar(90 * 60_000, null), 47);
   assert.equal(minutosDeMontar(10 * 60_000, ritmoDe(3 * 60_000, 10 * 60_000)), 3);
 });
 

@@ -94,8 +94,13 @@ pub struct PlanoVisto {
     pub etiquetas: Vec<String>,
     /// Trechos desfocados, medidos no computador (não pela IA). Tempos no bruto.
     pub desfocado: Vec<super::Trecho>,
-    /// Trechos em que ainda se prepara a filmagem (mãos a pôr o produto no sítio, câmara a acertar), vistos pela IA. Tempos no bruto.
+    /// Trechos que não podem aparecer, vistos pela IA: quase sempre a filmagem a ser preparada (mãos a pôr o produto no sítio, câmara a
+    /// acertar). Tempos no bruto.
     pub preparacao: Vec<super::Trecho>,
+    /// Trechos que a IA achou fracos: só se usam se o que é bom não chegar. Tempos no bruto.
+    pub fraco: Vec<super::Trecho>,
+    /// Os momentos que a IA escolheria primeiro. Tempos no bruto.
+    pub melhor_ms: Vec<i64>,
     /// O que se deve ver sempre (unha, produto), 0–1 do fotograma: x, y, largura, altura.
     pub foco: Option<[f64; 4]>,
     /// Marcas de outros que se leem, para perguntar ao Davi.
@@ -113,6 +118,10 @@ impl PlanoVisto {
     /// O que não se aproveita: desfocado ou ainda a preparar a filmagem. Por ordem e sem sobreposições.
     pub fn maus(&self) -> Vec<(i64, i64)> {
         juntos(self.desfocado.iter().chain(&self.preparacao).map(|t| (t.inicio_ms, t.fim_ms)).collect(), 0)
+    }
+    /// O que não se aproveita e o que é fraco: para escolher ou esticar um plano quando há por onde.
+    pub fn a_evitar(&self) -> Vec<(i64, i64)> {
+        juntos(self.maus().into_iter().chain(self.fraco.iter().map(|t| (t.inicio_ms, t.fim_ms))).collect(), 0)
     }
 }
 

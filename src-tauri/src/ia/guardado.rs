@@ -14,8 +14,8 @@ use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Media, Original};
 
 /// Muda quando a divisão em planos, a escolha dos fotogramas ou o que se pede à IA passa a ser outro. O que já se pagou continua a
-/// servir. 2 (23/12/2026): a preparação da filmagem marca-se à parte.
-const RECEITA: u32 = 2;
+/// servir. 2 (23/12/2026): a preparação da filmagem marca-se à parte. 3 (no mesmo dia): cada imagem leva uma nota.
+const RECEITA: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Guardado {
@@ -79,8 +79,8 @@ impl Guardado {
         let Some(de) = self.planos.iter().find(|x| x.plano.id == id).cloned() else { return };
         for x in self.planos.iter_mut().filter(|x| x.igual_a == id) {
             let (id, i, f, desfocado) = (x.plano.id.clone(), x.plano.inicio_ms, x.plano.fim_ms, std::mem::take(&mut x.plano.desfocado));
-            // Os trechos de preparação são do outro plano: os tempos não servem aqui.
-            x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, preparacao: vec![], ..de.plano.clone() };
+            // Os trechos que a IA marcou são do outro plano: os tempos não servem aqui.
+            x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, preparacao: vec![], fraco: vec![], melhor_ms: vec![], ..de.plano.clone() };
             x.visto_para = de.visto_para.clone();
         }
     }

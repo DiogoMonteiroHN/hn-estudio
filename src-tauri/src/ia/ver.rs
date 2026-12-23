@@ -93,12 +93,28 @@ pub struct Descrito {
     pub foco: Vec<Caixa>,
     /// O que interessa está desfocado ou tremido em quase todas as imagens do plano.
     pub assunto_desfocado: bool,
-    /// Os números das imagens deste plano em que ainda se prepara a filmagem; vazio se em nenhuma.
-    pub preparacao: Vec<u32>,
+    /// Uma nota por cada imagem deste plano, por ordem.
+    pub imagens: Vec<Julgada>,
     /// Nomes de marcas que se leem na imagem.
     pub marcas: Vec<String>,
     /// O que não se consegue ver bem, numa frase; vazio se não há dúvidas.
     pub duvida: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct Julgada {
+    pub imagem: u32,
+    pub nota: Nota,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Nota {
+    Melhor,
+    Boa,
+    Fraca,
+    /// Não pode aparecer.
+    Nao,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -131,13 +147,20 @@ texto posto na edição), `descartar` (câmara a ser pousada, tapada ou sem assu
 abaixo, diz o quê. Escolhe a imagem do meio do plano. Vazia se não há nada que mande.\n\
 - `assunto_desfocado`: verdadeiro só se o que interessa está desfocado ou tremido em quase todas as imagens, mesmo que o \
 fundo esteja nítido.\n\
-- `preparacao`: os números das imagens em que ainda se está a preparar a filmagem e não a filmar o que interessa. São: mãos que \
-põem, viram, afastam ou chegam o produto ou a mão à câmara para o enquadrar ou para ela focar; mãos que entram só para arrumar a mesa, a luz \
-ou o fundo, ou que saem depois de o fazer; a câmara a procurar o foco ou o enquadramento, com o que interessa ainda desfocado, cortado ou \
-a tremer; alguém a ligar, a desligar ou a tocar na câmara. Compara as imagens seguidas: se o produto anda de um lado para o outro e só \
-depois fica quieto e nítido, as de antes são preparação. NÃO é preparação o trabalho que o vídeo mostra: aplicar, pintar, limar, secar, \
-abrir um frasco para o usar, ou mostrar de propósito o produto ou o resultado já nítido, mesmo com as mãos a mexer. Num vídeo de \
-bastidores, preparar é o assunto: aí não marques. Vê imagem a imagem: um plano pode começar em preparação e acabar bem.\n\
+- `imagens`: uma nota para CADA imagem do plano, como um editor exigente que só põe no vídeo o que lá fica bem. Quem monta não vê as \
+imagens, só as tuas notas: o que deixares passar vai para o ar.\n\
+  `melhor`: a que escolhias primeiro; o que interessa está nítido, inteiro e em destaque, e percebe-se logo. No máximo uma ou duas por plano, e \
+nenhuma se nenhuma se destaca.\n\
+  `boa`: podia estar no vídeo acabado tal como está.\n\
+  `fraca`: só à falta de outra; o que interessa está longe, pequeno, escuro, meio tapado ou um pouco desfocado, ou não acontece nada.\n\
+  `nao`: não pode aparecer. São: mãos que põem, viram, ajeitam, afastam ou chegam o produto ou a mão à câmara para o enquadrar ou para ela \
+focar; uma mão ou um braço a entrar, a sair ou a tapar o que interessa; mãos que arrumam a mesa, a luz ou o fundo; a câmara a mexer, a \
+procurar o foco ou o enquadramento; o que interessa desfocado, cortado ou a tremer; alguém a ligar, a desligar ou a tocar na câmara; nada \
+que interesse à vista.\n\
+  Compara as imagens seguidas: se o produto anda de um lado para o outro e só depois fica quieto e nítido, as de antes são `nao`. O trabalho \
+que o vídeo mostra é bom, mesmo com as mãos a mexer: aplicar, pintar, limar, secar, abrir um frasco para o usar, ou mostrar de \
+propósito o produto ou o resultado já nítido. Num vídeo de bastidores, preparar é o assunto e pode ser bom. Um plano pode começar em \
+`nao` e acabar em `melhor`. Na dúvida entre duas notas, dá a mais baixa.\n\
 - `marcas`: nomes de marcas que consegues LER em frascos, roupa, cartazes ou objectos, tal como estão escritos. Não \
 adivinhes a marca pela forma do frasco.\n\
 - `duvida`: o que não dá para perceber nas imagens e era preciso para usar bem o plano; vazio se está claro.\n\
@@ -271,10 +294,13 @@ pub fn aplicar(planos: &[AVer], r: &Resposta, marca: Option<&str>) -> Vec<PlanoV
                 marcas.push(m);
             }
         }
-        let marcada: Vec<bool> = imagens.clone().map(|n| d.preparacao.contains(&(n as u32))).collect();
+        // Uma imagem de que ela não falou não se dá por boa, a não ser que não tenha dado nota a nenhuma.
+        let nota = |n: usize| d.imagens.iter().find(|x| x.imagem as usize == n).map(|x| x.nota);
+        let sem_notas = imagens.clone().all(|n| nota(n).is_none());
+        let notas: Vec<Nota> = imagens.clone().map(|n| nota(n).unwrap_or(if sem_notas { Nota::Boa } else { Nota::Fraca })).collect();
         let ms: Vec<i64> = a.fotogramas.iter().map(|f| f.ms).collect();
-        let tudo = !marcada.is_empty() && marcada.iter().all(|&x| x);
-        let trechos = preparacao(a.plano, &ms, &marcada);
+        let tudo = !notas.is_empty() && notas.iter().all(|&x| x == Nota::Nao);
+        let com = |qual: Nota, folga: i64| trechos(a.plano, &ms, &notas.iter().map(|&x| x == qual).collect::<Vec<_>>(), folga);
         feitos.push(PlanoVisto {
             descricao,
             etiquetas,
@@ -282,7 +308,9 @@ pub fn aplicar(planos: &[AVer], r: &Resposta, marca: Option<&str>) -> Vec<PlanoV
             marcas_de_outros: marcas,
             papel: if tudo { Papel::Descartar } else { d.papel }.nome().into(),
             assunto_desfocado: d.assunto_desfocado,
-            preparacao: trechos,
+            preparacao: com(Nota::Nao, FOLGA_DA_IMAGEM_MS),
+            fraco: com(Nota::Fraca, i64::MAX),
+            melhor_ms: ms.iter().zip(&notas).filter(|(_, n)| **n == Nota::Melhor).map(|(&t, _)| t).collect(),
             duvida: frase(&d.duvida, 200),
             ..a.plano.clone()
         });
@@ -290,11 +318,13 @@ pub fn aplicar(planos: &[AVer], r: &Resposta, marca: Option<&str>) -> Vec<PlanoV
     feitos
 }
 
-/// Quanto se confia numa imagem boa para os lados dela, quando ao lado há preparação: entre duas imagens passaram segundos.
-const FOLGA_DA_IMAGEM_MS: i64 = 250;
+/// Quanto se confia numa imagem para os lados dela, quando ao lado há uma que não pode aparecer: entre duas passaram segundos. Dos dois
+/// lados, chega para um plano curto à volta de uma só imagem.
+const FOLGA_DA_IMAGEM_MS: i64 = 500;
 
-/// Das imagens marcadas aos trechos. Entre uma imagem má e uma boa não se sabe onde a coisa muda: conta como má quase até à boa.
-fn preparacao(p: &PlanoVisto, ms: &[i64], marcada: &[bool]) -> Vec<Trecho> {
+/// Das imagens marcadas aos trechos. Entre uma marcada e outra que não está não se sabe onde a coisa muda: conta como marcada até `folga`
+/// da outra, ou até meio caminho se estão mais perto.
+fn trechos(p: &PlanoVisto, ms: &[i64], marcada: &[bool], folga: i64) -> Vec<Trecho> {
     let mut v: Vec<Trecho> = Vec::new();
     let mut k = 0;
     while k < ms.len() {
@@ -303,8 +333,9 @@ fn preparacao(p: &PlanoVisto, ms: &[i64], marcada: &[bool]) -> Vec<Trecho> {
             continue;
         }
         let ate = (k..ms.len()).find(|&j| !marcada[j]).unwrap_or(ms.len());
-        let inicio_ms = if k == 0 { p.inicio_ms } else { (ms[k - 1] + FOLGA_DA_IMAGEM_MS).min(ms[k]) };
-        let fim_ms = if ate == ms.len() { p.fim_ms } else { (ms[ate] - FOLGA_DA_IMAGEM_MS).max(ms[ate - 1]) };
+        let perto = |a: i64, b: i64| folga.min((b - a) / 2);
+        let inicio_ms = if k == 0 { p.inicio_ms } else { ms[k - 1] + perto(ms[k - 1], ms[k]) };
+        let fim_ms = if ate == ms.len() { p.fim_ms } else { ms[ate] - perto(ms[ate - 1], ms[ate]) };
         if fim_ms > inicio_ms {
             v.push(Trecho { inicio_ms, fim_ms });
         }
@@ -324,7 +355,7 @@ fn caixa(c: &Caixa, f: &Fotograma) -> Option<[f64; 4]> {
 }
 
 #[cfg(test)]
-mod testes {
+pub(super) mod testes {
     use super::*;
 
     fn plano(i: i64) -> PlanoVisto {
@@ -341,7 +372,7 @@ mod testes {
             papel: Papel::Processo,
             foco: vec![],
             assunto_desfocado: false,
-            preparacao: vec![],
+            imagens: vec![],
             marcas: vec![],
             duvida: String::new(),
         }
@@ -379,15 +410,25 @@ mod testes {
             AVer { plano: &outro, fotogramas: vec![fotograma(), fotograma()], ouve: String::new() },
             AVer { plano: &p, fotogramas: fotos(), ouve: String::new() },
         ];
-        let com = |v: Vec<u32>| {
-            let r = Resposta { planos: vec![Descrito { preparacao: v, ..descrito(2) }] };
-            let x = aplicar(&a, &r, None).remove(0);
-            (x.papel.clone(), x.preparacao.iter().map(|t| (t.inicio_ms, t.fim_ms)).collect::<Vec<_>>())
+        use Nota::*;
+        let com = |v: &[(u32, Nota)]| {
+            let imagens = v.iter().map(|&(imagem, nota)| Julgada { imagem, nota }).collect();
+            aplicar(&a, &Resposta { planos: vec![Descrito { imagens, ..descrito(2) }] }, None).remove(0)
         };
+        let t = |v: &[Trecho]| v.iter().map(|t| (t.inicio_ms, t.fim_ms)).collect::<Vec<_>>();
         // As imagens deste plano são da 3 à 7; a 1 é do outro e não conta.
-        assert_eq!(com(vec![1, 3, 4, 7]), ("processo".into(), vec![(10_000, 14_750), (17_250, 20_000)]));
-        assert_eq!(com(vec![]), ("processo".into(), vec![]));
-        assert_eq!(com(vec![3, 4, 5, 6, 7]), ("descartar".into(), vec![(10_000, 20_000)]));
+        let x = com(&[(1, Nao), (3, Nao), (4, Nao), (5, Melhor), (6, Boa), (7, Nao)]);
+        assert_eq!((x.papel.as_str(), t(&x.preparacao), t(&x.fraco), x.melhor_ms), ("processo", vec![(10_000, 14_500), (17_500, 20_000)], vec![], vec![15_000]));
+        // Uma boa entre duas fracas fica com metade do caminho para cada lado. A 7, de que não falou, não se dá por boa.
+        let x = com(&[(3, Boa), (4, Fraca), (5, Boa), (6, Fraca)]);
+        assert_eq!((t(&x.preparacao), t(&x.fraco)), (vec![], vec![(11_650, 14_000), (16_000, 20_000)]));
+        assert_eq!(x.maus(), []);
+        assert_eq!(x.a_evitar(), [(11_650, 14_000), (16_000, 20_000)]);
+        // Sem nota nenhuma não se inventa: fica tudo, como antes de as haver.
+        let x = com(&[]);
+        assert!(x.papel == "processo" && x.a_evitar().is_empty());
+        let x = com(&[3, 4, 5, 6, 7].map(|n| (n, Nao)));
+        assert_eq!((x.papel.as_str(), t(&x.preparacao)), ("descartar", vec![(10_000, 20_000)]));
     }
 
     #[test]
@@ -412,7 +453,7 @@ mod testes {
     async fn pedido_resposta_e_recusa() {
         let p = plano(0);
         let a = [AVer { plano: &p, fotogramas: vec![fotograma()], ouve: "«olá»".into() }];
-        let boa = r#"{"planos":[{"plano":1,"descricao":"Mão aberta","etiquetas":["mao"],"papel":"resultado","foco":[],"assunto_desfocado":true,"preparacao":[],"marcas":[],"duvida":""}]}"#;
+        let boa = r#"{"planos":[{"plano":1,"descricao":"Mão aberta","etiquetas":["mao"],"papel":"resultado","foco":[],"assunto_desfocado":true,"imagens":[{"imagem":1,"nota":"boa"}],"marcas":[],"duvida":""}]}"#;
         let (v, pedido) = com_resposta(&a, boa, "end_turn").await;
         assert_eq!(v.planos.len(), 1);
         assert!(v.planos[0].assunto_desfocado && v.falha.is_none());
@@ -428,6 +469,13 @@ mod testes {
     }
 
     async fn com_resposta(a: &[AVer<'_>], texto: &str, paragem: &str) -> (Visto, String) {
+        let (cliente, servidor) = servidor_a_fingir(texto, paragem).await;
+        let v = ver(&cliente, "C0001.MP4", a, None, None, &Objectivo { codigo: "aula".into(), ..Default::default() }).await.unwrap();
+        (v, servidor.await.unwrap())
+    }
+
+    /// Responde a um pedido com este texto, e devolve o que lá vinha.
+    pub(in crate::ia) async fn servidor_a_fingir(texto: &str, paragem: &str) -> (anthropic::Client, tokio::task::JoinHandle<String>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endereco = format!("http://{}", porta.local_addr().unwrap());
@@ -455,7 +503,6 @@ mod testes {
             }
         });
         let cliente = anthropic::ClientBuilder::new().api_key("chave-de-teste").base_url(endereco).build().unwrap();
-        let v = ver(&cliente, "C0001.MP4", a, None, None, &Objectivo { codigo: "aula".into(), ..Default::default() }).await.unwrap();
-        (v, servidor.await.unwrap())
+        (cliente, servidor)
     }
 }

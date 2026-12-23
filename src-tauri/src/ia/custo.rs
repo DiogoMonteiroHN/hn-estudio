@@ -46,6 +46,15 @@ pub fn estimar_texto(letras: usize, pedacos: usize) -> f64 {
     ((FIXO_POR_PEDIDO + 300 + letras as u64 / 3) as f64 * e + (1100 + pedacos as u64 * 30) as f64 * s) / 1e6
 }
 
+/// Estimativa de ver de perto os planos escolhidos (`conferir`): `reservas` são as imagens a mais em cada pedido. ⚠️ Por acertar com a
+/// primeira montagem paga.
+pub fn estimar_conferencia(pedidos: usize, imagens: usize, reservas: usize, por_imagem: u64) -> f64 {
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    let entrada = pedidos as u64 * 2600 + (imagens + pedidos * reservas) as u64 * (por_imagem + TEXTO_POR_IMAGEM);
+    let saida = pedidos as u64 * PENSAR_POR_PEDIDO + imagens as u64 * 20;
+    (entrada as f64 * e + saida as f64 * s) / 1e6
+}
+
 /// Estimativa de ler o texto de um bruto (repetições, ortografia e legendas), por partes se for comprido. Acertada com o primeiro
 /// pedido a sério: 74 s de fala, 3739 de entrada, 1525 de saída, 0,045 $.
 pub fn estimar_leitura(palavras: usize) -> f64 {
