@@ -10,6 +10,7 @@ O Diogo viu o `ffmpeg.exe` a 100 % do processador enquanto a IA fazia os cortes,
 | Ler o vídeo: parte do processador gasto ao exportar com S-Log3 | 55 % | 32 % |
 
 Sem contar a gravação, que com placa não gasta processador. A procura de planos e os fotogramas lêem da cópia leve (720p), que pesa pouco. O som não chega a ler a imagem.
+Para transcrever, o som sai da cópia leve se já estiver feita (23/12/2026): numa NAS, tirá-lo do original era ler o vídeo inteiro outra vez pela rede.
 
 ## O que se faz
 - **Ler pela placa** (`corte/placa.rs`): na cópia leve, na cópia para o Drive e na exportação. `cuda` nas NVIDIA e `d3d11va` em todas.

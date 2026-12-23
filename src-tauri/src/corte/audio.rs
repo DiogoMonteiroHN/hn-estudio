@@ -15,7 +15,9 @@ pub fn extrair_voz(bruto: &Path, wav: &Path) -> Result<(), String> {
         .args(["-v", "error", "-y", "-i"])
         .arg(bruto)
         // 16 bits: de um som comprimido, o FLAC saía a 24 e com o dobro do tamanho.
-        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", codec, "-sample_fmt", "s16"])
+        // `async` e `first_pts`: o som fica com os tempos do ficheiro, mesmo que comece depois da imagem.
+        // A primeira faixa, que é a do visor e a da exportação (sozinho, o ffmpeg escolhia a que tivesse mais canais).
+        .args(["-map", "0:a:0", "-vn", "-af", "aresample=48000:async=1:first_pts=0,aresample=16000", "-ac", "1", "-c:a", codec, "-sample_fmt", "s16"])
         .arg(wav)
         .output()
         .map_err(|e| format!("não consegui correr o ffmpeg: {e}"))?;

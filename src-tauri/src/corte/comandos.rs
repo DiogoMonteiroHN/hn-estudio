@@ -326,7 +326,7 @@ impl Motores for MotoresDoEditor {
         avisar(&self.app, "transcrever", format!("A ouvir {} ({} de {n})", b.nome, i + 1), Some(i as f64 / n as f64));
         let hub = self.app.state::<crate::hub::ClienteDoHub>();
         let scribe = (self.motor == Motor::Scribe).then_some(&*hub);
-        ouvir_bruto(b, &self.tmp, &pasta_guardadas(&self.app)?, scribe, self.modelo, &self.caminho_modelo, |k, de| {
+        ouvir_bruto(b, &self.tmp, &super::copias::pasta(&self.app)?, &pasta_guardadas(&self.app)?, scribe, self.modelo, &self.caminho_modelo, |k, de| {
             avisar(&self.app, "transcrever", format!("A ouvir {} (parte {} de {de})", b.nome, k + 1), Some((i as f64 + 0.5 * k as f64 / de as f64) / n as f64));
         })
         .await
@@ -342,10 +342,22 @@ impl Motores for MotoresDoEditor {
     }
 }
 
+/// O som para transcrever: da cópia leve, se já estiver feita (está neste computador e é pequena; o original pode ter gigabytes e
+/// estar num disco de rede). Sem ela, ou se não servir, do original. Os tempos são os mesmos.
+fn tirar_a_voz(cache: &std::path::Path, b: &Bruto, original: &std::path::Path, saida: &std::path::Path) -> Result<(), String> {
+    if let Some(c) = super::copias::ja_feita(cache, b) {
+        if audio::extrair_voz(&c, saida).is_ok() {
+            return Ok(());
+        }
+    }
+    audio::extrair_voz(original, saida)
+}
+
 /// O som de um bruto passa a texto (Scribe, se `scribe` trouxer o Hub, ou whisper) e mede-se onde há silêncio.
 async fn ouvir_bruto(
     b: &Bruto,
     tmp: &std::path::Path,
+    cache: &std::path::Path,
     raiz: &std::path::Path,
     scribe: Option<&crate::hub::ClienteDoHub>,
     modelo: modelos::Modelo,
@@ -359,13 +371,15 @@ async fn ouvir_bruto(
     let conteudo = crate::ia::guardado::chave(&fonte)?;
     let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if scribe.is_some() { "flac" } else { "wav" }));
     let r = async {
-        let (a2, dur) = (audio_path.clone(), b.media.duracao_ms);
-        let silencios = tauri::async_runtime::spawn_blocking(move || {
-            audio::extrair_voz(&fonte, &a2)?;
-            audio::silencios(&a2, dur, sugerir::Afinacao::default().pausa_minima_ms)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let (a2, b2, c2) = (audio_path.clone(), b.clone(), cache.to_path_buf());
+        tauri::async_runtime::spawn_blocking(move || tirar_a_voz(&c2, &b2, &fonte, &a2)).await.map_err(|e| e.to_string())??;
+        // Ficam guardados até acabar: ao retomar, o som pode vir da cópia em vez do original, e uns milissegundos de diferença
+        // faziam pagar outra vez as partes já ouvidas.
+        let (a2, dur, minima) = (audio_path.clone(), b.media.duracao_ms, sugerir::Afinacao::default().pausa_minima_ms);
+        let guarda_silencios = bocados::Guarda::nova(raiz, &format!("silencios {conteudo} {minima}"));
+        let silencios: Vec<(i64, i64)> = guarda_silencios
+            .parte(0, || async move { tauri::async_runtime::spawn_blocking(move || audio::silencios(&a2, dur, minima)).await.map_err(|e| e.to_string())? })
+            .await?;
         let (palavras, lingua, motor) = match scribe {
             Some(hub) => {
                 let guarda = bocados::Guarda::nova(raiz, &format!("scribe_v2 {conteudo} {silencios:?}"));
@@ -388,6 +402,7 @@ async fn ouvir_bruto(
                 (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
             }
         };
+        guarda_silencios.acabou();
         Ok(Transcricao {
             bruto_id: b.id.clone(),
             motor,
@@ -693,6 +708,47 @@ mod testes {
         p.corte.transcricoes.push(t);
         assert!(corte_sugerir(p.clone()).is_empty());
         assert_eq!(corte_montar(p).faixas[0].clips.len(), 1);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Os brutos do Diogo estão numa NAS: com a cópia leve feita, o original já não se lê para ouvir (23/12/2026).
+    #[test]
+    fn a_voz_sai_da_copia_leve_com_os_mesmos_tempos() {
+        let pasta = pasta_nova("voz-copia");
+        std::fs::create_dir_all(&pasta).unwrap();
+        let video = pasta.join("C0001.mov");
+        // Duas faixas, como nas câmaras: vale a primeira, que é a do visor e a da exportação. E o som começa depois da imagem.
+        let r = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:d=8", "-itsoffset", "0.2", "-f", "lavfi", "-i"])
+            .arg("aevalsrc='0.4*sin(2*PI*440*t)*(lt(t,2)+between(t,3.5,5)+gt(t,6.2))':s=48000:d=7.5")
+            .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=7.5", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le"])
+            .arg(&video)
+            .status()
+            .unwrap();
+        assert!(r.success());
+        let b = importar::importar_um(&video).unwrap();
+        let cache = pasta.join("cache");
+        let ouvir = |nome: &str| {
+            let f = pasta.join(nome);
+            tirar_a_voz(&cache, &b, &video, &f).map(|_| audio::silencios(&f, b.media.duracao_ms, 350).unwrap())
+        };
+        let do_original = ouvir("a.flac").unwrap();
+        assert_eq!(do_original.len(), 2, "{do_original:?}");
+        assert!((do_original[0].0 - 2200).abs() <= 5, "o som começa 0,2 s depois da imagem: {do_original:?}");
+        crate::corte::copias::fazer(&cache, &b, &|_| {}).unwrap();
+        // O original fica ilegível, com o mesmo tamanho e a mesma data: só a cópia pode dar o som.
+        let m = std::fs::metadata(&video).unwrap();
+        std::fs::write(&video, vec![0u8; m.len() as usize]).unwrap();
+        std::fs::File::options().append(true).open(&video).unwrap().set_modified(m.modified().unwrap()).unwrap();
+        let da_copia = ouvir("b.flac").unwrap();
+        println!("original {do_original:?}, cópia {da_copia:?}");
+        assert_eq!(da_copia.len(), 2);
+        for (x, y) in do_original.iter().zip(&da_copia) {
+            assert!((x.0 - y.0).abs() <= 5 && (x.1 - y.1).abs() <= 5, "{do_original:?} {da_copia:?}");
+        }
+        // Uma cópia estragada não impede de ouvir: tenta-se o original (que aqui já não se lê).
+        std::fs::write(crate::corte::copias::ja_feita(&cache, &b).unwrap(), b"x").unwrap();
+        assert!(ouvir("c.flac").is_err());
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
