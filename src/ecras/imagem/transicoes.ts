@@ -5,10 +5,10 @@ import { proporAssunto, vistoEm } from "./assunto.ts";
 
 export type TipoDePassagem = "movimento" | "aproximacao" | "foco" | "luz";
 export const PASSAGENS: { id: TipoDePassagem; nome: string; frase: string; duracao_ms: number }[] = [
-  { id: "movimento", nome: "Movimento", frase: "A imagem corre e já é o outro plano", duracao_ms: 600 },
-  { id: "aproximacao", nome: "Aproximação", frase: "Mergulha num plano e chega ao outro", duracao_ms: 700 },
+  { id: "movimento", nome: "Movimento", frase: "A câmara corre para o lado e pára no outro", duracao_ms: 600 },
+  { id: "aproximacao", nome: "Aproximação", frase: "Mergulha num plano e trava no outro", duracao_ms: 700 },
   { id: "foco", nome: "Foco", frase: "Desfoca e volta a focar no outro", duracao_ms: 900 },
-  { id: "luz", nome: "Luz", frase: "Um clarão atravessa e deixa o outro", duracao_ms: 1000 },
+  { id: "luz", nome: "Luz", frase: "Uma luz passa e revela o outro. Para dois planos iguais", duracao_ms: 1000 },
 ];
 export const nomeDaPassagem = (codigo: string) => PASSAGENS.find((x) => x.id === codigo)?.nome ?? codigo;
 

@@ -102,12 +102,14 @@ pub fn run() {
             imagem::imagem_folha, // imagem
             imagem::imagem_janelas, // imagem
             imagem::imagem_direcao, // imagem
+            imagem::imagem_reflexo, // imagem
             imagem::imagem_limite, // imagem
             imagem::imagem_limite_do_tempo, // imagem
             imagem::imagem_tempos, // imagem
             imagem::imagem_seguir, // imagem
             imagem::estabilizar::imagem_estabilizar, // imagem
-            imagem::igualar::imagem_igualar, // imagem
+            imagem::igualar::imagem_igualar,
+            imagem::igualar::imagem_igualar_sozinho, // imagem
             camadas::camadas_modelos,
             camadas::camadas_analisar,
             camadas::camadas_cancelar,

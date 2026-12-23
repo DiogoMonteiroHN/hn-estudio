@@ -1565,7 +1565,6 @@ mod testes {
             camada("nome", "normal", vec![chave("y", 0, -15.0), chave("escala", 0, 90.0), chave("rotacao", 0, -8.0)]),
             camada("nome", "escurecer", vec![chave("y", 0, 15.0), chave("opacidade", 0, 70.0)]),
             camada("nome", "sobrepor", vec![chave("y", 0, 30.0), chave("opacidade", 0, 80.0)]),
-            camada("po", "ecra", vec![]),
         ];
         let luz = Luz { ligada: true, forca: 90.0, escurecer: 60.0, temperatura: 50.0, tinta: -30.0, tamanho: 50.0, forma: 140.0, angulo: 25.0, x: 5.0, ..Default::default() };
         let seguir = Some(Seguimento { pontos: vec![[0.0, 0.4, 0.45], [500.0, 0.6, 0.5]], ..Default::default() });
@@ -1613,7 +1612,6 @@ mod testes {
             ("pelicula-com-tudo", Some(ajuste), ImagemDoClip { halo: 80.0, profundidade: 80.0, nitidez: 30.0, cantos: 30.0, grao: 20.0, camadas: mistura_toda.clone(), ..i.clone() }),
             ("zoom", None, ImagemDoClip { camadas: vec![zoom.clone()], nitidez: 30.0, ..i.clone() }),
             ("efeitos", None, ImagemDoClip { camadas: mistura_toda.clone(), ..i.clone() }),
-            ("flash", None, ImagemDoClip { camadas: vec![zoom.clone(), camada("flash", "normal", vec![chave("opacidade", 0, 90.0), chave("opacidade", 400, 0.0)])], grao: 30.0, ..i.clone() }),
             ("luz", None, ImagemDoClip { luz: vec![luz.clone()], seguir: seguir.clone(), ..i.clone() }),
             ("luz-com-tudo", Some(ajuste), ImagemDoClip { luz: vec![luz], seguir, camadas: mistura_toda.iter().chain([&zoom]).cloned().collect(), nitidez: 30.0, cantos: 40.0, grao: 20.0, ..i.clone() }),
             ("golpe", None, ImagemDoClip { movimento: Some(Movimento { tipo: "golpe".into(), inicio_ms: 40, fim_ms: 340, quanto: 1.15, foco: [0.3, 0.4], ..Default::default() }), nitidez: 40.0, ..i.clone() }),
@@ -1674,7 +1672,7 @@ mod testes {
                 std::fs::write(pasta.join(format!("{nome}-{q}.rgb")), f).unwrap();
             }
         }
-        for (k, chave) in ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"].iter().enumerate() {
+        for (k, chave) in ["estrela", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"].iter().enumerate() {
             std::fs::write(pasta.join(format!("folha-{k}")), imagem::folha_para_o_visor(chave, 270)).unwrap();
         }
     }

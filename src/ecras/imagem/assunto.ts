@@ -87,13 +87,13 @@ interface Sugestao {
 /** Nada disto se aplica sozinho: é só o que aparece à frente. */
 export const SUGESTOES: Record<string, Sugestao> = {
   tecnica: { efeitos: ["brilho", "nome", "zoom"], visuais: ["natural"] },
-  produto: { efeitos: ["nome", "brilho", "flash"], visuais: ["natural", "revista"] },
+  produto: { efeitos: ["nome", "brilho"], visuais: ["natural", "revista"] },
   falar: { efeitos: [], visuais: ["natural", "quente"], semEfeitos: "Com uma pessoa a falar, o melhor é não pôr efeitos." },
   aula: { efeitos: [], visuais: ["natural"], semEfeitos: "Numa aula, o melhor é não pôr efeitos." },
-  promocao: { efeitos: ["zoom", "flash"], visuais: ["natural", "quente"] },
-  evento: { efeitos: ["zoom", "flash"], visuais: ["quente", "cinema"] },
+  promocao: { efeitos: ["zoom"], visuais: ["natural", "quente"] },
+  evento: { efeitos: ["zoom"], visuais: ["quente", "cinema"] },
   testemunho: { efeitos: [], visuais: ["natural", "quente"], semEfeitos: "Num testemunho, o melhor é não pôr efeitos." },
-  humor: { efeitos: ["zoom", "flash"], visuais: ["natural"] },
+  humor: { efeitos: ["zoom"], visuais: ["natural"] },
   aviso: { efeitos: [], visuais: ["natural"], semEfeitos: "Num aviso, o melhor é não pôr efeitos." },
 };
 /** `null` = sem objectivo definido, ou outro: mostra-se tudo, como sempre. */

@@ -1,4 +1,4 @@
-//! Efeitos por cima de um clip: brilho na unha, nome do produto, zoom, pó de brilho e flash. Aqui calcula-se, fotograma a
+//! Efeitos por cima de um clip: brilho na unha, nome do produto, título e zoom. Aqui calcula-se, fotograma a
 //! fotograma, ONDE e COMO se desenha cada coisa; quem desenha é o visor (`motor.ts`) e a exportação (`motor.rs`), a partir
 //! da mesma lista. Os desenhos (estrela, nome…) também nascem aqui, uma vez (`folhas.rs`).
 
@@ -50,7 +50,6 @@ pub struct Quadro {
     pub desenhos: Vec<Desenho>,
 }
 
-const PARTICULAS: usize = 38;
 /// Mais do que isto de posições no desfoque não se nota.
 const AMOSTRAS: usize = 24;
 
@@ -237,11 +236,6 @@ impl Posta {
     }
 }
 
-/// Número sempre igual entre 0 e 1 para a partícula `n`.
-fn acaso(n: usize, k: f64) -> f64 {
-    ((n as f64 * k).sin() * 43_758.5).abs().fract()
-}
-
 fn mistura(nome: &str) -> Mistura {
     match nome {
         "somar" => Mistura::Somar,
@@ -393,27 +387,6 @@ fn desenhar(cena: &Cena, camada: usize, c: &Camada, t: f64, quadro_ms: f64, zoom
         "brilho" => "estrela".to_string(),
         "nome" if !c.texto.trim().is_empty() => format!("nome|{}|{}", c.cor.as_deref().unwrap_or("#E60F7D"), c.texto.trim()),
         "titulo" if !c.texto.trim().is_empty() => format!("titulo|{}|{}", c.cor.as_deref().unwrap_or("#FFFFFF"), c.texto.trim()),
-        "flash" => {
-            let (folha, px, _) = folhas.folha("branco", largura);
-            por(folha, px, Posta { centro: (cena.w / 2.0, cena.h / 2.0), medidas: (cena.w * 2.0, cena.h * 2.0), rotacao: (0.0, 1.0) }, None, opacidade);
-            return;
-        }
-        "po" => {
-            let (folha, px, _) = folhas.folha("po", largura);
-            let (s, dx, dy) = (posta(t, (1.0, 1.0)).medidas.0, valor(c, "x", 0.0, t) / 100.0 * cena.w, valor(c, "y", 0.0, t) / 100.0 * cena.h);
-            // As medidas do desenho são as de um quadro de 90 × 160.
-            let (u, seg) = (cena.w / 90.0, t / 1000.0);
-            let alto = cena.h / u;
-            for n in 0..PARTICULAS {
-                let cai = |seg: f64| (acaso(n, 3.1) * (alto + 10.0) + seg * (5.0 + acaso(n, 7.7) * 9.0)).rem_euclid(alto + 10.0) - 5.0;
-                let em = |seg: f64| ((acaso(n, 12.9) * 90.0 + (seg + n as f64).sin() * 2.0) * u + dx, cai(seg) * u + dy);
-                let raio = (0.3 + acaso(n, 5.3) * 0.9) * s * u;
-                // A folha tem um halo à volta do ponto: é 3 vezes maior do que ele.
-                let a = Posta { centro: em(seg), medidas: (raio * 6.0, raio * 6.0), rotacao: (0.0, 1.0) };
-                por(folha, px, a, None, opacidade * (0.35 + 0.65 * (seg * 3.0 + n as f64).sin().abs()));
-            }
-            return;
-        }
         _ => return,
     };
     let (folha, px, medidas) = folhas.folha(&chave, largura);
@@ -532,8 +505,8 @@ mod testes {
         assert_eq!(fazer(&projecto(), ImagemDoClip { camadas: vec![c.clone()], ..Default::default() })[3].desenhos[0].amostras, 1);
         c.ligada = false;
         assert!(fazer(&projecto(), ImagemDoClip { camadas: vec![c], ..Default::default() }).is_empty());
-        let po = fazer(&projecto(), ImagemDoClip { camadas: vec![camada("po", vec![])], ..Default::default() });
-        assert_eq!(po[0].desenhos.len(), PARTICULAS);
-        assert_eq!(po, fazer(&projecto(), ImagemDoClip { camadas: vec![camada("po", vec![])], ..Default::default() }), "sempre igual");
+        // Um efeito que já não existe (o clarão e o pó, dos projectos antigos) não se desenha.
+        let velho = fazer(&projecto(), ImagemDoClip { camadas: vec![camada("flash", vec![])], ..Default::default() });
+        assert!(velho.iter().all(|q| q.desenhos.is_empty()));
     }
 }

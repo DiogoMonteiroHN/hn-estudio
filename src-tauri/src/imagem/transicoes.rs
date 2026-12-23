@@ -18,14 +18,28 @@ pub const MINIMA_MS: f64 = 240.0;
 const MAXIMA_MS: i64 = 1200;
 /// Obturador, em fotogramas: três vezes os 180° do cinema. É o rasto que esconde a troca.
 const OBTURADOR: f32 = 1.5;
-/// Quanto cresce a imagem na aproximação, de ponta a ponta.
-const APROXIMA: f32 = 2.4;
+/// Quantos quadros anda a câmara no movimento, de ponta a ponta. Com um só, no corte ainda se percebiam os dois planos.
+const ANDA: f32 = 2.0;
+/// Na aproximação, quanto cresce o plano que sai até ao corte, e quanto falta ao outro para chegar. O que entra quase não mexe:
+/// mais pequeno do que o quadro, viam-se as bordas dele ao espelho.
+const MERGULHA: f32 = 1.9;
+const CHEGA: f32 = 1.04;
+/// O obturador de quem chega: aberto, para o travão se sentir com tão pouco caminho.
+const OBTURADOR_A_CHEGAR: f32 = 8.0;
 /// A troca de um plano pelo outro dura isto para cada lado do corte (parte da passagem): só no pico da velocidade.
-const TROCA: f32 = 0.09;
+const TROCA: f32 = 0.05;
 const AMOSTRAS: f32 = 64.0;
-/// Raio máximo do desfoque, em parte da largura; e quanto a lente «respira» (cresce) ao desfocar.
-const RAIO: f32 = 0.05;
+/// Raio máximo do desfoque, em parte da largura: com menos, no corte viam-se os dois planos um por cima do outro. E quanto a
+/// lente «respira» (cresce) ao desfocar.
+const RAIO: f32 = 0.09;
 const RESPIRA: f32 = 0.05;
+/// A troca no desfoque, como `TROCA`.
+const TROCA_NO_FOCO: f32 = 0.07;
+/// A luz que passa: quanto ilumina a mais (o dobro da luz é 1), a cor dela em `gbr`, e a largura da faixa e da troca.
+const ILUMINA: f32 = 1.6;
+const TOM_DA_LUZ: [f32; 3] = [0.86, 0.7, 1.0];
+const FAIXA: f32 = 0.42;
+const TROCA_NA_LUZ: f32 = 0.34;
 const BOLHAS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,9 +51,9 @@ pub enum Codigo {
     Movimento = 0,
     /// Perde o foco, troca no ponto mais desfocado e volta a focar.
     Foco = 1,
-    /// Zoom contínuo: a câmara mergulha num plano e acaba de chegar no outro.
+    /// A câmara mergulha num plano, cada vez mais depressa, e no corte já está a travar no outro.
     Aproximacao = 2,
-    /// Uma faixa de luz varre o quadro e deixa o plano novo atrás.
+    /// Uma luz passa pelo cenário e, por onde passou, já é o plano novo. Ilumina o que lá está: nunca tapa a imagem de branco.
     Luz = 3,
 }
 
@@ -226,6 +240,11 @@ impl Imagem<'_> {
     }
 }
 
+/// A ampliação na aproximação, em `q`: o plano que sai cresce até ao corte; o que entra acaba de chegar.
+fn mergulho(q: f32, c: f32, entra: bool, forca: f32) -> f32 {
+    if entra { CHEGA.powf(((1.0 - q.clamp(c, 1.0)) / (1.0 - c)).powf(2.2)) } else { MERGULHA.powf(-(q.clamp(0.0, c) / c).powf(forca)) }
+}
+
 /// Fora do quadro, a imagem continua ao espelho.
 fn espelho(x: f32, lado: f32) -> f32 {
     let r = x.rem_euclid(2.0 * lado);
@@ -281,13 +300,13 @@ struct Sitio {
 #[allow(clippy::too_many_arguments)]
 fn somar(fica: &mut [u8], (l, a): (usize, usize), (pa, pb): (&[u8], &[u8]), mistura: f32, nivel: u32, amostras: &[[Sitio; 2]], ao_espelho: bool, brilhos: bool) {
     let e = if nivel < 2 { 1 } else { 2 };
-    let (ml, ma, r) = (l / e, a / e, (1u32 << nivel) as f32);
+    let (ml, ma) = (l / e, a / e);
     // Entre que dois píxeis se lê, e quanto vale o segundo.
     let onde = |n: usize, lado: usize, escala: f32, desvio: f32, max: usize| -> Vec<(u32, u32, f32)> {
         (0..n)
             .map(|x| {
                 let u = escala * (x as f32 + 0.5) * e as f32 + desvio;
-                let u = ((if ao_espelho { espelho(u, lado as f32) } else { u }) / r - 0.5).clamp(0.0, (max - 1) as f32);
+                let u = ((if ao_espelho { espelho(u, lado as f32) } else { u }) * max as f32 / lado as f32 - 0.5).clamp(0.0, (max - 1) as f32);
                 (u as u32, (u as u32 + 1).min(max as u32 - 1), u.fract())
             })
             .collect()
@@ -354,10 +373,10 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
     // Os que andam: tantas amostras quantas o rasto pede, e a redução que apaga o espaço entre elas.
     let (s0, s1) = (caminho(q - meia, c, j.aceleracao as f32), caminho(q + meia, c, j.aceleracao as f32));
     let amostras = |rasto: f32| (rasto / 3.0).ceil().clamp(1.0, AMOSTRAS);
-    let nivel_de = |rasto: f32, k: f32| if rasto < 6.0 { 0 } else if rasto / k < 3.5 { 1 } else { 2 };
+    let nivel_de = |rasto: f32, k: f32| if rasto < 6.0 { 0 } else if rasto / k < 3.5 { 1 } else if rasto / k < 8.0 { 2 } else { 3 };
     let mistura = suave(c - TROCA, c + TROCA, q);
-    // Lê os dois planos ao longo do rasto: `onde` diz, para cada passo, de onde vem cada um.
-    let andar = |fica: &mut [u8], rasto: f32, onde: &dyn Fn(f32) -> [Sitio; 2]| {
+    // Lê os dois planos ao longo do rasto, de `s0` a `s1`: `onde` diz, para cada passo, de onde vem cada um.
+    let andar = |fica: &mut [u8], (s0, s1): (f32, f32), rasto: f32, mistura: f32, onde: &dyn Fn(f32) -> [Sitio; 2]| {
         let k = amostras(rasto);
         let passos: Vec<_> = (0..k as usize).map(|i| onde(s0 + (s1 - s0) * (i as f32 + 0.5) / k)).collect();
         somar(fica, (l, a), (pa, pb), mistura, nivel_de(rasto, k), &passos, true, false);
@@ -365,21 +384,26 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
     match j.codigo {
         Codigo::Movimento => {
             let (dx, dy) = eixo(j.direcao);
-            let lado = if dx != 0.0 { fl } else { fa };
-            andar(fica, (s1 - s0) * lado, &|s| [s * lado, (s - 1.0) * lado].map(|d| Sitio { escala: 1.0, x: -dx * d, y: -dy * d }));
+            let lado = if dx != 0.0 { fl } else { fa } * ANDA;
+            andar(fica, (s0, s1), (s1 - s0) * lado, mistura, &|s| [s * lado, (s - 1.0) * lado].map(|d| Sitio { escala: 1.0, x: -dx * d, y: -dy * d }));
         }
         Codigo::Aproximacao => {
             let (px, py) = (j.centro[0] as f32 * fl, j.centro[1] as f32 * fa);
             let maior = (px.max(fl - px)).hypot(py.max(fa - py));
-            andar(fica, maior * APROXIMA.ln() * (s1 - s0), &|s| {
-                [APROXIMA.powf(-s), APROXIMA.powf(1.0 - s)].map(|e| Sitio { escala: e, x: px * (1.0 - e), y: py * (1.0 - e) })
+            let entra = q > c;
+            let meia = if entra { OBTURADOR_A_CHEGAR } else { OBTURADOR } / total / 2.0;
+            let em = |q: f32| mergulho(q, c, entra, j.aceleracao as f32);
+            // Aqui é corte seco, sem mistura: a velocidade esconde-o.
+            andar(fica, (q - meia, q + meia), maior * (em(q - meia) / em(q + meia)).ln(), f32::from(u8::from(entra)), &|q| {
+                let e = em(q);
+                [Sitio { escala: e, x: px * (1.0 - e), y: py * (1.0 - e) }; 2]
             });
         }
         Codigo::Foco => {
             let quanto = if q < c { suave(0.0, 1.0, q / c) } else { suave(0.0, 1.0, (1.0 - q) / (1.0 - c)) };
             let raio = RAIO * fl * quanto;
-            let nivel = if raio < 3.0 { 0 } else if raio < 8.0 { 1 } else { 2 };
-            let mistura = suave(c - 0.14, c + 0.14, q);
+            let nivel = if raio < 3.0 { 0 } else if raio < 8.0 { 1 } else if raio < 24.0 { 2 } else { 3 };
+            let mistura = suave(c - TROCA_NO_FOCO, c + TROCA_NO_FOCO, q);
             let cresce = 1.0 / (1.0 + RESPIRA * quanto);
             let passos: Vec<_> = (0..BOLHAS)
                 .map(|i| {
@@ -394,23 +418,23 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
             let (dx, dy) = (j.direcao.to_radians().cos() as f32, j.direcao.to_radians().sin() as f32);
             let comprido = (dx * fl).abs() + (dy * fa).abs();
             // A faixa entra de fora do quadro, passa a meio no corte e sai do outro lado.
-            let meio = if q < c { 0.5 * (q / c).powf(1.5) } else { 1.0 - 0.5 * ((1.0 - q) / (1.0 - c)).powf(1.5) };
-            let anda = -0.45 + 1.9 * meio;
-            let forca = suave(0.0, 0.18, q) * suave(0.0, 0.18, 1.0 - q);
+            let anda = -0.7 + 2.4 * if q < c { suave(0.0, 1.0, 0.5 * q / c) } else { 1.0 - suave(0.0, 1.0, 0.5 * (1.0 - q) / (1.0 - c)) };
+            let forca = ILUMINA * suave(0.0, 0.2, q) * suave(0.0, 0.2, 1.0 - q);
             let (ia, ib) = (Imagem { p: pa, l, a }, Imagem { p: pb, l, a });
             let ponto = |x: f32, y: f32| -> [f32; 3] {
                 let (u, v) = (x - fl / 2.0, y - fa / 2.0);
                 let ao_lado = (v * dx - u * dy) / fl.max(fa);
                 let p = (u * dx + v * dy) / comprido + 0.5 + 0.35 * ao_lado * ao_lado - anda;
-                let m = 1.0 - suave(-0.16, 0.16, p);
+                let m = 1.0 - suave(-TROCA_NA_LUZ, TROCA_NA_LUZ, p);
                 let (za, zb) = (ia.ler(x, y, &quadrados), ib.ler(x, y, &quadrados));
-                let (nucleo, halo) = ((-(p / 0.2) * (p / 0.2)).exp() * 1.35, (-(p / 0.55) * (p / 0.55)).exp() * 0.8);
-                let (branco, quente) = ([0.92, 0.8, 1.0], [0.5, 0.2, 1.0]);
-                std::array::from_fn(|k| {
-                    let f = za[k] + (zb[k] - za[k]) * m;
-                    // Soma-se como um clarão: chega ao branco sem passar dele.
-                    1.0 - (1.0 - f) * (-forca * (nucleo * branco[k] + halo * quente[k])).exp()
-                })
+                let f: [f32; 3] = std::array::from_fn(|k| za[k] + (zb[k] - za[k]) * m);
+                let luz = forca * (-(p / FAIXA) * (p / FAIXA)).exp();
+                let h: [f32; 3] = std::array::from_fn(|k| f[k] * (1.0 + luz * TOM_DA_LUZ[k]));
+                // Mais luz no que lá está, como na película: o canal mais forte aproxima-se do branco sem lá chegar, e os outros
+                // vão com ele, para a cor ficar.
+                let maior = |v: &[f32; 3]| v[0].max(v[1]).max(v[2]);
+                let chega = 1.0 - (1.0 - maior(&f)).max(0.0).powf(1.0 + luz);
+                h.map(|x| x / maior(&h).max(1e-6) * chega)
             };
             for y in 0..a {
                 for x in 0..l {
@@ -507,7 +531,22 @@ mod testes {
                 })
                 .collect();
             assert!((medias[0] - 60.0).abs() < 4.0 && (medias[23] - 180.0).abs() < 4.0, "{codigo:?}: {medias:.0?}");
-            assert!(medias.windows(2).all(|p| (p[1] - p[0]).abs() < 45.0), "{codigo:?}: {medias:.0?}");
+            // A aproximação é um corte seco escondido pela velocidade; as outras não saltam.
+            assert!(codigo == Codigo::Aproximacao || medias.windows(2).all(|p| (p[1] - p[0]).abs() < 70.0), "{codigo:?}: {medias:.0?}");
+        }
+    }
+
+    /// Uma luz que passa não pode ser um clarão: num cenário claro, o cor-de-rosa continua cor-de-rosa.
+    #[test]
+    fn a_luz_que_passa_nunca_deixa_o_quadro_branco() {
+        let (l, a) = (36usize, 64usize);
+        let rosa: Vec<u8> = [175u8, 200, 235].iter().flat_map(|v| vec![*v; l * a]).collect();
+        let j = Janela { clip_id: "c".into(), sai_id: "a".into(), codigo: Codigo::Luz, inicio_ms: 0.0, corte_ms: 0.0, fim_ms: 0.0, inicio: 0, corte: 15, fim: 30, direcao: 20.0, centro: [0.5, 0.5], aceleracao: 4.0 };
+        for n in 0..30 {
+            let mut fica = rosa.clone();
+            juntar(&mut fica, &rosa, l, a, &j, n);
+            let claros = (0..l * a).filter(|k| fica[*k] > 235).count();
+            assert!(claros == 0, "{n}: {claros} pontos sem cor");
         }
     }
 

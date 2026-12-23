@@ -12,7 +12,7 @@ import { moverCursorDoVisor, cursorDoVisor, useCursorDoVisor } from "../corte/vi
 import type { NoMontar } from "../montar/contexto";
 import { batidasNaLinha } from "../ritmo/ritmo";
 import {
-  chaveEm, chavesDe, comCurva, comValor, curvaActual, CURVAS, MISTURAS, moverChave, nomeDoTipo, nova, prendeSe, PROPRIEDADES, TIPOS, trocarChave, valorEm,
+  caixaNoBruto, chaveEm, chavesDe, comCurva, comValor, curvaActual, CURVAS, desvioNoVideo, MISTURAS, moverChave, nomeDoTipo, nova, prendeSe, PROPRIEDADES, TIPOS, trocarChave, valorEm, zonaDoReflexo,
   type Curva, type TipoDeEfeito,
 } from "./camadas";
 import { nomes, separado } from "../camadas/valores";
@@ -20,6 +20,7 @@ import { dadosDe, sugestaoDe } from "./assunto";
 import { comImagem, imagemDoClip } from "./doClip";
 import { Cursor, Escolher, Losango, Seccao, useImagemDoClip, useTempoNoClip, planoVisto, type DoClip } from "./pecas";
 import { SeguirOAssunto, useSeguir, type Seguir } from "./Seguir";
+import { seguirDe } from "./valoresDaLuz";
 import { centroDaCamada, PegaNoVisor } from "./SobreOVisor";
 
 const SEM_PLANOS = <div className="montar-vazio"><p>Primeiro o corte: os efeitos põem-se plano a plano, e ainda não há nenhum.</p></div>;
@@ -31,8 +32,8 @@ function useNascer(m: NoMontar) {
   const { peca } = useNavegacao();
   const marca = useMarcaDaPeca(peca?.marca ?? m.projecto.peca.marca);
   const cor = coresDeDestaque(marca.tipo === "lida" ? marca.marca : null)[0].hex;
-  return (tipo: TipoDeEfeito, clip: Clip, i: ImagemDoClip | null) =>
-    nova(tipo, clip, { id: crypto.randomUUID(), segue: Boolean(i?.seguir), batidas: batidasNaLinha(m.projecto).length > 0, cor, separado: separado(i?.separacao) });
+  return (tipo: TipoDeEfeito, clip: Clip, i: ImagemDoClip | null, desvio?: [number, number]) =>
+    nova(tipo, clip, { id: crypto.randomUUID(), desvio, segue: Boolean(i?.seguir), batidas: batidasNaLinha(m.projecto).length > 0, cor, separado: separado(i?.separacao) });
 }
 
 const por = (nome: string, c: Camada) => (d: DoClip) => d.guardar(nome, (i) => ({ ...i, camadas: [...i.camadas, c] }));
@@ -74,6 +75,8 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const d = useImagemDoClip(m);
   const s = useSeguir(m, clip, d.imagem);
   const nascer = useNascer(m);
+  /** `a_ver`, `sem` (não há reflexo) ou o que correu mal. */
+  const [brilho, setBrilho] = useState<string | null>(null);
   const { camadas } = d.imagem;
   const de = (tipo: string) => camadas.filter((c) => c.tipo === tipo && c.ligada);
   const textos = [...de("nome").slice(0, 1), ...de("titulo").slice(0, 1)];
@@ -81,11 +84,38 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const semBatidas = useMemo(() => batidasNaLinha(m.projecto).length === 0, [m.projecto]);
   const carregar = (tipo: TipoDeEfeito, titulo: string) => {
     const ha = de(tipo);
+    setBrilho(null);
     if (ha.length > 0) return tirar(`Tirar: ${titulo.toLowerCase()}`, ha.map((c) => c.id))(d);
+    if (tipo === "brilho") return void acender(titulo);
     por(titulo, nascer(tipo, clip, d.imagem))(d);
     // A IA já disse onde está: segue-se sem perguntar, menos numa cara. Senão, o Davi mostra.
     if (prendeSe(tipo) && !d.imagem.seguir && s.estado.tipo === "parado" && s.proposta.assunto !== "cara") s.pelaIa();
     if (!tipo.startsWith("zoom")) moverCursorDoVisor(clip.posicao_ms + Math.min(900, duracaoDoClip(clip) / 2));
+  };
+  /** Um brilho só se põe em cima de um reflexo verdadeiro, dentro do que se segue. Sem nenhum, não se põe e diz-se porquê. */
+  const acender = async (titulo: string) => {
+    const bruto = m.projecto.brutos.find((b) => b.id === clip.bruto_id);
+    if (!bruto) return;
+    const caminho = seguirDe(d.imagem, clip)?.pontos;
+    const onde = s.proposta.assunto === "cara" ? null : s.proposta.onde;
+    const ms = caminho ? clip.entrada_ms + Math.min(850, duracaoDoClip(clip) / 3) * clip.velocidade : (onde?.ms ?? (clip.entrada_ms + clip.saida_ms) / 2);
+    const perto = caminho?.reduce((a, b) => (Math.abs(b[0] - ms) < Math.abs(a[0] - ms) ? b : a));
+    const [, , cl, ca] = caixaNoBruto(m.projecto, clip, 0.5, 0.5, dadosDe(s.assunto).lado);
+    const centro: [number, number] = perto ? [perto[1], perto[2]] : onde ? [onde.caixa[0] + onde.caixa[2] / 2, onde.caixa[1] + onde.caixa[3] / 2] : [0.5, 0.5];
+    const caixa = perto ? ([centro[0] - cl / 2, centro[1] - ca / 2, cl, ca] as [number, number, number, number]) : (onde?.caixa ?? null);
+    setBrilho("a_ver");
+    try {
+      const luz = await invoke<[number, number] | null>("imagem_reflexo", { bruto, ms: Math.round(ms), caixa: zonaDoReflexo(m.projecto, clip, caixa) });
+      if (!luz) return setBrilho("sem");
+      const camada = nascer("brilho", clip, d.imagem, desvioNoVideo(m.projecto, clip, centro, luz));
+      setBrilho(null);
+      // Preso ao que a IA viu, entra quando já se sabe o caminho: antes disso ficava no sítio errado.
+      if (caminho || !onde) por(titulo, { ...camada, segue: Boolean(caminho) })(d);
+      else s.pelaIa({ nome: titulo, f: () => (i) => ({ ...i, camadas: [...i.camadas, { ...camada, segue: true }] }) });
+      moverCursorDoVisor(clip.posicao_ms + Math.min(850, duracaoDoClip(clip) / 3));
+    } catch (e) {
+      setBrilho(`Não consegui ver este plano: ${String(e)}`);
+    }
   };
   // O objectivo do vídeo diz quais aparecem à frente; um que já esteja posto nunca se esconde.
   const sugestao = sugestaoDe(m.projecto);
@@ -95,7 +125,7 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
   const cartao = (t: (typeof TIPOS)[number]) => (
     <button key={t.id} type="button" aria-pressed={de(t.id).length > 0} onClick={() => carregar(t.id, t.nome)}>
       <b>{t.id === "brilho" && !daUnha ? "Brilho" : t.nome}</b>
-      <span>{t.id === "zoom" && semBatidas ? "Aproxima devagar (com música, pulsa na batida)" : prendeSe(t.id) && !daUnha ? `Segue ${dadosDe(s.assunto).o}` : t.frase}</span>
+      <span>{t.id === "zoom" && semBatidas ? "Aproxima devagar (com música, respira na batida)" : t.id === "nome" && !daUnha ? `Segue ${dadosDe(s.assunto).o}` : t.frase}</span>
     </button>
   );
   return (
@@ -112,7 +142,14 @@ function Simples({ m, clip }: { m: NoMontar; clip: Clip }) {
         </details>
       )}
       {textos.map((c) => <TextoDoNome key={c.id} camada={c} d={d} />)}
-      {presos && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
+      {brilho && (
+        <p className={brilho === "a_ver" ? "pequeno" : "corte-aviso"} role="status">
+          {brilho === "a_ver" ? "À procura de um reflexo neste plano…"
+            : brilho === "sem" ? "Neste plano não há nenhum reflexo onde um brilho fique natural: sem luz por baixo, parecia colado. Experimenta noutro plano."
+            : brilho}
+        </p>
+      )}
+      {(presos || s.estado.tipo === "a_seguir") && <SeguirOAssunto m={m} clip={clip} c={d} s={s} />}
       {d.nota && <p className="corte-aviso" role="status">{d.nota}</p>}
     </section>
   );
@@ -238,9 +275,7 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
   const { largura, altura } = m.projecto.destino;
   const destino = useMemo<[number, number]>(() => [largura, altura], [largura, altura]);
   const solta = camada.tipo === "brilho" || comTexto(camada);
-  /** O flash enche o quadro: só se lhe muda a opacidade. */
-  const propriedades = camada.tipo === "flash" ? PROPRIEDADES.filter((p) => p.id === "opacidade") : camada.tipo === "po" ? PROPRIEDADES.filter((p) => p.id !== "rotacao")
-    : camada.tipo === "zoom" ? PROPRIEDADES.filter((p) => p.id !== "opacidade") : PROPRIEDADES;
+  const propriedades = camada.tipo === "zoom" ? PROPRIEDADES.filter((p) => p.id !== "opacidade") : PROPRIEDADES;
   const arrastada = (dx: number, dy: number) => (c: Camada) => comValor(comValor(c, "x", t, valorEm(c, "x", t) + dx), "y", t, valorEm(c, "y", t) + dy);
   const curva = curvaActual(camada);
   const indice = d.imagem.camadas.indexOf(camada);
@@ -278,7 +313,7 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
           escolher={(id) => guardar((c) => comCurva(c, CURVAS.find((x) => x.id === id)!.curva), "Curva do movimento")} />
         <EditorDaCurva curva={curva ?? [0.33, 0.33, 0.67, 0.67]} aoVer={(b) => ver((c) => comCurva(c, b))} aoLargar={(b) => guardar((c) => comCurva(c, b), "Curva do movimento")} />
       </Seccao>
-      <Seccao nome={camada.tipo === "zoom" || camada.tipo === "flash" ? "Ligar à música" : "Seguir e misturar"}>
+      <Seccao nome={camada.tipo === "zoom" ? "Ligar à música" : "Seguir e misturar"}>
         {solta && (
           <>
             <Interruptor ligado={camada.segue} onMudar={(sim) => guardar((c) => ({ ...c, segue: sim }), "Seguir o assunto")} titulo="Seguir o assunto" />
@@ -293,11 +328,9 @@ function DaCamada({ m, clip, d, s, camada }: { m: NoMontar; clip: Clip; d: DoCli
             </select>
           </label>
         )}
-        {camada.tipo !== "flash" && (
-          <Cursor id="im-ef-pulsar" nome="Pulsar com a batida" valor={camada.pulsar} min={0} max={40} unidade="%"
-            aoVer={(v) => ver((c) => ({ ...c, pulsar: v }))} aoLargar={(v) => guardar((c) => ({ ...c, pulsar: v }), "Pulsar com a batida")} />
-        )}
-        {camada.tipo !== "flash" && batidasNaLinha(m.projecto).length === 0 && <p className="mut pequeno">Ainda não há batidas contadas: escolhe uma música no Som para isto pulsar.</p>}
+        <Cursor id="im-ef-pulsar" nome="Pulsar com a batida" valor={camada.pulsar} min={0} max={40} unidade="%"
+          aoVer={(v) => ver((c) => ({ ...c, pulsar: v }))} aoLargar={(v) => guardar((c) => ({ ...c, pulsar: v }), "Pulsar com a batida")} />
+        {batidasNaLinha(m.projecto).length === 0 && <p className="mut pequeno">Ainda não há batidas contadas: escolhe uma música no Som para isto pulsar.</p>}
         {solta && <Interruptor ligado={camada.desfoque} onMudar={(sim) => guardar((c) => ({ ...c, desfoque: sim }), "Desfoque de movimento")} titulo="Desfoque de movimento" />}
       </Seccao>
     </>

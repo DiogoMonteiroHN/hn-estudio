@@ -1,16 +1,14 @@
-// Imagem · As camadas dos efeitos: as seis que há, com que movimento nascem, e os keyframes. Só funções puras.
+// Imagem · As camadas dos efeitos: as quatro que há, com que movimento nascem, e os keyframes. Só funções puras.
 import type { Camada, Chave, Clip, Projecto, Propriedade } from "../corte/projecto";
 
 export type Curva = [number, number, number, number];
-export type TipoDeEfeito = "brilho" | "nome" | "titulo" | "zoom" | "po" | "flash";
+export type TipoDeEfeito = "brilho" | "nome" | "titulo" | "zoom";
 
 export const TIPOS: { id: TipoDeEfeito; nome: string; frase: string }[] = [
-  { id: "brilho", nome: "Brilho na unha", frase: "Aparece e segue a unha" },
+  { id: "brilho", nome: "Brilho na unha", frase: "Acende um reflexo que já lá está" },
   { id: "nome", nome: "Nome do produto", frase: "Preso à unha, mexe com ela" },
   { id: "titulo", nome: "Título grande", frase: "Pode passar por trás da pessoa" },
-  { id: "zoom", nome: "Zoom na batida", frase: "A imagem pulsa com a música" },
-  { id: "po", nome: "Pó de brilho", frase: "Partículas a cair devagar" },
-  { id: "flash", nome: "Entrada em flash", frase: "Clarão no início do plano" },
+  { id: "zoom", nome: "Zoom na batida", frase: "A imagem respira com a música" },
 ];
 export const nomeDoTipo = (tipo: string) => TIPOS.find((t) => t.id === tipo)?.nome ?? tipo;
 /** Os que se prendem à unha. */
@@ -33,10 +31,9 @@ export const CURVAS: { id: string; nome: string; curva: Curva | null }[] = [
 export const MISTURAS = [["normal", "Normal"], ["ecra", "Clarear"], ["somar", "Somar luz"], ["escurecer", "Escurecer"], ["sobrepor", "Sobrepor"]] as const;
 
 const SUAVE = CURVAS[1].curva;
-const SALTO = CURVAS[2].curva;
 
 /** Uma camada nova, já com o movimento dela. Num plano curto, tudo mais depressa para caber. */
-export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: boolean; batidas: boolean; cor: string | null; texto?: string; separado?: boolean }): Camada {
+export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: boolean; batidas: boolean; cor: string | null; texto?: string; separado?: boolean; desvio?: [number, number] }): Camada {
   const dura = (clip.saida_ms - clip.entrada_ms) / clip.velocidade;
   const k = Math.min(1, dura / 2600);
   const chaves = (propriedade: Propriedade, v: [number, number][], curva: Curva | null = SUAVE): Chave[] =>
@@ -47,13 +44,14 @@ export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: bo
       return {
         ...base, mistura: "ecra", desfoque: true,
         chaves: [
-          ...chaves("escala", [[0.3, 0], [0.8, 120], [1.8, 85]]),
-          ...chaves("rotacao", [[0.3, -30], [1.8, 30]]),
-          ...chaves("opacidade", [[0.3, 0], [0.5, 100], [1.8, 100], [2.3, 0]]),
+          // Acende e apaga-se em menos de um segundo, sem rodar: é um reflexo na lente, não um desenho.
+          ...(op.desvio ? [...chaves("x", [[0, op.desvio[0]]]), ...chaves("y", [[0, op.desvio[1]]])] : []),
+          ...chaves("escala", [[0.6, 35], [0.85, 100], [1.5, 60]]),
+          ...chaves("opacidade", [[0.6, 0], [0.85, 100], [1.5, 0]]),
         ],
       };
     case "nome":
-      return { ...base, texto: op.texto ?? "", cor: op.cor, chaves: [...chaves("y", [[0.2, -5], [0.7, -13]], SALTO), ...chaves("opacidade", [[0.2, 0], [0.6, 100]], SALTO)] };
+      return { ...base, texto: op.texto ?? "", cor: op.cor, chaves: [...chaves("y", [[0.2, -10], [0.7, -13]]), ...chaves("opacidade", [[0.2, 0], [0.6, 100]])] };
     case "titulo":
       return {
         ...base, texto: op.texto ?? "", ...(op.separado && { mascara: { camada: "fundo" as const, inverter: false, suavizar: 0 } }),
@@ -61,11 +59,7 @@ export function nova(tipo: TipoDeEfeito, clip: Clip, op: { id: string; segue: bo
       };
     case "zoom":
       // Sem batidas contadas não há com que pulsar: aproxima devagar até ao fim do plano.
-      return op.batidas ? { ...base, pulsar: 9 } : { ...base, chaves: [{ propriedade: "escala", tempo_ms: 0, valor: 100, curva: SUAVE }, { propriedade: "escala", tempo_ms: Math.round(dura), valor: 112, curva: SUAVE }] };
-    case "po":
-      return { ...base, mistura: "ecra" };
-    case "flash":
-      return { ...base, chaves: chaves("opacidade", [[0, 90], [0.4, 0]]) };
+      return op.batidas ? { ...base, pulsar: 3 } : { ...base, chaves: [{ propriedade: "escala", tempo_ms: 0, valor: 100, curva: SUAVE }, { propriedade: "escala", tempo_ms: Math.round(dura), valor: 106, curva: SUAVE }] };
   }
 }
 
@@ -156,6 +150,22 @@ export function caixaNoBruto(p: Projecto, clip: Clip, x: number, y: number, lado
   const [x0, y0] = noBruto(p, clip, x - meio, y - alto);
   const [x1, y1] = noBruto(p, clip, x + meio, y + alto);
   return [x0, y0, x1 - x0, y1 - y0];
+}
+
+type Caixa = [number, number, number, number];
+/** O que se vê de `caixa` (0 a 1 no bruto) neste vídeo, sem as bordas: é aí que se procura um reflexo. */
+export function zonaDoReflexo(p: Projecto, clip: Clip, caixa: Caixa | null): Caixa {
+  const [x0, y0] = noBruto(p, clip, 0.06, 0.06);
+  const [x1, y1] = noBruto(p, clip, 0.94, 0.94);
+  const c = caixa ?? [x0, y0, x1 - x0, y1 - y0];
+  const [de, cima] = [Math.max(x0, c[0]), Math.max(y0, c[1])];
+  return [de, cima, Math.max(0, Math.min(x1, c[0] + c[2]) - de), Math.max(0, Math.min(y1, c[1] + c[3]) - cima)];
+}
+/** De um ponto do bruto a outro, em % do vídeo: o `x` e o `y` de uma camada presa ao primeiro. */
+export function desvioNoVideo(p: Projecto, clip: Clip, de: [number, number], ate: [number, number]): [number, number] {
+  const [a, b] = [noBruto(p, clip, 0, 0), noBruto(p, clip, 1, 1)];
+  const em = (i: 0 | 1) => Math.round(((ate[i] - de[i]) / (b[i] - a[i])) * 1000) / 10;
+  return [em(0), em(1)];
 }
 
 /** A caixa desenhada no vídeo, entre dois cantos (0 a 1 do quadro). */

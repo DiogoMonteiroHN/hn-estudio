@@ -488,7 +488,7 @@ export interface Rodas {
 
 export interface Camada {
   id: string;
-  /** `brilho`, `nome`, `titulo`, `zoom`, `po` ou `flash`. */
+  /** `brilho`, `nome`, `titulo` ou `zoom`. Um que já não exista não se desenha. */
   tipo: string;
   ligada: boolean;
   texto: string;

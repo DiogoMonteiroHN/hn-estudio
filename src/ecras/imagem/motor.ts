@@ -214,32 +214,35 @@ uniform sampler2D planoA, planoB; uniform vec2 tamanho, destino, centro; uniform
 out vec4 sai;
 float passo(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 float caminho(float x, float f) { x = clamp(x, 0., 1.); return x < c ? c * pow(x / c, f) : 1. - (1. - c) * pow((1. - x) / (1. - c), f); }
+float mergulho(float x, bool entra) { return entra ? pow(1.04, pow((1. - clamp(x, c, 1.)) / (1. - c), 2.2)) : pow(1.9, -pow(clamp(x, 0., c) / c, aceleracao)); }
 vec2 espelho(vec2 p) { vec2 r = mod(p, 2. * destino); return mix(r, 2. * destino - r, greaterThan(r, destino)); }
 vec3 ler(sampler2D t, vec2 p, float nivel) { vec3 v = textureLod(t, p / destino, max(0., nivel - reduzida)).rgb; return v * v; }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, tamanho.y - gl_FragCoord.y) / tamanho * destino;
   vec3 s = vec3(0);
   if (codigo < 2) {
-    float meia = 1.5 / total / 2., s0 = caminho(q - meia, aceleracao), s1 = caminho(q + meia, aceleracao), rasto;
+    bool entra = q > c;
+    float meia = (codigo == 1 && entra ? 8. : 1.5) / total / 2., s0 = q - meia, s1 = q + meia, rasto;
     vec2 eixo = vec2(0);
     if (codigo == 0) {
+      s0 = caminho(s0, aceleracao); s1 = caminho(s1, aceleracao);
       int k = int(mod(floor(direcao / 90. + .5), 4.));
       eixo = k == 0 ? vec2(1, 0) : k == 1 ? vec2(0, 1) : k == 2 ? vec2(-1, 0) : vec2(0, -1);
-      eixo *= eixo.x != 0. ? destino.x : destino.y;
+      eixo *= 2. * (eixo.x != 0. ? destino.x : destino.y);
       rasto = (s1 - s0) * length(eixo);
-    } else rasto = length(max(centro, destino - centro)) * log(2.4) * (s1 - s0);
-    float k = clamp(ceil(rasto / 3.), 1., 64.), nivel = rasto < 6. ? 0. : rasto / k < 3.5 ? 1. : 2., m = passo(c - .09, c + .09, q);
+    } else rasto = length(max(centro, destino - centro)) * log(mergulho(s0, entra) / mergulho(s1, entra));
+    float k = clamp(ceil(rasto / 3.), 1., 64.), nivel = rasto < 6. ? 0. : rasto / k < 3.5 ? 1. : rasto / k < 8. ? 2. : 3.;
+    float m = codigo == 1 ? float(entra) : passo(c - .05, c + .05, q);
     for (float i = 0.; i < k; i++) {
       float anda = s0 + (s1 - s0) * (i + .5) / k;
-      vec2 a = codigo == 0 ? p - eixo * anda : centro + (p - centro) * pow(2.4, -anda);
-      vec2 b = codigo == 0 ? p - eixo * (anda - 1.) : centro + (p - centro) * pow(2.4, 1. - anda);
+      vec2 a = codigo == 0 ? p - eixo * anda : centro + (p - centro) * mergulho(anda, entra), b = codigo == 0 ? a + eixo : a;
       if (m < 1.) s += ler(planoA, espelho(a), nivel) * (1. - m);
       if (m > 0.) s += ler(planoB, espelho(b), nivel) * m;
     }
     s /= k;
   } else if (codigo == 2) {
-    float quanto = q < c ? passo(0., 1., q / c) : passo(0., 1., (1. - q) / (1. - c)), raio = .05 * destino.x * quanto;
-    float nivel = raio < 3. ? 0. : raio < 8. ? 1. : 2., m = passo(c - .14, c + .14, q);
+    float quanto = q < c ? passo(0., 1., q / c) : passo(0., 1., (1. - q) / (1. - c)), raio = .09 * destino.x * quanto;
+    float nivel = raio < 3. ? 0. : raio < 8. ? 1. : raio < 24. ? 2. : 3., m = passo(c - .07, c + .07, q);
     vec2 r = destino / 2. + (p - destino / 2.) / (1. + .05 * quanto);
     for (float i = 0.; i < 64.; i++) {
       float d = raio * sqrt((i + .5) / 64.), t = i * 2.3999632;
@@ -250,12 +253,13 @@ void main() {
     s = sqrt(s / 64.);
   } else {
     vec2 d = vec2(cos(radians(direcao)), sin(radians(direcao))), u = p - destino / 2.;
-    float comprido = dot(abs(d), destino), meio = q < c ? .5 * pow(q / c, 1.5) : 1. - .5 * pow((1. - q) / (1. - c), 1.5);
-    float forca = passo(0., .18, q) * passo(0., .18, 1. - q), lado = (u.y * d.x - u.x * d.y) / max(destino.x, destino.y);
-    float x = dot(u, d) / comprido + .5 + .35 * lado * lado - (-.45 + 1.9 * meio), m = 1. - passo(-.16, .16, x);
+    float comprido = dot(abs(d), destino), meio = q < c ? passo(0., 1., .5 * q / c) : 1. - passo(0., 1., .5 * (1. - q) / (1. - c));
+    float forca = 1.6 * passo(0., .2, q) * passo(0., .2, 1. - q), lado = (u.y * d.x - u.x * d.y) / max(destino.x, destino.y);
+    float x = dot(u, d) / comprido + .5 + .35 * lado * lado - (-.7 + 2.4 * meio), m = 1. - passo(-.34, .34, x);
     vec3 f = mix(ler(planoA, p, 0.), ler(planoB, p, 0.), m);
-    vec3 clarao = exp(-(x / .2) * (x / .2)) * 1.35 * vec3(1, .92, .8) + exp(-(x / .55) * (x / .55)) * .8 * vec3(1, .5, .2);
-    s = 1. - (1. - f) * exp(-forca * clarao);
+    float luz = forca * exp(-(x / .42) * (x / .42));
+    vec3 h = f * (1. + luz * vec3(1, .86, .7));
+    s = h / max(max(h.r, max(h.g, h.b)), 1e-6) * (1. - pow(max(1. - max(f.r, max(f.g, f.b)), 0.), 1. + luz));
   }
   sai = vec4(sqrt(clamp(s, 0., 1.)), 1);
 }`;

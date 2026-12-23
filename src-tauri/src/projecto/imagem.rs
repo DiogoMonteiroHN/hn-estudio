@@ -547,7 +547,7 @@ pub struct Rodas {
 #[serde(default)]
 pub struct Camada {
     pub id: String,
-    /// `brilho`, `nome`, `titulo`, `zoom`, `po` ou `flash`.
+    /// `brilho`, `nome`, `titulo` ou `zoom`. Um que já não exista não se desenha.
     pub tipo: String,
     pub ligada: bool,
     pub texto: String,

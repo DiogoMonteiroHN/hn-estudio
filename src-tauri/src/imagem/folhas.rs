@@ -1,6 +1,6 @@
-//! As folhas: os desenhos dos efeitos (estrela, ponto de brilho, nome do produto, branco), feitos uma vez aqui e usados
+//! As folhas: os desenhos dos efeitos (reflexo, nome do produto, título), feitos uma vez aqui e usados
 //! pelo visor e pela exportação. RGBA de 8 bits já multiplicado pela transparência, com versões cada vez mais pequenas
-//! para o que se vê encolhido não cintilar. A chave diz o que é: `estrela`, `po`, `branco` `nome|#RRGGBB|texto` ou
+//! para o que se vê encolhido não cintilar. A chave diz o que é: `estrela`, `nome|#RRGGBB|texto` ou
 //! `titulo|#RRGGBB|texto`.
 
 use super::efeitos::Folhas;
@@ -48,29 +48,27 @@ impl Folha {
     }
 }
 
-/// Estrela de quatro pontas com um halo suave, branca.
+/// Um reflexo como o que uma lente faz numa luz forte: um ponto que ofusca, quatro raios finos que se apagam até à ponta e um halo.
+/// Já foi uma estrela cheia, de contorno nítido, e parecia um autocolante em cima da imagem.
 fn estrela() -> Folha {
     const L: usize = 512;
     Folha::nova(L, L, 7, |x, y| {
-        let mut dentro = 0.0;
-        for k in 0..16 {
-            let em = |v: usize, s: usize| ((v as f32 + (s as f32 + 0.5) / 4.0) / L as f32 - 0.5).abs() * 2.04;
-            let (u, v) = (em(x, k % 4), em(y, k / 4));
-            dentro += f32::from(u.powf(0.45) + v.powf(0.45) < 1.0) / 16.0;
-        }
-        let r = ((x as f32 + 0.5) / L as f32 - 0.5).hypot((y as f32 + 0.5) / L as f32 - 0.5) * 2.0;
-        let halo = 0.45 * (-(r / 0.34).powi(2)).exp() * (1.0 - r).max(0.0);
-        [1.0, 1.0, 1.0, 1.0 - (1.0 - dentro) * (1.0 - halo)]
-    })
-}
-
-/// Um grão de pó de brilho dourado: um ponto nítido de um terço da folha, com halo.
-fn po() -> Folha {
-    const L: usize = 64;
-    Folha::nova(L, L, 5, |x, y| {
-        let r = ((x as f32 + 0.5) / L as f32 - 0.5).hypot((y as f32 + 0.5) / L as f32 - 0.5) * 6.0;
-        let ponto = (1.2 - r).clamp(0.0, 0.4) / 0.4;
-        [1.0, 0.914, 0.722, (ponto + 0.35 * (-(r / 1.3).powi(2)).exp() * (1.0 - r / 3.0).max(0.0)).min(1.0)]
+        let em = |v: usize| (v as f32 + 0.5) / L as f32 * 2.0 - 1.0;
+        let (u, v) = (em(x), em(y));
+        let r = u.hypot(v);
+        let raio = |ao_longo: f32, de_lado: f32, comprido: f32| {
+            let resta = (1.0 - ao_longo.abs() / comprido).max(0.0);
+            resta.powf(1.8) * (-(de_lado / (0.005 + 0.016 * resta * resta)).powi(2)).exp()
+        };
+        let (d, e) = ((u + v) / std::f32::consts::SQRT_2, (u - v) / std::f32::consts::SQRT_2);
+        let luzes = [
+            (-(r / 0.055).powi(2)).exp(),
+            0.34 * (-(r / 0.2).powi(2)).exp() * (1.0 - r).max(0.0),
+            0.95 * raio(v, u, 0.98),
+            0.85 * raio(u, v, 0.72),
+            0.3 * raio(d, e, 0.3).max(raio(e, d, 0.3)),
+        ];
+        [1.0, 1.0, 1.0, 1.0 - luzes.iter().map(|l| 1.0 - l).product::<f32>()]
     })
 }
 
@@ -169,7 +167,6 @@ pub struct Caderno {
 pub fn folha(chave: &str, largura_do_video: u32) -> Folha {
     match chave.split('|').next() {
         Some("estrela") => estrela(),
-        Some("po") => po(),
         Some("nome") => {
             let mut partes = chave.splitn(3, '|').skip(1);
             let (fundo, texto) = (partes.next().unwrap_or_default(), partes.next().unwrap_or_default());
@@ -209,13 +206,13 @@ mod testes {
     use super::*;
 
     #[test]
-    fn estrela_ponto_e_branco() {
+    fn o_reflexo_apaga_se_ate_a_ponta() {
         let e = folha("estrela", 1080);
         let alfa = |x: usize, y: usize| e.niveis[0][(y * 512 + x) * 4 + 3];
-        assert!(alfa(256, 256) > 250 && alfa(256, 40) > 100 && alfa(80, 80) < 10 && alfa(0, 0) == 0);
+        assert!(alfa(256, 256) > 250 && alfa(256, 160) > 60 && alfa(80, 80) < 10 && alfa(0, 0) == 0);
+        // Sem contorno, não parece colada.
+        assert!(alfa(256, 160) > 2 * alfa(256, 90) && alfa(256, 90) > alfa(256, 30) && alfa(256, 4) < 6);
         assert_eq!((e.niveis.len(), e.niveis[6].len()), (7, 8 * 8 * 4));
-        let p = folha("po", 1080);
-        assert!(p.niveis[0][(32 * 64 + 32) * 4 + 3] == 255 && p.niveis[0][3] == 0);
         assert_eq!(folha("branco", 1080).niveis, vec![vec![255u8; 64]]);
     }
 

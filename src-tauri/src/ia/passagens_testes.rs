@@ -105,18 +105,18 @@ fn numa_aula_so_entre_capitulos() {
 
 #[test]
 fn o_computador_volta_a_contar() {
-    // 8 planos de 4 s, de brutos alternados: 32 s, e o tecto da técnica é 3.
+    // 8 planos de 4 s, de brutos alternados: 32 s, e o tecto da técnica é 2.
     let v: Vec<(&str, i64, i64)> = (0..8).map(|i| (["a", "b", "c", "d"][i as usize % 4], 5000 + i / 4 * 20_000, 9000 + i / 4 * 20_000)).collect();
     let p = video("tecnica", &v);
-    assert_eq!((podem(&p).len(), tecto(&p.objectivo, 32_000)), (7, 3));
+    assert_eq!((podem(&p).len(), tecto(&p.objectivo, 32_000)), (7, 2));
     let todas = (1..=7).map(|n| quer(n, "movimento")).collect();
     let q = faz(&p, todas, vec![]);
-    assert_eq!(sairam(&q).len(), 3);
+    assert_eq!(sairam(&q).len(), 2);
     assert!(q.imagem.transicoes.iter().all(|t| t.por == "ia" && t.duracao_ms == 600));
-    assert_eq!(janelas(&q).len(), 3, "as que se escolhem saem mesmo");
-    // Uma luz só, e nada do que ela inventa.
-    let q = faz(&p, vec![quer(2, "luz"), quer(5, "luz"), quer(6, "estrela"), quer(99, "foco"), quer(0, "foco")], vec![]);
-    assert_eq!(sairam(&q), [("2".to_string(), "luz".to_string())]);
+    assert_eq!(janelas(&q).len(), 2, "as que se escolhem saem mesmo");
+    // Nada do que ela inventa, nem o que só o Davi escolhe.
+    let q = faz(&p, vec![quer(2, "foco"), quer(5, "luz"), quer(6, "estrela"), quer(99, "foco"), quer(0, "foco")], vec![]);
+    assert_eq!(sairam(&q), [("2".to_string(), "foco".to_string())]);
     crate::projecto::validar(&q).unwrap();
 }
 
@@ -142,8 +142,8 @@ fn a_aproximacao_vai_para_onde_esta_o_que_interessa() {
 #[test]
 fn o_que_o_davi_decidiu_fica() {
     let v = [("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000), ("d", 5000, 9000)];
-    let p = video("tecnica", &v);
-    let mut q = faz(&p, vec![quer(1, "foco"), quer(3, "luz")], vec![]);
+    let p = video("evento", &v);
+    let mut q = faz(&p, vec![quer(1, "foco"), quer(3, "foco")], vec![]);
     assert_eq!(q.ia.decisoes.len(), 2);
     // Desfez a primeira e trancou a segunda.
     q.ia.decisoes[0].estado = "desfeita".into();
@@ -151,10 +151,10 @@ fn o_que_o_davi_decidiu_fica() {
     q.ia.decisoes[1].trancada = true;
     assert_eq!(podem(&q), ["2"]);
     let r = faz(&q, vec![quer(1, "movimento"), quer(2, "movimento"), quer(3, "movimento")], vec![]);
-    assert_eq!(sairam(&r), [("3".to_string(), "luz".to_string()), ("2".to_string(), "movimento".to_string())]);
+    assert_eq!(sairam(&r), [("3".to_string(), "foco".to_string()), ("2".to_string(), "movimento".to_string())]);
     // Pedir outra vez troca só as que a IA tinha posto.
     let r = faz(&r, vec![], vec![]);
-    assert_eq!(sairam(&r), [("3".to_string(), "luz".to_string())]);
+    assert_eq!(sairam(&r), [("3".to_string(), "foco".to_string())]);
     // Uma que o Davi pôs à mão nunca sai.
     let mut p = p;
     p.imagem.transicoes = vec![Transicao { clip_id: "2".into(), codigo: "luz".into(), por: "davi".into(), ..Default::default() }];
@@ -183,7 +183,7 @@ fn o_que_falta_procura_se_primeiro_no_que_foi_filmado() {
 
 #[test]
 fn o_movimento_so_vai_onde_a_imagem_ja_anda() {
-    let p = video("tecnica", &[("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000), ("d", 5000, 9000)]);
+    let p = video("evento", &[("a", 5000, 9000), ("b", 5000, 9000), ("c", 5000, 9000), ("d", 5000, 9000)]);
     let mut m = material(&p, &a());
     // «a» e «b» andam para baixo, «c» e «d» estão parados; do «d» não há cópia para medir.
     medir_o_movimento(&mut m, &|b, de, ate| {

@@ -16,6 +16,10 @@ const ABAIXO: f32 = 0.04;
 /// O que está em cima da mesa: menos do que isto é ruído, mais do que isto não é uma mesa.
 const EM_CIMA_DELA: (f32, f32) = (0.02, 0.8);
 
+/// Parte das linhas da imagem que o recorte pode encher de lado a lado. Mais do que isto, o que se recortou foi a própria mesa: o
+/// desfoque acabava numa linha a direito a meio do quadro.
+const LINHAS_CHEIAS: f32 = 0.25;
+
 /// Quanto de uma imagem para a outra muda, onde nada se mexeu: perto de meio segundo a 25 por segundo.
 const DEVAGAR: f32 = 0.12;
 
@@ -99,6 +103,11 @@ fn afinar(p: &[Ponto], mut m: Plano, e: f64) -> Option<(Plano, f32)> {
     Some((m, parte))
 }
 
+/// Que parte das linhas da máscara está cheia de lado a lado.
+fn linhas_cheias(m: &Img) -> f32 {
+    m.v.chunks_exact(m.l).filter(|x| x.iter().sum::<f32>() > 0.93 * m.l as f32).count() as f32 / m.a as f32
+}
+
 fn espalhados(n: usize, quantos: usize) -> impl Iterator<Item = usize> {
     let q = quantos.min(n).max(1);
     (0..q).map(move |i| (2 * i + 1) * n / (2 * q))
@@ -123,6 +132,7 @@ pub(super) fn separar(mut leitor: Leitor, e: &mut Escritor, fotos: &mut [Fotogra
     let mut juntar = Juntar::default();
     let mut antes: Option<(Img, Img)> = None;
     let (mut trocas, mut novos, mut perdida, mut area) = (vec![], vec![], vec![], 0f32);
+    let mut cheias = 0f32;
     let total = fotos.len();
     for (n, foto) in fotos.iter().enumerate() {
         let Some(f) = leitor.seguinte() else { return Err("não consegui ler este plano até ao fim".into()) };
@@ -152,6 +162,7 @@ pub(super) fn separar(mut leitor: Leitor, e: &mut Escritor, fotos: &mut [Fotogra
         let (m, troca) = juntar.passo(&f, &em_cima, None, false, mov.as_ref());
         antes = Some((pequena, em_cima.clone()));
         let m = encostar(&f, m);
+        cheias += linhas_cheias(&m) / total as f32;
         area += m.v.iter().sum::<f32>() / m.v.len() as f32 / total as f32;
         trocas.push(troca);
         let mut nelas: Vec<f32> = d.v.iter().zip(&em_cima.v).filter(|(_, m)| **m > 0.7).map(|(d, _)| *d).collect();
@@ -162,7 +173,10 @@ pub(super) fn separar(mut leitor: Leitor, e: &mut Escritor, fotos: &mut [Fotogra
     if !(EM_CIMA_DELA.0..=EM_CIMA_DELA.1).contains(&area) {
         return Ok(None);
     }
-    let (q, confianca) = julgar(&trocas, area, None, true);
+    let (mut q, confianca) = julgar(&trocas, area, None, true);
+    if cheias > LINHAS_CHEIAS && q.estado != "ma" {
+        (q.estado, q.porque) = ("ma".into(), "Neste plano a mesa e o que está em cima dela não se separam: o fundo ficava cortado por uma linha.".into());
+    }
     for (i, (foto, (assunto, onde_esta))) in fotos.iter_mut().zip(novos).enumerate() {
         (foto.assunto, foto.onde_esta) = (assunto, onde_esta);
         foto.confianca = if perdida[i] { 0.0 } else { confianca[i] };
@@ -262,6 +276,14 @@ mod testes {
         let (m, nela, abaixo) = achar(&pontos(&d, 5), 0.8).unwrap();
         assert!(m.iter().zip(&verdade).all(|(a, b)| (a - b).abs() < 0.02), "{m:?}");
         assert!(nela > 0.6 && abaixo < 0.01, "{nela} {abaixo}");
+    }
+
+    #[test]
+    fn um_recorte_que_leva_a_mesa_atras_nao_serve() {
+        let com = |dentro: &dyn Fn(usize, usize) -> bool| linhas_cheias(&Img { l: 60, a: 100, v: (0..6000).map(|i| f32::from(u8::from(dentro(i % 60, i / 60)))).collect() });
+        assert!(com(&|_, y| y > 40) > LINHAS_CHEIAS, "a mesa toda, da linha do horizonte para baixo");
+        assert!(com(&|x, y| y > 40 && (8..52).contains(&x)) < 0.01, "um frasco grande");
+        assert!(com(&|x, y| y > 85 || (y > 30 && x > 20)) < LINHAS_CHEIAS, "um braço que entra por baixo");
     }
 
     #[test]

@@ -257,11 +257,11 @@ sítio, o tempo ou o assunto, e porque os dois planos têm alguma coisa em comum
 mesma cor, um detalhe do que se via ao largo). Se só servia para enfeitar, não a ponhas. Transições possíveis:\n\
 - `movimento`: o plano sai a acelerar e o outro entra a travar na mesma direcção. Só onde a \
 imagem já anda: está medido em cada corte.\n\
-- `aproximacao`: a câmara mergulha num ponto do plano que sai e chega ao seguinte. Do largo para o detalhe: o que entra é mais \
-próximo.\n\
-- `foco`: desfoca e volta a focar noutro plano. Uma mudança calma.\n\
-- `luz`: uma faixa de luz varre o quadro e deixa o plano novo. Guarda-se para a abertura ou para o resultado final. Fica mal com \
-planos muito claros.\n\
+- `aproximacao`: a câmara mergulha num ponto do plano que sai e trava no seguinte. Só do largo para o detalhe da mesma coisa: o que \
+entra é mais próximo.\n\
+- `foco`: a lente perde o foco e volta a focar noutro plano. Uma mudança calma.\n\
+Cada uma tem de parecer feita pela câmara e nunca por um programa. Entre dois planos parados e parecidos, ou na dúvida, é corte \
+seco.\n\
 \n\
 `faltas`: só quando se nota um buraco entre duas partes, porque quem vê não percebe como se passou de uma para a outra. Procura \
 primeiro nos planos filmados que ficaram de fora. Só se nenhum servir, propõe um desenho ou um título curto; e só se nem isso \
@@ -381,7 +381,6 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
     let ficha = objectivo::do_projecto(p);
     let corte = |n: u32| (n as usize).checked_sub(1).and_then(|i| m.cortes.get(i));
     let mut postas: Vec<(i64, Decisao, Transicao)> = Vec::new();
-    let mut luzes = 0;
     let clips = clips_de_video(&q);
     // Um plano acertado pelos outros (`enquadrar.rs`) já não tem a unha onde foi filmada.
     let acertado = |i: usize| q.imagem.clips.iter().find(|x| x.clip_id == clips[i].id).and_then(|x| x.movimento.as_ref()).filter(|m| m.tipo == "fixar").and_then(|m| m.alvo);
@@ -398,8 +397,6 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
         }
         let centro = c.sai_ve.as_ref().and_then(|v| no_quadro(p, v)).map(|v| acertado(c.entra - 1).unwrap_or(v));
         match codigo {
-            Codigo::Luz if luzes >= if m.total_ms > 60_000 { 2 } else { 1 } => continue,
-            Codigo::Luz => luzes += 1,
             // `matches!` e não `== Some(None)`: o Rust 1.97.0, a optimizar, dava esta comparação por certa quando não era
             // (defeito do compilador, corrigido na 1.97.1).
             Codigo::Movimento if matches!(c.anda, Some(None)) => continue,
@@ -407,8 +404,8 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
             Codigo::Aproximacao if centro.is_none() => continue,
             _ => {}
         }
-        // A luz atravessa sempre um pouco inclinada; o resto vai atrás do que já se mexe.
-        let direcao = if codigo == Codigo::Luz { 20.0 } else { c.anda.flatten().unwrap_or(180.0) };
+        // Vai atrás do que já se mexe.
+        let direcao = c.anda.flatten().unwrap_or(180.0);
         let (duracao_ms, titulo) = feitio(codigo);
         let t = Transicao { clip_id: c.clip_id.clone(), codigo: x.qual.trim().into(), duracao_ms, direcao, centro: centro.unwrap_or([0.5, 0.5]), por: "ia".into(), ..Default::default() };
         let d = Decisao {

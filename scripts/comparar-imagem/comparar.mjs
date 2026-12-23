@@ -15,7 +15,7 @@ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [L, A] = [270, 480];
 /** Média e pior ponto, em níveis de 0 a 255. O pior dá folga porque a nitidez aumenta os arredondamentos de 1 nível da cor. */
-const FOLHAS = ["estrela", "po", "branco", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"];
+const FOLHAS = ["estrela", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"];
 const MEDIA = 0.6;
 const PIOR = 6;
 
@@ -33,7 +33,7 @@ try {
   await pagina.addScriptTag({ content: outputFiles[0].text });
   const b64 = (f) => readFileSync(path.join(pasta, f)).toString("base64");
   let falhou = false;
-  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "halo", "profundidade", "pelicula-com-tudo", "zoom", "efeitos", "flash", "luz", "luz-com-tudo", "golpe", "tudo", "camadas-desfocar", "camadas-luzes", "camadas-com-tudo", "camadas-texto", "camadas-so-mascara", "camadas-foco", "camadas-foco-atras"]) {
+  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "halo", "profundidade", "pelicula-com-tudo", "zoom", "efeitos", "luz", "luz-com-tudo", "golpe", "tudo", "camadas-desfocar", "camadas-luzes", "camadas-com-tudo", "camadas-texto", "camadas-so-mascara", "camadas-foco", "camadas-foco-atras"]) {
     const visor = await pagina.evaluate(async ([carta, tabelas, l, a, quadros, folhas, mascara]) => {
       const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
       const rgb = bytes(carta);

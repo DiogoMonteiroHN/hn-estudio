@@ -9,6 +9,7 @@
 //! - `luz.rs`: a luz que segue a unha.
 //! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, luz, efeitos, grão), fotograma a fotograma, na exportação.
 //! - `pelicula.rs`: o halo e a profundidade do acabamento do vídeo todo.
+//! - `reflexo.rs`: onde um brilho fica natural: num reflexo que a câmara apanhou.
 //! - `seguir.rs`: segue a unha entre fotogramas, no computador.
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
@@ -21,6 +22,7 @@ pub mod motor;
 pub mod pelicula;
 pub mod ponte;
 pub mod realizar;
+pub mod reflexo;
 pub mod tempo;
 pub mod seguir;
 pub mod tabelas;
@@ -214,6 +216,19 @@ pub async fn imagem_seguir(app: tauri::AppHandle, bruto: Bruto, de_ms: i64, ate_
         let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
         let caminho = seguir::seguir(std::path::Path::new(&copia.caminho), medidas, de_ms, ate_ms, partida_ms, caixa)?;
         Ok(Seguimento { bruto_id: bruto.id, ..caminho })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Onde, em `caixa`, há um reflexo em que um brilho fique natural (0 a 1 no fotograma). `None` = não há.
+#[tauri::command]
+pub async fn imagem_reflexo(app: tauri::AppHandle, bruto: Bruto, ms: i64, caixa: [f64; 4]) -> Result<Option<[f64; 2]>, String> {
+    let pasta = crate::corte::copias::pasta(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let copia = crate::corte::copias::fazer(&pasta, &bruto, &|_| {})?;
+        let medidas = (bruto.media.largura.unwrap_or(1080), bruto.media.altura.unwrap_or(1920));
+        reflexo::reflexo(std::path::Path::new(&copia.caminho), medidas, ms, caixa)
     })
     .await
     .map_err(|e| e.to_string())?
