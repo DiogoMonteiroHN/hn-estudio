@@ -10,6 +10,7 @@ import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { AprenderComEsta } from "./Aprendido";
 import { listen } from "@tauri-apps/api/event";
+import { acabarOsPlanos } from "./acabarOsPlanos";
 import { type ProgressoDaIa, iaEstado, iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
@@ -106,6 +107,10 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
     setErro(null);
     edicao.mudarCorte(nome, f).then((a) => a.length > 0 && setErro(a.join(" "))).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
   };
+  const outraVez = async () => {
+    await montarProjecto(projecto, edicao.mudarCorte, temIa === true);
+    await acabarOsPlanos(id, caminho);
+  };
   const falta = escolhas.length > 0 ? faltaDizer(projecto, fichaDe(projecto.objectivo.codigo)) : [];
   const total = clipsDeVideo(projecto).reduce((s, c) => s + duracaoDoClip(c), 0);
 
@@ -161,7 +166,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
                 </>
               )}
               <div>
-                <Botao disabled={temIa === null} onClick={() => void montarProjecto(projecto, edicao.mudarCorte, temIa === true).catch(() => undefined)}>Montar outra vez</Botao>
+                <Botao disabled={temIa === null} onClick={() => void outraVez().catch(() => undefined)}>Montar outra vez</Botao>
               </div>
               <span className="mut pequeno">
                 {temIa === false

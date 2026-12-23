@@ -40,6 +40,9 @@ pub struct Ficha {
     pub passagens: Passagens,
     /// Que movimentos de câmara se podem propor (`movimentos.rs`).
     pub movimentos: Movimentos,
+    /// Os planos de perto ficam todos com o mesmo enquadramento (`enquadrar.rs`).
+    #[serde(default)]
+    pub mesmo_enquadramento: bool,
     /// Se se pode abrandar ou acelerar dentro de um plano (`velocidades.rs`).
     pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,

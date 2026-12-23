@@ -2,7 +2,7 @@
 // puras; até onde se pode aproximar e as contas de cada fotograma são de `imagem/realizar.rs`.
 import type { Clip, ImagemDoClip, Movimento, Projecto } from "../corte/projecto";
 import { proporAssunto, vistoEm } from "./assunto.ts";
-import { imagemDoClip, temMovimento } from "./doClip.ts";
+import { estaFixa, imagemDoClip, temMovimento } from "./doClip.ts";
 import { seguirDe } from "./valoresDaLuz.ts";
 
 export type TipoDeMovimento = "aproximar" | "golpe" | "recuar" | "acompanhar";
@@ -12,7 +12,9 @@ export const MOVIMENTOS: { id: TipoDeMovimento; nome: string; frase: string; qua
   { id: "recuar", nome: "Recuar", frase: "Começa perto e mostra tudo", quanto: 1.18 },
   { id: "acompanhar", nome: "Acompanhar", frase: "A câmara vai atrás do assunto", quanto: 1.25 },
 ];
-export const nomeDoMovimento = (tipo: string) => MOVIMENTOS.find((x) => x.id === tipo)?.nome ?? tipo;
+/** O enquadramento igual não se escolhe plano a plano: nasce na montagem (`ia/enquadrar.rs`), e aqui só se tira ou se troca. */
+export const FIXAR = { id: "fixar", nome: "Igual aos outros", frase: "A unha no mesmo sítio dos outros passos" };
+export const nomeDoMovimento = (tipo: string) => [...MOVIMENTOS, FIXAR].find((x) => x.id === tipo)?.nome ?? tipo;
 
 /** Espelho de `Limite` em `imagem/realizar.rs`. */
 export interface Limite {
@@ -78,7 +80,8 @@ export function proporMovimento(p: Projecto, clip: Clip, anterior: Clip | null, 
   const parado = (porque: string) => ({ movimento: null, porque });
   if (!daParaMexer(l)) return parado(fraseDoLimite(l));
   if (duracao(clip) < 1500) return parado("Plano curto: parado lê-se melhor.");
-  if (anterior && temMovimento(imagemDoClip(p, anterior.id))) return parado("O plano antes já se mexe: este descansa.");
+  const antes = anterior && imagemDoClip(p, anterior.id);
+  if (antes && temMovimento(antes) && !estaFixa(antes)) return parado("O plano antes já se mexe: este descansa.");
   if (imagemDoClip(p, clip.id)?.camadas.some((c) => c.ligada && c.tipo === "zoom")) return parado("Este plano já tem o zoom na batida.");
   const papel = vistoEm(p, clip)?.papel ?? "";
   const com = (tipo: TipoDeMovimento, porque: string) => ({ movimento: { ...novoMovimento(p, clip, tipo, l), porque, por: "ia" }, porque });

@@ -1,6 +1,7 @@
 // Imagem · O movimento de câmara no projecto (node --test): npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { clipDaEscolha, comEnquadramento, comoEsta, porAcertar, trocarEnquadramento } from "../src/ecras/ia/passagens.ts";
 import { comImagem, imagemDoClip, visualEmTodos } from "../src/ecras/imagem/doClip.ts";
 import { comMovimento, daParaMexer, fraseDoLimite, naPalavra, novoMovimento, proporMovimento, type Limite } from "../src/ecras/imagem/movimento.ts";
 
@@ -49,4 +50,36 @@ test("diz até onde vai e porquê; o visual copiado para todos não leva o movim
   p = visualEmTodos(p, "a", ["a", "c"]);
   assert.deepEqual([imagemDoClip(p, "a")?.movimento?.tipo, imagemDoClip(p, "c")?.movimento, imagemDoClip(p, "c")?.grao], ["recuar", null, 20]);
   assert.equal(imagemDoClip(comImagem(comImagem(p, "a", comMovimento(null)), "a", (i) => ({ ...i, grao: 0 })), "a"), null, "parado e sem mais nada, sai do projecto");
+});
+
+test("o mesmo enquadramento nos vários planos: põe-se, desfaz-se de uma vez, e não passa por cima do Davi", () => {
+  const acerto = (x: number) => ({ tipo: "fixar", inicio_ms: 0, fim_ms: 4000, quanto: 1.2, foco: [x, 0.5], alvo: [0.5, 0.5], curva: null, desfoque: false, porque: "", por: "ia" });
+  const decisao = (id: string, ids: string[]) => ({ id, area: "enquadramento", estado: "feita", trancada: false, titulo: "", viu: "", fez: "", clip_ids: ids, sugestao_ids: [], enquadramentos: [{ clip_id: "a", movimento: acerto(0.4) }, { clip_id: "c", movimento: acerto(0.6) }] });
+  type E = Parameters<typeof comEnquadramento>[1];
+  const base = { ...projecto("processo", "tecnica"), linha_do_tempo: { faixas: [{ id: "v1", tipo: "video", nome: "", mudo: false, clips: [a, c] }], editada_a_mao: false } } as unknown as P;
+  const tipos = (p: P) => ["a", "c"].map((id) => imagemDoClip(p, id)?.movimento?.tipo ?? null);
+  const e = { tirar: [], decisao: decisao("1", ["a", "c"]) } as unknown as E;
+  const p = comEnquadramento(base, e);
+  const d = p.ia.decisoes[0];
+  assert.deepEqual([tipos(p), comoEsta(p, d), clipDaEscolha(p, d)?.id], [["fixar", "fixar"], "feita", "a"]);
+
+  const fora = trocarEnquadramento(p, "1");
+  assert.deepEqual([tipos(fora), fora.ia.decisoes[0].estado], [[null, null], "desfeita"]);
+  assert.deepEqual(tipos(trocarEnquadramento(fora, "1")), ["fixar", "fixar"]);
+  assert.equal(comEnquadramento(fora, e), fora, "desfeito: não volta sozinho");
+
+  // O Davi pôs outro movimento num plano: fica, e desfazer não lho tira.
+  const dele = comImagem(p, "a", comMovimento(novoMovimento(p, a, "aproximar", livre)));
+  const outra = comEnquadramento(dele, { tirar: ["a", "c"], decisao: decisao("2", ["a", "c"]) } as unknown as E);
+  assert.deepEqual([tipos(outra), outra.ia.decisoes.length], [["aproximar", "fixar"], 1]);
+  assert.deepEqual(tipos(trocarEnquadramento(outra, "2")), ["aproximar", null]);
+  // Já não é uma técnica: sai o que lá estava.
+  assert.deepEqual([tipos(comEnquadramento(p, { tirar: ["a", "c"], decisao: null })), comEnquadramento(p, { tirar: ["a", "c"], decisao: null }).ia.decisoes], [[null, null], []]);
+  // Dividiu um plano: desfazer tira-o também à metade nova. Montou outra vez: a escolha continua à vista, e pede-se de novo.
+  const dividido = comImagem({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [a, { ...a, id: "a2", posicao_ms: 90000 }, c] }] } } as P, "a2", (i) => ({ ...i, movimento: acerto(0.4) as never }));
+  assert.equal(imagemDoClip(trocarEnquadramento(dividido, "1"), "a2")?.movimento ?? null, null);
+  const novos = { ...fora, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [{ ...a, id: "z" }] }] } } as P;
+  assert.deepEqual([clipDaEscolha(novos, novos.ia.decisoes[0])?.id, porAcertar(novos), porAcertar(trocarEnquadramento(novos, "1")), porAcertar(p)], ["z", false, true, false]);
+  // Um plano fixo não conta como movimento para o seguinte.
+  assert.equal(proporMovimento(comImagem(base, "a", (i) => ({ ...i, movimento: acerto(0.4) as never })), c, a, livre).movimento?.tipo, "aproximar");
 });

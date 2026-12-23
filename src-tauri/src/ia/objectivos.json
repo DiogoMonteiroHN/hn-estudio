@@ -30,7 +30,7 @@
   "margem_ms": 100,
   "ver": "Interessa o trabalho das mãos: que passo é, em que unha ou mão, com que cor, produto e ferramenta, e se é o antes, o durante ou o resultado.",
   "foco": "a unha ou as unhas em que se trabalha",
-  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele e o resultado pelo menos uma vez, se existir. Podes abrir com o resultado, se houver um pedaço claro para isso. Dos gestos repetidos (a mesma passagem em cada unha) chega um. Planos sem fala: normalmente 1,5 a 4 segundos, no momento em que o gesto se percebe.",
+  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele. O resultado vê-se bem: acaba nele e, se houver outro pedaço claro do resultado, abre com esse, 2 a 3 segundos. Se um produto ou uma ferramenta foi filmado sozinho, mostra-o 1 a 3 segundos mesmo antes do passo em que se usa. De cada passo fica o momento em que a unha muda; dos gestos repetidos (a mesma passagem em cada unha) chega um. Entre dois pedaços do mesmo passo, prefere os que têm a unha vista do mesmo lado e à mesma distância que nos outros passos. Planos sem fala: normalmente 1,5 a 4 segundos; só um gesto que se tem de ver inteiro passa disso. Com voz a explicar, manda a explicação: o plano fica enquanto se fala dele.",
   "corte": "Os avisos e as medidas (tempos de lâmpada, quantidades, número de camadas) nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "Os passos estão todos e pela ordem certa?",
@@ -55,6 +55,7 @@
     "como": "o mais visual possível: gestos e resultado, com o mínimo de fala"
    }
   ],
+  "mesmo_enquadramento": true,
   "por_partes": false,
   "passagens": {
    "quais": [

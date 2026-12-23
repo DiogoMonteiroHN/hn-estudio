@@ -197,7 +197,8 @@ impl Default for Velocidade {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Movimento {
-    /// `aproximar`, `golpe` (depressa, numa palavra), `recuar` ou `acompanhar` (segue o caminho em `seguir`).
+    /// `aproximar`, `golpe` (depressa, numa palavra), `recuar`, `acompanhar` (segue o caminho em `seguir`) ou `fixar` (quieta, com o
+    /// `foco` posto em `alvo`: o mesmo enquadramento de passo para passo).
     pub tipo: String,
     pub inicio_ms: i64,
     pub fim_ms: i64,
@@ -205,6 +206,9 @@ pub struct Movimento {
     pub quanto: f64,
     /// O que fica no mesmo sítio enquanto se aproxima, de 0 a 1 no fotograma do bruto.
     pub foco: [f64; 2],
+    /// Só em `fixar`: onde fica o `foco`, de 0 a 1 no quadro do vídeo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alvo: Option<[f64; 2]>,
     /// Cubic-bezier; `null` = a do tipo.
     pub curva: Option<[f64; 4]>,
     pub desfoque: bool,
@@ -217,7 +221,7 @@ pub struct Movimento {
 impl Default for Movimento {
     fn default() -> Self {
         Movimento {
-            tipo: String::new(), inicio_ms: 0, fim_ms: 0, quanto: 1.12, foco: [0.5, 0.5], curva: None, desfoque: true, porque: String::new(),
+            tipo: String::new(), inicio_ms: 0, fim_ms: 0, quanto: 1.12, foco: [0.5, 0.5], alvo: None, curva: None, desfoque: true, porque: String::new(),
             por: String::new(),
         }
     }
@@ -465,7 +469,9 @@ impl ImagemDoClip {
         }
         if let Some(m) = &mut self.movimento {
             m.quanto = dentro(m.quanto, 1.0, 1.6).max(1.0);
-            m.foco = m.foco.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 });
+            let no_quadro = |v: [f64; 2]| v.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 });
+            m.foco = no_quadro(m.foco);
+            m.alvo = m.alvo.map(no_quadro);
             m.curva = m.curva.filter(|c| c.iter().all(|x| x.is_finite())).map(|[a, b, c, d]| [a.clamp(0.0, 1.0), b.clamp(-0.5, 1.5), c.clamp(0.0, 1.0), d.clamp(-0.5, 1.5)]);
         }
         if let Some(s) = &mut self.separacao {

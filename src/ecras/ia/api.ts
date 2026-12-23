@@ -124,6 +124,12 @@ export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, str
 /** Quanto custa escolher as transições; 0 = não há nada a escolher. */
 export const iaPassagensCusto = (projecto: Projecto) => invoke<number>("ia_passagens_custo", { projecto });
 /** PAGA-SE. As transições escolhidas e o que falta entre os planos. `projecto` é o mudado, ou `null` se não se perguntou. */
+/** Que planos acertar para a unha ficar sempre no mesmo sítio (`ia/enquadrar.rs`). Não custa nada. */
+export interface Enquadramento {
+  tirar: string[];
+  decisao: Decisao | null;
+}
+export const iaEnquadrar = (projecto: Projecto) => invoke<Enquadramento>("ia_enquadrar", { projecto });
 export const iaPassagens = (projecto: Projecto) => invoke<{ projecto: Projecto | null; transicoes: number; movimentos: number; faltas: number; custou: number }>("ia_passagens", { projecto });
 export const iaCamarasCusto = (projecto: Projecto) => invoke<number>("ia_camaras_custo", { projecto });
 /** PAGA-SE. A câmara de cada momento, numa aula com várias. */

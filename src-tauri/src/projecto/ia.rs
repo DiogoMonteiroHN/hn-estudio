@@ -128,7 +128,8 @@ pub fn juntos(mut v: Vec<(i64, i64)>, folga: i64) -> Vec<(i64, i64)> {
 #[serde(default)]
 pub struct Decisao {
     pub id: String,
-    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `velocidade` ou `falta`.
+    /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`,
+    /// `enquadramento`, `velocidade` ou `falta`.
     pub area: String,
     pub titulo: String,
     pub viu: String,
@@ -159,6 +160,9 @@ pub struct Decisao {
     /// Área `movimento`: o movimento de câmara escolhido e o clip onde se faz. O que vale é o de `imagem.clips`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub movimento: Option<MovimentoDoClip>,
+    /// Área `enquadramento`: os planos que se acertaram uns pelos outros, para se poderem voltar a pôr. O que vale é o de `imagem.clips`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub enquadramentos: Vec<MovimentoDoClip>,
     /// Área `velocidade`: o mesmo, para um trecho abrandado ou acelerado.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub velocidade: Option<VelocidadeDoClip>,

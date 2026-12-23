@@ -16,7 +16,8 @@ export function usar(p: Projecto, id: string): Projecto {
   return {
     ...p,
     corte: { ...p.corte, sugestoes: x.sugestoes },
-    ia: { ...p.ia, decisoes: x.decisoes, capitulos: x.capitulos, em_uso: id },
+    // O enquadramento igual vale para qualquer versão: se ele o desfez, continua desfeito.
+    ia: { ...p.ia, decisoes: [...p.ia.decisoes.filter((d) => d.area === "enquadramento"), ...x.decisoes.filter((d) => d.area !== "enquadramento")], capitulos: x.capitulos, em_uso: id },
     linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false },
   };
 }

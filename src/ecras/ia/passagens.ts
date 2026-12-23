@@ -2,6 +2,7 @@
 import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Clip, Decisao, Projecto } from "../corte/projecto";
 import { comImagem, imagemDoClip } from "../imagem/doClip.ts"; // imagem
+import type { Enquadramento } from "./api";
 import { comPlanoNoVideo } from "./juntar.ts";
 
 /** Junta o que a IA escolheu sobre `base`. `null` se entretanto os planos ou as escolhas mudaram: já não encaixa. */
@@ -18,14 +19,54 @@ const comEstado = (p: Projecto, id: string, estado: string): Projecto["ia"] => (
 
 /** A que clip diz respeito, se ainda está no vídeo. */
 export const clipDaEscolha = (p: Projecto, d: Decisao): Clip | undefined => {
+  if (d.area === "enquadramento") {
+    const clips = clipsDeVideo(p); // depois de montar outra vez, os planos são outros: a escolha continua à vista
+    return clips.find((c) => d.clip_ids.includes(c.id)) ?? clips[0];
+  }
   const id = d.passagem?.clip_id ?? d.movimento?.clip_id ?? d.velocidade?.clip_id ?? d.falta?.clip_id;
   return clipsDeVideo(p).find((c) => c.id === id);
 };
+
+/** O plano tem a unha posta no sítio dos outros pela IA, e o Davi não lhe mexeu. */
+const eAcerto = (p: Projecto, clipId: string): boolean => {
+  const m = imagemDoClip(p, clipId)?.movimento;
+  return m?.tipo === "fixar" && m.por === "ia";
+};
+const semAcerto = (p: Projecto, ids: string[]): Projecto => ids.filter((id) => eAcerto(p, id)).reduce((q, id) => comImagem(q, id, (i) => ({ ...i, movimento: null })), p);
+/** Só nos planos que ainda estão no vídeo e em que ninguém pôs outro movimento. */
+const comAcerto = (p: Projecto, d: Decisao): Projecto => {
+  const ha = new Set(clipsDeVideo(p).map((c) => c.id));
+  return (d.enquadramentos ?? [])
+    .filter((x) => d.clip_ids.includes(x.clip_id) && ha.has(x.clip_id) && !imagemDoClip(p, x.clip_id)?.movimento)
+    .reduce((q, x) => comImagem(q, x.clip_id, (i) => ({ ...i, movimento: x.movimento })), p);
+};
+
+/** O enquadramento igual, no lugar do que lá estava. Uma escolha que ele desfez ou trancou entretanto fica. */
+export function comEnquadramento(p: Projecto, e: Enquadramento): Projecto {
+  const minha = (d: Decisao) => d.area === "enquadramento";
+  if ((!e.decisao && e.tirar.length === 0) || p.ia.decisoes.some((d) => minha(d) && (d.trancada || d.estado !== "feita"))) return p;
+  const limpo = semAcerto(p, e.tirar);
+  const q = e.decisao ? comAcerto(limpo, e.decisao) : limpo;
+  return { ...q, ia: { ...q.ia, decisoes: [...(e.decisao ? [e.decisao] : []), ...q.ia.decisoes.filter((d) => !minha(d))] } };
+}
+
+/** Está pedido, mas nenhum dos planos dele está no vídeo: montou-se outra vez, e é preciso voltar a escolher. */
+export const porAcertar = (p: Projecto): boolean => p.ia.decisoes.some((d) => d.area === "enquadramento" && d.estado === "feita" && !d.trancada && !clipsDeVideo(p).some((c) => eAcerto(p, c.id)));
+
+/** Deixa os planos como foram filmados, ou volta a acertá-los. */
+export function trocarEnquadramento(p: Projecto, id: string): Projecto {
+  const d = p.ia.decisoes.find((x) => x.id === id);
+  if (!d?.enquadramentos) return p;
+  const pondo = comoEsta(p, d) !== "feita";
+  // Ao tirar, todos: um plano que ele dividiu entretanto já não está na lista.
+  return { ...(pondo ? comAcerto(p, d) : semAcerto(p, p.imagem.clips.map((c) => c.clip_id))), ia: comEstado(p, id, pondo ? "feita" : "desfeita") };
+}
 
 export type ComoEsta = "feita" | "mudada" | "tirada" | "desfeita";
 /** Uma transição ou um movimento da IA, como está no vídeo: o Davi pode tê-la mudado ou tirado em Efeitos. */
 export function comoEsta(p: Projecto, d: Decisao): ComoEsta {
   if (d.estado !== "feita") return "desfeita";
+  if (d.area === "enquadramento") return d.clip_ids.some((id) => eAcerto(p, id)) ? "feita" : "tirada";
   const t = d.movimento
     ? imagemDoClip(p, d.movimento.clip_id)?.movimento
     : d.velocidade ? imagemDoClip(p, d.velocidade.clip_id)?.velocidade : p.imagem.transicoes.find((x) => x.clip_id === d.passagem?.clip_id);

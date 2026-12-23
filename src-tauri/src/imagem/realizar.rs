@@ -1,5 +1,5 @@
-//! Movimento de câmara dentro de um plano: aproximar devagar, um golpe numa palavra, recuar, acompanhar o assunto. Aqui diz-se,
-//! em cada instante, quanto se aproxima e para onde; quem desenha é a mesma base do zoom (`efeitos.rs`).
+//! Movimento de câmara dentro de um plano: aproximar devagar, um golpe numa palavra, recuar, acompanhar o assunto; ou quieta, com o
+//! assunto posto num sítio certo (`fixar`), para vários planos terem o mesmo enquadramento (`ia/enquadrar.rs`). Aqui diz-se, em cada instante, quanto se aproxima e para onde; quem desenha é a mesma base do zoom (`efeitos.rs`).
 //!
 //! Os planos chegam aqui como se vêem (`camaras::imagens`): com várias câmaras, já a apontar para o ficheiro da imagem.
 //!
@@ -35,8 +35,14 @@ pub struct Limite {
     pub folga: f64,
 }
 
+/// Até onde os píxeis do bruto deixam ampliar este plano, com o que a estabilização já gasta.
+pub fn dos_pixeis(p: &Projecto, clip: &Clip) -> f64 {
+    let (_, k) = encher(p, clip);
+    (MOLE / k / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala)).min(MAXIMO)
+}
+
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
-pub(super) fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
+pub fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
     let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
     let (bw, bh) = media.and_then(|m| Some((m.largura? as f64, m.altura? as f64))).filter(|m| m.0 > 0.0 && m.1 > 0.0).unwrap_or((w, h));
@@ -45,12 +51,19 @@ pub(super) fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
 }
 
 /// A caixa do assunto no quadro do vídeo (centro e metade das medidas, em píxeis), se a IA a viu neste plano.
-fn assunto(p: &Projecto, clip: &Clip) -> Option<((f64, f64), (f64, f64))> {
+fn assunto(p: &Projecto, clip: &Clip) -> Option<Caixa> {
     let comum = |i: i64, f: i64| f.min(clip.saida_ms) - i.max(clip.entrada_ms);
     let v = p.ia.planos.iter().filter(|v| v.bruto_id == clip.bruto_id && comum(v.inicio_ms, v.fim_ms) > 0).max_by_key(|v| comum(v.inicio_ms, v.fim_ms))?;
-    let [x, y, l, a] = v.foco?;
+    Some(caixa(p, clip, v.foco?))
+}
+
+/// Centro e metade das medidas, em píxeis do quadro do vídeo.
+pub type Caixa = ((f64, f64), (f64, f64));
+
+/// Uma caixa x, y, largura, altura (0 a 1 no fotograma do bruto) no quadro do vídeo.
+pub fn caixa(p: &Projecto, clip: &Clip, [x, y, l, a]: [f64; 4]) -> Caixa {
     let ((lw, lh), _) = encher(p, clip);
-    Some((no_quadro(p, clip, [x + l / 2.0, y + a / 2.0]), (l * lw / 2.0, a * lh / 2.0)))
+    (no_quadro(p, clip, [x + l / 2.0, y + a / 2.0]), (l * lw / 2.0, a * lh / 2.0))
 }
 
 /// Do fotograma do bruto (0 a 1) para píxeis do vídeo.
@@ -65,7 +78,7 @@ pub fn limite(p: &Projecto, clip: &Clip) -> Limite {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
     let mut l = Limite { maximo: MAXIMO, porque: "gosto", folga };
     // Estabilizar já amplia: o que resta para a câmara é menos.
-    let resta = folga * MOLE / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
+    let resta = dos_pixeis(p, clip);
     if resta < l.maximo {
         l = Limite { maximo: resta, porque: "bruto", folga };
     }
@@ -82,6 +95,10 @@ pub fn limite(p: &Projecto, clip: &Clip) -> Limite {
 
 /// Quanto se aproxima, no máximo, este movimento: para se ler o bruto com os píxeis que faz falta. 1 = não há movimento.
 pub fn tamanho(p: &Projecto, clip: &Clip, m: &Movimento) -> f64 {
+    if m.tipo == "fixar" {
+        // Parado, um pouco também conta. Se corta o assunto, vê-o quem escolhe o sítio (`ia/enquadrar.rs`).
+        return m.quanto.clamp(1.0, dos_pixeis(p, clip).max(1.0));
+    }
     let q = m.quanto.clamp(1.0, limite(p, clip).maximo);
     if q < MINIMO || !matches!(m.tipo.as_str(), "aproximar" | "golpe" | "recuar" | "acompanhar") { 1.0 } else { q }
 }
@@ -114,6 +131,8 @@ pub struct Camara<'a> {
     foco: (f64, f64),
     /// O caminho do assunto no quadro, já alisado: um ponto por cada um do seguimento.
     caminho: Vec<(f64, f64, f64)>,
+    /// Só em `fixar`: o desvio, sempre o mesmo.
+    fixo: Option<(f64, f64)>,
 }
 
 impl<'a> Camara<'a> {
@@ -133,11 +152,18 @@ impl<'a> Camara<'a> {
         // O centro do assunto que a IA viu vale mais do que um ponto solto: é à volta dele que se sabe que nada se corta.
         let foco = no_quadro(p, clip, m.foco);
         let medidas = (p.destino.largura as f64, p.destino.altura as f64);
-        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), caminho })
+        let fixo = (m.tipo == "fixar").then(|| {
+            let firme = super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
+            fixado(foco, m.alvo.map_or(foco, |[x, y]| (x * medidas.0, y * medidas.1)), quanto, firme, medidas)
+        });
+        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), caminho, fixo })
     }
 
     /// Escala e desvio (píxeis, a contar do centro) no instante `t` do clip.
     pub fn em(&self, t: f64) -> (f64, (f64, f64)) {
+        if let Some(desvio) = self.fixo {
+            return (self.quanto, desvio);
+        }
         let (a, z) = (self.m.inicio_ms as f64, (self.m.fim_ms as f64).max(self.m.inicio_ms as f64 + 80.0));
         let curva = self.m.curva.unwrap_or(if self.m.tipo == "golpe" { GOLPE } else { SUAVE });
         let q = bezier(curva, ((t - a) / (z - a)).clamp(0.0, 1.0));
@@ -158,6 +184,16 @@ impl<'a> Camara<'a> {
     pub fn com_rasto(&self) -> bool {
         self.m.desfoque
     }
+}
+
+/// O desvio que põe `foco` em `alvo` (píxeis do quadro) com a imagem ampliada `quanto`, até onde houver imagem. `firme`: o que a
+/// estabilização já ampliou, à volta do meio.
+pub fn fixado(foco: (f64, f64), alvo: (f64, f64), quanto: f64, firme: f64, (w, h): (f64, f64)) -> (f64, f64) {
+    let um = |f: f64, a: f64, meio: f64| {
+        let ha = (quanto - 1.0) * meio;
+        (a - meio - (f - meio) * firme * quanto).clamp(-ha, ha)
+    };
+    (um(foco.0, alvo.0, w / 2.0), um(foco.1, alvo.1, h / 2.0))
 }
 
 fn ponto(v: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
@@ -221,6 +257,25 @@ mod testes {
         let l = de(2160, 3840, Some([0.15, 0.2, 0.7, 0.3]));
         assert_eq!((l.maximo, l.porque), (1.37, "assunto"));
         assert_eq!(de(2160, 3840, Some([0.0, 0.2, 0.5, 0.3])).maximo, 1.0, "encostada à borda, não se mexe");
+    }
+
+    #[test]
+    fn fixar_poe_o_assunto_no_sitio_pedido_e_fica_quieta() {
+        let (p, c) = projecto(2160, 3840, None);
+        let com = |quanto, foco, alvo| Movimento { tipo: "fixar".into(), quanto, foco, alvo, ..Default::default() };
+        let m = com(1.4, [0.4, 0.55], Some([0.5, 0.5]));
+        let cam = Camara::nova(&p, &c, &m, None).unwrap();
+        let (e, (dx, dy)) = cam.em(0.0);
+        assert_eq!((e, (dx, dy)), cam.em(3000.0), "quieta do princípio ao fim");
+        let onde = (540.0 + (0.4 * 1080.0 - 540.0) * e + dx, 960.0 + (0.55 * 1920.0 - 960.0) * e + dy);
+        assert!((onde.0 - 540.0).abs() < 0.01 && (onde.1 - 960.0).abs() < 0.01, "{onde:?}");
+        // Encostado à borda, vai até onde há imagem e não mostra o que não se filmou.
+        let m = com(1.2, [0.05, 0.5], Some([0.5, 0.5]));
+        assert!((Camara::nova(&p, &c, &m, None).unwrap().em(0.0).1 .0 - 108.0).abs() < 0.01);
+        // Um 1080 num vídeo 1080 não dá para tanto; sem ampliar, não há movimento.
+        let (p, c) = projecto(1080, 1920, None);
+        assert_eq!(tamanho(&p, &c, &com(1.4, [0.4, 0.5], None)), 1.15);
+        assert!(Camara::nova(&p, &c, &com(1.0, [0.4, 0.5], Some([0.5, 0.5])), None).is_none());
     }
 
     #[test]

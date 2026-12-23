@@ -198,6 +198,8 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`), por `area`:
 - `passagem`: `passagem` é a transição como a IA a escolheu; a que vale é a de `imagem.transicoes[]` (`por: "ia"`). Se lá não está, o Davi tirou-a.
 - `movimento`: `movimento` = `{ clip_id, movimento }`, como a IA o escolheu (`ia/movimentos.rs`); o que vale é o de `imagem.clips[]`.
+- `enquadramento`: uma só por projecto (`ia/enquadrar.rs`). `enquadramentos[]` = `{ clip_id, movimento }`, com `tipo: "fixar"`. Vale nos `clip_ids`;
+  um plano que está em `enquadramentos` e não em `clip_ids` foi o Davi que o tirou, e não volta.
 - `velocidade`: `velocidade` = `{ clip_id, velocidade }` (`ia/velocidades.rs`); o que vale é o de `imagem.clips[]`.
 - `camara`: `trocas[]` (o que se passou a ver) e `antes[]` (o que se via; `camara` vazia = a do som), em tempos do bruto do som.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
@@ -250,7 +252,7 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `chaves[]` com `tempo_ms` (no clip), `onde` (a distância nítida, 0 a 1; null = na pessoa) e `curva`; ligado, `desfocar` não conta. As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.
 
-- `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`), `inicio_ms` e `fim_ms` no
+- `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, ou `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo), `inicio_ms` e `fim_ms` no
   clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
   (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia` ou `davi`). Só `tipo`,
   tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta.

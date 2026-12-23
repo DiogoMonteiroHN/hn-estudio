@@ -21,6 +21,8 @@ export const vazia = (clip_id: string): ImagemDoClip => ({
 /** Está a tirar o tremor? (`Estabilizacao::faz_alguma_coisa`) */
 export const estaFirme = (i: ImagemDoClip | null): boolean => Boolean(i?.estabilizar?.ligada && i.estabilizar.forca >= 1 && i.estabilizar.pontos.length > 4);
 
+/** A câmara quieta, com a unha posta no sítio dos outros planos: conta como movimento para desenhar, mas não se mexe. */
+export const estaFixa = (i: ImagemDoClip | null): boolean => i?.movimento?.tipo === "fixar";
 export const temMovimento = (i: ImagemDoClip | null): boolean => Boolean(i?.movimento && i.movimento.quanto > 1);
 
 export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;

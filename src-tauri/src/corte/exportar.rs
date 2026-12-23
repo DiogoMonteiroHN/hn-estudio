@@ -1246,6 +1246,10 @@ mod testes {
         for (id, tipo) in [("c4", "aproximar"), ("c19", "golpe"), ("c20", "recuar"), ("c26", "aproximar")] {
             p.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": id, "movimento": { "tipo": tipo, "inicio_ms": 0, "fim_ms": 300, "quanto": 1.4, "foco": [0.4, 0.6] } })).unwrap());
         }
+        // E quieta, com o assunto posto noutro sítio, dos dois lados da mesma junta de planos.
+        for id in ["c10", "c11"] {
+            p.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": id, "movimento": { "tipo": "fixar", "inicio_ms": 0, "fim_ms": 300, "quanto": 1.1, "foco": [0.4, 0.6], "alvo": [0.42, 0.58] } })).unwrap());
+        }
         // Transições: a seguir a um plano acelerado, em cima da junta dos dois blocos, e a entrar num plano com cantos escuros.
         p.imagem.transicoes = [("c5", "aproximacao"), ("c20", "luz"), ("c22", "movimento")]
             .map(|(clip_id, codigo)| crate::projecto::Transicao { clip_id: clip_id.into(), codigo: codigo.into(), duracao_ms: 400, ..Default::default() })

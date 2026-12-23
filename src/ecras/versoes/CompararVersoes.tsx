@@ -9,6 +9,7 @@ import { Miniaturas } from "../corte/Miniaturas";
 import type { Projecto, Proposta } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
 import type { Pedaco } from "../corte/visorTempo";
+import { acabarOsPlanos } from "../ia/acabarOsPlanos";
 import { aindaServem, jaLaEsta, trazer, usar } from "../ia/propostas";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import "./versoes.css";
@@ -17,7 +18,7 @@ const EVENTO = "hn:comparar-versoes";
 /** Abre a comparação (o botão está no cartão das versões, ecras/ia). */
 export const compararVersoes = () => void window.dispatchEvent(new Event(EVENTO));
 
-export function CompararVersoes({ projecto, edicao }: NoMontar) {
+export function CompararVersoes({ projecto, caminho, edicao }: NoMontar) {
   const [aberto, setAberto] = useState(false);
   useEffect(() => {
     const abrir = () => setAberto(true);
@@ -27,12 +28,12 @@ export function CompararVersoes({ projecto, edicao }: NoMontar) {
   if (!aberto || !aindaServem(projecto)) return null;
   return (
     <NoPalco>
-      <Comparacao projecto={projecto} edicao={edicao} fechar={() => setAberto(false)} />
+      <Comparacao projecto={projecto} caminho={caminho} edicao={edicao} fechar={() => setAberto(false)} />
     </NoPalco>
   );
 }
 
-function Comparacao({ projecto, edicao, fechar }: Pick<NoMontar, "projecto" | "edicao"> & { fechar: () => void }) {
+function Comparacao({ projecto, caminho, edicao, fechar }: Pick<NoMontar, "projecto" | "caminho" | "edicao"> & { fechar: () => void }) {
   const propostas = projecto.ia.propostas ?? [];
   const [aVer, setAVer] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -44,7 +45,10 @@ function Comparacao({ projecto, edicao, fechar }: Pick<NoMontar, "projecto" | "e
     setErro(null);
     edicao
       .mudarCorte(`Usar a versão «${x.nome}»`, (p) => usar(p, x.id))
-      .then((avisos) => (avisos.length > 0 ? setErro(avisos.join(" ")) : fechar()))
+      .then((avisos) => {
+        void acabarOsPlanos(projecto.id, caminho).catch(() => undefined); // os planos são outros
+        return avisos.length > 0 ? setErro(avisos.join(" ")) : fechar();
+      })
       .catch(falhou);
   };
   const trazerPlano = (x: Proposta, n: number) => {

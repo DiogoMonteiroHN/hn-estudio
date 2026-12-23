@@ -116,6 +116,15 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Medido** (4K em pé → 1080×1920, 6 s, 4 núcleos, sem placa): sem nada 10,7 s; motor ligado 11,5 s; a aproximar até 1,12, 12,8 s; até
   1,4, 14,4 s. O bruto lê-se uma vez só: a leitura normal dá preto nesses planos.
 
+## O mesmo enquadramento de passo para passo
+- **O que é** (`ia/enquadrar.rs`): nos vídeos de técnica (`mesmo_enquadramento` na ficha do objectivo), a unha fica no mesmo sítio e do mesmo
+  tamanho nos planos de perto. Corre sozinho no fim da montagem, neste computador e sem custo, com a caixa que a IA já viu em cada plano.
+- **Nunca inventa imagem:** só amplia, até 1,15 vezes os píxeis do bruto e no máximo 1,6. O plano que não chega lá, ou que cortava a unha,
+  fica como foi filmado. Um 4K em pé dá margem; um 1080 quase não dá.
+- **Planos já iguais levam o mesmo acerto:** a caixa da IA é aproximada, e um acerto para cada um punha saltos onde não os havia.
+- **O Davi manda:** desfaz-se de uma vez em «Transições e movimento», ou plano a plano em «Movimento de câmara». O que ele tira não volta.
+- **Falta provar** com brutos reais: depende de a IA acertar na caixa da unha.
+
 ## Estabilizar um plano filmado à mão
 - **Código nosso** (`imagem/estabilizar.rs`): o vid.stab é GPL e não vem no ffmpeg do instalador.
 - **Medir, uma vez:** segue-se uma grelha de pontos na cópia leve e fica o movimento em que a maior parte concorda, espalhada pelo quadro.

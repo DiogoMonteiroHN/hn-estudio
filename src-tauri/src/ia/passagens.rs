@@ -382,6 +382,9 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
     let corte = |n: u32| (n as usize).checked_sub(1).and_then(|i| m.cortes.get(i));
     let mut postas: Vec<(i64, Decisao, Transicao)> = Vec::new();
     let mut luzes = 0;
+    let clips = clips_de_video(&q);
+    // Um plano acertado pelos outros (`enquadrar.rs`) já não tem a unha onde foi filmada.
+    let acertado = |i: usize| q.imagem.clips.iter().find(|x| x.clip_id == clips[i].id).and_then(|x| x.movimento.as_ref()).filter(|m| m.tipo == "fixar").and_then(|m| m.alvo);
     // As que já lá estão, do Davi, também contam para o tecto e para o respiro.
     let ja: Vec<i64> = m.cortes.iter().filter(|c| q.imagem.transicoes.iter().any(|t| t.clip_id == c.clip_id)).map(|c| c.aos_ms).collect();
     for x in &r.passagens {
@@ -393,7 +396,7 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
         if postas.iter().map(|y| y.0).chain(ja.iter().copied()).any(|t| (t - c.aos_ms).abs() < RESPIRO_MS) || x.porque.trim().is_empty() {
             continue;
         }
-        let centro = c.sai_ve.as_ref().and_then(|v| no_quadro(p, v));
+        let centro = c.sai_ve.as_ref().and_then(|v| no_quadro(p, v)).map(|v| acertado(c.entra - 1).unwrap_or(v));
         match codigo {
             Codigo::Luz if luzes >= if m.total_ms > 60_000 { 2 } else { 1 } => continue,
             Codigo::Luz => luzes += 1,

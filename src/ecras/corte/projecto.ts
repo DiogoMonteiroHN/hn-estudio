@@ -168,7 +168,7 @@ export interface PlanoVisto {
 
 export interface Decisao {
   id: string;
-  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `velocidade` ou `falta`. */
+  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `enquadramento`, `velocidade` ou `falta`. */
   area: string;
   titulo: string;
   viu: string;
@@ -193,6 +193,8 @@ export interface Decisao {
   passagem?: Transicao;
   /** Área `movimento`: o movimento escolhido. O que vale é o de `imagem.clips`. */
   movimento?: { clip_id: string; movimento: Movimento };
+  /** Área `enquadramento`: os planos acertados uns pelos outros. Vale nos `clip_ids`; os outros, o Davi tirou-os. */
+  enquadramentos?: { clip_id: string; movimento: Movimento }[];
   /** Área `velocidade`: o trecho abrandado ou acelerado. O que vale é o de `imagem.clips`. */
   velocidade?: { clip_id: string; velocidade: Velocidade };
   /** Área `falta`: o que a IA punha entre dois planos; `estado` é `proposta` até o Davi decidir. */
@@ -330,7 +332,7 @@ export interface Velocidade {
 
 /** Espelho de `Movimento` em `projecto/imagem.rs`. Tempos no clip. */
 export interface Movimento {
-  /** `aproximar`, `golpe`, `recuar` ou `acompanhar`. */
+  /** `aproximar`, `golpe`, `recuar`, `acompanhar` ou `fixar` (quieta, com o `foco` posto em `alvo`). */
   tipo: string;
   inicio_ms: number;
   fim_ms: number;
@@ -338,6 +340,8 @@ export interface Movimento {
   quanto: number;
   /** De 0 a 1 no fotograma do bruto. */
   foco: [number, number];
+  /** Só em `fixar`: onde fica o `foco`, de 0 a 1 no quadro do vídeo. */
+  alvo?: [number, number];
   curva: [number, number, number, number] | null;
   desfoque: boolean;
   porque: string;

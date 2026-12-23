@@ -11,10 +11,11 @@ import { temCamaras } from "../camaras/toque"; // ritmo
 import { pedirAmbiente, useEnvatoAVista } from "../envato/pedido"; // Envato
 import { nomeDaPassagem } from "../imagem/transicoes"; // imagem
 import type { NoMontar } from "../montar/contexto";
+import { enquadrar } from "./acabarOsPlanos";
 import { iaCamaras, iaCamarasCusto, iaCamarasDesfazer, iaPassagens, iaPassagensCusto, type ProgressoDaIa } from "./api";
 import { trancar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
-import { antesDe, clipDaEscolha, comEscolhas, comoEsta, porFalta, semFalta, trocarNoPlano, trocarPassagem } from "./passagens";
+import { antesDe, clipDaEscolha, comEscolhas, comoEsta, porAcertar, porFalta, semFalta, trocarEnquadramento, trocarNoPlano, trocarPassagem } from "./passagens";
 import { fichaDe } from "./fichas";
 import { dolares } from "./planos";
 import "./ia.css";
@@ -192,13 +193,27 @@ export function PassagensDaIa(m: NoMontar) {
   const ha = clipsDeVideo(projecto).length > 1 && projecto.ia.planos.some((x) => x.papel !== "");
   const x = usePedido(m, "passagens", ha);
   const deCa = projecto.ia.decisoes.filter((d) => clipDaEscolha(projecto, d));
-  const passagens = deCa.filter((d) => ["passagem", "movimento", "velocidade"].includes(d.area)).sort((a, b) => clipDaEscolha(projecto, a)!.posicao_ms - clipDaEscolha(projecto, b)!.posicao_ms);
+  const passagens = deCa.filter((d) => ["passagem", "movimento", "enquadramento", "velocidade"].includes(d.area)).sort((a, b) => clipDaEscolha(projecto, a)!.posicao_ms - clipDaEscolha(projecto, b)!.posicao_ms);
   // Um ambiente gerado só se propõe quando essa parte do editor estiver ligada.
   const faltas = deCa.filter((d) => d.area === "falta" && d.estado === "proposta" && (d.falta?.que !== "gerado" || envato));
   if (!ha || (!x.temIa && passagens.length + faltas.length === 0)) return null;
   const fazer = (nome: string, f: (p: Projecto) => Projecto) => {
     setErro(null);
     edicao.editar(nome, f).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
+  };
+  const trocarTodos = async (nome: string, id: string) => {
+    setErro(null);
+    let falta = false;
+    try {
+      await edicao.editar(nome, (p) => {
+        const q = trocarEnquadramento(p, id);
+        falta = porAcertar(q);
+        return q;
+      });
+      if (falta) await enquadrar(projecto.id, m.caminho);
+    } catch (e) {
+      setErro(`Não ficou feito: ${String(e)}`);
+    }
   };
   const onde = (d: Decisao) => clipDaEscolha(projecto, d)!.posicao_ms;
   return (
@@ -231,18 +246,20 @@ export function PassagensDaIa(m: NoMontar) {
             const fora = como === "tirada" || como === "desfeita";
             const marca = { feita: d.trancada ? "Trancado" : undefined, mudada: "Mudado por ti", tirada: "Tirado por ti", desfeita: "Desfeito" }[como];
             const mexe = d.area !== "passagem";
-            const nome = d.area === "velocidade" ? "a velocidade" : mexe ? "o movimento" : "a passagem";
+            const todos = d.area === "enquadramento"; // vale para vários planos
+            const nome = todos ? "o enquadramento" : d.area === "velocidade" ? "a velocidade" : mexe ? "o movimento" : "a passagem";
+            const accao = como === "feita" ? `Desfazer ${nome}` : `Voltar a pôr ${nome}`;
             return (
-              <Linha key={d.id} d={d} titulo={`${mexe ? d.titulo : nomeDaPassagem(d.passagem!.codigo)} aos ${duracao(onde(d))}`} marca={marca} fora={fora} aos_ms={mexe ? onde(d) : Math.max(0, onde(d) - 1000)}>
-                <Botao onClick={() => fazer(como === "feita" ? `Desfazer ${nome}` : `Voltar a pôr ${nome}`, (p) => (mexe ? trocarNoPlano : trocarPassagem)(p, d.id))}>{como === "feita" ? "Desfazer" : como === "mudada" ? "Voltar à escolha da IA" : "Voltar a pôr"}</Botao>
-                {!fora && <Botao title={mexe ? "Outra escolha, ou nenhuma" : "Outra transição, a duração e a direcção"} onClick={() => { moverCursorDoVisor(onde(d)); ir("montar/efeitos"); }}>Trocar</Botao>}
+              <Linha key={d.id} d={d} titulo={todos ? d.titulo : `${mexe ? d.titulo : nomeDaPassagem(d.passagem!.codigo)} aos ${duracao(onde(d))}`} marca={marca} fora={fora} aos_ms={mexe ? onde(d) : Math.max(0, onde(d) - 1000)}>
+                <Botao onClick={() => (todos ? void trocarTodos(accao, d.id) : fazer(accao, (p) => (mexe ? trocarNoPlano : trocarPassagem)(p, d.id)))}>{como === "feita" ? "Desfazer" : como === "mudada" ? "Voltar à escolha da IA" : "Voltar a pôr"}</Botao>
+                {!fora && !todos && <Botao title={mexe ? "Outra escolha, ou nenhuma" : "Outra transição, a duração e a direcção"} onClick={() => { moverCursorDoVisor(onde(d)); ir("montar/efeitos"); }}>Trocar</Botao>}
                 {como === "feita" && <Trancar d={d} m={m} />}
               </Linha>
             );
           })}
         </ul>
       )}
-      <Pedir x={x} nome={usa ? "Escolher transições e movimentos com a IA" : "Ver com a IA o que falta"} outraVez={passagens.length + faltas.length > 0} espera="A IA está a ver os cortes. Demora menos de um minuto." />
+      <Pedir x={x} nome={usa ? "Escolher transições e movimentos com a IA" : "Ver com a IA o que falta"} outraVez={passagens.some((d) => d.area !== "enquadramento") || faltas.length > 0} espera="A IA está a ver os cortes. Demora menos de um minuto." />
       {erro && <p className="corte-aviso" role="alert">{erro}</p>}
     </section>
   );

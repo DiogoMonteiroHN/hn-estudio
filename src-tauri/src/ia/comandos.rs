@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, aula, camara, custo, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
+use super::{aprender, aula, camara, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::PlanoVisto;
@@ -696,6 +696,12 @@ pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<p
     let (r, gasto) = passagens::pedir(&cliente, &p.objectivo, passagens::texto(&p, &m), passagens::partes(&m)).await?;
     let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(passagens::contar(passagens::aplicar(&p, &m, &r), gasto.dolares))
+}
+
+/// Põe a unha no mesmo sítio nos planos de perto de uma técnica. Faz-se aqui, com o que a IA já viu: não custa nada.
+#[tauri::command]
+pub async fn ia_enquadrar(projecto: Projecto) -> Result<enquadrar::Enquadramento, String> {
+    tauri::async_runtime::spawn_blocking(move || enquadrar::escolher(&projecto)).await.map_err(|e| e.to_string())
 }
 
 /// Quanto custa escolher as câmaras, em dólares; zero = não há nada a escolher.
