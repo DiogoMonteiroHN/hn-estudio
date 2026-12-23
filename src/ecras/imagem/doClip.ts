@@ -18,6 +18,9 @@ export const vazia = (clip_id: string): ImagemDoClip => ({
   velocidade: null,
 });
 
+/** Está a tirar o tremor? (`Estabilizacao::faz_alguma_coisa`) */
+export const estaFirme = (i: ImagemDoClip | null): boolean => Boolean(i?.estabilizar?.ligada && i.estabilizar.forca >= 1 && i.estabilizar.pontos.length > 4);
+
 export const temMovimento = (i: ImagemDoClip | null): boolean => Boolean(i?.movimento && i.movimento.quanto > 1);
 
 export const imagemDoClip = (p: Projecto, clipId: string): ImagemDoClip | null => p.imagem.clips.find((x) => x.clip_id === clipId) ?? null;
@@ -41,6 +44,7 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
         i.camadas.some((c) => c.ligada) ||
         temLuz(i) ||
         temMovimento(i) ||
+        estaFirme(i) ||
         temCamadas(i)),
   );
 
@@ -48,7 +52,7 @@ export const mudaAlgumaCoisa = (i: ImagemDoClip | null): boolean =>
 export function comImagem(p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto {
   const nova = f(imagemDoClip(p, clipId) ?? vazia(clipId));
   const outras = p.imagem.clips.filter((x) => x.clip_id !== clipId);
-  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.velocidade || nova.separacao || nova.seguir ? [...outras, nova] : outras } };
+  return { ...p, imagem: { ...p.imagem, clips: mudaAlgumaCoisa(nova) || nova.camadas.length > 0 || nova.luz.length > 0 || nova.movimento || nova.velocidade || nova.separacao || nova.seguir || nova.estabilizar ? [...outras, nova] : outras } };
 }
 
 /** O visual deste plano (rodas, curvas e acabamento) em todos os `ids`. A «só uma cor», os efeitos e o ponto seguido são de cada um. */

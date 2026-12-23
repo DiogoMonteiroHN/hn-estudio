@@ -36,7 +36,7 @@ pub struct Limite {
 }
 
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
-fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
+pub(super) fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
     let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
     let (bw, bh) = media.and_then(|m| Some((m.largura? as f64, m.altura? as f64))).filter(|m| m.0 > 0.0 && m.1 > 0.0).unwrap_or((w, h));
@@ -64,8 +64,10 @@ pub fn limite(p: &Projecto, clip: &Clip) -> Limite {
     let folga = 1.0 / k;
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
     let mut l = Limite { maximo: MAXIMO, porque: "gosto", folga };
-    if folga * MOLE < l.maximo {
-        l = Limite { maximo: folga * MOLE, porque: "bruto", folga };
+    // Estabilizar já amplia: o que resta para a câmara é menos.
+    let resta = folga * MOLE / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
+    if resta < l.maximo {
+        l = Limite { maximo: resta, porque: "bruto", folga };
     }
     if let Some(((cx, cy), (ml, ma))) = assunto(p, clip) {
         // À volta do centro da caixa: até a borda mais próxima dela tocar na do quadro. Já cortado, não se aproxima mais.
@@ -84,13 +86,15 @@ pub fn tamanho(p: &Projecto, clip: &Clip, m: &Movimento) -> f64 {
     if q < MINIMO || !matches!(m.tipo.as_str(), "aproximar" | "golpe" | "recuar" | "acompanhar") { 1.0 } else { q }
 }
 
-/// Os fotogramas grandes de que os movimentos precisam: medidas, e que imagens do vídeo (um intervalo por clip). `None` = o
+/// Os fotogramas grandes de que os movimentos e a estabilização precisam: medidas, e que imagens do vídeo (um intervalo por clip). `None` = o
 /// bruto não tem mais píxeis do que o vídeo, ou ninguém se mexe.
 pub fn grandes(p: &Projecto, clips: &[Clip], imagens: &[usize]) -> Option<((usize, usize), Vec<(usize, std::ops::Range<usize>)>)> {
     let (mut inicio, mut maior, mut quais) = (0, 1.0f64, vec![]);
     for (k, (c, n)) in clips.iter().zip(imagens).enumerate() {
-        if let Some(m) = super::do_clip(p, c).and_then(|i| i.movimento) {
-            let quer = tamanho(p, c, &m).min(limite(p, c).folga);
+        let camara = super::do_clip(p, c).and_then(|i| i.movimento).map_or(1.0, |m| tamanho(p, c, &m));
+        let quer = camara * super::estabilizar::do_plano(p, c).map_or(1.0, |e| e.escala);
+        if quer > 1.0 {
+            let quer = quer.min(limite(p, c).folga);
             if quer > 1.02 {
                 maior = maior.max(quer);
                 quais.push((k, inicio..inicio + n));

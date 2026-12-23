@@ -166,6 +166,7 @@ pub struct NoEcra {
     espera_da_ia: bool,
     fraccao: Option<f64>,
     segundos_restantes: Option<u64>,
+    nota: String,
 }
 
 /// O que está a correr e à espera, pela ordem em que se vê.
@@ -181,6 +182,7 @@ pub fn computador_a_fazer() -> Vec<NoEcra> {
             a_correr: t.a_correr,
             espera_da_ia: t.peso.is_none(),
             fraccao: t.fraccao,
+            nota: t.nota.clone(),
             // Nos primeiros instantes a conta salta muito.
             segundos_restantes: t.fraccao.filter(|x| *x > 0.03 && *x < 1.0 && t.desde.elapsed().as_secs() >= 3).map(|x| (t.desde.elapsed().as_secs_f64() * (1.0 - x) / x) as u64),
         })

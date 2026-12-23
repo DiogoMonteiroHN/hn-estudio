@@ -33,13 +33,17 @@ const MESMA_COR: f32 = 9.0;
 const TAPADA_MS: f64 = 700.0;
 
 /// Imagem a cinzento.
-struct Cinza {
+pub(super) struct Cinza {
     l: usize,
     a: usize,
     p: Vec<f32>,
 }
 
 impl Cinza {
+    pub(super) fn medidas(&self) -> (usize, usize) {
+        (self.l, self.a)
+    }
+
     fn em(&self, x: f32, y: f32) -> f32 {
         let (x, y) = (x.clamp(0.0, (self.l - 1) as f32), y.clamp(0.0, (self.a - 1) as f32));
         let (i, j) = (x as usize, y as usize);
@@ -59,7 +63,7 @@ impl Cinza {
 }
 
 /// A imagem e as reduções dela, da maior para a mais pequena.
-fn piramide(l: usize, a: usize, bytes: &[u8]) -> Vec<Cinza> {
+pub(super) fn piramide(l: usize, a: usize, bytes: &[u8]) -> Vec<Cinza> {
     let mut v = vec![Cinza { l, a, p: bytes[..l * a].iter().map(|&b| f32::from(b)).collect() }];
     for _ in 1..NIVEIS {
         v.push(v.last().unwrap().metade());
@@ -76,7 +80,7 @@ struct Caixa {
 }
 
 /// Para onde foi o ponto `p` de uma imagem para a outra. `None` se ali não há nada que se distinga.
-fn seguir_ponto(de: &[Cinza], para: &[Cinza], p: (f32, f32)) -> Option<(f32, f32)> {
+pub(super) fn seguir_ponto(de: &[Cinza], para: &[Cinza], p: (f32, f32)) -> Option<(f32, f32)> {
     let (mut dx, mut dy) = (0.0f32, 0.0f32);
     for n in (0..de.len()).rev() {
         let e = (1 << n) as f32;

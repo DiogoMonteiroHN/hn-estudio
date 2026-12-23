@@ -1312,6 +1312,37 @@ mod testes {
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
+    /// O vídeo exportado de um plano tremido: mede-se o tremor que ainda lá está, no ficheiro final. Com o bruto do tamanho do
+    /// vídeo e com um maior (lido em grande), a outra cadência, à velocidade normal e mais devagar.
+    #[test]
+    fn um_plano_tremido_sai_firme() {
+        use imagem::estabilizar::{medir, testes::video};
+        let pasta = std::env::temp_dir().join(format!("hn-firme-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(base) = bruto_de_teste(&pasta, 30, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let f = video(&pasta, "tremido.mkv", 1.0, 6.0).unwrap();
+        let e = medir(&f, (360, 640), 4000, 0, 4000, &|_| {}).unwrap();
+        for ((l, a), fps, velocidade) in [((360, 640), 30.0, 1.0), ((180, 320), 25.0, 1.0), ((360, 640), 30.0, 0.5)] {
+            let mut p = novo("firme", None);
+            (p.destino.largura, p.destino.altura, p.destino.fps) = (l, a, fps);
+            let mut b = base.clone();
+            b.original.caminho = f.to_string_lossy().into();
+            (b.media.duracao_ms, b.media.largura, b.media.altura, b.media.audio) = (4000, Some(360), Some(640), None);
+            p.brutos.push(b);
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 213, saida_ms: 3790, posicao_ms: 0, velocidade, cor: None, camara: None }];
+            let mut medido = |ligada: bool| {
+                p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), estabilizar: Some(crate::projecto::Estabilizacao { ligada, forca: 75.0, bruto_id: "b".into(), ..e.clone() }), ..Default::default() }];
+                let saida = pasta.join("saida.mp4");
+                exportar_assim(&p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, None).unwrap();
+                medir(&saida, (l, a), 3500, 0, 3500, &|_| {}).unwrap().tremor
+            };
+            let (sem, com) = (medido(false), medido(true));
+            eprintln!("{l}×{a} a {fps}, velocidade {velocidade}: tremor {sem:.3} % -> {com:.3} %");
+            assert!(sem > 0.4 && com < sem * 0.2, "{sem} -> {com}");
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
     /// Cada imagem do vídeo mostra o fotograma do bruto que o visor mostra nesse instante, com as cadências das câmaras.
     #[test]
     fn a_imagem_do_video_e_a_que_o_visor_mostra() {

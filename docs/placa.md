@@ -44,5 +44,14 @@ pontos, cabelos finos), diferença em 255, blocos de 16×16. Limite combinado: 2
 Os brilhantes perdem força: [antes e depois](medidas/slog3-ordem.png). Na última linha a cor é a mesma; a diferença vem de a imagem ficar
 deslocada até um décimo de ponto (hoje o ffmpeg arredonda a largura). Só ajuda em brutos deitados. **Por decidir**, com fotogramas reais.
 
+## Medido no computador do Diogo (23/12/2026)
+RTX 2060 Max-Q com Intel UHD, 8 núcleos lógicos, bruto da Sony em H.264 4:2:2 de 10 bits, 4K, numa NAS por Wi-Fi.
+- **Ler:** nenhuma das duas placas lê este formato. O processador lê 22 fotogramas/s; a cópia leve faz 12.
+- **Gravar:** a NVIDIA grava 132 fotogramas/s, e já é ela que grava.
+- **O processador não estava cheio no ensaio:** 4,6 de 8 núcleos só a ler, 3,4 na cópia leve. Aqui, com um ficheiro parecido num disco, enche-os
+  quase todos (3,7 de 4), e reduzir com a tabela de cor só junta 7 a 12 %. O mais provável é estar à espera da rede: o Wi-Fi recebia
+  109 Mbps e um vídeo destes costuma ter 100 a 200. **Por provar.**
+- Por isso, «Este computador» passou a medir a que velocidade o vídeo chega, e cada cópia leve diz quem leu e a quantos Mbps.
+
 ## 🔴 Só se prova num computador com placa
-Se a placa lê os brutos da Sony, quanto se ganha, se a dedicada é a escolhida num portátil e a prioridade no Windows. O Actions não tem placa.
+Se a placa lê brutos em HEVC 4:2:0 de 10 bits, quanto se ganha, se a dedicada é a escolhida num portátil e a prioridade no Windows. O Actions não tem placa.

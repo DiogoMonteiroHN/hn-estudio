@@ -10,6 +10,7 @@ const linha = (t: Trabalho) =>
     t.de ? `${t.tipo} (${t.de})` : t.tipo,
     t.espera_da_ia ? "à espera da resposta" : !t.a_correr ? "na fila" : t.fraccao !== null ? `${Math.round(t.fraccao * 100)} %` : null,
     t.a_correr ? quantoFalta(t.segundos_restantes) : null,
+    t.a_correr ? t.nota : null,
   ].filter(Boolean).join(" · ");
 
 export function AFazer() {

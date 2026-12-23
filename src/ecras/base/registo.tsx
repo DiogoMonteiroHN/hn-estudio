@@ -43,6 +43,7 @@ import { ContaDaEnvato } from "../envato/Conta"; // Envato
 import { EnvatoNoPlano, EnvatoNoSom } from "../envato/Painel"; // Envato
 import { EfeitosEVozes } from "../envato/Sons"; // Envato
 import { CadenciaDoVideo } from "../corte/CadenciaDoVideo"; // imagem
+import { Estabilizar } from "../imagem/Estabilizar"; // imagem
 import { MovimentoProfissional, MovimentoSimples } from "../imagem/MovimentoDeCamara"; // imagem
 import { VelocidadeProfissional, VelocidadeSimples } from "../imagem/VelocidadeDoPlano"; // imagem
 import { DesenharPecas, DetalheNoPlano, PecasNoTexto } from "../motion/PecasEntrePartes"; // imagem
@@ -86,6 +87,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: NestaAula }, // só em vídeos longos
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
+  { onde: "plano", modo: "simples", Componente: Estabilizar }, // imagem
   { onde: "plano", modo: "simples", Componente: MovimentoSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: VelocidadeSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: DetalheNoPlano }, // imagem

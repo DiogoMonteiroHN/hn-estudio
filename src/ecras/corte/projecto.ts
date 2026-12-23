@@ -296,6 +296,24 @@ export interface ImagemDoClip {
   velocidade?: Velocidade | null;
   /** Pessoa e fundo tratados à parte; sem isto, o plano é uma imagem só. */
   separacao?: Separacao | null;
+  /** Tirar o tremor da câmara; sem isto, nunca se mediu. */
+  estabilizar?: Estabilizacao | null;
+}
+
+/** Espelho de `Estabilizacao` em `projecto/imagem.rs`. */
+export interface Estabilizacao {
+  ligada: boolean;
+  /** 0 a 100. */
+  forca: number;
+  bruto_id: string;
+  /** O caminho da câmara, um por fotograma do bruto: ms, x, y (larguras do bruto) e graus. */
+  pontos: [number, number, number, number][];
+  /** Quanto treme, em % da largura. */
+  tremor: number;
+  /** `boa` ou `fraca`. */
+  qualidade: string;
+  /** `ia` ou `davi`. */
+  por: string;
 }
 
 /** Espelho de `Velocidade` em `projecto/imagem.rs`. Tempos no clip, que dura o mesmo. */

@@ -116,6 +116,18 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Medido** (4K em pé → 1080×1920, 6 s, 4 núcleos, sem placa): sem nada 10,7 s; motor ligado 11,5 s; a aproximar até 1,12, 12,8 s; até
   1,4, 14,4 s. O bruto lê-se uma vez só: a leitura normal dá preto nesses planos.
 
+## Estabilizar um plano filmado à mão
+- **Código nosso** (`imagem/estabilizar.rs`): o vid.stab é GPL e não vem no ffmpeg do instalador.
+- **Medir, uma vez:** segue-se uma grelha de pontos na cópia leve e fica o movimento em que a maior parte concorda, espalhada pelo quadro.
+  As mãos a mexer não contam como câmara. O caminho guarda-se no projecto, um ponto por fotograma; até 5 minutos por plano.
+- **Alisar, ao desenhar:** «Suave» deixa a câmara andar, «Forte» quase a pára. A imagem amplia-se o que for preciso para nunca se ver a
+  borda, até 1,10 (Suave) ou 1,16 (Forte); onde não chega, corrige-se menos. O que amplia conta no limite do movimento de câmara.
+- **Visor e vídeo:** a mesma conta. A tocar, o visor corrige pelo fotograma que o vídeo mostrou mesmo (`requestVideoFrameCallback`).
+- **Sozinho:** no fim de «Montar com a IA» medem-se os planos até 1 minuto e ficam em «Suave» os que tremem 0,15 % da largura ou mais.
+- **Medido** em vídeos artificiais, no ficheiro exportado: tremor de 1,34 % para 0,01 %; a 25 imagens por segundo, de 1,26 % para 0,05 %;
+  a meia velocidade, de 1,12 % para 0,02 %.
+- **Não tira** o desfoque que o tremor deixou em cada fotograma, nem a ondulação do sensor. Falta provar com brutos reais.
+
 ## Que fotograma do bruto se vê em cada imagem
 - **Uma regra só:** a imagem `n` do vídeo mostra o que a linha do tempo tem no instante `n / fps`, e do bruto vê-se o último fotograma que
   já passou. Um plano começa na imagem mais próxima do início dele. `contas` em `corte/exportar.rs`, `imagemEm` em `corte/visorTempo.ts`.

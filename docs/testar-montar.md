@@ -65,8 +65,10 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
 6. **Cor igual.** Escolhe o plano com a cor mais certa, separador Cor, «Comparar com os outros planos», e depois «Igualar».
    **Certo:** a pele fica parecida em todos. **O mais importante:** compara o verniz desses planos com o frasco.
 7. **Acabamento.** No mesmo cartão, «Discreto» e depois «Marcado». **Certo:** a cor do verniz e da pele não muda. Diz-me se se nota, e se é demais.
-8. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
-9. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
+8. **Estabilizar.** Escolhe um plano tremido, separador Plano, «Estabilizar», «Suave» e depois «Forte». **Certo:** treme menos, não se vê a
+   borda e nada parece gelatina. Depois «Estabilizar todos os que tremem»: diz-me se mexeu nalgum que estava bem, ou se deixou algum a tremer.
+9. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.
+10. Se fizeres versões em espanhol, vê se os nomes dos passos também saem em espanhol, e lê-os antes de exportar.
 
 ## Ainda ninguém provou
 Nada disto correu com brutos da Sony, com a placa gráfica do teu computador nem com uma aula inteira analisada pela IA. Na imagem, falta ainda ver a

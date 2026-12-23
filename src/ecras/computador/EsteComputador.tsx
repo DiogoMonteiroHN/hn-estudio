@@ -46,7 +46,7 @@ export function EsteComputador({ brutos }: { brutos: Bruto[] }) {
                 <span className="forte">{g.titulo}</span>
                 <ul className="computador-linhas">
                   {g.linhas.map((l) => (
-                    <li key={l.nome}>
+                    !l.nome ? <li key="frase">{l.nota}</li> : <li key={l.nome}>
                       {l.nome}: <b>{medida(l)}</b>
                       {l.nucleos !== null && <span className="mut"> · {numero(l.nucleos)} de {ensaio.nucleos} núcleos</span>}
                       {l.nota && <span className="mut"> · {l.nota}</span>}

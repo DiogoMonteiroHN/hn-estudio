@@ -7,14 +7,15 @@ import { eNeutra } from "../corte/corDoClip";
 import { usePreviaDaCor, type VistaDaCor } from "../corte/corNoVisor";
 import { imagemDoPlano } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
-import type { Acabamento, AjusteDeCor, Clip, ImagemDoClip, Projecto } from "../corte/projecto";
+import type { Acabamento, AjusteDeCor, Clip, Estabilizacao, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
 import { doTempo } from "./tempos";
 import { fimNoBruto, FOLGA_DO_INSTANTE_MS, numeroDaImagem, type Tempo } from "../corte/visorTempo";
-import { comAcabamento, imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
+import { comAcabamento, estaFirme, imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { chaveDoTrecho, mascaras, type Trecho } from "../camadas/mascaras";
 import { temCamadas } from "../camadas/valores";
 import { temLuz } from "./valoresDaLuz";
+import { acertarAoVisto } from "./firme";
 import { lerFolha, lerQuadros, type QuadrosDoClip } from "./lerEfeitos";
 import { lerTabelas, MotorDoVisor, type Folha, type Janela, type Plano, type Quadro, type Tabelas } from "./motor";
 import { Sombra } from "./sombra";
@@ -122,6 +123,9 @@ const leve = (p: Projecto, i: ImagemDoClip): Projecto => ({
   imagem: { clips: [i, ...doTempo(p, i.clip_id).clips], transicoes: p.imagem.transicoes ?? [] },
 });
 
+/** Diz qual é o caminho sem o escrever todo: são centenas de pontos por plano, e isto faz-se a cada mudança. */
+const resumo = (e: Estabilizacao) => [e.forca, e.bruto_id, e.tremor, e.pontos.length, e.pontos[0], e.pontos[e.pontos.length - 1]];
+
 const chaveDaFolha = (folha: string, largura: number) => `${largura}|${folha}`;
 
 function pedir(p: Projecto, x: PedidoDoClip, pronta: () => void, falhou: (e: string) => void) {
@@ -207,8 +211,8 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
       return [{
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao, imagem.halo, imagem.profundidade], isolar]),
-        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem))
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id]])
+        chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem) || estaFirme(imagem))
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, estaFirme(imagem) && resumo(imagem.estabilizar!), imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id]])
           : "",
       }];
     });
@@ -295,6 +299,21 @@ const PREPARAR_MS = 1500;
 /** Abaixo disto a tela passa a metade do tamanho: mais vale fluida do que a tremer. */
 const LENTO_MS = 60;
 
+/** O instante do último fotograma que cada vídeo mostrou: a tocar, `currentTime` já pode ir no seguinte. */
+const mostrados = new WeakMap<HTMLVideoElement, number>();
+function instanteMostrado(v: HTMLVideoElement): number {
+  if (!mostrados.has(v) && v.requestVideoFrameCallback) {
+    mostrados.set(v, NaN);
+    const outro = (_: number, m: VideoFrameCallbackMetadata) => {
+      mostrados.set(v, m.mediaTime * 1000);
+      v.requestVideoFrameCallback(outro);
+    };
+    v.requestVideoFrameCallback(outro);
+  }
+  const m = mostrados.get(v);
+  return m === undefined || Number.isNaN(m) ? v.currentTime * 1000 : m;
+}
+
 export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVisor; t: number; fps: number; vista: VistaDaCor; destino: [number, number] }) {
   const lugar = useRef<HTMLDivElement>(null);
   const urls = useCopiasProntas();
@@ -339,7 +358,11 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         if (folha) m.porFolha(f, folha);
         return folha;
       }).length;
-    const quadroDe = (e: QuadrosDoClip | null, noClip: number): Quadro | null => e?.quadros[Math.max(0, Math.min(e.quadros.length - 1, noClip + e.antes))] ?? null;
+    const quadroDe = (e: QuadrosDoClip | null, noClip: number, v: HTMLVideoElement): Quadro | null => {
+      const k = e ? Math.max(0, Math.min(e.quadros.length - 1, noClip + e.antes)) : 0;
+      const q = e?.quadros[k] ?? null;
+      return q && !v.paused && e!.estavel.length > 0 ? acertarAoVisto(q, e!.estavel, e!.corrigido[k], instanteMostrado(v)) : q;
+    };
     /** A máscara do fotograma que o vídeo mostra: a tocar, pode ir uma imagem atrás do relógio. */
     const ultimas = new Map<string, Mascaras>();
     const mascaraDe = (q: Quadro | null, trecho: Trecho | null, v: HTMLVideoElement): Mascaras | null => {
@@ -395,7 +418,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
         return;
       }
       if (!video || video.readyState < 2 || video.seeking) return;
-      const quadro = quadroDe(efeitos, noClip);
+      const quadro = quadroDe(efeitos, noClip, video);
       const antesDoCorte = Boolean(dentro && n < dentro.janela.corte);
       const sombra = dentro && sombras[antesDoCorte ? 0 : 1];
       const outro = dentro && (antesDoCorte ? dentro.entra : dentro.sai);
@@ -403,7 +426,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       const pronta = sombra?.pronta && outro?.tabelas ? sombra : undefined;
       const postas = porFolhas(efeitos) + porFolhas(pronta ? outro!.efeitos : null);
       const mascara = mascaraDe(quadro, camadas, video);
-      const doOutro = pronta ? quadroDe(outro!.efeitos, antesDoCorte ? n - dentro!.janela.corte : n - Math.round((outro!.clip.posicao_ms * fps) / 1000)) : null;
+      const doOutro = pronta ? quadroDe(outro!.efeitos, antesDoCorte ? n - dentro!.janela.corte : n - Math.round((outro!.clip.posicao_ms * fps) / 1000), pronta.video) : null;
       const outraMascara = pronta ? mascaraDe(doOutro, outro!.camadas, pronta.video) : null;
       sitio.dataset.camadas = !quadro?.separacao ? "nao" : mascara ? "sim" : "a-ler";
       const tamanho = [l, a].map((x) => Math.round(x / (video.paused ? 1 : encolhe)));

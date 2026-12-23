@@ -1,6 +1,7 @@
 // Imagem · Lê o que o Rust manda sobre os efeitos: o que se desenha em cada fotograma e as folhas. Formatos em
 // `imagem/mod.rs` (`quadros_para_o_visor`, `folha_para_o_visor`).
 import type { CamadasNoQuadro } from "../camadas/motor";
+import type { Correccao } from "./firme";
 import type { Desenho, Folha, LuzNoQuadro, Plana, Quadro } from "./motor";
 
 export interface QuadrosDoClip {
@@ -9,11 +10,14 @@ export interface QuadrosDoClip {
   quadros: Quadro[];
   /** Quantos dos primeiros são de antes do princípio do clip (numa passagem). */
   antes: number;
+  /** Num plano estabilizado: a correcção de cada fotograma do bruto, e qual delas já vai em cada um dos `quadros`. */
+  estavel: Correccao[];
+  corrigido: number[];
 }
 
 export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
   const tamanho = new DataView(bytes).getUint32(0, true);
-  const { folhas, imagens, antes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, tamanho))) as { folhas: string[]; imagens: number; antes: number };
+  const { folhas, imagens, antes, estavel = [], corrigido = [] } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, tamanho))) as { folhas: string[]; imagens: number; antes: number; estavel?: Correccao[]; corrigido?: number[] };
   const v = new Float32Array(bytes, 4 + tamanho);
   let k = 0;
   const plana = () => Array.from(v.subarray(k, (k += 6))) as unknown as Plana;
@@ -50,7 +54,7 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
     return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, separacao, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
-  return { folhas, quadros, antes };
+  return { folhas, quadros, antes, estavel, corrigido };
 }
 
 export function lerFolha(bytes: ArrayBuffer): Folha {

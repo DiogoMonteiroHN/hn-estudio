@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Botao, Interruptor } from "../base/componentes";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
-import type { Clip, Movimento, Projecto } from "../corte/projecto";
+import type { Clip, ImagemDoClip, Movimento, Projecto } from "../corte/projecto";
 import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { caixaNoBruto } from "./camadas";
+import { imagemDoClip } from "./doClip";
 import { comMovimento, daParaMexer, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
 import { Cursor, Escolher, Seccao, useImagemDoClip, useTempoNoClip, planoVisto } from "./pecas";
 import { SeguirOAssunto, useSeguir } from "./Seguir";
@@ -19,10 +20,11 @@ import "./imagem.css";
 function useLimite(p: Projecto, clip: Clip): Limite | null {
   const [limite, setLimite] = useState<Limite | null>(null);
   const vistos = (p.ia?.planos ?? []).filter((v) => v.bruto_id === clip.bruto_id).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
-  const chave = JSON.stringify([clip, p.destino.largura, p.destino.altura, vistos]);
+  const firme = imagemDoClip(p, clip.id)?.estabilizar;
+  const chave = JSON.stringify([clip, p.destino.largura, p.destino.altura, vistos, firme?.ligada && [firme.forca, firme.pontos.length, firme.tremor]]);
   useEffect(() => {
     let vivo = true;
-    const leve: Projecto = { ...p, corte: { transcricoes: [], sugestoes: [] }, legendas: { ...p.legendas, blocos: [], textos: [] }, imagem: { ...p.imagem, clips: [] } };
+    const leve: Projecto = { ...p, corte: { transcricoes: [], sugestoes: [] }, legendas: { ...p.legendas, blocos: [], textos: [] }, imagem: { ...p.imagem, clips: firme ? [{ clip_id: clip.id, estabilizar: firme } as ImagemDoClip] : [] } };
     invoke<Limite | null>("imagem_limite", { projecto: leve, clipId: clip.id })
       .then((l) => vivo && setLimite(l))
       .catch(() => vivo && setLimite(null));

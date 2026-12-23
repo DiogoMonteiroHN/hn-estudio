@@ -106,6 +106,7 @@ pub fn run() {
             imagem::imagem_limite_do_tempo, // imagem
             imagem::imagem_tempos, // imagem
             imagem::imagem_seguir, // imagem
+            imagem::estabilizar::imagem_estabilizar, // imagem
             imagem::igualar::imagem_igualar, // imagem
             camadas::camadas_modelos,
             camadas::camadas_analisar,

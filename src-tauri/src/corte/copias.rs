@@ -242,6 +242,7 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
     let comprido = b.media.duracao_ms >= COMPRIDO_MS && !so_som;
 
     placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
+        vez.nota(&placa::quem_le(leitores, &original));
         if comprido {
             let _ = fs::remove_dir_all(&pasta_das_partes);
             fs::create_dir_all(&pasta_das_partes).map_err(|e| format!("não consegui criar a cache: {e}"))?;
@@ -296,7 +297,8 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
                 erros.lines().rev().take(3).collect::<Vec<_>>().join(" / ")
             ));
         }
-        vez.nota(&format!("{}, gravado: {}", placa::como_se_leu(leitores), placa::nome_do_codificador(exportar::codificador())));
+        let mbps = fs::metadata(&original).map_or(0.0, |m| m.len() as f64 * 8e-6) / inicio.elapsed().as_secs_f64().max(0.001);
+        vez.nota(&format!("{}, gravado: {}, bruto a {mbps:.0} Mbps", placa::como_se_leu(leitores), placa::nome_do_codificador(exportar::codificador())));
         Ok(())
     })?;
     fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;

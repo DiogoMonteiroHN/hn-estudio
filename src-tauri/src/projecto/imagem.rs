@@ -103,6 +103,42 @@ pub struct ImagemDoClip {
     /// Pessoa e fundo tratados à parte (`crate::camadas`); `null` = o plano é uma imagem só.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub separacao: Option<Separacao>,
+    /// Tirar o tremor da câmara; `null` = nunca se mediu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estabilizar: Option<Estabilizacao>,
+}
+
+/// O caminho da câmara num trecho do bruto, medido em `imagem/estabilizar.rs`, e quanto se lhe tira de tremor.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Estabilizacao {
+    pub ligada: bool,
+    /// 0 a 100: quanto se tira, e até quanto se amplia para o poder tirar.
+    pub forca: f64,
+    /// De que bruto é o caminho: noutro não vale.
+    pub bruto_id: String,
+    /// Um por fotograma do bruto, por ordem: `[ms, x, y, graus]`. `x` e `y` em larguras do bruto, somados desde o primeiro.
+    pub pontos: Vec<[f64; 4]>,
+    /// Quanto treme, em % da largura.
+    pub tremor: f64,
+    /// `boa`, ou `fraca` se em muitos fotogramas não se percebeu a câmara (fundo liso, ou tapado).
+    pub qualidade: String,
+    /// `ia` ou `davi`.
+    pub por: String,
+}
+
+impl Estabilizacao {
+    pub fn faz_alguma_coisa(&self) -> bool {
+        self.ligada && self.forca >= 1.0 && self.pontos.len() > 4
+    }
+
+    /// Dentro dos limites e por ordem: o ficheiro pode vir de fora.
+    pub fn limitada(mut self) -> Self {
+        self.forca = dentro(self.forca, 0.0, 100.0);
+        self.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
+        self.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        self
+    }
 }
 
 /// O plano separado em camadas: o que se faz a cada uma. As máscaras não vão no projecto: refazem-se a partir do bruto.
@@ -450,6 +486,7 @@ impl ImagemDoClip {
                 }
             }
         }
+        self.estabilizar = self.estabilizar.map(Estabilizacao::limitada);
         if let Some(s) = &mut self.seguir {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -467,7 +504,7 @@ impl ImagemDoClip {
     /// O que uma tabela de cor não faz: passa pelo motor (`imagem::motor`).
     pub fn precisa_do_motor(&self) -> bool {
         self.nitidez > 0.0 || self.cantos > 0.0 || self.grao > 0.0 || self.halo > 0.0 || self.profundidade > 0.0 || self.tem_efeitos() || self.luz_da_unha().is_some() || self.movimento.as_ref().is_some_and(|m| m.quanto > 1.0)
-            || self.camadas_separadas().is_some()
+            || self.camadas_separadas().is_some() || self.estabilizar.as_ref().is_some_and(Estabilizacao::faz_alguma_coisa)
     }
 
     /// A luz da unha, se estiver ligada e se souber onde está a unha: sem isso não se ilumina ao acaso.

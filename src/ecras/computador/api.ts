@@ -11,6 +11,8 @@ export interface Trabalho {
   espera_da_ia: boolean;
   fraccao: number | null;
   segundos_restantes: number | null;
+  /** Quem está a ler o vídeo, a placa ou o processador, e porquê. */
+  nota: string;
 }
 export interface Linha {
   nome: string;

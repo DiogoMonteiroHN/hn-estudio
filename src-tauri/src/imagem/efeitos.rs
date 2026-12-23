@@ -164,12 +164,19 @@ impl Zoom {
     fn por_cima_de(self, dentro: Zoom) -> Zoom {
         let (x, y) = (dentro.desvio.0 * self.escala, dentro.desvio.1 * self.escala);
         let desvio = (self.desvio.0 + self.cosseno * x - self.seno * y, self.desvio.1 + self.seno * x + self.cosseno * y);
-        Zoom { escala: self.escala * dentro.escala, desvio, ..self }
+        let (seno, cosseno) = (self.seno * dentro.cosseno + self.cosseno * dentro.seno, self.cosseno * dentro.cosseno - self.seno * dentro.seno);
+        Zoom { escala: self.escala * dentro.escala, desvio, seno, cosseno }
     }
 
     fn da_camara(c: &Camara, t: f64) -> Zoom {
         let (escala, desvio) = c.em(t);
         Zoom { escala, seno: 0.0, cosseno: 1.0, desvio }
+    }
+
+    /// Tirar o tremor: conta antes de tudo o resto.
+    fn do_estavel(escala: f64, (roda, desvio): (f64, (f64, f64))) -> Zoom {
+        let (seno, cosseno) = roda.sin_cos();
+        Zoom { escala, seno, cosseno, desvio }
     }
 
     fn para_o_video(&self, cena: &Cena, (x, y): (f64, f64)) -> (f64, f64) {
@@ -182,9 +189,13 @@ impl Zoom {
 
     /// Do vídeo para o plano, em píxeis.
     fn inversa(&self, cena: &Cena) -> Plana {
+        self.inversa_em((cena.w, cena.h)).map(|v| v as f32)
+    }
+
+    fn inversa_em(&self, (w, h): (f64, f64)) -> [f64; 6] {
         let (c, s) = (self.cosseno / self.escala, self.seno / self.escala);
-        let (ox, oy) = (cena.w / 2.0 + self.desvio.0, cena.h / 2.0 + self.desvio.1);
-        [c, s, cena.w / 2.0 - c * ox - s * oy, -s, c, cena.h / 2.0 + s * ox - c * oy].map(|v| v as f32)
+        let (ox, oy) = (w / 2.0 + self.desvio.0, h / 2.0 + self.desvio.1);
+        [c, s, w / 2.0 - c * ox - s * oy, -s, c, h / 2.0 + s * ox - c * oy]
     }
 
     fn parado(&self) -> bool {
@@ -247,6 +258,29 @@ pub trait Folhas {
     fn folha(&mut self, chave: &str, largura_do_video: u32) -> (usize, (f64, f64), (f64, f64));
 }
 
+/// A primeira imagem do plano quase nunca calha no princípio dele (ver `exportar::Conta`).
+fn desvio_do_inicio(inicio_ms: i64, fps: f64) -> f64 {
+    (inicio_ms as f64 / 1000.0 * fps).round() / fps * 1000.0 - inicio_ms as f64
+}
+
+/// A correcção de cada fotograma do bruto num plano estabilizado, e qual delas vai em cada uma das `imagens`
+/// (`CabecalhoDosQuadros::estavel` e `corrigido`).
+pub(super) fn correccoes(p: &Projecto, clip: &Clip, inicio_ms: i64, imagens: std::ops::Range<i64>) -> (Vec<[f64; 7]>, Vec<usize>) {
+    let Some(e) = super::estabilizar::do_plano(p, clip) else { return (vec![], vec![]) };
+    let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
+    let (tempo, desvio) = (super::tempo::do_plano(p, clip), desvio_do_inicio(inicio_ms, fps));
+    let mostra: Vec<f64> = imagens.map(|i| crate::corte::exportar::no_bruto(clip, tempo.as_ref(), i, desvio, fps)).collect();
+    let (de, ate) = mostra.iter().fold((clip.entrada_ms as f64, clip.saida_ms as f64), |(a, b), t| (a.min(*t), b.max(*t)));
+    let mapas: Vec<[f64; 7]> = e.instantes(de, ate)
+        .map(|t| {
+            let m = Zoom::do_estavel(e.escala, e.do_fotograma(t)).inversa_em((p.destino.largura as f64, p.destino.altura as f64));
+            [t, m[0], m[1], m[2], m[3], m[4], m[5]].map(|v| (v * 1e6).round() / 1e6)
+        })
+        .collect();
+    let quais = mostra.iter().map(|ms| mapas.partition_point(|m| m[0] <= ms + crate::corte::exportar::FOLGA_DO_INSTANTE_MS).saturating_sub(1)).collect();
+    (mapas, quais)
+}
+
 /// O que se desenha em cada fotograma de um clip. `inicio_ms` é onde o clip começa na linha do tempo. `imagens` pode começar
 /// antes do clip e acabar depois (numa passagem): aí só contam o zoom e a luz, os efeitos são dos instantes dele.
 pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64, imagens: std::ops::Range<i64>, folhas: &mut dyn Folhas) -> Vec<Quadro> {
@@ -254,7 +288,8 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     let seguir = imagem.seguir.as_ref().filter(|s| s.serve(&clip.bruto_id));
     let luz = imagem.luz_da_unha().zip(seguir);
     let camara = imagem.movimento.as_ref().and_then(|m| Camara::nova(p, clip, m, seguir));
-    if ligadas.is_empty() && luz.is_none() && camara.is_none() {
+    let estavel = super::estabilizar::do_plano(p, clip);
+    if ligadas.is_empty() && luz.is_none() && camara.is_none() && estavel.is_none() {
         return Vec::new();
     }
     let d = &p.destino;
@@ -275,6 +310,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;
     let dura = clip.duracao_ms() as f64;
+    let desvio_ms = desvio_do_inicio(inicio_ms, fps);
     imagens
         .map(|i| {
             let t = i as f64 * quadro_ms;
@@ -288,11 +324,17 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                     (e, c) => e.or(c),
                 }
             };
-            let zoom = zooms(t);
+            let no_bruto = crate::corte::exportar::no_bruto(clip, cena.tempo.as_ref(), i, desvio_ms, fps);
+            let firme = estavel.as_ref().map(|e| Zoom::do_estavel(e.escala, e.do_fotograma(no_bruto)));
+            let com = |firme: Option<Zoom>, z: Option<Zoom>| match (z, firme) {
+                (Some(z), Some(f)) => Some(z.por_cima_de(f)),
+                (z, f) => z.or(f),
+            };
+            let zoom = com(firme, zooms(t));
             q.base = zoom.map(|z| z.inversa(&cena));
             if let (Some(z), true) = (zoom, camara.as_ref().is_some_and(Camara::com_rasto)) {
                 // Obturador a 180°. Conta-se o canto que mais anda; num movimento lento não há rasto nenhum.
-                let antes = zooms(t - quadro_ms / 2.0).unwrap_or(Zoom { escala: 1.0, seno: 0.0, cosseno: 1.0, desvio: (0.0, 0.0) });
+                let antes = com(firme, zooms(t - quadro_ms / 2.0)).unwrap_or(Zoom { escala: 1.0, seno: 0.0, cosseno: 1.0, desvio: (0.0, 0.0) });
                 let anda = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|c| { let (a, b) = (z.para_o_video(&cena, c), antes.para_o_video(&cena, c)); (a.0 - b.0).hypot(a.1 - b.1) }).into_iter().fold(0.0, f64::max);
                 if anda > 2.0 {
                     q.rasto = Some((antes.inversa(&cena), ((anda / 2.0).ceil() as usize).clamp(2, 16)));
@@ -304,7 +346,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                 luz::no_quadro(l, luz::visivel(s, cena.no_bruto(t)), t, (w, h), unha, escala, roda)
             });
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
-                desenhar(&cena, n, c, t, quadro_ms, &zooms, folhas, &mut q.desenhos);
+                desenhar(&cena, n, c, t, quadro_ms, &|t| com(estavel.as_ref().map(|e| Zoom::do_estavel(e.escala, e.entre(cena.no_bruto(t)))), zooms(t)), folhas, &mut q.desenhos);
             }
             q
         })

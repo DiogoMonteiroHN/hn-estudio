@@ -4,6 +4,7 @@
 //!
 //! - `tabelas.rs`: a cor de um clip em tabelas. O ffmpeg lê-as em `.cube`, o visor recebe os mesmos números.
 //! - `efeitos.rs`: onde e como se desenha cada efeito em cada fotograma; `folhas.rs`: os desenhos deles.
+//! - `estabilizar.rs`: tira o tremor de um plano filmado à mão.
 //! - `igualar.rs`: que ajustes põem a pele igual em todos os planos.
 //! - `luz.rs`: a luz que segue a unha.
 //! - `motor.rs`: o que uma tabela não faz (zoom, nitidez, cantos, luz, efeitos, grão), fotograma a fotograma, na exportação.
@@ -12,6 +13,7 @@
 //! - `ponte.rs`: ffmpeg que lê → motor → ffmpeg que grava.
 
 pub mod efeitos;
+pub mod estabilizar;
 pub mod folhas;
 pub mod igualar;
 pub mod luz;
@@ -81,6 +83,13 @@ struct CabecalhoDosQuadros<'a> {
     imagens: usize,
     /// Quantos dos primeiros são de antes do princípio do clip (numa passagem).
     antes: usize,
+    /// Num plano estabilizado, a correcção de cada fotograma do bruto: instante (ms) e, do píxel do vídeo para o do plano, a
+    /// transformação. A tocar, o visor nem sempre está no fotograma que o relógio diz, e a do lado fazia tremer.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    estavel: Vec<[f64; 7]>,
+    /// Qual delas já vai em cada fotograma da lista.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    corrigido: Vec<usize>,
 }
 
 /// O que se desenha em cada fotograma de um clip, para o visor. Bytes: tamanho do cabeçalho (u32), cabeçalho em JSON com
@@ -98,17 +107,18 @@ pub fn quadros_para_o_visor(p: &Projecto, clip_id: &str) -> Vec<u8> {
     let mut caderno = folhas::Caderno::default();
     let mut inicio_ms = 0;
     let mut quadros = vec![];
-    let mut antes = 0;
+    let (mut antes, mut estavel, mut corrigido) = (0, vec![], vec![]);
     let janelas = transicoes::janelas(p);
     for (c, n) in clips.iter().zip(imagens) {
         if c.id == clip_id {
             let alcance = transicoes::alcance(&janelas, clip_id, n);
             antes = alcance.start.unsigned_abs() as usize;
-            quadros = do_clip(p, c).map(|i| quadros_do_clip(p, c, &i, inicio_ms, alcance, &mut caderno)).unwrap_or_default();
+            quadros = do_clip(p, c).map(|i| quadros_do_clip(p, c, &i, inicio_ms, alcance.clone(), &mut caderno)).unwrap_or_default();
+            (estavel, corrigido) = efeitos::correccoes(p, c, inicio_ms, alcance);
         }
         inicio_ms += c.duracao_ms();
     }
-    let mut cabecalho = serde_json::to_vec(&CabecalhoDosQuadros { folhas: &caderno.chaves, imagens: quadros.len(), antes }).unwrap_or_default();
+    let mut cabecalho = serde_json::to_vec(&CabecalhoDosQuadros { folhas: &caderno.chaves, imagens: quadros.len(), antes, estavel, corrigido }).unwrap_or_default();
     cabecalho.resize(cabecalho.len().next_multiple_of(4), b' ');
     let mut v: Vec<f32> = Vec::new();
     for q in &quadros {

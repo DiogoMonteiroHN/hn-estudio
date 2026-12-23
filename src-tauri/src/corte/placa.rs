@@ -321,6 +321,26 @@ fn com_volta_entre<T>(ficheiros: &[PathBuf], leitores: &[Leitor], cancelada: &st
     }
 }
 
+/// O mesmo que `como_se_leu`, antes de começar e com a razão: com uma placa parada ao lado, é a primeira pergunta.
+pub fn quem_le(l: &[Option<Leitor>], ficheiro: &Path) -> String {
+    let sem_placa = l.iter().all(Option::is_none);
+    match formato(ficheiro).filter(|_| sem_placa && !leitores().is_empty()) {
+        Some(f) => format!("{}: {}", como_se_leu(l), porque_nao_a_placa(&f)),
+        None => como_se_leu(l),
+    }
+}
+fn porque_nao_a_placa(f: &Formato) -> &'static str {
+    if f.pixeis.contains("422") {
+        "o vídeo é 4:2:2 e a placa não o lê"
+    } else if f.codec == "h264" && f.pixeis.contains("10") {
+        "o vídeo é H.264 de 10 bits e a placa não o lê"
+    } else if f.largura * f.altura < PONTOS_QUE_PESAM {
+        "é pequeno e pesa pouco"
+    } else {
+        "com este formato, a placa não ajudava"
+    }
+}
+
 /// «pela placa NVIDIA GeForce…» ou «no processador».
 pub fn como_se_leu(l: &[Option<Leitor>]) -> String {
     match l.iter().flatten().next() {

@@ -661,6 +661,17 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.execute(() => [...document.querySelectorAll('section[aria-label="Movimento de câmara"] .im-visuais button')].find((x) => x.querySelector("b").textContent === "Recuar").click());
     await browser.waitUntil(async () => (await camara("Recuar"))?.posto, { timeout: 5000, interval: 100, timeoutMsg: "a câmara não ficou a recuar" });
     await foto("92845-camara");
+    // Estabilizar mede o plano e guarda; o vídeo exportado tem de continuar igual ao visor.
+    const firme = () => browser.execute(() => {
+      const c = document.querySelector('section[aria-label="Estabilizar"]');
+      const b = [...(c?.querySelectorAll(".im-visuais button") ?? [])].find((x) => x.querySelector("b").textContent === "Suave");
+      return b && { posto: b.getAttribute("aria-pressed") === "true", livre: !b.disabled, texto: c.textContent };
+    });
+    if (!(await firme())?.livre) throw new Error("não deixou estabilizar este plano");
+    await browser.execute(() => [...document.querySelectorAll('section[aria-label="Estabilizar"] .im-visuais button')].find((x) => x.querySelector("b").textContent === "Suave").click());
+    await browser.waitUntil(async () => (await firme())?.posto, { timeout: 90_000, interval: 300, timeoutMsg: "o plano não ficou estabilizado" })
+      .catch(async (e) => { throw new Error(`${e.message}: ${(await firme())?.texto}`); });
+    await foto("92846-estabilizar");
     // Camadas: os modelos descarregam-se, a análise corre no processo à parte e diz como ficou. O vídeo de teste não tem ninguém:
     // o editor tem de o dizer e deixar a luz oval como estava.
     await separador(browser, "Luz");

@@ -15,6 +15,7 @@ use crate::projecto::Bruto;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Linha {
+    /// Vazio: é só uma frase, a da `nota`.
     pub nome: String,
     /// `None` = não deu; `nota` diz porquê.
     pub por_segundo: Option<f64>,
@@ -64,6 +65,30 @@ fn video_de_ensaio(pasta: &Path) -> Result<PathBuf, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if r.status.success() { Ok(f) } else { Err(placa::porque_falhou(&String::from_utf8_lossy(&r.stderr))) }
+}
+
+/// A que velocidade o ficheiro chega, sem o descodificar: numa NAS pode ser a rede a mandar, e não o processador.
+fn chegada(video: &Path, duracao_ms: i64) -> Option<Grupo> {
+    use std::io::{Read, Seek};
+    let mut f = std::fs::File::open(video).ok()?;
+    let tamanho = f.metadata().ok()?.len();
+    // Longe do princípio: esse já se leu, e o Windows guarda-o em memória.
+    f.seek(std::io::SeekFrom::Start(tamanho / 5 * 3)).ok()?;
+    let (mut b, mut lidos, inicio) = (vec![0u8; 4 << 20], 0u64, std::time::Instant::now());
+    while lidos < 256 << 20 && inicio.elapsed().as_secs() < 8 {
+        match f.read(&mut b) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => lidos += n as u64,
+        }
+    }
+    let chega = lidos as f64 * 8e-6 / inicio.elapsed().as_secs_f64().max(1e-6);
+    let precisa = tamanho as f64 * 8e-3 / duracao_ms.max(1) as f64;
+    (lidos > 0 && duracao_ms > 0).then(|| Grupo { titulo: "De onde o vídeo vem (rede ou disco)".into(), linhas: vec![Linha { nome: String::new(), por_segundo: None, nucleos: None, nota: frase_da_chegada(chega, precisa) }] })
+}
+fn frase_da_chegada(chega: f64, precisa: f64) -> String {
+    let vezes = chega / precisa.max(1e-6);
+    let e = if vezes < 1.0 { "a ligação é mais lenta do que o próprio vídeo, e é ela que manda" } else if vezes < 2.0 { "à justa: a ligação pode ser o travão" } else { "chega e sobra" };
+    format!("{chega:.0} Mbps; um segundo deste vídeo são {precisa:.0} Mb ({e})")
 }
 
 /// A conversão e o quadro da exportação, sem cor nem acabamento.
@@ -132,6 +157,9 @@ fn ensaiar(pasta: &Path, bruto: Option<&Bruto>) -> Result<Ensaio, String> {
     let n = 100;
     let cod = exportar::codificador();
     let mut grupos = Vec::new();
+    if let Some(g) = bruto.and_then(|b| chegada(&video, b.media.duracao_ms)) {
+        grupos.push(g);
+    }
 
     // Ler.
     let mut ler = vec![Linha::de("No processador", placa::medir(&[], &video, &[], n).map(|x| x.0), "")];
@@ -213,6 +241,10 @@ fn em_texto(e: &Ensaio) -> String {
     for g in &e.grupos {
         t.push_str(&format!("\n{}\n", g.titulo));
         for l in &g.linhas {
+            if l.nome.is_empty() {
+                t.push_str(&format!("- {}\n", l.nota));
+                continue;
+            }
             let r = match (l.por_segundo, l.nucleos) {
                 (Some(p), Some(n)) => format!("{} fotogramas/s, {} núcleos", v(p), v(n)),
                 _ => "não deu".into(),
@@ -245,6 +277,16 @@ pub async fn computador_ensaiar(app: tauri::AppHandle, bruto: Option<Bruto>) -> 
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn diz_se_a_rede_e_o_travao() {
+        assert_eq!(frase_da_chegada(109.0, 140.0), "109 Mbps; um segundo deste vídeo são 140 Mb (a ligação é mais lenta do que o próprio vídeo, e é ela que manda)");
+        assert!(frase_da_chegada(200.0, 140.0).contains("à justa") && frase_da_chegada(3000.0, 140.0).contains("sobra"));
+        let f = std::env::temp_dir().join(format!("hn-chegada-{}", crate::projecto::novo_id()));
+        std::fs::write(&f, vec![1u8; 1 << 20]).unwrap();
+        assert!(chegada(&f, 1000).unwrap().linhas[0].nota.contains("são 8 Mb"));
+        std::fs::remove_file(f).unwrap();
+    }
 
     #[test]
     fn ensaia_sem_brutos_e_nao_diz_nomes_nem_caminhos() {

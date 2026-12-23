@@ -3,6 +3,7 @@
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { estabilizarTodos } from "../imagem/estabilizarPlanos";
 import { calados, porConfirmar } from "../camaras/camaras";
 import { procurarAula } from "../camaras/procura";
 import { iaEstado } from "./api";
@@ -84,6 +85,9 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   const m = await montarProjecto(p, mudarCorte, comIa);
   p = await deAgora();
   custou += m.custou;
+  // Filmado à mão: tira-se o tremor aos planos que ficaram. Se não der, a montagem fica feita na mesma.
+  const firmes = a.parou() ? 0 : await estabilizarTodos(p, caminho, "ia", a.parou).catch(() => 0);
+  if (firmes > 0) notas.push(firmes === 1 ? "Estabilizei 1 plano que tremia" : `Estabilizei ${firmes} planos que tremiam`);
   const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
   if (perguntas > 0) notas.unshift(perguntas === 1 ? "Tem 1 pergunta para ti" : `Tem ${perguntas} perguntas para ti`);
   return { notas: [...notas, ...m.avisos], custou };
