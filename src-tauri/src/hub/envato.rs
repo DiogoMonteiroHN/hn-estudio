@@ -1,7 +1,7 @@
 //! A Envato pelo Hub: cada pessoa liga a SUA conta, e o Hub é que fala com a Envato (função `editor-envato`). O editor abre
 //! o navegador, recebe a volta neste computador e entrega-a ao Hub; nunca vê nem guarda a autorização.
 //!
-//! Escondido (`VITE_ENVATO`) e desligado no Hub até a Envato aceitar por escrito uma aplicação nossa.
+//! Os instaladores trazem-na (`VITE_ENVATO`); só a vê quem o Hub deixar. Os nomes das ferramentas estão por confirmar.
 //!
 //! Licenciar e gerar gastam: só com `confirmado`, uma vez, e nunca se repetem sozinhos. Guardar o ficheiro é outro passo, e
 //! esse pode repetir-se sem voltar a pagar. Uma geração que demora fica no Hub e pergunta-se por ela (`acompanhar`).

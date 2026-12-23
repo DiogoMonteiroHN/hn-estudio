@@ -39,7 +39,10 @@ jobs:
       - name: ONNX Runtime e DirectML para o instalador (camadas)
         shell: pwsh
         run: ./scripts/camadas-windows.ps1
+      # A Envato vem em todos os instaladores; quem a vê decide-o o Hub (docs/hub.md, «Envato no editor»).
       - run: npx tauri build
+        env:
+          VITE_ENVATO: "1"
       - uses: actions/upload-artifact@v4
         with:
           name: hn-estudio-windows

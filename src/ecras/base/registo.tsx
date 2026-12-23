@@ -138,7 +138,7 @@ export interface NoSitio {
 export const NOS_SITIOS: { onde: "hoje" | "filmar" | "entregar"; fim?: boolean; Componente: ComponentType<NoSitio> }[] = [
   { onde: "hoje", Componente: MontarEmLote }, // olhos
   { onde: "hoje", Componente: OQueAIaAprendeu }, // olhos
-  { onde: "hoje", Componente: ContaDaEnvato }, // Envato: escondida
+  { onde: "hoje", Componente: ContaDaEnvato }, // Envato: só para quem o Hub deixar
   { onde: "filmar", Componente: ConferirAntesDeDesmontar }, // olhos
   { onde: "entregar", Componente: VerificacaoFinal }, // olhos
   { onde: "entregar", Componente: EspectadorCritico }, // olhos

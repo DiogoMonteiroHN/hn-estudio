@@ -107,10 +107,10 @@ Não é a arte: `drive_file_id` num reels continua a ser o vídeo. Sem capa, tud
 **Falta, por esta ordem:** (1) um post de teste para confirmar que a capa aparece; (2) o editor passar a gravar o id ao
 subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 
-## Envato no editor (22/12/2026 — escondida; falta a Envato aceitar por escrito uma aplicação nossa)
+## Envato no editor (à mostra desde 23/12/2026, a pedido do Diogo)
 - **Só quem estiver em `editor_envato_pessoas`, no Hub, a pode ligar e ver** (decisão do Diogo, 22/12/2026: a conta é usada por uma pessoa só).
-  A lista nasce vazia. O Hub decide; o editor só esconde. Liga-se em **Hoje**. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
-- **Dois interruptores, ambos desligados:** `VITE_ENVATO=1` ao compilar mostra os cartões; no Hub, `editor_envato_config.ligada`.
+  O Hub decide; o editor só esconde. Liga-se em **Hoje**. O Hub (função `editor-envato`) guarda a autorização e fala com a Envato; o editor nunca a vê.
+- **Dois interruptores:** `VITE_ENVATO=1` ao compilar (os instaladores trazem-no, em `windows.yml`) e, no Hub, `editor_envato_config.ligada`.
 - A volta do navegador chega a `127.0.0.1` (portas 47811 a 47813, `src-tauri/src/hub/envato.rs`) e o editor entrega-a ao Hub com a
   sessão de quem começou: assim, um link começado por outra pessoa não liga a conta de ninguém à dela.
 - **Onde se usa** (`src/ecras/envato/`): em Som, música, efeitos e voz; em Plano, imagem e vídeo de ambiente. Procura-se por palavras ou pelo
@@ -126,20 +126,17 @@ subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 - **Para a IA que monta** propor ambiente: `pedirAmbiente()` em `src/ecras/envato/pedido.ts`. Preenche o cartão; não gasta nem põe nada.
 - 🔴 **Por provar:** só correu contra uma Envato a fingir. Os nomes e campos das ferramentas verdadeiras não se conhecem.
 
-### Para ligar, por esta ordem
-1. O Diogo recebe a resposta **escrita** da Envato: aceita uma aplicação nossa, o ficheiro vem no pedido, e se cobre anúncios pagos.
-2. Hub: juntar o ramo `claude/editor-envato` ao `main`, aplicar `20261222280000_editor_envato.sql` e publicar a função `editor-envato`.
-3. Compilar uma versão do editor com `VITE_ENVATO=1` e instalá-la no computador de quem vai usar a Envato.
-4. Na base do Hub, pôr essa pessoa na lista e ligar o interruptor (o id é o dela no Hub; não se escreve neste repositório):
-   `insert into public.editor_envato_pessoas (user_id) values ('<id>');` e
-   `update public.editor_envato_config set ligada = true;`
-5. É **essa pessoa**, e mais ninguém, que faz a primeira ligação, em Hoje, com a conta Envato dela: é aí que se regista a nossa
-   aplicação na Envato.
-6. Ver a lista verdadeira das ferramentas (juntar nesse dia uma forma de a ver) e acertar, só em `_shared/editorEnvato.ts`: `MAPA`, `lerItem`,
-   `lerFicheiro`, `lerCusto`, `lerTrabalho` e `porqueRecusou`, com o servidor a fingir dos testes igual a ela. Publicar outra vez.
-7. A mesma pessoa faz os ensaios, no computador dela: um item de cada tipo e uma geração barata. Conferir preço dito, créditos gastos, licença, certificado e o vídeo exportado.
-8. Pôr `VITE_ENVATO: "1"` no passo `npx tauri build` de `.github/workflows/windows.yml`: os instaladores seguintes trazem-na, e continua a
-   ver-se só para quem está na lista.
+### O que falta, por esta ordem
+1. A pessoa que está na lista entra na conta Envato dela, em Hoje: «Ligar a minha conta». É aí que se regista a nossa aplicação na Envato.
+   Lido a 23/12/2026 no que a Envato publica (`/.well-known/`): aceita registo de aplicações, sem segredo, com PKCE, como fazemos. **Não se sabe**
+   se aceita a volta a `127.0.0.1` nem uma aplicação que não esteja nas que ela nomeia: vê-se nesse primeiro login.
+2. Esse login guarda a lista verdadeira das ferramentas em `editor_envato_config.ferramentas`. Com ela acerta-se, só em `_shared/editorEnvato.ts` do Hub:
+   `MAPA`, `lerItem`, `lerFicheiro`, `lerCusto`, `lerTrabalho` e `porqueRecusou`, com o servidor a fingir dos testes igual. Publicar outra vez.
+   **Até lá, procurar, licenciar e gerar respondem «A Envato mudou a forma de pedir isto»**, sem gastar nada.
+3. A mesma pessoa faz os ensaios, no computador dela: um item de cada tipo e uma geração barata. Conferir preço dito, créditos gastos, licença,
+   certificado e o vídeo exportado.
+4. Resposta **escrita** da Envato, antes de usar o que vier dela num vídeo publicado: aceita uma aplicação nossa, e a licença cobre anúncios pagos?
 
+Pôr alguém na lista: `insert into public.editor_envato_pessoas (user_id) values ('<id>');` (o id é o do Hub; não se escreve neste repositório).
 Para desligar tudo de repente: `editor_envato_config.ligada = false`. Para tirar alguém: primeiro essa pessoa
 desliga a conta em Hoje (fora da lista deixa de ver o cartão), e só depois se apaga a linha dela.

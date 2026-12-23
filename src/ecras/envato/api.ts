@@ -5,7 +5,7 @@ import { testeGanchos } from "../corte/api";
 import type { Musica } from "../corte/projecto";
 import type { Contagem } from "../ritmo/api";
 
-/** Escondida até a Envato aceitar por escrito uma aplicação nossa. O Hub tem o seu próprio interruptor. */
+/** Ligada nos instaladores (`windows.yml`). Quem a vê decide-o o Hub, que tem o seu próprio interruptor. */
 const ENVATO = import.meta.env.VITE_ENVATO === "1";
 /** Esta versão traz a Envato? Também nos testes automáticos, que têm uma a fingir (`HN_TESTE_ENVATO`). */
 export function useInterruptor(): boolean {
