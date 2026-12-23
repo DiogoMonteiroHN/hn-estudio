@@ -10,7 +10,7 @@ import { mostrarTrecho } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { AprenderComEsta } from "./Aprendido";
 import { listen } from "@tauri-apps/api/event";
-import { acabarOsPlanos } from "./acabarOsPlanos";
+import { acabarOVideo } from "./acabarOVideo";
 import { type ProgressoDaIa, iaEstado, iaMontar, iaMontarCusto } from "./api";
 import { comMontagem, escolhasDoTrecho, responder, trancar, trocar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
@@ -25,6 +25,8 @@ interface Montar {
   aMontar: boolean;
   avisos: string[];
   custou: number | null;
+  /** O que se está a acabar, já com os planos montados. */
+  texto?: string;
 }
 const NADA: Montar = { aMontar: false, avisos: [], custou: null };
 const estados = new Map<string, Montar>();
@@ -108,8 +110,11 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
     edicao.mudarCorte(nome, f).then((a) => a.length > 0 && setErro(a.join(" "))).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
   };
   const outraVez = async () => {
-    await montarProjecto(projecto, edicao.mudarCorte, temIa === true);
-    await acabarOsPlanos(id, caminho);
+    const r = await montarProjecto(projecto, edicao.mudarCorte, temIa === true);
+    mudar(id, { ...NADA, aMontar: true });
+    const fim = await acabarOVideo({ id, caminho, comIa: temIa === true, primeira: false, dizer: (texto) => mudar(id, { ...NADA, aMontar: true, texto }) })
+      .catch((e) => ({ avisos: [`Ficou montado, mas por acabar: ${String(e)}`], custou: 0 }));
+    mudar(id, { aMontar: false, avisos: [...r.avisos, ...fim.avisos], custou: r.custou + fim.custou || null });
   };
   const falta = escolhas.length > 0 ? faltaDizer(projecto, fichaDe(projecto.objectivo.codigo)) : [];
   const total = clipsDeVideo(projecto).reduce((s, c) => s + duracaoDoClip(c), 0);
@@ -139,7 +144,7 @@ export function EscolhasDaIa({ projecto, caminho, edicao }: NoMontar) {
       <Capitulos projecto={projecto} />
       {decisoes.length > 0 && <AprenderComEsta projecto={projecto} />}
 
-      {m.aMontar && <p className="mut pequeno" role="status">{andamento || "A IA está a montar e a ver de perto os planos que escolheu. Demora um ou dois minutos."}</p>}
+      {m.aMontar && <p className="mut pequeno" role="status">{m.texto || andamento || "A IA está a montar e a ver de perto os planos que escolheu. Demora um ou dois minutos."}</p>}
       <details className="corte-definicoes">
         <summary>{escolhas.length === 0 ? "Montar outra vez" : `Ver ${escolhas.length === 1 ? "a escolha" : `as ${escolhas.length} escolhas`} e porquê`}</summary>
         <div className="corte-pilha">

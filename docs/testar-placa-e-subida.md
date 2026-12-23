@@ -20,7 +20,7 @@ Para o Diogo, com o instalador final. Cerca de 15 minutos de atenção; a subida
    placa». Não leva nomes de ficheiros.
 
 ## 3. Subir um vídeo grande
-1. Carrega em «Montar com a IA», para o bruto entrar na linha do tempo. Basta lá ficar um pedaço: sobe a cópia do
+1. Carrega em «Fazer o vídeo», para o bruto entrar na linha do tempo. Basta lá ficar um pedaço: sobe a cópia do
    bruto inteiro. Num bruto de 15 minutos custa uns 20 a 50 cêntimos de dólar (estimado).
 2. No separador Plano, em «Brutos no Hub», carrega em «Guardar 1 no Hub». Primeiro comprime (pode demorar), depois sobe.
 3. **Certo:** durante a subida aparece quanto falta («faltam cerca de… min»). Se não aparecer, a cópia ficou com menos de 375 MB e

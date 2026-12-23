@@ -1,4 +1,4 @@
-// O trabalho do botão «Montar com a IA», fora do ecrã: continua ao mudar de separador ou de peça.
+// O trabalho do botão «Fazer o vídeo», fora do ecrã: continua ao mudar de separador ou de peça.
 import { useSyncExternalStore } from "react";
 import { FicouPorFazer, montarPeca, type PassoDaMontagem } from "../ia/montarPeca";
 import { pararDeVer } from "../ia/VerBrutos";
@@ -13,9 +13,11 @@ export interface Montagem {
   erro: string | null;
   semOResto: boolean;
   notas: string[];
+  /** O que se está a fazer dentro do passo. */
+  texto: string | null;
   custou: number;
 }
-const NADA: Montagem = { passo: null, aParar: false, erro: null, semOResto: false, notas: [], custou: 0 };
+const NADA: Montagem = { passo: null, aParar: false, erro: null, semOResto: false, notas: [], texto: null, custou: 0 };
 const todas = new Map<string, Montagem>();
 const ouvintes = new Set<() => void>();
 const ler = (id: string) => todas.get(id) ?? NADA;
@@ -42,7 +44,8 @@ export async function montar(x: { id: string; caminho: string; dito: number; com
   const comecou = Date.now();
   try {
     const r = await montarPeca(x.caminho, x.dito, x.comIa, {
-      passo: (passo) => mudar(id, { passo }),
+      passo: (passo) => mudar(id, { passo, texto: null }),
+      dizer: (texto) => mudar(id, { texto }),
       custou: (c) => mudar(id, { custou: antes + c }),
       parou: () => ler(id).aParar,
     }, !x.semOResto);

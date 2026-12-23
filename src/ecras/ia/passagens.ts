@@ -5,9 +5,9 @@ import { comImagem, imagemDoClip } from "../imagem/doClip.ts"; // imagem
 import type { Enquadramento } from "./api";
 import { comPlanoNoVideo } from "./juntar.ts";
 
-/** Junta o que a IA escolheu sobre `base`. `null` se entretanto os planos ou as escolhas mudaram: já não encaixa. */
+/** Junta o que a IA escolheu sobre `base`. `null` se entretanto os planos, a imagem ou as escolhas mudaram: já não encaixa, e apagava o que se fez. */
 export function comEscolhas(p: Projecto, base: Projecto, novo: Projecto): Projecto | null {
-  const chave = (x: Projecto) => JSON.stringify([x.objectivo, clipsDeVideo(x), x.ia.decisoes, x.imagem.transicoes, x.gravacoes]);
+  const chave = (x: Projecto) => JSON.stringify([x.objectivo, clipsDeVideo(x), x.ia.decisoes, x.imagem, x.sons, x.gravacoes]);
   if (chave(p) !== chave(base)) return null;
   return { ...p, ia: { ...p.ia, decisoes: novo.ia.decisoes }, imagem: novo.imagem, sons: novo.sons, linha_do_tempo: novo.linha_do_tempo };
 }

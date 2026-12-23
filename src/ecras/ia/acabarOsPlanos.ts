@@ -8,17 +8,19 @@ import { acertarMarca } from "../motion/MarcaNoVideo";
 import { iaEnquadrar } from "./api";
 import { comEnquadramento } from "./passagens";
 
-/** Devolve o que fez, em frases. */
-export async function acabarOsPlanos(id: string, caminho: string, parou: () => boolean = () => false): Promise<string[]> {
-  const notas: string[] = [];
+/** Devolve o que fez e o que ficou por fazer, em frases. */
+export async function acabarOsPlanos(id: string, caminho: string, parou: () => boolean = () => false): Promise<{ feito: string[]; avisos: string[] }> {
+  const feito: string[] = [];
+  const avisos: string[] = [];
   const p = parou() ? null : await alterarProjecto(caminho, id, (x) => x);
-  const firmes = !p ? 0 : await estabilizarTodos(p, caminho, "ia", parou).catch(() => 0);
-  if (firmes > 0) notas.push(firmes === 1 ? "Estabilizei 1 plano que tremia" : `Estabilizei ${firmes} planos que tremiam`);
-  if (parou()) return notas;
+  const { firmes, aTremer } = !p ? { firmes: 0, aTremer: 0 } : await estabilizarTodos(p, caminho, "ia", parou).catch(() => ({ firmes: 0, aTremer: 0 }));
+  if (firmes > 0) feito.push(firmes === 1 ? "Estabilizei 1 plano que tremia" : `Estabilizei ${firmes} planos que tremiam`);
+  if (aTremer > 0) avisos.push(aTremer === 1 ? "1 plano ainda treme: não percebi como a câmara mexeu. Vê se vale a pena trocá-lo" : `${aTremer} planos ainda tremem: não percebi como a câmara mexeu. Vê se vale a pena trocá-los`);
+  if (parou()) return { feito, avisos };
   // Depois de estabilizar: isso também amplia, e conta para o sítio da unha.
-  if (await enquadrar(id, caminho).catch(() => false)) notas.push("Pus a unha no mesmo sítio nos vários passos");
-  if (await porMarca(id, caminho).catch(() => false)) notas.push("Pus o logótipo pequeno em baixo");
-  return notas;
+  if (await enquadrar(id, caminho).catch(() => false)) feito.push("Pus a unha no mesmo sítio nos vários passos");
+  if (await porMarca(id, caminho).catch(() => false)) feito.push("Pus o logótipo pequeno em baixo");
+  return { feito, avisos };
 }
 
 /** Escolhe outra vez, com o que está no vídeo agora. Devolve se pôs algum plano no sítio dos outros. */

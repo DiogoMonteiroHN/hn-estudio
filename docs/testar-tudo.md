@@ -17,8 +17,8 @@ Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 ## 1. Um vídeo com a IA (15 minutos, vídeos A)
 1. Entra no Hub, em «Hoje», abre «TESTE editor» e importa os vídeos **A**.
-2. À esquerda há só três coisas: para que é o vídeo, a música e o botão «Montar com a IA». Vê se o objectivo proposto está certo.
-3. Anota o custo e o tempo, e carrega em «Montar com a IA». **Certo:** ouve, vê e monta sem mais perguntas de permeio.
+2. À direita há só três coisas: para que é o vídeo, a música e o botão «Fazer o vídeo». Vê se o objectivo proposto está certo.
+3. Anota o custo e o tempo, e carrega em «Fazer o vídeo». **Certo:** ouve, vê e monta sem mais perguntas de permeio.
 4. Vê o vídeo até ao fim. **Diz-me:** que cortes não farias?
 5. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Desfazer» volta atrás.
 6. Em «Mais propostas da IA», pede as transições e movimentos. **Certo:** propõe poucas, com o motivo. **Diz-me:** ajudam ou só enfeitam?
@@ -42,7 +42,7 @@ Num projecto novo, importa o vídeo **B** e monta-o:
 
 ## 3. Uma aula com duas câmaras (15 minutos, vídeos C)
 1. Projecto novo com «aula» no título. Importa os dois vídeos. **Certo:** pergunta «São da mesma aula?».
-2. Escolhe a câmara com o melhor som, confirma, vê a conta e carrega em «Montar com a IA».
+2. Escolhe a câmara com o melhor som, confirma, vê a conta e carrega em «Fazer o vídeo».
 3. Quando estiver em «Ver os vídeos», desliga a internet. **Certo:** diz o que falhou. Liga-a e carrega em «Continuar»: **certo:** não volta a «Ouvir».
 4. Toca o vídeo e troca com as teclas **1** e **2**. **Certo:** o som nunca pára.
 5. **O mais importante:** a boca e as mãos batem certo com o som nas duas câmaras? Se não, diz-me quanto falha.
@@ -52,7 +52,7 @@ Num projecto novo, importa o vídeo **B** e monta-o:
 1. Volta a «TESTE editor» e importa o vídeo **D**. Abre logo o Gestor de Tarefas (Ctrl+Shift+Esc), em Desempenho.
    Tira uma imagem com o Processador e a GPU.
 2. Quando acabar, em «Passo a passo e definições», «Este computador», carrega em «Ensaiar este computador» e cola-me o resultado.
-3. Na linha do tempo tem de haver um pedaço do vídeo **D**: carrega em «Montar com a IA» (20 a 50 cêntimos, estimado).
+3. Na linha do tempo tem de haver um pedaço do vídeo **D**: carrega em «Fazer o vídeo» (20 a 50 cêntimos, estimado).
 4. Em Plano, «Brutos no Hub», guarda-os no Hub. A meio da subida **fecha o editor**, abre-o e carrega outra vez.
    **Certo:** continua perto de onde estava.
 5. No Drive, na pasta da peça: há um só ficheiro desse vídeo e, em Partilhar, «Acesso geral» diz **Restrito**.

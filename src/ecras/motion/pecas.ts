@@ -96,7 +96,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
   });
 }
 
-/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, num de produto. Nada se põe sozinho. */
+/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, num de produto. */
 export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
   const ja = pecasNoVideo(p);
@@ -129,6 +129,18 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
     por("passo", nome, c.posicao_ms);
   }
   return v.length > 1 ? v.map((x) => x.s) : [];
+}
+
+/**
+ * As frases do vídeo como a IA as propõe agora, no lugar das que ela tinha posto. As que o Davi escreveu ou mudou ficam, e não se
+ * põe outra por cima delas. Só frases: um capítulo ou um passo com o nome errado ensina mal, e continua a pedir confirmação.
+ */
+export function comFrasesDaIa(p: Projecto, novoId: () => string): Projecto {
+  const pecas = p.motion.pecas ?? [];
+  const minhas = pecas.filter((x) => !(x.tipo === "frase" && x.por === "ia"));
+  const base = minhas.length === pecas.length ? p : comPecas(p, minhas);
+  const novas = proporPecas(base).filter((x) => x.tipo === "frase");
+  return novas.length === 0 ? base : comPecas(base, [...minhas, ...novas.map(({ de: _, ...s }) => novaPeca(s, "ia", novoId()))]);
 }
 
 // ── O detalhe em grande plano ──

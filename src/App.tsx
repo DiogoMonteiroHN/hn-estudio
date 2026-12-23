@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { aplicarTema, escolherTema, temaInicial, type NomeTema } from "./tema/tokens";
 import { Moldura } from "./ecras/base/Moldura";
 import { Protegido } from "./ecras/base/Lugar";
@@ -27,7 +27,10 @@ const ECRAS: Record<string, { ecra: ComponentType; sitio: Sitio }> = {
 export default function App() {
   const [ecra, setEcra] = useState("hoje");
   const [separador, setSeparador] = useState<Separador>("plano");
+  const [aEditar, mudarAEditar] = useState(false);
   const [peca, setPeca] = useState<PecaNaFila | null>(null);
+  const aberta = useRef(peca);
+  aberta.current = peca;
   const [tema, setTema] = useState<NomeTema>(() => {
     const t = temaInicial();
     aplicarTema(t);
@@ -39,7 +42,12 @@ export default function App() {
   const ir = useCallback((destino: string, novaPeca?: PecaNaFila | null) => {
     const onde = paraOnde(destino);
     setEcra(onde.ecra in ECRAS ? onde.ecra : "hoje");
-    if (onde.separador) setSeparador(onde.separador);
+    if (onde.separador) {
+      setSeparador(onde.separador);
+      mudarAEditar(true);
+    } else if (novaPeca !== undefined && novaPeca?.id !== aberta.current?.id) {
+      mudarAEditar(false);
+    }
     if (novaPeca !== undefined) setPeca(novaPeca);
   }, []);
 
@@ -53,8 +61,8 @@ export default function App() {
   useEffect(() => exporNavegacao(ir, mudarTema, () => onde), [ir, mudarTema, onde]);
 
   const nav = useMemo<Navegacao>(
-    () => ({ ecra, separador, mudarSeparador: setSeparador, peca, ir, tema, mudarTema, ligacaoHub }),
-    [ecra, separador, peca, ir, tema, mudarTema, ligacaoHub],
+    () => ({ ecra, separador, mudarSeparador: setSeparador, aEditar, mudarAEditar, peca, ir, tema, mudarTema, ligacaoHub }),
+    [ecra, separador, aEditar, peca, ir, tema, mudarTema, ligacaoHub],
   );
   const { ecra: Ecra, sitio } = ECRAS[ecra];
 

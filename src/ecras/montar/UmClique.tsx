@@ -1,0 +1,128 @@
+// A vista em que o Montar abre: o vídeo e, ao lado, uma coisa de cada vez. Importar, «Fazer o vídeo», e o vídeo pronto.
+// «Editar» abre as ferramentas todas (Montar.tsx). As partes são as mesmas dos dois lados: aqui só se escolhe quais se mostram agora.
+import { Botao } from "../base/componentes";
+import { Protegido } from "../base/Lugar";
+import { useNavegacao } from "../base/navegacao";
+import { MesmaAula } from "../camaras/MesmaAula";
+import { duracao } from "../corte/api";
+import { clipsDeVideo } from "../corte/edicao";
+import { AnalisarBrutos, SugestoesDoCorte } from "../corte/PrimeiroCorte";
+import { EscolhasDaIa } from "../ia/EscolhasDaIa";
+import { useLote } from "../ia/lote";
+import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo";
+import { PedirMudancas } from "../ia/PedirMudancas";
+import { DesenharMarca } from "../motion/MarcaNoVideo";
+import { DesenharElementos } from "../motion/Motion";
+import { DesenharPecas, PecasPostas } from "../motion/PecasEntrePartes";
+import { SeguirAMusica } from "../ritmo/Batidas";
+import { EstiloEMusica } from "../ritmo/EstiloEMusica";
+import { ChegouDaPasta } from "../ritmo/PastaVigiada";
+import { jaMontado } from "./aSeguir";
+import { BrutosDoProjecto } from "./Brutos";
+import type { NoMontar } from "./contexto";
+import { FazerOutraVez, MontarComIa } from "./MontarComIa";
+import { useMontagem } from "./montagem";
+import { estaPronto, oQueLeva, tamanho } from "./pronto";
+import { useASeguir } from "./useASeguir";
+
+/** Trabalham sem mostrar nada (a pasta vigiada só quando chega um ficheiro): sem elas a música, os textos e o logótipo não se acertavam. */
+const SEMPRE = [SeguirAMusica, DesenharPecas, DesenharMarca, DesenharElementos, ChegouDaPasta];
+
+export function UmClique({ montar }: { montar: NoMontar }) {
+  return (
+    <div className="um-clique">
+      {SEMPRE.map((C, i) => <Protegido key={i}><C {...montar} /></Protegido>)}
+      <Protegido><Agora {...montar} /></Protegido>
+    </div>
+  );
+}
+
+function Agora(montar: NoMontar) {
+  const { projecto: p, caminho } = montar;
+  const { passo, titulo, texto } = useASeguir(p);
+  const m = useMontagem(p.id);
+  const naFila = useLote().fila.some((x) => x.caminho === caminho && x.estado.startsWith("a_"));
+
+  if (m.passo || naFila) {
+    return (
+      <>
+        <Titulo titulo="A fazer o vídeo" texto="Podes continuar noutra coisa: o trabalho não pára." />
+        <MontarComIa {...montar} />
+      </>
+    );
+  }
+  if (passo === "importar") {
+    return (
+      <>
+        <Titulo titulo="Importa o que filmaste" texto="Do cartão, do disco externo ou da rede. O resto faz-se com um botão." />
+        <BrutosDoProjecto {...montar} />
+      </>
+    );
+  }
+  if (estaPronto(p, passo)) return <Pronto {...montar} />;
+  if (jaMontado(p)) {
+    return (
+      <>
+        <Titulo titulo={titulo} texto={passo === "analisar" ? "Ouve-o para o poderes usar no vídeo." : texto} />
+        {passo === "responder" && <><MesmaAula {...montar} /><EscolhasDaIa {...montar} /></>}
+        {passo === "decidir" && <SugestoesDoCorte {...montar} />}
+        {passo === "analisar" && <AnalisarBrutos {...montar} />}
+      </>
+    );
+  }
+  return (
+    <>
+      <Titulo titulo={passo === "responder" ? titulo : "Está tudo a postos"} texto={passo === "responder" ? texto : "Confirma para que é o vídeo, escolhe a música, se levar, e carrega no botão."} />
+      <MesmaAula {...montar} />
+      <details className="um-clique-brutos">
+        <summary>{p.brutos.length === 1 ? "1 vídeo importado" : `${p.brutos.length} vídeos importados`}, {duracao(p.brutos.reduce((s, b) => s + b.media.duracao_ms, 0))}. Juntar ou tirar</summary>
+        <BrutosDoProjecto {...montar} />
+      </details>
+      <ObjectivoDoVideo {...montar} />
+      <EstiloEMusica {...montar} />
+      <MontarComIa {...montar} />
+    </>
+  );
+}
+
+const Titulo = ({ titulo, texto }: { titulo: string; texto: string }) => (
+  <div className="um-clique-titulo" role="status">
+    <h2>{titulo}</h2>
+    <p className="mut">{texto}</p>
+  </div>
+);
+
+function Pronto(montar: NoMontar) {
+  const { projecto: p, edicao } = montar;
+  const nav = useNavegacao();
+  const { notas, erro } = useMontagem(p.id);
+  const leva = oQueLeva(p);
+  const temFrases = (p.motion.pecas ?? []).length > 0;
+  const vazio = clipsDeVideo(p).length === 0;
+  return (
+    <>
+      <Titulo titulo={vazio ? "O vídeo ficou sem planos" : "O vídeo está pronto"} texto={vazio ? "Abre «Editar» para pores planos, ou faz outra vez." : `${tamanho(p)}. ${temFrases ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim"} antes de o exportares.`} />
+      {erro && <p className="corte-aviso" role="alert">Não fiz outra vez: {erro} O vídeo de antes ficou como estava.</p>}
+      {notas.map((x) => <p key={x} className="corte-aviso">{x.replace(/\.$/, "")}.</p>)}
+      {leva.length > 0 && <ul className="um-clique-leva" aria-label="O que o vídeo leva">{leva.map((x) => <li key={x}>{x}</li>)}</ul>}
+      <div className="um-clique-botoes">
+        <Botao variante="principal" grande disabled={vazio} onClick={() => nav.ir("entregar")}>Exportar</Botao>
+        <Botao grande onClick={() => nav.mudarAEditar(true)}>Editar</Botao>
+      </div>
+      {temFrases && (
+        <section className="cartao corte-pilha" aria-label="Lê o que está escrito">
+          <div className="corte-pilha-curta">
+            <h2>Lê o que está escrito no vídeo</h2>
+            <span className="mut pequeno">Foi a IA que escreveu, pelo que viu. Corrige aqui, ou tira.</span>
+          </div>
+          <PecasPostas projecto={p} editar={(nome, f) => edicao.editar(nome, f).catch(console.warn)} />
+        </section>
+      )}
+      <section className="cartao corte-pilha" aria-label="Mudar alguma coisa">
+        <h2>Queres mudar alguma coisa?</h2>
+        <PedirMudancas {...montar} />
+      </section>
+      <FazerOutraVez {...montar} />
+    </>
+  );
+}

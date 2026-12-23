@@ -12,7 +12,7 @@ export interface Peca {
   caminho: string;
   projecto: Projecto;
 }
-export type EstadoNaFila = "a_espera" | "a_ouvir" | "a_ver" | "a_montar" | "feita" | "falhou" | "parada";
+export type EstadoNaFila = "a_espera" | "a_ouvir" | "a_ver" | "a_montar" | "a_acabar" | "feita" | "falhou" | "parada";
 export interface NaFila {
   caminho: string;
   titulo: string;
@@ -79,7 +79,7 @@ export function pararLote() {
 }
 
 async function montarUma(caminho: string, dito: number, comIa: boolean) {
-  const { notas, custou } = await montarPeca(caminho, dito, comIa, {
+  const { notas, feito, custou } = await montarPeca(caminho, dito, comIa, {
     passo: (estado) => mudar(caminho, { estado }),
     custou: (custou) => mudar(caminho, { custou }),
     parou: () => aParar,
@@ -89,7 +89,7 @@ async function montarUma(caminho: string, dito: number, comIa: boolean) {
       actual = p.id;
     },
   });
-  mudar(caminho, { estado: "feita", nota: notas.join(". "), custou });
+  mudar(caminho, { estado: "feita", nota: [...notas, ...feito].join(". "), custou });
 }
 
 /** `dito`: o custo que se mostrou para cada peça. */

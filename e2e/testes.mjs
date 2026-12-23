@@ -633,12 +633,17 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await separador(browser, "Efeitos");
     await browser.execute(() => document.querySelector(".visor-regua").focus());
     await browser.keys("Home");
-    for (const n of ["Brilho", "Pó de brilho"]) {
-      if ((await clicarBotao(browser, n)) !== "ok") throw new Error(`efeito «${n}» indisponível`);
-      await browser.waitUntil(() => browser.execute((t) => [...document.querySelectorAll('.im-efeitos button[aria-pressed="true"]')].some((b) => b.textContent.startsWith(t)), n), {
-        timeout: 5000, interval: 100, timeoutMsg: `o efeito «${n}» não ficou ligado`,
-      });
-    }
+    const ligado = (n) => browser.execute((t) => [...document.querySelectorAll('.im-efeitos button[aria-pressed="true"]')].some((b) => b.textContent.startsWith(t)), n);
+    // O brilho só se põe num reflexo verdadeiro: ou fica ligado, ou diz que neste plano não há nenhum. Nunca fica sem resposta.
+    if ((await clicarBotao(browser, "Brilho")) !== "ok") throw new Error("efeito «Brilho» indisponível");
+    let brilho = "";
+    await browser.waitUntil(async () => (brilho = (await ligado("Brilho")) ? "posto" : (await browser.execute(() => /não há nenhum reflexo|Não consegui ver este plano[^]{0,120}/.exec(document.body.innerText)?.[0] ?? ""))) !== "", {
+      timeout: 30_000, interval: 200, timeoutMsg: "o brilho nem se pôs nem disse porquê",
+    });
+    console.log(`[efeitos] brilho: ${brilho}`);
+    if (brilho.startsWith("Não consegui")) throw new Error(brilho);
+    if ((await clicarBotao(browser, "Zoom na batida")) !== "ok") throw new Error("efeito «Zoom na batida» indisponível");
+    await browser.waitUntil(() => ligado("Zoom na batida"), { timeout: 5000, interval: 100, timeoutMsg: "o efeito «Zoom na batida» não ficou ligado" });
     // A luz que segue a unha: carrega-se no meio do vídeo, segue-se e acende-se. Também tem de sair igual.
     await separador(browser, "Luz");
     await esperarTexto(browser, "Luz deste plano", 5000, "o separador Luz não abriu");
@@ -1277,12 +1282,12 @@ async function testarUmSoCaminho(browser, passo, foto) {
     }, CHAVE, antes[1]);
     if (r.falhou) throw new Error(r.falhou);
     await browser.execute(() => window.__hnTeste.ir("montar/plano", { id: "um-so", tipo: "Reel", titulo: "Um só caminho", estado: "em_edicao", prazo: "", resumo: "", destinos: ["reels"], notas: [], faltaFilmar: [] }));
-    await esperarTexto(browser, "Montar sem a IA", 20_000, "não aparece o botão de montar");
+    await esperarTexto(browser, "Fazer o vídeo sem a IA", 20_000, "não aparece o botão de montar");
     await browser.pause(1000);
     const c = await coluna();
     if (c.cartoes.length !== 3 || c.abertos !== 0 || c.grupos.join() !== "Passo a passo e definições") throw new Error(`antes de montar havia mais do que um caminho: ${JSON.stringify(c)}`);
     await foto("96g-um-so-caminho");
-    if ((await clicarBotao(browser, "Montar sem a IA")) !== "ok") throw new Error("botão «Montar sem a IA» indisponível");
+    if ((await clicarBotao(browser, "Fazer o vídeo sem a IA")) !== "ok") throw new Error("botão «Fazer o vídeo sem a IA» indisponível");
     await esperarTexto(browser, "A IA está a montar", 10_000, "não diz que está a montar");
     await browser.waitUntil(async () => (await coluna()).cartoes.includes("As escolhas da IA") || Boolean(await browser.execute(() => document.querySelector(".montar-com-ia [role=alert]"))), {
       timeout: 300_000, interval: 1000, timeoutMsg: "não montou em 5 min",
@@ -1293,6 +1298,26 @@ async function testarUmSoCaminho(browser, passo, foto) {
     const d = await coluna();
     if (d.abertos !== 0 || d.cartoes.some((x) => /Para que é|Estilo e música|Primeiro corte|O que a IA viu/.test(x))) throw new Error(`depois de montar ficou por recolher: ${JSON.stringify(d)}`);
     await foto("96h-um-so-caminho-montado");
+  });
+  await passo("montar · abre simples: o vídeo pronto e um painel; «Editar» abre tudo e «Fechar a edição» volta", async () => {
+    const vista = () => browser.execute(() => ({
+      simples: Boolean(document.querySelector(".um-clique")), separadores: document.querySelectorAll('main [role="tab"]').length,
+      linha: document.querySelectorAll(".corte-pedaco").length, visor: Boolean(document.querySelector(".visor")),
+      sobra: [document.documentElement, ...document.querySelectorAll(".montar-painel, .montar-meio")].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
+    }));
+    if ((await clicarBotao(browser, "Fechar a edição")) !== "ok") throw new Error("botão «Fechar a edição» indisponível");
+    await esperarTexto(browser, "O vídeo está pronto", 10_000, "a vista simples não diz que o vídeo está pronto");
+    const s = await vista();
+    if (!s.simples || s.separadores !== 0 || s.linha !== 0 || !s.visor || s.sobra) throw new Error(`a vista simples não está simples: ${JSON.stringify(s)}`);
+    await foto("96i-simples-pronto");
+    if ((await clicarBotao(browser, "Editar")) !== "ok") throw new Error("botão «Editar» indisponível");
+    await browser.waitUntil(async () => (await vista()).separadores > 0, { timeout: 10_000, interval: 200, timeoutMsg: "«Editar» não abriu as ferramentas" });
+    const e = await vista();
+    if (e.simples || e.linha === 0) throw new Error(`«Editar» não abriu tudo: ${JSON.stringify(e)}`);
+    // Uma peça que se abre começa simples, mesmo vindo de outra em edição.
+    await browser.execute(() => window.__hnTeste.ir("montar", { id: "um-so-2", tipo: "Reel", titulo: "Outra", estado: "em_edicao", prazo: "", resumo: "", destinos: ["reels"], notas: [], faltaFilmar: [] }));
+    await esperarTexto(browser, "Importa o que filmaste", 20_000, "uma peça nova não abre na vista simples");
+    await foto("96j-simples-importar");
   });
   await browser.execute(() => (window.__hnAbrirGrupos = true));
   await browser.execute(() => window.__hnTeste.ir("destino")); // o Montar grava ao sair
@@ -1388,7 +1413,7 @@ async function testarRitmo(browser, passo, foto, pastaExportar) {
     if ((await clicarBotao(browser, "Só o resultado")) !== "ok") throw new Error("não há a receita «Só o resultado»");
     await browser.pause(1500);
     await foto("97-estilo-e-musica");
-    if ((await clicarBotao(browser, "Montar com isto")) !== "ok") throw new Error("não há «Montar com isto»");
+    if ((await clicarBotao(browser, "Ficar com isto")) !== "ok") throw new Error("não há «Ficar com isto»");
     await browser.waitUntil(async () => (await batidasNoEcra(browser)).cortes > 0, {
       timeout: 20_000, interval: 300, timeoutMsg: `nenhum corte foi para a batida: ${JSON.stringify(await batidasNoEcra(browser))}`,
     });

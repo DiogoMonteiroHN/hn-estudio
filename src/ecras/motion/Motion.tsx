@@ -10,6 +10,7 @@ import { alterarProjecto, type ElementoMotion, type PecaDoMotion, type Projecto 
 import type { NoMontar } from "../montar/contexto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { desenharElemento, type Elemento } from "./desenho";
+import { serveNoCartao } from "./fecho";
 import { logoEmBranco } from "./marcaPequena";
 import { alturaDasLegendas, legendasDoVideo, ocupadoEmBaixo, ondeEstaOProduto } from "./sitio";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
@@ -79,6 +80,22 @@ async function logoPequeno(marca: MarcaDoHub, id: string | null) {
   return null;
 }
 
+/** O primeiro logótipo que se vê bem no cartão branco do fim; `null` = nenhum. */
+export async function logoDoFecho(marca: MarcaDoHub): Promise<string | null> {
+  const lista = [...logosSemFundo(marca), ...logosDesenhaveis(marca).filter((l) => l.formato.toUpperCase().startsWith("JP"))].slice(0, 8);
+  for (const l of lista) {
+    const img = await carregarLogo(l).catch(() => null);
+    if (!img) continue;
+    const e = 240 / Math.max(img.naturalWidth, img.naturalHeight, 1);
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [Math.max(1, Math.round(img.naturalWidth * e)), Math.max(1, Math.round(img.naturalHeight * e))];
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    if (serveNoCartao(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height)) return l.id;
+  }
+  return null;
+}
+
 const temTexto = (qual: Elemento, e: ElementoMotion) => qual === "fecho" || qual === "marca" || e.texto.trim() !== "";
 
 export function porDesenhar(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca): string | null {
@@ -127,6 +144,46 @@ export function useDaMarca(projecto: Projecto): DaMarca {
   return useMemo(() => ({ estado, cor: coresDeDestaque(estado.tipo === "lida" ? estado.marca : null)[0].hex }), [estado]);
 }
 
+/** Desenha um elemento e guarda-o. Se entretanto lhe mudaram o texto, a cor ou o logo, este desenho não se aproveita. */
+async function guardarElemento(qual: DeSempre, e: ElementoMotion, chave: string, p: Projecto, m: DaMarca, caminho: string): Promise<Rect | null> {
+  const { imagem, rect } = await desenharEGuardar(qual, e, p, m, caminho);
+  // Pelo ficheiro: se entretanto se saiu do ecrã, fica gravado à mesma.
+  await alterarProjecto(caminho, p.id, (q) => {
+    const y = q.motion[qual];
+    const igual = y.texto === e.texto && y.texto_2 === e.texto_2 && y.cor === e.cor && y.logo_id === e.logo_id;
+    return igual ? { ...q, motion: { ...q.motion, [qual]: { ...y, imagem, desenho: chave } } } : q;
+  });
+  return rect;
+}
+
+/** O que não se conseguiu desenhar: não se repete sem que alguma coisa mude. */
+const falhados = new Set<string>();
+
+/** Na vista simples, sem o separador Texto à mão: volta a desenhar o que ficou velho (outro destino, outra cor da marca). Não mostra nada. */
+export function DesenharElementos({ projecto, caminho }: NoMontar) {
+  const m = useDaMarca(projecto);
+  const falta = (["abertura", "nome", "fecho"] as const)
+    .map((qual) => ({ qual, chave: porDesenhar(qual, projecto.motion[qual], projecto, m) }))
+    .find((x) => x.chave && !falhados.has(`${projecto.id} ${x.qual} ${x.chave}`));
+  const agora = useRef({ projecto, falta, m });
+  agora.current = { projecto, falta, m };
+  const qual = falta?.qual;
+  const chave = falta?.chave;
+  useEffect(() => {
+    if (!chave) return;
+    const espera = setTimeout(() => {
+      const x = agora.current;
+      if (!x.falta?.chave) return;
+      const { qual, chave } = x.falta;
+      guardarElemento(qual, x.projecto.motion[qual], chave, x.projecto, x.m, caminho)
+        // Fica por fazer, e o Entregar diz qual.
+        .catch((e) => { falhados.add(`${x.projecto.id} ${qual} ${chave}`); console.warn(e); });
+    }, 350);
+    return () => clearTimeout(espera);
+  }, [qual, chave, caminho]);
+  return null;
+}
+
 export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
   const m = useDaMarca(projecto);
   const estadoMarca = m.estado;
@@ -160,17 +217,10 @@ function CartaoDoElemento({ qual, projecto, caminho, m, mudar }: {
     if (!falta) return;
     const espera = setTimeout(() => {
       const x = agora.current;
-      desenharEGuardar(qual, x.e, x.projecto, x.m, caminho)
-        .then(({ imagem, rect: r }) => {
+      guardarElemento(qual, x.e, falta, x.projecto, x.m, caminho)
+        .then((r) => {
           setRect(r);
           setErro(null);
-          const { texto, texto_2, cor, logo_id } = x.e;
-          // Pelo ficheiro: se entretanto se saiu do ecrã, fica gravado à mesma.
-          return alterarProjecto(caminho, x.projecto.id, (p) => {
-            const y = p.motion[qual];
-            const igual = y.texto === texto && y.texto_2 === texto_2 && y.cor === cor && y.logo_id === logo_id;
-            return igual ? { ...p, motion: { ...p.motion, [qual]: { ...y, imagem, desenho: falta } } } : p;
-          });
         })
         .catch((err) => setErro(`Não ficou pronto: ${err instanceof Error ? err.message : String(err)}`));
     }, 350);

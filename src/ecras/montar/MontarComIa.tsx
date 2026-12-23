@@ -21,9 +21,10 @@ import { lerRitmo, minutosDeMontar } from "./tempoDeMontar";
 const PASSOS: { id: PassoDaMontagem; nome: string }[] = [
   { id: "a_ouvir", nome: "Ouvir o que se diz" },
   { id: "a_ver", nome: "Ver os vídeos" },
-  { id: "a_montar", nome: "Montar" },
+  { id: "a_montar", nome: "Escolher os planos e montar" },
+  { id: "a_acabar", nome: "Acabar: planos firmes, cor, transições e texto" },
 ];
-const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje">, string][] = [["ouvir", "Ouvir"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar"]];
+const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje">, string][] = [["ouvir", "Ouvir"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"]];
 
 export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;
@@ -54,11 +55,11 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
     };
   }, [id, contar, quando]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (feito && !m.passo) {
+  if (feito && !m.passo && !noLote) {
     if (m.notas.length === 0) return null;
-    return <section className="cartao corte-pilha" aria-label="Montar com a IA">{m.notas.map((n) => <p key={n} className="corte-aviso">{n}</p>)}</section>;
+    return <section className="cartao corte-pilha" aria-label="Fazer o vídeo">{m.notas.map((n) => <p key={n} className="corte-aviso">{n}</p>)}</section>;
   }
-  if (m.passo || noLote) return <Andamento passo={m.passo ?? noLote!.estado} aParar={m.aParar} parar={m.passo ? () => pararMontagem(id) : null} />;
+  if (m.passo || noLote) return <Andamento passo={m.passo ?? noLote!.estado} texto={m.texto} aParar={m.aParar} parar={m.passo ? () => pararMontagem(id) : null} />;
 
   const videoMs = brutos.reduce((s, b) => s + b.media.duracao_ms, 0);
   const comecar = (semOResto = false) =>
@@ -67,7 +68,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   const pronto = !esperaPelaAula && brutos.length > 0 && disponivel !== null && !semOuvir && (!temIa || c !== null);
 
   return (
-    <section className="cartao corte-pilha montar-com-ia" aria-label="Montar com a IA">
+    <section className="cartao corte-pilha montar-com-ia" aria-label="Fazer o vídeo">
       {m.erro && (
         <div className="corte-aviso corte-pilha-curta" role="alert">
           <span>{m.erro}</span>
@@ -75,11 +76,11 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
         </div>
       )}
       <Botao variante={passo === "ver" ? "secundario" : "principal"} grande disabled={!pronto} onClick={() => comecar()}>
-        {m.erro ? "Continuar" : disponivel && !temIa ? "Montar sem a IA" : "Montar com a IA"}
+        {m.erro ? "Continuar" : disponivel && !temIa ? "Fazer o vídeo sem a IA" : "Fazer o vídeo"}
       </Botao>
       {m.erro && m.semOResto && <Botao disabled={!pronto} onClick={() => comecar(true)}>Montar sem o que falta</Botao>}
       {brutos.length === 0 ? (
-        <span className="mut pequeno">Ouve, vê e monta o vídeo todo. Primeiro importa o que filmaste.</span>
+        <span className="mut pequeno">Ouve, vê, monta e acaba o vídeo todo. Primeiro importa o que filmaste.</span>
       ) : esperaPelaAula ? (
         <span className="mut pequeno">{esperaPelaAula}</span>
       ) : semOuvir ? (
@@ -96,7 +97,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
       ) : (
         <>
           <span className="mut pequeno">
-            {m.erro ? "O que falta custa" : "Ouve, vê e monta o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo())} min.`}
+            {m.erro ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo())} min.`}
           </span>
           {naoChega && <p className="corte-aviso">Hoje só restam {dolares(c.resta_hoje ?? 0)} para todos: pode parar a meio. Amanhã continuas daí.</p>}
           <details className="corte-definicoes" open={videoMs >= LONGO_MS}>
@@ -114,8 +115,38 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   );
 }
 
+/** Outra montagem do mesmo material: só se paga montar e acabar. O que se trancou, desfez ou respondeu fica. */
+export function FazerOutraVez({ projecto, caminho }: NoMontar) {
+  const { id, brutos } = projecto;
+  const disponivel = useDisponivel();
+  const temIa = disponivel?.ia === null;
+  const aMao = projecto.linha_do_tempo.editada_a_mao;
+  const [c, setC] = useState<CustoTotal | null>(null);
+  useEffect(() => {
+    if (!temIa || aMao) return;
+    let vivo = true;
+    void iaCustoTotal(projecto).then((x) => vivo && setC(x)).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [id, temIa, aMao, projecto.objectivo.codigo, brutos.length, projecto.ia.planos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (aMao) return <p className="mut pequeno">Já mexeste nos cortes à mão, por isso a IA não os refaz. Em «Editar», «Voltar ao corte automático» deixa-a fazer outra vez.</p>;
+  const videoMs = brutos.reduce((s, b) => s + b.media.duracao_ms, 0);
+  return (
+    <div className="corte-pilha-curta">
+      <div>
+        <Botao variante="fantasma" disabled={disponivel === null || (temIa && c === null)}
+          onClick={() => void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0), comIa: temIa, semOResto: false, videoMs, inteira: false })}>
+          Fazer outra vez
+        </Botao>
+      </div>
+      <span className="mut pequeno">{c && `Custa cerca de ${dolares(c.total)}. `}O que trancaste, desfizeste ou respondeste fica como está.</span>
+    </div>
+  );
+}
+
 /** Em que passo vai. O andamento de cada um chega pelos mesmos avisos dos cartões soltos. */
-function Andamento({ passo, aParar, parar }: { passo: string; aParar: boolean; parar: (() => void) | null }) {
+function Andamento({ passo, texto, aParar, parar }: { passo: string; texto: string | null; aParar: boolean; parar: (() => void) | null }) {
   const [a, setA] = useState<{ texto: string; fraccao: number | null } | null>(null);
   useEffect(() => {
     setA(null);
@@ -125,7 +156,7 @@ function Andamento({ passo, aParar, parar }: { passo: string; aParar: boolean; p
   }, [passo]);
   const n = PASSOS.findIndex((x) => x.id === passo);
   return (
-    <section className="cartao corte-pilha montar-com-ia" aria-label="Montar com a IA">
+    <section className="cartao corte-pilha montar-com-ia" aria-label="Fazer o vídeo">
       {n < 0 && <h2>À espera da vez, em Hoje</h2>}
       <ol className="montar-passos">
         {PASSOS.map((x, i) => (
@@ -138,7 +169,7 @@ function Andamento({ passo, aParar, parar }: { passo: string; aParar: boolean; p
       {n >= 0 && (
         <div className="corte-pilha-curta" role="status">
           <div className="corte-barra"><div className={a?.fraccao == null ? "indeterminada" : ""} style={{ width: a?.fraccao == null ? "30%" : `${Math.round(a.fraccao * 100)}%` }} /></div>
-          <span className="mut pequeno">{aParar ? "Pára no fim deste passo…" : (a?.texto ?? "A começar")}</span>
+          <span className="mut pequeno">{aParar ? "Pára no fim deste passo…" : `${(texto ?? a?.texto ?? "A começar").replace(/\.$/, "")}.`}</span>
         </div>
       )}
       {parar && <div><Botao disabled={aParar} onClick={parar}>Parar</Botao></div>}

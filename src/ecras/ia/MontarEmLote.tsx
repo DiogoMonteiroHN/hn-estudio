@@ -11,6 +11,7 @@ const NOMES: Record<EstadoNaFila, string> = {
   a_ouvir: "A ouvir",
   a_ver: "A ver",
   a_montar: "A montar",
+  a_acabar: "A acabar",
   feita: "Pronta para veres",
   falhou: "Não montou",
   parada: "Parada",

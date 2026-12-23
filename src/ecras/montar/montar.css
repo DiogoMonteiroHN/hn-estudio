@@ -93,3 +93,20 @@
 .montar-grupo:not(:has(section)) { display: none; }
 .montar-grupo > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--mut); padding: 2px 4px; }
 .montar-grupo-dentro { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+
+/* A vista simples (UmClique.tsx): o vídeo grande e uma coluna só, com uma coisa de cada vez. */
+.montar-corpo.simples { grid-template: "meio painel" minmax(0, 1fr) / minmax(0, 1fr) clamp(340px, 32vw, 460px); }
+.um-clique { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.um-clique > * { flex-shrink: 0; }
+.um-clique .cartao { padding: 16px; }
+.um-clique .botao { white-space: normal; }
+.um-clique-titulo { display: flex; flex-direction: column; gap: 4px; }
+.um-clique-titulo h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.um-clique-brutos > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.um-clique-brutos[open] > summary { margin-bottom: 10px; }
+.um-clique-leva { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.um-clique-leva li { padding: 4px 10px; border-radius: 99px; background: var(--lane); }
+.um-clique-botoes { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+/* As frases lêem-se inteiras: o campo ocupa a linha e os botões ficam por baixo. */
+.um-clique .motion-peca { grid-template-columns: auto auto minmax(0, 1fr); }
+.um-clique .motion-peca > .motion-campo { grid-column: 1 / -1; }

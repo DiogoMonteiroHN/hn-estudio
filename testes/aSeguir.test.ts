@@ -20,8 +20,8 @@ test("importar, montar, ver: até haver montagem o caminho é um só", () => {
   assert.equal(aSeguir(projecto(["a"], [], [])).passo, "montar");
   assert.equal(aSeguir(projecto(["a"], ["a"], ["pendente", "aceite"])).passo, "montar");
   assert.equal(aSeguir(projecto(["a"], ["a"], ["aceite", "recusada"])).passo, "ver");
-  assert.match(aSeguir(projecto(["a"], [], []), true).texto, /«Montar com a IA»/);
-  assert.match(aSeguir(projecto(["a"], [], []), false).texto, /«Montar sem a IA»/);
+  assert.match(aSeguir(projecto(["a"], [], []), true).texto, /«Fazer o vídeo»/);
+  assert.match(aSeguir(projecto(["a"], [], []), false).texto, /«Fazer o vídeo sem a IA»/);
 });
 
 test("um vídeo juntado depois de montar não passa à frente do que está por decidir", () => {

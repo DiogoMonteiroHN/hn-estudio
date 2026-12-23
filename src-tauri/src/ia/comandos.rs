@@ -441,7 +441,14 @@ fn custo_de_montar(p: &Projecto) -> f64 {
     let a = objectivo::afinacao(p);
     let p = montar::sem_o_que_a_ia_pode_refazer(p, &a);
     let v = montar::pedacos(&p, &a);
-    if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) + conferir::custo(&p, &v) }
+    let montar = if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) + conferir::custo(&p, &v) };
+    montar + custo_de_acabar(v.len())
+}
+
+/// As transições e os movimentos, que se escolhem logo a seguir à montagem (`src/ecras/ia/acabarOVideo.ts`): ainda não há planos,
+/// conta-se pelos pedaços que podem lá ficar. ⚠️ Por acertar com a primeira montagem paga.
+fn custo_de_acabar(pedacos: usize) -> f64 {
+    if pedacos < 2 { 0.0 } else { custo::estimar_texto(2400 + 300 * pedacos.min(60), 8) }
 }
 
 /// O que custa preparar o que falta, passo a passo, em dólares. O que já está feito vale zero.
@@ -487,6 +494,7 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
             let pedacos = segundos * 2 / 9;
             (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum::<f64>()
                 + conferir::custo_pela_duracao(&projecto, ms)
+                + custo_de_acabar(pedacos)
         } else {
             custo_de_montar(&projecto)
         };

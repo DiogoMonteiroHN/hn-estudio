@@ -39,7 +39,7 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
     return {
       passo: "montar",
       titulo: temIa ? "Deixa a IA montar o vídeo" : "Monta o vídeo",
-      texto: `Escolhe a música, se o vídeo levar, e carrega em «${temIa ? "Montar com a IA" : "Montar sem a IA"}».`,
+      texto: `Escolhe a música, se o vídeo levar, e carrega em «${temIa ? "Fazer o vídeo" : "Fazer o vídeo sem a IA"}».`,
     };
   }
   if (porDecidir > 0) {

@@ -10,7 +10,7 @@ Para o Diogo, com o Hub e o Drive verdadeiros. Cerca de 10 minutos, mais o tempo
 
 ## 1. Guardar
 1. Entra no editor com a tua conta do Hub e abre «TESTE editor» na lista de Hoje.
-2. Importa o vídeo e carrega em «Montar com a IA». Diz o custo antes; ouvir, ver e montar é pago (é um vídeo curto).
+2. Importa o vídeo e carrega em «Fazer o vídeo». Diz o custo antes; ouvir, ver e montar é pago (é um vídeo curto).
 3. Espera um minuto sem mexer. **Certo:** no topo do Montar aparece «Guardado no Hub há…».
 4. No separador Plano, no cartão «Brutos no Hub», carrega em «Guardar 1 no Hub». **Certo:** «1 bruto guardado no Hub».
 

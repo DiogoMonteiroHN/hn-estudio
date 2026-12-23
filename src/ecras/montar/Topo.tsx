@@ -4,6 +4,8 @@ import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { mudarDestino } from "../corte/cadencia";
 import { DESTINOS_ESCOLHIVEIS, destinoDoProjecto } from "../corte/destino";
+import { useMontagem } from "./montagem";
+import { estaPronto } from "./pronto";
 import { useASeguir } from "./useASeguir";
 import type { Edicao } from "../corte/edicaoDoProjecto";
 import type { EstadoGravacao, Projecto } from "../corte/projecto";
@@ -31,10 +33,14 @@ export function Topo(props: {
   reabrir: () => void;
   avisoDestino: string | null;
   mudouDestino: () => void;
+  aEditar: boolean;
+  mudarAEditar: (sim: boolean) => void;
 }) {
   const { projecto: p, estado, edicao } = props;
   const nav = useNavegacao();
   const { passo } = useASeguir(p);
+  const aTrabalhar = useMontagem(p.id).passo !== null;
+  const pronto = estaPronto(p, passo) && !aTrabalhar;
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000);
@@ -110,8 +116,10 @@ export function Topo(props: {
       <div className="montar-accoes">
         <Botao onClick={() => andar("desfazer")} disabled={!feito} title={feito ? `Desfazer: ${feito.nome} (Ctrl+Z)` : "Nada para desfazer"}>Desfazer</Botao>
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>
+        {/* Com o vídeo pronto, «Editar» está ao lado de «Exportar». */}
+        {(props.aEditar || !pronto) && <Botao onClick={() => props.mudarAEditar(!props.aEditar)} title={props.aEditar ? "Volta ao vídeo e ao passo seguinte. O que fizeste fica." : "Abre a linha do tempo e as ferramentas todas"}>{props.aEditar ? "Fechar a edição" : "Editar"}</Botao>}
         {/* Só chama a atenção quando já não há nada por decidir. */}
-        <Botao variante={passo === "ver" || passo === "rever" ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>
+        {props.aEditar && <Botao variante={pronto ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>}
       </div>
       {props.avisoDestino && <p className="corte-aviso corte-largo">{props.avisoDestino}</p>}
       {nota && <p className="corte-aviso corte-largo" role="status">{nota}</p>}

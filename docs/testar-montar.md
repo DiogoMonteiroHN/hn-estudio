@@ -8,9 +8,10 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 
 ## 1. Um vídeo curto (10 minutos)
 1. Em «Montar», começa um projecto com um título verdadeiro (por exemplo, com «passo a passo») e importa dois ou três brutos da Sony.
-2. **Certo:** à esquerda há só o objectivo, a música e o botão «Montar com a IA», com o custo e o tempo. Vê se o objectivo proposto bate certo.
-3. Anota o custo e o tempo, e carrega em «Montar com a IA».
-   **Certo:** mostra os três passos (ouvir, ver, montar) e acaba com o vídeo na linha do tempo.
+2. **Certo:** abre com o vídeo grande e, à direita, só o objectivo, a música e o botão «Fazer o vídeo», com o custo e o tempo. Vê se o objectivo proposto bate certo.
+3. Anota o custo e o tempo, e carrega em «Fazer o vídeo».
+   **Certo:** mostra os quatro passos (ouvir, ver, montar, acabar) e acaba em «O vídeo está pronto», com o que ele leva: planos estabilizados, cor
+   acertada, transições, frases, cartão da marca. «Editar» abre as ferramentas todas; «Fechar a edição» volta.
 4. Diz-me quanto demorou e quanto custou. Da primeira vez o tempo é um palpite.
 5. **A escolha das partes.** Enquanto monta, aparece «A IA está a ver de perto os planos que escolheu». Depois vê o vídeo. **Certo:** não há mãos a
    pôr o produto no sítio, a câmara a focar nem alguém a arrumar a mesa. Nas escolhas pode haver «Tirei a preparação da filmagem» e «Tirei planos
@@ -30,7 +31,7 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 4. Em «Mais propostas da IA», pede as versões e compara-as. **Certo:** diz o custo antes, e ficas com a que escolheres.
 
 ## 3. Se falhar a meio (3 minutos)
-1. Num projecto novo, carrega em «Montar com a IA» e desliga a internet quando estiver em «Ver os vídeos».
+1. Num projecto novo, carrega em «Fazer o vídeo» e desliga a internet quando estiver em «Ver os vídeos».
 2. **Certo:** diz o que falhou e o botão passa a «Continuar».
 3. Liga a internet e carrega em «Continuar». **Certo:** não volta a «Ouvir», e o custo do que falta é menor do que o do princípio.
 
@@ -38,7 +39,7 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 Bastam uns 10 minutos gravados ao mesmo tempo por duas câmaras, de preferência a mexer as mãos e a falar.
 1. Importa os dois vídeos num projecto com «aula» no título.
 2. **Certo:** pergunta «São da mesma aula?». Dá nome às câmaras, escolhe a que tem o melhor som e confirma.
-3. «Montar com a IA». Antes de carregares, vê a conta: numa aula aparece aberta.
+3. «Fazer o vídeo». Antes de carregares, vê a conta: numa aula aparece aberta.
 4. Por baixo do vídeo aparecem as câmaras lado a lado. Com o vídeo parado, carrega em «2»: muda o plano todo.
 5. Toca o vídeo e vai trocando com «1» e «2». **Certo:** a imagem troca dali para a frente e o som nunca pára.
 6. **O mais importante:** olha para a boca e para as mãos em cada câmara. Se a imagem vier antes ou depois do som, diz-me quanto. Acerta-se no

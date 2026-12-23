@@ -8,7 +8,7 @@ Decidido a 22/12/2026 (frente «imagem»). Vale para cor profissional, acabament
 | O quê | Quem faz a conta | No visor | Na exportação |
 |---|---|---|---|
 | Cor (ajuste simples, rodas, curvas, mudar só uma cor) | `imagem/tabelas.rs`: tabelas de cor por clip | WebGL2, `ecras/imagem/motor.ts` | ffmpeg: `lut1d`, `colorchannelmixer`, `lut3d` |
-| Efeitos (zoom, brilho, nome, pó, flash) | `imagem/efeitos.rs`: por fotograma, onde e como se desenha cada coisa; `folhas.rs`: os desenhos | o mesmo programa WebGL2 | `imagem/motor.rs` |
+| Efeitos (zoom, brilho, nome, título) | `imagem/efeitos.rs`: por fotograma, onde e como se desenha cada coisa; `folhas.rs`: os desenhos | o mesmo programa WebGL2 | `imagem/motor.rs` |
 | Luz na unha | `imagem/luz.rs`: a oval e a força em cada fotograma, presa ao caminho da unha | o mesmo programa WebGL2 | `imagem/luz.rs`, depois dos cantos e antes dos efeitos |
 | Pessoa e fundo à parte (`docs/camadas.md`) | `camadas/quadro.rs`: por fotograma, que máscara e que luzes | `ecras/camadas/motor.ts`, numa passagem à parte | `camadas/juntar.rs`, depois da luz e antes dos efeitos |
 | Seguir a unha | `imagem/seguir.rs`, uma vez; o caminho fica no projecto | lê o caminho | lê o caminho |
@@ -73,6 +73,13 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   pessoas diferentes, e o ecrã avisa.
 - **Muda o verniz desses planos,** porque muda a cor toda: o ecrã pede para comparar com o frasco.
 - **Demora:** 4 s para quatro planos.
+- **Sozinha, no vídeo de um clique** (`igualar::imagem_igualar_sozinho`, com `cor_igual` na ficha): compara pela pele e, sem pele, pelo branco das tampas
+  e dos rótulos. Só corre nos objectivos em que a cor dos planos tem de ser a mesma.
+
+## O vídeo sai acabado
+- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: tira o tremor e escolhe o trecho mais firme, acerta o enquadramento, iguala a
+  cor, pede as transições à IA, põe as frases, o cartão da marca e o acabamento da ficha. Cada passo que falhar salta-se e diz-se; o resto segue.
+- **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
 ## Limites conhecidos
 - Seguir a unha: segue o sítio onde se carregou, mesmo com um pincel a passar à frente. Se a unha sai do quadro ou fica tapada mais
@@ -86,6 +93,8 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   pelo que a IA viu no plano (`papel` e `foco`) e, sem isso, pelo objectivo do vídeo. O seguir é o mesmo código para todos.
 - **A cor que se guarda** depende do assunto: verniz, pele ou produto. Num quadro ou numa zona não há aviso. Se há verniz no plano mas se segue
   outra coisa, a luz com cor avisa sempre, porque não se sabe onde ele está. A luz só muda luz e cor: não alisa nem muda feições.
+- **O brilho nasce num reflexo** (`imagem/reflexo.rs`): procura-se, dentro do assunto, o ponto claro que cai para todos os lados. Se não houver, o
+  brilho não se põe e o ecrã diz porquê: sem luz por baixo parece um autocolante. Dura menos de um segundo e não roda.
 - **Efeitos e visuais por objectivo** (`SUGESTOES`): só dizem o que aparece à frente, nada se aplica sozinho. Sem objectivo, mostra-se tudo.
 - **O tom do verniz não muda com a força nem com o escurecer:** os três canais multiplicam-se pelo mesmo número, que baixa perto do branco para
   nenhum queimar primeiro. Só a cor da luz mexe no tom. O separador Luz mede a unha no visor, sem a luz e com ela, e avisa
@@ -103,6 +112,11 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Medido:** pelos dois lados, com a mesma imagem, diferença média até 0,25 em 255. No ecrã, com vídeo real a 30 imagens por segundo, pior
   bloco 5. Em 1080×1920 (4 núcleos, sem placa), quatro passagens
   juntam 14 s à exportação, 3 a 4 s cada; antes de as contas se fazerem por linhas e colunas (`somar`) eram 18 s cada. «Este computador» mede-o.
+- **Têm de parecer feitas pela câmara:** o movimento corre dois quadros, com rasto de obturador e sem se reconhecer nada a meio; a aproximação é um corte
+  seco escondido pela velocidade, e o plano que entra só assenta; o desfoque abre como uma lente e só troca de plano quando já não se lê nada; a luz
+  multiplica o que lá está e nunca deixa o quadro branco (teste em `transicoes.rs`).
+- **O que a IA pode pôr** está em `passagens` na ficha do objectivo, no máximo 3 ou 4 por minuto. A luz é só à mão: pede dois planos com o mesmo
+  enquadramento, como os frascos fechados e abertos.
 - **Direcção do movimento:** `seguir::movimento` mede para onde anda a imagem à volta do corte.
 
 ## Movimento de câmara dentro do plano
@@ -132,7 +146,9 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Alisar, ao desenhar:** «Suave» deixa a câmara andar, «Forte» quase a pára. A imagem amplia-se o que for preciso para nunca se ver a
   borda, até 1,10 (Suave) ou 1,16 (Forte); onde não chega, corrige-se menos. O que amplia conta no limite do movimento de câmara.
 - **Visor e vídeo:** a mesma conta. A tocar, o visor corrige pelo fotograma que o vídeo mostrou mesmo (`requestVideoFrameCallback`).
-- **Sozinho:** no fim de «Montar com a IA» medem-se os planos até 1 minuto e ficam em «Suave» os que tremem 0,15 % da largura ou mais.
+- **Sozinho:** no fim de «Fazer o vídeo» medem-se os planos até 1 minuto. Os que tremem 0,15 % da largura ou mais ficam em «Suave»; a partir de 0,3 %, em «Forte».
+  Só conta o que se passa dentro do plano: os dois segundos antes e depois ajudam a alisar, mas só enquanto a câmara está quieta.
+  Um plano que treme e não se percebeu fica como está, e diz-se.
 - **Medido** em vídeos artificiais, no ficheiro exportado: tremor de 1,34 % para 0,01 %; a 25 imagens por segundo, de 1,26 % para 0,05 %;
   a meia velocidade, de 1,12 % para 0,02 %.
 - **Não tira** o desfoque que o tremor deixou em cada fotograma, nem a ondulação do sensor. Falta provar com brutos reais.

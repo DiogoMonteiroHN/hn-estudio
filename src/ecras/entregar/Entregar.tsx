@@ -185,7 +185,7 @@ export default function Entregar() {
               )}
               {!aLer && (
                 <div className="corte-linha">
-                  <Botao variante="principal" onClick={() => nav.ir("montar/plano")}>Ir para o Montar</Botao>
+                  <Botao variante="principal" onClick={() => nav.ir("montar")}>Ir para o Montar</Botao>
                   <Botao onClick={() => nav.ir("montar/capa")}>Fazer a capa</Botao>
                 </div>
               )}

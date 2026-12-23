@@ -1,4 +1,4 @@
-// Ouvir, ver e montar uma peça de seguida: o mesmo caminho no lote (Hoje) e no botão «Montar com a IA» (Montar).
+// Ouvir, ver e montar uma peça de seguida: o mesmo caminho no lote (Hoje) e no botão «Fazer o vídeo» (Montar).
 // Cada passo guarda o que fez: carregar outra vez continua do que falta, sem pagar duas vezes.
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
@@ -6,7 +6,7 @@ import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "
 import { calados, porConfirmar } from "../camaras/camaras";
 import { procurarAula } from "../camaras/procura";
 import { iaEstado } from "./api";
-import { acabarOsPlanos } from "./acabarOsPlanos";
+import { acabarOVideo } from "./acabarOVideo";
 import { montarProjecto } from "./EscolhasDaIa";
 import { FICHAS } from "./fichas";
 import { PARADO } from "./fila";
@@ -14,13 +14,15 @@ import { objectivoProposto } from "./objectivos";
 import { dolares } from "./planos";
 import { verTudo } from "./VerBrutos";
 
-export type PassoDaMontagem = "a_ouvir" | "a_ver" | "a_montar";
+export type PassoDaMontagem = "a_ouvir" | "a_ver" | "a_montar" | "a_acabar";
 
 export interface AndamentoDaMontagem {
   passo: (p: PassoDaMontagem) => void;
   /** O que já se gastou nesta vez, em dólares. */
   custou: (dolares: number) => void;
   parou: () => boolean;
+  /** O que se está a fazer dentro do passo, quando não há outro aviso. */
+  dizer?: (texto: string) => void;
   /** O projecto como está no disco, antes de se começar; pode recusar, com um erro. */
   aberto?: (p: Projecto) => void;
 }
@@ -28,8 +30,9 @@ export interface AndamentoDaMontagem {
 /** Ficou por ouvir ou por ver parte do material: quem pediu decide se tenta outra vez ou se monta sem isso. */
 export class FicouPorFazer extends Error {}
 
-/** `dito`: o custo de ver e montar que a pessoa aceitou. `tudo`: em vez de montar sem o que falhou, pára e diz. */
-export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, tudo = false): Promise<{ notas: string[]; custou: number }> {
+/** `dito`: o custo de ver e montar que a pessoa aceitou. `tudo`: em vez de montar sem o que falhou, pára e diz.
+ * `notas` é o que se tem de saber; `feito`, o que se acrescentou à montagem. */
+export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, tudo = false): Promise<{ notas: string[]; feito: string[]; custou: number }> {
   const seParou = () => {
     if (a.parou()) throw new Error(PARADO);
   };
@@ -82,11 +85,15 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   }
   seParou();
   a.passo("a_montar");
+  const primeira = !p.ia.decisoes.some((d) => d.area === "corte");
   const m = await montarProjecto(p, mudarCorte, comIa);
+  a.custou((custou += m.custou));
+  a.passo("a_acabar");
+  const fim = await acabarOVideo({ id, caminho, comIa, primeira, parou: a.parou, dizer: a.dizer });
+  custou += fim.custou;
+  notas.push(...fim.avisos);
   p = await deAgora();
-  custou += m.custou;
-  notas.push(...(await acabarOsPlanos(id, caminho, a.parou)));
   const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
   if (perguntas > 0) notas.unshift(perguntas === 1 ? "Tem 1 pergunta para ti" : `Tem ${perguntas} perguntas para ti`);
-  return { notas: [...notas, ...m.avisos], custou };
+  return { notas: [...notas, ...m.avisos], feito: fim.feito, custou };
 }

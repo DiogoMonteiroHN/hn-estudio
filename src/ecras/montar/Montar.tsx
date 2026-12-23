@@ -1,4 +1,5 @@
-// Montar: à esquerda a IA, ao meio o visor, à direita os separadores, em baixo a linha do tempo (maquete de 22/12/2026).
+// Montar abre simples: o vídeo e um passo de cada vez (UmClique.tsx). Com «Editar», as ferramentas todas: à esquerda a IA, ao meio o
+// visor, à direita os separadores, em baixo a linha do tempo (maquete de 22/12/2026).
 // O que aparece em cada sítio regista-se em base/registo.tsx.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Botao } from "../base/componentes";
@@ -23,6 +24,7 @@ import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
 import { useMontagem } from "./montagem";
 import { jaMontado } from "./aSeguir";
+import { UmClique } from "./UmClique";
 import { useASeguir } from "./useASeguir";
 import "../corte/corte.css";
 import "./montar.css";
@@ -41,7 +43,7 @@ export default function Montar() {
         <header className="montar-topo">
           <h1>Capa</h1>
           <span className="mut">Sem projecto aberto</span>
-          <div className="montar-accoes"><Botao onClick={() => nav.mudarSeparador("plano")}>Começar uma peça</Botao></div>
+          <div className="montar-accoes"><Botao onClick={() => { nav.mudarSeparador("plano"); nav.mudarAEditar(false); }}>Começar uma peça</Botao></div>
         </header>
         <Corpo painel={<Capa />} />
       </div>
@@ -58,13 +60,13 @@ export default function Montar() {
 function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPeca>; projecto: Projecto; caminho: string }) {
   const { alterar } = a;
   const nav = useNavegacao();
-  const { separador, mudarSeparador } = nav;
+  const { separador, mudarSeparador, aEditar, mudarAEditar } = nav;
   const edicao = useEdicao(caminho, projecto.id);
   const [vistaDaCor, mudarVistaDaCor] = useState<VistaDaCor>("depois");
   const [clipId, setClipId] = useState<string | null>(null);
   /** Abre sempre em Simples; cada separador lembra-se do seu enquanto a peça estiver aberta. */
   const [profissionais, setProfissionais] = useState<Partial<Record<Separador, boolean>>>({});
-  const modo: Modo = profissionais[separador] ? "profissional" : "simples";
+  const modo: Modo = aEditar && profissionais[separador] ? "profissional" : "simples";
   useRecuperarAnalise({ projecto, caminho, edicao });
 
   const clips = clipsDeVideo(projecto);
@@ -91,19 +93,22 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
         reabrir={() => void a.abrirCaminho(caminho)}
         avisoDestino={a.avisoDestino}
         mudouDestino={a.esquecerAvisoDestino}
+        aEditar={aEditar}
+        mudarAEditar={mudarAEditar}
       />
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
-        ia={<ColunaDaIa montar={montar} />}
+        simples={!aEditar}
+        ia={aEditar && <ColunaDaIa montar={montar} />}
         visor={
           <>
             <Visor projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />
-            <EscolherCamara projecto={projecto} edicao={edicao} />
+            {aEditar && <EscolherCamara projecto={projecto} edicao={edicao} />}
           </>
         }
         semVisor={projecto.brutos.length === 0 && "Importa os brutos, à direita, para os veres aqui."}
         aoPedirTrecho={() => mudarSeparador("plano")}
-        painel={
+        painel={!aEditar ? <UmClique montar={montar} /> : (
           <>
             <Separadores
               rotulo="Partes do editor"
@@ -123,8 +128,8 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
               <Registados onde={separador} modo={modo} montar={montar} />
             </div>
           </>
-        }
-        baixo={
+        )}
+        baixo={aEditar && (
           <>
             {projecto.corte.transcricoes.length > 0 ? (
               <LinhaDoTempo projecto={projecto} edicao={edicao} profissional={modo === "profissional"} />
@@ -133,14 +138,14 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
             )}
             <Registados onde="linha-do-tempo" montar={montar} />
           </>
-        }
+        )}
       />
     </div>
   );
 }
 
 /** A grelha: IA | visor | separadores, e a linha do tempo por baixo dos dois últimos. */
-function Corpo(props: { ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode; painel: ReactNode; baixo?: ReactNode; aoPedirTrecho?: () => void }) {
+function Corpo(props: { simples?: boolean; ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode; painel: ReactNode; baixo?: ReactNode; aoPedirTrecho?: () => void }) {
   const [meio, setMeio] = useState<HTMLElement | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const palco = useMemo(() => ({ meio, ocupar: setOcupado }), [meio]);
@@ -164,14 +169,14 @@ function Corpo(props: { ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode;
 
   return (
     <ContextoPalco.Provider value={palco}>
-      <div className={"montar-corpo" + (props.ia ? "" : " sem-ia") + (ocupado ? " ocupado" : "")}>
+      <div className={"montar-corpo" + (props.simples ? " simples" : props.ia ? "" : " sem-ia") + (ocupado ? " ocupado" : "")}>
         {props.ia}
         <div className="montar-meio">
           {/* O sítio do `NoPalco`: tem de existir sempre, para haver onde o pôr. */}
           <div className="montar-palco" ref={setMeio} hidden={!ocupado} />
           {!ocupado && (props.semVisor ? <p className="mut montar-sem-visor">{props.semVisor}</p> : props.visor)}
         </div>
-        <section className="montar-painel" aria-label="Partes do editor">{props.painel}</section>
+        <section className="montar-painel" aria-label={props.simples ? "A seguir" : "Partes do editor"}>{props.painel}</section>
         {props.baixo && !ocupado && <div className="montar-baixo">{props.baixo}</div>}
       </div>
     </ContextoPalco.Provider>

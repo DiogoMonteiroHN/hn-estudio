@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { clipsDeVideo } from "../corte/edicao";
-import { alterarProjecto, type PecaDoMotion } from "../corte/projecto";
+import { alterarProjecto, type PecaDoMotion, type Projecto } from "../corte/projecto";
 import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { Foto } from "../ia/VerBrutos";
 import type { NoMontar } from "../montar/contexto";
-import { desenharEGuardar, porDesenhar, useDaMarca } from "./Motion";
+import { desenharEGuardar, porDesenhar, useDaMarca, type DaMarca } from "./Motion";
 import { comDetalhe, comPecas, detalhesPara, mudarPeca, novaPeca, numeros, pecasNoVideo, proporPecas, sitioEm, tirarPeca, type TipoDePeca } from "./pecas";
 import { lugarDaFrase } from "./sitio";
 import { TRANSICAO_MS } from "./tempos";
@@ -20,6 +20,25 @@ const DE_ONDE = { fala: "Ouve-se", titulo: "Está no título da peça", imagem: 
 const SEM_LUGAR = { livre: null, tapa: "O produto enche este plano e a frase fica por cima dele. Encurta-a ou passa-a para outro plano.", por_ver: "A IA não viu onde está o produto neste plano: confirma no visor que a frase não o tapa." };
 const erros = new Map<string, string>();
 const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+/** Desenha uma peça (já com o número dela) e guarda-a. Se entretanto lhe mudaram o texto ou a cor, este desenho não se aproveita. */
+async function guardarPeca(p: Projecto, x: PecaDoMotion, chave: string, m: DaMarca, caminho: string) {
+  const { imagem } = await desenharEGuardar(x.tipo, x, p, m, caminho);
+  await alterarProjecto(caminho, p.id, (q) => {
+    const y = q.motion.pecas?.find((z) => z.id === x.id);
+    return y && y.texto === x.texto && y.cor === x.cor ? mudarPeca(q, y.id, { imagem, desenho: chave }) : q;
+  });
+}
+
+/** O mesmo a todas as que faltam, sem ecrã: quem vai do lote direito ao Entregar não abre o Montar. */
+export async function desenharPecas(p: Projecto, m: DaMarca, caminho: string): Promise<void> {
+  const nums = numeros(p);
+  for (const y of p.motion.pecas ?? []) {
+    const x = { ...y, texto_2: nums.get(y.id) ?? "" };
+    const chave = porDesenhar(x.tipo, x, p, m);
+    if (chave) await guardarPeca(p, x, chave, m, caminho);
+  }
+}
 
 /** Desenha as peças que estão por desenhar, uma de cada vez. Não mostra nada. */
 export function DesenharPecas({ projecto, caminho }: NoMontar) {
@@ -35,11 +54,7 @@ export function DesenharPecas({ projecto, caminho }: NoMontar) {
     const espera = setTimeout(() => {
       const { projecto: p, falta: f, m } = agora.current;
       if (!f) return;
-      desenharEGuardar(f.x.tipo, comNumero(f.x), p, m, caminho)
-        .then(({ imagem }) => alterarProjecto(caminho, p.id, (q) => {
-          const y = q.motion.pecas?.find((z) => z.id === f.x.id);
-          return y && y.texto === f.x.texto && y.cor === f.x.cor ? mudarPeca(q, y.id, { imagem, desenho: f.chave }) : q;
-        }))
+      guardarPeca(p, comNumero(f.x), f.chave!, m, caminho)
         // Fica por fazer, e o Entregar diz qual: tentar sem parar não ajudava.
         .catch((e) => { erros.set(f.x.id, f.chave!); console.warn(e); });
     }, 350);
@@ -54,8 +69,6 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
   const [nota, setNota] = useState<string | null>(null);
   /** Os nomes propostos que se mudaram antes de os pôr; "" é «este não». */
   const [textos, setTextos] = useState<Record<string, string>>({});
-  const nums = numeros(projecto);
-  const postas = pecasNoVideo(projecto);
   const todas = useMemo(() => proporPecas(projecto), [projecto]);
   const propostas = todas.filter((x) => textos[chaveDe(x)] !== "");
   if (clipsDeVideo(projecto).length === 0) return null;
@@ -104,7 +117,23 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
           </div>
         </>
       )}
-      {postas.map(({ peca: x, inicio_ms }) => (
+      <PecasPostas projecto={projecto} editar={editar} />
+      <div className="corte-linha">
+        <Botao disabled={!clip} onClick={() => juntar("capitulo")} title="Começa onde está o cursor">Capítulo aqui</Botao>
+        <Botao disabled={!clip} onClick={() => juntar("passo")} title="Começa onde está o cursor">Passo aqui</Botao>
+        <Botao disabled={!clip} onClick={() => juntar("frase")} title="Começa onde está o cursor e sai com o plano">Frase aqui</Botao>
+      </div>
+      {nota && <p className="corte-aviso" role="status">{nota}</p>}
+    </section>
+  );
+}
+
+/** As que já estão no vídeo: lê-se, muda-se, vê-se e tira-se cada uma. */
+export function PecasPostas({ projecto, editar }: { projecto: Projecto; editar: (nome: string, f: (p: Projecto) => Projecto) => unknown }) {
+  const nums = numeros(projecto);
+  return (
+    <>
+      {pecasNoVideo(projecto).map(({ peca: x, inicio_ms }) => (
         <div key={x.id} className="motion-peca">
           <span className="mut pequeno">{NOME[x.tipo]} {nums.get(x.id) ?? ""} · aos {segundos(inicio_ms)}</span>
           <Texto valor={x.texto} nome={`${NOME[x.tipo]} aos ${segundos(inicio_ms)}`} mudar={(texto) => void editar(`Mudar ${NOME[x.tipo].toLowerCase()}`, (p) => mudarPeca(p, x.id, { texto, por: "davi", desenho: null }))} />
@@ -113,13 +142,7 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
           {x.tipo === "frase" && <AvisoDoLugar aviso={SEM_LUGAR[lugarDaFrase(projecto, x)]} />}
         </div>
       ))}
-      <div className="corte-linha">
-        <Botao disabled={!clip} onClick={() => juntar("capitulo")} title="Começa onde está o cursor">Capítulo aqui</Botao>
-        <Botao disabled={!clip} onClick={() => juntar("passo")} title="Começa onde está o cursor">Passo aqui</Botao>
-        <Botao disabled={!clip} onClick={() => juntar("frase")} title="Começa onde está o cursor e sai com o plano">Frase aqui</Botao>
-      </div>
-      {nota && <p className="corte-aviso" role="status">{nota}</p>}
-    </section>
+    </>
   );
 }
 

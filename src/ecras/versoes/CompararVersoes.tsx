@@ -9,7 +9,7 @@ import { Miniaturas } from "../corte/Miniaturas";
 import type { Projecto, Proposta } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
 import type { Pedaco } from "../corte/visorTempo";
-import { acabarOsPlanos } from "../ia/acabarOsPlanos";
+import { acabarOVideo } from "../ia/acabarOVideo";
 import { aindaServem, jaLaEsta, trazer, usar } from "../ia/propostas";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import "./versoes.css";
@@ -46,7 +46,7 @@ function Comparacao({ projecto, caminho, edicao, fechar }: Pick<NoMontar, "proje
     edicao
       .mudarCorte(`Usar a versão «${x.nome}»`, (p) => usar(p, x.id))
       .then((avisos) => {
-        void acabarOsPlanos(projecto.id, caminho).catch(() => undefined); // os planos são outros
+        void acabarOVideo({ id: projecto.id, caminho, comIa: false, primeira: false }).catch(() => undefined); // os planos são outros
         return avisos.length > 0 ? setErro(avisos.join(" ")) : fechar();
       })
       .catch(falhou);

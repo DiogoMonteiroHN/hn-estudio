@@ -129,7 +129,7 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
     <div className="ritmo-escolher">
       <div className="corte-linha corte-entre">
         <h1 ref={topo} tabIndex={-1}>Escolhe o estilo e a música</h1>
-        <Botao variante={actual ? "principal" : "secundario"} onClick={fechar}>{actual ? "Montar com isto" : "Fechar"}</Botao>
+        <Botao variante={actual ? "principal" : "secundario"} onClick={fechar}>{actual ? "Ficar com isto" : "Fechar"}</Botao>
       </div>
       {erro && <p className="corte-erro" role="alert">{erro}</p>}
 

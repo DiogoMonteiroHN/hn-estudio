@@ -16,6 +16,13 @@ export interface Ficha {
   precisa: { nome: string; padrao: string }[];
   /** O logótipo pequeno em baixo liga-se sozinho (ecras/motion/marcaPequena.ts). */
   marca_fixa?: boolean;
+  /** Só no fim da montagem (ia/acabarOVideo.ts): a cor igual em todos os planos, o cartão com a marca no fim e o acabamento. */
+  cor_igual?: boolean;
+  acaba_com_marca?: boolean;
+  /** O id de um dos ACABAMENTOS (imagem/acabamento.ts). */
+  acabamento?: string;
+  /** Uma frase curta por ideia. */
+  frases?: boolean;
 }
 
 /** «Promoção do curso de gel» tem pistas de três: ganha o primeiro desta lista. */

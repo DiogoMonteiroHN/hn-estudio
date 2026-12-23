@@ -7,7 +7,7 @@ export type Sitio = "hoje" | "filmar" | "montar" | "entregar";
 
 /**
  * Os nomes dos ecrãs antigos continuam a servir em `ir()`: levam ao sítio (e ao separador) onde isso está agora.
- * Também se pode ir directo a um separador: `ir("montar/cor")`.
+ * Também se pode ir directo a um separador: `ir("montar/cor")` abre as ferramentas nele; `ir("montar")` deixa a vista como estava.
  */
 const NOMES_ANTIGOS: Record<string, string> = {
   inicio: "hoje",
@@ -33,6 +33,9 @@ export interface Navegacao {
   /** O separador do Montar; fica lembrado enquanto se anda pelos outros sítios. */
   separador: Separador;
   mudarSeparador: (s: Separador) => void;
+  /** No Montar: as ferramentas todas à vista, ou só o vídeo e o passo de agora (montar/UmClique.tsx). Uma peça nova abre sem elas. */
+  aEditar: boolean;
+  mudarAEditar: (sim: boolean) => void;
   peca: PecaNaFila | null;
   ir: (ecra: string, peca?: PecaNaFila | null) => void;
   tema: NomeTema;
