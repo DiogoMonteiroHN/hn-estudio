@@ -36,7 +36,7 @@ export function EstePlano({ projecto, edicao, clip }: NoMontar) {
     <Cartao titulo={`Plano ${clips.findIndex((c) => c.id === clip.id) + 1} de ${clips.length}`} contagem={segundos(duracaoDoClip(clip))}>
       <dl className="montar-ficha">
         {clip.por_cima && <><dt>Vê-se</dt><dd>{deCima?.nome ?? "?"}</dd></>}
-        <dt>{clip.por_cima ? "Por cima de" : "De"}</dt>
+        <dt>{clip.por_cima ? "Som" : "De"}</dt>
         <dd>{bruto?.nome ?? "?"}</dd>
         <dt>Ouve</dt>
         <dd>{fala ? `«${fala}»` : "Sem fala"}</dd>
