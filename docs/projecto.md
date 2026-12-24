@@ -186,7 +186,8 @@ objectivo) estão **só** em `src-tauri/src/ia/objectivos.json`, lido pelo motor
 `percebido` (null ou): para que é o vídeo e como foi filmado, de uma vista de olhos a tudo antes de ver em pormenor (`ia/perceber.rs`; paga-se uma vez). `base` (de que
 material se percebeu: se mudar, pergunta-se outra vez), `objectivo` (um código), `certeza` (`alta`, `media`, `baixa`), `porque` (dito ao Davi), `titulo` (o que se escreve nos
 primeiros segundos; vazio = não havia de onde o tirar), `brutos[]` (`bruto_id`, `como`: `para_a_camara`, `conversa`, `sala`, `ecra`, `maos`, `produto`, `ambiente`, `ja_montado`;
-`na_mao`), `pessoas[]` (`bruto_id`, `nome`, `funcao`: só se o nome se ouviu ou está escrito no Hub), `falta` (o que faltou filmar) e `publicacao` (o texto que se vai publicar).
+`na_mao`), `pessoas[]` (`bruto_id`, `nome`, `funcao`: só se o nome se ouviu ou está escrito no Hub), `falta` (o que faltou filmar), `publicacao` (o texto que se vai publicar) e `cartao[]`
+(até 3 linhas para o cartão do fim: a data, o local e a inscrição, só bocados seguidos do que se recebeu).
 
 `planos[]`: o que se viu em cada bruto. `id`, `bruto_id`, `inicio_ms`/`fim_ms` (no bruto), `descricao`, `etiquetas[]` (minúsculas,
 sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
@@ -202,7 +203,7 @@ a cada 800 ms, até 3 pedidos. O computador encurta à volta das boas, troca por
 mau junta-se a `fraco` (`comMalFilmado`), para a música não o voltar a pôr ao acertar os cortes. Não se faz nas aulas nem com várias câmaras; as
 versões (`propostas.rs`) e os pedidos por palavras (`pedir.rs`) usam as notas, mas não são vistos de perto. Os trechos pretos entram como planos com `papel` `descartar` e não vão à IA.
 
-`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, só nos vídeos de produto, e pode ter `lido` (o nome que a IA leu no produto desse plano): o que a
+`capitulos[]`: só nas aulas. `bruto_id`, `inicio_ms` (no bruto) e `titulo` de cada assunto. `frases[]` é igual, nos objectivos com `frases` na ficha (com alguém a falar, só nos planos sem fala), e pode ter `lido` (o nome que a IA leu no produto desse plano): o que a
 IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`motion.pecas`).
 
 `critica` (null ou): o que o espectador crítico disse (`ia/espectador.rs`). `resumo` e `pontos[]`: `aos_ms`, `o_que`, `porque`, `correccao`, `accoes[]`
@@ -251,7 +252,7 @@ número: o editor oferece ver outra vez, com o custo, e nunca o faz sozinho. Sub
 `ligado` (não), `texto`, `texto_2` (função; chamada do fecho), `inicio_ms` (na linha do tempo; sem uso no fecho),
 `duracao_ms`, `cor` (#RRGGBB ou `null` = a primeira da marca), `logo_id` (do Hub, só no fecho), `imagem` (PNG transparente
 do tamanho do destino, em `<projecto>-motion/`) e `desenho` (com que dados se desenhou; `null` = por desenhar, e não
-deixa exportar). O visor mostra esse PNG e a exportação sobrepõe-no, com 0,4 s de entrada e de saída. O **fecho
+deixa exportar). O visor mostra esse PNG e a exportação sobrepõe-no, com 0,4 s de entrada e de saída; o que começa nos 0 ms já lá está inteiro na primeira imagem. O **fecho
 acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por baixo: nunca tapa fala. Os tempos estão em
 `src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
 versão do formato não sobe.
@@ -261,7 +262,7 @@ versão do formato não sobe.
 quando se remonta ou se troca a ordem. O número conta-se pela ordem no vídeo e uma sozinha não o leva. A que ficar num trecho cortado não se vê. Cada
 uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas). Uma `frase` não leva
 número, sai com o plano em que está, e desenha-se onde a IA viu que o produto não está (`ecras/motion/sitio.ts`): o sítio faz parte de `desenho`,
-por isso mudar o movimento da câmara ou o plano desenha-a de novo. Um `nome` (`texto` é a pessoa, `texto_2` o que ela faz) é em baixo, não encurta nem
+por isso mudar o movimento da câmara ou o plano desenha-a de novo. O `texto` do fecho pode ter várias linhas, separadas por « · ». Um `nome` (`texto` é a pessoa, `texto_2` o que ela faz) é em baixo, não encurta nem
 é encurtado pelas outras, e sai quando o vídeo passa a outro ficheiro.
 
 `marca` (não vem enquanto ninguém a pôs nem tirou): o logótipo pequeno em branco, em baixo à esquerda, do princípio ao fim. Usa `ligado`, `logo_id`,
