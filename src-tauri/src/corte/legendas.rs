@@ -15,7 +15,8 @@ pub struct Origem {
 }
 
 /// Os clips de «Vídeo 1» como se exportam e se vêem: por ordem e sem buracos. Tirar um bruto do projecto deixava as
-/// posições gravadas com um buraco no sítio dele, e as legendas saíam atrasadas esse tempo todo.
+/// posições gravadas com um buraco no sítio dele, e as legendas saíam atrasadas esse tempo todo. Onde só entra ou sai um plano por cima de
+/// quem fala, o que se ouve não se parte: é um só, senão a palavra a meio ficava cortada.
 fn clips_encostados(p: &Projecto) -> Vec<Clip> {
     let mut v = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
     v.sort_by_key(|c| c.posicao_ms);
@@ -24,7 +25,14 @@ fn clips_encostados(p: &Projecto) -> Vec<Clip> {
         c.posicao_ms = posicao;
         posicao += c.duracao_ms();
     }
-    v
+    let mut juntos: Vec<(Clip, Clip)> = Vec::with_capacity(v.len());
+    for c in v {
+        match juntos.last_mut().filter(|(_, ultimo)| ultimo.so_tapa(&c) && ultimo.velocidade == c.velocidade) {
+            Some((todo, ultimo)) => (todo.saida_ms, *ultimo) = (c.saida_ms, c),
+            None => juntos.push((c.clone(), c)),
+        }
+    }
+    juntos.into_iter().map(|x| x.0).collect()
 }
 
 /// Com esta parte do ficheiro a ser falada, é uma explicação, e não conversa de quem filma.
@@ -384,6 +392,22 @@ mod testes {
         let v = palavras_na_linha_do_tempo(&p);
         assert_eq!(v.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), vec!["um", "dois"]);
         assert_eq!((v[0].inicio_ms, v[1].inicio_ms), (500, 2000));
+    }
+
+    /// O plano por cima entra aos 13,6 s, a meio de «agora», e sai aos 15 s, a meio de «seca»: para as legendas não há corte nenhum.
+    #[test]
+    fn um_plano_por_cima_nao_parte_as_palavras() {
+        use crate::projecto::{AnaliseClaude, PorCima};
+        let mut p = novo("x", None);
+        let claude = AnaliseClaude { inicios_legenda_ms: vec![13_400, 14_800], ..Default::default() };
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), claude: Some(claude),
+            palavras: vec![w("e", 13_000, 13_300), w("agora", 13_400, 13_800), w("seca", 14_800, 15_250), w("bem", 15_300, 15_600)], ..Default::default() });
+        let clip = |id: &str, e, s| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: e - 10_000, velocidade: 1.0, cor: None, camara: None, por_cima: None };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("c", 10_000, 20_000)];
+        let inteira = (palavras_na_linha_do_tempo(&p), quebras_na_linha_do_tempo(&p));
+        let de_cima = PorCima { bruto_id: "d".into(), inicio_ms: 0, plano: "c".into(), cor: None, continua: false };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("c", 10_000, 13_600), Clip { por_cima: Some(de_cima), ..clip("x-p1", 13_600, 15_000) }, clip("x-d", 15_000, 20_000)];
+        assert_eq!((palavras_na_linha_do_tempo(&p), quebras_na_linha_do_tempo(&p)), inteira);
     }
 
     #[test]

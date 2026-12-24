@@ -188,7 +188,7 @@ pub(super) fn encaixar_ao_pe(p: &Projecto, a_pedido: bool, alvos: Option<&[i64]>
     // Quem vai às batidas é a fala; o que está por cima dela volta a pôr-se no fim.
     let (q, tirados) = por_cima::levantado(p);
     let e = encaixar_quem_fala(&q, alvos);
-    Encaixe { clips: por_cima::pousar(e.clips, &tirados), ..e }
+    Encaixe { clips: por_cima::pousar(e.clips, &tirados, &clips_por_ordem(p)), ..e }
 }
 
 fn encaixar_quem_fala(p: &Projecto, alvos: Option<&[i64]>) -> Encaixe {

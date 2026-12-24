@@ -10,10 +10,17 @@ fn plano(id: &str, bruto: &str, e: i64, s: i64) -> Clip {
     Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }
 }
 fn pedido(i: i64, f: i64, de: i64, ate: i64) -> PedidoPorCima {
-    PedidoPorCima { bruto_id: "a".into(), inicio_ms: i, fim_ms: f, de: TrechoDoBruto { bruto_id: "b".into(), inicio_ms: de, fim_ms: ate } }
+    PedidoPorCima { bruto_id: "a".into(), inicio_ms: i, fim_ms: f, de: TrechoDoBruto { bruto_id: "b".into(), inicio_ms: de, fim_ms: ate }, ..Default::default() }
 }
 fn posto(x: PedidoPorCima) -> Pousado {
-    Pousado { ids: vec![nome("x", 0)], cor: None, pedido: x }
+    da("x", x)
+}
+/// O que a escolha com este `id` manda pôr.
+fn da(id: &str, x: PedidoPorCima) -> Pousado {
+    pousado(&Decisao { id: id.into(), por_cima: Some(x), ..Default::default() }).unwrap()
+}
+fn pousar(clips: Vec<Clip>, quais: &[Pousado]) -> Vec<Clip> {
+    super::pousar(clips, quais, &[])
 }
 /// (id, entrada, saída, onde começa a imagem de cima).
 fn resumo(v: &[Clip]) -> Vec<(&str, i64, i64, Option<i64>)> {
@@ -57,7 +64,7 @@ fn as_pontas_encostam_se_aos_cortes() {
     let fala = || { let mut f = vec![plano("um", "a", 0, 4000), plano("dois", "a", 5000, 9000)]; encostar(&mut f); f };
     let com = |x| { let v = pousar(fala(), &[posto(x)]); v.into_iter().filter(|c| c.por_cima.is_some()).map(|c| (c.entrada_ms, c.saida_ms)).collect::<Vec<_>>() };
     assert_eq!(com(pedido(1000, 3700, 0, 8000)), [(1000, 4000)], "a cara via-se 0,3 s antes do corte");
-    assert_eq!(com(pedido(1000, 3700, 0, 2700)), [(1000, 3600)], "sem mais imagem, deixa 0,4 s de cara");
+    assert_eq!(com(pedido(1000, 3700, 0, 2700)), [(1000, 3400)], "sem mais imagem, deixa 0,6 s de cara");
     assert_eq!(com(pedido(1000, 5100, 0, 8000)), [(1000, 4000)], "0,1 s depois do corte era uma lasca");
     assert_eq!(com(pedido(5300, 7000, 0, 8000)), [(5000, 7000)]);
     assert_eq!(com(pedido(1000, 1200, 0, 8000)), []);
@@ -76,7 +83,7 @@ fn todo_tapado_a_cor_e_o_nome_de_quem_fala_voltam_com_ele() {
 #[test]
 fn dois_por_cima_da_mesma_fala() {
     let fala = vec![plano("fala", "a", 0, 12_000)];
-    let dois = [posto(pedido(2000, 4000, 0, 3000)), Pousado { ids: vec![nome("y", 0)], cor: None, pedido: pedido(7000, 9000, 5000, 9000) }];
+    let dois = [posto(pedido(2000, 4000, 0, 3000)), da("y", pedido(7000, 9000, 5000, 9000))];
     let v = pousar(fala.clone(), &dois);
     assert_eq!(resumo(&v), [("fala", 0, 2000, None), ("x-p1", 2000, 4000, Some(0)), ("x-d", 4000, 7000, None), ("y-p1", 7000, 9000, Some(5000)), ("y-d", 9000, 12_000, None)]);
     assert_eq!(levantar(&v, |_| true).0, fala);
@@ -275,11 +282,11 @@ fn desfaz_se_e_nao_volta_sozinho() {
     let outra = acabado(&montar_com(&sem, &[("Pinta a pétala", "pétala", "pinta a pétala"), ("Mete a mão", "brilho", "seca na lâmpada")]));
     assert_eq!((outra.1.postos, de_cima(&outra.0).len()), (1, 1), "{:?}", outra.1.avisos);
     assert_eq!(outra.0.ia.decisoes.iter().filter(|d| d.area == AREA).map(|d| d.estado.as_str()).collect::<Vec<_>>(), ["feita", "desfeita"]);
-    // Trancado, fica onde está e não se põe outra vez por cima dele.
+    // Trancado, fica onde está; só o outro se refaz.
     let mut trancado = q.clone();
     trancado.ia.decisoes.iter_mut().filter(|d| d.id == id).for_each(|d| d.trancada = true);
-    let outra = acabado(&montar_com(&trancado, &[("Pinta a pétala", "pétala", "pinta a pétala")])).0;
-    assert_eq!(de_cima(&outra).len(), 1);
+    let outra = acabado(&montar_com(&trancado, &[("Mete a mão", "brilho", "seca na lâmpada")])).0;
+    assert_eq!(de_cima(&outra), de_cima(&q));
     assert!(outra.ia.decisoes.iter().any(|d| d.id == id));
 }
 
@@ -350,4 +357,305 @@ fn as_batidas_nao_os_perdem() {
     let c = a.clips.iter().find(|c| c.por_cima.is_some()).unwrap();
     assert_eq!((c.bruto_id.as_str(), crate::camaras::imagem(&r, c).bruto_id.as_str()), ("a", "b"));
     assert_eq!(exportar::clips_de_video(&r).len(), a.clips.len());
+}
+
+// ───────────────────────── Com a linha do tempo mexida à mão ─────────────────────────
+
+/// Números ao acaso, sempre os mesmos.
+struct Acaso(u64);
+impl Acaso {
+    fn ate(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n.max(1) as u64) as i64
+    }
+}
+fn cor(exposicao: f64) -> Option<AjusteDeCor> {
+    Some(AjusteDeCor { exposicao, ..Default::default() })
+}
+/// Um gesto do ecrã (`edicao.ts`): dividir (e ver a outra metade de outra câmara), aparar, apagar, dar cor ou levar para outro sítio.
+fn mexer(v: &mut Vec<Clip>, r: &mut Acaso) {
+    let i = r.ate(v.len() as i64) as usize;
+    let c = v[i].clone();
+    let dura = c.saida_ms - c.entrada_ms;
+    match r.ate(5) {
+        0 if dura >= 400 => {
+            let corte = c.entrada_ms + 200 + r.ate(dura - 399);
+            v[i] = c.com_trecho(c.entrada_ms, corte);
+            let camara = c.camara.clone().or((r.ate(3) == 0).then(|| "lado".into()));
+            v.insert(i + 1, Clip { id: crate::projecto::novo_id(), camara, ..c.com_trecho(corte, c.saida_ms) });
+        }
+        1 if dura > 200 => {
+            let sai = r.ate(dura - 199);
+            v[i] = if r.ate(2) == 0 { c.com_trecho(c.entrada_ms + sai, c.saida_ms) } else { c.com_trecho(c.entrada_ms, c.saida_ms - sai) };
+        }
+        2 if v.len() > 1 => drop(v.remove(i)),
+        3 => v[i].cor = cor(r.ate(9) as f64 / 10.0),
+        _ => {
+            v.remove(i);
+            v.insert(r.ate(v.len() as i64 + 1) as usize, c);
+        }
+    }
+    encostar(v);
+}
+fn a_mao(clips: Vec<Clip>) -> Projecto {
+    let mut p = com_clips(&exemplo(), clips);
+    p.linha_do_tempo.editada_a_mao = true;
+    p
+}
+/// Uma decisão qualquer noutro sítio do vídeo: não muda nada nestes planos.
+fn decidir(p: &Projecto) -> Projecto {
+    com_clips(p, crate::corte::edicao::acertar(p, &[], &[], &regras(p)).0)
+}
+fn cortar(p: &Projecto, inicio_ms: i64, fim_ms: i64) -> Projecto {
+    let mut q = p.clone();
+    q.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Plano, bruto_id: "a".into(), inicio_ms, fim_ms, motivo: String::new(), estado: EstadoSugestao::Aceite });
+    com_clips(&q, crate::corte::edicao::acertar(&q, &["s".into()], &[], &regras(&q)).0)
+}
+/// O que se vê e se ouve em cada plano, com o nome e a cor dele.
+fn a_vista(p: &Projecto) -> Vec<(String, i64, i64, Option<i64>, Option<AjusteDeCor>)> {
+    clips_de(p).into_iter().map(|c| (c.id, c.entrada_ms, c.saida_ms, c.por_cima.map(|x| x.inicio_ms), c.cor)).collect()
+}
+
+/// Depois de o Davi dividir, aparar, apagar ou mudar planos de sítio, uma decisão noutro ponto deixa tudo como ele deixou, e um corte da
+/// fala nunca dá dois planos com o mesmo nome (o projecto deixava de se gravar).
+#[test]
+fn o_que_se_faz_a_mao_fica_como_esta() {
+    let mut r = Acaso(20_261_224);
+    let (mut repetidos, mut mudados, mut som, mut caso) = (0, 0, 0, String::new());
+    for n in 0..1000 {
+        let mut v = vec![plano("fala", "a", 0, 9000), plano("dois", "a", 10_000, 19_000)];
+        encostar(&mut v);
+        let outro = da("y", pedido(8000, 11_500, 6000, 12_000));
+        v = pousar(v, &[posto(pedido(3000, 6000, 1000, 5000)), outro]);
+        for _ in 0..=r.ate(3) {
+            mexer(&mut v, &mut r);
+        }
+        let p = a_mao(v);
+        let q = decidir(&p);
+        let c = cortar(&p, 5000, 5000 + 300 + r.ate(4000));
+        // Tirá-los todos e voltar a pô-los (os cortes a irem às batidas) também não muda nada.
+        let (quem_fala, tirados) = levantar(&clips_de(&p), |_| true);
+        let volta = com_clips(&p, super::pousar(quem_fala, &tirados, &clips_de(&p)));
+        repetidos += i32::from(crate::projecto::validar(&q).is_err() || crate::projecto::validar(&c).is_err());
+        som += i32::from(juntos_no_som(&q) != juntos_no_som(&p));
+        for q in [&q, &volta] {
+            if a_vista(q) != a_vista(&p) {
+                mudados += 1;
+                if caso.is_empty() {
+                    caso = format!("{n}\n{:?}\n{:?}", clips_de(&p), clips_de(q));
+                }
+            }
+        }
+    }
+    assert_eq!((repetidos, som, mudados), (0, 0, 0), "{caso}");
+}
+
+/// Uma fala dividida, ou aparada, antes do plano de cima: o que está por baixo dele junta-se ao pedaço de quem fala a que está
+/// encostado, e nunca fica com o nome (nem com os efeitos) do plano de cima.
+#[test]
+fn a_fala_por_baixo_nunca_fica_com_o_nome_do_plano_de_cima() {
+    let v = pousar(vec![plano("fala", "a", 0, 10_000)], &[posto(pedido(3000, 6000, 1000, 5000))]);
+    let mut dividida = v.clone();
+    dividida[0].saida_ms = 1500;
+    dividida.insert(1, plano("n", "a", 1500, 3000));
+    let mut aparada = v.clone();
+    aparada[0].saida_ms = 2500;
+    assert_eq!(resumo(&tirar(&a_mao(dividida.clone()), "x-p1").clips), [("fala", 0, 1500, None), ("n", 1500, 10_000, None)]);
+    assert_eq!(resumo(&tirar(&a_mao(aparada.clone()), "x-p1").clips), [("fala", 0, 2500, None), ("x-d", 3000, 10_000, None)]);
+    for v in [dividida, aparada] {
+        let p = a_mao(v);
+        assert_eq!(a_vista(&decidir(&p)), a_vista(&p));
+    }
+}
+
+/// Apagado o primeiro lado de um plano por cima, um corte por baixo do segundo parte-o em dois com nomes diferentes.
+#[test]
+fn apagado_um_lado_o_outro_parte_se_sem_repetir_o_nome() {
+    let mut v = vec![plano("um", "a", 0, 4000), plano("dois", "a", 5000, 9000)];
+    encostar(&mut v);
+    let mut v = pousar(v, &[posto(pedido(3000, 8000, 0, 9000))]);
+    v.retain(|c| c.id != "x-p1");
+    encostar(&mut v);
+    let q = cortar(&a_mao(v), 6000, 6500);
+    assert!(crate::projecto::validar(&q).is_ok(), "{:?}", resumo(&clips_de(&q)));
+}
+
+/// A câmara trocada num pedaço da fala, mesmo antes do plano de cima.
+#[test]
+fn trocar_a_camara_ao_lado_de_um_plano_por_cima() {
+    use crate::camaras::{com_trocas, testes::{bruto_de, camara_de}, Troca};
+    let mut p = a_mao(pousar(vec![plano("fala", "a", 0, 10_000)], &[posto(pedido(3000, 6000, 1000, 5000))]));
+    p.brutos.push(bruto_de("lado", 20_000, true));
+    let g = serde_json::json!({ "id": "g", "confirmada": true, "som": "cara", "camaras": [] });
+    let mut g: crate::projecto::camaras::Gravacao = serde_json::from_value(g).unwrap();
+    g.camaras = vec![camara_de("cara", &[("a", 0.0, 1.0)]), camara_de("lado", &[("lado", 0.0, 1.0)])];
+    p.gravacoes = vec![g];
+    let q = com_trocas(&p, &[Troca { bruto_id: "a".into(), inicio_ms: 2000, fim_ms: 3000, camara: "lado".into() }]);
+    assert_eq!(clips_de(&q).len(), 4, "{:?}", resumo(&clips_de(&q)));
+    let d = decidir(&q);
+    assert!(crate::projecto::validar(&d).is_ok(), "{:?}", resumo(&clips_de(&d)));
+    assert_eq!(a_vista(&d), a_vista(&q));
+}
+
+/// O que o Davi deu a cada pedaço: a cor do resto da fala, o plano de cima dividido com duas cores, e um que ele encurtou muito.
+#[test]
+fn uma_decisao_noutro_sitio_nao_desfaz_o_que_se_fez_a_mao() {
+    let v = pousar(vec![plano("fala", "a", 0, 10_000)], &[posto(pedido(3000, 6000, 1000, 5000))]);
+    let ve = |v: Vec<Clip>, que: &str| {
+        let mut p = a_mao(v);
+        encostar(&mut p.linha_do_tempo.faixas[0].clips);
+        assert_eq!(a_vista(&decidir(&p)), a_vista(&p), "{que}");
+        assert_eq!(a_vista(&com_clips(&p, crate::ritmo::encaixe::encaixar(&p, true).clips)), a_vista(&p), "{que}, nas batidas");
+    };
+    let mut colorida = v.clone();
+    colorida[2].cor = cor(0.5);
+    ve(colorida, "a cor do resto da fala");
+    let mut dividido = v.clone();
+    let c = dividido[1].clone();
+    dividido[1] = Clip { cor: cor(0.1), ..c.com_trecho(3000, 4500) };
+    dividido.insert(2, Clip { id: "n".into(), cor: cor(0.7), ..c.com_trecho(4500, 6000) });
+    ve(dividido, "dividido em dois");
+    let mut curto = v.clone();
+    curto[1] = curto[1].com_trecho(3000, 3300);
+    ve(curto, "com 0,3 s");
+    // Na linha do tempo automática, a cor de cada pedaço de quem fala também fica com ele.
+    let mut p = acabado(&montar_com(&fala_e_trabalho(), &[("Mete a mão", "brilho", "seca na lâmpada")])).0;
+    let mut clips = clips_de(&p);
+    let i = clips.iter().position(|c| c.por_cima.is_some()).unwrap() + 1;
+    clips[i].cor = cor(0.5);
+    p = com_clips(&p, clips);
+    assert_eq!(a_vista(&decidir(&p)), a_vista(&p), "no automático");
+}
+
+/// Desfazer e voltar a pôr devolve-o como estava, com a cor que tinha.
+#[test]
+fn volta_com_a_cor_que_tinha() {
+    let (mut q, _) = acabado(&montar_com(&fala_e_trabalho(), &[("Mete a mão", "brilho", "seca na lâmpada")]));
+    let mut clips = clips_de(&q);
+    clips.iter_mut().filter(|c| c.por_cima.is_some()).for_each(|c| c.cor = cor(0.3));
+    q = com_clips(&q, clips);
+    let id = q.ia.decisoes.iter().find(|d| d.area == AREA).unwrap().id.clone();
+    let muda = |p: &Projecto| { let r = desfazer(p, &id); let mut q = com_clips(p, r.clips); q.ia.decisoes = r.decisoes; q };
+    assert_eq!(a_vista(&muda(&muda(&q))), a_vista(&q));
+}
+
+/// Uma decisão que não muda nada não mexe na duração de um plano por cima, por mais que a música leve os cortes às batidas; e a cara
+/// nunca aparece só um instante entre ele e um corte.
+#[test]
+fn uma_decisao_que_nao_muda_nada_deixa_os_na_mesma() {
+    let mut r = Acaso(7);
+    let (mut mudaram, mut instantes, mut postos, mut caso) = (0, 0, 0, String::new());
+    for n in 0..300 {
+        let mut p = exemplo();
+        p.objectivo.codigo = "falar".into();
+        p.brutos[0].media.duracao_ms = 40_000;
+        p.brutos[1].media.duracao_ms = 40_000;
+        // Frases com silêncios pelo meio, que saem.
+        let (mut t, mut palavras, mut silencios) = (300 + r.ate(400), vec![], vec![]);
+        while t < 36_000 {
+            for _ in 0..4 + r.ate(12) {
+                let dura = 150 + r.ate(300);
+                palavras.push(Palavra { texto: format!("p{}", palavras.len()), inicio_ms: t, fim_ms: t + dura, confianca: None });
+                t += dura + 20 + r.ate(120);
+            }
+            let calado = 700 + r.ate(1500);
+            silencios.push([t, t + calado]);
+            t += calado;
+        }
+        (p.corte.transcricoes[0].palavras, p.corte.transcricoes[0].silencios_ms) = (palavras, silencios);
+        p.corte.transcricoes.truncate(1);
+        p.corte.sugestoes = sugerir::sugerir(&p, &regras(&p));
+        p.corte.sugestoes.iter_mut().for_each(|s| s.estado = EstadoSugestao::Aceite);
+        let m = serde_json::from_value(serde_json::json!({ "caminho": "m.wav", "nome": "m", "duracao_ms": 120_000 })).unwrap();
+        crate::corte::musica::definir(&mut p, Some(m));
+        let batida = 380 + r.ate(300);
+        p.ritmo.ficheiro = Some("m.wav".into());
+        p.ritmo.batidas_ms = (0..300).map(|k| k * batida).collect();
+        p.ritmo.fortes_ms = (0..75).map(|k| k * 4 * batida).collect();
+        (p.ritmo.manda, p.ritmo.encaixar) = (QuemManda::Musica, true);
+        let de = r.ate(8000);
+        for i in [6000 + r.ate(6000), 20_000 + r.ate(8000)] {
+            p.ia.decisoes.push(proposta(pedido(i, i + 4000, de, de + 2000 + r.ate(5000)), String::new(), String::new()));
+        }
+        let montar = |p: &Projecto| { let mut q = p.clone(); q.linha_do_tempo = montada(&q, &regras(&q)); crate::ritmo::encaixe::acabar(&mut q); q };
+        let (q, _) = acabado(&montar(&p));
+        let volta = montar(&q);
+        postos += de_cima(&q).len();
+        if de_cima(&volta) != de_cima(&q) {
+            mudaram += 1;
+            if caso.is_empty() {
+                caso = format!("{n}: {:?} {:?}", de_cima(&q), de_cima(&volta));
+            }
+        }
+        for v in [&q, &volta] {
+            let clips = clips_de(v);
+            instantes += (1..clips.len().saturating_sub(1))
+                .filter(|&i| clips[i].por_cima.is_none() && (clips[i - 1].por_cima.is_some() || clips[i + 1].por_cima.is_some()) && clips[i].duracao_ms() < AO_PE_DO_CORTE_MS)
+                .count();
+        }
+    }
+    assert!(postos > 200, "{postos}");
+    assert_eq!((mudaram, instantes), (0, 0), "{caso}");
+}
+
+/// Os planos do trabalho que se vêem sozinhos.
+fn sozinhos(p: &Projecto) -> Vec<(i64, i64)> {
+    clips_de(p).iter().filter(|c| c.bruto_id == "b").map(|c| (c.entrada_ms, c.saida_ms)).collect()
+}
+fn guardados(p: &Projecto) -> Vec<&str> {
+    p.ia.decisoes.iter().filter(|d| d.titulo.starts_with("Guardei")).map(|d| d.titulo.as_str()).collect()
+}
+
+/// Trancado por cima, ou trancado o corte que o guarda, montar outra vez deixa-o lá e não o mostra também sozinho: a IA nem o recebe.
+#[test]
+fn trancado_por_cima_nao_aparece_tambem_sozinho() {
+    let (q, _) = acabado(&montar_com(&fala_e_trabalho(), &[("Pinta a pétala", "pétala", "pinta a pétala"), ("Mete a mão", "brilho", "seca na lâmpada")]));
+    assert_eq!((sozinhos(&q), guardados(&q)), (vec![], vec!["Guardei 2 planos para mostrar por cima de quem fala"]));
+    let monta_outra_vez = |q: &Projecto| {
+        let mut p = sem_o_que_a_ia_pode_refazer(q, &regras(q));
+        let v = pedacos(&p, &regras(&p));
+        let texto = montar::pedido(&p, &v, None);
+        let r = montar::aplicar(&p, &v, &montar::sem_ia(&v), false).unwrap();
+        (p.corte.sugestoes, p.ia.decisoes) = (r.sugestoes, r.decisoes);
+        p.linha_do_tempo = montada(&p, &regras(&p));
+        (p, texto)
+    };
+    let mut um = q.clone();
+    let segundo = um.ia.decisoes.iter_mut().filter(|d| d.area == AREA).max_by_key(|d| d.por_cima.as_ref().unwrap().de.inicio_ms).unwrap();
+    segundo.trancada = true;
+    let (p, texto) = monta_outra_vez(&um);
+    assert!(texto.contains("Pinta a pétala") && !texto.contains("Mete a mão"), "{texto}");
+    assert_eq!((sozinhos(&p), de_cima(&p).len()), (vec![(1500, 6000)], 1));
+    assert_eq!(guardados(&p), ["Guardei 1 plano para mostrar por cima de quem fala"]);
+    // E outra vez, igual.
+    let (p, _) = monta_outra_vez(&p);
+    assert_eq!((sozinhos(&p), de_cima(&p).len(), guardados(&p).len()), (vec![(1500, 6000)], 1, 1));
+    let mut o_corte = q.clone();
+    o_corte.ia.decisoes.iter_mut().filter(|d| d.titulo.starts_with("Guardei")).for_each(|d| d.trancada = true);
+    let (p, _) = monta_outra_vez(&o_corte);
+    assert_eq!((sozinhos(&p), de_cima(&p)), (vec![], de_cima(&q)));
+}
+
+/// «Desfazer: Guardei 2 planos…»: passam a ver-se sozinhos e saem de cima. Ao voltar, voltam para cima. À mão é igual.
+#[test]
+fn desfeito_o_corte_que_o_guarda_sai_de_cima() {
+    let (q, _) = acabado(&montar_com(&fala_e_trabalho(), &[("Mete a mão", "brilho", "seca na lâmpada")]));
+    let ids = q.ia.decisoes.iter().find(|d| d.titulo.starts_with("Guardei")).unwrap().sugestao_ids.clone();
+    // O que `trocar` e `comOsDeCima` fazem no ecrã.
+    let troca = |p: &Projecto, corte: EstadoSugestao, escolha: &str| {
+        let mut p = p.clone();
+        p.corte.sugestoes.iter_mut().filter(|s| ids.contains(&s.id)).for_each(|s| s.estado = corte);
+        p.ia.decisoes.iter_mut().filter(|d| d.area == AREA).for_each(|d| d.estado = escolha.into());
+        com_clips(&p, crate::corte::edicao::acertar(&p, &ids, &[], &regras(&p)).0)
+    };
+    for editada in [false, true] {
+        let mut p = q.clone();
+        p.linha_do_tempo.editada_a_mao = editada;
+        let sem = troca(&p, EstadoSugestao::Recusada, "desfeita");
+        assert_eq!((de_cima(&sem), sozinhos(&sem).last().unwrap().1), (vec![], 12_000), "à mão: {editada}");
+        let volta = troca(&sem, EstadoSugestao::Aceite, "feita");
+        assert_eq!((de_cima(&volta), sozinhos(&volta)), (de_cima(&p), sozinhos(&p)), "à mão: {editada}");
+    }
 }

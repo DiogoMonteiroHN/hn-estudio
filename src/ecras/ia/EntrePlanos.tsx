@@ -10,6 +10,7 @@ import type { Decisao, Projecto } from "../corte/projecto";
 import { moverCursorDoVisor } from "../corte/visorEventos";
 import { temCamaras } from "../camaras/toque"; // ritmo
 import { pedirAmbiente, useEnvatoAVista } from "../envato/pedido"; // Envato
+import { medirOsQueCresceram } from "../imagem/estabilizarPlanos"; // imagem
 import { nomeDaPassagem } from "../imagem/transicoes"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import { enquadrar } from "./acabarOsPlanos";
@@ -187,21 +188,25 @@ function ondeEntra(p: Projecto, d: Decisao): number | undefined {
 export function PorCimaDaIa(m: NoMontar) {
   const { projecto, edicao } = m;
   const [erro, setErro] = useState<string | null>(null);
+  const [aFazer, setAFazer] = useState(false);
   const escolhas = projecto.ia.decisoes.filter((d) => d.area === "por_cima" && ondeEntra(projecto, d) !== undefined).sort((a, b) => ondeEntra(projecto, a)! - ondeEntra(projecto, b)!);
   if (escolhas.length === 0) return null;
   const porPor = escolhas.some((d) => d.estado === "proposta");
   const fazer = async (nome: string, f: (p: Projecto) => Promise<Postos>) => {
     setErro(null);
+    setAFazer(true);
     let avisos: string[] = [];
     try {
       await edicao.transformar(nome, async (p) => {
         const x = await f(p);
         avisos = x.avisos;
-        return comPostos(p, x);
+        return medirOsQueCresceram(p, comPostos(p, x));
       });
       if (avisos.length > 0) setErro(avisos.join(" "));
     } catch (e) {
       setErro(`Não ficou feito: ${String(e)}`);
+    } finally {
+      setAFazer(false);
     }
   };
   return (
@@ -215,13 +220,13 @@ export function PorCimaDaIa(m: NoMontar) {
           const [fora, feita] = [d.estado === "desfeita", d.estado === "feita"];
           return (
             <Linha key={d.id} d={d} titulo={`${d.titulo}, aos ${duracao(ondeEntra(projecto, d)!)}`} fora={fora} marca={fora ? "Desfeito" : !feita ? "Por pôr" : d.trancada ? "Trancado" : undefined} aos_ms={ondeEntra(projecto, d)}>
-              {(fora || feita) && <Botao onClick={() => void fazer(fora ? `Voltar a: ${d.titulo}` : `Desfazer: ${d.titulo}`, (p) => iaPorCimaDesfazer(p, d.id))}>{fora ? "Voltar a pôr" : "Desfazer"}</Botao>}
+              {(fora || feita) && <Botao disabled={aFazer} onClick={() => void fazer(fora ? `Voltar a: ${d.titulo}` : `Desfazer: ${d.titulo}`, (p) => iaPorCimaDesfazer(p, d.id))}>{fora ? "Voltar a pôr" : "Desfazer"}</Botao>}
               {feita && <Trancar d={d} m={m} />}
             </Linha>
           );
         })}
       </ul>
-      {porPor && <div className="corte-linha"><Botao onClick={() => void fazer("Pôr planos por cima de quem fala", iaPorCima)}>Pôr os que faltam</Botao></div>}
+      {porPor && <div className="corte-linha"><Botao disabled={aFazer} onClick={() => void fazer("Pôr planos por cima de quem fala", iaPorCima)}>Pôr os que faltam</Botao></div>}
       {erro && <p className="corte-aviso" role="alert">{erro}</p>}
     </section>
   );

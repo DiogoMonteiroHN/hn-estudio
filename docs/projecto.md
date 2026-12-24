@@ -178,7 +178,8 @@ Campos novos com `#[serde(default)]`: a versão do formato não sobe.
 
 ### `sons[]` (Envato)
 `id`, `tipo` (`efeito` ou `voz`), `caminho`, `nome`, `duracao_ms`, `clip_id` e `no_bruto_ms` (o instante do plano em que começa: se os
-cortes antes dele mudarem, o som anda com o plano; se o plano sair do vídeo, o som cala-se), `volume_db` (0 = o volume certo ao lado do
+cortes antes dele mudarem, o som anda com o plano; se o plano sair do vídeo, o som cala-se; se outro plano ficar com esse instante, o som passa
+para ele), `volume_db` (0 = o volume certo ao lado do
 resto), `origem`, `licenca`, `certificado` e `feito_com_ia`. Juntam-se numa pista só, na cache, que o visor toca e a exportação mistura.
 Debaixo de uma `voz`, o resto do som baixa 12 dB.
 
@@ -249,6 +250,9 @@ Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`, `ia/por_cima.rs`), 
 - `por_cima`: o plano que se mostra enquanto se fala (`ia/por_cima.rs`). `por_cima` = `{ bruto_id, inicio_ms, fim_ms, de }`, em tempos do bruto do SOM, e em
   `de` o trecho que se vê. A montagem deixa-o em `proposta`; põe-se (`feita`) com os cortes já nas batidas, e os `clip_ids` são os que o mostram. Está aqui
   e não só nos clips porque a linha do tempo se monta de novo a cada mudança. Um `desfeita` ou trancado, com a mesma imagem, não volta a ser proposto.
+  Numa `desfeita`, `por_cima.cor` é a cor que o plano tinha, para voltar com ela (não vem quando não havia), e `por_cima.saiu_com_o_corte` diz que se
+  desfez com o corte que o guardava (`vai por cima de quem fala`), e que é com ele que volta (não vem quando é falso). Enquanto a escolha existir, os
+  clips `<id>-p…` e `<id>-d…` guardam os efeitos em `imagem.clips[]`, mesmo fora da linha do tempo.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
