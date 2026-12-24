@@ -136,6 +136,8 @@
    ],
    "planos": 7
   },
+  "ver_no_fim": true,
+  "regras_de_ver": 1,
   "frases": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,

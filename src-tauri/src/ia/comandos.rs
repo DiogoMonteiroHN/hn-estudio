@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, publicidade, ver};
+use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, publicidade, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -31,6 +31,8 @@ pub struct EstadoDoBruto {
     pub custo_de_rever: f64,
     /// Visto antes de a IA dar uma nota a cada imagem: vale a pena ver outra vez.
     pub antigo: bool,
+    /// Visto sem as regras de agora deste objectivo (`regras_de_ver` na ficha). Só se vê outra vez se se pedir.
+    pub regras_antigas: bool,
     /// Quanto já se gastou com este bruto, em todas as peças.
     pub gasto: f64,
     pub planos: Vec<PlanoVisto>,
@@ -128,7 +130,7 @@ fn antigo(g: &Guardado, b: &Bruto) -> bool {
 fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
     if !crate::camaras::tem_imagem(b) {
         // Um gravador de som: não há nada para ver.
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, regras_antigas: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
     }
     let deitada = b.media.rotacao.rem_euclid(180) == 90;
     let (l, a) = (b.media.largura.unwrap_or(1920), b.media.altura.unwrap_or(1080));
@@ -138,13 +140,13 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         // Já visto noutro computador: o projecto traz os planos e não há nada a pagar.
         let do_projecto: Vec<PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == b.id && !x.papel.is_empty()).cloned().collect();
         if !do_projecto.is_empty() {
-            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
+            return EstadoDoBruto { bruto_id: b.id.clone(), preparado: true, por_ver: 0, custo: 0.0, rever: 0, custo_de_rever: 0.0, antigo: false, regras_antigas: false, gasto: 0.0, planos: do_projecto, maior_bom_ms: None };
         }
         // Um palpite pela duração, até se dividir em planos.
         let segundos = (b.media.duracao_ms.max(1000) / 1000) as usize;
         let n = segundos.div_ceil(8).min(60);
         let imagens = segundos.div_ceil(2).clamp(1, n * 5);
-        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), rever: 0, custo_de_rever: 0.0, antigo: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
+        return EstadoDoBruto { bruto_id: b.id.clone(), preparado: false, por_ver: n, custo: custo::estimar(n, imagens, por_imagem, segundos * 12), rever: 0, custo_de_rever: 0.0, antigo: false, regras_antigas: false, gasto: 0.0, planos: vec![], maior_bom_ms: None };
     };
     let antigo = antigo(g, b);
     let conta = |falta: &[&Plano], imagens: usize| {
@@ -154,8 +156,8 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         custo::estimar(falta.len(), imagens, por_imagem, letras)
     };
     let falta: Vec<&Plano> = g.planos.iter().filter(|x| x.por_ver()).collect();
-    let codigo = &objectivo::do_projecto(p).codigo;
-    let rever: Vec<&Plano> = g.planos.iter().filter(|x| if antigo { x.visto() && !x.fotogramas_ms.is_empty() } else { x.visto_para_outro(codigo) }).collect();
+    let ficha = objectivo::do_projecto(p);
+    let rever: Vec<&Plano> = g.planos.iter().filter(|x| if antigo { x.visto() && !x.fotogramas_ms.is_empty() } else { x.visto_para_outro(ficha) }).collect();
     let imagens = |v: &[&Plano]| v.iter().map(|x| x.fotogramas_ms.len()).sum::<usize>();
     // Um bruto antigo volta a dividir-se, já com as imagens que hoje se mostram.
     let de_novo = |v: &[&Plano]| {
@@ -169,6 +171,7 @@ fn estado(p: &Projecto, b: &Bruto, g: Option<&Guardado>) -> EstadoDoBruto {
         rever: rever.len(),
         custo_de_rever: conta(&rever, de_novo(&rever)),
         antigo: antigo && !rever.is_empty(),
+        regras_antigas: !antigo && ficha.regras_de_ver > 0 && !rever.is_empty(),
         gasto: g.gasto.dolares,
         planos: g.planos.iter().filter(|x| x.visto()).map(|x| PlanoVisto { bruto_id: b.id.clone(), ..x.plano.clone() }).collect(),
         maior_bom_ms: Some(maior_bom_ms(&g.planos)),
@@ -234,6 +237,7 @@ fn dividir(cache: &Path, b: &Bruto, ouvido: Option<&[Palavra]>, progresso: &dyn 
             fotogramas_ms: if p.papel.is_empty() && igual.is_none() { planos::fotogramas(&m, p) } else { vec![] },
             plano: p.clone(),
             visto_para: String::new(),
+            regras: 0,
             igual_a: igual.map(|i| divididos[i].id.clone()).unwrap_or_default(),
         })
         .collect();
@@ -291,7 +295,7 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
     progresso: &(dyn Fn(f64) + Sync),
 ) -> Result<(Guardado, custo::Gasto, Option<String>), String> {
     let ouvido = palavras(p, &b.id);
-    let codigo = &objectivo::do_projecto(p).codigo;
+    let ficha = objectivo::do_projecto(p);
     let mut agora = custo::Gasto::default();
     let (l, a) = medir::medidas_do_video(copia)?;
     let medidas = medidas_da_imagem(l, a);
@@ -333,7 +337,7 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
         for v in r.planos {
             if let Some(x) = g.planos.iter_mut().find(|x| x.plano.id == v.id) {
                 x.plano = v;
-                x.visto_para = codigo.clone();
+                (x.visto_para, x.regras) = (ficha.codigo.clone(), ficha.regras_de_ver);
                 let id = x.plano.id.clone();
                 g.repetir(&id);
             }
@@ -355,9 +359,9 @@ fn maiuscula(t: &str) -> String {
     c.next().map(|p| p.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// Os planos a mostrar à IA: os que ela nunca viu ou, com `rever`, também os que viu com outro objectivo.
-fn a_mostrar(g: &Guardado, codigo: &str, rever: bool) -> Vec<usize> {
-    (0..g.planos.len()).filter(|&i| g.planos[i].por_ver() || (rever && g.planos[i].visto_para_outro(codigo))).collect()
+/// Os planos a mostrar à IA: os que ela nunca viu ou, com `rever`, também os que viu com outro objectivo ou com regras antigas.
+fn a_mostrar(g: &Guardado, ficha: &objectivo::Ficha, rever: bool) -> Vec<usize> {
+    (0..g.planos.len()).filter(|&i| g.planos[i].por_ver() || (rever && g.planos[i].visto_para_outro(ficha))).collect()
 }
 
 #[tauri::command]
@@ -381,7 +385,7 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
                 g.gasto = gasto;
             }
             // Visto e pago: a cópia só faz falta se houver planos por ver.
-            let falta = a_mostrar(&g, &objectivo::do_projecto(&projecto).codigo, rever);
+            let falta = a_mostrar(&g, objectivo::do_projecto(&projecto), rever);
             let copia = if !falta.is_empty() { PathBuf::from(copias::fazer(&cache, &b, &|f| avisar(&app, &b.id, "A preparar a imagem neste computador", f))?.caminho) } else { PathBuf::new() };
             Ok::<_, String>((g, copia, falta))
         })
@@ -407,6 +411,9 @@ pub struct ResultadoDeMontar {
     pub custou: f64,
     /// Falso quando se montou só com as regras do corte.
     pub com_ia: bool,
+    /// Nada do que se escolheu estava bem filmado e entrou o menos mau: o vídeo não pode aparecer como pronto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menos_mau: Option<acabado::MenosMau>,
 }
 
 /// Quanto custa pedir a montagem à IA, em dólares.
@@ -442,7 +449,12 @@ fn custo_de_montar(p: &Projecto) -> f64 {
     let p = montar::sem_o_que_a_ia_pode_refazer(p, &a);
     let v = montar::pedacos(&p, &a);
     let montar = if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) + conferir::custo(&p, &v) };
-    montar + custo_de_acabar(v.len())
+    montar + custo_de_acabar(v.len()) + custo_de_ver_no_fim(&p)
+}
+
+/// Ver o vídeo depois de acabado, e confirmar o que se corrigir. Só nos objectivos que o pedem (`ver_no_fim`).
+fn custo_de_ver_no_fim(p: &Projecto) -> f64 {
+    if objectivo::do_projecto(p).ver_no_fim { acabado::custo(p, true) } else { 0.0 }
 }
 
 /// As transições e os movimentos, que se escolhem logo a seguir à montagem (`src/ecras/ia/acabarOVideo.ts`): ainda não há planos,
@@ -457,8 +469,16 @@ pub struct CustoTotal {
     pub ouvir: f64,
     pub ler: f64,
     pub ver: f64,
+    /// Com o que se paga até ao vídeo acabado, a não ser `ver_no_fim`.
     pub montar: f64,
+    /// A IA a ver o vídeo já acabado.
+    pub ver_no_fim: f64,
     pub total: f64,
+    /// Fora do total: ver outra vez os brutos vistos antes das regras de agora, e quantos são. Só se faz se se pedir.
+    pub rever: f64,
+    pub por_rever: usize,
+    /// Fora do total: o que custa ver no fim se, depois de vistos os brutos, se perceber que é um vídeo de produto (`objectivos.ts`).
+    pub se_for_produto: f64,
     /// O que ainda se pode gastar hoje, de todos; `null` se não se sabe.
     pub resta_hoje: Option<f64>,
 }
@@ -475,6 +495,10 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
         for b in &projecto.brutos {
             let e = estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref());
             c.ver += e.custo + if e.antigo { e.custo_de_rever } else { 0.0 };
+            if e.regras_antigas {
+                c.rever += e.custo_de_rever;
+                c.por_rever += 1;
+            }
             if calados.contains(&b.id) {
                 continue;
             }
@@ -496,9 +520,15 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
                 + conferir::custo_pela_duracao(&projecto, ms)
                 + custo_de_acabar(pedacos)
         } else {
-            custo_de_montar(&projecto)
+            custo_de_montar(&projecto) - custo_de_ver_no_fim(&projecto)
         };
-        c.total = c.ouvir + c.ler + c.ver + c.montar;
+        c.ver_no_fim = custo_de_ver_no_fim(&projecto);
+        if c.ver_no_fim == 0.0 && c.ver > 0.0 && projecto.objectivo.por != "davi" {
+            let mut produto = projecto;
+            produto.objectivo.codigo = "produto".into();
+            c.se_for_produto = custo_de_ver_no_fim(&produto);
+        }
+        c.total = c.ouvir + c.ler + c.ver + c.montar + c.ver_no_fim;
         c
     })
     .await
@@ -559,16 +589,17 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 r
             }),
         };
-        let (mut por_conferir, mut mal_filmado, mut falta_filmar) = (None, vec![], None);
+        let (mut por_conferir, mut mal_filmado, mut falta_filmar, mut menos_mau) = (None, vec![], None, None);
         let resposta = match resposta {
             Ok(mut m) => {
                 aprender::antes(&mut m, &v, &regras);
                 montar::pela_melhor_imagem(&v, &mut m);
                 let de_perto = conferir_escolhidos(&app, &p, &v, m).await;
                 gasto.mais(&de_perto.gasto);
-                (por_conferir, mal_filmado) = (de_perto.aviso, de_perto.mal_filmado);
+                (por_conferir, mal_filmado, menos_mau) = (de_perto.aviso, de_perto.mal_filmado, de_perto.menos_mau);
                 let mut m = de_perto.montagem;
-                falta_filmar = publicidade::acertar(&p, &v, &mut m, &regras);
+                // Com nada bem filmado, «só há 1 cenário bem filmado» era mentira: o aviso já diz o que se passa.
+                falta_filmar = publicidade::acertar(&p, &v, &mut m, &regras).filter(|_| menos_mau.is_none());
                 Ok(m)
             }
             e => e,
@@ -576,7 +607,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
         match resposta.and_then(|m| fechar(m, true)) {
             Ok(mut montado) => {
                 montado.avisos.extend(por_conferir.into_iter().chain(falta_filmar));
-                return Ok(ResultadoDeMontar { montado, mal_filmado, custou: gasto.dolares, com_ia: true });
+                return Ok(ResultadoDeMontar { montado, mal_filmado, custou: gasto.dolares, com_ia: true, menos_mau });
             }
             Err(e) => aviso = Some(format!("Montei só com as regras do corte. {}.", maiuscula(e.trim_end_matches('.')))),
         }
@@ -586,7 +617,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
     let falta_filmar = publicidade::acertar(&p, &v, &mut sem_ia, &regras);
     let mut montado = fechar(sem_ia, false).map_err(|_| "Nenhum plano se aproveita: estão todos pretos ou desfocados.".to_string())?;
     montado.avisos.extend(aviso.into_iter().chain(falta_filmar));
-    Ok(ResultadoDeMontar { montado, mal_filmado: vec![], custou: gasto.dolares, com_ia: false })
+    Ok(ResultadoDeMontar { montado, mal_filmado: vec![], custou: gasto.dolares, com_ia: false, menos_mau: None })
 }
 
 /// A montagem depois de se verem de perto os planos dela. Se não deu, é a mesma, e `aviso` di-lo.
@@ -595,12 +626,13 @@ struct DePerto {
     mal_filmado: Vec<TrechoDoBruto>,
     gasto: custo::Gasto,
     aviso: Option<String>,
+    menos_mau: Option<acabado::MenosMau>,
 }
 
 /// Mostra à IA os planos que ela escolheu sem ver, e acerta a montagem.
 async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::Pedaco], m: montar::Montagem) -> DePerto {
     let grupos = conferir::grupos(p, v, &m);
-    let mut r = DePerto { montagem: m, mal_filmado: vec![], gasto: custo::Gasto::default(), aviso: None };
+    let mut r = DePerto { montagem: m, mal_filmado: vec![], gasto: custo::Gasto::default(), aviso: None, menos_mau: None };
     if grupos.is_empty() {
         // Com várias câmaras confirmadas não se vêem. Num vídeo de produto, em que são só eles que contam, isso diz-se.
         let sozinhos = publicidade::regra_da(p, v, &r.montagem).is_some() && montar::escolhidos(v, &r.montagem).iter().any(|&i| !montar::reposto(p, &v[i]));
@@ -636,9 +668,21 @@ async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::
             }
             r.montagem = m;
         }
-        None => r.aviso = Some("Vistos de perto, nenhum dos planos escolhidos está bem filmado. Deixei a montagem para veres, mas talvez falte filmar.".into()),
+        None => nada_serve(p, v, &grupos, &respostas, &mut r),
     }
     r
+}
+
+/// A IA chumbou todos os que escolheu. Num anúncio entra só o menos mau, e o vídeo fica por decidir; nos outros a montagem fica como estava.
+fn nada_serve(p: &Projecto, v: &[montar::Pedaco], grupos: &[conferir::Grupo], respostas: &[Option<conferir::Resposta>], r: &mut DePerto) {
+    let menos_mau = acabado::menos_mau(v, &r.montagem, grupos, respostas).filter(|_| publicidade::regra_da(p, v, &r.montagem).is_some());
+    r.aviso = Some(match menos_mau {
+        Some((m, x)) => {
+            (r.montagem, r.menos_mau) = (m, Some(x));
+            "Vistos de perto, nenhum dos planos está bem filmado. Ficou só o menos mau: falta filmar outros."
+        }
+        None => "Vistos de perto, nenhum dos planos escolhidos está bem filmado. Deixei a montagem para veres, mas talvez falte filmar.",
+    }.into());
 }
 
 /// As imagens de cada grupo, tiradas das cópias leves. Quatro de cada vez: são muitas, e pequenas.
@@ -707,28 +751,31 @@ pub async fn ia_espectador_custo(projecto: Projecto) -> Result<f64, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Exporta o vídeo para uma pasta temporária (é o que se vai publicar, com legendas e tudo) e mostra-o à IA. PAGA-SE.
+/// Exporta o vídeo para uma pasta temporária, tal como se vai publicar, com legendas e tudo, e tira dele o que se quiser. O vídeo apaga-se.
+async fn do_montado<T: Send + 'static>(app: &tauri::AppHandle, p: &Projecto, tira: impl FnOnce(&Path) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("espectador").join(crate::projecto::novo_id());
+    std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
+    let video = pasta.join("montado.mp4");
+    let feito = async {
+        crate::corte::comandos::corte_exportar(app.clone(), p.clone(), video.to_string_lossy().into_owned()).await?;
+        tauri::async_runtime::spawn_blocking(move || tira(&video)).await.map_err(|e| e.to_string())?
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&pasta);
+    feito
+}
+
+/// Mostra à IA o vídeo como sai, e guarda o que ela diz. PAGA-SE.
 #[tauri::command]
 pub async fn ia_espectador(app: tauri::AppHandle, projecto: Projecto) -> Result<ResultadoDoEspectador, String> {
     let _eu = Ocupado::novo(&format!("espectador {}", projecto.id)).map_err(|_| "o espectador já está a ver este vídeo".to_string())?;
     let (momentos, total) = para_o_espectador(&projecto)?;
     ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena exportar
-    let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("espectador").join(crate::projecto::novo_id());
-    std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
-    let video = pasta.join("montado.mp4");
-    let feito = async {
-        crate::corte::comandos::corte_exportar(app.clone(), projecto.clone(), video.to_string_lossy().into_owned()).await?;
-        let v = video.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let (l, a) = medir::medidas_do_video(&v)?;
-            espectador::imagens(&v, &momentos, |v, ms| tirar(v, ms, medidas_da_imagem(l, a)))
-        })
-        .await
-        .map_err(|e| e.to_string())?
-    }
-    .await;
-    let _ = std::fs::remove_dir_all(&pasta);
-    let imagens = feito?;
+    let imagens = do_montado(&app, &projecto, move |v| {
+        let (l, a) = medir::medidas_do_video(v)?;
+        espectador::imagens(v, &momentos, |v, ms| tirar(v, ms, medidas_da_imagem(l, a)))
+    })
+    .await?;
     let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
     // A exportação pode ter demorado: a sessão do Hub pede-se agora.
     let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
@@ -741,6 +788,73 @@ pub async fn ia_espectador(app: tauri::AppHandle, projecto: Projecto) -> Result<
 #[tauri::command]
 pub fn ia_espectador_corrigir(projecto: Projecto, ponto: String) -> pedir::Mudado {
     espectador::corrigir(&projecto, &ponto, &objectivo::afinacao(&projecto))
+}
+
+// ───────────────────────── O vídeo acabado, antes de se dizer «pronto» ─────────────────────────
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDoAcabado {
+    pub defeitos: Vec<crate::projecto::ia::Defeito>,
+    /// Os clips por que a IA não respondeu. Com a resposta toda estragada vem vazio: não vale a pena insistir sozinho.
+    pub por_ver: Vec<String>,
+    /// Porque é que não conta como visto, mesmo tendo custado: resposta estragada, ou planos por que a IA não respondeu.
+    pub porque: Option<String>,
+    pub custou: f64,
+}
+
+/// O que diz a resposta da IA. Só está visto se ela respondeu por todos os planos que se lhe pediram.
+fn do_acabado(planos: &[acabado::NoVideo], r: Result<acabado::Resposta, String>, custou: f64) -> ResultadoDoAcabado {
+    match r {
+        Err(e) => ResultadoDoAcabado { defeitos: vec![], por_ver: vec![], porque: Some(maiuscula(e.trim_end_matches('.'))), custou },
+        Ok(r) => {
+            let (defeitos, por_ver) = acabado::defeitos(planos, &r);
+            let porque = match por_ver.len() {
+                0 => None,
+                1 => Some("A IA não respondeu por 1 plano".to_string()),
+                n => Some(format!("A IA não respondeu por {n} planos")),
+            };
+            ResultadoDoAcabado { defeitos, por_ver, porque, custou }
+        }
+    }
+}
+
+/// Quanto custa a IA ver agora o vídeo acabado, em dólares.
+#[tauri::command]
+pub async fn ia_ver_acabado_custo(projecto: Projecto) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || acabado::custo(&projecto, false)).await.map_err(|e| e.to_string())
+}
+
+/// Mostra à IA o vídeo acabado, com perguntas fechadas. `so`: os clips que mudaram desde que ela viu o resto; vazio = todos. PAGA-SE. Um erro
+/// é não se ter chegado a ver; se se pagou e não serviu, vem em `porque`.
+#[tauri::command]
+pub async fn ia_ver_acabado(app: tauri::AppHandle, projecto: Projecto, so: Vec<String>) -> Result<ResultadoDoAcabado, String> {
+    let _eu = Ocupado::novo(&format!("acabado {}", projecto.id)).map_err(|_| "a IA já está a ver este vídeo".to_string())?;
+    let mut planos = acabado::planos(&projecto, &so)?;
+    ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena exportar
+    avisar(&app, &projecto.id, "A fazer o vídeo para a IA o ver", 0.1);
+    let p = projecto.clone();
+    let (planos, fotos) = do_montado(&app, &projecto, move |v| {
+        let (l, a) = medir::medidas_do_video(v)?;
+        let _vez = pesado::vez("Fotogramas para a IA", "", pesado::Peso::Urgente, None);
+        // Um salto fora do sítio é barato de encontrar aqui, e a IA só com três imagens de cada plano não o via.
+        let m = medir::medir(v, 0, &CANCELAR, &|_| ())?;
+        let soltas = acabado::soltas(&m, &p, &planos);
+        acabado::com_soltas(&mut planos, &soltas);
+        let fotos = em_quatro(&acabado::imagens(&planos), |&ms| tirar(v, ms, medidas_com_lado(conferir::LADO, l, a)))?;
+        Ok((planos, fotos))
+    })
+    .await?;
+    avisar(&app, &projecto.id, "A IA está a ver o vídeo acabado", 0.8);
+    // A exportação pode ter demorado: a sessão do Hub pede-se agora.
+    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
+    let (r, gasto) = acabado::olhar(&cliente, &projecto.objectivo, &planos, &fotos).await?;
+    Ok(do_acabado(&planos, r, gasto.dolares))
+}
+
+/// Corrige o que tem correcção certa. Sem IA nem custo; o ecrã junta-o num passo do «Desfazer».
+#[tauri::command]
+pub fn ia_corrigir_acabado(projecto: Projecto, defeitos: Vec<crate::projecto::ia::Defeito>) -> acabado::Corrigido {
+    acabado::corrigir(&projecto, &defeitos, &objectivo::afinacao(&projecto))
 }
 
 #[derive(Debug, Serialize)]
@@ -968,7 +1082,7 @@ mod testes {
                 desfocado: mau.iter().map(|&(i, f)| crate::projecto::Trecho { inicio_ms: i, fim_ms: f }).collect(),
                 ..Default::default()
             },
-            fotogramas_ms: vec![], visto_para: String::new(), igual_a: String::new() };
+            fotogramas_ms: vec![], visto_para: String::new(), regras: 0, igual_a: String::new() };
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(1000, 2000)]), x(5000, 9000, "processo", &[])]), 7000);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 4500)]), x(5000, 9000, "descartar", &[])]), 500);
         assert_eq!(maior_bom_ms(&[x(0, 5000, "", &[(0, 5000)])]), 0);
@@ -1026,7 +1140,68 @@ mod testes {
         (velho.receita, velho.gasto.dolares) = (1, 0.05);
         let e = estado(&outra, &outra.brutos[0], Some(&velho));
         assert!(e.antigo && e.rever > 0 && e.custo_de_rever > 0.0 && e.por_ver == 0 && !e.planos.is_empty());
+
+        // Visto para produto antes das regras de agora: o custo de o ver outra vez diz-se à parte, e não entra no que se vai pagar.
+        let mut produto = g.clone();
+        produto.planos.iter_mut().for_each(|x| x.visto_para = "produto".into());
+        let mut peca = outra.clone();
+        peca.objectivo.codigo = "produto".into();
+        let e = estado(&peca, &peca.brutos[0], Some(&produto));
+        assert!(!e.antigo && e.regras_antigas && e.rever > 0 && e.custo_de_rever > 0.0 && (e.por_ver, e.custo) == (0, 0.0));
+        let (so_o_que_falta, rever) = (a_mostrar(&produto, objectivo::ficha("produto"), false), a_mostrar(&produto, objectivo::ficha("produto"), true));
+        assert!(so_o_que_falta.is_empty() && !rever.is_empty());
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Pagou-se, mas não se sabe o que lá está: nunca aparece como visto.
+    #[test]
+    fn uma_resposta_estragada_ou_a_meio_nao_e_um_video_visto() {
+        let p = acabado::testes::montada(&acabado::testes::material(4), &[1, 2, 3, 4], &[]);
+        let planos = acabado::planos(&p, &[]).unwrap();
+        let r = do_acabado(&planos, Err("a resposta da IA veio estragada (faltava uma chaveta).".into()), 0.04);
+        assert_eq!((r.porque.as_deref(), r.custou, r.defeitos.len()), (Some("A resposta da IA veio estragada (faltava uma chaveta)"), 0.04, 0));
+        let ate = |n: u32| Ok(acabado::Resposta { planos: (1..=n).map(|plano| acabado::Olhado { plano, ..Default::default() }).collect() });
+        let r = do_acabado(&planos, ate(3), 0.04);
+        assert_eq!((r.porque.as_deref(), r.por_ver.len()), (Some("A IA não respondeu por 1 plano"), 1));
+        assert_eq!(do_acabado(&planos, ate(0), 0.04).porque.as_deref(), Some("A IA não respondeu por 4 planos"));
+        assert_eq!(do_acabado(&planos, ate(4), 0.04).porque, None);
+    }
+
+    /// Dantes ficavam todos os planos que a própria IA chumbou, e o ecrã dizia que o vídeo estava pronto.
+    #[test]
+    fn se_ela_chumba_tudo_num_anuncio_fica_so_o_menos_mau_e_sabe_se() {
+        let mut p = acabado::testes::material(4);
+        let v = montar::pedacos(&p, &objectivo::afinacao(&p));
+        let m = montar::Montagem { ordem: vec![1, 2, 3], ..Default::default() };
+        let grupos = conferir::grupos(&p, &v, &m);
+        let nada = grupos[0].planos.iter().map(|(i, _)| conferir::Olhado { plano: *i as u32 + 1, porque: "Está desfocado.".into(), ..Default::default() });
+        let respostas = [Some(conferir::Resposta { planos: nada.collect() })];
+        let como = |p: &Projecto| {
+            let mut r = DePerto { montagem: m.clone(), mal_filmado: vec![], gasto: custo::Gasto::default(), aviso: None, menos_mau: None };
+            nada_serve(p, &v, &grupos, &respostas, &mut r);
+            r
+        };
+        let r = como(&p);
+        assert_eq!((r.montagem.ordem.len(), r.menos_mau.unwrap().o_que.as_str()), (1, "Está desfocado"));
+        assert!(r.aviso.unwrap().contains("Ficou só o menos mau"));
+        // Noutro objectivo, fica como estava: a montagem toda, e o aviso.
+        p.objectivo.codigo = "tecnica".into();
+        let r = como(&p);
+        assert!(r.montagem.ordem.len() == 3 && r.menos_mau.is_none() && r.aviso.unwrap().contains("Deixei a montagem"));
+    }
+
+    /// O que se paga pelo clique diz-se antes, com ver o vídeo no fim; e só nos objectivos que o pedem.
+    #[test]
+    fn ver_no_fim_entra_na_conta_so_quando_a_ficha_o_pede() {
+        let mut p = acabado::testes::montada(&acabado::testes::material(8), &[1, 2, 3, 4, 5, 6], &[]);
+        let fim = custo_de_ver_no_fim(&p);
+        assert!(fim > 0.0 && fim < 0.15);
+        let com = custo_de_montar(&p);
+        assert!(com > fim);
+        p.objectivo.codigo = "tecnica".into();
+        assert_eq!(custo_de_ver_no_fim(&p), 0.0);
+        let uma = |c: &str| objectivo::ficha(c).ver_no_fim;
+        assert!(uma("produto") && !["tecnica", "aula", "falar", "testemunho", "humor", "evento", "promocao", "aviso", ""].into_iter().any(uma));
     }
 
     /// A prova com um vídeo a sério, fora do git: `HN_VIDEO=<ficheiro> HN_SAIDA=<pasta> cargo test --lib prova_ver -- --ignored
@@ -1046,7 +1221,7 @@ mod testes {
         let g = if var("HN_PAGAR").as_deref() == Some("sim") && g.por_ver() > 0 {
             let copia = copias::ja_feita(&cache, b).unwrap();
             let cliente = || async { anthropic::Client::from_env().map_err(|e| e.to_string()) };
-            let falta = a_mostrar(&g, "outro", false);
+            let falta = a_mostrar(&g, objectivo::do_projecto(&p), false);
             let (g, gasto, aviso) = ver_o_que_falta(&vistos, &copia, &p, b, g, falta, &cliente, &|f| println!("… {:.0}%", f * 100.0)).await.unwrap();
             println!("GASTO {gasto:?} AVISO {aviso:?}");
             g

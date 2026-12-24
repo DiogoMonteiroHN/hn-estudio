@@ -10,11 +10,14 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::custo::Gasto;
+use super::objectivo::Ficha;
 use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Media, Original};
 
 /// Muda quando a divisão em planos, a escolha dos fotogramas ou o que se pede à IA passa a ser outro. O que já se pagou continua a
 /// servir. 2 (23/12/2026): a preparação da filmagem marca-se à parte. 3 (no mesmo dia): cada imagem leva uma nota.
+/// ⚠️ Subi-la faz ver (e pagar) outra vez TODOS os brutos curtos de TODOS os objectivos, sem se perguntar. O que muda só para um
+/// objectivo marca-se na ficha dele (`regras_de_ver`): oferece-se ver outra vez, com o custo à vista, e nunca se faz sozinho.
 const RECEITA: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,16 +43,19 @@ pub struct Plano {
     /// Com que objectivo a IA o viu; vazio = antes de haver objectivos (via-se como técnica de unhas).
     #[serde(default)]
     pub visto_para: String,
+    /// As regras da ficha desse objectivo (`regras_de_ver`) quando a IA o viu; 0 = antes de as haver.
+    #[serde(default)]
+    pub regras: u32,
     /// Num bruto comprido: o plano (id) em que se vê o mesmo. Não se mostra à IA: fica com a descrição desse.
     #[serde(default)]
     pub igual_a: String,
 }
 
 impl Plano {
-    /// Já visto, mas com outro objectivo: a descrição serve, só pode não falar do que agora interessa.
-    pub fn visto_para_outro(&self, codigo: &str) -> bool {
+    /// Já visto, mas com outro objectivo ou com as regras antigas deste: a descrição serve, só pode não falar do que agora interessa.
+    pub fn visto_para_outro(&self, f: &Ficha) -> bool {
         let foi = if self.visto_para.is_empty() { "tecnica" } else { &self.visto_para };
-        self.visto() && self.igual_a.is_empty() && !self.fotogramas_ms.is_empty() && foi != codigo
+        self.visto() && self.igual_a.is_empty() && !self.fotogramas_ms.is_empty() && (foi != f.codigo || self.regras < f.regras_de_ver)
     }
     /// A IA ainda não o viu (os pretos não precisam de ser vistos).
     pub fn por_ver(&self) -> bool {
@@ -81,7 +87,7 @@ impl Guardado {
             let (id, i, f, desfocado) = (x.plano.id.clone(), x.plano.inicio_ms, x.plano.fim_ms, std::mem::take(&mut x.plano.desfocado));
             // Os trechos que a IA marcou são do outro plano: os tempos não servem aqui.
             x.plano = PlanoVisto { id, inicio_ms: i, fim_ms: f, desfocado, preparacao: vec![], fraco: vec![], melhor_ms: vec![], ..de.plano.clone() };
-            x.visto_para = de.visto_para.clone();
+            (x.visto_para, x.regras) = (de.visto_para.clone(), de.regras);
         }
     }
 
@@ -212,8 +218,8 @@ mod testes {
 
         let vistos = pasta.join("vistos");
         let visto = PlanoVisto { papel: "processo".into(), descricao: "Pétala".into(), ..Default::default() };
-        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500], visto_para: String::new(), igual_a: String::new() };
-        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1], visto_para: String::new(), igual_a: String::new() }, por_ver]);
+        let por_ver = Plano { plano: PlanoVisto::default(), fotogramas_ms: vec![500], visto_para: String::new(), regras: 0, igual_a: String::new() };
+        let mut g = Guardado::novo(chave(&a).unwrap(), &bruto(&a), vec![Plano { plano: visto, fotogramas_ms: vec![1], visto_para: String::new(), regras: 0, igual_a: String::new() }, por_ver]);
         g.gasto.dolares = 0.1;
         guardar(&vistos, &g).unwrap();
 
@@ -235,6 +241,7 @@ mod testes {
             plano: PlanoVisto { id: id.into(), inicio_ms: i, fim_ms: i + 10, ..Default::default() },
             fotogramas_ms: if igual.is_empty() { vec![i] } else { vec![] },
             visto_para: String::new(),
+            regras: 0,
             igual_a: igual.into(),
         };
         let f = std::env::temp_dir();
@@ -247,6 +254,24 @@ mod testes {
         let c = &g.planos[2];
         assert_eq!((c.plano.id.as_str(), c.plano.inicio_ms, c.plano.descricao.as_str(), c.visto()), ("c", 20, "Quadro com a lista", true));
         assert_eq!(g.por_ver(), 1);
-        assert!(!c.visto_para_outro("humor") && g.planos[0].visto_para_outro("humor"), "ao rever também só se paga um");
+        let humor = super::super::objectivo::ficha("humor");
+        assert!(!c.visto_para_outro(humor) && g.planos[0].visto_para_outro(humor), "ao rever também só se paga um");
+    }
+
+    /// Um bruto visto para produto antes das regras de agora: oferece-se vê-lo outra vez, mas não conta como antigo (não se paga sozinho).
+    #[test]
+    fn as_regras_novas_de_um_objectivo_oferecem_se_e_nao_se_pagam_sozinhas() {
+        let produto = super::super::objectivo::ficha("produto");
+        assert!(produto.regras_de_ver > 0);
+        // Um ficheiro guardado antes de haver o campo.
+        let velho: Plano = serde_json::from_value(serde_json::json!({
+            "id": "a", "bruto_id": "b", "inicio_ms": 0, "fim_ms": 4000, "papel": "produto", "descricao": "Frasco", "fotogramas_ms": [500], "visto_para": "produto"
+        })).unwrap();
+        assert!(velho.regras == 0 && velho.visto_para_outro(produto));
+        let g = Guardado::novo("k".into(), &Bruto { nome: "x".into(), ..bruto(&std::env::temp_dir()) }, vec![velho.clone()]);
+        assert!(!g.antigo() && g.por_ver() == 0);
+        assert!(!Plano { regras: produto.regras_de_ver, ..velho.clone() }.visto_para_outro(produto));
+        // Nos objectivos sem regras novas, fica tudo como estava.
+        assert!(!Plano { visto_para: "tecnica".into(), ..velho }.visto_para_outro(super::super::objectivo::ficha("tecnica")));
     }
 }

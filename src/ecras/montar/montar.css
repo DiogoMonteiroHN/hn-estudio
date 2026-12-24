@@ -100,6 +100,7 @@
 .um-clique > * { flex-shrink: 0; }
 .um-clique .cartao { padding: 16px; }
 .um-clique .botao { white-space: normal; }
+.montar-rever { display: flex; align-items: flex-start; gap: 8px; }
 .um-clique-titulo { display: flex; flex-direction: column; gap: 4px; }
 .um-clique-titulo h2 { margin: 0; font-size: 22px; line-height: 1.25; }
 .um-clique-brutos > summary { cursor: pointer; font-size: 13px; font-weight: 600; }

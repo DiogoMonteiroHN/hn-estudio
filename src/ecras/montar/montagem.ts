@@ -34,8 +34,8 @@ export const useMontagem = (id: string) =>
     () => ler(id),
   );
 
-/** `videoMs`: a duração do material, para se aprender quanto isto demora. `inteira`: nada estava feito quando se começou. */
-export async function montar(x: { id: string; caminho: string; dito: number; comIa: boolean; semOResto: boolean; videoMs: number; inteira: boolean }): Promise<void> {
+/** `videoMs`: a duração do material, para se aprender quanto isto demora. `inteira`: nada estava feito quando se começou. `rever`: ver outra vez o que se viu antes das regras de agora. */
+export async function montar(x: { id: string; caminho: string; dito: number; comIa: boolean; semOResto: boolean; videoMs: number; inteira: boolean; rever?: boolean }): Promise<void> {
   const { id } = x;
   if (ler(id).passo) return;
   // O que já se gastou nesta peça continua a contar quando se carrega em «Continuar».
@@ -48,8 +48,8 @@ export async function montar(x: { id: string; caminho: string; dito: number; com
       dizer: (texto) => mudar(id, { texto }),
       custou: (c) => mudar(id, { custou: antes + c }),
       parou: () => ler(id).aParar,
-    }, !x.semOResto);
-    if (x.inteira && x.comIa) guardarRitmo(Date.now() - comecou, x.videoMs);
+    }, !x.semOResto, x.rever);
+    if (x.inteira && x.comIa) guardarRitmo(Date.now() - comecou, x.videoMs, r.visto !== null);
     mudar(id, { ...NADA, custou: antes + r.custou, notas: r.notas.filter((n) => !/^Tem \d+ perguntas? para ti$/.test(n)) });
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);

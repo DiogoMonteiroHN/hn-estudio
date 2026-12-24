@@ -8,11 +8,12 @@ import { procurarAula } from "../camaras/procura";
 import { iaEstado } from "./api";
 import { acabarOVideo } from "./acabarOVideo";
 import { montarProjecto } from "./EscolhasDaIa";
-import { FICHAS } from "./fichas";
+import { FICHAS, fichaDe } from "./fichas";
 import { PARADO } from "./fila";
 import { objectivoProposto } from "./objectivos";
 import { dolares } from "./planos";
 import { verTudo } from "./VerBrutos";
+import { juizo, type Juizo } from "./visto";
 
 export type PassoDaMontagem = "a_ouvir" | "a_ver" | "a_montar" | "a_acabar";
 
@@ -30,9 +31,10 @@ export interface AndamentoDaMontagem {
 /** Ficou por ouvir ou por ver parte do material: quem pediu decide se tenta outra vez ou se monta sem isso. */
 export class FicouPorFazer extends Error {}
 
-/** `dito`: o custo de ver e montar que a pessoa aceitou. `tudo`: em vez de montar sem o que falhou, pára e diz.
- * `notas` é o que se tem de saber; `feito`, o que se acrescentou à montagem. */
-export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, tudo = false): Promise<{ notas: string[]; feito: string[]; custou: number }> {
+/** `dito`: o custo de ver e montar que a pessoa aceitou. `tudo`: em vez de montar sem o que falhou, pára e diz. `rever`: ver outra vez o que
+ * se viu antes das regras de agora, com esse custo já em `dito`.
+ * `notas` é o que se tem de saber; `feito`, o que se acrescentou à montagem; `visto`, o que a IA disse do vídeo acabado. */
+export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, tudo = false, rever = false): Promise<{ notas: string[]; feito: string[]; custou: number; visto: Juizo | null }> {
   const seParou = () => {
     if (a.parou()) throw new Error(PARADO);
   };
@@ -72,7 +74,7 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   seParou();
   if (comIa) {
     a.passo("a_ver");
-    const v = await verTudo(p, caminho, dito);
+    const v = await verTudo(p, caminho, dito, rever);
     if (v.custou) a.custou((custou += v.custou));
     if (v.confirmar !== null) {
       if (tudo) throw new FicouPorFazer(`Há mais para ver do que parecia: custa cerca de ${dolares(v.confirmar)}.`);
@@ -95,5 +97,5 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   p = await deAgora();
   const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
   if (perguntas > 0) notas.unshift(perguntas === 1 ? "Tem 1 pergunta para ti" : `Tem ${perguntas} perguntas para ti`);
-  return { notas: [...notas, ...m.avisos], feito: fim.feito, custou };
+  return { notas: [...notas, ...m.avisos], feito: fim.feito, custou, visto: juizo(p, fichaDe(p.objectivo.codigo)) };
 }

@@ -8,7 +8,9 @@ import { useEsperaPelaAula } from "../camaras/procura";
 import { lerMotor } from "../corte/PrimeiroCorte";
 import { iaCustoTotal, type CustoTotal } from "../ia/api";
 import { useDisponivel } from "../ia/disponivel";
+import { FICHAS, fichaDe } from "../ia/fichas";
 import { useLote } from "../ia/lote";
+import { podeSerDeProduto } from "../ia/objectivos";
 import type { PassoDaMontagem } from "../ia/montarPeca";
 import { dolares } from "../ia/planos";
 import type { NoMontar } from "./contexto";
@@ -24,7 +26,9 @@ const PASSOS: { id: PassoDaMontagem; nome: string }[] = [
   { id: "a_montar", nome: "Escolher os planos e montar" },
   { id: "a_acabar", nome: "Acabar: planos firmes, cor, transições e texto" },
 ];
-const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje">, string][] = [["ouvir", "Ouvir"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"]];
+/** Nos objectivos em que a IA vê o vídeo no fim, o último passo é esse (`ia/verECorrigir.ts`). */
+const passosDe = (codigo: string) => (fichaDe(codigo).ver_no_fim ? PASSOS.map((x) => (x.id === "a_acabar" ? { ...x, nome: "Acabar, ver o vídeo inteiro e corrigir" } : x)) : PASSOS);
+const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_for_produto">, string][] = [["ouvir", "Ouvir"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
 
 export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;
@@ -42,7 +46,10 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   const semOuvir = porOuvir.length > 0 && lerMotor() === "scribe" ? (disponivel?.ouvir ?? null) : null;
 
   // A conta do que falta: muda quando um passo acaba.
-  const [c, setC] = useState<CustoTotal | null>(null);
+  const [conta, setC] = useState<CustoTotal | null>(null);
+  // Ver outra vez o que se viu antes das regras de agora: só se se pedir.
+  const [rever, setRever] = useState(false);
+  const c = conta && (rever ? { ...conta, total: conta.total + conta.rever } : { ...conta, rever: 0 });
   const quando = [projecto.objectivo.codigo, ...brutos.map((b) => b.id), projecto.ia.planos.length, ...projecto.corte.transcricoes.map((t) => (t.claude ? 2 : 1))].join();
   const contar = temIa && !feito && brutos.length > 0 && !m.passo;
   useEffect(() => {
@@ -59,11 +66,11 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
     if (m.notas.length === 0) return null;
     return <section className="cartao corte-pilha" aria-label="Fazer o vídeo">{m.notas.map((n) => <p key={n} className="corte-aviso">{n}</p>)}</section>;
   }
-  if (m.passo || noLote) return <Andamento passo={m.passo ?? noLote!.estado} texto={m.texto} aParar={m.aParar} parar={m.passo ? () => pararMontagem(id) : null} />;
+  if (m.passo || noLote) return <Andamento passos={passosDe(projecto.objectivo.codigo)} passo={m.passo ?? noLote!.estado} texto={m.texto} aParar={m.aParar} parar={m.passo ? () => pararMontagem(id) : null} />;
 
   const videoMs = brutos.reduce((s, b) => s + b.media.duracao_ms, 0);
   const comecar = (semOResto = false) =>
-    void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0), comIa: temIa, semOResto, videoMs, inteira: porOuvir.length === brutos.length && projecto.ia.planos.length === 0 });
+    void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0) + (c?.rever ?? 0), comIa: temIa, semOResto, videoMs, inteira: porOuvir.length === brutos.length && projecto.ia.planos.length === 0, rever: rever && c !== null && c.rever > 0 });
   const naoChega = c !== null && c.resta_hoje !== null && c.total > c.resta_hoje;
   const pronto = !esperaPelaAula && brutos.length > 0 && disponivel !== null && !semOuvir && (!temIa || c !== null);
 
@@ -97,8 +104,15 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
       ) : (
         <>
           <span className="mut pequeno">
-            {m.erro ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo())} min.`}
+            {m.erro ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo(), fichaDe(projecto.objectivo.codigo).ver_no_fim)} min.`}
           </span>
+          {c.se_for_produto > 0 && podeSerDeProduto(FICHAS, projecto) && <span className="mut pequeno">Se for um vídeo de produto, a IA vê-o também no fim: mais cerca de {dolares(c.se_for_produto)}.</span>}
+          {conta !== null && conta.por_rever > 0 && (
+            <label className="montar-rever pequeno">
+              <input type="checkbox" checked={rever} onChange={(e) => setRever(e.target.checked)} />
+              <span>{conta.por_rever === 1 ? "1 vídeo foi visto" : `${conta.por_rever} vídeos foram vistos`} antes das regras de agora para «{fichaDe(projecto.objectivo.codigo).nome}». Ver outra vez, por mais {dolares(conta.rever)}</span>
+            </label>
+          )}
           {naoChega && <p className="corte-aviso">Hoje só restam {dolares(c.resta_hoje ?? 0)} para todos: pode parar a meio. Amanhã continuas daí.</p>}
           <details className="corte-definicoes" open={videoMs >= LONGO_MS}>
             <summary>Ver a conta</summary>
@@ -146,7 +160,7 @@ export function FazerOutraVez({ projecto, caminho }: NoMontar) {
 }
 
 /** Em que passo vai. O andamento de cada um chega pelos mesmos avisos dos cartões soltos. */
-function Andamento({ passo, texto, aParar, parar }: { passo: string; texto: string | null; aParar: boolean; parar: (() => void) | null }) {
+function Andamento({ passos, passo, texto, aParar, parar }: { passos: typeof PASSOS; passo: string; texto: string | null; aParar: boolean; parar: (() => void) | null }) {
   const [a, setA] = useState<{ texto: string; fraccao: number | null } | null>(null);
   useEffect(() => {
     setA(null);
@@ -154,12 +168,12 @@ function Andamento({ passo, texto, aParar, parar }: { passo: string; texto: stri
     const largar = listen<{ texto: string; fraccao: number | null }>(evento, (e) => setA(e.payload));
     return () => void largar.then((f) => f());
   }, [passo]);
-  const n = PASSOS.findIndex((x) => x.id === passo);
+  const n = passos.findIndex((x) => x.id === passo);
   return (
     <section className="cartao corte-pilha montar-com-ia" aria-label="Fazer o vídeo">
       {n < 0 && <h2>À espera da vez, em Hoje</h2>}
       <ol className="montar-passos">
-        {PASSOS.map((x, i) => (
+        {passos.map((x, i) => (
           <li key={x.id} className={i < n ? "feito" : i === n ? "agora" : ""} aria-current={i === n ? "step" : undefined}>
             <span className="montar-passo-n" aria-hidden="true">{i < n ? "✓" : i + 1}</span>
             <span>{x.nome}{i < n && <span className="so-leitor">: feito</span>}</span>

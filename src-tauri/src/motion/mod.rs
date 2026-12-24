@@ -60,7 +60,7 @@ pub fn fecho_ms(p: &Projecto) -> i64 {
 
 /// Onde fica cada peça no vídeo montado: início e fim, por ordem. A que está num trecho que saiu não vem, e cada uma acaba antes
 /// de começar a seguinte: estão as duas no mesmo sítio do ecrã. As mesmas contas de `ondeFicamAsPecas`, em `tempos.ts`.
-fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
+pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
     let clips = crate::corte::exportar::clips_de_video(p);
     let mut v: Vec<_> = p
         .motion

@@ -3,6 +3,7 @@ import type { Clip, Projecto } from "../corte/projecto";
 import type { ListaDePlanos } from "../claquete/tipos";
 import type { EstadoDoBruto } from "./api";
 import { faltaDizer, type Ficha } from "./objectivos.ts";
+import { jaSePergunta, juizo } from "./visto.ts";
 
 /** Um take com menos do que isto seguido e nítido não dá para montar. */
 export const BOM_MINIMO_MS = 1500;
@@ -51,6 +52,15 @@ export function podeDesmontar(v: PlanoConferido[]): { sim: boolean; titulo: stri
   return { sim: true, titulo: "Já podes desmontar", texto: "Todos os planos têm um take nítido. A cor e o gesto, confirma-os tu." };
 }
 
+/** O que se diz do tremor depois de medir os planos. Um que não se mediu não conta como firme. */
+export function avisosDoTremor({ aTremer, porMedir, erro }: { aTremer: number; porMedir: number; erro?: string }): string[] {
+  const v: string[] = [];
+  if (aTremer > 0) v.push(aTremer === 1 ? "1 plano ainda treme: não percebi como a câmara mexeu. Vê se vale a pena trocá-lo" : `${aTremer} planos ainda tremem: não percebi como a câmara mexeu. Vê se vale a pena trocá-los`);
+  if (erro) v.push(`Não consegui medir se os planos tremem: vê-os tu. ${erro.replace(/\.$/, "")}`);
+  else if (porMedir > 0) v.push(porMedir === 1 ? "Não consegui medir se 1 plano treme: vê-o tu" : `Não consegui medir se ${porMedir} planos tremem: vê-os tu`);
+  return v;
+}
+
 // ── Verificação final ──
 
 export interface Ponto {
@@ -63,13 +73,17 @@ export interface Ponto {
 const seg = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 /** O que há a confirmar no vídeo montado. O que já se confirma no «Verificar» (duração, zonas tapadas) não se repete aqui. */
-export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "precisa">): Ponto[] {
+export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "precisa" | "ver_no_fim">): Ponto[] {
   const clips: Clip[] = p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips);
   if (clips.length === 0) return [];
   const v: Ponto[] = [];
   /** Os problemas ou, se não houver nenhum, a frase que diz que está bem. */
   const conferir = (maus: Ponto[], bom: string) => v.push(...(maus.length > 0 ? maus : [{ ok: true, texto: bom }]));
   const noVideo = (c: Clip, ms: number) => c.posicao_ms + Math.max(0, ms - c.entrada_ms) / c.velocidade;
+
+  const j = juizo(p, ficha);
+  if (j?.estado === "nao_visto") v.push({ ok: false, texto: j.porque ? `${j.titulo}: ${j.porque[0].toLocaleLowerCase("pt-PT")}${j.porque.slice(1)}` : j.titulo });
+  if (j && (j.estado !== "nao_visto" || j.porDecidir.length > 0)) conferir(j.porDecidir.map((x) => ({ ok: false, texto: `Falta decidir: ${x.d.o_que}`, aos_ms: x.aos_ms })), "A IA viu o vídeo acabado e não há nada por decidir");
 
   const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
   conferir(
@@ -91,17 +105,25 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
       .filter((u) => u.f - u.i > 200),
   );
   if (usados.length > 0) {
-    conferir(
-      usados.flatMap(({ x, c, i, f }) => {
-        const maus = x.desfocado.map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f > d.i);
-        const ms = maus.reduce((s, d) => s + d.f - d.i, 0);
-        if (x.assunto_desfocado) return [{ ok: false, texto: `«${x.descricao}»: o que interessa está desfocado`, aos_ms: noVideo(c, i) }];
-        const prepara = (x.preparacao ?? []).map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f - d.i >= 400);
-        if (prepara.length > 0) return [{ ok: false, texto: `«${x.descricao}»: ainda se vê a preparar a filmagem`, aos_ms: noVideo(c, prepara[0].i) }];
-        return ms >= 400 ? [{ ok: false, texto: `«${x.descricao}»: ${seg(ms)} desfocados ou tremidos`, aos_ms: noVideo(c, maus[0].i) }] : [];
-      }),
-      "Nada desfocado nem a preparar a filmagem no que a IA viu",
-    );
+    // Com um defeito já dito em cima (ou aceite), não se diz por baixo que está tudo bem.
+    let jaDito = (j?.porDecidir.length ?? 0) > 0;
+    const daImagem = usados.flatMap(({ x, c, i, f }) => {
+      const maus = x.desfocado.map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f > d.i);
+      const ms = maus.reduce((s, d) => s + d.f - d.i, 0);
+      if (x.assunto_desfocado) return [{ ok: false, texto: `«${x.descricao}»: o que interessa está desfocado`, aos_ms: noVideo(c, i) }];
+      const prepara = (x.preparacao ?? []).map((d) => ({ i: Math.max(d.inicio_ms, i), f: Math.min(d.fim_ms, f) })).filter((d) => d.f - d.i >= 400);
+      if (prepara.length > 0) return [{ ok: false, texto: `«${x.descricao}»: ainda se vê a preparar a filmagem`, aos_ms: noVideo(c, prepara[0].i) }];
+      if (ms >= 400) return [{ ok: false, texto: `«${x.descricao}»: ${seg(ms)} desfocados ou tremidos`, aos_ms: noVideo(c, maus[0].i) }];
+      // O que a IA só deixava usar à falta de melhor, e ficou a ocupar a maior parte do plano.
+      const fraco = (x.fraco ?? []).reduce((s, d) => s + Math.max(0, Math.min(d.fim_ms, f) - Math.max(d.inicio_ms, i)), 0);
+      if (2 * fraco < f - i) return [];
+      if (jaSePergunta(p, c.id)) {
+        jaDito = true;
+        return [];
+      }
+      return [{ ok: false, texto: `«${x.descricao}»: a IA não o achou bem filmado`, aos_ms: noVideo(c, i) }];
+    });
+    if (daImagem.length > 0 || !jaDito) conferir(daImagem, "Nada desfocado nem a preparar a filmagem no que a IA viu");
     const marcas = new Map<string, Ponto>();
     for (const { x, c, i } of usados) {
       for (const m of x.marcas_de_outros) if (!marcas.has(m)) marcas.set(m, { ok: false, texto: `Lê-se «${m}»`, aos_ms: noVideo(c, i) });

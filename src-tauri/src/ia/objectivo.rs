@@ -53,6 +53,12 @@ pub struct Ficha {
     /// Sem ninguém a explicar, monta-se como um anúncio (`publicidade.rs`).
     #[serde(default)]
     pub publicidade: Option<super::publicidade::Publicidade>,
+    /// Depois de acabado, a IA vê o vídeo tal como sai, e só então se diz que está pronto (`acabado.rs`). Paga-se.
+    #[serde(default)]
+    pub ver_no_fim: bool,
+    /// Sobe quando `ver` muda ao ponto de valer a pena ver outra vez o que já se viu com esta ficha (`guardado.rs`). Nunca se faz sozinho.
+    #[serde(default)]
+    pub regras_de_ver: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -1,6 +1,7 @@
 // O que o vídeo montado já leva, lido do projecto: vale o mesmo acabado de montar, no dia seguinte ou depois de se mexer à mão.
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Projecto } from "../corte/projecto";
+import type { Juizo } from "../ia/visto";
 import { jaMontado, type Passo } from "./aSeguir.ts";
 import { estaFirme, estaFixa, imagemDoClip, temMovimento } from "../imagem/doClip.ts";
 
@@ -30,6 +31,14 @@ export function oQueLeva(p: Projecto): string[] {
 /** Está montado, pela IA ou à mão, e não há nada por decidir. */
 export const estaPronto = (p: Projecto, passo: Passo): boolean =>
   passo === "rever" || (passo === "ver" && (jaMontado(p) || p.corte.sugestoes.length > 0));
+
+/** O título do vídeo montado e a frase por baixo. «Pronto» só se diz quando é verdade (`ia/visto.ts`). */
+export function oQueDiz(p: Projecto, j: Juizo | null): { titulo: string; texto: string } {
+  if (clipsDeVideo(p).length === 0) return { titulo: "O vídeo ficou sem planos", texto: "Abre «Editar» para pores planos, ou faz outra vez." };
+  if (j?.estado === "mau") return { titulo: j.titulo, texto: `${tamanho(p)}. Vê cada momento e decide tu: mudar, ou deixar como está.` };
+  const ver = (p.motion.pecas ?? []).length > 0 ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim";
+  return { titulo: j?.titulo ?? "O vídeo está pronto", texto: `${j?.porque ? `${j.porque}. ` : ""}${tamanho(p)}. ${ver} antes de o exportares.` };
+}
 
 /** «11 planos, 26 segundos», já com o cartão do fim. */
 export function tamanho(p: Projecto): string {

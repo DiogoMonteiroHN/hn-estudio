@@ -15,7 +15,7 @@ use crate::corte::ferramentas;
 use crate::projecto::Trecho;
 
 /// Fotogramas por segundo que se lêem.
-const FPS: usize = 25;
+pub(super) const FPS: usize = 25;
 /// O foco mede-se num fotograma em cada tantos (0,2 s).
 const PASSO: usize = 5;
 /// Lado maior do fotograma medido.
@@ -149,10 +149,12 @@ fn reduzir(mini: &[f32], larg: usize, alt: usize) -> Vec<f32> {
     v
 }
 
+/// Menos do que isto de um fotograma para o seguinte não é um corte.
+pub(super) const SALTO: f32 = 12.0;
+
 /// Cortes: um salto grande de um fotograma para o outro, muito acima do que a imagem mudava à volta (uma câmara que
 /// anda depressa muda muito em todos).
 pub fn cortes(mudanca: &[f32]) -> Vec<usize> {
-    const SALTO: f32 = 12.0;
     const VEZES: f32 = 3.0;
     let mut v: Vec<usize> = Vec::new();
     for (i, &d) in mudanca.iter().enumerate().skip(1) {

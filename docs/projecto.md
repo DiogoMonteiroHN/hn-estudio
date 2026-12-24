@@ -203,6 +203,13 @@ IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`mot
 `critica` (null ou): o que o espectador crítico disse (`ia/espectador.rs`). `resumo` e `pontos[]`: `aos_ms`, `o_que`, `porque`, `correccao`, `accoes[]`
 (mudanças presas a trechos dos brutos; vazia = faz-se à mão) e `estado` (vazio, `feito` ou `recusado`; o recusado não volta a ser dito).
 
+`visto` (null ou): se alguém viu o vídeo **depois de acabado** (`docs/motor-da-imagem.md`, «A IA vê o vídeo acabado»). `estado` (`bom`, `mau` ou `nao_visto`), `visto_em`,
+`porque` (só em `nao_visto`), `edicao` (resumo do que se via quando foi visto, `edicaoDoVideo` em `ecras/ia/visto.ts`) e `defeitos[]`: `id`, `tipo` (`maos`, `desfocado`,
+`a_tremer`, `repetido`, `frase`, `cortado`, `plano_errado`, `mal_filmado` = chumbado antes de montar e entrou por não haver melhor, `por_medir`), `aos_ms` e `clip_id` (no
+vídeo como estava), `trecho` (no bruto: é por ele que se procura o defeito no vídeo de agora), `o_que` e `estado` (vazio = por decidir, `corrigido` ou `aceite`).
+Não se lê o `estado` do `visto` à mão: quem sabe se ainda vale é `juizo` (`visto.ts`). Fica fora do «Desfazer», e um defeito corrigido cujo trecho volta ao
+vídeo volta a contar.
+
 `propostas[]`: montagens diferentes do mesmo material (`ia/propostas.rs`). `id`, `nome`, `ideia`, `duracao_ms`, `clips[]` (trechos, para a ver sem a
 escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoes`, `capitulos` e `frases` que passam a valer se for escolhida. `em_uso` é o
 `id` da que está no vídeo; `propostas_nota` diz porque são menos; `propostas_base` diz de que material saíram (se mudou, não servem).
@@ -230,7 +237,9 @@ Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`), por `area`:
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
-bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí que se procura («Procurar um plano»).
+bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí que se procura («Procurar um plano»). Cada plano guarda com que
+objectivo (`visto_para`) e com que regras dele (`regras`, o `regras_de_ver` da ficha) foi visto. Quando as regras de um objectivo mudam, sobe-se esse
+número: o editor oferece ver outra vez, com o custo, e nunca o faz sozinho. Subir a `RECEITA` (`ia/guardado.rs`) paga-se em todos os objectivos sem perguntar.
 
 ### `motion`
 `abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:

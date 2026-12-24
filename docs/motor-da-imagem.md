@@ -106,6 +106,23 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
 - **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
+## A IA vê o vídeo acabado
+Nos objectivos com `ver_no_fim` na ficha (hoje só o produto), é o último passo do clique: `ecras/ia/verECorrigir.ts` e `ia/acabado.rs`.
+- **Vê o que sai:** exporta-se o vídeo às escondidas (o mesmo caminho do espectador crítico) e mostram-se três imagens de cada plano, tiradas do ficheiro, com
+  perguntas fechadas: mãos, desfocado, a tremer, cenário repetido, frase tapada ou ilegível, produto cortado, imagem de outro plano.
+- **Imagens soltas:** um corte uma ou duas imagens ao lado não se apanha com três imagens por plano. Medem-se os saltos no ficheiro (`soltas`) e mostra-se à IA a imagem
+  suspeita. No ensaio de 24/12/2026 (6 planos, 15,6 s) apanhou as duas imagens de outro plano que lá estavam, aos 4,1 s, e mais nada.
+- **Corrige sozinha** (`corrigir`) só o que tem correcção certa, por esta ordem: tirar a frase; encurtar para fora do trecho mau, se sobrarem 1,2 s; trocar pela melhor
+  reserva, com a mesma duração. Um plano trancado, pedido, reposto ou com fala não se toca: diz-se. A seguir, `acabarOVideo` corre outra vez sem pagar nada, para o plano novo
+  ter a luz, a cor, a câmara e o tremor dos outros.
+- **Uma volta só:** a IA confirma apenas os planos que mudaram (`mudados`) e os que deixou por responder. O que ficar mal fica por decidir.
+- **Três estados** (`juizo`, em `ecras/ia/visto.ts`): «O vídeo está pronto» só com o vídeo de agora visto e sem nada por decidir; «Falta decidir 1 plano», com o momento;
+  e «Ninguém viu o vídeo acabado», sem IA, com o limite do dia gasto, com uma resposta estragada, ou se a imagem mudou desde então (`edicaoDoVideo`).
+- **Custo** (`acabado::custo`): estimado em 0,07 a 0,08 dólares por um vídeo de 12 a 15 s, e 0,12 a 0,13 com a confirmação. É o que entra na conta que se diz antes. ⚠️ Por acertar
+  com o primeiro vídeo pago.
+- **Tempo:** uma exportação a mais, ou duas se houver correcções.
+- **O que não vê:** o movimento entre as imagens (o tremor mede-se, `imagem/estabilizar.rs`), o som e o cartão da marca.
+
 ## Limites conhecidos
 - Seguir a unha: segue o sítio onde se carregou, mesmo com um pincel a passar à frente. Se a unha sai do quadro ou fica tapada mais
   de 0,7 s, avisa em que instante. Numa câmara lenta ou num plano muito desfocado pode perder-se: escolhe-se outra vez.

@@ -55,6 +55,14 @@ pub fn estimar_conferencia(pedidos: usize, imagens: usize, reservas: usize, por_
     (entrada as f64 * e + saida as f64 * s) / 1e6
 }
 
+/// Estimativa de ver o vídeo acabado (`acabado`): uns poucos planos, com três imagens cada. ⚠️ Por acertar com o primeiro vídeo pago.
+pub fn estimar_acabado(imagens: usize, planos: usize, por_imagem: u64) -> f64 {
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    let entrada = 2600 + imagens as u64 * (por_imagem + TEXTO_POR_IMAGEM);
+    let saida = PENSAR_POR_PEDIDO + planos as u64 * 70;
+    (entrada as f64 * e + saida as f64 * s) / 1e6
+}
+
 /// Estimativa de ler o texto de um bruto (repetições, ortografia e legendas), por partes se for comprido. Acertada com o primeiro
 /// pedido a sério: 74 s de fala, 3739 de entrada, 1525 de saída, 0,045 $.
 pub fn estimar_leitura(palavras: usize) -> f64 {

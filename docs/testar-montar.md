@@ -10,7 +10,7 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 1. Em «Montar», começa um projecto com um título verdadeiro (por exemplo, com «passo a passo») e importa dois ou três brutos da Sony.
 2. **Certo:** abre com o vídeo grande e, à direita, só o objectivo, a música e o botão «Fazer o vídeo», com o custo e o tempo. Vê se o objectivo proposto bate certo.
 3. Anota o custo e o tempo, e carrega em «Fazer o vídeo».
-   **Certo:** mostra os quatro passos (ouvir, ver, montar, acabar) e acaba em «O vídeo está pronto», com o que ele leva: planos estabilizados, cor
+   **Certo:** mostra os quatro passos (ouvir, ver, montar, acabar) e acaba em «O vídeo está pronto» (num vídeo de produto, só se a IA o viu e não falta decidir nada: ponto 6.11), com o que ele leva: planos estabilizados, cor
    acertada, transições, frases, cartão da marca. «Editar» abre as ferramentas todas; «Fechar a edição» volta.
 4. Diz-me quanto demorou e quanto custou. Da primeira vez o tempo é um palpite.
 5. **A escolha das partes.** Enquanto monta, aparece «A IA está a ver de perto os planos que escolheu». Depois vê o vídeo. **Certo:** não há mãos a
@@ -88,6 +88,9 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
 10. **Vídeo de produto.** Numa peça com o objectivo «Produto ou colecção», monta com a IA. **Certo:** um só cenário, uma ideia de cada vez, planos
    sempre diferentes do anterior, e acaba no produto inteiro. No separador Texto aparecem as frases propostas: **certo** é não inventarem nada, e
    depois de postas nunca taparem o rótulo. Se puseres uma num plano em que não há lugar, avisa.
+11. **O vídeo acabado, visto pela IA.** No fim desse vídeo de produto, lê o título. **Certo:** «O vídeo está pronto» só aparece se a IA o viu; senão diz quantos planos
+   faltam decidir, com «Ver aos…», «Mudar» e «Está bom assim», ou «Ninguém viu o vídeo acabado» e porquê. Vê o vídeo: ela deixou passar alguma coisa? Apontou alguma
+   que está bem? Corta um plano em «Editar» e volta. **Certo:** passa a dizer que o vídeo mudou depois de a IA o ver. Diz-me quanto custou e quanto demorou a mais.
 11. **Marca pequena.** Num vídeo de técnica com marca no Hub, aparece sozinha em baixo à esquerda. **Certo:** lê-se em cima do claro e do escuro, não
    tapa a unha nem as legendas, e desaparece no fecho. Desliga-a e liga-a no separador Texto.
 12. Exporta. **Certo:** o ficheiro é igual ao que viste no visor. Anota quanto demorou.

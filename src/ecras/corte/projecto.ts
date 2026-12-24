@@ -110,6 +110,8 @@ export interface Ia {
   frases?: { bruto_id: string; inicio_ms: number; titulo: string; lido?: string }[];
   /** O que o espectador crítico disse da última vez (`ia/Espectador.tsx`). */
   critica?: Critica | null;
+  /** Se alguém viu o vídeo depois de acabado (`ia/visto.ts`). Não vem quando ninguém o viu. */
+  visto?: Visto | null;
   /** Montagens diferentes do mesmo material, para comparar (`ia/propostas.ts`). */
   propostas?: Proposta[];
   /** Porque são menos do que se pediu; vazio = são todas. */
@@ -118,6 +120,32 @@ export interface Ia {
   propostas_base?: string;
   /** A que está na linha do tempo; vazio = nenhuma. */
   em_uso?: string;
+}
+
+/** O vídeo acabado, visto pela IA antes de se dizer «pronto». Se ainda vale, diz `juizo` em `ia/visto.ts`. */
+export interface Visto {
+  /** `bom`, `mau` ou `nao_visto`. */
+  estado: string;
+  visto_em: string;
+  /** Só em `nao_visto`: porque é que ninguém o viu. */
+  porque: string;
+  /** O que se via quando foi visto (`edicaoDoVideo`). */
+  edicao: string;
+  defeitos: Defeito[];
+}
+
+/** Uma coisa mal no vídeo acabado, presa ao trecho do bruto em que se vê. */
+export interface Defeito {
+  id: string;
+  /** `maos`, `desfocado`, `a_tremer`, `repetido`, `frase`, `cortado`, `plano_errado`, `mal_filmado` ou `por_medir`. */
+  tipo: string;
+  /** No vídeo como estava quando foi visto. */
+  aos_ms: number;
+  clip_id: string;
+  trecho: TrechoDoBruto;
+  o_que: string;
+  /** Vazio = por decidir; `corrigido` ou `aceite`. */
+  estado: string;
 }
 
 export interface Critica {

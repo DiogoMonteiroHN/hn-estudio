@@ -52,6 +52,8 @@ test("o tempo de montar: um palpite da primeira vez, depois o que demorou neste 
   assert.equal(minutosDeMontar(60_000, null), 2);
   assert.equal(minutosDeMontar(90 * 60_000, null), 47);
   assert.equal(minutosDeMontar(10 * 60_000, ritmoDe(3 * 60_000, 10 * 60_000)), 3);
+  assert.equal(minutosDeMontar(60_000, null, true), 4, "a IA a ver o vídeo no fim também demora");
+  assert.equal(minutosDeMontar(10 * 60_000, ritmoDe(5 * 60_000, 10 * 60_000, true)), 3, "e não conta para os que não o pedem");
 });
 
 test("numa aula com várias câmaras, só a que dá o som é que se analisa", () => {

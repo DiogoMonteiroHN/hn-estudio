@@ -208,6 +208,14 @@ function Rever({ estados, objectivo, rever }: { estados: EstadoDoBruto[]; object
       </div>
     );
   }
+  if (estados.some((e) => e.regras_antigas)) {
+    return (
+      <div className="corte-pilha-curta">
+        <p className="pequeno">Para «{fichaDe(objectivo).nome}», a IA agora procura mais coisas em cada plano: mãos a preparar, produtos cortados, o cenário que se repete. Estes vídeos foram vistos antes disso. O que ela já viu continua a servir.</p>
+        <div><Botao onClick={() => rever(custo)}>Ver outra vez, cerca de {dolares(custo)}</Botao></div>
+      </div>
+    );
+  }
   return (
     <details className="corte-definicoes">
       <summary>Visto para outro objectivo</summary>

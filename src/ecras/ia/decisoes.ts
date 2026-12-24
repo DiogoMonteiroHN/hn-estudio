@@ -1,6 +1,6 @@
 // As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
 import { comPlanoQueAbre } from "./publicidade.ts";
-import type { Decisao, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto } from "../corte/projecto";
+import type { Decisao, Defeito, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto, Visto } from "../corte/projecto";
 
 type Estado = Sugestao["estado"];
 const comEstado = (p: Projecto, ids: string[], novo: (s: Sugestao) => Estado): Projecto["corte"] => ({
@@ -61,10 +61,22 @@ export function semEstesCortes(ia: Ia, ids: string[]): Ia {
  * Junta uma montagem que a IA acabou de fazer sobre `base`. `null` se entretanto o corte ou as escolhas mudaram: por
  * cima disso, a montagem desfazia o que o Davi acabou de decidir.
  */
-export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"]; mal_filmado?: TrechoDoBruto[] }): Projecto | null {
+export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"]; mal_filmado?: TrechoDoBruto[]; menos_mau?: { trecho: TrechoDoBruto; o_que: string } }): Projecto | null {
   const chave = (x: Projecto) => JSON.stringify([x.objectivo, x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
   if (chave(p) !== chave(base)) return null;
-  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: { ...p.ia, decisoes: r.decisoes, planos: comMalFilmado(p.ia.planos, r.mal_filmado ?? []), capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" } };
+  const ia: Ia = { ...p.ia, decisoes: r.decisoes, planos: comMalFilmado(p.ia.planos, r.mal_filmado ?? []), capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" };
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: r.menos_mau ? { ...ia, visto: comMenosMau(p.ia.visto, r.menos_mau) } : ia };
+}
+
+/** Um plano que a IA chumbou e entrou por não haver melhor: enquanto estiver no vídeo e ninguém o aceitar, não se diz «pronto» (`visto.ts`). */
+function comMenosMau(visto: Ia["visto"], { trecho, o_que }: { trecho: TrechoDoBruto; o_que: string }): Visto {
+  const deAntes = visto?.defeitos ?? [];
+  const mesmo = (d: Defeito) => d.tipo === "mal_filmado" && d.trecho.bruto_id === trecho.bruto_id && d.trecho.inicio_ms < trecho.fim_ms && d.trecho.fim_ms > trecho.inicio_ms;
+  const novo: Defeito = { id: crypto.randomUUID(), tipo: "mal_filmado", aos_ms: 0, clip_id: "", trecho, o_que: o_que || "Não está bem filmado", estado: "" };
+  return {
+    estado: "nao_visto", visto_em: new Date().toISOString(), porque: "", edicao: "", ...visto,
+    defeitos: deAntes.some((d) => mesmo(d) && d.estado === "aceite") ? deAntes : [...deAntes.filter((d) => !mesmo(d)), novo],
+  };
 }
 
 /** O que se viu de perto e não está bem filmado passa a fraco: não volta a entrar ao acertar os cortes à música nem noutra montagem. */
@@ -94,6 +106,20 @@ export function comPedido(p: Projecto, base: Projecto, novo: Projecto): Projecto
     ia: { ...p.ia, decisoes: novo.ia.decisoes, critica: novo.ia.critica ?? p.ia.critica },
     linha_do_tempo: novo.linha_do_tempo,
     som: novo.som,
+  };
+}
+
+/** Junta o que se corrigiu no vídeo acabado, visto como estava em `base` (`src-tauri/src/ia/acabado.rs`). `null` se entretanto mudou. */
+export function comCorreccoes(p: Projecto, base: Projecto, novo: Projecto): Projecto | null {
+  const chave = (x: Projecto) =>
+    JSON.stringify([x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.ia.frases, x.linha_do_tempo, (x.motion.pecas ?? []).map((y) => [y.id, y.texto, y.por, y.ligado])]);
+  if (chave(p) !== chave(base)) return null;
+  const ficam = new Set((novo.motion.pecas ?? []).map((x) => x.id));
+  return {
+    ...p,
+    corte: { ...p.corte, sugestoes: novo.corte.sugestoes },
+    ia: { ...p.ia, decisoes: novo.ia.decisoes, planos: novo.ia.planos, frases: novo.ia.frases },
+    motion: p.motion.pecas ? { ...p.motion, pecas: p.motion.pecas.filter((x) => ficam.has(x.id)) } : p.motion,
   };
 }
 

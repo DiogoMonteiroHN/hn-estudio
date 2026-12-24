@@ -158,7 +158,7 @@ test("um pedido que chega tarde não passa por cima do que se mudou", () => {
 
 // ── Objectivos ──
 import { readFileSync } from "node:fs";
-import { capitulosNoVideo, faltaDizer, objectivoProposto, proporPeloQueSeVe, proporPeloTitulo, type Ficha } from "../src/ecras/ia/objectivos.ts";
+import { capitulosNoVideo, faltaDizer, objectivoProposto, podeSerDeProduto, proporPeloQueSeVe, proporPeloTitulo, type Ficha } from "../src/ecras/ia/objectivos.ts";
 
 const FICHAS = JSON.parse(readFileSync(new URL("../src-tauri/src/ia/objectivos.json", import.meta.url), "utf8")) as Ficha[];
 const ficha = (c: string) => FICHAS.find((f) => f.codigo === c)!;
@@ -187,6 +187,20 @@ test("sem pista no título, vale o que ocupa mais tempo nas imagens", () => {
   assert.equal(x(["fala", 40], ["produto", 10]), "falar");
   assert.equal(x(["descartar", 40]), null);
   assert.equal(x(["", 40]), null, "por ver");
+});
+
+test("«Gel Cristal» com frascos nas imagens é um produto, e não uma técnica", () => {
+  const p = (titulo: string, ...v: [string, number][]) =>
+    ({ ...montada(), peca: { titulo }, objectivo: { codigo: "", texto: "", por: "" }, corte: { transcricoes: [], sugestoes: [] }, ia: { planos: v.map(([papel, s], i) => plano(`${i}`, "a", { papel, inicio_ms: 0, fim_ms: s * 1000 })), decisoes: [] } }) as unknown as Projecto;
+  const de = (x: Projecto) => objectivoProposto(FICHAS, x)?.codigo ?? null;
+  assert.equal(de(p("Gel Cristal", ["produto", 40], ["processo", 10])), "produto");
+  assert.equal(de(p("Gel Cristal", ["produto", 20], ["processo", 20])), "produto", "a meias, pergunta-se primeiro pelo produto");
+  assert.equal(de(p("Gel Cristal", ["processo", 40], ["produto", 10])), "tecnica");
+  assert.equal(de(p("Gel Cristal")), "tecnica", "por ver, só há o título");
+  assert.equal(de(p("Tutorial: Gel Cristal", ["produto", 40])), "tecnica", "o título diz mesmo que é uma técnica");
+  assert.equal(de(p("Aula de gel", ["produto", 40])), "aula");
+  // O custo a mais de um vídeo de produto só se avisa onde ele ainda o pode ser.
+  assert.deepEqual([p("Gel Cristal"), p(""), p("Aula de gel"), { ...p("Gel"), objectivo: { codigo: "tecnica", texto: "", por: "davi" } } as Projecto].map((x) => podeSerDeProduto(FICHAS, x)), [true, true, false, false]);
 });
 
 test("a proposta nunca passa por cima do Davi nem de um vídeo já começado", () => {

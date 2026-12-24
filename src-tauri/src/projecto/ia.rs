@@ -15,6 +15,9 @@ pub struct Ia {
     pub frases: Vec<Capitulo>,
     /// O que o espectador crítico disse da última vez que viu o vídeo montado (`ia/espectador.rs`).
     pub critica: Option<Critica>,
+    /// Se alguém viu o vídeo depois de acabado, e o que ficou por decidir (`ia/acabado.rs`). Sem isto, ninguém o viu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visto: Option<Visto>,
     /// Montagens diferentes do mesmo material, para comparar (`ia/propostas.rs`). Ficam depois de se escolher uma.
     pub propostas: Vec<Proposta>,
     /// Porque são menos do que se pediu; vazio = são todas.
@@ -50,6 +53,38 @@ pub struct Ponto {
     /// `ia::espectador::AccaoFixa`: mudanças presas aos trechos dos brutos, para valerem depois de outras.
     pub accoes: Vec<serde_json::Value>,
     /// Vazio = por decidir; `feito` ou `recusado`.
+    pub estado: String,
+}
+
+/// O vídeo acabado, visto pela IA antes de se dizer «pronto». Escrito pelo ecrã (`src/ecras/ia/visto.ts`), que é quem sabe se ainda vale.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Visto {
+    /// `bom`, `mau` (há defeitos por decidir) ou `nao_visto`.
+    pub estado: String,
+    pub visto_em: String,
+    /// Só em `nao_visto`: porque é que ninguém o viu, numa frase.
+    pub porque: String,
+    /// O que se via quando foi visto. Se a edição mudou, o que está aqui já não vale.
+    pub edicao: String,
+    pub defeitos: Vec<Defeito>,
+}
+
+/// Uma coisa mal no vídeo acabado, presa ao trecho do bruto em que se vê.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Defeito {
+    pub id: String,
+    /// `maos`, `desfocado`, `a_tremer`, `repetido`, `frase`, `cortado` ou `plano_errado`; `mal_filmado` = chumbado antes de montar, e entrou
+    /// por não haver melhor; `por_medir` = não se conseguiu ver se treme.
+    pub tipo: String,
+    /// No vídeo como estava quando foi visto.
+    pub aos_ms: i64,
+    pub clip_id: String,
+    pub trecho: TrechoDoBruto,
+    /// O que se vê, numa frase curta e sem ponto final.
+    pub o_que: String,
+    /// Vazio = por decidir; `corrigido` (pelo editor) ou `aceite` (o Davi viu e deixou ficar).
     pub estado: String,
 }
 

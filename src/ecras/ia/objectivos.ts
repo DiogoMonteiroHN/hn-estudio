@@ -23,6 +23,8 @@ export interface Ficha {
   acabamento?: string;
   /** Uma frase curta por ideia. */
   frases?: boolean;
+  /** A IA vê o vídeo acabado antes de se dizer que está pronto (ia/verECorrigir.ts). */
+  ver_no_fim?: boolean;
 }
 
 /** «Promoção do curso de gel» tem pistas de três: ganha o primeiro desta lista. */
@@ -30,9 +32,12 @@ const ORDEM = ["promocao", "aviso", "testemunho", "aula", "evento", "humor", "fa
 
 const normal = (t: string) => t.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-export function proporPeloTitulo(fichas: Ficha[], titulo: string): string | null {
+/** Pistas da técnica que também vêm no nome dos produtos: sozinhas, «Gel Cristal» tanto é o frasco como a aplicação. */
+const TAMBEM_SAO_PRODUTOS = ["gel", "verniz", "unhas", "manicure"];
+
+export function proporPeloTitulo(fichas: Ficha[], titulo: string, menos: string[] = []): string | null {
   const t = ` ${normal(titulo).replace(/[^a-z0-9]+/g, " ").trim()} `;
-  return ORDEM.find((c) => fichas.find((f) => f.codigo === c)?.pistas.some((x) => t.includes(` ${x} `))) ?? null;
+  return ORDEM.find((c) => fichas.find((f) => f.codigo === c)?.pistas.some((x) => !menos.includes(x) && t.includes(` ${x} `))) ?? null;
 }
 
 /** Pelo que está nos brutos já vistos: o que ocupa mais tempo. */
@@ -43,8 +48,8 @@ export function proporPeloQueSeVe(planos: PlanoVisto[]): string | null {
   const parte = (...papeis: string[]) => uteis.filter((x) => papeis.includes(x.papel)).reduce((s, x) => s + x.fim_ms - x.inicio_ms, 0) / total;
   if (parte("quadro") >= 0.25) return "aula";
   if (parte("publico", "espaco", "ambiente", "reaccao") >= 0.5) return "evento";
-  if (parte("processo", "resultado") >= 0.5) return "tecnica";
   if (parte("produto") >= 0.5) return "produto";
+  if (parte("processo", "resultado") >= 0.5) return "tecnica";
   if (parte("fala") >= 0.6) return "falar";
   return null;
 }
@@ -53,12 +58,20 @@ export function proporPeloQueSeVe(planos: PlanoVisto[]): string | null {
 export const porComecar = (p: Projecto) =>
   !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => d.area === "corte") && !p.corte.sugestoes.some((s) => s.estado !== "pendente");
 
-/** O objectivo a pôr no projecto, ou `null` se fica como está. O que o Davi escolheu nunca muda; o título vale mais do que as imagens. */
+/**
+ * O objectivo a pôr no projecto, ou `null` se fica como está. O que o Davi escolheu nunca muda; o título vale mais do que as imagens, a não
+ * ser que só diga «gel» e nas imagens haja sobretudo frascos.
+ */
 export function objectivoProposto(fichas: Ficha[], p: Projecto): Objectivo | null {
   if (p.objectivo.por === "davi" || !porComecar(p)) return null;
-  const codigo = proporPeloTitulo(fichas, p.peca.titulo) ?? proporPeloQueSeVe(p.ia.planos);
+  const pelasImagens = proporPeloQueSeVe(p.ia.planos);
+  const codigo = proporPeloTitulo(fichas, p.peca.titulo, pelasImagens === "produto" ? TAMBEM_SAO_PRODUTOS : []) ?? pelasImagens;
   return codigo && codigo !== p.objectivo.codigo ? { codigo, texto: "", por: "ia" } : null;
 }
+
+/** Só depois de vistos os brutos se fica a saber se este vídeo é de um produto: o que isso custa a mais diz-se antes. */
+export const podeSerDeProduto = (fichas: Ficha[], p: Projecto): boolean =>
+  p.objectivo.por !== "davi" && porComecar(p) && proporPeloTitulo(fichas, p.peca.titulo, TAMBEM_SAO_PRODUTOS) === null;
 
 const clips = (p: Projecto) => p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips);
 

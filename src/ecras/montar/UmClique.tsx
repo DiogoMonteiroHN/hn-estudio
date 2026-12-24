@@ -8,9 +8,12 @@ import { duracao } from "../corte/api";
 import { clipsDeVideo } from "../corte/edicao";
 import { AnalisarBrutos, SugestoesDoCorte } from "../corte/PrimeiroCorte";
 import { EscolhasDaIa } from "../ia/EscolhasDaIa";
+import { fichaDe } from "../ia/fichas";
 import { useLote } from "../ia/lote";
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo";
 import { PedirMudancas } from "../ia/PedirMudancas";
+import { VistoNoFim } from "../ia/VistoNoFim";
+import { juizo } from "../ia/visto";
 import { DesenharMarca } from "../motion/MarcaNoVideo";
 import { DesenharElementos } from "../motion/Motion";
 import { DesenharPecas, PecasPostas } from "../motion/PecasEntrePartes";
@@ -22,7 +25,7 @@ import { BrutosDoProjecto } from "./Brutos";
 import type { NoMontar } from "./contexto";
 import { FazerOutraVez, MontarComIa } from "./MontarComIa";
 import { useMontagem } from "./montagem";
-import { estaPronto, oQueLeva, tamanho } from "./pronto";
+import { estaPronto, oQueDiz, oQueLeva } from "./pronto";
 import { useASeguir } from "./useASeguir";
 
 /** Trabalham sem mostrar nada (a pasta vigiada só quando chega um ficheiro): sem elas a música, os textos e o logótipo não se acertavam. */
@@ -99,14 +102,17 @@ function Pronto(montar: NoMontar) {
   const leva = oQueLeva(p);
   const temFrases = (p.motion.pecas ?? []).length > 0;
   const vazio = clipsDeVideo(p).length === 0;
+  const j = juizo(p, fichaDe(p.objectivo.codigo));
   return (
     <>
-      <Titulo titulo={vazio ? "O vídeo ficou sem planos" : "O vídeo está pronto"} texto={vazio ? "Abre «Editar» para pores planos, ou faz outra vez." : `${tamanho(p)}. ${temFrases ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim"} antes de o exportares.`} />
+      <Titulo {...oQueDiz(p, j)} />
+      {j && <VistoNoFim {...montar} juizo={j} mudarAEditar={nav.mudarAEditar} />}
       {erro && <p className="corte-aviso" role="alert">Não fiz outra vez: {erro} O vídeo de antes ficou como estava.</p>}
       {notas.map((x) => <p key={x} className="corte-aviso">{x.replace(/\.$/, "")}.</p>)}
       {leva.length > 0 && <ul className="um-clique-leva" aria-label="O que o vídeo leva">{leva.map((x) => <li key={x}>{x}</li>)}</ul>}
       <div className="um-clique-botoes">
-        <Botao variante="principal" grande disabled={vazio} onClick={() => nav.ir("entregar")}>Exportar</Botao>
+        {/* Com alguma coisa por decidir exporta-se na mesma, mas não é o que se propõe. */}
+        <Botao variante={j && j.porDecidir.length > 0 ? undefined : "principal"} grande disabled={vazio} onClick={() => nav.ir("entregar")}>Exportar</Botao>
         <Botao grande onClick={() => nav.mudarAEditar(true)}>Editar</Botao>
       </div>
       {temFrases && (

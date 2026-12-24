@@ -79,7 +79,7 @@ export function pararLote() {
 }
 
 async function montarUma(caminho: string, dito: number, comIa: boolean) {
-  const { notas, feito, custou } = await montarPeca(caminho, dito, comIa, {
+  const { notas, feito, custou, visto } = await montarPeca(caminho, dito, comIa, {
     passo: (estado) => mudar(caminho, { estado }),
     custou: (custou) => mudar(caminho, { custou }),
     parou: () => aParar,
@@ -89,7 +89,9 @@ async function montarUma(caminho: string, dito: number, comIa: boolean) {
       actual = p.id;
     },
   });
-  mudar(caminho, { estado: "feita", nota: [...notas, ...feito].join(". "), custou });
+  // «Feita» quer dizer montada; se falta decidir ou ninguém a viu, diz-se primeiro.
+  const porVer = visto && visto.estado !== "bom" ? [visto.porque ? `${visto.titulo}: ${visto.porque}` : visto.titulo] : [];
+  mudar(caminho, { estado: "feita", nota: [...porVer, ...notas, ...feito].join(". "), custou });
 }
 
 /** `dito`: o custo que se mostrou para cada peça. */

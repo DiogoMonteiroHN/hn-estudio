@@ -1,8 +1,8 @@
 // Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
 // frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
-// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as transições se pagam, e com a luz de publicidade não as há: o vídeo
-// abre na textura, os cortes são secos e a câmara anda devagar (`publicidade.ts`). O que falhar fica por fazer e diz-se: a montagem já
-// está feita.
+// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
+// abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o
+// pedem (`verECorrigir.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
@@ -24,6 +24,7 @@ import { iaPassagens } from "./api";
 import { fichaDe } from "./fichas";
 import { comEscolhas } from "./passagens";
 import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
+import { verOAcabado } from "./verOAcabado";
 
 export interface Acabar {
   id: string;
@@ -35,6 +36,8 @@ export interface Acabar {
   parou?: () => boolean;
   /** O que se está a fazer agora, para o ecrã. */
   dizer?: (texto: string) => void;
+  /** Só os planos que entraram depois de a IA ver o vídeo: não se paga nada, nem se volta a ver. */
+  outraVez?: boolean;
 }
 
 /** `feito` e `avisos`: frases sem ponto final. `custou`: em dólares. */
@@ -98,6 +101,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const planos = await acabarOsPlanos(id, caminho, a.parou);
   feito.push(...planos.feito);
   avisos.push(...planos.avisos);
+  // Onde a IA vê o vídeo no fim, o tremor diz-se lá, plano a plano e com o momento.
+  if (!ficha.ver_no_fim) avisos.push(...planos.tremor);
 
   if (ficha.cor_igual) {
     await passo("A pôr a cor igual em todos os planos", "A cor ficou como foi filmada", async () => {
@@ -123,7 +128,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (erro) throw erro;
       feito.push("Pus a luz no produto e a câmara a andar devagar");
     });
-  } else if (a.comIa) {
+  } else if (a.comIa && !a.outraVez) {
     await passo("A escolher as transições e os movimentos", "As transições ficaram por escolher", async () => {
       const p = await deAgora();
       const r = await iaPassagens(p);
@@ -179,6 +184,13 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
     });
   }
   if (ficha.acabamento === "publicidade" && !musicaDe(await deAgora())) avisos.push("O vídeo não tem música: escolhe uma em «Estilo e música»");
+  // O último passo de todos: o que se acrescentar ao clique entra antes, para a IA o ver.
+  if (ficha.ver_no_fim && !a.outraVez) {
+    const fim = await verOAcabado(a, () => acabarOVideo({ ...a, primeira: false, outraVez: true })).catch((e) => ({ feito: [], avisos: [`A IA não viu o vídeo acabado: ${String(e)}`], custou: 0 }));
+    feito.push(...fim.feito);
+    avisos.push(...fim.avisos.filter((x) => !avisos.includes(x)));
+    custou += fim.custou;
+  }
   return { feito, avisos, custou };
 }
 

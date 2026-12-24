@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Critica, Decisao, Ia, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
+import type { Bruto, Clip, Critica, Decisao, Defeito, Ia, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -14,6 +14,8 @@ export interface EstadoDoBruto {
   custo_de_rever: number;
   /** Visto antes de a IA dar uma nota a cada imagem. */
   antigo?: boolean;
+  /** Visto sem as regras de agora deste objectivo: só se vê outra vez se se pedir. */
+  regras_antigas?: boolean;
   /** Quanto já se gastou com este bruto, em todas as peças. */
   gasto: number;
   planos: PlanoVisto[];
@@ -44,6 +46,8 @@ export interface Montado {
   frases?: Ia["frases"];
   /** O que a IA viu de perto e não está bem filmado. */
   mal_filmado?: TrechoDoBruto[];
+  /** Nada do que se escolheu estava bem filmado, e entrou este na mesma. */
+  menos_mau?: { trecho: TrechoDoBruto; o_que: string };
   custou: number;
   /** Falso quando se montou só com as regras do corte. */
   com_ia: boolean;
@@ -55,7 +59,14 @@ export interface CustoTotal {
   ler: number;
   ver: number;
   montar: number;
+  /** A IA a ver o vídeo já acabado. */
+  ver_no_fim: number;
   total: number;
+  /** Fora do total: ver outra vez os que se viram antes das regras de agora, e quantos são. */
+  rever: number;
+  por_rever: number;
+  /** Fora do total: o que custa ver no fim se, vistos os brutos, for um vídeo de produto. */
+  se_for_produto: number;
   /** O que ainda se pode gastar hoje, de todos; `null` se não se sabe. */
   resta_hoje: number | null;
 }
@@ -120,6 +131,21 @@ export const iaEspectador = (projecto: Projecto) => invoke<{ critica: Critica; c
 /** Faz a correcção de um ponto. Não custa nada; `projecto` é o mudado, ou `null` se já não encaixa. */
 export const iaEspectadorCorrigir = (projecto: Projecto, ponto: string) =>
   invoke<{ projecto: Projecto | null; resposta: string }>("ia_espectador_corrigir", { projecto, ponto });
+
+export interface VistoNoFim {
+  defeitos: Defeito[];
+  /** Os clips por que a IA não respondeu. */
+  por_ver: string[];
+  /** Porque não conta como visto, mesmo tendo-se pago. */
+  porque: string | null;
+  custou: number;
+}
+export const iaVerAcabadoCusto = (projecto: Projecto) => invoke<number>("ia_ver_acabado_custo", { projecto });
+/** Exporta o vídeo às escondidas e pergunta à IA pelos defeitos dele. PAGA-SE. `so`: os clips que mudaram; vazio = todos. */
+export const iaVerAcabado = (projecto: Projecto, so: string[] = []) => invoke<VistoNoFim>("ia_ver_acabado", { projecto, so });
+/** Corrige o que tem correcção certa. Não custa nada; `projecto` é o mudado, ou `null` se não havia nada a fazer sozinho. */
+export const iaCorrigirAcabado = (projecto: Projecto, defeitos: Defeito[]) =>
+  invoke<{ projecto: Projecto | null; defeitos: Defeito[]; feito: string[] }>("ia_corrigir_acabado", { projecto, defeitos });
 
 /** Um projecto que não se grava, para conferir vídeos em Filmar. E os que não se leram: [caminho, motivo]. */
 export const iaConferir = (caminhos: string[]) => invoke<[Projecto, [string, string][]]>("ia_conferir", { caminhos });
