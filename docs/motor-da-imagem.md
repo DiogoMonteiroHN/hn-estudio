@@ -68,6 +68,9 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **O que é** (`acabamento.cena`, 0 a 100; `imagem/cena.rs` e `FORMA` em `motor.ts`, as mesmas contas): o produto com a luz toda, o que está à
   volta a cair para escuro, uma faixa de luz larga que atravessa o plano, e a luz a acender no princípio: a primeira imagem já se vê com metade
   da luz e em 0,35 s está toda. Nas redes é ela que faz parar.
+- **Quanto escurece à volta** (`A_VOLTA`, 0,4): perde-se no máximo cerca de um quarto da luz. O Diogo escolheu-o a 24/12/2026, com três versões lado a lado: com a queda
+  toda via-se a mancha escura. Como o fundo ficou mais claro, a frase do anúncio leva duas ou três sombras justas à letra (`SOMBRAS`, em `motion/desenho.ts`),
+  para o contraste ficar em 3 para 1 num fundo rosa claro.
 - **A cor do produto não muda:** dentro da oval os três canais multiplicam-se pelo mesmo número. Cá fora, o fundo fica mais vivo e mais frio ao cair,
   menos no que está na caixa do produto e quase não tem cor (uma tampa branca, um rótulo): esse só escurece.
 - **Abre na textura** (`imagem/textura.rs`, `imagem_abertura`): procura nos planos escolhidos o material (o que está dentro de um aro claro, ou uma zona toda ela

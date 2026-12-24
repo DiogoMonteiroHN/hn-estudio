@@ -2,8 +2,8 @@
 //! larga e suave atravessa o plano devagar, como quando se anda com um candeeiro à frente dele.
 //!
 //! **A cor do produto não muda.** Dentro da oval os três canais multiplicam-se pelo mesmo número, e nenhum queima antes dos outros (as
-//! contas de `luz.rs`). Só cá fora, a cair, a cor que lá está fica mais viva e um pouco mais fria: um fundo rosa claro cai para bordeaux
-//! e não para castanho. Na caixa do produto, o que é quase branco (a tampa, o bordo do frasco) só escurece: avivado, uma tampa com um nada
+//! contas de `luz.rs`). Só cá fora, a cair, a cor que lá está fica mais viva e um pouco mais fria: um fundo rosa claro cai para um rosa
+//! mais fundo e não para castanho nem cinzento. Na caixa do produto, o que é quase branco (a tampa, o bordo do frasco) só escurece: avivado, uma tampa com um nada
 //! de verde ficava verde-menta.
 //!
 //! O produto é o que `produto` encontra: o que não é da cor do fundo, ou tem desenho. Vale para um frasco, para seis e para um pormenor.
@@ -21,6 +21,9 @@ const CAI: (f32, f32) = (0.85, 1.85);
 const ESCURO: f32 = 0.68;
 const VIVO: f32 = 0.70;
 const FRIO: f32 = 0.28;
+/// Que parte dessa queda se usa. Escolhida pelo Diogo a 24/12/2026 entre três: com ela toda via-se uma mancha escura à volta do produto;
+/// sem nenhuma o meio do vídeo ficava liso.
+const A_VOLTA: f32 = 0.4;
 /// Entre estas saturações é que um fundo passa a ter cor que se aviva: um cinzento fica cinzento, e o ruído dele não ganha manchas.
 const TEM_COR: (f32, f32) = (0.03, 0.12);
 /// Na caixa do produto, só mais acima: até aqui é o branco da embalagem com a cor da luz. E onde a caixa acaba, em partes dela.
@@ -89,7 +92,7 @@ fn ponto(c: [f32; 3], dentro: f32, nele: f32, faixa: f32, forca: f32) -> [f32; 3
     if maior <= 0.0 {
         return c;
     }
-    let fora = (1.0 - dentro) * forca;
+    let fora = (1.0 - dentro) * forca * A_VOLTA;
     let luz = 1.0 - ESCURO * fora;
     let s = 1.0 - c[0].min(c[1]).min(c[2]) / maior;
     let (solta, no_produto) = (sobe(TEM_COR, s), sobe(TEM_COR_NELE, s));
@@ -255,9 +258,9 @@ mod testes {
 
     #[test]
     fn a_volta_cai_para_escuro_no_tom_que_la_esta() {
-        // Um fundo rosa claro cai para bordeaux: muito mais escuro, mais vivo e com o azul acima do verde.
+        // Um fundo rosa claro perde um terço da luz, sem mancha: mais vivo e com o azul acima do verde.
         let c = ponto([0.88, 0.70, 0.72], 0.0, 0.0, 0.0, 1.0);
-        assert!(c[0] < 0.29 && c[1] / c[0] < 0.40 && c[2] > c[1] * 1.2, "{c:?}");
+        assert!((0.55..0.65).contains(&c[0]) && c[1] / c[0] < 0.65 && c[2] > c[1] * 1.1, "{c:?}");
         // Um fundo cinzento não ganha cor que se note, e a zero nada muda.
         let c = ponto([0.6; 3], 0.0, 0.0, 0.0, 1.0);
         assert!(c[0] == c[1] && c[2] == c[0], "{c:?}");
@@ -270,11 +273,11 @@ mod testes {
         let tampa = [0.725, 0.78, 0.773];
         let viva = |c: [f32; 3]| { let m = c.iter().fold(0f32, |a, &b| a.max(b)); 1.0 - c.iter().fold(1f32, |a, &b| a.min(b)) / m };
         let nele = ponto(tampa, 0.3, 1.0, 0.0, 1.0);
-        assert!(viva(nele) <= viva(tampa) + 1e-4 && nele[1] < tampa[1] * 0.6, "{nele:?}");
-        assert!(viva(ponto(tampa, 0.3, 0.0, 0.0, 1.0)) > viva(tampa) * 3.0, "fora da caixa continua como era");
-        // O fundo rosa entre os frascos continua a cair para bordeaux: sem isto ficavam cantos cinzentos.
+        assert!(viva(nele) <= viva(tampa) + 1e-4 && nele[1] < tampa[1] * 0.85, "{nele:?}");
+        assert!(viva(ponto(tampa, 0.3, 0.0, 0.0, 1.0)) > viva(tampa) * 2.0, "fora da caixa continua como era");
+        // O fundo rosa entre os frascos continua a cair para um rosa mais vivo: sem isto ficavam cantos cinzentos.
         let c = ponto([0.88, 0.70, 0.72], 0.0, 1.0, 0.0, 1.0);
-        assert!(c[1] / c[0] < 0.45, "{c:?}");
+        assert!(c[1] / c[0] < 0.68, "{c:?}");
     }
 
     /// 88 vídeos de produto de marcas medidos a 24/12/2026: só três abrem quase em preto.

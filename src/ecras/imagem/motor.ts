@@ -123,7 +123,7 @@ void main() {
   if (comCena) {
     // «cena» leva força, por onde vai a faixa e quanto já acendeu.
     vec2 o = vec2(dot(cenaU, vec3(p, 1)), dot(cenaV, vec3(p, 1))), d = abs(o) / cenaCaixa;
-    float fora = smoothstep(.85, 1.85, length(o)) * cena.x, nele = 1. - smoothstep(1., 1.3, max(d.x, d.y));
+    float fora = smoothstep(.85, 1.85, length(o)) * cena.x * .4, nele = 1. - smoothstep(1., 1.3, max(d.x, d.y));
     c = min(c, 1.);
     float m = max(c.r, max(c.g, c.b)), k = 1. - .68 * fora, longe = ((p.x + .35 * p.y) / destino.x - cena.y) / .28;
     if (m > 0.) {

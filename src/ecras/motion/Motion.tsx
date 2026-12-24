@@ -54,7 +54,8 @@ function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
     1, e.texto.trim(), e.texto_2.trim(), e.cor, qual === "fecho" ? e.logo_id : null, p.destino.largura, p.destino.altura,
     qual === "nome" || qual === "frase" ? [l.margem_fundo_pct, l.tamanho_px] : null,
     ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion), ...(embaixo === alturaDasLegendas(p) ? [] : [embaixo])] : []),
-    ...(deAnuncio(qual, p) ? ["anuncio"] : []),
+    // O número muda quando o desenho muda: as frases já postas desenham-se outra vez.
+    ...(deAnuncio(qual, p) ? [qual === "frase" ? "anuncio 2" : "anuncio"] : []),
   ]);
   const logo = marca && qual === "fecho" ? (e.logo_id ?? logosDesenhaveis(marca)[0]?.id ?? marca.nome) : null;
   return { doProjecto, tudo: `${doProjecto}§${JSON.stringify([e.cor ? null : m.cor, logo])}` };

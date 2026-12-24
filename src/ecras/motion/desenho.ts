@@ -165,6 +165,12 @@ function frase(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, le
   return { x, y, largura: b.l, altura: b.a };
 }
 
+/**
+ * As sombras de cada parte: borrão e quanto de preto. Uma larga, que não se vê, e uma justa às linhas, que são finas. À volta da letra o contraste
+ * fica em 3 para 1 ou mais num fundo rosa claro; só com a larga ficava em 2,4 na segunda parte.
+ */
+const SOMBRAS = [[[26, 0.5], [9, 0.55]], [[60, 0.6], [24, 0.6], [8, 0.6]]];
+
 /** Ao meio, em maiúsculas finas e espaçadas, com a segunda parte mais pequena por baixo: a letra de um anúncio. */
 function fraseDeAnuncio(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {
   const texto = o.texto.trim();
@@ -176,15 +182,17 @@ function fraseDeAnuncio(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoEle
   const b = arrumarAnuncio(texto, q, (s, t, parte) => { letraDe(t, parte); return ctx.measureText(s).width; }, o.ocupado ?? null, legendas);
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  ctx.shadowColor = "rgba(0,0,0,.5)";
-  ctx.shadowBlur = 26 * ctx.getTransform().a;
   ctx.fillStyle = marca.branco;
   let y = b.y;
   const linha = (s: string, parte: 0 | 1) => {
     const t = b.t[parte];
     letraDe(t, parte);
     // O espaço a seguir à última letra também conta na medida: sem isto ficava desviada para a esquerda.
-    ctx.fillText(s, q.l / 2 + (t * ESPACO[parte]) / 2, y + t * 0.62);
+    for (const [borrao, preto] of SOMBRAS[parte]) {
+      ctx.shadowColor = `rgba(0,0,0,${preto})`;
+      ctx.shadowBlur = borrao * ctx.getTransform().a;
+      ctx.fillText(s, q.l / 2 + (t * ESPACO[parte]) / 2, y + t * 0.62);
+    }
     y += t * (parte === 0 ? 1.24 : 1.8);
   };
   b.linhas.forEach((s) => linha(s, 0));
