@@ -15,6 +15,8 @@ use crate::projecto::{Bruto, Clip, Faixa, Projecto, TipoFaixa};
 const FOLGA_DA_FALA: i64 = 60;
 /// Um plano não fica mais curto do que isto por causa da música.
 const PLANO_MINIMO: i64 = 400;
+/// Nem, num vídeo de publicidade, com menos do que esta parte do que se escolheu para ele.
+const PARTE_MINIMA: f64 = 0.6;
 /// Silêncio que se aceita a mais entre duas falas. Mais do que isto ouve-se como uma pausa.
 const SILENCIO_ENTRE_FALAS: i64 = 350;
 /// Um corte a menos disto de uma batida está na batida (meia imagem a 30 por segundo).
@@ -159,7 +161,15 @@ pub(super) fn encostar(clips: &mut [Clip]) {
 
 /// Encaixa os cortes conforme quem manda. `a_pedido` = o Davi carregou no botão; sem isso, uma linha do tempo que ele
 /// já editou à mão fica como está. Os planos trancados não se tocam nunca. Com `encaixar` desligado, volta à origem.
+///
+/// Num vídeo de publicidade os planos são curtos de propósito, e cada corte vai para a batida mais perto do sítio onde estava: um compasso
+/// inteiro por plano punha 1,6 s em 2,4 s, e um vídeo de 14 s em 19.
 pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
+    encaixar_ao_pe(p, a_pedido, None)
+}
+
+/// `alvos`: onde se quer cada corte de um vídeo de publicidade (ms); sem eles, onde a montagem o pôs.
+pub(super) fn encaixar_ao_pe(p: &Projecto, a_pedido: bool, alvos: Option<&[i64]>) -> Encaixe {
     let nada = |porque: Option<&str>| Encaixe {
         clips: clips_por_ordem(p),
         acertos: p.ritmo.acertos.clone(),
@@ -185,9 +195,15 @@ pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
         clips.iter().map(|c| p.brutos.iter().find(|b| b.id == c.bruto_id).map(|b| (b, protegido(p, b)))).collect();
     let fala: Vec<bool> = clips.iter().zip(&protegidos).map(|(c, x)| x.as_ref().is_some_and(|(_, x)| x.por_ouvir || x.tem_fala(c.entrada_ms, c.saida_ms))).collect();
     let (mut pedidos, mut na_batida, mut por_fala, mut por_trancar, mut por_material) = (0, 0, 0, 0, 0);
-    let mut posicao = 0;
+    let publicidade = crate::ia::objectivo::do_projecto(p).publicidade.is_some();
+    let (mut posicao, mut na_montagem) = (0, 0);
     for i in 0..n {
         let fim = posicao + clips[i].duracao_ms();
+        na_montagem += origem[i].duracao_ms();
+        let curto = publicidade && !fala[i];
+        // Contado do princípio, e não do corte de antes: os acertos não se somam uns aos outros.
+        let alvo = if curto { alvos.and_then(|v| v.get(i).copied()).unwrap_or(na_montagem) } else { fim };
+        let desde = if curto { posicao + (origem[i].duracao_ms() as f64 * PARTE_MINIMA) as i64 } else { posicao };
         let ultimo = i + 1 == n;
         let quer = !batidas.is_empty()
             && match p.ritmo.manda {
@@ -229,11 +245,12 @@ pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
                 if f.len() > 1 { (f[f.len() - 1] - f[0]) / (f.len() as i64 - 1) } else { 2000 }
             };
             let perto = |so_fortes: bool, ate: i64| {
-                let mut v: Vec<i64> = batidas.iter().filter(|b| (b.1 || !so_fortes) && b.0 > posicao && (b.0 - fim).abs() <= ate).map(|b| b.0).collect();
-                v.sort_by_key(|b| (b - fim).abs());
+                let mut v: Vec<i64> = batidas.iter().filter(|b| (b.1 || !so_fortes) && b.0 > desde && (b.0 - alvo).abs() <= ate).map(|b| b.0).collect();
+                v.sort_by_key(|b| (b - alvo).abs());
                 v.into_iter().find_map(&candidato)
             };
-            match perto(true, compasso).or_else(|| perto(false, compasso / 2)) {
+            let achado = if curto { perto(false, compasso / 2) } else { perto(true, compasso).or_else(|| perto(false, compasso / 2)) };
+            match achado {
                 Some((c, s)) => {
                     clips[i] = c;
                     if let Some(s) = s {

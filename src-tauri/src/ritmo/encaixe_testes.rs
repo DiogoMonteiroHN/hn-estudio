@@ -237,3 +237,35 @@ fn ao_acaso_nunca_perde_nem_ganha_palavras() {
     }
     assert!(na_batida > 3000, "{na_batida}");
 }
+
+/// Prova de 24/12/2026: a 100 batidas por minuto, um compasso inteiro por plano levava um vídeo de 13,5 s a 16,9.
+#[test]
+fn num_video_de_produto_os_planos_ficam_curtos_e_vao_a_batida_mais_perto() {
+    let nomes: Vec<String> = (0..7).map(|i| format!("b{i}")).collect();
+    let brutos: Vec<(&str, i64, &[(i64, i64)])> = nomes.iter().map(|n| (n.as_str(), 9000, &[][..])).collect();
+    let dura = [1500, 2000, 2000, 2000, 2000, 2000, 2700];
+    let clips = nomes.iter().zip(dura).map(|(n, d)| clip(&format!("c-{n}"), n, 3000, 3000 + d)).collect();
+    let mut p = projecto(QuemManda::Misto, &brutos, clips);
+    p.ritmo.batidas_ms = (0..60).map(|i| i * 599).collect();
+    p.ritmo.fortes_ms = (0..15).map(|i| i * 2396).collect();
+    assert!(cortes(&encaixar(&p, false)).iter().all(|c| c % 2396 == 0), "nos outros vídeos, vai às fortes");
+    p.objectivo.codigo = "produto".into();
+    let e = encaixar(&p, false);
+    let (fins, mut era) = (cortes(&e), 0);
+    assert_eq!((e.pedidos, e.na_batida), (7, 7));
+    for (k, (fim, d)) in fins.iter().zip(dura).enumerate() {
+        era += d;
+        assert!(fim % 599 == 0 && (fim - era).abs() <= 300, "o corte {k} foi dos {era} para os {fim}");
+    }
+    assert!(e.clips.iter().zip(dura).all(|(c, d)| (c.duracao_ms() - d).abs() <= 600), "{fins:?}");
+    // Outra vez dá o mesmo, e com fala continua como nos outros.
+    aplicar(&mut p, &e);
+    assert_eq!(cortes(&encaixar(&p, false)), fins);
+    // Com um plano que não chega à batida, o seguinte volta ao sítio dele, e nenhum fica por um fio.
+    p.ritmo.acertos.clear();
+    p.linha_do_tempo.faixas[0].clips = nomes.iter().zip(dura).map(|(n, d)| clip(&format!("c-{n}"), n, 0, d)).collect();
+    p.brutos[1].media.duracao_ms = 2000;
+    let e = encaixar(&p, false);
+    assert!(e.clips.iter().zip(dura).all(|(c, d)| c.duracao_ms() * 10 >= d * 6), "{:?}", cortes(&e));
+    assert!((cortes(&e)[6] - 14_200).abs() <= 300);
+}

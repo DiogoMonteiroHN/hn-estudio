@@ -88,6 +88,13 @@ fn numa_musica_a_serio_a_musica_anda_e_os_cortes_acertam_se_as_batidas_dela() {
         assert!((antes - agora).abs() <= ACERTO_MAXIMO_MS);
     }
     assert_eq!(fins[3] + c.inicio_ms, 12_053, "a gama entra em cheio na entrada da música");
+    // Num vídeo de produto, cada corte fica na batida em que estava, ainda que a montagem o quisesse a meio caminho da outra.
+    let mut produto = p.clone();
+    produto.objectivo.codigo = "produto".into();
+    produto.ritmo.acertos = produto.linha_do_tempo.faixas[0].clips.iter()
+        .map(|c| crate::projecto::ritmo::Acerto { clip_id: c.id.clone(), antes: [0, c.saida_ms - 290], depois: [0, c.saida_ms] }).collect();
+    let e = acertar(&produto, &c).expect("também se acertam");
+    assert_eq!(e.clips.iter().scan(0, |t, c| { *t += c.duracao_ms(); Some(*t) }).collect::<Vec<i64>>(), fins);
     // O que o Davi cortou à mão não se acerta; e com a música a começar onde já estava, não há nada a fazer.
     let mut a_mao = p.clone();
     a_mao.linha_do_tempo.editada_a_mao = true;
