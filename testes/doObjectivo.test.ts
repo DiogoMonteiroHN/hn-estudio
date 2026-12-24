@@ -107,7 +107,7 @@ test("o nome de quem fala entra depois do título, uma vez cada pessoa, e sai co
   assert.deepEqual([1000, 3000, 7000, 12_000].map((t) => aparencia(marca, t) !== null), [true, false, true, false]);
 });
 
-test("os capítulos de uma aula põem-se; os passos, só se todos se ouviram", () => {
+test("os capítulos de uma aula põem-se; os passos, os que se ouviram ou se reconhecem de ver", () => {
   const ia = { capitulos: [{ bruto_id: "a", inicio_ms: 0, titulo: "Preparar a unha" }, { bruto_id: "a", inicio_ms: 9000, titulo: "Aplicar" }] };
   const aula = comPartes(projecto({ codigo: "aula", ia }), novoId);
   assert.deepEqual([aula.postas, aula.porConfirmar, aula.projecto.motion.pecas?.map((x) => [x.tipo, x.texto, x.por])], ["capitulo", 0, [["capitulo", "Preparar a unha", "ia"], ["capitulo", "Aplicar", "ia"]]]);
@@ -118,6 +118,11 @@ test("os capítulos de uma aula põem-se; os passos, só se todos se ouviram", (
   assert.deepEqual([visto.postas, visto.porConfirmar, visto.projecto.motion.pecas], [null, 2, undefined]);
   const ouvido = comPartes(projecto({ codigo: "tecnica", ia: { planos }, falas: [{ bruto_id: "a", palavras: [...fala("a", 0, 8000, "limar").palavras, ...fala("a", 9000, 14_000, "pintar").palavras] }] }), novoId);
   assert.deepEqual([ouvido.postas, ouvido.porConfirmar, ouvido.projecto.motion.pecas?.length], ["passo", 0, 2]);
+  // Sem ninguém a falar: os gestos levam nome, o produto fica por confirmar, e o nome não passa para cima do resultado.
+  const mudos = [plano("p1", 0, 3000, "Lima a unha do polegar"), plano("p2", 3000, 6000, "Aplica gel transparente na unha"), { ...plano("p3", 6000, 8000, "Pinta a pétala vermelha"), etiquetas: [] }, { ...plano("p4", 9000, 14_000, "Mostra as unhas prontas"), papel: "resultado" }];
+  const clips = [clip("1", "a", 0, 3000, 0), clip("2", "a", 3000, 6000, 3000), clip("3", "a", 6000, 8000, 6000), clip("4", "a", 9000, 14_000, 8000)];
+  const mudo = comPartes(projecto({ codigo: "tecnica", ia: { planos: mudos }, clips }), novoId);
+  assert.deepEqual([mudo.postas, mudo.porConfirmar, mudo.projecto.motion.pecas?.map((x) => [x.texto, x.no_bruto_ms, x.duracao_ms])], ["passo", 1, [["Limar a unha", 0, 4000], ["Pintar a pétala", 6000, 2000]]]);
 });
 
 test("o título sai de cima da cara, se houver lugar por baixo dela", () => {

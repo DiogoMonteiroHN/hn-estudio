@@ -4,6 +4,7 @@
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
 import { comPecas, novaPeca, pecasNoVideo, proporPecas } from "../motion/pecas.ts";
+import { vistoEm } from "../imagem/assunto.ts";
 import { MINIMO_MS } from "../motion/tempos.ts";
 import { propostaPara, somPorTocar } from "../ritmo/objectivos.ts";
 import { musicaDe } from "../ritmo/ritmo.ts";
@@ -138,8 +139,9 @@ export function comNomes(p: Projecto, novoId: () => string): Projecto {
 // ── As partes com nome ──
 
 /**
- * Os capítulos de uma aula, e os passos de uma técnica quando todos se ouviram. Um passo que a IA só viu continua a pedir confirmação: com o nome
- * errado, ensina mal. Os que a montagem tinha posto trocam-se pelos de agora.
+ * Os capítulos de uma aula, e os passos de uma técnica que se ouviram ou que são um gesto que se reconhece de o ver (limar, pintar a pétala). O
+ * nome de um produto que ninguém disse continua a pedir confirmação: com o nome errado, ensina mal. Os que a montagem tinha posto trocam-se pelos
+ * de agora.
  */
 export function comPartes(p: Projecto, novoId: () => string): { projecto: Projecto; postas: PecaDoMotion["tipo"] | null; porConfirmar: number } {
   const daParte = (x: Pick<PecaDoMotion, "tipo">) => x.tipo === "capitulo" || x.tipo === "passo";
@@ -149,8 +151,16 @@ export function comPartes(p: Projecto, novoId: () => string): { projecto: Projec
   if (ePublicidade(p) || minhas.some((x) => daParte(x))) return { projecto: base, postas: null, porConfirmar: 0 };
   const v = proporPecas(base).filter(daParte);
   if (v.length < 2) return { projecto: base, postas: null, porConfirmar: 0 };
-  if (v[0].tipo === "passo" && v.some((x) => x.de !== "fala")) return { projecto: base, postas: null, porConfirmar: v.length };
-  return { projecto: comPecas(base, [...minhas, ...v.map(({ de: _, ...s }) => novaPeca(s, "ia", novoId()))]), postas: v[0].tipo, porConfirmar: 0 };
+  const certas = v.filter((x) => x.tipo === "capitulo" || x.de === "fala" || x.de === "gesto");
+  const porConfirmar = v.length - certas.length;
+  if (certas.length < 2) return { projecto: base, postas: null, porConfirmar: v.length };
+  const com = comPecas(base, [...minhas, ...certas.map(({ de: _, ...s }) => novaPeca(s, "ia", novoId()))]);
+  if (v[0].tipo !== "passo") return { projecto: com, postas: v[0].tipo, porConfirmar };
+  // O nome de um gesto não fica por cima do que já é outra coisa: o resultado, ou quem explica.
+  const clips = clipsDeVideo(com);
+  const acaba = new Map(pecasNoVideo(com).map((x) => [x.peca.id, (clips.find((c) => c.posicao_ms > x.inicio_ms && vistoEm(com, c)?.papel !== "processo")?.posicao_ms ?? Infinity) - x.inicio_ms]));
+  const pecasCertas = com.motion.pecas!.map((x) => (x.tipo === "passo" && x.por === "ia" ? { ...x, duracao_ms: Math.min(x.duracao_ms, acaba.get(x.id) ?? Infinity) } : x));
+  return { projecto: comPecas(com, pecasCertas), postas: "passo", porConfirmar };
 }
 
 /** Quantas peças destas ficaram mesmo à vista. */

@@ -11,10 +11,10 @@ import { clipDaPeca, lugarDaFrase } from "./sitio.ts";
 import { ondeFicamAsPecas } from "./tempos.ts";
 
 export type TipoDePeca = PecaDoMotion["tipo"];
-const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600, frase: 3000, nome: 3500 };
+const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 4000, frase: 3000, nome: 3500 };
 /** Entre dois nomes de passo, pelo menos isto: mais juntos, só se lia texto. */
 const ENTRE_PASSOS_MS = 2500;
-const MAXIMO_DE_PASSOS = 6;
+const MAXIMO_DE_PASSOS = 12;
 /** Menos do que isto não se lê. */
 const FRASE_MINIMA_MS = 1200;
 
@@ -64,6 +64,28 @@ const PROMESSA = /\b(dura(m|r|douro|doura|cao)?|garant\w*|melhor(es)?|perfeit[oa
 /** Um tempo, um número, uma promessa ou um nome próprio (de produto, de marca): coisas que uma imagem não prova. */
 export const afirma = (t: string): boolean => /\d|[®™%]/.test(t) || PROMESSA.test(simples(t)) || /\s[A-ZÀ-Þ]/.test(t.trim());
 
+/** Gestos que se reconhecem só de os ver, como a IA os escreve e como ficam no vídeo. */
+const GESTOS: Record<string, string> = {
+  lima: "Limar", lixa: "Lixar", pole: "Polir", polir: "Polir", pinta: "Pintar", desenha: "Desenhar", empurra: "Empurrar", corta: "Cortar", limpa: "Limpar", retira: "Retirar",
+  tira: "Tirar", remove: "Remover", molda: "Moldar", decora: "Decorar", cola: "Colar", alisa: "Alisar", contorna: "Contornar", encaixa: "Encaixar", massaja: "Massajar", hidrata: "Hidratar",
+};
+/** E o que têm nas mãos, se uma imagem chega para o dizer. Um gel, uma base e um verniz parecem o mesmo: esses, só ditos ou escritos. */
+const EM_QUE = /^(unhas?|cuticulas?|pontas?|bordas?|laterais|petalas?|flor(es)?|folhas?|linhas?|riscos?|tracos?|pontos|bolinhas|contornos?|desenhos?|coracao|coracoes|estrelas?|borboletas?|pedras|brilhantes|moldes?|maos?|dedos?)$/;
+
+/** O gesto de um plano, sem produto, número nem adjectivo: «Pinta a primeira pétala vermelha no polegar» é «Pintar a pétala». `null` se a imagem não chega. */
+export function gestoVisto(descricao: string): string | null {
+  const ditas = descricao.split(/[^\p{L}]+/u).filter(Boolean);
+  const v = ditas.map(simples);
+  if (v.includes("lampada") && /^(poe|mete|coloca|seca|cura|mao|maos)$/.test(v[0] ?? "")) return "Secar na lâmpada";
+  const primeira = Object.keys(GESTOS).find((g) => v[0] === g || v[0] === simples(GESTOS[g]));
+  if (!primeira) return null;
+  const onde = v.findIndex((w, i) => i > 0 && i < 6 && EM_QUE.test(w));
+  // «Pinta com o pincel fino na unha»: o que vem depois de um «com» já não é aquilo em que se mexe.
+  const artigo = ["a", "o", "as", "os"].includes(v[1]) ? v[1] : null;
+  if (onde < 0 || !artigo || v.slice(1, onde).some((w) => ["com", "de", "do", "da", "em", "no", "na", "e", "para"].includes(w))) return null;
+  return `${GESTOS[primeira]} ${artigo} ${ditas[onde].toLocaleLowerCase("pt-PT")}`;
+}
+
 /** Tudo o que o nome diz ouviu-se neste trecho. */
 function ouviuSe(p: Projecto, bruto_id: string, i: number, f: number, nome: string): boolean {
   const ditas = new Set((p.corte.transcricoes.find((t) => t.bruto_id === bruto_id)?.palavras ?? []).filter((w) => w.fim_ms > i && w.inicio_ms < f).flatMap((w) => palavras(w.texto)));
@@ -82,8 +104,8 @@ function estaEscrito(p: Projecto, texto: string): boolean {
 const FRASES_DE_ANUNCIO = 3;
 
 export interface PropostaDePeca extends Sitio {
-  /** De onde vem o nome: ouviu-se, está no título da peça ou no texto a publicar, a IA leu-o no rótulo, ou é só o que ela viu na imagem. */
-  de: "fala" | "titulo" | "publicacao" | "rotulo" | "imagem";
+  /** De onde vem o nome: ouviu-se, está no título da peça ou no texto a publicar, a IA leu-o no rótulo, é um gesto que se reconhece de o ver, ou é só o que ela viu na imagem. */
+  de: "fala" | "titulo" | "publicacao" | "rotulo" | "gesto" | "imagem";
 }
 
 /** As frases: uma por ideia, e só onde há lugar ao lado do que interessa. */
@@ -132,15 +154,15 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
   const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
   const v: { s: PropostaDePeca; aos: number }[] = [];
   /** Prende-a ao instante `aos` do vídeo; por baixo do título de abertura, espera que ele saia. */
-  const por = (tipo: TipoDePeca, texto: string, aos: number) => {
+  const por = (tipo: TipoDePeca, texto: string, aos: number, gesto: string | null = null) => {
     const quando = Math.max(aos, livreDe);
     const clip = clips.find((c) => quando >= c.posicao_ms && quando < c.posicao_ms + duracaoDoClip(c));
     if (!clip || !texto || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
     // Um capítulo resume o que se diz daí para a frente; um passo, o que se diz no plano dele.
     const s = sitioEm(clip, quando, tipo, texto);
     const dito = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, tipo === "capitulo" ? s.no_bruto_ms + 120_000 : clip.saida_ms, texto);
-    if (!dito && afirma(texto)) return;
-    v.push({ s: { ...s, de: dito ? "fala" : "imagem" }, aos: quando });
+    if (!dito && !gesto && afirma(texto)) return;
+    v.push({ s: dito ? { ...s, de: "fala" } : gesto ? { ...s, texto: gesto, de: "gesto" } : { ...s, de: "imagem" }, aos: quando });
   };
   const capitulos = ondeFicamOsCapitulos(p);
   if (capitulos.length > 1) {
@@ -152,9 +174,11 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
   for (const c of clips) {
     const x = vistoEm(p, c);
     const nome = x?.papel === "processo" ? nomeCurto(x.descricao) : "";
-    if (!nome || nome === ultimo || duracaoDoClip(c) < 1500 || (v.length > 0 && c.posicao_ms - v[v.length - 1].aos < ENTRE_PASSOS_MS) || v.length >= MAXIMO_DE_PASSOS) continue;
-    ultimo = nome;
-    por("passo", nome, c.posicao_ms);
+    const gesto = nome ? gestoVisto(x!.descricao) : null;
+    // O mesmo gesto noutra unha não é outro passo.
+    if (!nome || (gesto ?? nome) === ultimo || duracaoDoClip(c) < 1500 || (v.length > 0 && c.posicao_ms - v[v.length - 1].aos < ENTRE_PASSOS_MS) || v.length >= MAXIMO_DE_PASSOS) continue;
+    ultimo = gesto ?? nome;
+    por("passo", nome, c.posicao_ms, gesto);
   }
   return v.length > 1 ? v.map((x) => x.s) : [];
 }

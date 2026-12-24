@@ -33,7 +33,7 @@
   "margem_ms": 100,
   "ver": "Interessa o trabalho das mãos: que passo é, em que unha ou mão, com que cor, produto e ferramenta, e se é o antes, o durante ou o resultado.",
   "foco": "a unha ou as unhas em que se trabalha",
-  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele. O resultado vê-se bem: acaba nele e, se houver outro pedaço claro do resultado, abre com esse, 2 a 3 segundos. Se um produto ou uma ferramenta foi filmado sozinho, mostra-o 1 a 3 segundos mesmo antes do passo em que se usa. De cada passo fica o momento em que a unha muda; dos gestos repetidos (a mesma passagem em cada unha) chega um. Entre dois pedaços do mesmo passo, prefere os que têm a unha vista do mesmo lado e à mesma distância que nos outros passos. Planos sem fala: normalmente 1,5 a 4 segundos; só um gesto que se tem de ver inteiro passa disso. Com voz a explicar, manda a explicação: o plano fica enquanto se fala dele.",
+  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele. O resultado vê-se bem: acaba nele, 4 a 7 segundos em dois ou três planos (de perto, inteiro) se os houver, e, se houver outro pedaço claro do resultado, abre com esse, 2 a 3 segundos. O primeiro gesto vê-se nos primeiros 20 segundos: a conversa antes dele encurta-se ou sai. Se um produto ou uma ferramenta foi filmado sozinho, mostra-o 1 a 3 segundos mesmo antes do passo em que se usa. De cada passo fica o momento em que a unha muda; dos gestos repetidos (a mesma passagem em cada unha) chega um. Entre dois pedaços do mesmo passo, prefere os que têm a unha vista do mesmo lado e à mesma distância que nos outros passos. Planos sem fala: normalmente 1,5 a 4 segundos; só um gesto que se tem de ver inteiro passa disso. Alterna o plano que situa com o muito de perto: mais de 7 segundos seguidos à mesma distância cansa. Com voz a explicar, manda a explicação: o plano fica enquanto se fala dele.",
   "corte": "Os avisos e as medidas (tempos de lâmpada, quantidades, número de camadas) nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "Os passos estão todos e pela ordem certa?",
@@ -319,7 +319,7 @@
   "margem_ms": 250,
   "ver": "Interessa o que se ensina: se é explicação, demonstração, quadro, diapositivo ou ecrã. Se há título ou assunto escrito no quadro ou no ecrã e se consegue ler, põe-no na descrição. Diz quando muda o assunto.",
   "foco": "o quadro, o ecrã ou as mãos de quem demonstra; se só fala, a cara",
-  "montar": "É uma aula, para aprender e não para prender a atenção. A ordem fica como foi dada. A explicação fica completa: só saem enganos, repetições da mesma frase e esperas longas em que nada acontece. Exemplos, perguntas de alunos com a resposta, avisos e resumos ficam. Não encurtes demonstrações nem planos em que se lê o quadro. Não tires nada para caber numa duração. Em `capitulos`, marca o pedaço em que começa cada assunto e dá-lhe um título curto e concreto; o primeiro capítulo começa no primeiro pedaço.",
+  "montar": "É uma aula, para aprender e não para prender a atenção. A ordem fica como foi dada. A explicação fica completa: só saem enganos, repetições da mesma frase e esperas longas em que nada acontece. Exemplos, perguntas de alunos com a resposta, avisos e resumos ficam. Não encurtes demonstrações nem planos em que se lê o quadro. Não tires nada para caber numa duração. Em `capitulos`, marca o pedaço em que começa cada assunto e dá-lhe um título curto e concreto; o primeiro capítulo começa no primeiro pedaço. Nenhum capítulo passa de uns 6 minutos: se um assunto é maior, parte-o no ponto em que muda o que se explica, e cada parte leva o seu título.",
   "corte": "Quem ensina repete de propósito para se perceber: só é repetição a cortar quando se enganou e recomeçou a mesma frase. Uma explicação dita de outra maneira, um resumo ou uma pergunta aos alunos nunca saem.",
   "conferir": [
    "A explicação está completa, sem passos a faltar?",
@@ -401,6 +401,17 @@
   "acaba_com_marca": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
+  "sem_voz": {
+   "total_ms": [
+    12000,
+    25000
+   ],
+   "plano_ms": [
+    1200,
+    3500
+   ],
+   "planos": 12
+  },
   "ver": "Interessa o que mostra a formação: quem ensina, os alunos a trabalhar, o espaço, os resultados, e qualquer data, morada ou contacto que se leia na imagem.",
   "foco": "quem fala, ou as mãos de quem aprende; se há texto com datas ou contactos, esse texto",
   "montar": "É a promoção de uma formação. Quem vê tem de ficar a saber o que é, para quem, quando, onde e como se inscreve. Os pedaços em que se diz a data, o local ou a forma de inscrição ficam sempre. Abre com o que se ganha em ir. Acaba com a forma de inscrição. Não digas nem dês a entender datas, preços ou locais que não se ouvem nem se leem. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe três a cinco, cada uma no seu pedaço e pela ordem por que se leem (o que é, para quem, quando, onde, como se inscreve), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
@@ -505,6 +516,17 @@
   "acaba_com_marca": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
+  "sem_voz": {
+   "total_ms": [
+    15000,
+    30000
+   ],
+   "plano_ms": [
+    1000,
+    3000
+   ],
+   "planos": 24
+  },
   "ver": "Interessa o ambiente: que momento é, se é geral ou pormenor, quantas pessoas, o que estão a fazer, e a energia do plano (parado, movimento, riso, aplauso).",
   "foco": "as pessoas ou o pormenor que dá vida ao plano",
   "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: mistura geral, pessoas e pormenores, sem mais de três seguidos à mesma distância nem dois parecidos seguidos. Não precisa de fala; se a houver, usa só frases curtas que se percebam sozinhas. Planos sem fala: 1 a 2,5 segundos. Abre com o plano que mais mostra onde se está e acaba num momento de pessoas. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe uma a três, cada uma no seu pedaço e pela ordem por que se leem (o que é, onde, quando), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
@@ -749,6 +771,17 @@
   "ver_no_fim": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
+  "sem_voz": {
+   "total_ms": [
+    8000,
+    15000
+   ],
+   "plano_ms": [
+    1300,
+    3500
+   ],
+   "planos": 8
+  },
   "ver": "Interessa a informação: quem a dá, e as datas, horas, moradas ou contactos que se leem na imagem.",
   "foco": "a cara de quem fala ou o texto com a informação",
   "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe duas a quatro, cada uma no seu pedaço e pela ordem por que se leem (o que muda, para quem, quando, o que fazer), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
@@ -818,6 +851,17 @@
   "capitulos": false,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
+  "sem_voz": {
+   "total_ms": [
+    12000,
+    30000
+   ],
+   "plano_ms": [
+    1200,
+    3500
+   ],
+   "planos": 16
+  },
   "ver": "O objectivo do vídeo não está definido: descreve o que mais se nota em cada plano, sem supor que o vídeo é sobre unhas.",
   "foco": "o que manda no plano: a cara de quem fala, as mãos que trabalham, o produto ou o quadro",
   "montar": "O objectivo do vídeo não está definido. Segue o que o material pede: se há fala, é ela que conduz; se não há, vale a clareza e a variedade dos planos. Mantém a ordem em que foi filmado, a não ser que haja um começo claramente melhor.",

@@ -2,7 +2,7 @@
 //! Estava pedido à IA em palavras, e o vídeo saía com o mesmo cenário duas vezes e um plano parado de 7 segundos. Aqui o computador
 //! confirma: a IA diz que planos mostram o mesmo cenário e a que distância (`cenas`), e as contas são feitas aqui.
 //!
-//! Nos outros vídeos em que ninguém fala (um evento, uma promoção, uma técnica só com mãos) a ordem é a da IA, e daqui vêm só os tempos: o
+//! Nos outros vídeos em que ninguém fala (um evento, uma promoção, um aviso) a ordem é a da IA, e daqui vêm só os tempos: o
 //! mesmo molde, com os números da ficha (`sem_voz`).
 //!
 //! Com alguém a explicar, manda a voz e nada disto se aplica.

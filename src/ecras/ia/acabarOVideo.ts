@@ -185,7 +185,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       const nomes = quantasSeVeem(p, "nome");
       if (nomes > 0) feito.push(nomes === 1 ? "O nome de quem fala" : "Os nomes de quem fala");
       if (postas) feito.push(postas === "capitulo" ? plural(quantasSeVeem(p, "capitulo"), "capítulo", "capítulos") : plural(quantasSeVeem(p, "passo"), "passo com nome", "passos com nome"));
-      if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} nomes de passos à espera que os confirmes, em «Texto»: só os vi, ninguém os disse`);
+      if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} ${porConfirmar === 1 ? "nome de passo à espera que o confirmes" : "nomes de passos à espera que os confirmes"}, em «Texto»: só os vi, ninguém os disse`);
     });
   }
   // Com alguém a falar já há legendas; só um vídeo de produto leva as duas coisas.

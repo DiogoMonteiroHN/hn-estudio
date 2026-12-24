@@ -1,7 +1,7 @@
 // Imagem · Peças entre partes (node --test): npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afirma, comDetalhe, comPecas, detalhesPara, nomeCurto, novaPeca, numeros, pecasNoVideo, proporPecas } from "../src/ecras/motion/pecas.ts";
+import { afirma, comDetalhe, comPecas, detalhesPara, gestoVisto, nomeCurto, novaPeca, numeros, pecasNoVideo, proporPecas } from "../src/ecras/motion/pecas.ts";
 import { arrumarFrase, lugarDaFrase, ondeEstaOProduto, sitioLivre } from "../src/ecras/motion/sitio.ts";
 
 type P = Parameters<typeof proporPecas>[0];
@@ -27,7 +27,7 @@ test("a peça espera pelo título de abertura, e o que já lá está não se pro
   const v = proporPecas(p);
   assert.equal(v[0].no_bruto_ms, 2500);
   const q = comPecas(p, v.map((s, i) => novaPeca(s, "ia", String(i))));
-  assert.deepEqual([proporPecas(q), pecasNoVideo(q).map((x) => [x.inicio_ms, x.fim_ms]), [...numeros(q).values()]], [[], [[2500, 5000], [5000, 7600]], ["1", "2"]]);
+  assert.deepEqual([proporPecas(q), pecasNoVideo(q).map((x) => [x.inicio_ms, x.fim_ms]), [...numeros(q).values()]], [[], [[2500, 5000], [5000, 9000]], ["1", "2"]]);
   assert.equal(numeros(comPecas(p, [novaPeca(v[0], "ia", "x")])).size, 0, "uma sozinha não leva número");
 });
 
@@ -54,10 +54,19 @@ test("um nome não afirma mais do que se vê: sem tempos, promessas nem produtos
   const planos = [plano("p1", 0, 6000, "Limar a unha"), plano("p2", 9000, 16_000, "Aplicar o Rubro Vivo"), plano("p3", 19_000, 22_000, "Pintar a folha")];
   const clips = [clip("1", 0, 5000, 0), clip("2", 10_000, 15_000, 5000), clip("3", 19_000, 22_000, 10_000)];
   const base = { ia: { ...projecto().ia, planos }, linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips }] } };
-  assert.deepEqual(proporPecas(projecto(base)).map((x) => [x.texto, x.de]), [["Limar a unha", "imagem"], ["Pintar a folha", "imagem"]]);
+  assert.deepEqual(proporPecas(projecto(base)).map((x) => [x.texto, x.de]), [["Limar a unha", "gesto"], ["Pintar a folha", "gesto"]]);
   const dito = "agora vamos aplicar o rubro vivo".split(" ").map((texto, i) => ({ texto, inicio_ms: 10_500 + i * 300, fim_ms: 10_700 + i * 300 }));
   const comFala = projecto({ ...base, corte: { sugestoes: [], transcricoes: [{ bruto_id: "b", palavras: dito }] } });
-  assert.deepEqual(proporPecas(comFala).map((x) => x.de), ["imagem", "fala", "imagem"]);
+  assert.deepEqual(proporPecas(comFala).map((x) => x.de), ["gesto", "fala", "gesto"]);
+});
+
+test("um gesto reconhece-se de o ver; o produto que se aplica, não", () => {
+  const visto: [string, string | null][] = [
+    ["Pinta a primeira pétala vermelha no polegar, de perto", "Pintar a pétala"], ["Empurra as cutículas com o pau de laranjeira", "Empurrar as cutículas"], ["Limar a unha, de lado", "Limar a unha"],
+    ["Põe a mão na lâmpada", "Secar na lâmpada"], ["Mão na lâmpada, de perto", "Secar na lâmpada"],
+    ["Aplica gel de construção na unha", null], ["Pinta com verniz preto na unha", null], ["Pinta a cor nova na unha", null], ["Mostra as unhas prontas", null], ["Lima rosa em cima da mesa", null], ["", null],
+  ];
+  for (const [descricao, nome] of visto) assert.equal(gestoVisto(descricao), nome, descricao);
 });
 
 const estilo = { margem_fundo_pct: 22, tamanho_px: 60 };

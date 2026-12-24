@@ -283,3 +283,26 @@ fn os_planos_tem_duracoes_diferentes_e_o_ultimo_fica_mais_tempo() {
     let d = dura_cada(&curto, r);
     assert!(d[4] == 900 && d[5] == d[1] && d[7] == 2 * d[1], "{d:?}");
 }
+
+/// Um evento sem ninguém a falar: a ordem é a que a IA deu, e os tempos os do molde. Com alguém a falar, nada disto.
+#[test]
+fn nos_outros_videos_sem_voz_a_ordem_e_da_ia_e_os_tempos_do_molde() {
+    let (p, mut v) = material("evento");
+    let da_ia = Montagem { ordem: vec![3, 1, 2, 8, 5, 6, 7, 4], frases: vec![FrasePedida { pedaco: 5, texto: "12 de janeiro, no Porto".into() }], ..Default::default() };
+    let mut m = da_ia.clone();
+    assert_eq!(acertar(&p, &v, &mut m, &BTreeSet::new()), None);
+    assert_eq!((&m.ordem, m.frases.len(), m.fora.len()), (&da_ia.ordem, 1, 0));
+    let d = dura(&v, &m);
+    assert!(d[4] == *d.iter().max().unwrap() && d[7] == 2 * d[1] && d[1] < 1500, "o da frase segura, o último fica o dobro: {d:?}");
+    assert!((15_000..=30_000).contains(&d.iter().sum::<i64>()), "{d:?}");
+    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((15, 30)));
+    // O que ele ensinou («não encurtes») vale aqui também.
+    let mut inteiro = da_ia.clone();
+    acertar(&p, &v, &mut inteiro, &[aprender::APARAR.to_string()].into());
+    assert_eq!(dura(&v, &inteiro), [10_000; 8]);
+    v.iter_mut().for_each(|x| x.ouve = "hoje vamos falar de como tudo isto começou, há dez anos, numa sala pequena".into());
+    let mut dito = da_ia.clone();
+    acertar(&p, &v, &mut dito, &BTreeSet::new());
+    assert_eq!(dura(&v, &dito), [10_000; 8]);
+    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((7, 60)));
+}
