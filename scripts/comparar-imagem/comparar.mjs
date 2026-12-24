@@ -61,8 +61,9 @@ try {
       if (d > pior) [pior, onde] = [d, i];
     });
     const media = soma / visor.length;
-    // A luz das camadas aumenta também as diferenças que o zoom e a nitidez já traziam.
-    const bem = media <= MEDIA && pior <= (caso === "camadas-com-tudo" ? 8 : PIOR);
+    // A luz das camadas e a faixa da luz de publicidade (até 1,3 vezes) aumentam também as diferenças que o zoom e a nitidez já traziam:
+    // o zoom sozinho chega a 5. A luz de publicidade sozinha («cena») tem de dar o mesmo dos dois lados.
+    const bem = media <= MEDIA && pior <= (caso === "camadas-com-tudo" || caso === "cena-com-tudo" ? 8 : PIOR);
     falhou ||= !bem;
     const p = Math.floor(onde / 3);
     if (process.env.HN_VER) {
