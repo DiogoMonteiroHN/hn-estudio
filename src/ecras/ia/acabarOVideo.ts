@@ -193,14 +193,12 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   if (a.comIa && !publicidade) {
     await passo("A escrever o título e os nomes", "O título e os nomes ficaram por pôr", async () => {
-      let porConfirmar = 0;
       let postas: "capitulo" | "passo" | null = null;
       let titulo = false;
       await editar("Título, nomes e partes", (q) => {
         const x = a.outraVez ? q : comTitulo(q);
         titulo = x !== q;
         const partes = comPartes(comNomes(x, () => crypto.randomUUID()), () => crypto.randomUUID());
-        porConfirmar = partes.porConfirmar;
         postas = partes.postas as typeof postas;
         return partes.projecto;
       });
@@ -214,7 +212,6 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       const nomes = quantasSeVeem(p, "nome");
       if (nomes > 0) feito.push(nomes === 1 ? "O nome de quem fala" : "Os nomes de quem fala");
       if (postas) feito.push(postas === "capitulo" ? plural(quantasSeVeem(p, "capitulo"), "capítulo", "capítulos") : plural(quantasSeVeem(p, "passo"), "passo com nome", "passos com nome"));
-      if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} ${porConfirmar === 1 ? "nome de passo à espera que o confirmes" : "nomes de passos à espera que os confirmes"}, em «Texto»: só os vi, ninguém os disse`);
     });
   }
   if (ficha.frases) {
@@ -268,6 +265,11 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
     feito.push(...fim.feito);
     avisos.push(...fim.avisos.filter((x) => !avisos.includes(x)));
     custou += fim.custou;
+  }
+  // Só agora: os planos ainda mudam depois de a IA ver o vídeo, e com eles os passos.
+  if (a.comIa && !publicidade && !a.outraVez) {
+    const { porConfirmar } = comPartes(await deAgora(), () => crypto.randomUUID());
+    if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} ${porConfirmar === 1 ? "nome de passo à espera que o confirmes" : "nomes de passos à espera que os confirmes"}, em «Texto»: só os vi, ninguém os disse`);
   }
   return { feito, avisos, custou };
 }
