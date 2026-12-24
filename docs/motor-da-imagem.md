@@ -80,7 +80,7 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Onde está o produto** mede-se na imagem (`imagem_produto`), em cada montagem, e guarda-se em `imagem.clips[].produto`. Sem medida, a luz fica ao meio.
 - **O que muda no vídeo todo** quando ela está ligada (`ePublicidade`): a câmara anda devagar em todos os planos e os cortes são secos, sem pedir
   transições à IA (`ecras/ia/publicidade.ts`); as frases vão ao meio, em maiúsculas espaçadas, só na faixa vazia por cima ou por baixo do produto;
-  o cartão do fim é escuro, com o logótipo em branco, entra em 0,9 s e apaga-se em 0,5 s
+  o cartão do fim é escuro, com o logótipo em branco, entra em 0,7 s e apaga-se em 0,35 s
   (menos, num cartão com menos de 1,8 s, para o logótipo se chegar a ver inteiro).
 - **Uma câmara muito lenta** (até 1,1) anda mesmo quando o produto já enche o quadro (`DEVAGAR`, em `realizar.rs`): num pormenor ele já está cortado.
   Só a que a montagem põe; um plano que alguém quis parado (`parada`) não volta a andar.
