@@ -5,7 +5,7 @@ import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, Decisao, PlanoQueAbre, Projecto } from "../corte/projecto";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import { comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
-import { medidasDoBruto } from "../imagem/medidas.ts";
+import { parteVista, recorteDe } from "../imagem/medidas.ts";
 
 /** Quanto se aproxima ou recua num plano. Até 1,1 o motor deixa-o andar mesmo que o produto já esteja cortado (`imagem/realizar.rs`). */
 const DEVAGAR = 1.07;
@@ -47,7 +47,9 @@ export function comPlanoQueAbre(p: Projecto, a: PlanoQueAbre): Projecto {
   const comum = (c: Clip) => emComum(c, a);
   const pai = clipsDeVideo(p).filter((c) => c.id !== a.clip_id && comum(c) > 0).sort((x, y) => comum(y) - comum(x))[0];
   const { rodas, curvas, uma_cor, nitidez, cantos, grao } = imagemDoClip(p, a.clip_id) ?? (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
-  return comImagem(p, a.clip_id, (i) => ({ ...i, rodas, curvas, uma_cor, nitidez, cantos, grao, movimento: a.movimento, produto: a.produto }));
+  // A mesma parte do bruto que se vê no plano de onde sai: foi nela que se mediu a textura.
+  const doPai = pai && recorteDe(imagemDoClip(p, pai.id), { bruto_id: a.trecho.bruto_id });
+  return comImagem(p, a.clip_id, (i) => ({ ...i, rodas, curvas, uma_cor, nitidez, cantos, grao, movimento: a.movimento, produto: a.produto, ...(doPai && { recorte: { ...doPai, por: "ia" } }) }));
 }
 
 /** Com esta abertura em vez da que a montagem lá tivesse posto. A linha do tempo monta-se a seguir (`mudarCorte`). */
@@ -105,19 +107,28 @@ export function semAsDaIa(p: Projecto): Projecto {
   };
 }
 
-/** Sem a câmara lenta de uma montagem de publicidade, quando o vídeo já não o é. */
+/** Este plano pode levar a câmara da montagem? Não, se alguém lhe escolheu, tirou, trancou ou desfez um movimento (`do_davi`, em `ia/movimentos.rs`). */
+export function movimentoLivre(p: Projecto): (clipId: string) => boolean {
+  const decididos = new Set(p.ia.decisoes.filter((d) => d.trancada || d.estado === "desfeita").flatMap((d) => (d.movimento ? [d.movimento.clip_id] : [])));
+  return (id) => {
+    const i = imagemDoClip(p, id);
+    return !(i?.movimento && i.movimento.por !== "montagem") && !i?.parada && !decididos.has(id);
+  };
+}
+
+/** Sem a câmara que a montagem pôs: a lenta, quando o vídeo já não é de publicidade, e a dos cortes a meio da fala, que se escolhe outra vez. */
 export const semCamaraLenta = (p: Projecto): Projecto =>
   p.imagem.clips.filter((x) => x.movimento?.por === "montagem" && x.clip_id !== clipQueAbre(p)).reduce((q, x) => comImagem(q, x.clip_id, (i) => ({ ...i, movimento: null })), p);
 
 /** A menos disto da borda do quadro (parte dele), o produto toca-lhe ou quase. Tanto como o que a câmara anda (`DEVAGAR`): o que sobra do lado livre chega. */
 const APERTADO = 0.07;
 
-/** Num eixo, onde está o produto (0 a 1 no bruto) e que parte do bruto se vê. Que lados estão apertados, e que ponto não anda. */
-function noEixo(de: number, tamanho: number, visto: number): { apertado: boolean; foco: number } {
-  const [inicio, fim] = [0.5 - visto / 2, 0.5 + visto / 2];
+/** Num eixo, onde está o produto (0 a 1 no bruto), que parte do bruto se vê e o meio dela. Que lados estão apertados, e que ponto não anda. */
+function noEixo(de: number, tamanho: number, visto: number, meio: number): { apertado: boolean; foco: number } {
+  const [inicio, fim] = [meio - visto / 2, meio + visto / 2];
   const [antes, depois] = [de - inicio < APERTADO * visto, fim - (de + tamanho) < APERTADO * visto];
   // Com um lado apertado, esse fica quieto e anda o outro; com os dois, reparte-se.
-  const foco = antes && depois ? 0.5 : antes ? inicio : depois ? fim : de + tamanho / 2;
+  const foco = antes && depois ? meio : antes ? inicio : depois ? fim : de + tamanho / 2;
   return { apertado: antes || depois, foco: Math.max(inicio, Math.min(fim, foco)) };
 }
 
@@ -127,16 +138,14 @@ function noEixo(de: number, tamanho: number, visto: number): { apertado: boolean
 export function comCamaraLenta(p: Projecto): Projecto {
   const abre = clipQueAbre(p);
   const clips = clipsDeVideo(p).filter((c) => c.id !== abre);
-  const decididos = new Set(p.ia.decisoes.filter((d) => d.trancada || d.estado === "desfeita").flatMap((d) => (d.movimento ? [d.movimento.clip_id] : [])));
+  const livre = movimentoLivre(p);
   let antes = "recuar"; // o recorte que abre o vídeo também recua
   return clips.reduce((q, c, k) => {
+    if (!livre(c.id)) return q;
     const i = imagemDoClip(q, c.id);
-    if ((i?.movimento && i.movimento.por !== "montagem") || i?.parada || decididos.has(c.id)) return q;
-    const [w, h] = [p.destino.largura, p.destino.altura];
-    const [bw, bh] = medidasDoBruto(p, imagemDoPlano(p, c).bruto_id);
-    const s = Math.max(w / bw, h / bh);
-    const [x, y, l, a] = i?.produto ?? [0.5, 0.5, 0, 0];
-    const [dx, dy] = [noEixo(x, l, w / (bw * s)), noEixo(y, a, h / (bh * s))];
+    const { parte, meio } = parteVista(q, imagemDoPlano(p, c));
+    const [x, y, l, a] = i?.produto ?? [...meio, 0, 0];
+    const [dx, dy] = [noEixo(x, l, parte[0], meio[0]), noEixo(y, a, parte[1], meio[1])];
     const tipo = k === clips.length - 1 || dx.apertado || dy.apertado || antes === "aproximar" ? "recuar" : "aproximar";
     antes = tipo;
     return comImagem(q, c.id, (i) => ({

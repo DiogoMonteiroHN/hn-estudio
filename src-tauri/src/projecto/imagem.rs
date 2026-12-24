@@ -120,6 +120,21 @@ pub struct ImagemDoClip {
     /// Tirar o tremor da câmara; `null` = nunca se mediu.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estabilizar: Option<Estabilizacao>,
+    /// Que parte do bruto se vê, se ele não tem a forma do vídeo; `null` = a do meio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorte: Option<Recorte>,
+}
+
+/// A parte do bruto que fica no quadro (`imagem/realizar.rs`, `ParteVista`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Recorte {
+    /// O ponto do bruto (0 a 1, já com a rotação dele) que fica ao meio do que se vê, até às bordas.
+    pub centro: [f64; 2],
+    /// De que bruto é: se o plano passar a mostrar outro, não vale.
+    pub bruto_id: String,
+    /// `ia` ou `davi`.
+    pub por: String,
 }
 
 /// O caminho da câmara num trecho do bruto, medido em `imagem/estabilizar.rs`, e quanto se lhe tira de tremor.
@@ -509,6 +524,7 @@ impl ImagemDoClip {
             }
         }
         self.estabilizar = self.estabilizar.map(Estabilizacao::limitada);
+        self.recorte = self.recorte.map(|r| Recorte { centro: r.centro.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 }), ..r });
         if let Some(s) = &mut self.seguir {
             s.pontos.retain(|p| p.iter().all(|x| x.is_finite()));
             s.pontos.sort_by(|a, b| a[0].total_cmp(&b[0]));

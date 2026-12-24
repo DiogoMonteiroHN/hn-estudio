@@ -81,6 +81,7 @@
    "no_maximo": 0,
    "como": "Aproxima devagar do pormenor que se explica, e recua para mostrar o resultado inteiro. Enquanto o gesto se copia, a câmara fica quieta."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [
     "abrandar",
@@ -195,6 +196,7 @@
    "no_maximo": 0,
    "como": "Aproxima até ao rótulo ou ao acabamento; recua do pormenor para o conjunto."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [
     "abrandar"
@@ -277,6 +279,7 @@
    "no_maximo": 0,
    "como": "Um aproximar lento na frase que conta mais; um golpe, se tanto, numa palavra que surpreende."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [],
    "por_minuto": 0,
@@ -451,6 +454,7 @@
    "no_maximo": 0,
    "como": "Dá energia, mas nunca com o preço ou a data a serem lidos."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [
     "abrandar",
@@ -615,6 +619,7 @@
    "no_maximo": 1,
    "como": "No máximo um, muito lento, na frase que mais conta. Tem de quase não se notar."
   },
+  "saltos": 1.08,
   "velocidades": {
    "quais": [],
    "por_minuto": 0,
@@ -697,6 +702,7 @@
    "no_maximo": 0,
    "como": "O golpe serve a piada: na palavra ou na cara que a faz, nunca antes dela."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [
     "abrandar",
@@ -769,6 +775,7 @@
    "no_maximo": 1,
    "como": "Parada, ou um aproximar lento enquanto se diz o essencial."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [],
    "por_minuto": 0,
@@ -840,6 +847,7 @@
    "no_maximo": 0,
    "como": "Poucos e lentos, só onde ajudam a ver."
   },
+  "saltos": 1.12,
   "velocidades": {
    "quais": [
     "abrandar",

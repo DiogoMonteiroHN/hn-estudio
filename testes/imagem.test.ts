@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { comVisual, daRoda, naRoda, valorDaCurva, VISUAIS, visualDe } from "../src/ecras/imagem/visuais.ts";
 import { visualEmTodos } from "../src/ecras/imagem/doClip.ts";
+import { doBrutoAoQuadro, doQuadroAoBruto, parteDe, sobraDe } from "../src/ecras/imagem/medidas.ts";
 import { lerTabelas } from "../src/ecras/imagem/motor.ts";
 
 const vazia = { clip_id: "c", rodas: null, curvas: [[], [], [], []], uma_cor: null, nitidez: 0, cantos: 0, grao: 0, camadas: [], seguir: null, luz: [] } as Parameters<typeof comVisual>[0];
@@ -61,4 +62,25 @@ test("o visual em todos os planos leva só o visual: a cor escolhida de cada um 
   const r = visualEmTodos(q, "sem-nada", ["a", "b", "c"]);
   assert.deepEqual(r.imagem.clips.map((x) => x.clip_id), ["b"]);
   assert.deepEqual(r.imagem.clips[0].uma_cor, uma_cor);
+});
+
+// Os mesmos casos e números estão em src-tauri/src/imagem/realizar.rs (`a_parte_do_bruto_que_se_ve`).
+test("a parte do bruto que se vê no visor é a que sai no vídeo", () => {
+  type Ponto = [number, number];
+  const [deitado, aoAlto]: Ponto[] = [[3840, 2160], [1080, 1920]];
+  const de = (bruto: Ponto, quadro: Ponto, centro: Ponto | null) => {
+    const v = parteDe(bruto, quadro, centro);
+    const canto = doQuadroAoBruto(v, [0, 0]);
+    doBrutoAoQuadro(v, canto).forEach((x) => perto(x, 0, 1e-9));
+    assert.ok(canto.every((x) => x >= -1e-9) && doQuadroAoBruto(v, [1, 1]).every((x) => x <= 1 + 1e-9), "saiu do bruto");
+    return [v.parte, v.meio].map((x) => x.map((y) => Math.round(y * 1e4) / 1e4));
+  };
+  assert.deepEqual(de(deitado, aoAlto, null), [[0.3164, 1], [0.5, 0.5]]);
+  assert.deepEqual(de(deitado, aoAlto, [0.25, 0.9]), [[0.3164, 1], [0.2502, 0.5]]);
+  assert.deepEqual(de(deitado, aoAlto, [0.02, 0.5]), [[0.3164, 1], [0.1582, 0.5]]);
+  assert.deepEqual(de(deitado, aoAlto, [0.97, 0.5]), [[0.3164, 1], [0.8414, 0.5]]);
+  assert.deepEqual(de(aoAlto, [1920, 1080], [0.1, 0.7]), [[1, 0.3164], [0.5, 0.7002]]);
+  assert.deepEqual(de(aoAlto, aoAlto, [0.1, 0.1]), [[1, 1], [0.5, 0.5]]);
+  // Sem motor é o navegador que corta (`object-position`). À direita sobra o píxel que não chega para dois.
+  assert.deepEqual([0, 0.25, 0.5, 1].map((x) => Math.round(sobraDe(parteDe(deitado, aoAlto, [x, 0.5]))[0] * 1e3) / 1e3), [0, 0.135, 0.5, 0.999]);
 });

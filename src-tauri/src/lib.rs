@@ -166,6 +166,8 @@ pub fn run() {
             ia::comandos::ia_passagens_custo,
             ia::comandos::ia_passagens,
             ia::comandos::ia_enquadrar,
+            ia::comandos::ia_recortar,
+            ia::comandos::ia_saltos,
             ia::comandos::ia_camaras_custo,
             ia::comandos::ia_camaras,
             ia::comandos::ia_camaras_desfazer,

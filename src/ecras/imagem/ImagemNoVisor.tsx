@@ -10,6 +10,7 @@ import { clipsDeVideo } from "../corte/edicao";
 import type { Acabamento, AjusteDeCor, Clip, Estabilizacao, ImagemDoClip, Projecto } from "../corte/projecto";
 import { useCopiasProntas } from "../corte/visorEventos";
 import { doTempo } from "./tempos";
+import { parteVista, recorteDe, sobraDe } from "./medidas";
 import { fimNoBruto, FOLGA_DO_INSTANTE_MS, numeroDaImagem, type Tempo } from "../corte/visorTempo";
 import { comAcabamento, estaFirme, imagemDoClip, mudaAlgumaCoisa, temMovimento } from "./doClip";
 import { chaveDoTrecho, mascaras, type Trecho } from "../camadas/mascaras";
@@ -147,6 +148,7 @@ interface Lado {
   tabelas: Tabelas | null;
   efeitos: QuadrosDoClip | null;
   camadas: Trecho | null;
+  centro: [number, number] | null;
 }
 export interface PassagemNoVisor {
   janela: Janela;
@@ -162,6 +164,9 @@ interface DoVisor {
   efeitos: QuadrosDoClip | null;
   /** O trecho analisado do plano à vista, se estiver separado em camadas. */
   camadas: Trecho | null;
+  /** O centro do recorte do plano à vista, se o tem, e o mesmo para um vídeo simples (`object-position`). */
+  centro: [number, number] | null;
+  sitio: string | undefined;
   /** Onde o plano à vista começa, na linha do tempo. */
   inicio_ms: number;
   /** O plano à vista não tem nada a desenhar a não ser a passagem: fora dela vê-se o vídeo, sem gastar nada. */
@@ -212,7 +217,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao, imagem.halo, imagem.profundidade], isolar]),
         chaveDosEfeitos: imagem && (imagem.camadas.some((x) => x.ligada) || temLuz(imagem) || temMovimento(imagem) || temCamadas(imagem) || estaFirme(imagem) || (imagem.cena ?? 0) > 0)
-          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, vistos, estaFirme(imagem) && resumo(imagem.estabilizar!), imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id], ...((imagem.cena ?? 0) > 0 ? [imagem.cena, imagem.produto] : [])])
+          ? JSON.stringify([imagem.camadas, imagem.seguir, imagem.luz, imagem.movimento, imagem.recorte, vistos, estaFirme(imagem) && resumo(imagem.estabilizar!), imagem.separacao, versaoDasCamadas(), { ...clip, cor: null }, media?.largura, media?.altura, destino.largura, destino.altura, destino.fps, batidas, passa && chaveDasJanelas, tempos?.[clip.id], ...((imagem.cena ?? 0) > 0 ? [imagem.cena, imagem.produto] : [])])
           : "",
       }];
     });
@@ -236,7 +241,13 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
     const bruto = s && s.bruto_id === imagemDoPlano(projecto, x.clip).bruto_id ? brutos.find((b) => b.id === s.bruto_id) : undefined;
     return s && bruto ? { bruto, de_ms: s.de_ms, ate_ms: s.ate_ms } : null;
   };
+  const daVista = (c: Clip) => (p?.clip_id === c.id ? p.imagem : imagemDoClip(projecto, c.id));
+  const centroDe = (c: Clip) => recorteDe(daVista(c), c)?.centro ?? null;
+  const naVista = clipsDeVideo(projecto).find((c) => c.id === clipId);
+  const centro = naVista ? centroDe(naVista) : null;
   return {
+    centro,
+    sitio: centro ? sobraDe(parteVista(projecto, naVista!, daVista(naVista!))).map((x) => `${(x * 100).toFixed(3)}%`).join(" ") : undefined,
     ha: !erro && pedidos.length > 0,
     tabelas: (usa && (t ?? ultimas.current?.tabelas)) || null,
     efeitos: (usa && agora?.chaveDosEfeitos && (q ?? ultimas.current?.efeitos)) || null,
@@ -245,7 +256,7 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
     so_passagem: Boolean(agora && !agora.cor && !agora.isolar && !sempre && !mudaAlgumaCoisa(agora.imagem)),
     passagens: erro ? [] : doProjecto.flatMap((janela) => {
       const [sai, entra] = [janela.sai_id, janela.clip_id].map((id) => pedidos.find((x) => x.clip.id === id));
-      const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), fim_ms: fimNoBruto({ ...imagemDoPlano(projecto, x.clip), tempo: tempos?.[x.clip.id] }), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null, camadas: trechoDe(x) });
+      const lado = (x: PedidoDoClip): Lado => ({ clip: imagemDoPlano(projecto, x.clip), fim_ms: fimNoBruto({ ...imagemDoPlano(projecto, x.clip), tempo: tempos?.[x.clip.id] }), tabelas: tabelas.ver(x.chaveDaCor) ?? null, efeitos: (x.chaveDosEfeitos && quadros.ver(x.chaveDosEfeitos)) || null, camadas: trechoDe(x), centro: centroDe(imagemDoPlano(projecto, x.clip)) });
       return sai && entra ? [{ janela, sai: lado(sai), entra: lado(entra) }] : [];
     }),
     falhou,
@@ -319,10 +330,10 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
   const urls = useCopiasProntas();
   /** Quantas vezes a placa gráfica se foi abaixo: recomeça-se com uma tela nova, até três vezes. */
   const [perdidas, setPerdidas] = useState(0);
-  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n: 0, noClip: 0, corte: 0, t: 0, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls });
+  const estado = useRef({ tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, centro: imagem.centro, n: 0, noClip: 0, corte: 0, t: 0, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls });
   const n = numeroDaImagem(t, fps);
   // Os clips começam no fotograma mais próximo do instante deles, como em `imagens_por_clip` na exportação.
-  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls };
+  estado.current = { tabelas: imagem.tabelas, efeitos: imagem.efeitos, camadas: imagem.camadas, centro: imagem.centro, n, noClip: n - Math.round((imagem.inicio_ms * fps) / 1000), corte: CORTE[vista], t, fpsAgora: fps, soPassagem: imagem.so_passagem, passagens: imagem.passagens, urls };
   const { falhou } = imagem;
   const [l, a] = destino;
 
@@ -388,7 +399,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
     };
     const ciclo = (agora: number) => {
       pedido = requestAnimationFrame(ciclo);
-      const { tabelas: tab, efeitos, camadas, n, noClip, corte, t, fpsAgora, soPassagem, passagens, urls } = estado.current;
+      const { tabelas: tab, efeitos, camadas, centro, n, noClip, corte, t, fpsAgora, soPassagem, passagens, urls } = estado.current;
       if (!tab) {
         sitio.dataset.pronta = "nao";
         desenhada = null;
@@ -431,7 +442,7 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       sitio.dataset.camadas = !quadro?.separacao ? "nao" : mascara ? "sim" : "a-ler";
       const tamanho = [l, a].map((x) => Math.round(x / (video.paused ? 1 : encolhe)));
       if (tela.width !== tamanho[0]) [tela.width, tela.height] = tamanho;
-      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}|${pronta?.video.currentTime}`;
+      const chave = `${video.currentSrc}|${video.currentTime}|${n}|${corte}|${tela.width}|${postas}|${aMedir > 0}|${pronta?.video.currentTime}|${centro}|${pronta && outro!.centro}`;
       if (desenhada?.chave === chave && desenhada.tabelas === tab && desenhada.quadro === quadro && desenhada.mascara === mascara && desenhada.outra === outraMascara) return;
       desenhada = { chave, tabelas: tab, quadro, mascara, outra: outraMascara };
       desenhado = quadro;
@@ -443,17 +454,17 @@ export function TelaDaImagem({ imagem, t, fps, vista, destino }: { imagem: DoVis
       }
       tocava = !video.paused;
       antes = agora;
-      const este: Plano = { fonte: fonteDe(video, 0), medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro, mascaras: mascara };
+      const este: Plano = { fonte: fonteDe(video, 0), medidas: [video.videoWidth, video.videoHeight], tabelas: tab, quadro, mascaras: mascara, centro };
       if (dentro && pronta && outro?.tabelas) {
         const v = pronta.video;
-        const lado: Plano = { fonte: fonteDe(v, 1), medidas: [v.videoWidth, v.videoHeight], tabelas: outro.tabelas, quadro: doOutro, mascaras: outraMascara };
+        const lado: Plano = { fonte: fonteDe(v, 1), medidas: [v.videoWidth, v.videoHeight], tabelas: outro.tabelas, quadro: doOutro, mascaras: outraMascara, centro: outro.centro };
         const [sai, entra] = antesDoCorte ? [este, lado] : [lado, este];
         m.desenharPassagem(sai, entra, dentro.janela, [l, a], n, corte);
         sitio.dataset.passagem = dentro.janela.codigo;
       } else {
         delete sitio.dataset.passagem;
         m.porTabelas(tab);
-        m.desenhar(este.fonte, este.medidas, [l, a], n, corte, quadro, null, mascara);
+        m.desenhar(este.fonte, este.medidas, [l, a], n, corte, quadro, null, mascara, centro);
       }
       if (aMedir > 0 && !dentro && (video.paused || agora - medido > MEDIR_A_TOCAR_MS)) {
         medido = agora;

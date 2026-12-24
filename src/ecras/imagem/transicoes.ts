@@ -2,7 +2,7 @@
 // e as contas de cada fotograma são de `imagem/transicoes.rs`.
 import type { Clip, Projecto, Transicao } from "../corte/projecto";
 import { proporAssunto, vistoEm } from "./assunto.ts";
-import { medidasDoBruto } from "./medidas.ts";
+import { doBrutoAoQuadro, parteVista } from "./medidas.ts";
 
 export type TipoDePassagem = "movimento" | "aproximacao" | "foco" | "luz";
 export const PASSAGENS: { id: TipoDePassagem; nome: string; frase: string; duracao_ms: number }[] = [
@@ -20,13 +20,11 @@ export const DIRECOES = [
 
 export const passagemDe = (p: Projecto, clipId: string): Transicao | null => p.imagem.transicoes?.find((t) => t.clip_id === clipId) ?? null;
 
-/** Do fotograma do bruto (0 a 1) para o quadro: o vídeo enche-o e corta-se ao centro. */
+/** Do fotograma do bruto (0 a 1) para o quadro. */
 function noQuadro(p: Projecto, clip: Clip, x: number, y: number): [number, number] {
-  const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
-  const s = Math.max(w / bw, h / bh);
   const dentro = (v: number) => Math.round(Math.max(0.1, Math.min(0.9, v)) * 100) / 100;
-  return [dentro(0.5 + ((x - 0.5) * bw * s) / w), dentro(0.5 + ((y - 0.5) * bh * s) / h)];
+  const [u, v] = doBrutoAoQuadro(parteVista(p, clip), [x, y]);
+  return [dentro(u), dentro(v)];
 }
 
 /** Uma passagem nova para `entra`. A aproximação vai ao que a IA viu no plano que sai; a direcção junta-se depois. */

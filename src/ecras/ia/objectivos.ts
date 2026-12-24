@@ -21,6 +21,8 @@ export interface Ficha {
   acaba_com_marca?: boolean;
   /** O id de um dos ACABAMENTOS (imagem/acabamento.ts). */
   acabamento?: string;
+  /** Quanto se chega à cara, um corte sim e outro não, para disfarçar os cortes a meio da fala; sem ele, não se faz. */
+  saltos?: number;
   /** Uma frase curta por ideia. */
   frases?: boolean;
   /** A IA vê o vídeo acabado antes de se dizer que está pronto (ia/verECorrigir.ts). */

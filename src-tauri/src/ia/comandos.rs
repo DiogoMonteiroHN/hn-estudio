@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, ver};
+use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -991,6 +991,18 @@ pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<p
 #[tauri::command]
 pub async fn ia_enquadrar(projecto: Projecto) -> Result<enquadrar::Enquadramento, String> {
     tauri::async_runtime::spawn_blocking(move || enquadrar::escolher(&projecto)).await.map_err(|e| e.to_string())
+}
+
+/// Que parte se vê de cada plano que não tem a forma do vídeo. Faz-se aqui, com o que a IA já viu: não custa nada.
+#[tauri::command]
+pub async fn ia_recortar(projecto: Projecto) -> Result<Vec<recortar::RecorteDoClip>, String> {
+    tauri::async_runtime::spawn_blocking(move || recortar::escolher(&projecto)).await.map_err(|e| e.to_string())
+}
+
+/// Disfarça os cortes a meio da fala de quem está sempre no mesmo sítio. Não custa nada.
+#[tauri::command]
+pub async fn ia_saltos(projecto: Projecto) -> Result<saltos::Saltos, String> {
+    tauri::async_runtime::spawn_blocking(move || saltos::escolher(&projecto)).await.map_err(|e| e.to_string())
 }
 
 /// Quanto custa escolher as câmaras, em dólares; zero = não há nada a escolher.

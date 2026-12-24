@@ -58,6 +58,51 @@ pub fn ao_abrir(p: &Projecto, clip: &Clip) -> f64 {
     (MOLE_AO_ABRIR / k / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala)).clamp(1.0, MAXIMO_AO_ABRIR)
 }
 
+/// Que parte do bruto se vê num plano: ele enche o quadro, e corta-se o que sobra à volta de `meio`. Todas as contas entre o bruto e o
+/// quadro passam por aqui; as do visor, por `parteVista`, em `src/ecras/imagem/medidas.ts`, com os mesmos números nos testes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParteVista {
+    /// Medidas do bruto depois de encher, em píxeis do vídeo.
+    pub bruto: (f64, f64),
+    /// O ponto do bruto (0 a 1) que fica ao meio do quadro.
+    pub meio: (f64, f64),
+    /// Com um recorte: onde ele começa no bruto já cheio, em píxeis do vídeo. `None` = corta-se o mesmo dos dois lados.
+    pub canto: Option<(u32, u32)>,
+    quadro: (f64, f64),
+}
+
+impl ParteVista {
+    /// Do fotograma do bruto (0 a 1) para píxeis do vídeo.
+    pub fn no_quadro(&self, [x, y]: [f64; 2]) -> (f64, f64) {
+        (self.quadro.0 / 2.0 + (x - self.meio.0) * self.bruto.0, self.quadro.1 / 2.0 + (y - self.meio.1) * self.bruto.1)
+    }
+
+    /// De píxeis do vídeo para o fotograma do bruto (0 a 1).
+    pub fn no_bruto(&self, (x, y): (f64, f64)) -> [f64; 2] {
+        [self.meio.0 + (x - self.quadro.0 / 2.0) / self.bruto.0, self.meio.1 + (y - self.quadro.1 / 2.0) / self.bruto.1]
+    }
+
+    /// Que parte do bruto se vê em cada eixo (1 = toda).
+    pub fn parte(&self) -> (f64, f64) {
+        (self.quadro.0 / self.bruto.0, self.quadro.1 / self.bruto.1)
+    }
+}
+
+pub fn parte_vista(p: &Projecto, clip: &Clip) -> ParteVista {
+    let (bruto, _) = encher(p, clip);
+    let quadro = (p.destino.largura as f64, p.destino.altura as f64);
+    let recorte = p.imagem.clips.iter().find(|i| i.clip_id == clip.id).and_then(|i| i.recorte.as_ref()).filter(|r| r.bruto_id == clip.bruto_id);
+    let Some(centro) = recorte.map(|r| r.centro).filter(|c| c.iter().all(|x| x.is_finite())) else { return ParteVista { bruto, meio: (0.5, 0.5), canto: None, quadro } };
+    // Nunca se vê para lá da borda do que se filmou. E corta-se de dois em dois píxeis, que é como o ffmpeg corta: senão o visor ficava ao lado.
+    let canto = |centro: f64, bruto: f64, quadro: f64| {
+        let ha = ((bruto - quadro) / 2.0 + 1e-6).floor().max(0.0);
+        ((centro * bruto - quadro / 2.0) / 2.0).round().clamp(0.0, ha) * 2.0
+    };
+    let (x, y) = (canto(centro[0], bruto.0, quadro.0), canto(centro[1], bruto.1, quadro.1));
+    let meio = |canto: f64, bruto: f64, quadro: f64| if bruto - quadro < 2.0 { 0.5 } else { (canto + quadro / 2.0) / bruto };
+    ParteVista { bruto, meio: (meio(x, bruto.0, quadro.0), meio(y, bruto.1, quadro.1)), canto: Some((x as u32, y as u32)), quadro }
+}
+
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
 pub fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
@@ -78,14 +123,8 @@ pub type Caixa = ((f64, f64), (f64, f64));
 
 /// Uma caixa x, y, largura, altura (0 a 1 no fotograma do bruto) no quadro do vídeo.
 pub fn caixa(p: &Projecto, clip: &Clip, [x, y, l, a]: [f64; 4]) -> Caixa {
-    let ((lw, lh), _) = encher(p, clip);
-    (no_quadro(p, clip, [x + l / 2.0, y + a / 2.0]), (l * lw / 2.0, a * lh / 2.0))
-}
-
-/// Do fotograma do bruto (0 a 1) para píxeis do vídeo.
-fn no_quadro(p: &Projecto, clip: &Clip, [x, y]: [f64; 2]) -> (f64, f64) {
-    let ((lw, lh), _) = encher(p, clip);
-    (p.destino.largura as f64 / 2.0 + (x - 0.5) * lw, p.destino.altura as f64 / 2.0 + (y - 0.5) * lh)
+    let v = parte_vista(p, clip);
+    (v.no_quadro([x + l / 2.0, y + a / 2.0]), (l * v.bruto.0 / 2.0, a * v.bruto.1 / 2.0))
 }
 
 pub fn limite(p: &Projecto, clip: &Clip) -> Limite {
@@ -163,16 +202,17 @@ impl<'a> Camara<'a> {
         if quanto <= 1.0 {
             return None;
         }
+        let vista = parte_vista(p, clip);
         let caminho = if m.tipo == "acompanhar" {
             let s = seguir?;
             let tempo = super::tempo::do_plano(p, clip);
             let no_clip = |ms: f64| { let t = (ms - clip.entrada_ms as f64) / clip.velocidade; tempo.as_ref().map_or(t, |x| x.quando(t)) };
-            alisar(&s.pontos.iter().map(|q| { let (x, y) = no_quadro(p, clip, [q[1], q[2]]); (no_clip(q[0]), x, y) }).collect::<Vec<_>>())
+            alisar(&s.pontos.iter().map(|q| { let (x, y) = vista.no_quadro([q[1], q[2]]); (no_clip(q[0]), x, y) }).collect::<Vec<_>>())
         } else {
             vec![]
         };
         // O centro do assunto que a IA viu vale mais do que um ponto solto: é à volta dele que se sabe que nada se corta.
-        let foco = no_quadro(p, clip, m.foco);
+        let foco = vista.no_quadro(m.foco);
         let medidas = (p.destino.largura as f64, p.destino.altura as f64);
         let firme = super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
         let alvo = |sem: (f64, f64)| m.alvo.map_or(sem, |[x, y]| (x * medidas.0, y * medidas.1));
@@ -261,7 +301,7 @@ fn alisar(v: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64)> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::projecto::{ia::PlanoVisto, novo, Bruto, Media, Original};
+    use crate::projecto::{ia::PlanoVisto, novo, Bruto, ImagemDoClip, Media, Original, Recorte};
 
     fn projecto(l: u32, a: u32, foco: Option<[f64; 4]>) -> (Projecto, Clip) {
         let mut p = novo("x", None);
@@ -274,6 +314,35 @@ mod testes {
     }
     fn mov(tipo: &str, quanto: f64) -> Movimento {
         Movimento { tipo: tipo.into(), inicio_ms: 0, fim_ms: 4000, quanto, foco: [0.5, 0.3], ..Default::default() }
+    }
+
+    /// Os mesmos casos e números que em `testes/imagem.test.ts`: o visor e o vídeo têm de mostrar a mesma parte.
+    #[test]
+    fn a_parte_do_bruto_que_se_ve() {
+        let de = |(l, a): (u32, u32), (w, h): (u32, u32), centro: Option<[f64; 2]>| {
+            let (mut p, c) = projecto(l, a, None);
+            (p.destino.largura, p.destino.altura) = (w, h);
+            p.imagem.clips.extend(centro.map(|centro| ImagemDoClip { clip_id: "c".into(), recorte: Some(Recorte { centro, bruto_id: "b".into(), por: "ia".into() }), ..Default::default() }));
+            let v = parte_vista(&p, &c);
+            let certo = |(x, y): (f64, f64)| [x, y].map(|x| (x * 1e4).round() / 1e4);
+            // O canto de cima à esquerda do quadro, no bruto, e o caminho de volta.
+            let canto = v.no_bruto((0.0, 0.0));
+            let volta = v.no_quadro(canto);
+            assert!(volta.0.abs() < 1e-6 && volta.1.abs() < 1e-6);
+            assert!(canto.iter().all(|x| *x >= -1e-9) && v.no_bruto((w as f64, h as f64)).iter().all(|x| *x <= 1.0 + 1e-9), "saiu do bruto");
+            (certo(v.parte()), certo(v.meio), v.canto)
+        };
+        let (deitado, ao_alto) = ((3840, 2160), (1080, 1920));
+        assert_eq!(de(deitado, ao_alto, None), ([0.3164, 1.0], [0.5, 0.5], None));
+        assert_eq!(de(deitado, ao_alto, Some([0.25, 0.9])), ([0.3164, 1.0], [0.2502, 0.5], Some((314, 0))));
+        assert_eq!(de(deitado, ao_alto, Some([0.02, 0.5])), ([0.3164, 1.0], [0.1582, 0.5], Some((0, 0))));
+        assert_eq!(de(deitado, ao_alto, Some([0.97, 0.5])), ([0.3164, 1.0], [0.8414, 0.5], Some((2332, 0))));
+        assert_eq!(de(ao_alto, (1920, 1080), Some([0.1, 0.7])), ([1.0, 0.3164], [0.5, 0.7002], Some((0, 1850))));
+        assert_eq!(de(ao_alto, ao_alto, Some([0.1, 0.1])), ([1.0, 1.0], [0.5, 0.5], Some((0, 0))));
+        // Com outro bruto à vista, o recorte deste já não vale.
+        let (mut p, c) = projecto(3840, 2160, None);
+        p.imagem.clips.push(ImagemDoClip { clip_id: "c".into(), recorte: Some(Recorte { centro: [0.2, 0.5], bruto_id: "outro".into(), por: "davi".into() }), ..Default::default() });
+        assert_eq!(parte_vista(&p, &c).meio, (0.5, 0.5));
     }
 
     #[test]

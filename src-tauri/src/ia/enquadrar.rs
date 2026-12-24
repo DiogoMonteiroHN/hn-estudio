@@ -57,7 +57,7 @@ fn razao(a: f64, b: f64) -> f64 {
     (a / b).max(b / a)
 }
 
-fn meio(mut v: Vec<f64>) -> f64 {
+pub(super) fn meio(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     let n = v.len();
     if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
@@ -159,8 +159,7 @@ pub fn escolher(p: &Projecto) -> Enquadramento {
         for &i in &g.clips {
             let visto = crate::camaras::imagem(p, &clips[i]);
             let firme = estabilizar::do_plano(p, &visto).map_or(1.0, |e| e.escala);
-            let ((lw, lh), _) = realizar::encher(p, &visto);
-            let foco = [0.5 + (g.centro.0 - w / 2.0) / firme / lw, 0.5 + (g.centro.1 - h / 2.0) / firme / lh];
+            let foco = realizar::parte_vista(p, &visto).no_bruto((w / 2.0 + (g.centro.0 - w / 2.0) / firme, h / 2.0 + (g.centro.1 - h / 2.0) / firme));
             let movimento = Movimento {
                 tipo: "fixar".into(), inicio_ms: 0, fim_ms: clips[i].duracao_ms(), quanto: certo(q), foco: foco.map(certo), alvo: Some([certo(alvo.0 / w), certo(alvo.1 / h)]),
                 desfoque: false, porque: "A unha fica no mesmo sítio e do mesmo tamanho que nos outros passos.".into(), por: "ia".into(), ..Default::default()

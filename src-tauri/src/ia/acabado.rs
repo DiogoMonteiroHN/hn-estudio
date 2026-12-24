@@ -470,7 +470,7 @@ fn do_davi(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, x: &Clip) -> b
         let dele = |por: Option<&String>| por.is_some_and(|p| p == "davi");
         // O que nenhuma montagem põe sozinha, a não ser por uma receita.
         let a_mao = i.rodas.is_some() || i.uma_cor.is_some() || i.curvas.iter().any(|c| !c.is_empty()) || !i.camadas.is_empty() || i.separacao.is_some();
-        i.parada || dele(i.movimento.as_ref().map(|m| &m.por)) || dele(i.velocidade.as_ref().map(|m| &m.por)) || dele(i.estabilizar.as_ref().map(|m| &m.por)) || (a_mao && q.ritmo.visual.imagem.is_none())
+        i.parada || dele(i.movimento.as_ref().map(|m| &m.por)) || dele(i.velocidade.as_ref().map(|m| &m.por)) || dele(i.estabilizar.as_ref().map(|m| &m.por)) || dele(i.recorte.as_ref().map(|m| &m.por)) || (a_mao && q.ritmo.visual.imagem.is_none())
     });
     na_mesa || trancado || na_imagem || x.camara.is_some()
 }

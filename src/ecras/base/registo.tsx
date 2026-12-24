@@ -45,6 +45,7 @@ import { EfeitosEVozes } from "../envato/Sons"; // Envato
 import { CadenciaDoVideo } from "../corte/CadenciaDoVideo"; // imagem
 import { Estabilizar } from "../imagem/Estabilizar"; // imagem
 import { MovimentoProfissional, MovimentoSimples } from "../imagem/MovimentoDeCamara"; // imagem
+import { QueParteSeVe } from "../imagem/QueParteSeVe"; // imagem
 import { VelocidadeProfissional, VelocidadeSimples } from "../imagem/VelocidadeDoPlano"; // imagem
 import { DesenharMarca, MarcaNoTexto } from "../motion/MarcaNoVideo";
 import { DesenharPecas, DetalheNoPlano, PecasNoTexto } from "../motion/PecasEntrePartes"; // imagem
@@ -88,6 +89,7 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "plano", modo: "simples", Componente: NestaAula }, // só em vídeos longos
   { onde: "plano", modo: "simples", Componente: EstePlano },
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
+  { onde: "plano", modo: "simples", Componente: QueParteSeVe }, // imagem: só quando o bruto não tem a forma do vídeo
   { onde: "plano", modo: "simples", Componente: Estabilizar }, // imagem
   { onde: "plano", modo: "simples", Componente: MovimentoSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: VelocidadeSimples }, // imagem

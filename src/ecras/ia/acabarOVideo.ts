@@ -1,6 +1,6 @@
-// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
-// frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
-// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
+// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, a parte que se vê de cada plano, os planos firmes, a cor igual, as
+// transições e os movimentos, os cortes a meio da fala, as frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e
+// a música a entrar com a gama. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
 // abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o
 // pedem (`verECorrigir.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
 import { invoke } from "@tauri-apps/api/core";
@@ -20,7 +20,8 @@ import { comMomentosNovos, QUAIS } from "../ritmo/momentos";
 import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
-import { iaPassagens } from "./api";
+import { iaPassagens, iaRecortar, iaSaltos } from "./api";
+import { comRecortes, comSaltos } from "./enquadrarPlanos";
 import { fichaDe } from "./fichas";
 import { comEscolhas } from "./passagens";
 import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
@@ -69,11 +70,19 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   const agora = await deAgora();
   const publicidade = ePublicidade(agora);
-  if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+  if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara da montagem de antes", semCamaraLenta);
   // A montagem guardou o recorte que abria a de antes; num vídeo que já não é de publicidade, não abre com ele.
   if (!publicidade && !a.outraVez && clipQueAbre(agora) && podeAbrirNaTextura(agora)) {
     await passo("A abrir com o primeiro plano", "O vídeo ainda abre no pormenor da textura", () => mudarCorte("Abrir com o primeiro plano", (q) => comAbertura(q, null)).then(() => undefined));
   }
+  // Antes da textura, do tremor e da câmara: tudo isso se mede na parte que se vê.
+  await passo("A enquadrar cada plano", "Não enquadrei os planos pelo que interessa", async () => {
+    const escolhidos = await iaRecortar(await deAgora());
+    if (escolhidos.length === 0) return;
+    await editar("Enquadrar cada plano", (q) => comRecortes(q, escolhidos));
+    const n = escolhidos.filter((x) => x.recorte).length;
+    if (n > 0) feito.push(`Enquadrei ${plural(n, "plano", "planos")} pelo que interessa`);
+  });
   // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
   // Na segunda passagem fica a que lá está: a que a IA mandou tirar não volta.
   if (publicidade && !a.outraVez) {
@@ -149,6 +158,15 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       });
       if (!serviu) avisos.push("Mudaste o vídeo enquanto a IA escolhia as transições, e ficou o que fizeste");
       else if (r.transicoes + r.movimentos > 0) feito.push([r.transicoes && plural(r.transicoes, "transição", "transições"), r.movimentos && plural(r.movimentos, "movimento", "movimentos")].filter(Boolean).join(" e "));
+    });
+  }
+  // Depois dos movimentos: só nos planos que ficaram livres.
+  if (!publicidade && ficha.saltos) {
+    await passo("A disfarçar os cortes a meio da fala", "Os cortes a meio da fala ficaram como estavam", async () => {
+      const r = await iaSaltos(await deAgora());
+      if (r.planos.length === 0) return;
+      await editar("Disfarçar os cortes a meio da fala", (q) => comSaltos(q, r));
+      feito.push(`Disfarcei ${plural(r.cortes, "corte", "cortes")} a meio da fala`);
     });
   }
   if (ficha.frases) {

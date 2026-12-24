@@ -58,6 +58,8 @@ beforeEach(() => {
     projecto_abrir: () => structuredClone(disco),
     projecto_gravar: ({ projecto }) => (disco = structuredClone({ ...projecto, revisao: projecto.revisao + 1 })),
     imagem_produto: () => [null, null],
+    ia_recortar: () => [],
+    ia_saltos: () => ({ planos: [], cortes: 0 }),
     imagem_igualar_sozinho: () => [],
     ritmo_contar: () => ({ ...contagem, versao: 1, onda: [0, 1] }),
     ritmo_encaixar: ({ projecto: p }) => ({ clips: p.linha_do_tempo.faixas[0].clips, acertos: [], pedidos: 2, na_batida: 2, ficaram: [] }),
@@ -129,6 +131,30 @@ test("um vídeo sem a luz de publicidade fica como estava", async () => {
   assert.ok(!p.som.momentos && !pedidos.some((c) => c.startsWith("ritmo_")), pedidos.join(" "));
   assert.ok(!avisos.some((a: string) => a.includes("música")), avisos.join(" | "));
   assert.equal(x.comMomentosNovos(p), p);
+});
+
+test("cada plano enquadra-se antes do resto, e os cortes a meio da fala disfarçam-se: um passo do «Desfazer» para cada", async () => {
+  const recorte = { centro: [0.25, 0.5], bruto_id: "a", por: "ia" };
+  const perto = { tipo: "fixar", inicio_ms: 0, fim_ms: 4000, quanto: 1.12, foco: [0.3, 0.3], curva: null, desfoque: false, porque: "", por: "montagem" };
+  responde.ia_recortar = () => [{ clip_id: "1", recorte }];
+  responde.ia_saltos = ({ projecto: p }) => {
+    assert.deepEqual(p.imagem.clips.find((i: any) => i.clip_id === "1").recorte, recorte, "os saltos já se escolhem na parte que se vê");
+    return { planos: [{ clip_id: "2", movimento: perto }], cortes: 1 };
+  };
+  const { p, feito, avisos, edicao } = await clique(projecto({ objectivo: { codigo: "falar", texto: "", por: "davi" }, imagem: { clips: [], transicoes: [] } }, false));
+  assert.deepEqual(p.imagem.clips.map((i: any) => [i.clip_id, i.recorte ?? null, i.movimento]), [["1", recorte, null], ["2", null, perto]]);
+  assert.ok(feito.includes("Enquadrei 1 plano pelo que interessa") && feito.includes("Disfarcei 1 corte a meio da fala"), feito.join(" | "));
+  assert.ok(!avisos.some((a: string) => /enquadr|cortes/i.test(a)), avisos.join(" | "));
+  const passos = [];
+  for (let k = 0; k < 9; k++) passos.push(await edicao.andar("desfazer"));
+  assert.ok(passos.indexOf("Disfarçar os cortes a meio da fala") < passos.indexOf("Enquadrar cada plano") && passos.includes("Disfarçar os cortes a meio da fala"), passos.join(" | "));
+  assert.deepEqual(disco.imagem.clips, []);
+});
+
+test("com a luz de publicidade enquadra-se antes da textura e do produto, e não se mexe nos cortes da fala", async () => {
+  await clique(projecto());
+  assert.ok(pedidos.includes("ia_recortar") && pedidos.indexOf("ia_recortar") < pedidos.indexOf("imagem_abertura") && pedidos.indexOf("ia_recortar") < pedidos.indexOf("imagem_produto"), pedidos.join(" "));
+  assert.ok(!pedidos.includes("ia_saltos"));
 });
 
 test("uma música por contar conta-se no clique, e os cortes vão às batidas antes do resto", async () => {

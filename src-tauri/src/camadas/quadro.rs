@@ -85,8 +85,7 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
     let tempo = crate::imagem::tempo::do_plano(p, clip);
     let d = &p.destino;
     let (w, h) = (d.largura as f64, d.altura as f64);
-    let (bw, bh) = bruto.media.medidas().map_or((w, h), |(l, a)| (l as f64, a as f64));
-    let encher = (w / bw).max(h / bh);
+    let vista = crate::imagem::realizar::parte_vista(p, clip);
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let do_bruto = super::fps_do_bruto(bruto);
     let forca = s.forca / 100.0;
@@ -98,9 +97,10 @@ pub fn por(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, imagens: std::ops::
         let (n, analisado) = ficheiro.qual(k * 1000.0 / do_bruto + 0.1);
         let foto = &ficheiro.c.fotogramas[n];
         let b = q.base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]).map(|x| x as f64);
-        // Do vídeo para o fotograma do bruto, que enche o quadro e se corta ao centro.
-        let (kx, ky) = (1.0 / (bw * encher), 1.0 / (bh * encher));
-        let m = [b[0] * kx, b[1] * kx, (b[2] - w / 2.0) * kx + 0.5, b[3] * ky, b[4] * ky, (b[5] - h / 2.0) * ky + 0.5].map(|x| x as f32);
+        // Do vídeo para o fotograma do bruto.
+        let (kx, ky) = (1.0 / vista.bruto.0, 1.0 / vista.bruto.1);
+        let [x, y] = vista.no_bruto((b[2], b[5]));
+        let m = [b[0] * kx, b[1] * kx, x, b[3] * ky, b[4] * ky, y].map(|x| x as f32);
         q.separacao = Some(NoQuadro {
             ficheiro: ficheiro.clone(),
             n,

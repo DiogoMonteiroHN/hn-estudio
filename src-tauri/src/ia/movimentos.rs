@@ -44,7 +44,7 @@ fn do_clip<'a>(p: &'a Projecto, clip_id: &str) -> Option<&'a ImagemDoClip> {
 }
 
 /// Já lá está um do Davi, ou ele trancou, desfez ou tirou o que a IA pôs.
-fn do_davi(p: &Projecto, clip_id: &str) -> bool {
+pub(super) fn do_davi(p: &Projecto, clip_id: &str) -> bool {
     do_clip(p, clip_id).is_some_and(|x| x.movimento.is_some() || x.parada)
         || p.ia.decisoes.iter().any(|d| d.movimento.as_ref().is_some_and(|m| m.clip_id == clip_id) && (d.trancada || d.estado == "desfeita"))
 }

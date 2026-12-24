@@ -199,7 +199,9 @@ fn grafo_do_video(p: &Projecto, clips: &[Clip], contas: &[Conta], onde: Onde, rg
         let formato = if rgb { "gbrp" } else { "yuv420p" };
         let (w, h) = (d.largura, d.altura);
         let quadro = |matriz: String| format!(",scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos{matriz}");
-        let ajustar = format!("crop={w}:{h},setsar=1");
+        // O que sobra corta-se onde o recorte do plano mandar (no visor, `motor.ts`).
+        let canto = imagem::realizar::parte_vista(p, c).canto.map_or(String::new(), |(x, y)| format!(":{x}:{y}"));
+        let ajustar = format!("crop={w}:{h}{canto},setsar=1");
         match cor {
             // A cor faz-se já no tamanho do vídeo final, como no visor: num bruto 4K são 4× menos píxeis.
             Some(t) => f.push_str(&format!("{},format=gbrp16le,{ajustar},{},scale=w=iw:h=ih{sai},format={formato}", quadro(entra.into()), t.filtro())),
@@ -1519,7 +1521,12 @@ mod testes {
 
     /// Uma carta de cores com rampas, contornos e textura, sem perdas, no tamanho do destino pequeno dos testes.
     fn carta(pasta: &std::path::Path) -> Option<(Projecto, Vec<u8>)> {
-        let (l, a) = (270usize, 480usize);
+        carta_de(pasta, "carta", 270)
+    }
+
+    /// A mesma com `l` de largura: mais do que os 270 do vídeo é um bruto deitado, de que só se vê uma parte.
+    fn carta_de(pasta: &std::path::Path, nome: &str, l: usize) -> Option<(Projecto, Vec<u8>)> {
+        let a = 480usize;
         let mut rgb = Vec::with_capacity(l * a * 3);
         for y in 0..a {
             for x in 0..l {
@@ -1535,16 +1542,16 @@ mod testes {
                 rgb.extend(c.map(|z| (z.clamp(0.0, 1.0) * 255.0).round() as u8));
             }
         }
-        std::fs::write(pasta.join("carta.rgb"), &rgb).unwrap();
-        let f = pasta.join("carta.mkv");
+        std::fs::write(pasta.join(format!("{nome}.rgb")), &rgb).unwrap();
+        let f = pasta.join(format!("{nome}.mkv"));
         // Um fotograma parado durante 1 s, em RGB: nem a compressão nem o YUV entram na comparação.
-        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", "270x480", "-framerate", "30", "-i"])
-            .arg(pasta.join("carta.rgb")).args(["-vf", "tpad=stop_mode=clone:stop=29,format=gbrp", "-c:v", "ffv1"]).arg(&f).status().ok()?;
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", &format!("{l}x{a}"), "-framerate", "30", "-i"])
+            .arg(pasta.join(format!("{nome}.rgb"))).args(["-vf", "tpad=stop_mode=clone:stop=29,format=gbrp", "-c:v", "ffv1"]).arg(&f).status().ok()?;
         if !ok.success() {
             return None;
         }
         let mut p = novo("carta", None);
-        (p.destino.largura, p.destino.altura) = (l as u32, a as u32);
+        (p.destino.largura, p.destino.altura) = (270, a as u32);
         let mut b = bruto_de_teste(pasta, 30, 1)?;
         b.original.caminho = f.to_string_lossy().into();
         b.media.audio = None;
@@ -1627,6 +1634,23 @@ mod testes {
         ]
     }
 
+    /// Os do bruto deitado: o recorte fora do meio, sozinho e com o que se faz por cima dele em sítios do bruto.
+    fn casos_deitados() -> Vec<(&'static str, Option<AjusteDeCor>, imagem_do::ImagemDoClip)> {
+        use imagem_do::{Estabilizacao, ImagemDoClip, Luz, Movimento, Recorte, Seguimento};
+        let i = |x: f64| ImagemDoClip { clip_id: "c".into(), recorte: Some(Recorte { centro: [x, 0.5], bruto_id: "b".into(), por: "ia".into() }), ..Default::default() };
+        let treme = Estabilizacao { ligada: true, forca: 60.0, bruto_id: "b".into(), pontos: (0..40).map(|k| { let k = k as f64; [k * 33.3, 0.004 * (k * 1.3).sin(), 0.003 * (k * 0.9).cos(), 0.2 * (k * 1.1).sin()] }).collect(), tremor: 0.5, qualidade: "boa".into(), por: "ia".into() };
+        let golpe = Movimento { tipo: "golpe".into(), inicio_ms: 40, fim_ms: 340, quanto: 1.15, foco: [0.22, 0.4], ..Default::default() };
+        let luz = Luz { ligada: true, forca: 90.0, escurecer: 60.0, tamanho: 50.0, forma: 140.0, ..Default::default() };
+        vec![
+            ("recorte", None, i(0.25)),
+            ("recorte-na-borda", None, i(1.0)),
+            ("recorte-firme", None, ImagemDoClip { estabilizar: Some(treme.clone()), ..i(0.25) }),
+            ("recorte-com-tudo", Some(AjusteDeCor { exposicao: 0.2, contraste: 1.1, temperatura: 10.0, tinta: 0.0, saturacao: 1.1 }), ImagemDoClip {
+                estabilizar: Some(treme), movimento: Some(golpe), luz: vec![luz], seguir: Some(Seguimento { pontos: vec![[0.0, 0.2, 0.45], [500.0, 0.3, 0.5]], ..Default::default() }), ..i(0.25)
+            }),
+        ]
+    }
+
     /// O fotograma 3 tal como a exportação o faz antes de o comprimir (RGB).
     fn como_exporta(p: &Projecto, pasta: &std::path::Path) -> Vec<u8> {
         let clips = clips_de_video(p);
@@ -1660,6 +1684,15 @@ mod testes {
             std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
             std::fs::write(pasta.join(format!("{nome}.quadros")), imagem::quadros_para_o_visor(&p, "c")).unwrap();
         }
+        // Um bruto deitado, com o recorte de cada plano.
+        let (mut p, _) = carta_de(&pasta, "deitada", 854).unwrap();
+        for (nome, cor, i) in casos_deitados() {
+            std::fs::write(pasta.join(format!("{nome}.tabelas")), imagem::tabelas::para_o_visor(cor, Some(i.clone()), false)).unwrap();
+            p.linha_do_tempo.faixas[0].clips[0].cor = cor;
+            p.imagem.clips = vec![i];
+            std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
+            std::fs::write(pasta.join(format!("{nome}.quadros")), imagem::quadros_para_o_visor(&p, "c")).unwrap();
+        }
         // As transições: da carta para a mesma ao contrário e com os canais trocados, em quatro instantes de cada.
         std::fs::write(pasta.join("neutro.tabelas"), imagem::tabelas::para_o_visor(None, None, false)).unwrap();
         let carta = std::fs::read(pasta.join("carta.rgb")).unwrap();
@@ -1678,6 +1711,17 @@ mod testes {
                 juntar(&mut fica, &outro, 270, 480, &j, q);
                 let f: Vec<u8> = (0..n).flat_map(|k| [fica[2 * n + k], fica[k], fica[n + k]]).collect();
                 std::fs::write(pasta.join(format!("{nome}-{q}.rgb")), f).unwrap();
+            }
+            if codigo == Codigo::Aproximacao {
+                // Dois planos do mesmo bruto deitado, cada um com o seu recorte.
+                std::fs::write(pasta.join("recortes.janela"), serde_json::to_vec(&j).unwrap()).unwrap();
+                let [um, outro] = ["recorte", "recorte-na-borda"].map(|n| gbrp(&std::fs::read(pasta.join(format!("{n}.rgb"))).unwrap()));
+                for q in [13, 18, 20, 26] {
+                    let (mut fica, sai) = if q < 20 { (um.clone(), &outro) } else { (outro.clone(), &um) };
+                    juntar(&mut fica, sai, 270, 480, &j, q);
+                    let f: Vec<u8> = (0..n).flat_map(|k| [fica[2 * n + k], fica[k], fica[n + k]]).collect();
+                    std::fs::write(pasta.join(format!("recortes-{q}.rgb")), f).unwrap();
+                }
             }
         }
         for (k, chave) in ["estrela", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"].iter().enumerate() {
@@ -1719,6 +1763,53 @@ mod testes {
         }
         // O primeiro clip não tem nada: o cinzento da carta fica como estava.
         assert!((ver(&o.stdout, 135, 40)[0] - 128.0).abs() <= 3.0, "{:?}", ver(&o.stdout, 135, 40));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// De um bruto deitado sai a parte que o recorte de cada plano manda: sem motor, com ele, e quando ele lê o bruto em grande.
+    #[test]
+    fn o_recorte_de_cada_plano_sai_no_video() {
+        use crate::projecto::{ImagemDoClip, Movimento, Recorte};
+        let pasta = std::env::temp_dir().join(format!("hn-recorte-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(mut b) = bruto_de_teste(&pasta, 30, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        // Cinzento, com um quadrado vermelho a um quarto da largura e outro azul encostado à direita.
+        let f = pasta.join("deitado.mp4");
+        let vf = "drawbox=x=280:y=380:w=200:h=200:color=red:t=fill,drawbox=x=1320:y=380:w=200:h=200:color=blue:t=fill";
+        assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:size=1520x960:rate=30:duration=2", "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p"]).arg(&f).status().unwrap().success());
+        b.original.caminho = f.to_string_lossy().into();
+        (b.media.largura, b.media.altura, b.media.duracao_ms, b.media.audio) = (Some(1520), Some(960), 2000, None);
+        let mut p = novo("recorte", None);
+        (p.destino.largura, p.destino.altura) = (270, 480);
+        p.brutos.push(b);
+        let clip = |k: i64| Clip { id: format!("c{k}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 200, posicao_ms: k * 200, velocidade: 1.0, cor: None, camara: None };
+        let em = |k: i64, x: f64| ImagemDoClip { clip_id: format!("c{k}"), recorte: Some(Recorte { centro: [x, 0.5], bruto_id: "b".into(), por: "ia".into() }), ..Default::default() };
+        let perto = Movimento { tipo: "fixar".into(), fim_ms: 200, quanto: 1.5, foco: [0.25, 0.5], por: "ia".into(), ..Default::default() };
+        // O meio, a marca vermelha, a borda direita e, só com o motor, outra vez a vermelha de mais perto.
+        for com_motor in [false, true] {
+            p.linha_do_tempo.faixas[0].clips = (0..if com_motor { 4 } else { 3 }).map(clip).collect();
+            p.imagem.clips = vec![em(1, 0.25), em(2, 1.0)];
+            if com_motor {
+                p.imagem.clips.push(ImagemDoClip { movimento: Some(perto.clone()), ..em(3, 0.25) });
+            }
+            let saida = pasta.join("final.mp4");
+            exportar(&p, &saida, &pasta.join("tmp"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+            let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida)
+                .args(["-vf", "scale=in_color_matrix=bt709:in_range=tv,format=rgb24", "-fps_mode", "passthrough", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+            // A meio de cada plano: de que coluna a que coluna vai a marca, na linha do meio.
+            let marca = |k: usize, canal: usize| {
+                let q = &o[(k * 6 + 3) * 270 * 480 * 3..];
+                let dela = |x: &usize| { let c = &q[(240 * 270 + x) * 3..][..3]; c[canal] > 170 && c[(canal + 1) % 3] < 90 };
+                ((0..270).find(dela), (0..270).rfind(dela))
+            };
+            assert_eq!((marca(0, 0), marca(0, 2)), ((None, None), (None, None)), "sem recorte vê-se o meio");
+            let perto_de = |v: (Option<usize>, Option<usize>), (de, ate): (i64, i64)| matches!(v, (Some(a), Some(b)) if (a as i64 - de).abs() <= 2 && (b as i64 - ate).abs() <= 2);
+            assert!(perto_de(marca(1, 0), (85, 184)), "{:?}", marca(1, 0));
+            assert!(perto_de(marca(2, 2), (170, 269)), "{:?}", marca(2, 2));
+            if com_motor {
+                assert!(perto_de(marca(3, 0), (60, 209)), "{:?}", marca(3, 0));
+            }
+        }
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

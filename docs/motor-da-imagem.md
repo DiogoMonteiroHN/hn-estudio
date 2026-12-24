@@ -106,8 +106,8 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   30), e depois de acertar volta-se a medir: se ainda se notar (`nota_se`), diz-se. Só corre nos objectivos em que a cor dos planos tem de ser a mesma. Num vídeo com a luz de publicidade, brancos todos cinzentos sobem até `BRANCO_LIMPO`, no máximo 0,35 stops; nos outros ficam como foram filmados.
 
 ## O vídeo sai acabado
-- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, procura a textura para abrir (só com a luz de publicidade), tira o tremor e escolhe o trecho mais firme, acerta o
-  enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
+- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, enquadra cada plano pelo que interessa, procura a textura para abrir (só com a luz de publicidade), tira o tremor e escolhe o trecho mais firme, acerta o
+  enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), disfarça os cortes a meio da fala, põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
 - **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
 ## A IA vê o vídeo acabado
@@ -177,6 +177,22 @@ Nos objectivos com `ver_no_fim` na ficha (hoje só o produto), é o último pass
 - **Rasto:** média de até 16 posições durante meio fotograma (obturador a 180°), só quando os cantos andam mais de 2 píxeis.
 - **Medido** (4K em pé → 1080×1920, 6 s, 4 núcleos, sem placa): sem nada 10,7 s; motor ligado 11,5 s; a aproximar até 1,12, 12,8 s; até
   1,4, 14,4 s. O bruto lê-se uma vez só: a leitura normal dá preto nesses planos.
+
+## Que parte se vê de cada plano
+- **O que é** (`imagem.clips[].recorte`): um bruto deitado num vídeo ao alto só mostra 31,6 % da largura. `ia/recortar.rs` põe ao meio o que a IA viu
+  em cada plano (`foco`), sem passar da borda; sem `foco`, ou quando se corta menos de 2 %, fica o meio. Neste computador e sem custo.
+- **Uma conta só de cada lado:** `realizar::parte_vista` na exportação e `parteVista` (`imagem/medidas.ts`) no ecrã. Quem passar um ponto do bruto para
+  o quadro usa uma delas. Corta-se de dois em dois píxeis dos dois lados, que é como o ffmpeg corta em 4:2:0.
+- **Os planos do mesmo bruto com o assunto quase no mesmo sítio levam todos o mesmo recorte:** a caixa da IA é aproximada.
+- **Corre antes** da textura, do tremor e da câmara, que se medem no que se vê. O recorte sozinho não liga o motor: vai no `crop` do ffmpeg.
+- **À mão:** «Que parte se vê», no separador do plano. O que o Davi escolhe não volta a mudar.
+
+## Cortes a meio da fala
+- **O que é** (`ia/saltos.rs`): tirar um bocado do que alguém disse faz a imagem dar um salto. Um plano fica inteiro e o seguinte um pouco mais perto,
+  à volta dos olhos, como se houvesse outra câmara. Quanto, está em `saltos` na ficha do objectivo (1,12; 1,08 num testemunho; nada em aula e evento).
+- **Só** entre pedaços do mesmo bruto, com fala, com menos de 20 s tirados, sem transição, onde ninguém escolheu a câmara, com píxeis para isso e com
+  a cara inteira. Menos de 1,05 não se põe. É um `fixar` com `por: montagem`, que sai e se escolhe outra vez de cada vez que se faz o vídeo.
+- **Mexer nos cortes à mão** não o refaz logo: podem ficar dois planos seguidos à mesma distância até se fazer o vídeo outra vez.
 
 ## O mesmo enquadramento de passo para passo
 - **O que é** (`ia/enquadrar.rs`): nos vídeos de técnica (`mesmo_enquadramento` na ficha do objectivo), a unha fica no mesmo sítio e do mesmo

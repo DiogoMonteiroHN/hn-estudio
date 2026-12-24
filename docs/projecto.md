@@ -300,9 +300,13 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `chaves[]` com `tempo_ms` (no clip), `onde` (a distância nítida, 0 a 1; null = na pessoa) e `curva`; ligado, `desfocar` não conta. As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.
 
+- `recorte` (omitido = corta-se o mesmo dos dois lados): que parte se vê de um bruto que não tem a forma do vídeo. `centro` ([x, y] de 0 a 1 no
+  fotograma do bruto, já rodado: o ponto que fica ao meio; a janela nunca passa da borda), `bruto_id` (de que bruto é: se o plano passar a mostrar outro, não conta) e `por`
+  (`ia`: escolhido em `ia/recortar.rs` a partir de `ia.planos[].foco`, refaz-se em cada montagem; ou `davi`, que não se mexe). A conta é `realizar::parte_vista`, igual a `parteVista`
+  no ecrã (`imagem/medidas.ts`): tudo o que passa do bruto para o quadro usa uma delas.
 - `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo; ou `abrir`: um recorte apertado, com o `foco` em `alvo`, que recua devagar), `inicio_ms` e `fim_ms` no
   clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6; em `abrir`, até 3,5), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
-  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, que se refaz em cada montagem). Só `tipo`,
+  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, ou um `fixar` sem `alvo` num corte a meio da fala (`ia/saltos.rs`), que se refazem em cada montagem). Só `tipo`,
   tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta. As excepções são a da `montagem`, até 1,1, e a de `abrir`.
 - `parada` (omitido se falso): alguém quis a câmara parada neste plano, e nenhuma montagem a volta a pôr a andar.
 
