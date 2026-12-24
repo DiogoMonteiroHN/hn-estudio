@@ -56,6 +56,13 @@ test("o acabamento de cada ficha existe", () => {
   for (const f of fichas) if (f.acabamento) assert.ok(ACABAMENTOS.some((a) => a.id === f.acabamento), f.codigo);
 });
 
+test("numa promoção em que alguém fala, só se escreve onde essa pessoa está calada", () => {
+  const palavras = "aprendes gel de raiz comigo".split(" ").map((texto, i) => ({ texto, inicio_ms: 500 + i * 400, fim_ms: 800 + i * 400 }));
+  const ia = { planos: [], decisoes: [], percebido: { publicacao: "Curso de Gel de Raiz", brutos: [], pessoas: [], titulo: "" }, frases: [500, 10_500].map((inicio_ms) => ({ bruto_id: "b", inicio_ms, titulo: "Curso de gel de raiz" })) };
+  const p = projecto({ ia, objectivo: { codigo: "promocao", texto: "", por: "" }, corte: { sugestoes: [], transcricoes: [{ bruto_id: "b", palavras }] } });
+  assert.deepEqual((comFrasesDaIa(p, () => "f").motion.pecas ?? []).map((x) => x.no_bruto_ms), [10_500]);
+});
+
 test("numa promoção em que ninguém fala, escreve-se o que está no texto a publicar, tal como lá está", () => {
   const publicacao = "Curso de Gel de Raiz. Dia 12 de Janeiro, no Porto. Em Lisboa, dia 20. Inscreve-te no link da bio.";
   const frases = (...titulos: string[]) => {

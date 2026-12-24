@@ -273,7 +273,9 @@ function fecho(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): R
   const texto = o.texto.trim();
   const chamada = o.texto2.trim();
   const max = q.l * 0.76;
-  const alturas = { logo: Math.min(320, q.a * 0.28), texto: texto ? 100 : 0, chamada: chamada ? 130 : 0 };
+  // «12 de janeiro · Porto»: num cartão, cada coisa na sua linha, todas do mesmo tamanho.
+  const linhas = texto.split(" · ").filter(Boolean);
+  const alturas = { logo: Math.min(320, q.a * 0.28), texto: linhas.length === 0 ? 0 : 28 + 72 * linhas.length, chamada: chamada ? 130 : 0 };
   const total = alturas.logo + alturas.texto + alturas.chamada;
   let y = meio - total / 2;
   if (typeof o.logo === "string") {
@@ -286,9 +288,10 @@ function fecho(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): R
   }
   y += alturas.logo;
   if (texto) {
-    letraQueCaiba(ctx, texto, 700, 50, max);
+    const t = Math.min(...linhas.map((x) => letraQueCaiba(ctx, x, 700, 50, max)));
+    ctx.font = `700 ${t}px ${letra}`;
     ctx.fillStyle = marca.tinta;
-    ctx.fillText(texto, q.l / 2, y + alturas.texto / 2, max);
+    linhas.forEach((x, i) => ctx.fillText(x, q.l / 2, y + 50 + 72 * i, max));
     y += alturas.texto;
   }
   if (chamada) {

@@ -42,6 +42,8 @@ pub struct Resposta {
     pub porque: String,
     pub titulo: String,
     pub pessoas: Vec<Pessoa>,
+    /// As linhas do cartão do fim.
+    pub cartao: Vec<String>,
     pub falta: String,
 }
 
@@ -177,6 +179,10 @@ com palavras que se ouviram ou que estão escritas no que recebeste. Nunca uma p
 entre asteriscos a palavra que conta mais («O erro que *estraga* o gel»). Vazio se não há de onde o tirar.\n\
 - `pessoas`: quem fala, só quando o nome se ouviu («sou a…», «estou aqui com…») ou está escrito no que recebeste e é claro que é essa pessoa; `funcao` \
 do mesmo modo. Escreve o nome tal como está. Nunca digas quem é alguém pela cara. Vazio na dúvida.\n\
+- `cartao`: só se o vídeo chama gente para alguma coisa ou dá uma informação da casa: até três linhas curtas para o cartão do fim, uma coisa em cada (a \
+data e a hora, o local, o contacto ou a forma de inscrição), até 32 letras. Cada linha é um bocado seguido do que está escrito no que recebeste ou do que se \
+ouviu, copiado palavra por palavra: não resumes, não juntas dois bocados e não completas o que falta. Se há mais do que uma data ou mais do que um local, \
+deixa vazio: trocá-los é pior do que não os dizer. Vazio em todos os outros vídeos.\n\
 - `falta`: o que faltou filmar para este vídeo ficar bom, numa frase curta e concreta («Falta um plano da colecção toda junta»); vazio se há o que é preciso.\n\
 \n\
 O objectivo é o que o vídeo quer de quem o vê, não o que mais aparece: mãos a aplicar um verniz podem ser uma técnica para aprender ou o anúncio do \
@@ -318,6 +324,10 @@ fn marcado(t: &str) -> String {
     }
 }
 
+/// Uma data com o local de outra turma leva gente ao sítio errado: cada linha tem de estar assim, seguida, no que se recebeu.
+const LINHAS_DO_CARTAO: usize = 3;
+const LETRAS_DA_LINHA: usize = 34;
+
 /// O que se guarda. O título com um número ou uma promessa que não se ouviu nem se leu não entra, nem o nome de quem não se ouviu nem se leu.
 pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r: &Resposta) -> Percebido {
     let dito = p.corte.transcricoes.iter().flat_map(|t| &t.palavras).map(|w| w.texto.trim()).collect::<Vec<_>>().join(" ");
@@ -342,6 +352,13 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
             pessoas.push(QuemFala { bruto_id: b.id.clone(), nome, funcao: escrito(&x.funcao, 48) });
         }
     }
+    let mut cartao: Vec<String> = Vec::new();
+    for linha in r.cartao.iter().map(|x| escrito(x, LETRAS_DA_LINHA)) {
+        let so = limpo(&linha);
+        if cartao.len() < LINHAS_DO_CARTAO && !so.is_empty() && recebido.contains(&format!(" {so} ")) && !cartao.iter().any(|x| limpo(x) == so) {
+            cartao.push(linha);
+        }
+    }
     Percebido {
         base: base(p, h),
         objectivo: r.objectivo.nome().into(),
@@ -350,6 +367,7 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
         titulo: if !prometido && numeros(&titulo).iter().all(|n| ha.contains(n)) { titulo } else { String::new() },
         brutos,
         pessoas,
+        cartao,
         falta: curto(r.falta.trim(), 160),
         publicacao: curto(&h.publicacoes.join(" / "), LETRAS_DO_HUB),
     }

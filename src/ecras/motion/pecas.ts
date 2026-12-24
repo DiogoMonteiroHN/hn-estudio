@@ -100,6 +100,10 @@ function estaEscrito(p: Projecto, texto: string): boolean {
   return partes.every((b) => b.length > 0 && escrito.some((_, i) => b.every((w, j) => escrito[i + j] === w)));
 }
 
+/** Ouve-se alguém neste trecho. */
+const fala = (p: Projecto, bruto_id: string, i: number, f: number): boolean =>
+  (p.corte.transcricoes.find((t) => t.bruto_id === bruto_id)?.palavras ?? []).some((w) => w.inicio_ms < f && w.fim_ms > i);
+
 /** Num anúncio diz-se pouco, e nunca duas vezes a mesma coisa. */
 const FRASES_DE_ANUNCIO = 3;
 
@@ -121,6 +125,8 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
     if (!clip) return [];
     const fim = clip.posicao_ms + duracaoDoClip(clip);
     const quando = Math.max(clip.posicao_ms + Math.max(0, f.inicio_ms - clip.entrada_ms) / clip.velocidade, livreDe);
+    // Enquanto alguém fala já há legendas; só um vídeo de produto leva as duas coisas.
+    if (p.objectivo?.codigo !== "produto" && fala(p, clip.bruto_id, clip.entrada_ms, clip.saida_ms)) return [];
     if (fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
     // Num anúncio, se a frase não se prova, serve o nome que se leu no produto.
     for (const texto of new Set([nomeCurto(f.titulo), ...(anuncio ? [nomeCurto(f.lido ?? "")] : [])])) {
@@ -211,7 +217,6 @@ export interface Detalhe {
 export function detalhesPara(p: Projecto, clip: Clip, quantos = 3): Detalhe[] {
   const clips = clipsDeVideo(p);
   const aqui = new Set(vistoEm(p, clip)?.etiquetas ?? []);
-  const falado = (bruto: string, i: number, f: number) => (p.corte.transcricoes.find((t) => t.bruto_id === bruto)?.palavras ?? []).some((w) => w.inicio_ms < f && w.fim_ms > i);
   return (p.ia?.planos ?? [])
     .flatMap((plano) => {
       if (!SERVE.has(plano.papel) || !plano.foco || plano.duvida || plano.assunto_desfocado || (plano.marcas_de_outros ?? []).length > 0) return [];
@@ -219,7 +224,7 @@ export function detalhesPara(p: Projecto, clip: Clip, quantos = 3): Detalhe[] {
       if (t.fim_ms - t.inicio_ms < 1200) return [];
       const meio = (t.inicio_ms + t.fim_ms) / 2;
       const [inicio_ms, fim_ms] = [Math.round(Math.max(t.inicio_ms, meio - DETALHE_MS / 2)), Math.round(Math.min(t.fim_ms, meio + DETALHE_MS / 2))];
-      if (clips.some((c) => c.bruto_id === plano.bruto_id && c.entrada_ms < plano.fim_ms && c.saida_ms > plano.inicio_ms) || falado(plano.bruto_id, inicio_ms, fim_ms)) return [];
+      if (clips.some((c) => c.bruto_id === plano.bruto_id && c.entrada_ms < plano.fim_ms && c.saida_ms > plano.inicio_ms) || fala(p, plano.bruto_id, inicio_ms, fim_ms)) return [];
       const comuns = plano.etiquetas.filter((e) => aqui.has(e)).length;
       // Sem nada em comum não é o detalhe disto: é outro assunto.
       if (comuns === 0) return [];

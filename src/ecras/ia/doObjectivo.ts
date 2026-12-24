@@ -9,6 +9,7 @@ import { MINIMO_MS } from "../motion/tempos.ts";
 import { propostaPara, somPorTocar } from "../ritmo/objectivos.ts";
 import { musicaDe } from "../ritmo/ritmo.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
+import type { Ficha } from "./objectivos.ts";
 import { alguemExplica } from "./publicidade.ts";
 
 // ── Antes de montar ──
@@ -165,3 +166,22 @@ export function comPartes(p: Projecto, novoId: () => string): { projecto: Projec
 
 /** Quantas peças destas ficaram mesmo à vista. */
 export const quantasSeVeem = (p: Projecto, tipo: PecaDoMotion["tipo"]): number => pecasNoVideo(p).filter((x) => x.peca.tipo === tipo && x.fim_ms - x.inicio_ms >= MINIMO_MS).length;
+
+// ── O cartão do fim ──
+
+/** Olha-se para o logótipo, e depois lê-se: o mesmo que se dá a uma frase (`ler_ms`, em `ia/publicidade.rs`). */
+const ANTES_DE_LER_MS = 1200;
+const CARTAO_MS: [number, number] = [2000, 6000];
+
+/** A data, o local e a inscrição, num vídeo que tem de os dizer, com o tempo de os ler. Num cartão só com a marca não muda nada. */
+export function oQueDizOFecho(p: Projecto, ficha: Pick<Ficha, "precisa">): Pick<ElementoMotion, "texto" | "texto_2" | "duracao_ms"> | null {
+  const linhas = (ficha.precisa.length > 0 ? (p.ia.percebido?.cartao ?? []) : []).map((x) => x[0].toLocaleUpperCase("pt-PT") + x.slice(1));
+  if (linhas.length === 0) return null;
+  // «Inscreve-te no link da bio» é a própria chamada: não se diz «Inscreve-te» outra vez por baixo.
+  const chamada = propostaPara(p)?.fecho ?? "";
+  const dela = chamada ? linhas.find((x) => x.toLocaleLowerCase("pt-PT").startsWith(chamada.toLocaleLowerCase("pt-PT"))) : undefined;
+  const texto = linhas.filter((x) => x !== dela).join(" · ");
+  const texto_2 = dela ?? chamada;
+  const letras = texto.length + texto_2.length;
+  return { texto, texto_2, duracao_ms: Math.min(CARTAO_MS[1], Math.max(CARTAO_MS[0], ANTES_DE_LER_MS + letras * LETRA_MS)) };
+}

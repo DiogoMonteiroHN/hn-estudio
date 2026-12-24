@@ -137,6 +137,8 @@ export interface Percebido {
   brutos: { bruto_id: string; como: string; na_mao: boolean }[];
   /** Só quando o nome se ouviu ou está escrito no Hub. */
   pessoas: { bruto_id: string; nome: string; funcao: string }[];
+  /** A data, o local e a forma de inscrição, tal como estão escritos ou se ouviram; para o cartão do fim. */
+  cartao?: string[];
   /** O que faltou filmar; vazio = nada. */
   falta: string;
   publicacao: string;

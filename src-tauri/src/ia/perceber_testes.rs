@@ -17,6 +17,7 @@ fn resposta() -> Resposta {
         porque: "Mostra os doze tons, com alguém a explicar.".into(),
         titulo: "«Os 12 tons da época»".into(),
         pessoas: vec![Pessoa { ficheiro: 1, nome: "Marta Pinto".into(), funcao: "formadora".into() }],
+        cartao: vec![],
         falta: "Falta um plano da gama toda junta.".into(),
     }
 }
@@ -119,4 +120,16 @@ fn volta_se_a_perceber_so_quando_muda_o_material_ou_o_que_esta_escrito() {
     assert_ne!(base(&p, &h), b);
     let c = custo(&p);
     assert!((0.01..0.08).contains(&c), "{c}");
+}
+
+/// O cartão do fim diz a data e o local tal como estão escritos: nem juntos de dois sítios, nem completados.
+#[test]
+fn o_cartao_do_fim_so_leva_bocados_seguidos_do_que_esta_escrito() {
+    let p = exemplo();
+    let h = EscritoNoHub { pedido: String::new(), publicacoes: vec!["Curso de Gel de Raiz. Dia 12 de Janeiro, às 19h, no Porto. Inscreve-te no link da bio!".into()] };
+    let r = Resposta {
+        cartao: ["«Dia 12 de janeiro, às 19h»", "no Porto", "NO PORTO", "Rua Augusta, 5", "12 de janeiro no Porto", "", "Inscreve-te no link da bio", "Curso de Gel"].map(String::from).into(),
+        ..resposta()
+    };
+    assert_eq!(aplicar(&p, &h, &a_mostrar(&p), &r).cartao, ["Dia 12 de janeiro, às 19h", "no Porto", "Inscreve-te no link da bio"]);
 }

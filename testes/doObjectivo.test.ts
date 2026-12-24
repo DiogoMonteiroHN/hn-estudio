@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { Projecto } from "../src/ecras/corte/projecto";
-import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
+import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
 import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 import { alturaDoTitulo } from "../src/ecras/motion/sitio.ts";
 
@@ -130,4 +130,15 @@ test("o título sai de cima da cara, se houver lugar por baixo dela", () => {
   assert.equal(alturaDoTitulo(q, 260, [0.3, 0.4, 0.7, 0.6], 480), 300, "por cima há lugar");
   assert.equal(alturaDoTitulo(q, 260, [0.3, 0.18, 0.7, 0.45], 480), 0.45 * 1920 + 28);
   assert.equal(alturaDoTitulo(q, 260, [0, 0.05, 1, 0.95], 480), 300, "não há onde: fica em cima, como sempre");
+});
+
+test("o cartão do fim diz a data e o local de uma formação, com o tempo de os ler", () => {
+  const percebido = filmado({}, { cartao: ["Dia 12 de janeiro, às 19h", "no Porto"] });
+  const precisa = [{ nome: "a data", padrao: "janeiro" }];
+  assert.deepEqual(oQueDizOFecho(projecto({ codigo: "promocao", percebido }), { precisa }), { texto: "Dia 12 de janeiro, às 19h · No Porto", texto_2: "Inscreve-te", duracao_ms: 1200 + (36 + 11) * 60 });
+  const comChamada = { ...percebido, cartao: ["no Porto", "Inscreve-te no link da bio"] };
+  assert.deepEqual(oQueDizOFecho(projecto({ codigo: "promocao", percebido: comChamada }), { precisa }), { texto: "No Porto", texto_2: "Inscreve-te no link da bio", duracao_ms: 1200 + (8 + 26) * 60 });
+  assert.equal(oQueDizOFecho(projecto({ codigo: "evento", percebido }), { precisa: [] }), null, "o que já aconteceu não tem de dizer quando é");
+  assert.equal(oQueDizOFecho(projecto({ codigo: "promocao" }), { precisa }), null);
+  assert.equal(oQueDizOFecho(projecto({ codigo: "aviso", percebido: filmado({}, { cartao: Array(3).fill("x".repeat(34)) }) }), { precisa })?.duracao_ms, 6000);
 });

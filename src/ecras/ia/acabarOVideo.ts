@@ -21,9 +21,9 @@ import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens } from "./api";
-import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, quantasSeVeem, vozPorLimpar } from "./doObjectivo";
+import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, oQueDizOFecho, quantasSeVeem, vozPorLimpar } from "./doObjectivo";
 import { fichaDe } from "./fichas";
-import { faltaDizer } from "./objectivos";
+import { faltaDizer, type Ficha } from "./objectivos";
 import { comEscolhas } from "./passagens";
 import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
 import { verOAcabado } from "./verOAcabado";
@@ -188,8 +188,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} ${porConfirmar === 1 ? "nome de passo à espera que o confirmes" : "nomes de passos à espera que os confirmes"}, em «Texto»: só os vi, ninguém os disse`);
     });
   }
-  // Com alguém a falar já há legendas; só um vídeo de produto leva as duas coisas.
-  if (ficha.frases && (inicio.objectivo.codigo === "produto" || !alguemExplica(agora))) {
+  if (ficha.frases) {
     await passo("A escrever as frases", "As frases ficaram por pôr", async () => {
       let n = 0;
       await editar("Pôr as frases", (q) => {
@@ -205,7 +204,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   if (ficha.acaba_com_marca) {
     await passo("A pôr a marca no fim", "O cartão da marca ficou por pôr", async () => {
       const p = await deAgora();
-      const falta = await porFecho(p, caminho, editar);
+      const falta = await porFecho(p, ficha, caminho, editar);
       if (falta === null) feito.push("O cartão da marca no fim");
       else if (falta) avisos.push(falta);
     });
@@ -268,7 +267,7 @@ async function daMarca(p: Projecto): Promise<DaMarca> {
  * O cartão com a marca no fim. Só com a marca lida do Hub (sem ela podia sair o nome de outra) e já desenhado: ligado por desenhar, não
  * deixava exportar. Um que já lá está volta a desenhar-se se o estilo do vídeo mudou. Devolve `null` se o pôs, "" se não era preciso, ou o que faltou.
  */
-async function porFecho(p: Projecto, caminho: string, editar: ReturnType<typeof edicaoDe>["editar"]): Promise<string | null> {
+async function porFecho(p: Projecto, ficha: Ficha, caminho: string, editar: ReturnType<typeof edicaoDe>["editar"]): Promise<string | null> {
   const novo = fechoPorTocar(p);
   if (!novo && !p.motion.fecho.ligado) return "";
   const m = await daMarca(p);
@@ -279,7 +278,7 @@ async function porFecho(p: Projecto, caminho: string, editar: ReturnType<typeof 
   // No cartão escuro o logótipo sai todo em branco: serve qualquer um que não tenha fundo.
   const logo_id = novo ? (anuncio ? null : await logoDoFecho(m.estado.marca)) : p.motion.fecho.logo_id;
   if (novo && !anuncio && !logo_id) return "Sem cartão no fim: nenhum logótipo da marca se vê bem em branco";
-  const e = novo ? { ...p.motion.fecho, ligado: true, logo_id, texto_2: propostaPara(p)?.fecho ?? "", ...(anuncio && { duracao_ms: FECHO_ESCURO_MS }) } : p.motion.fecho;
+  const e = novo ? { ...p.motion.fecho, ligado: true, logo_id, texto_2: propostaPara(p)?.fecho ?? "", ...oQueDizOFecho(p, ficha), ...(anuncio && { duracao_ms: FECHO_ESCURO_MS }) } : p.motion.fecho;
   const desenho = porDesenhar("fecho", e, p, m);
   if (!desenho) return "";
   const { imagem } = await desenharEGuardar("fecho", e, p, m, caminho);

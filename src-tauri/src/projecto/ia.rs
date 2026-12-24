@@ -46,6 +46,8 @@ pub struct Percebido {
     pub titulo: String,
     pub brutos: Vec<ComoFoiFilmado>,
     pub pessoas: Vec<QuemFala>,
+    /// A data, o local e a forma de inscrição, tal como estão escritos ou se ouviram; para o cartão do fim.
+    pub cartao: Vec<String>,
     /// O que faltou filmar, numa frase; vazio = nada.
     pub falta: String,
     /// O texto que se vai publicar com o vídeo, como estava no Hub.
