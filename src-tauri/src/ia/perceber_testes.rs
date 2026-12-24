@@ -87,7 +87,11 @@ fn so_guarda_o_que_bate_certo_com_o_que_se_mandou() {
     let x = aplicar(&p, &h, &m, &resposta());
     assert_eq!((x.objectivo.as_str(), x.certeza.as_str(), x.titulo.as_str()), ("produto", "alta", "Os 12 tons da época"));
     assert_eq!(x.brutos.iter().map(|b| (b.bruto_id.as_str(), b.como.as_str(), b.na_mao)).collect::<Vec<_>>(), [("b", "maos", true), ("a", "para_a_camara", false)]);
-    assert_eq!(x.pessoas, [QuemFala { bruto_id: "a".into(), nome: "Marta Pinto".into(), funcao: "formadora".into() }]);
+    // Ninguém disse nem escreveu que é formadora: fica o nome.
+    let quem = |funcao: &str| vec![QuemFala { bruto_id: "a".into(), nome: "Marta Pinto".into(), funcao: funcao.into() }];
+    assert_eq!(x.pessoas, quem(""));
+    let sabe = EscritoNoHub { pedido: "A formadora de gel é a Marta".into(), ..h.clone() };
+    assert_eq!(aplicar(&p, &sabe, &m, &resposta()).pessoas, quem("formadora"));
     assert!(x.publicacao.starts_with("OS 12 TONS"));
 
     // Um número que ninguém disse nem escreveu, um nome inventado e um título comprido de mais ficam de fora.

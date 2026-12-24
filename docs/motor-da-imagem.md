@@ -112,12 +112,16 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 
 ## O que o clique escolhe pelo objectivo e pela maneira como foi filmado
 `ecras/ia/doObjectivo.ts` (só contas) e, a pô-las, `prepararMontagem.ts` (antes da primeira montagem) e `acabarOVideo.ts` (depois).
-- **O que mais conta é se alguém fala para quem vê** (`haVoz`: 10 palavras num ficheiro em que a pessoa está virada para a câmara, ou um quarto do ficheiro falado). Com
+- **O que mais conta é se alguém fala para quem vê** (`haVoz`: 10 palavras num ficheiro em que a pessoa está virada para a câmara; nos outros, um quarto do ficheiro falado ou 6 s de fala seguida). Com
   voz, corta-se pelas frases; sem ela, pela música. A receita é a do objectivo (`ritmo/objectivos.json`), e muda se uma técnica, uma promoção ou um aviso não têm voz, ou se
   um evento a tem. Um anúncio não leva receita: tem regras suas.
 - **Sem voz e sem música escolhida**, vai buscar a última da biblioteca com a licença escrita, e diz qual foi. Sem licença, ou por perguntar de onde veio, nunca.
-- **A voz** limpa-se e realça-se se ninguém mexeu no som; **o título** vem do que a IA percebeu (só com o que se disse ou escreveu; `titulo` nas propostas) e desvia-se da cara;
-  **o nome de quem fala** entra na primeira vez que a pessoa fala; **os capítulos** de uma aula põem-se, e **os passos** de uma técnica só se todos se ouviram.
+- **A voz** limpa-se e realça-se se ninguém mexeu no som, ainda antes de montar; **o título** vem do que a IA percebeu (só com o que se disse ou escreveu; `titulo` nas propostas) e desvia-se da cara:
+  por baixo dela, com a letra mais pequena se for preciso, ou por cima do peito quando a cara enche o quadro;
+  **o nome de quem fala** entra na primeira vez que a pessoa fala; **os capítulos** de uma aula põem-se, e **os passos** de uma técnica só se todos se ouviram
+  ou se reconhecem de ver.
+- **Outra vez**, o que alguém corrigiu, escreveu ou tirou fica como está: um nome corrigido não volta errado, e uma peça da montagem que se tira fica guardada, desligada,
+  para não se propor de novo. O título e o cartão que a montagem escreveu com uma data que entretanto mudou no Hub escrevem-se outra vez (`comPercebido`).
 
 ## A IA vê o vídeo acabado
 Nos objectivos com `ver_no_fim` na ficha (todos menos a aula, que tem horas de mais, e o vídeo por definir), é o último passo do clique: `ecras/ia/verECorrigir.ts` e `ia/acabado.rs`.

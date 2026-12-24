@@ -14,6 +14,7 @@ import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo";
 import { PedirMudancas } from "../ia/PedirMudancas";
 import { VistoNoFim } from "../ia/VistoNoFim";
 import { juizo } from "../ia/visto";
+import { calados, comConversaDeFundo, paraSeOuvir } from "../ia/voz";
 import { DesenharMarca } from "../motion/MarcaNoVideo";
 import { DesenharElementos } from "../motion/Motion";
 import { DesenharPecas, PecasPostas } from "../motion/PecasEntrePartes";
@@ -95,12 +96,25 @@ const Titulo = ({ titulo, texto }: { titulo: string; texto: string }) => (
   </div>
 );
 
+/** O que se achou que era conversa de quem filma, com a maneira de a ter de volta. */
+function ConversaDeFundo({ projecto: p, edicao }: NoMontar) {
+  const n = comConversaDeFundo(p).length;
+  if (n === 0) return null;
+  const onde = n === 1 ? "num plano" : `em ${n} planos`;
+  return (
+    <div className="corte-linha">
+      <span className="mut pequeno">{calados(p).length > 0 ? `Calei a conversa de quem filma ${onde}.` : `Não legendei a conversa de quem filma ${onde}.`}</span>
+      <Botao onClick={() => void edicao.editar("Ouvir o que se diz", paraSeOuvir).catch(console.warn)}>Era para se ouvir</Botao>
+    </div>
+  );
+}
+
 function Pronto(montar: NoMontar) {
   const { projecto: p, edicao } = montar;
   const nav = useNavegacao();
   const { notas, erro } = useMontagem(p.id);
   const leva = oQueLeva(p);
-  const temFrases = (p.motion.pecas ?? []).length > 0;
+  const temFrases = (p.motion.pecas ?? []).some((x) => x.ligado);
   const vazio = clipsDeVideo(p).length === 0;
   const j = juizo(p, fichaDe(p.objectivo.codigo));
   return (
@@ -110,6 +124,7 @@ function Pronto(montar: NoMontar) {
       {erro && <p className="corte-aviso" role="alert">Não fiz outra vez: {erro} O vídeo de antes ficou como estava.</p>}
       {notas.map((x) => <p key={x} className="corte-aviso">{x.replace(/\.$/, "")}.</p>)}
       {leva.length > 0 && <ul className="um-clique-leva" aria-label="O que o vídeo leva">{leva.map((x) => <li key={x}>{x}</li>)}</ul>}
+      <ConversaDeFundo {...montar} />
       <div className="um-clique-botoes">
         {/* Com alguma coisa por decidir exporta-se na mesma, mas não é o que se propõe. */}
         <Botao variante={j && j.porDecidir.length > 0 ? undefined : "principal"} grande disabled={vazio} onClick={() => nav.ir("entregar")}>Exportar</Botao>

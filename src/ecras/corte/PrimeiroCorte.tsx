@@ -275,7 +275,7 @@ function Analisar({ projecto, receberAnalise }: { projecto: Projecto; receberAna
             {motor === "scribe" ? " O ElevenLabs volta a cobrar por isso." : ""} O que já decidiste mantém-se, e se algum falhar fica
             a análise que tinha.
             {projecto.linha_do_tempo.editada_a_mao ? " A linha do tempo que editaste à mão fica como está." : ""}
-            {projecto.legendas.textos.length > 0
+            {projecto.legendas.textos.some((x) => x.texto !== x.ouvido)
               ? " As legendas que corrigiste voltam a encaixar-se nas palavras; se alguma não encaixar, sai e eu digo-te qual."
               : ""}
           </span>
@@ -473,7 +473,7 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
       return;
     }
     corteLegendasVerificar(projecto).then(setVerif).catch(() => setVerif(null));
-  }, [pendentes, projecto.linha_do_tempo, projecto.legendas.estilo, projecto.legendas.textos, projecto.corte.transcricoes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pendentes, projecto.linha_do_tempo, projecto.legendas.estilo, projecto.legendas.textos, projecto.corte.transcricoes, projecto.objectivo.codigo]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="cartao corte-pilha">
       <div>
@@ -491,7 +491,7 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
         <div className="corte-pilha-curta">
           {verif.diferencas.length === 0 ? (
             <p className="corte-ok">
-              Verificado palavra a palavra: {verif.blocos.length} legendas, sem faltar nem sobrar nada{projecto.legendas.textos.length > 0 ? ", tirando o que corrigiste à mão" : ""}.
+              Verificado palavra a palavra: {verif.blocos.length} legendas, sem faltar nem sobrar nada{projecto.legendas.textos.some((x) => x.texto !== x.ouvido) ? ", tirando o que corrigiste à mão" : ""}.
             </p>
           ) : (
             <div className="corte-erro">

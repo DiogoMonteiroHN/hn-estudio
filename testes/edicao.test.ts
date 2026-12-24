@@ -105,6 +105,15 @@ test("desfazer e refazer repõem clips, textos e decisões", () => {
   assert.equal(e.andarNoHistorico(e.comClips(b.p, [], true), b.h, "refazer"), null);
 });
 
+test("desfazer tira o título que o clique escreveu, e guarda o desenho para não voltar sozinho", () => {
+  const abertura = { ligado: false, texto: "", imagem: null, desenho: null };
+  const p0 = { ...projecto(linha(clip("1", 0, 2000))), motion: { abertura } } as unknown as Projecto;
+  const p1 = { ...p0, motion: { abertura: { ...abertura, ligado: true, texto: "Título" } } } as unknown as Projecto;
+  const h = e.registar(e.HISTORICO_VAZIO, { nome: "título", antes: e.fatiaDe(p0), depois: e.fatiaDe(p1) });
+  const desenhado = { ...p1, motion: { abertura: { ...p1.motion.abertura, imagem: "t.png", desenho: "d" } } } as unknown as Projecto;
+  assert.deepEqual(e.andarNoHistorico(desenhado, h, "desfazer")!.p.motion.abertura, { ...abertura, imagem: "t.png", desenho: "d" });
+});
+
 test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", () => {
   const efeitos = (clip_id: string, tempo_ms = 0) => ({ clip_id, nitidez: 10, camadas: [{ id: "k", chaves: [{ tempo_ms }] }], luz: [{ zona: "unha", chaves: [{ tempo_ms }] }] });
   const com = (p: Projecto) => ({ ...p, imagem: { clips: [efeitos("1", 1500)] } }) as unknown as Projecto;

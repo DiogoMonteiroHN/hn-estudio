@@ -532,8 +532,8 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
     }
     let c = mesa.clips[k].clone();
     let sai = montar::pedaco(q, &c.bruto_id, c.entrada_ms, c.saida_ms);
-    // O que se diz ia com a imagem.
-    if !sai.ouve.is_empty() {
+    // O que se diz ia com a imagem. A conversa de quem filma não se ouve no vídeo.
+    if !sai.ouve.is_empty() && !crate::corte::legendas::conversa_de_fundo(q, &c.bruto_id, c.entrada_ms, c.saida_ms) {
         return None;
     }
     let viu = |x: &Pedaco| x.planos.iter().map(|y| y.descricao.as_str()).filter(|t| !t.is_empty()).take(2).collect::<Vec<_>>().join("; ");

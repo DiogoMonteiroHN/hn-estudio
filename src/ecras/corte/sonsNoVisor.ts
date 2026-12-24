@@ -52,7 +52,7 @@ export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas
       vivo = false;
       clearTimeout(espera);
     };
-  }, [pedir, brutos, linha_do_tempo, projecto.corte.transcricoes, chave, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pedir, brutos, linha_do_tempo, projecto.corte.transcricoes, chave, projecto.objectivo.codigo, projecto.legendas.textos, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const url = useMemo(() => (dados ? convertFileSrc(dados.caminho) : undefined), [dados?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
 

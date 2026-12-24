@@ -355,7 +355,7 @@ function useLegendas(projecto: Projecto): Blocos {
     return () => {
       vivo = false;
     };
-  }, [brutos, corte, linha_do_tempo, legendas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [brutos, corte, linha_do_tempo, legendas, projecto.objectivo.codigo]); // eslint-disable-line react-hooks/exhaustive-deps
   return blocos;
 }
 

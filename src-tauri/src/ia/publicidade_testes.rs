@@ -323,3 +323,30 @@ fn num_evento_o_mesmo_assunto_nao_aparece_mais_de_duas_vezes_nem_seguido() {
     acertar(&p, &v, &mut m, &BTreeSet::new());
     assert_eq!((m.ordem.len(), m.fora.len()), (4, 0));
 }
+
+/// Um evento de que só há um ou dois planos: antes ficava com três segundos, sem aviso nenhum.
+#[test]
+fn com_um_ou_dois_planos_cada_um_fica_mais_tempo_e_diz_se_se_nao_chega() {
+    let acerta = |codigo: &str, n: usize| {
+        let (p, v) = material_de(codigo, n);
+        let mut m = Montagem { ordem: (1..=n as u32).collect(), ..Default::default() };
+        (acertar(&p, &v, &mut m, &BTreeSet::new()), dura(&v, &m))
+    };
+    assert_eq!(acerta("evento", 1), (None, vec![10_000]));
+    assert_eq!(acerta("evento", 2), (None, vec![5000, 5000]));
+    // Uma promoção tem de chegar aos 15 s, e só há 10 filmados.
+    let (aviso, ficou) = acerta("promocao", 1);
+    assert_eq!(ficou, [10_000]);
+    assert!(aviso.as_deref().is_some_and(|t| t.starts_with("Só há 1 plano para mostrar") && t.contains("10,0 s")), "{aviso:?}");
+}
+
+/// Um vídeo que já vem montado entra inteiro: aos bocados, a música dele vinha aos solavancos.
+#[test]
+fn o_que_ja_vem_montado_nao_se_encurta_nem_se_tira() {
+    let (mut p, v) = material_de("evento", 6);
+    p.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b2".into(), como: "ja_montado".into(), na_mao: false }], ..Default::default() });
+    let mut m = Montagem { ordem: (1..=6).collect(), cenas: vec![cena(&[2, 3, 4], "")], ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    let (k, d) = (m.ordem.iter().position(|x| *x == 3).expect("ficou"), dura(&v, &m));
+    assert!(d[k] == 10_000 && d.iter().enumerate().all(|(i, x)| i == k || *x <= 3000), "{d:?}");
+}

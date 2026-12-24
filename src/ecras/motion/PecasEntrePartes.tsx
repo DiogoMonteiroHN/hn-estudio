@@ -79,7 +79,7 @@ export function PecasNoTexto({ projecto, edicao, clip }: NoMontar) {
   const porPropostas = () => {
     const novas = propostas.map(({ de: _, ...s }) => {
       const t = textos[chaveDe(s)];
-      return novaPeca({ ...s, texto: t ?? s.texto }, t === undefined ? "ia" : "davi", crypto.randomUUID());
+      return novaPeca({ ...s, texto: t ?? s.texto }, "davi", crypto.randomUUID());
     });
     void editar(`Pôr ${varios}`, (p) => comPecas(p, [...(p.motion.pecas ?? []), ...novas]));
   };

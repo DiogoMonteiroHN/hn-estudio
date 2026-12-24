@@ -26,7 +26,9 @@ export const novaPeca = (s: Sitio, por: string, id: string): PecaDoMotion => ({
 
 export const comPecas = (p: Projecto, pecas: PecaDoMotion[]): Projecto => ({ ...p, motion: { ...p.motion, pecas } });
 export const mudarPeca = (p: Projecto, id: string, com: Partial<PecaDoMotion>): Projecto => comPecas(p, (p.motion.pecas ?? []).map((x) => (x.id === id ? { ...x, ...com } : x)));
-export const tirarPeca = (p: Projecto, id: string): Projecto => comPecas(p, (p.motion.pecas ?? []).filter((x) => x.id !== id));
+/** Uma que a montagem pôs fica guardada, desligada: senão voltava na vez seguinte. */
+export const tirarPeca = (p: Projecto, id: string): Projecto =>
+  comPecas(p, (p.motion.pecas ?? []).flatMap((x) => (x.id !== id ? [x] : x.por === "ia" ? [{ ...x, ligado: false, por: "davi", imagem: null, desenho: null }] : [])));
 
 const total = (p: Projecto) => clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
 export const pecasNoVideo = (p: Projecto) => ondeFicamAsPecas(p, total(p));
@@ -114,6 +116,9 @@ const fala = (p: Projecto, bruto_id: string, i: number, f: number): boolean =>
 /** O título e uma frase que dizem o mesmo por palavras iguais: só se escreve uma vez. */
 const asMesmas = (t: string) => palavras(t).join(" ");
 
+/** O que a montagem tinha escrito e alguém tirou (`tirarPeca`): não se propõe outra vez. */
+const tirada = (p: Projecto, tipo: TipoDePeca, texto: string): boolean => (p.motion.pecas ?? []).some((x) => !x.ligado && x.tipo === tipo && asMesmas(x.texto) === asMesmas(texto));
+
 /** Num anúncio diz-se pouco. */
 const FRASES_DE_ANUNCIO = 3;
 
@@ -141,7 +146,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
     if (fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
     // Num anúncio, se a frase não se prova, serve o nome que se leu no produto.
     for (const texto of new Set([nomeCurto(f.titulo), ...(anuncio ? [nomeCurto(f.lido ?? "")] : [])])) {
-      if (!texto || ditasJa.has(asMesmas(texto)) || asMesmas(texto) === titulo || (anuncio && ditasJa.size >= FRASES_DE_ANUNCIO)) continue;
+      if (!texto || ditasJa.has(asMesmas(texto)) || asMesmas(texto) === titulo || tirada(p, "frase", texto) || (anuncio && ditasJa.size >= FRASES_DE_ANUNCIO)) continue;
       const s = sitioEm(clip, quando, "frase", texto);
       const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
       const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
@@ -166,7 +171,8 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
 /** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, nos outros. */
 export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
-  const ja = pecasNoVideo(p);
+  // O nome de quem fala é em baixo: não ocupa o lugar de nenhuma.
+  const ja = pecasNoVideo(p).filter((x) => x.peca.tipo !== "nome");
   const a = p.motion.abertura;
   const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
   const v: { s: PropostaDePeca; aos: number }[] = [];
@@ -174,7 +180,7 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
   const por = (tipo: TipoDePeca, texto: string, aos: number, gesto: string | null = null) => {
     const quando = Math.max(aos, livreDe);
     const clip = clips.find((c) => quando >= c.posicao_ms && quando < c.posicao_ms + duracaoDoClip(c));
-    if (!clip || !texto || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
+    if (!clip || !texto || tirada(p, tipo, gesto ?? texto) || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
     // Um capítulo resume o que se diz daí para a frente; um passo, o que se diz no plano dele.
     const s = sitioEm(clip, quando, tipo, texto);
     const dito = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, tipo === "capitulo" ? s.no_bruto_ms + 120_000 : clip.saida_ms, texto);
@@ -193,7 +199,9 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
     const nome = x?.papel === "processo" ? nomeCurto(x.descricao) : "";
     const gesto = nome ? gestoVisto(x!.descricao) : null;
     // O mesmo gesto noutra unha não é outro passo.
-    if (!nome || (gesto ?? nome) === ultimo || duracaoDoClip(c) < 1500 || (v.length > 0 && c.posicao_ms - v[v.length - 1].aos < ENTRE_PASSOS_MS) || v.length >= MAXIMO_DE_PASSOS) continue;
+    // Um passo é o do plano dele: se o título não lhe deixa tempo de se ler, fica para o seguinte, e não por cima do gesto seguinte.
+    const seVe = c.posicao_ms + duracaoDoClip(c) - Math.max(c.posicao_ms, livreDe);
+    if (!nome || (gesto ?? nome) === ultimo || seVe < 1500 || (v.length > 0 && c.posicao_ms - v[v.length - 1].aos < ENTRE_PASSOS_MS) || v.length >= MAXIMO_DE_PASSOS) continue;
     ultimo = gesto ?? nome;
     por("passo", nome, c.posicao_ms, gesto);
   }

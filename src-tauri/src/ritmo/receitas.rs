@@ -396,6 +396,7 @@ mod testes {
     #[test]
     fn com_as_batidas_ja_contadas_os_cortes_vao_logo_para_elas() {
         let mut p = peca(vec![clip("1", 1700, None)]);
+        p.objectivo.codigo = "tecnica".into();
         p.brutos = vec![serde_json::from_value(serde_json::json!({ "id": "a", "nome": "a", "original": { "caminho": "a", "tamanho_bytes": 0 }, "media": { "duracao_ms": 9000 } })).unwrap()];
         let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 9000 })).unwrap();
         musica::definir(&mut p, Some(m));
@@ -412,6 +413,7 @@ mod testes {
     fn a_receita_da_aula_baixa_a_musica_e_nao_corta_nas_batidas() {
         let casa = |id: &str| da_casa().into_iter().find(|r| r.id == id).unwrap();
         let mut p = peca(vec![clip("1", 1700, None)]);
+        p.objectivo.codigo = "tecnica".into();
         p.brutos = vec![serde_json::from_value(serde_json::json!({ "id": "a", "nome": "a", "original": { "caminho": "a", "tamanho_bytes": 0 }, "media": { "duracao_ms": 9000 } })).unwrap()];
         let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "m", "nome": "m", "duracao_ms": 9000 })).unwrap();
         musica::definir(&mut p, Some(m));

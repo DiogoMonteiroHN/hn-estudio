@@ -142,12 +142,13 @@ export function desenharTitulo(
   /** O Motion usa o mesmo título noutras medidas. */
   quadro = LARGURA,
   maxLinhas = 4,
+  maiorLetra = 118,
 ): { x: number; y: number; largura: number; altura: number } | null {
   const palavras = partirTitulo(op.titulo);
   if (palavras.length === 0) return null;
   const margem = 90;
   const larguraMax = quadro - margem * 2;
-  let tamanho = 118;
+  let tamanho = maiorLetra;
   let linhas: Palavra[][] = [];
   const padDestaque = () => tamanho * 0.3;
   for (; tamanho >= 64; tamanho -= 6) {

@@ -1,5 +1,5 @@
 // Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos por cima de quem fala, a parte que se vê de cada plano, os planos
-// firmes, a cor igual, as transições e os movimentos, os cortes a meio da fala, a voz limpa, o título e os nomes, as frases, o cartão da marca
+// firmes, a cor igual, as transições e os movimentos, os cortes a meio da fala, o título e os nomes, as frases, o cartão da marca
 // no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo do «Desfazer», e nada passa por
 // cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo abre na textura, os cortes são secos e a
 // câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o pedem (`verECorrigir.ts`). O que falhar fica por
@@ -22,7 +22,7 @@ import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens, iaPorCima, iaRecortar, iaSaltos } from "./api";
-import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, oQueDizOFecho, quantasSeVeem, vozPorLimpar } from "./doObjectivo";
+import { comNomes, comPartes, comTitulo, oQueDizOFecho, quantasSeVeem } from "./doObjectivo";
 import { comRecortes, comSaltos } from "./enquadrarPlanos";
 import { fichaDe } from "./fichas";
 import { faltaDizer, type Ficha } from "./objectivos";
@@ -189,15 +189,6 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (r.planos.length === 0) return;
       await editar("Disfarçar os cortes a meio da fala", (q) => comSaltos(q, r));
       feito.push(`Disfarcei ${plural(r.cortes, "corte", "cortes")} a meio da fala`);
-    });
-  }
-  if (a.primeira && vozPorLimpar(agora)) {
-    await passo("A limpar a voz", "A voz ficou como foi gravada", async () => {
-      const p = await deAgora();
-      const quais = brutosComVoz(p);
-      const ruidosa = await invoke<boolean>("som_sala_ruidosa", { brutos: p.brutos.filter((b) => quais.includes(b.id)) }).catch(() => false);
-      await editar("Limpar e realçar a voz", (q) => comVozLimpa(q, ruidosa));
-      feito.push(ruidosa ? "Limpei o ruído da sala e realcei a voz" : "Realcei a voz");
     });
   }
   if (a.comIa && !publicidade) {

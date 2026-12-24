@@ -4,7 +4,7 @@ import { letra, marca } from "../../tema/tokens";
 import { caixaRedonda, desenharTitulo, encaixar, type Fonte } from "../capa/desenho";
 import { letraSobre } from "../capa/marca";
 import type { Rect } from "../base/zonaSegura";
-import { alturaDoTitulo, arrumarAnuncio, arrumarFrase, emLinhas, ESPACO, LINHA, MARCA, sitioDaMarca, topoDasPecas, topoDoTitulo, type Ocupado, type Quadro } from "./sitio";
+import { arrumarAnuncio, arrumarFrase, arrumarTitulo, emLinhas, ESPACO, LINHA, MARCA, sitioDaMarca, topoDasPecas, type Ocupado, type Quadro } from "./sitio";
 
 export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase" | "marca";
 
@@ -54,14 +54,12 @@ export function desenharElemento(canvas: HTMLCanvasElement, qual: Elemento, o: O
 }
 
 function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {
-  // No 9:16, abaixo do topo das redes e dentro do 4:5; por cima do terço do meio, onde estão o rosto e a unha.
-  const topo = topoDoTitulo(q);
-  const escrever = (y: number) => desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, y, q.l, 3);
-  const r = escrever(topo);
-  const y = r && o.ocupado ? alturaDoTitulo(q, r.altura, o.ocupado, legendas) : topo;
-  if (y === topo) return r;
-  ctx.clearRect(0, 0, q.l, q.a);
-  return escrever(y);
+  const escrever = (t: number, y: number) => {
+    ctx.clearRect(0, 0, q.l, q.a);
+    return desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, y, q.l, 3, t);
+  };
+  const { t, y } = arrumarTitulo(q, (t) => escrever(t, 0)?.altura ?? 0, o.ocupado ?? null, legendas);
+  return escrever(t, y);
 }
 
 /** Parte o texto em linhas à letra que estiver posta. */

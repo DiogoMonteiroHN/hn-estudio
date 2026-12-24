@@ -1,5 +1,5 @@
-// Antes da primeira montagem: a receita do objectivo, conforme haja ou não alguém a falar, e uma música da biblioteca quando ninguém fala e
-// não se escolheu nenhuma. Quem escolhe é `doObjectivo.ts`; aqui só se põe. É a receita que diz à IA quem manda no ritmo.
+// Antes da primeira montagem: a receita do objectivo, conforme haja ou não alguém a falar, a voz limpa, e uma música da biblioteca quando
+// ninguém fala e não se escolheu nenhuma. Quem escolhe é `doObjectivo.ts`; aqui só se põe. É a receita que diz à IA quem manda no ritmo.
 import { invoke } from "@tauri-apps/api/core";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { porMusica, semOrigem } from "../corte/Musica";
@@ -7,7 +7,7 @@ import { alterarProjecto, type Musica, type Projecto } from "../corte/projecto";
 import { bibliotecaLer, receitaAplicar, receitasLer } from "../ritmo/api";
 import { guardarContagem, VOLUME_DE_ORIGEM } from "../ritmo/contar";
 import { contadas, musicaDe } from "../ritmo/ritmo";
-import { musicaParaMontar, receitaParaMontar } from "./doObjectivo";
+import { brutosComVoz, comVozLimpa, musicaParaMontar, receitaParaMontar, vozPorLimpar } from "./doObjectivo";
 
 /** `feito` e `avisos`: frases sem ponto final. O que falhar não impede de montar. */
 export async function prepararMontagem(p: Projecto, caminho: string, dizer?: (texto: string) => void): Promise<{ projecto: Projecto; feito: string[]; avisos: string[] }> {
@@ -29,6 +29,17 @@ export async function prepararMontagem(p: Projecto, caminho: string, dizer?: (te
         return m && m.volume_db !== VOLUME_DE_ORIGEM ? porMusica(novo, m) : novo;
       });
     })().catch(falhou("O estilo ficou por escolher"));
+  }
+
+  // Aqui, e não no fim: quem parar a meio e carregar outra vez já não está na primeira montagem, e a voz ficava como foi gravada.
+  if (vozPorLimpar(p)) {
+    dizer?.("A limpar a voz");
+    await (async () => {
+      const quais = brutosComVoz(p);
+      const ruidosa = await invoke<boolean>("som_sala_ruidosa", { brutos: p.brutos.filter((b) => quais.includes(b.id)) }).catch(() => false);
+      await editar("Limpar e realçar a voz", (x) => comVozLimpa(x, ruidosa));
+      feito.push(ruidosa ? "Limpei o ruído da sala e realcei a voz" : "Realcei a voz");
+    })().catch(falhou("A voz ficou como foi gravada"));
   }
 
   const musica = musicaDe(p) ? null : musicaParaMontar(p, await bibliotecaLer().catch(() => []));

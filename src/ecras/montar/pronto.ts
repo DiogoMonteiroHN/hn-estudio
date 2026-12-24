@@ -45,7 +45,7 @@ export const estaPronto = (p: Projecto, passo: Passo): boolean =>
 export function oQueDiz(p: Projecto, j: Juizo | null): { titulo: string; texto: string } {
   if (clipsDeVideo(p).length === 0) return { titulo: "O vídeo ficou sem planos", texto: "Abre «Editar» para pores planos, ou faz outra vez." };
   if (j?.estado === "mau") return { titulo: j.titulo, texto: `${tamanho(p)}. Vê cada momento e decide tu: mudar, ou deixar como está.` };
-  const ver = (p.motion.pecas ?? []).length > 0 || p.motion.abertura.ligado ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim";
+  const ver = (p.motion.pecas ?? []).some((x) => x.ligado) || p.motion.abertura.ligado ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim";
   return { titulo: j?.titulo ?? "O vídeo está pronto", texto: `${j?.porque ? `${j.porque}. ` : ""}${tamanho(p)}. ${ver} antes de o exportares.` };
 }
 

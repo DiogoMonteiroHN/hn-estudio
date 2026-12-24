@@ -2,7 +2,7 @@
 // limpa, o título, o nome de quem fala e as partes com nome depois. Só funções puras; quem as chama é montarPeca.ts e acabarOVideo.ts.
 // Nada disto toca no que alguém já escolheu.
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
-import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
+import type { ElementoMotion, PecaDoMotion, Percebido, Projecto } from "../corte/projecto";
 import { comPecas, novaPeca, pecasNoVideo, proporPecas } from "../motion/pecas.ts";
 import { vistoEm } from "../imagem/assunto.ts";
 import { MINIMO_MS } from "../motion/tempos.ts";
@@ -11,7 +11,7 @@ import { musicaDe } from "../ritmo/ritmo.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import type { Ficha } from "./objectivos.ts";
 import { alguemExplica } from "./publicidade.ts";
-import { E_A_VOZ, parteFalada } from "./voz.ts";
+import { explica } from "./voz.ts";
 
 // ── Antes de montar ──
 
@@ -20,13 +20,13 @@ const VOZ_PALAVRAS = 10;
 /** Como se filma quem fala para quem vê. Nos outros ficheiros a voz pode ser de quem está atrás da câmara. */
 const FALA_SE = new Set(["para_a_camara", "conversa", "sala", "ecra", "ja_montado"]);
 
-/** Há no material alguém a falar para quem vê o vídeo. */
+/** Há no material alguém a falar para quem vê o vídeo: diante da câmara, ou a explicar atrás dela. */
 export function haVoz(p: Projecto): boolean {
   return p.corte.transcricoes.some((t) => {
     if (t.palavras.length < VOZ_PALAVRAS) return false;
     const como = p.ia.percebido?.brutos.find((b) => b.bruto_id === t.bruto_id)?.como;
     if (como && FALA_SE.has(como)) return true;
-    return parteFalada(p, t.bruto_id) >= E_A_VOZ;
+    return explica(p, t.bruto_id) || p.legendas.textos.some((x) => x.bruto_id === t.bruto_id);
   });
 }
 
@@ -61,7 +61,9 @@ const MUSICA_CURTA_MS = 30_000;
  * licença, ou por perguntar de onde veio, nunca.
  */
 export function musicaParaMontar(p: Projecto, guardadas: MusicaGuardada[]): MusicaGuardada | null {
-  if (musicaDe(p) || haVoz(p) || ["aula", "testemunho"].includes(p.objectivo.codigo)) return null;
+  // Um vídeo que já vem montado traz a música dele.
+  const jaMontado = p.ia.percebido?.brutos.some((x) => x.como === "ja_montado" && p.brutos.find((b) => b.id === x.bruto_id)?.media.audio);
+  if (musicaDe(p) || haVoz(p) || jaMontado || ["aula", "testemunho"].includes(p.objectivo.codigo)) return null;
   const servem = guardadas.filter((x) => x.tipo === "musica" && x.existe && !x.por_perguntar && x.licenca?.trim() && x.duracao_ms >= MUSICA_CURTA_MS);
   return servem.sort((a, b) => Number(b.contagem !== null) - Number(a.contagem !== null) || b.entrou_em.localeCompare(a.entrou_em))[0] ?? null;
 }
@@ -105,8 +107,8 @@ const NOME_MINIMO_MS = 2200;
 const DEPOIS_DE_ENTRAR_MS = 400;
 
 /**
- * O nome e o que faz cada pessoa, na primeira vez que fala no vídeo e depois do título. Os que alguém escreveu ficam; os que a montagem tinha
- * posto trocam-se pelos de agora.
+ * O nome e o que faz cada pessoa, na primeira vez que fala no vídeo e depois do título. Os que alguém escreveu, corrigiu ou tirou ficam como
+ * estão; os que a montagem tinha posto trocam-se pelos de agora.
  */
 export function comNomes(p: Projecto, novoId: () => string): Projecto {
   const pecas = p.motion.pecas ?? [];
@@ -116,9 +118,11 @@ export function comNomes(p: Projecto, novoId: () => string): Projecto {
   const { abertura } = p.motion;
   const livreDe = abertura.ligado ? abertura.inicio_ms + abertura.duracao_ms : 0;
   const clips = clipsDeVideo(p);
-  const ditos = new Set(minhas.filter((x) => x.tipo === "nome").map((x) => x.texto.trim().toLocaleLowerCase("pt-PT")));
+  const nomes = minhas.filter((x) => x.tipo === "nome");
+  const ditos = new Set(nomes.map((x) => x.texto.trim().toLocaleLowerCase("pt-PT")));
+  // Só se guarda uma pessoa por ficheiro (`ia/perceber.rs`): um nome escrito nesse ficheiro é o dela corrigido, e o errado não volta.
   const novas = (p.ia.percebido?.pessoas ?? []).flatMap((quem): PecaDoMotion[] => {
-    if (ditos.has(quem.nome.trim().toLocaleLowerCase("pt-PT"))) return [];
+    if (ditos.has(quem.nome.trim().toLocaleLowerCase("pt-PT")) || nomes.some((x) => x.bruto_id === quem.bruto_id)) return [];
     const palavras = p.corte.transcricoes.find((t) => t.bruto_id === quem.bruto_id)?.palavras ?? [];
     for (const [k, c] of clips.entries()) {
       // Com outro plano por cima, ouve-se a pessoa mas não se vê.
@@ -142,14 +146,15 @@ export function comNomes(p: Projecto, novoId: () => string): Projecto {
 /**
  * Os capítulos de uma aula, e os passos de uma técnica que se ouviram ou que são um gesto que se reconhece de o ver (limar, pintar a pétala). O
  * nome de um produto que ninguém disse continua a pedir confirmação: com o nome errado, ensina mal. Os que a montagem tinha posto trocam-se pelos
- * de agora.
+ * de agora, a não ser que alguém tenha mexido num: então ficam todos como estão, que a ordem deles já é dessa pessoa.
  */
 export function comPartes(p: Projecto, novoId: () => string): { projecto: Projecto; postas: PecaDoMotion["tipo"] | null; porConfirmar: number } {
   const daParte = (x: Pick<PecaDoMotion, "tipo">) => x.tipo === "capitulo" || x.tipo === "passo";
   const pecas = p.motion.pecas ?? [];
   const minhas = pecas.filter((x) => !(daParte(x) && x.por === "ia"));
+  if (!ePublicidade(p) && minhas.some(daParte)) return { projecto: p, postas: null, porConfirmar: 0 };
   const base = minhas.length === pecas.length ? p : comPecas(p, minhas);
-  if (ePublicidade(p) || minhas.some((x) => daParte(x))) return { projecto: base, postas: null, porConfirmar: 0 };
+  if (ePublicidade(p)) return { projecto: base, postas: null, porConfirmar: 0 };
   const v = proporPecas(base).filter(daParte);
   if (v.length < 2) return { projecto: base, postas: null, porConfirmar: 0 };
   const certas = v.filter((x) => x.tipo === "capitulo" || x.de === "fala" || x.de === "gesto");
@@ -184,4 +189,24 @@ export function oQueDizOFecho(p: Projecto, ficha: Pick<Ficha, "precisa">): Pick<
   const texto_2 = dela ?? chamada;
   const letras = texto.length + texto_2.length;
   return { texto, texto_2, duracao_ms: Math.min(CARTAO_MS[1], Math.max(CARTAO_MS[0], ANTES_DE_LER_MS + letras * LETRA_MS)) };
+}
+
+// ── O que a IA percebeu agora ──
+
+const APAGADO = { ligado: false, texto: "", texto_2: "", imagem: null, desenho: null };
+
+/**
+ * Guarda o que a IA percebeu. O título e o cartão do fim que a montagem escreveu com o que ela tinha percebido antes saem, para se escreverem outra
+ * vez: no Hub pode ter mudado a data. Os que alguém escreveu ou mudou ficam.
+ */
+export function comPercebido(p: Projecto, percebido: Percebido, ficha: Pick<Ficha, "precisa">): Projecto {
+  const q = { ...p, ia: { ...p.ia, percebido } };
+  const antes = p.ia.percebido;
+  if (!antes) return q;
+  const { abertura, fecho } = p.motion;
+  const [era, passa] = [oQueDizOFecho(p, ficha), oQueDizOFecho(q, ficha)];
+  const tituloVelho = antes.titulo.trim() !== "" && abertura.texto === antes.titulo.trim() && percebido.titulo.trim() !== antes.titulo.trim();
+  const cartaoVelho = era !== null && fecho.texto === era.texto && fecho.texto_2 === era.texto_2 && (passa?.texto !== era.texto || passa.texto_2 !== era.texto_2);
+  if (!tituloVelho && !cartaoVelho) return q;
+  return { ...q, motion: { ...q.motion, ...(tituloVelho && { abertura: { ...abertura, ...APAGADO } }), ...(cartaoVelho && { fecho: { ...fecho, ...APAGADO, logo_id: null } }) } };
 }

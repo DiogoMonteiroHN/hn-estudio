@@ -29,17 +29,30 @@ fn clips_encostados(p: &Projecto) -> Vec<Clip> {
 
 /// Com esta parte do ficheiro a ser falada, é uma explicação, e não conversa de quem filma.
 const E_A_VOZ: f64 = 0.25;
+/// Ou com isto dito de seguida: num bruto de mãos com um minuto, dezoito segundos de explicação são menos do que aquela parte.
+const DE_SEGUIDA_MS: i64 = 6000;
+const DE_SEGUIDA_PALAVRAS: usize = 15;
+/// Uma pausa maior do que isto parte a fala em duas.
+const PAUSA_MS: i64 = 1000;
+
+/// Alguém explica alguma coisa neste ficheiro. O mesmo em `ia/voz.ts` (`explica`).
+pub fn explica(p: &Projecto, bruto_id: &str) -> bool {
+    let palavras: Vec<&Palavra> = p.corte.transcricoes.iter().filter(|t| t.bruto_id == bruto_id).flat_map(|t| &t.palavras).collect();
+    let falado: i64 = palavras.iter().map(|w| w.fim_ms - w.inicio_ms).sum();
+    let dura = p.brutos.iter().find(|b| b.id == bruto_id).map_or(0, |b| b.media.duracao_ms);
+    let seguidas = palavras.chunk_by(|a, b| b.inicio_ms - a.fim_ms <= PAUSA_MS);
+    falado as f64 >= E_A_VOZ * dura.max(1) as f64 || seguidas.into_iter().any(|v| v.len() >= DE_SEGUIDA_PALAVRAS && v[v.len() - 1].fim_ms - v[0].inicio_ms >= DE_SEGUIDA_MS)
+}
 
 /// A conversa de quem filma, ou de quem passa, não é a voz do vídeo: não se legenda nem baixa a música. Só num objectivo que também se faz sem
-/// voz (numa técnica ou num testemunho, tudo o que se diz conta), num ficheiro que a IA percebeu que só mostra coisas e em que se fala pouco, num
-/// plano em que ela não viu ninguém a falar. Se alguém corrigiu lá uma legenda, é porque a quer. O mesmo em `ia/voz.ts`.
+/// voz (numa técnica ou num testemunho, tudo o que se diz conta), num ficheiro que a IA percebeu que só mostra coisas e em que ninguém explica
+/// nada, num plano em que ela não viu ninguém a falar. Se alguém escreveu lá uma legenda, ou disse que é para se ouvir, é porque a quer. O mesmo em `ia/voz.ts`.
 pub fn conversa_de_fundo(p: &Projecto, bruto_id: &str, de: i64, ate: i64) -> bool {
     let ficha = crate::ia::objectivo::do_projecto(p);
     let so_mostra = |b: &crate::projecto::ia::ComoFoiFilmado| b.bruto_id == bruto_id && matches!(b.como.as_str(), "maos" | "produto" | "ambiente");
-    let falado: i64 = p.corte.transcricoes.iter().filter(|t| t.bruto_id == bruto_id).flat_map(|t| &t.palavras).map(|w| w.fim_ms - w.inicio_ms).sum();
     (ficha.publicidade.is_some() || ficha.sem_voz.is_some())
         && p.ia.percebido.as_ref().is_some_and(|x| x.brutos.iter().any(so_mostra))
-        && (falado as f64) < E_A_VOZ * p.brutos.iter().find(|b| b.id == bruto_id).map_or(0, |b| b.media.duracao_ms) as f64
+        && !explica(p, bruto_id)
         && !p.ia.planos.iter().any(|x| x.bruto_id == bruto_id && x.papel == "fala" && x.inicio_ms < ate && x.fim_ms > de)
         && !p.legendas.textos.iter().any(|x| x.bruto_id == bruto_id && (de..ate).contains(&x.inicio_ms))
 }
@@ -424,6 +437,15 @@ mod testes {
         let mut q = p.clone();
         q.corte.transcricoes[0].palavras.push(w("explica", 6000, 12_000));
         assert_eq!(ditas(&q), 2, "fala-se em mais de um quarto do ficheiro");
+        // Sete segundos seguidos a explicar, num ficheiro de um minuto; e as mesmas palavras espalhadas por ele.
+        let ditas_de = |passo: i64| {
+            let mut q = p.clone();
+            q.brutos[0].media.duracao_ms = 60_000;
+            q.linha_do_tempo.faixas[0].clips[0].saida_ms = 60_000;
+            q.corte.transcricoes[0].palavras = (0..18).map(|k| w("então", 1000 + k * passo, 1300 + k * passo)).collect();
+            (ditas(&q), calados(&q).len())
+        };
+        assert_eq!((ditas_de(400), ditas_de(3000)), ((18, 0), (0, 1)));
         p.legendas.textos.push(crate::projecto::TextoCorrigido { bruto_id: "b".into(), inicio_ms: 900, ouvido: "aí".into(), texto: "aqui".into() });
         assert_eq!(ditas(&p), 2, "quem a corrigiu, quer lê-la");
     }

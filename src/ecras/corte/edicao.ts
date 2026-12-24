@@ -262,8 +262,8 @@ interface Area {
 const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projecto): Area => ({ ler, por });
 const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
 const naMusica = (p: Projecto, m: Partial<Musica>): Projecto => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } });
-/** Estas mudam por arrasto. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
-const POR_ARRASTO = ["comeco", "entrada"];
+/** Estas mudam por arrasto ou no separador delas. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
+const POR_ARRASTO = ["comeco", "entrada", "titulo"];
 /** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
 const AREAS: Record<string, Area> = {
   batidas: area(
@@ -292,6 +292,11 @@ const AREAS: Record<string, Area> = {
   pecas: area(
     (p) => (p.motion?.pecas ?? []).map((x) => ({ ...x, imagem: null, desenho: null })),
     (p, x) => ({ ...p, motion: { ...p.motion, pecas: x.map((n) => { const a = p.motion.pecas?.find((y) => y.id === n.id); return a && a.texto === n.texto && a.texto_2 === n.texto_2 && a.cor === n.cor ? { ...n, imagem: a.imagem, desenho: a.desenho } : n; }) } }),
+  ),
+  // O desenho fica: é por ele que se sabe que a montagem já o tinha posto, e que quem desfez não o quer outra vez.
+  titulo: area(
+    (p) => p.motion?.abertura && { ...p.motion.abertura, imagem: null, desenho: null },
+    (p, x) => (x ? { ...p, motion: { ...p.motion, abertura: { ...x, imagem: p.motion.abertura.imagem, desenho: p.motion.abertura.desenho } } } : p),
   ),
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras

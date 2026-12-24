@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use super::ferramentas;
-use crate::projecto::{Faixa, Musica, Palavra, Pista, Projecto, TipoFaixa};
+use crate::projecto::{Clip, Faixa, Musica, Palavra, Pista, Projecto, TipoFaixa};
 
 pub const ID_DA_FAIXA: &str = "m1";
 
@@ -365,11 +365,10 @@ pub(crate) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
     v
 }
 
-/// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala).
+/// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala). A conversa de quem filma não
+/// conta, como na exportação.
 pub(crate) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
-    let faixa = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video && !f.mudo);
-    let usados: std::collections::BTreeSet<&str> =
-        faixa.iter().flat_map(|f| &f.clips).map(|c| c.bruto_id.as_str()).collect();
+    let usados = com_voz_no_video(p);
     let (mut potencia, mut tempo) = (0.0, 0.0);
     for b in p.brutos.iter().filter(|b| usados.contains(b.id.as_str()) && b.media.audio.is_some()) {
         let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == b.id) else { continue };
@@ -382,6 +381,13 @@ pub(crate) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, 
         }
     }
     Ok((tempo > 0.0).then(|| 10.0 * (potencia / tempo).log10()))
+}
+
+/// Os brutos de que se ouve a voz no vídeo.
+fn com_voz_no_video(p: &Projecto) -> std::collections::BTreeSet<&str> {
+    let faixa = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video && !f.mudo);
+    let dita = |c: &&Clip| p.corte.transcricoes.iter().filter(|t| t.bruto_id == c.bruto_id).flat_map(|t| &t.palavras).any(|w| (c.entrada_ms..c.saida_ms).contains(&((w.inicio_ms + w.fim_ms) / 2)));
+    faixa.iter().flat_map(|f| &f.clips).filter(dita).filter(|c| !super::legendas::conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms)).map(|c| c.bruto_id.as_str()).collect()
 }
 
 /// O volume a que se ouve a peça no visor (LUFS), que toca os brutos como foram gravados: o da voz; sem fala, o da música

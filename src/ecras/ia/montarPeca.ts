@@ -9,6 +9,7 @@ import { procurarAula } from "../camaras/procura";
 import { iaEstado, iaPerceber } from "./api";
 import { acabarOVideo } from "./acabarOVideo";
 import { montarProjecto } from "./EscolhasDaIa";
+import { comPercebido } from "./doObjectivo";
 import { FICHAS, fichaDe } from "./fichas";
 import { PARADO } from "./fila";
 import { objectivoProposto } from "./objectivos";
@@ -90,7 +91,7 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
     try {
       const { percebido, custou: c } = await iaPerceber(p);
       if (c) a.custou((custou += c));
-      p = (await alterarProjecto(caminho, id, (x) => ({ ...x, ia: { ...x.ia, percebido } }))) ?? p;
+      p = (await alterarProjecto(caminho, id, (x) => comPercebido(x, percebido, fichaDe(x.objectivo.codigo)))) ?? p;
       await propor();
     } catch (e) {
       notas.push(`A IA não percebeu para que é o vídeo (${String(e).replace(/\.$/, "")}): vê se o objectivo está certo`);

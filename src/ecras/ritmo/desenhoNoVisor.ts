@@ -58,7 +58,7 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; ligada: boolean; pron
       vivo = false;
       clearTimeout(espera);
     };
-  }, [prontas, brutos, transcricoes, linha_do_tempo, som, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prontas, brutos, transcricoes, linha_do_tempo, som, projecto.objectivo.codigo, projecto.legendas.textos, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const url = desenho?.url;
   const silencios = ligada ? desenho?.silencios : undefined;

@@ -172,12 +172,18 @@ fn dura_cada(ha: &[Ha], r: &Publicidade) -> Vec<i64> {
     com(t)
 }
 
-/// Reparte o tempo pelos planos desta `ordem`. Só encurta, e nunca o que o Davi repôs nem o que tem fala.
+/// O que o Davi repôs, e o que já vem montado: um vídeo acabado entra inteiro ou fica de fora, que aos bocados a música dele vinha aos solavancos.
+fn nao_se_mexe(p: &Projecto, x: &Pedaco) -> bool {
+    let ja_montado = |b: &crate::projecto::ia::ComoFoiFilmado| b.bruto_id == x.bruto_id && b.como == "ja_montado";
+    montar::reposto(p, x) || p.ia.percebido.as_ref().is_some_and(|y| y.brutos.iter().any(ja_montado))
+}
+
+/// Reparte o tempo pelos planos desta `ordem`. Só encurta, e nunca o que não se mexe nem o que tem fala.
 fn dar_tempo(p: &Projecto, v: &[Pedaco], m: &mut Montagem, ordem: &[usize], r: &Publicidade, aprendido: &BTreeSet<String>) {
     if aprendido.contains(aprender::APARAR) {
         return;
     }
-    let fixo = |i: usize| montar::reposto(p, &v[i]);
+    let fixo = |i: usize| nao_se_mexe(p, &v[i]);
     let mut ha: Vec<i64> = ordem.iter().map(|&i| montar::o_que_fica(v, m, i)).map(|(de, ate)| ate - de).collect();
     // Quem montou encurtou sem ver. Se por isso o vídeo não chega ao mínimo, vai-se buscar mais ao que não se viu de perto.
     if ha.iter().map(|h| r.plano_ms.1.min(*h)).sum::<i64>() < r.total_ms.0 {
@@ -214,7 +220,7 @@ fn a_mais_sem_voz(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &mut Vec<usiz
         let demais = ordem.len() > r.planos;
         let seguido = |k: usize| cenario[k - 1] == cenario[k] || cenario[k + 1] == cenario[k];
         let repete = |k: usize| seguido(k) || cenario.iter().filter(|c| **c == cenario[k]).count() > DO_MESMO;
-        let pode = |k: &usize| (demais || repete(*k)) && !montar::reposto(p, &v[ordem[*k]]) && v[ordem[*k]].ouve.is_empty();
+        let pode = |k: &usize| (demais || repete(*k)) && !nao_se_mexe(p, &v[ordem[*k]]) && v[ordem[*k]].ouve.is_empty();
         // Primeiro os que estão ao lado de outro igual, depois os que repetem, e só então os que estão a mais; entre iguais, o pior visto, o mais curto
         // e o último.
         let vale = |k: usize| (!seguido(k), !repete(k), m.melhor_visto.contains_key(&(ordem[k] as u32 + 1)) || !v[ordem[k]].melhores().is_empty(), da(ordem[k]));
@@ -226,6 +232,10 @@ fn a_mais_sem_voz(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &mut Vec<usiz
         cenario.remove(k);
     }
     saem
+}
+
+fn quanto_dura(v: &[Pedaco], m: &Montagem, ordem: &[usize]) -> i64 {
+    ordem.iter().map(|&i| montar::o_que_fica(v, m, i)).map(|(de, ate)| ate - de).sum()
 }
 
 /// Acerta a montagem à regra. O que o Davi já repôs fica sempre; o que se aprendeu com ele (a ordem, não encurtar) também manda.
@@ -240,8 +250,15 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
             m.frases.retain(|f| m.ordem.contains(&f.pedaco));
             m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: "Tirei planos que se repetiam".into(), porque: "Mostravam o mesmo que outro que ficou, ou eram mais do que cabem".into() });
         }
-        dar_tempo(p, v, m, &ordem, r, aprendido);
-        return None;
+        // Com um ou dois planos, cada um fica mais tempo: antes um plano comprido do que um vídeo de três segundos.
+        let mais = if ordem.len() < 3 { r.total_ms.0 / ordem.len().max(1) as i64 } else { 0 };
+        let r = Publicidade { plano_ms: (r.plano_ms.0, r.plano_ms.1.max(mais)), ..r.clone() };
+        dar_tempo(p, v, m, &ordem, &r, aprendido);
+        let total = quanto_dura(v, m, &ordem);
+        return (total < r.total_ms.0 * 3 / 4).then(|| {
+            let n = ordem.len();
+            format!("Só há {n} {} para mostrar: o vídeo ficou com {}. Para ficar maior, falta filmar mais.", if n == 1 { "plano" } else { "planos" }, seg(total))
+        });
     }
     let r = regra_da(p, v, m)?;
     let todos = montar::escolhidos(v, m);
@@ -305,7 +322,7 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
             m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: titulo.into(), porque: porque.into() });
         }
     }
-    let total: i64 = ordem.iter().map(|&i| montar::o_que_fica(v, m, i)).map(|(de, ate)| ate - de).sum();
+    let total = quanto_dura(v, m, &ordem);
     (total < r.total_ms.0 * 3 / 4).then(|| {
         let n = ordem.len();
         format!("Só há {n} {} bem {}: o vídeo ficou com {}. Para ficar maior sem repetir, falta filmar outros.", if n == 1 { "cenário" } else { "cenários diferentes" }, if n == 1 { "filmado" } else { "filmados" }, seg(total))

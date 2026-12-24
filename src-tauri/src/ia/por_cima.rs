@@ -406,7 +406,7 @@ pub fn escolher(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &[usize], livre
         let pedido = || {
             let f = indice(x.fala).filter(|f| ordem.contains(f) && !v[*f].ouve.is_empty()).ok_or("a frase em que entrava saiu do vídeo")?;
             let inicio_ms = onde_se_diz(p, &v[f].trecho(), &x.desde).ok_or("não encontrei as palavras em que entrava")?;
-            if v[i].planos.iter().any(|x| !x.marcas_de_outros.is_empty()) && !respondido(i) {
+            if marca_so_dele(&v[i], &v[f]) && !respondido(i) {
                 return Err("lê-se nele a marca de outros");
             }
             let de = o_que_se_ve(p, v, m, i, r.dura_ms[1]).ok_or("não tem imagem")?;
@@ -440,6 +440,13 @@ pub fn escolher(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &[usize], livre
         }
     }
     (sim, nao)
+}
+
+/// Lê-se nele uma marca de fora que não está já em quem fala. A da camisola da pessoa vê-se o vídeo todo: não é por ela que se deixa de mostrar outro plano.
+fn marca_so_dele(x: &Pedaco, fala: &Pedaco) -> bool {
+    let marcas = |x: &Pedaco| -> Vec<String> { x.planos.iter().flat_map(|y| &y.marcas_de_outros).map(|m| super::ver::etiqueta(m)).collect() };
+    let da_fala = marcas(fala);
+    marcas(x).iter().any(|m| !da_fala.contains(m))
 }
 
 /// O trecho do pedaço que vale a pena ver: sem o que não se aproveita, e à volta da melhor imagem.

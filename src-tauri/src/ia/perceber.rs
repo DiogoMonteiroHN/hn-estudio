@@ -260,6 +260,11 @@ fn conteudo(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], foto
     c
 }
 
+/// Já se percebeu para que é, e os brutos que se mostravam agora são os que se viram.
+pub fn ja_se_percebeu(p: &Projecto) -> bool {
+    p.ia.percebido.as_ref().is_some_and(|x| a_mostrar(p).iter().all(|(b, _)| x.brutos.iter().any(|y| y.bruto_id == b.id)))
+}
+
 /// De que material se percebeu: se mudar, já não serve.
 pub fn base(p: &Projecto, h: &EscritoNoHub) -> String {
     let mut ids: Vec<&str> = p.brutos.iter().map(|b| b.id.as_str()).collect();
@@ -329,7 +334,8 @@ fn marcado(t: &str) -> String {
 const LINHAS_DO_CARTAO: usize = 3;
 const LETRAS_DA_LINHA: usize = 34;
 
-/// O que se guarda. O título com um número ou uma promessa que não se ouviu nem se leu não entra, nem o nome de quem não se ouviu nem se leu.
+/// O que se guarda. O título com um número ou uma promessa que não se ouviu nem se leu não entra, nem o nome de quem não se ouviu nem se leu,
+/// nem o que essa pessoa faz.
 pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r: &Resposta) -> Percebido {
     let dito = p.corte.transcricoes.iter().flat_map(|t| &t.palavras).map(|w| w.texto.trim()).collect::<Vec<_>>().join(" ");
     let recebido = format!("{} {} {} {dito}", p.peca.titulo, h.pedido, h.publicacoes.join(" "));
@@ -350,7 +356,10 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
         let Some((b, _)) = (x.ficheiro as usize).checked_sub(1).and_then(|i| mostrar.get(i)) else { continue };
         let nome = escrito(&x.nome, 40);
         if !nome.is_empty() && recebido.contains(&format!(" {} ", limpo(&nome))) && !pessoas.iter().any(|y| y.bruto_id == b.id || limpo(&y.nome) == limpo(&nome)) {
-            pessoas.push(QuemFala { bruto_id: b.id.clone(), nome, funcao: escrito(&x.funcao, 48) });
+            // O que faz também sai escrito no vídeo: sem se ter ouvido nem lido, fica só o nome.
+            let sabe_se = |f: &String| limpo(f).split(' ').filter(|w| w.chars().count() > 3).all(|w| recebido.contains(&format!(" {w} ")));
+            let funcao = Some(escrito(&x.funcao, 48)).filter(sabe_se).unwrap_or_default();
+            pessoas.push(QuemFala { bruto_id: b.id.clone(), nome, funcao });
         }
     }
     let mut cartao: Vec<String> = Vec::new();

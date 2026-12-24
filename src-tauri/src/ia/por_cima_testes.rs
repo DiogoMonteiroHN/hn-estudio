@@ -221,6 +221,9 @@ fn o_computador_confirma() {
     let mut com_marca = p.clone();
     com_marca.ia.planos[2].marcas_de_outros = vec!["Marca X".into()];
     assert!(montar_com(&com_marca, &[("Mete a mão", "brilho", "seca na lâmpada")]).ia.decisoes.iter().all(|d| d.area != AREA));
+    // A que já está em quem fala, sim: na camisola, vê-se o vídeo todo.
+    com_marca.ia.planos.iter_mut().filter(|x| x.papel == "fala").for_each(|x| x.marcas_de_outros = vec!["MARCA X".into()]);
+    assert_eq!(montar_com(&com_marca, &[("Mete a mão", "brilho", "seca na lâmpada")]).ia.decisoes.iter().filter(|d| d.area == AREA).count(), 1);
 }
 
 #[test]

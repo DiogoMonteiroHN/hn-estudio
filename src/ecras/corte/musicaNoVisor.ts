@@ -150,7 +150,7 @@ export function useMusicaNoVisor(o: {
       vivo = false;
       clearTimeout(espera);
     };
-  }, [pedir, brutos, transcricoes, linha_do_tempo, voz_db, pista, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pedir, brutos, transcricoes, linha_do_tempo, voz_db, pista, projecto.objectivo.codigo, projecto.legendas.textos, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const url = useMemo(() => (dados ? convertFileSrc(dados.caminho) : undefined), [dados?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
 

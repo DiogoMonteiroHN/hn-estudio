@@ -38,6 +38,8 @@ fn projecto(manda: QuemManda, brutos: &[(&str, i64, &[(i64, i64)])], mut clips: 
     p.ritmo.fortes_ms = (0..30).map(|i| i * 2000).collect();
     p.ritmo.manda = manda;
     p.ritmo.encaixar = true;
+    // Um que não tem molde para quando ninguém fala: sem objectivo, os planos curtos iam à batida mais perto.
+    p.objectivo.codigo = "tecnica".into();
     p
 }
 
@@ -251,6 +253,15 @@ fn num_video_de_produto_os_planos_ficam_curtos_e_vao_a_batida_mais_perto() {
     assert!(cortes(&encaixar(&p, false)).iter().all(|c| c % 2396 == 0), "nos outros vídeos, vai às fortes");
     p.objectivo.codigo = "produto".into();
     let e = encaixar(&p, false);
+    // E num evento, num aviso ou numa promoção em que ninguém fala; com alguém a falar, os outros voltam às fortes.
+    let mut q = p.clone();
+    q.objectivo.codigo = "evento".into();
+    assert_eq!(cortes(&encaixar(&q, false)), cortes(&e));
+    q.corte.transcricoes[3].palavras = palavras(&[(3200, 3600)]);
+    assert!(cortes(&encaixar(&q, false))[..3].iter().all(|c| c % 2396 == 0));
+    // A conversa de quem filma não conta.
+    q.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b3".into(), como: "ambiente".into(), na_mao: true }], ..Default::default() });
+    assert_eq!(cortes(&encaixar(&q, false)), cortes(&e));
     let (fins, mut era) = (cortes(&e), 0);
     assert_eq!((e.pedidos, e.na_batida), (7, 7));
     for (k, (fim, d)) in fins.iter().zip(dura).enumerate() {

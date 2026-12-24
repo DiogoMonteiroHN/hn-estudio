@@ -70,6 +70,15 @@ pub(super) fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
     Protegido { fala, maus, por_ouvir: false }
 }
 
+/// O que não se pode cortar neste plano. A conversa de quem filma não se ouve no vídeo: não prende os cortes.
+fn do_plano(p: &Projecto, b: &Bruto, c: &Clip) -> Protegido {
+    let mut x = protegido(p, b);
+    if crate::corte::legendas::conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms) {
+        x.fala.clear();
+    }
+    x
+}
+
 impl Protegido {
     pub(super) fn tem_fala(&self, de: i64, ate: i64) -> bool {
         self.fala.iter().any(|(i, f)| *i < ate && *f > de)
@@ -170,7 +179,7 @@ pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
     encaixar_ao_pe(p, a_pedido, None)
 }
 
-/// `alvos`: onde se quer cada corte de um vídeo de publicidade (ms); sem eles, onde a montagem o pôs.
+/// `alvos`: onde se quer cada corte de um vídeo de planos curtos (ms); sem eles, onde a montagem o pôs.
 pub(super) fn encaixar_ao_pe(p: &Projecto, a_pedido: bool, alvos: Option<&[i64]>) -> Encaixe {
     if p.linha_do_tempo.editada_a_mao && !a_pedido {
         let ficaram = vec!["Editaste os cortes à mão, por isso não lhes mexi.".into()];
@@ -195,15 +204,18 @@ fn encaixar_quem_fala(p: &Projecto, alvos: Option<&[i64]>) -> Encaixe {
     }
     let n = clips.len();
     let protegidos: Vec<Option<(&Bruto, Protegido)>> =
-        clips.iter().map(|c| p.brutos.iter().find(|b| b.id == c.bruto_id).map(|b| (b, protegido(p, b)))).collect();
+        clips.iter().map(|c| p.brutos.iter().find(|b| b.id == c.bruto_id).map(|b| (b, do_plano(p, b, c)))).collect();
     let fala: Vec<bool> = clips.iter().zip(&protegidos).map(|(c, x)| x.as_ref().is_some_and(|(_, x)| x.por_ouvir || x.tem_fala(c.entrada_ms, c.saida_ms))).collect();
     let (mut pedidos, mut na_batida, mut por_fala, mut por_trancar, mut por_material) = (0, 0, 0, 0, 0);
-    let publicidade = crate::ia::objectivo::do_projecto(p).publicidade.is_some();
+    // Os que se montam sem voz têm planos de um a três segundos, com as durações do molde (`ia/publicidade.rs`): um compasso inteiro por plano
+    // desfazia-as. Num evento, 20 s de vídeo passavam a 40.
+    let ficha = crate::ia::objectivo::do_projecto(p);
+    let de_curtos = ficha.publicidade.is_some() || (ficha.sem_voz.is_some() && !fala.contains(&true));
     let (mut posicao, mut na_montagem) = (0, 0);
     for i in 0..n {
         let fim = posicao + clips[i].duracao_ms();
         na_montagem += origem[i].duracao_ms();
-        let curto = publicidade && !fala[i];
+        let curto = de_curtos && !fala[i];
         // Contado do princípio, e não do corte de antes: os acertos não se somam uns aos outros.
         let alvo = if curto { alvos.and_then(|v| v.get(i).copied()).unwrap_or(na_montagem) } else { fim };
         let desde = if curto { posicao + (origem[i].duracao_ms() as f64 * PARTE_MINIMA) as i64 } else { posicao };

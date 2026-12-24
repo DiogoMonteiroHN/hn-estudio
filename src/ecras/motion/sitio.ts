@@ -76,12 +76,30 @@ export function tapadoPeloTitulo(p: Projecto): Ocupado | null {
   return ligado && c ? ondeEstaOProduto(p, { bruto_id: c.bruto_id, no_bruto_ms: Math.round(c.entrada_ms + Math.max(0, inicio_ms - c.posicao_ms) * c.velocidade), duracao_ms }) : null;
 }
 
-/** A que altura vai o título: em cima ou, se aí tapa o que interessa e por baixo há lugar, logo a seguir a isso. */
-export function alturaDoTitulo(q: Quadro, altura: number, ocupado: Ocupado, legendas: number): number {
+/** Os tamanhos da letra do título: o maior que couber fora do que interessa. */
+const LETRAS_DO_TITULO = [118, 100, 84];
+
+/**
+ * O tamanho e a altura do título: em cima ou, se aí tapa o que interessa, logo por baixo disso, com a letra mais pequena se for preciso. Quando não
+ * há lugar em lado nenhum (uma cara que enche o quadro), vai para onde tapa menos e, na dúvida, para baixo: em cima estão os olhos.
+ * `medir`: a altura que o título ocupa com aquela letra.
+ */
+export function arrumarTitulo(q: Quadro, medir: (t: number) => number, ocupado: Ocupado | null, legendas: number): { t: number; y: number } {
   const folga = 28;
   const topo = topoDoTitulo(q);
-  const porBaixo = ocupado[3] * q.a + folga;
-  return topo + altura + folga > ocupado[1] * q.a && porBaixo > topo && porBaixo + altura <= fundoLivre(q, legendas) ? porBaixo : topo;
+  if (!ocupado) return { t: LETRAS_DO_TITULO[0], y: topo };
+  const [de, ate] = [ocupado[1] * q.a, ocupado[3] * q.a];
+  const porBaixo = ate + folga;
+  for (const t of LETRAS_DO_TITULO) {
+    const a = medir(t);
+    if (topo + a + folga <= de || topo >= porBaixo) return { t, y: topo };
+    if (porBaixo + a <= fundoLivre(q, legendas)) return { t, y: porBaixo };
+  }
+  const t = LETRAS_DO_TITULO[LETRAS_DO_TITULO.length - 1];
+  const a = medir(t);
+  const emBaixo = Math.max(topo, fundoLivre(q, legendas) - a);
+  const tapa = (y: number) => Math.max(0, Math.min(ate, y + a) - Math.max(de, y));
+  return { t, y: tapa(topo) < tapa(emBaixo) ? topo : emBaixo };
 }
 
 export interface Sitio {

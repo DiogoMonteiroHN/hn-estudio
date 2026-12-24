@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { Projecto } from "../src/ecras/corte/projecto";
-import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
-import { calados, ditasNoVideo, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
+import { brutosComVoz, comNomes, comPartes, comPercebido, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
+import { calados, comConversaDeFundo, ditasNoVideo, paraSeOuvir, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
 import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
-import { alturaDoTitulo } from "../src/ecras/motion/sitio.ts";
+import { fechoPorTocar } from "../src/ecras/motion/fecho.ts";
+import { mudarPeca, pecasNoVideo, proporPecas, tirarPeca } from "../src/ecras/motion/pecas.ts";
+import { arrumarTitulo } from "../src/ecras/motion/sitio.ts";
 
 const parado = { ligado: false, texto: "", texto_2: "", inicio_ms: 0, duracao_ms: 2500, cor: null, logo_id: null, imagem: null, desenho: null };
 const clip = (id: string, bruto_id: string, e: number, s: number, posicao_ms: number) => ({ id, bruto_id, entrada_ms: e, saida_ms: s, posicao_ms, velocidade: 1 });
@@ -128,9 +130,14 @@ test("os capítulos de uma aula põem-se; os passos, os que se ouviram ou se rec
 
 test("o título sai de cima da cara, se houver lugar por baixo dela", () => {
   const q = { l: 1080, a: 1920 };
-  assert.equal(alturaDoTitulo(q, 260, [0.3, 0.4, 0.7, 0.6], 480), 300, "por cima há lugar");
-  assert.equal(alturaDoTitulo(q, 260, [0.3, 0.18, 0.7, 0.45], 480), 0.45 * 1920 + 28);
-  assert.equal(alturaDoTitulo(q, 260, [0, 0.05, 1, 0.95], 480), 300, "não há onde: fica em cima, como sempre");
+  // Duas linhas, com qualquer letra.
+  const onde = (ocupado: [number, number, number, number] | null, legendas = 480) => arrumarTitulo(q, (t) => t * 2.24, ocupado, legendas);
+  assert.deepEqual(onde(null), { t: 118, y: 300 });
+  assert.deepEqual(onde([0.3, 0.4, 0.7, 0.6]), { t: 118, y: 300 }, "por cima há lugar");
+  assert.deepEqual(onde([0.3, 0.18, 0.7, 0.45]), { t: 118, y: 0.45 * 1920 + 28 });
+  assert.deepEqual(onde([0.3, 0.18, 0.7, 0.6]), { t: 100, y: 0.6 * 1920 + 28 }, "com a letra mais pequena já cabe por baixo");
+  // Uma cara que enche o quadro, com legendas: nem em cima nem por baixo. Vai para o pescoço, e não para os olhos.
+  assert.deepEqual(onde([0.1, 0.07, 0.85, 0.6], 640), { t: 84, y: 1920 - 640 - 30 - 84 * 2.24 });
 });
 
 test("o cartão do fim diz a data e o local de uma formação, com o tempo de os ler", () => {
@@ -177,4 +184,88 @@ test("o nome entra num plano em que se vê a pessoa, e nunca com outro por cima"
   // Sai quando lhe põem uma imagem por cima, e se não der para ler, espera por outro plano.
   const [curto] = nomes([clip("1", "a", 0, 1500, 0), { ...clip("2", "a", 1500, 4000, 1500), por_cima: tapa }, clip("3", "a", 4000, 9000, 4000)]);
   assert.ok(curto.no_bruto_ms >= 4000, `entra aos ${curto.no_bruto_ms}`);
+});
+
+// ── «Fazer outra vez» ──
+
+const passoVisto = (id: string, i: number, f: number, descricao: string) => ({ id, bruto_id: "a", inicio_ms: i, fim_ms: f, descricao, papel: "processo", etiquetas: [], desfocado: [], marcas_de_outros: [] });
+const nomesDe = (p: Projecto) => (p.motion.pecas ?? []).filter((x) => x.ligado).map((x) => [x.tipo, x.texto]);
+
+test("um nome corrigido ou tirado fica como a pessoa o deixou", () => {
+  const p = projecto({ percebido: filmado({}, { pessoas: [{ bruto_id: "a", nome: "Marta Pito", funcao: "" }] }) });
+  const posto = comNomes(p, novoId);
+  const id = posto.motion.pecas![0].id;
+  const certo = comNomes(mudarPeca(posto, id, { texto: "Marta Pinto", por: "davi" }), novoId);
+  assert.deepEqual(nomesDe(certo), [["nome", "Marta Pinto"]], "o errado não volta");
+  const sem = comNomes(tirarPeca(posto, id), novoId);
+  assert.deepEqual(nomesDe(sem), []);
+  assert.equal(pecasNoVideo(sem).length, 0);
+  // Uma que a pessoa pôs apaga-se mesmo.
+  assert.equal(tirarPeca(mudarPeca(posto, id, { por: "davi" }), id).motion.pecas?.length, 0);
+});
+
+test("corrigir ou tirar um passo não leva os outros", () => {
+  const planos = [passoVisto("p1", 0, 4000, "Lima a unha do polegar"), passoVisto("p2", 4000, 8000, "Pinta a unha de vermelho"), passoVisto("p3", 8000, 12_000, "Pinta a pétala branca")];
+  const clips = [clip("1", "a", 0, 4000, 0), clip("2", "a", 4000, 8000, 4000), clip("3", "a", 8000, 12_000, 8000)];
+  const { projecto: p } = comPartes(projecto({ codigo: "tecnica", falas: [], ia: { planos }, clips }), novoId);
+  assert.equal(p.motion.pecas?.length, 3);
+  const [, segundo, terceiro] = p.motion.pecas!;
+  const mudado = comPartes(mudarPeca(p, segundo.id, { texto: "Pintar a cor base", por: "davi" }), novoId).projecto;
+  assert.deepEqual(nomesDe(mudado).map((x) => x[1]), [p.motion.pecas![0].texto, "Pintar a cor base", terceiro.texto]);
+  const tirado = tirarPeca(p, terceiro.id);
+  assert.deepEqual(nomesDe(comPartes(tirado, novoId).projecto).length, 2);
+  assert.ok(!proporPecas(tirado).some((x) => x.texto === terceiro.texto), "nem se torna a propor");
+});
+
+test("o nome de quem fala não tira o primeiro capítulo", () => {
+  const capitulos = [{ bruto_id: "a", inicio_ms: 0, titulo: "Preparar a unha" }, { bruto_id: "a", inicio_ms: 9000, titulo: "Aplicar" }];
+  const p = comNomes(projecto({ codigo: "aula", ia: { capitulos }, percebido: filmado({}, { pessoas: [{ bruto_id: "a", nome: "Marta Pinto", funcao: "" }] }) }), novoId);
+  assert.deepEqual(nomesDe(comPartes(p, novoId).projecto), [["nome", "Marta Pinto"], ["capitulo", "Preparar a unha"], ["capitulo", "Aplicar"]]);
+});
+
+test("um passo que o título não deixa ler não passa para cima do gesto seguinte", () => {
+  const planos = [passoVisto("p1", 0, 2000, "Lima a unha do polegar"), passoVisto("p2", 2000, 7000, "Pinta a unha de vermelho"), passoVisto("p3", 7000, 12_000, "Pinta a pétala branca")];
+  const clips = [clip("1", "a", 0, 2000, 0), clip("2", "a", 2000, 7000, 2000), clip("3", "a", 7000, 12_000, 7000)];
+  const { projecto: p } = comPartes(projecto({ codigo: "tecnica", falas: [], ia: { planos }, clips, motion: { abertura: { ...parado, ligado: true, texto: "Flor vermelha" } } }), novoId);
+  assert.deepEqual(p.motion.pecas?.map((x) => [x.texto, x.no_bruto_ms]), [["Pintar a unha", 2500], ["Pintar a pétala", 7000]]);
+});
+
+test("se a data mudou no Hub, o título e o cartão que a montagem escreveu mudam com ela; os da pessoa ficam", () => {
+  const precisa = [{ nome: "a data", padrao: "janeiro" }];
+  const era = filmado({}, { titulo: "Curso a 12 de janeiro", cartao: ["dia 12 de janeiro"] });
+  const passa = { ...era, titulo: "Curso a 19 de janeiro", cartao: ["dia 19 de janeiro"] } as never;
+  const p0 = projecto({ codigo: "promocao", percebido: era });
+  const cartao = oQueDizOFecho(p0, { precisa })!;
+  const p = { ...comTitulo(p0), motion: { ...comTitulo(p0).motion, fecho: { ...parado, ligado: true, ...cartao, desenho: "x", logo_id: "l" } } } as unknown as Projecto;
+  const q = comPercebido(p, passa, { precisa });
+  assert.deepEqual([q.motion.abertura.ligado, q.motion.abertura.texto, fechoPorTocar(q)], [false, "", true], "ficam por escrever");
+  assert.equal(comTitulo(q).motion.abertura.texto, "Curso a 19 de janeiro");
+  const dela = { ...p, motion: { ...p.motion, abertura: { ...p.motion.abertura, texto: "O meu título" }, fecho: { ...p.motion.fecho, texto: "Só a marca" } } };
+  assert.equal(comPercebido(dela, passa, { precisa }).motion, dela.motion);
+  assert.equal(comPercebido(p, era as never, { precisa }).motion, p.motion, "não mudou nada");
+});
+
+test("uma explicação curta atrás da câmara é a voz do vídeo; e o que se achou conversa pode voltar", () => {
+  // Um minuto de mãos com nove segundos de explicação seguida: menos de um quarto do ficheiro.
+  const minuto = (falas: ReturnType<typeof fala>[], codigo = "produto", mais: Peca = {}) => {
+    const p = projecto({ codigo, falas, percebido: filmado({ a: "maos" }), clips: [clip("1", "a", 0, 60_000, 0)], ...mais });
+    return { ...p, brutos: p.brutos.map((b) => ({ ...b, media: { ...b.media, duracao_ms: 60_000 } })) } as Projecto;
+  };
+  assert.equal(ditasNoVideo(minuto([fala("a", 10_000, 19_000)])).length, 18);
+  assert.equal(haVoz(minuto([fala("a", 10_000, 19_000)])), true);
+  assert.equal(haVoz(minuto([fala("a", 10_000, 19_000)], "tecnica")), true);
+  // Frases soltas de quem filma, espalhadas: nenhuma chega a ser uma explicação.
+  const soltas = { bruto_id: "a", palavras: [0, 20_000, 40_000].flatMap((t) => fala("a", t, t + 3000).palavras) };
+  const p = minuto([soltas], "evento", { musica: { nome: "x" } });
+  assert.deepEqual([ditasNoVideo(p).length, calados(p), comConversaDeFundo(p).length, haVoz(p)], [0, [[0, 60_000]], 1, false]);
+  const q = paraSeOuvir(p);
+  assert.deepEqual([ditasNoVideo(q).length, calados(q), comConversaDeFundo(q).length, haVoz(q)], [18, [], 0, true]);
+  assert.equal(paraSeOuvir(q).legendas.textos.length, 18, "outra vez, não repete");
+});
+
+test("um vídeo que já vem montado traz a música dele", () => {
+  const m = { caminho: "x", tipo: "musica", duracao_ms: 90_000, licenca: "Envato", por_perguntar: false, existe: true, entrou_em: "2026-12-01", contagem: null };
+  const p = projecto({ codigo: "evento", falas: [], percebido: filmado({ a: "ja_montado" }) });
+  assert.equal(musicaParaMontar(p, [m])?.caminho, "x", "sem som, faz falta");
+  assert.equal(musicaParaMontar({ ...p, brutos: p.brutos.map((b) => ({ ...b, media: { ...b.media, audio: {} } })) } as unknown as Projecto, [m]), null);
 });

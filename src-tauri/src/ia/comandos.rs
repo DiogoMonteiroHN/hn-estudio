@@ -540,8 +540,8 @@ pub struct CustoTotal {
 pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result<CustoTotal, String> {
     let pasta = pasta(&app)?;
     let mut c = tauri::async_runtime::spawn_blocking(move || {
-        // Se o que está escrito no Hub mudou, paga-se outra vez, e aqui não se sabe: são cêntimos.
-        let mut c = CustoTotal { perceber: if projecto.ia.percebido.is_none() { perceber::custo(&projecto) } else { 0.0 }, ..Default::default() };
+        // Com brutos novos paga-se outra vez. Se o que mudou foi o que está escrito no Hub também, mas isso aqui não se sabe: são cêntimos.
+        let mut c = CustoTotal { perceber: if perceber::ja_se_percebeu(&projecto) { 0.0 } else { perceber::custo(&projecto) }, ..Default::default() };
         let compacta = objectivo::do_projecto(&projecto).por_partes;
         // Todas as câmaras se vêem, mas só uma se ouve.
         let calados = crate::camaras::calados(&projecto);
@@ -576,7 +576,7 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
             custo_de_montar(&projecto) - custo_de_ver_no_fim(&projecto)
         };
         c.ver_no_fim = custo_de_ver_no_fim(&projecto);
-        if c.ver_no_fim == 0.0 && c.ver > 0.0 && projecto.objectivo.por != "davi" {
+        if c.ver_no_fim == 0.0 && (c.ver > 0.0 || c.perceber > 0.0) && projecto.objectivo.por != "davi" {
             let mut outro = projecto;
             outro.objectivo.codigo = "tecnica".into();
             c.se_vir_no_fim = custo_de_ver_no_fim(&outro);

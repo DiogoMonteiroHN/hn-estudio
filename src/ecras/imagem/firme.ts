@@ -20,8 +20,8 @@ const MAXIMO_EM_TODOS_MS = 60_000;
 /** O caminho medido, se ainda for do bruto que se vê neste plano. */
 export const medidaDe = (i: ImagemDoClip | null, visto: Clip): Estabilizacao | null => (i?.estabilizar && i.estabilizar.bruto_id === visto.bruto_id && i.estabilizar.pontos.length > 4 ? i.estabilizar : null);
 
-/** O plano cabe no que se mediu? Um fotograma ou dois a menos na ponta não contam. */
-export const cobreOPlano = (e: Estabilizacao, visto: Clip): boolean => e.pontos[0][0] <= visto.entrada_ms + 100 && e.pontos[e.pontos.length - 1][0] >= visto.saida_ms - 100;
+/** O plano cabe no que se mediu? Um fotograma ou dois a menos na ponta não contam; no fim um pouco mais, que o som de um ficheiro pode acabar depois da imagem. */
+export const cobreOPlano = (e: Estabilizacao, visto: Clip): boolean => e.pontos[0][0] <= visto.entrada_ms + 100 && e.pontos[e.pontos.length - 1][0] >= visto.saida_ms - 250;
 
 export const nivelDe = (e: Estabilizacao | null): Nivel | null => (!e?.ligada ? null : e.forca > 55 ? "forte" : "suave");
 
