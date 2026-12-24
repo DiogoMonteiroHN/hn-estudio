@@ -72,11 +72,18 @@ const GESTOS: Record<string, string> = {
 /** E o que têm nas mãos, se uma imagem chega para o dizer. Um gel, uma base e um verniz parecem o mesmo: esses, só ditos ou escritos. */
 const EM_QUE = /^(unhas?|cuticulas?|pontas?|bordas?|laterais|petalas?|flor(es)?|folhas?|linhas?|riscos?|tracos?|pontos|bolinhas|contornos?|desenhos?|coracao|coracoes|estrelas?|borboletas?|pedras|brilhantes|moldes?|maos?|dedos?)$/;
 
+const SEM_COR = /^(base|top|coat|transparente|incolor|brilho|finalizador|primer|gel|acrilico|oleo)$/;
+
 /** O gesto de um plano, sem produto, número nem adjectivo: «Pinta a primeira pétala vermelha no polegar» é «Pintar a pétala». `null` se a imagem não chega. */
 export function gestoVisto(descricao: string): string | null {
-  const ditas = descricao.split(/[^\p{L}]+/u).filter(Boolean);
+  // «Continua a limar a ponta» é o mesmo gesto.
+  const ditas = descricao.replace(/^\s*(continua|volta) a /i, "").split(/[^\p{L}]+/u).filter(Boolean);
   const v = ditas.map(simples);
   if (v.includes("lampada") && /^(poe|mete|coloca|seca|cura|mao|maos)$/.test(v[0] ?? "")) return "Secar na lâmpada";
+  // Que produto é, a imagem não diz; que se está a dar cor à unha, sim.
+  if (/^(pinta|pintar|aplica|aplicar|passa|passar)$/.test(v[0] ?? "") && v.includes("verniz") && v.some((w) => /^unhas?$/.test(w)) && !v.some((w) => SEM_COR.test(w))) {
+    return v.includes("unhas") ? "Pintar as unhas" : "Pintar a unha";
+  }
   const primeira = Object.keys(GESTOS).find((g) => v[0] === g || v[0] === simples(GESTOS[g]));
   if (!primeira) return null;
   const onde = v.findIndex((w, i) => i > 0 && i < 6 && EM_QUE.test(w));

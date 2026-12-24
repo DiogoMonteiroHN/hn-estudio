@@ -64,7 +64,7 @@ test("um gesto reconhece-se de o ver; o produto que se aplica, não", () => {
   const visto: [string, string | null][] = [
     ["Pinta a primeira pétala vermelha no polegar, de perto", "Pintar a pétala"], ["Empurra as cutículas com o pau de laranjeira", "Empurrar as cutículas"], ["Limar a unha, de lado", "Limar a unha"],
     ["Põe a mão na lâmpada", "Secar na lâmpada"], ["Mão na lâmpada, de perto", "Secar na lâmpada"],
-    ["Aplica gel de construção na unha", null], ["Pinta com verniz preto na unha", null], ["Pinta a cor nova na unha", null], ["Mostra as unhas prontas", null], ["Lima rosa em cima da mesa", null], ["", null],
+    ["Aplica gel de construção na unha", null], ["Pinta com verniz preto na unha", "Pintar a unha"], ["Aplica verniz rosa-velho no lado da unha do polegar", "Pintar a unha"], ["Aplica verniz transparente na unha", null], ["Continua a limar a ponta do polegar, com a lima verde", "Limar a ponta"], ["Pinta a cor nova na unha", null], ["Mostra as unhas prontas", null], ["Lima rosa em cima da mesa", null], ["", null],
   ];
   for (const [descricao, nome] of visto) assert.equal(gestoVisto(descricao), nome, descricao);
 });

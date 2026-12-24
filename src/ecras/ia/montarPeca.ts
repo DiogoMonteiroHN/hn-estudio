@@ -1,5 +1,6 @@
 // Ouvir, ver e montar uma peça de seguida: o mesmo caminho no lote (Hoje) e no botão «Fazer o vídeo» (Montar).
 // Cada passo guarda o que fez: carregar outra vez continua do que falta, sem pagar duas vezes.
+import { comCorDosVizinhos } from "../corte/corDosVizinhos";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
@@ -28,6 +29,8 @@ export interface AndamentoDaMontagem {
   /** O projecto como está no disco, antes de se começar; pode recusar, com um erro. */
   aberto?: (p: Projecto) => void;
 }
+
+const lista = (v: string[]) => v.join(", ").replace(/, ([^,]*)$/, " e $1");
 
 /** Ficou por ouvir ou por ver parte do material: quem pediu decide se tenta outra vez ou se monta sem isso. */
 export class FicouPorFazer extends Error {}
@@ -58,6 +61,13 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
     if (o) p = (await alterarProjecto(caminho, id, (x) => ({ ...x, objectivo: o }))) ?? p;
   };
   await propor();
+
+  // Antes de se pagar: com um ficheiro de cor por saber, a IA no fim não via o vídeo nem ele se exportava.
+  const cor = comCorDosVizinhos(p);
+  if (cor.quais.length > 0) {
+    p = (await alterarProjecto(caminho, id, (x) => comCorDosVizinhos(x).projecto)) ?? p;
+    notas.push(`Não se vê se ${lista(cor.quais)} ${cor.quais.length === 1 ? "foi filmado" : "foram filmados"} em log: a cor ficou normal, como nos outros vídeos. Se sair deslavado, escolhe S-Log3 na lista dos brutos`);
+  }
 
   // Uma aula com várias câmaras: sem resposta, ouvia-se e pagava-se a mesma aula mais do que uma vez.
   await procurarAula(p, caminho);
