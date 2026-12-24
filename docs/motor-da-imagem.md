@@ -132,7 +132,8 @@ Nos objectivos com `ver_no_fim` na ficha (todos menos a aula, que tem horas de m
 - **Imagens soltas:** um corte uma ou duas imagens ao lado não se apanha com três imagens por plano. Medem-se os saltos no ficheiro (`soltas`) e mostra-se à IA a imagem
   suspeita. No ensaio de 24/12/2026 (6 planos, 15,6 s) apanhou as duas imagens de outro plano que lá estavam, aos 4,1 s, e mais nada.
 - **Corrige sozinha** (`corrigir`) só o que tem correcção certa, por esta ordem: tirar a frase; encurtar para fora do trecho mau, se sobrarem 1,2 s; trocar pela melhor
-  reserva, com a mesma duração. Um plano trancado, pedido, reposto ou com fala não se toca: diz-se. A seguir, `acabarOVideo` corre outra vez sem pagar nada, para o plano novo
+  reserva, com a mesma duração; e, sem reserva, tirá-lo se o vídeo não ficar curto (`passa_sem_ele`). O que quem montou deixou de fora por não ser deste vídeo nunca é
+  reserva, e o que tirou por repetir outro só entra à falta de melhor, e nunca no lugar de um que se repete (`saiu` na escolha). Um plano trancado, pedido, reposto ou com fala não se toca: diz-se. A seguir, `acabarOVideo` corre outra vez sem pagar nada, para o plano novo
   ter a luz, a cor, a câmara e o tremor dos outros. Um plano que sai não volta como reserva de outro, e de dois que se repetem sai o que tiver outro defeito.
 - **Se ela não responder,** o que já tinha apontado e ninguém decidiu continua no ecrã.
 - **Uma volta só:** a IA confirma apenas os planos que mudaram (`mudados`) e os que deixou por responder. O que ficar mal fica por decidir.

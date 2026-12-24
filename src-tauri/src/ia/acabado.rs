@@ -556,7 +556,10 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
         if q.motion.pecas.iter().any(|x| x.por != "ia" && x.elemento.ligado && x.bruto_id == clip.bruto_id && (clip.entrada_ms - 1500..clip.saida_ms).contains(&x.no_bruto_ms)) {
             return None;
         }
-        if let Some(nova) = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a) {
+        let passa = passa_sem_ele(q, &mesa, k, clip, repetido);
+        // Uma reserva que repete outro plano do vídeo não corrige nada a um que se repete; a um estragado, só se não se puder tirar.
+        let nova = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a).filter(|(repete, _)| !repete || !(repetido || passa));
+        if let Some((_, nova)) = nova {
             let entra = montar::pedaco(q, &nova.bruto_id, nova.inicio_ms, nova.fim_ms);
             d.titulo = format!("Troquei um plano {causa}");
             d.fez = format!("No lugar dele ficou outro: {}. Vi-o depois do vídeo acabado.", viu(&entra).trim_end_matches('.'));
@@ -567,7 +570,7 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
                 tirar(q, &mut d, i, f);
             }
             passar_frases(q, clip, &entra);
-        } else if passa_sem_ele(q, &mesa, k, clip, repetido) {
+        } else if passa {
             d.titulo = format!("Tirei um plano {causa}");
             d.fez = "Não havia outro bom para o lugar dele, e o vídeo não fica curto. Vi-o depois do vídeo acabado.".into();
             tirar(q, &mut d, inteiro.0, inteiro.1);
@@ -601,11 +604,10 @@ fn papel(x: &Pedaco) -> Option<&str> {
 }
 
 /// O que se escreve num corte de um plano que saiu por mostrar o mesmo que outro (`publicidade::acertar`).
-const ERA_REPETIDO: &str = "Fiquei com um plano de cada cenário";
 
 /// O melhor trecho do mesmo papel que não está no vídeo, com a duração do que sai. Sem fala, sem o que não se aproveita, e que o Davi não tenha tirado.
 #[allow(clippy::too_many_arguments)]
-fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, i64)], doutros: &[&TrechoDoBruto], repetido: bool, a: &Afinacao) -> Option<TrechoDoBruto> {
+fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, i64)], doutros: &[&TrechoDoBruto], repetido: bool, a: &Afinacao) -> Option<(bool, TrechoDoBruto)> {
     let c = &mesa.clips[k];
     let (inteiro, dura) = ((c.entrada_ms, c.saida_ms), c.saida_ms - c.entrada_ms);
     let sai = montar::pedaco(q, &c.bruto_id, c.entrada_ms, c.saida_ms);
@@ -614,8 +616,12 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
     let usa = |bruto: &str, t: (i64, i64)| mesa.clips.iter().enumerate().any(|(j, x)| j != k && x.bruto_id == bruto && em_comum((x.entrada_ms, x.saida_ms), t) > 0);
     let etiquetas = |x: &Pedaco| -> Vec<String> { x.planos.iter().flat_map(|y| y.etiquetas.clone()).collect() };
     let dele = etiquetas(&sai);
-    let tirou: Vec<&String> = q.ia.decisoes.iter().filter(|d| d.sem_reserva && d.estado == "feita").flat_map(|d| &d.sugestao_ids).collect();
-    let nao_servem: Vec<&crate::projecto::Sugestao> = q.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Aceite && tirou.contains(&&s.id)).collect();
+    // O que quem montou deixou de fora, e porquê.
+    let saiu = |porque: &str| -> Vec<&crate::projecto::Sugestao> {
+        let ids: Vec<&String> = q.ia.decisoes.iter().filter(|d| d.saiu == porque && d.estado == "feita").flat_map(|d| &d.sugestao_ids).collect();
+        q.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Aceite && ids.contains(&&s.id)).collect()
+    };
+    let (nao_servem, repetem) = (saiu("nao_serve"), saiu("repete"));
     let mut v = Vec::new();
     for (n, x) in montar::pedacos(solto, a).into_iter().enumerate() {
         let proprio = x.bruto_id == c.bruto_id && em_comum((x.inicio_ms, x.fim_ms), inteiro) > 0;
@@ -625,7 +631,7 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
         }
         let mut fora: Vec<(i64, i64)> = x.planos.iter().flat_map(|y| y.a_evitar()).collect();
         fora.extend(doutros.iter().filter(|t| t.bruto_id == x.bruto_id).map(|t| (t.inicio_ms, t.fim_ms)));
-        // Nem o que quem montou tirou por não ser deste vídeo: umas estrelinhas de passagem de ano entravam numa festa de verão.
+        // Nem o que não é deste vídeo: umas estrelinhas de passagem de ano entravam numa festa de verão.
         fora.extend(nao_servem.iter().filter(|s| s.bruto_id == x.bruto_id).map(|s| (s.inicio_ms, s.fim_ms)));
         // O que já se vê por cima de quem fala não volta a entrar como plano.
         fora.extend(q.ia.decisoes.iter().filter(|d| d.estado == "feita").filter_map(|d| d.por_cima.as_ref()).filter(|c| c.de.bruto_id == x.bruto_id).map(|c| (c.de.inicio_ms, c.de.fim_ms)));
@@ -636,14 +642,14 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
         let melhor = |t: &(i64, i64)| melhores.iter().copied().find(|m| (t.0..t.1).contains(m));
         let Some(t) = livre((x.inicio_ms, x.fim_ms), &fora).into_iter().filter(|t| t.1 - t.0 >= PLANO_BOM_MS).max_by_key(|t| (melhor(t).is_some(), t.1 - t.0)) else { continue };
         let (i, f) = montar::a_volta_de(t, melhor(&t).unwrap_or((t.0 + t.1) / 2), dura);
-        let era_repetido = q.corte.sugestoes.iter().any(|s| s.bruto_id == x.bruto_id && s.motivo == ERA_REPETIDO && s.estado == EstadoSugestao::Aceite && em_comum((s.inicio_ms, s.fim_ms), (i, f)) > 0);
+        let era_repetido = repetem.iter().any(|s| s.bruto_id == x.bruto_id && em_comum((s.inicio_ms, s.fim_ms), (i, f)) > 0);
         let doutro = mesa.clips.iter().enumerate().any(|(j, y)| j != k && y.bruto_id == x.bruto_id);
         let comuns = etiquetas(&x).iter().filter(|e| dele.contains(e)).count();
         // Primeiro o que não repete outro plano do vídeo; depois, se parte do que sai estava boa, o resto dele, que já se sabe que serve aqui.
         let vale = (era_repetido, doutro, proprio == nada_bom, melhor(&t).is_none(), dura - (f - i), std::cmp::Reverse(comuns), n);
         v.push((vale, TrechoDoBruto { bruto_id: x.bruto_id, inicio_ms: i, fim_ms: f }));
     }
-    v.into_iter().min_by(|a, b| a.0.cmp(&b.0)).map(|x| x.1)
+    v.into_iter().min_by(|a, b| a.0.cmp(&b.0)).map(|(vale, t)| (vale.0, t))
 }
 
 /// O trecho novo fica na ordem ao lado do que sai: desfeita a troca, o que volta fica onde estava.
@@ -749,7 +755,7 @@ pub fn menos_mau(v: &[Pedaco], m: &Montagem, grupos: &[Grupo], respostas: &[Opti
     let saem: Vec<u32> = std::mem::replace(&mut so.ordem, vec![n]).into_iter().filter(|k| *k != n).collect();
     so.frases.retain(|f| f.pedaco == n);
     if !saem.is_empty() {
-        so.fora.insert(0, montar::Fora { pedacos: saem, titulo: "Tirei planos que não serviam".into(), porque: "Vistos de perto, não estavam bem filmados".into(), serve: false });
+        so.fora.insert(0, montar::Fora { pedacos: saem, titulo: "Tirei planos que não serviam".into(), porque: "Vistos de perto, não estavam bem filmados".into(), saiu: "nao_serve".into() });
     }
     let o_que = curto(o.porque.trim().trim_end_matches('.'), 90);
     Some((so, MenosMau { trecho: v[i].trecho(), o_que }))

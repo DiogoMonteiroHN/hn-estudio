@@ -235,7 +235,8 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 - `abre` só existe na escolha que abre o vídeo na textura (`imagem/textura.rs`): `clip_id`, `trecho`, `movimento` (`tipo: "abrir"`) e `produto` de um clip a mais, que
   a linha do tempo põe antes de todos enquanto a escolha estiver `feita`. O `id` começa por `abre-`, também quando só passou um pormenor já filmado para a frente (`ordem`).
 - `pedido`: nasceu de um pedido por palavras (`ia/pedir.rs`). Nasce trancada; só outro pedido, ou o «Desfazer», lhe mexe.
-- `sem_reserva`: o que esta escolha tirou não vai para o lugar de um plano que saia mais tarde: não é deste vídeo, ou está mal. Só vem quando é verdade.
+- `saiu`: se o que esta escolha tirou pode ir para o lugar de um plano que saia mais tarde. `repete` (mostra o mesmo que outro que ficou): só à falta de melhor. `nao_serve`
+  (não é deste vídeo, ou está mal): nunca. Vazio: pode.
 - `habito`: que género de escolha é (`ordem`, `aparar`, `silencio`, `pausas`, `marca:<nome>`), para aprender com o que o Davi lhe
   muda. Vazio = não conta. O que se aprende fica em `aprendido.json`, na pasta de dados do editor, e nunca sai do computador.
 - Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da

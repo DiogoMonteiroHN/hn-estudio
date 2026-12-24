@@ -301,7 +301,7 @@ fn dos_que_se_repetem_troca_se_um_e_nao_por_outro_igual() {
     let mut m = Montagem { ordem: vec![1, 2, 3, 4, 7], cenas: vec![cena(&[1]), cena(&[2, 7]), cena(&[3]), cena(&[4])], ..Default::default() };
     publicidade::acertar(&p, &v, &mut m, &BTreeSet::new());
     let p = assentar(com(&p, montar::aplicar(&p, &v, &m, true).unwrap()), &[]);
-    assert!(p.corte.sugestoes.iter().any(|s| s.bruto_id == "b6" && s.motivo == ERA_REPETIDO), "o motivo por que se escolhe a reserva mudou de nome");
+    assert!(p.ia.decisoes.iter().any(|d| d.saiu == "repete" && p.corte.sugestoes.iter().any(|s| s.bruto_id == "b6" && d.sugestao_ids.contains(&s.id))));
     assert_eq!(brutos(&p), ["b0", "b1", "b2", "b3"]);
     // Diz o mesmo dos dois lados: é um defeito só, no segundo.
     let d = visto(&p, |k, _, o| o.repete = [0, 3, 2, 0][k]);
@@ -534,17 +534,20 @@ fn uma_ponta_ma_encurta_se_mesmo_num_par_que_se_repete() {
 fn o_que_nao_e_deste_video_nao_serve_de_reserva() {
     let p = material(6);
     let v = montar::pedacos(&p, &a());
-    let entra = |serve: bool| {
-        let fora = vec![montar::Fora { pedacos: vec![5, 6], titulo: "Tirei as estrelinhas à noite".into(), porque: "É outra festa".into(), serve }];
+    let entra = |saiu: &str| {
+        let fora = vec![montar::Fora { pedacos: vec![5, 6], titulo: "Tirei as estrelinhas à noite".into(), porque: "É outra festa".into(), saiu: saiu.into() }];
         let m = Montagem { ordem: vec![1, 2, 3, 4], fora, ..Default::default() };
         let q = assentar(com(&p, montar::aplicar(&p, &v, &m, true).unwrap()), &[]);
-        assert_eq!(q.ia.decisoes.iter().find(|d| d.titulo.starts_with("Tirei as estrelinhas")).unwrap().sem_reserva, !serve);
+        assert_eq!(q.ia.decisoes.iter().find(|d| d.titulo.starts_with("Tirei as estrelinhas")).unwrap().saiu, if saiu == "a_mais" { "" } else { saiu });
         let r = corrigir(&q, &visto(&q, |k, _, o| if k == 2 { o.repete = 2 }), &a());
         r.projecto.map(|x| brutos(&assentar(x, &[])))
     };
-    let com_ela = entra(true).expect("havia reserva");
+    let com_ela = entra("a_mais").expect("havia reserva");
     assert!(com_ela.iter().any(|b| b == "b4" || b == "b5"), "{com_ela:?}");
-    assert_eq!(entra(false).unwrap(), ["b0", "b1", "b3"], "sai o que se repete, e não entra o que não é deste vídeo");
+    // Trocar um plano que se repete por outro que saiu por se repetir não corrige nada.
+    for saiu in ["nao_serve", "repete"] {
+        assert_eq!(entra(saiu).unwrap(), ["b0", "b1", "b3"], "sai o que se repete, e não entra outro que não serve");
+    }
 }
 
 #[test]
@@ -580,4 +583,20 @@ fn sem_reserva_o_plano_sai_se_o_video_nao_ficar_curto() {
     assert_eq!(brutos(&q).len(), 6);
     let poucos = montado("tecnica", 5);
     assert!(corrigir(&poucos, &visto(&poucos, |k, _, o| if k == 2 { o.repete = 2 }), &a()).projecto.is_none());
+}
+
+/// Num plano estragado, uma repetição ainda é melhor do que ele, mas só se o vídeo não puder passar sem os dois.
+#[test]
+fn uma_repeticao_so_entra_no_lugar_de_um_plano_estragado_se_ele_fizer_falta() {
+    let monta = |n: u32| {
+        let p = material(n as usize + 1);
+        let v = montar::pedacos(&p, &a());
+        let fora = vec![montar::Fora { pedacos: vec![n + 1], titulo: "Tirei uma repetição".into(), porque: "Mostra o mesmo".into(), saiu: "repete".into() }];
+        let aparar = (1..=n).map(|pedaco| montar::Aparo { pedaco, de: 5.0, ate: 7.0 }).collect();
+        let mut q = assentar(com(&p, montar::aplicar(&p, &v, &Montagem { ordem: (1..=n).collect(), aparar, fora, ..Default::default() }, true).unwrap()), &[]);
+        q.ia.planos.iter_mut().take(n as usize).for_each(|x| x.fraco = vec![Trecho { inicio_ms: 0, fim_ms: 10_000 }]);
+        let feito = corrigir(&q, &visto(&q, tudo_com_maos(2)), &a()).feito;
+        feito.join("")
+    };
+    assert_eq!((monta(6).as_str(), monta(7).as_str()), ("Troquei um plano em que se viam mãos", "Tirei um plano em que se viam mãos"));
 }

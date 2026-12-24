@@ -339,9 +339,9 @@ pub struct Fora {
     pub titulo: String,
     /// Porquê, numa frase.
     pub porque: String,
-    /// Um deles pode ir para o lugar de um plano que saia mais tarde com defeito: `true` se saíram só por haver outro igual ou por não caberem,
-    /// `false` se não são deste vídeo, estão escuros demais ou têm outra coisa errada.
-    pub serve: bool,
+    /// Diz se um deles pode ir mais tarde para o lugar de um plano com defeito: `a_mais` (eram bons e só não couberam), `repete` (mostram o mesmo que
+    /// um que ficou) ou `nao_serve` (não são deste vídeo, estão escuros demais ou têm outra coisa errada).
+    pub saiu: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -383,7 +383,7 @@ enquanto isso (combinar o plano, «já está a gravar?», conversa de quem filma
 \n\
 Cada pedaço aparece em `ordem` ou em `fora`, nunca nos dois. Em `fora`, junta os que saem pelo mesmo motivo; `titulo` e \
 `porque` são para o Davi ler, em português de Portugal, concretos e curtos, sem falar de números de pedaços. Não juntes no mesmo motivo os que \
-eram bons e só não couberam com os que não são deste vídeo: `serve` diz quais podem ser precisos mais tarde. Em `perguntas`, só \
+eram bons, os que repetem outro e os que não são deste vídeo: `saiu` diz quais podem ser precisos mais tarde. Em `perguntas`, só \
 o que muda o vídeo e que não consegues saber pelas imagens nem pela fala; quase sempre fica vazio. `capitulos`, \
 `frases` e `cenas` ficam vazios, a não ser que o objectivo os peça.\n\
 \n\
@@ -662,7 +662,7 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
 
     // O que fica de fora, pelos motivos da IA; o que ela não explicou junta-se no fim.
     let mut fora: Vec<usize> = (0..n).filter(|i| !ordem.contains(i)).collect();
-    let mut grupos: Vec<(String, String, Vec<usize>, bool)> = Vec::new();
+    let mut grupos: Vec<(String, String, Vec<usize>, &str)> = Vec::new();
     if !postos.is_empty() {
         let dele: Vec<usize> = postos.iter().map(|x| x.0).collect();
         fora.retain(|i| !dele.contains(i));
@@ -699,7 +699,7 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
             let porque = format!("Ia por cima de quem fala, mas {porque}.");
             match grupos.iter_mut().find(|g| g.1 == porque) {
                 Some(g) => g.2.push(i),
-                None => grupos.push(("Deixei planos de fora".into(), porque, vec![i], true)),
+                None => grupos.push(("Deixei planos de fora".into(), porque, vec![i], "a_mais")),
             }
         }
     }
@@ -708,18 +708,18 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         fora.retain(|i| !dele.contains(i));
         if !dele.is_empty() {
             let titulo = curto(g.titulo.trim().trim_end_matches('.'), 60);
-            grupos.push((if titulo.is_empty() { "Deixei planos de fora".into() } else { titulo }, frase(&g.porque), dele, g.serve));
+            grupos.push((if titulo.is_empty() { "Deixei planos de fora".into() } else { titulo }, frase(&g.porque), dele, &g.saiu));
         }
     }
     fora.retain(|&i| v[i].pausa.is_none()); // os silêncios saem com as outras pausas
     if !fora.is_empty() {
-        grupos.push(("Deixei planos de fora".into(), "Não faziam falta para esta duração.".into(), fora, true));
+        grupos.push(("Deixei planos de fora".into(), "Não faziam falta para esta duração.".into(), fora, "a_mais"));
     }
-    for (titulo, porque, dele, serve) in grupos {
+    for (titulo, porque, dele, saiu) in grupos {
         let x: Vec<&Pedaco> = dele.iter().map(|&i| &v[i]).collect();
         let dura: i64 = x.iter().map(|x| x.dura()).sum();
         let mut d = decisao(titulo, viu(&x), ouviu(&x), format!("Saíram {}. {porque}", seg(dura)).trim().into());
-        d.sem_reserva = !serve;
+        d.saiu = if matches!(saiu, "repete" | "nao_serve") { saiu.into() } else { String::new() };
         d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, &d.titulo, EstadoSugestao::Aceite)).collect();
         feitas.push(d);
     }
@@ -1008,7 +1008,7 @@ pub(super) mod testes {
         Montagem {
             ordem: vec![b1, 1, 2, 3, 4, 2, 99, 0], // repetidos e números que não existem não contam
             porque_da_ordem: "o resultado prende logo".into(),
-            fora: vec![Fora { pedacos: vec![1, 5, 77], titulo: "Tirei a espera na lâmpada.".into(), porque: "Não se vê nada de novo".into(), serve: true }],
+            fora: vec![Fora { pedacos: vec![1, 5, 77], titulo: "Tirei a espera na lâmpada.".into(), porque: "Não se vê nada de novo".into(), saiu: "a_mais".into() }],
             aparar: vec![Aparo { pedaco: b1, de: 1.0, ate: 4.0 }, Aparo { pedaco: 1, de: 1.0, ate: 2.0 }],
             ..Default::default()
         }
@@ -1246,7 +1246,7 @@ pub(super) mod testes {
             let fora = v.iter().position(|x| x.ouve.starts_with("primeiro")).unwrap() as u32 + 1;
             Montagem {
                 ordem: (1..=v.len() as u32).rev().filter(|&i| i != fora).collect(),
-                fora: vec![Fora { pedacos: vec![fora], titulo: "Tirei uma frase".into(), porque: "Não acrescenta".into(), serve: true }],
+                fora: vec![Fora { pedacos: vec![fora], titulo: "Tirei uma frase".into(), porque: "Não acrescenta".into(), saiu: "a_mais".into() }],
                 ..Default::default()
             }
         };
