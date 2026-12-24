@@ -90,7 +90,8 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
 export function aparencia(c: Camada, t: number): { opacidade: number; subida: number } | null {
   if (t < c.inicio_ms || t > c.fim_ms) return null;
   if (c.fixa) return c.salta?.some(([de, ate]) => t >= de && t <= ate) ? null : { opacidade: 1, subida: 0 };
-  const entrada = Math.min(1, (t - c.inicio_ms) / (c.escuro ? Math.min(ENTRADA_ESCURA_MS, ((c.fim_ms - c.inicio_ms) * 2) / 5) : TRANSICAO_MS));
+  // O que abre o vídeo já lá está inteiro na primeira imagem, que é a que fica de capa.
+  const entrada = c.inicio_ms === 0 && !c.fecho ? 1 : Math.min(1, (t - c.inicio_ms) / (c.escuro ? Math.min(ENTRADA_ESCURA_MS, ((c.fim_ms - c.inicio_ms) * 2) / 5) : TRANSICAO_MS));
   const saida = c.fecho ? 1 : Math.min(1, (c.fim_ms - t) / TRANSICAO_MS);
   return { opacidade: Math.min(entrada, saida), subida: c.fecho ? 0 : 100 * SUBIDA * (1 - entrada) ** 3 };
 }

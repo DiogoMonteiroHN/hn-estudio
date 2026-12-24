@@ -44,6 +44,10 @@ pub struct Camada {
 }
 
 impl Camada {
+    /// O que abre o vídeo já lá está inteiro na primeira imagem, que é a que fica de capa.
+    fn abre(&self) -> bool {
+        self.inicio_ms == 0 && !self.fecho
+    }
     fn entrada_ms(&self) -> i64 {
         if self.escuro { ENTRADA_ESCURA_MS.min((self.fim_ms - self.inicio_ms) * 2 / 5) } else { TRANSICAO_MS }
     }
@@ -206,15 +210,16 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
             *actual = format!("s{i}");
             return;
         }
-        let (ini, entra) = (seg(x.inicio_ms), seg(x.entrada_ms()));
+        let ini = seg(x.inicio_ms);
+        let entrar = if x.abre() { String::new() } else { format!(",fade=t=in:st=0:d={}:alpha=1", seg(x.entrada_ms())) };
         // O fecho fica até ao fim do ficheiro; os outros também saem.
         let sair = if x.fecho { String::new() } else { format!(",fade=t=out:st={}:d={t}:alpha=1", seg(x.fim_ms - x.inicio_ms - TRANSICAO_MS)) };
         // Matriz 709 explícita: sem ela o ffmpeg passava o PNG para YUV em BT.601 e as cores da marca saíam desviadas.
         g.push(format!(
-            "[{}:v]format=rgba,fade=t=in:st=0:d={entra}:alpha=1{sair},scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS-STARTPTS+{ini}/TB[m{i}]",
+            "[{}:v]format=rgba{entrar}{sair},scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS-STARTPTS+{ini}/TB[m{i}]",
             primeira + i
         ));
-        let y = if x.fecho { "0".into() } else { format!("{subida:.2}*pow(1-clip((t-{ini})/{t},0,1),3)") };
+        let y = if x.fecho || x.abre() { "0".into() } else { format!("{subida:.2}*pow(1-clip((t-{ini})/{t},0,1),3)") };
         // O fecho não tem fim no filtro: a última imagem do ficheiro não pode ficar sem ele por um arredondamento.
         let quando = if x.fecho { format!("gte(t,{ini})") } else { format!("between(t,{ini},{})", seg(x.fim_ms)) };
         let fim = if x.fecho { "repeat" } else { "pass" };
