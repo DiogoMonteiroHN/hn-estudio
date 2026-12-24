@@ -70,6 +70,10 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const agora = await deAgora();
   const publicidade = ePublicidade(agora);
   if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+  // A montagem guardou o recorte que abria a de antes; num vídeo que já não é de publicidade, não abre com ele.
+  if (!publicidade && !a.outraVez && clipQueAbre(agora) && podeAbrirNaTextura(agora)) {
+    await passo("A abrir com o primeiro plano", "O vídeo ainda abre no pormenor da textura", () => mudarCorte("Abrir com o primeiro plano", (q) => comAbertura(q, null)).then(() => undefined));
+  }
   // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
   // Na segunda passagem fica a que lá está: a que a IA mandou tirar não volta.
   if (publicidade && !a.outraVez) {

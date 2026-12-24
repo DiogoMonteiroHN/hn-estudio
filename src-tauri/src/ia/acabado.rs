@@ -311,8 +311,9 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
         clip_id: x.clip.id.clone(),
         trecho: TrechoDoBruto { bruto_id: x.clip.bruto_id.clone(), inicio_ms: de, fim_ms: ate },
         o_que: if o_que.is_empty() { por_dizer(tipo).into() } else { o_que.into() },
-        estado: String::new(),
+        ..Default::default()
     };
+    let estragado = |k: usize| r.planos.iter().find(|o| o.plano as usize == k + 1).is_some_and(|o| [&o.maos, &o.desfocado, &o.a_tremer, &o.cortado].iter().any(|l| !l.is_empty()));
     for (k, x) in planos.iter().enumerate() {
         let minhas = primeira..primeira + x.imagens.len() as u32;
         primeira = minhas.end;
@@ -348,14 +349,20 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
         if !frase.is_empty() {
             v.push(novo(x, "frase", x.imagens[frase[0]], trecho_mau(x, &frase), &a_dizer()));
         }
-        // Dos dois que se repetem, sai o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
+        // Dos dois que se repetem, sai o que tem mais defeitos; sem isso, o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
         if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len() && !x.abre && !planos[j].abre) {
             let (a, b) = (k.min(outro), k.max(outro));
-            let sai = if planos[b].responde && !(b + 1 == planos.len() && a > 0 && planos[a].responde) { b } else { a };
+            let mau = [a, b].into_iter().filter(|&j| planos[j].responde && estragado(j)).collect::<Vec<_>>();
+            let sai = match mau[..] {
+                [so] => so,
+                _ if planos[b].responde && !(b + 1 == planos.len() && a > 0 && planos[a].responde) => b,
+                _ => a,
+            };
             if !repetidos.contains(&sai) {
                 repetidos.push(sai);
-                let x = &planos[sai];
-                v.push(novo(x, "repetido", x.inicio_ms, (x.clip.entrada_ms, x.clip.saida_ms), ""));
+                let (x, y) = (&planos[sai], &planos[a + b - sai].clip);
+                let outro = Some(TrechoDoBruto { bruto_id: y.bruto_id.clone(), inicio_ms: y.entrada_ms, fim_ms: y.saida_ms });
+                v.push(Defeito { outro, ..novo(x, "repetido", x.inicio_ms, (x.clip.entrada_ms, x.clip.saida_ms), "") });
             }
         }
     }
@@ -383,7 +390,9 @@ pub fn corrigir(p: &Projecto, defeitos: &[Defeito], a: &Afinacao) -> Corrigido {
     }
     let mut q = p.clone();
     let mut vistos: Vec<&str> = Vec::new();
-    for d in defeitos.iter().filter(|d| d.estado.is_empty()) {
+    // Primeiro o que está estragado: ao sair, pode já não haver nada que se repita.
+    let (so_repete, estraga): (Vec<&Defeito>, Vec<&Defeito>) = defeitos.iter().filter(|d| d.estado.is_empty()).partition(|d| d.tipo == "repetido");
+    for d in estraga.into_iter().chain(so_repete) {
         let Some(clip) = clips_de_video(p).into_iter().find(|c| c.id == d.clip_id).filter(|_| !vistos.contains(&d.clip_id.as_str())) else { continue };
         vistos.push(&d.clip_id);
         let dele = |x: &Defeito| x.clip_id == clip.id && x.estado.is_empty();
@@ -395,13 +404,27 @@ pub fn corrigir(p: &Projecto, defeitos: &[Defeito], a: &Afinacao) -> Corrigido {
         }
         let da_imagem = |x: &Defeito| dele(x) && matches!(x.tipo.as_str(), "maos" | "desfocado" | "a_tremer" | "cortado" | "plano_errado" | "repetido");
         let quais: Vec<&Defeito> = defeitos.iter().filter(|x| da_imagem(x)).collect();
-        if let Some(fez) = corrigir_plano(&mut q, &clip, &quais, a) {
+        if let [Defeito { outro: Some(t), .. }] = quais[..] {
+            if !ainda_se_ve(&q, t, a) {
+                continue; // já não repete nada (`ondeSeVe`, em `src/ecras/ia/visto.ts`)
+            }
+        }
+        // O que se vê mal noutros planos, ou lá repete, também não serve de reserva a este: nem o que já saiu nesta volta.
+        let doutros: Vec<&TrechoDoBruto> = defeitos.iter().filter(|x| x.clip_id != clip.id && !matches!(x.tipo.as_str(), "frase" | "por_medir")).map(|x| &x.trecho).collect();
+        if let Some(fez) = corrigir_plano(&mut q, &clip, &quais, &doutros, a) {
             r.defeitos.iter_mut().filter(|x| da_imagem(x)).for_each(|x| x.estado = "corrigido".into());
             r.feito.push(fez);
         }
     }
     r.projecto = (!r.feito.is_empty()).then_some(q);
     r
+}
+
+/// Ainda há no vídeo um plano com pelo menos metade disto, sem contar com o recorte que abre.
+fn ainda_se_ve(q: &Projecto, t: &TrechoDoBruto, a: &Afinacao) -> bool {
+    let mut sem_abertura = q.clone();
+    sem_abertura.ia.decisoes.retain(|d| d.abre.is_none());
+    pedir::mesa(&sem_abertura, a).clips.iter().any(|c| c.bruto_id == t.bruto_id && 2 * em_comum((c.entrada_ms, c.saida_ms), (t.inicio_ms, t.fim_ms)) >= (t.fim_ms - t.inicio_ms).min(c.saida_ms - c.entrada_ms))
 }
 
 /// Tira a frase que a IA pôs neste plano, e não a volta a propor. A que o Davi escreveu fica.
@@ -449,13 +472,16 @@ fn por_causa(tipo: &str) -> &'static str {
     }
 }
 
-fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], a: &Afinacao) -> Option<String> {
+fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros: &[&TrechoDoBruto], a: &Afinacao) -> Option<String> {
     let causa = por_causa(&defeitos.first()?.tipo);
     if let Some(d) = q.ia.abertura(&clip.id) {
         // Não há reserva para o recorte que abre: sai, e o vídeo abre com o primeiro plano. «Voltar a pôr» trá-lo de volta.
         let id = d.id.clone();
         let do_davi = d.trancada || q.imagem.clips.iter().find(|i| i.clip_id == clip.id).is_some_and(|i| i.parada || i.movimento.as_ref().is_some_and(|m| m.por != "montagem"));
-        q.ia.decisoes.iter_mut().filter(|d| d.id == id && !do_davi).for_each(|d| d.estado = "desfeita".into());
+        for d in q.ia.decisoes.iter_mut().filter(|d| d.id == id && !do_davi) {
+            d.estado = "desfeita".into();
+            d.abre.iter_mut().for_each(|x| x.tirou_a_ia = true);
+        }
         return (!do_davi).then(|| format!("Tirei o recorte que abria o vídeo, {causa}"));
     }
     let repetido = defeitos.iter().any(|d| d.tipo == "repetido");
@@ -497,7 +523,7 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], a: &Afin
         if q.motion.pecas.iter().any(|x| x.por != "ia" && x.elemento.ligado && x.bruto_id == clip.bruto_id && (clip.entrada_ms - 1500..clip.saida_ms).contains(&x.no_bruto_ms)) {
             return None;
         }
-        let nova = reserva(q, &solto, &mesa, k, &maus, repetido, a)?;
+        let nova = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a)?;
         let entra = montar::pedaco(q, &nova.bruto_id, nova.inicio_ms, nova.fim_ms);
         d.titulo = format!("Troquei um plano {causa}");
         d.fez = format!("No lugar dele ficou outro: {}. Vi-o depois do vídeo acabado.", viu(&entra).trim_end_matches('.'));
@@ -526,7 +552,8 @@ fn papel(x: &Pedaco) -> Option<&str> {
 const ERA_REPETIDO: &str = "Fiquei com um plano de cada cenário";
 
 /// O melhor trecho do mesmo papel que não está no vídeo, com a duração do que sai. Sem fala, sem o que não se aproveita, e que o Davi não tenha tirado.
-fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, i64)], repetido: bool, a: &Afinacao) -> Option<TrechoDoBruto> {
+#[allow(clippy::too_many_arguments)]
+fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, i64)], doutros: &[&TrechoDoBruto], repetido: bool, a: &Afinacao) -> Option<TrechoDoBruto> {
     let c = &mesa.clips[k];
     let (inteiro, dura) = ((c.entrada_ms, c.saida_ms), c.saida_ms - c.entrada_ms);
     let sai = montar::pedaco(q, &c.bruto_id, c.entrada_ms, c.saida_ms);
@@ -543,6 +570,7 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
             continue;
         }
         let mut fora: Vec<(i64, i64)> = x.planos.iter().flat_map(|y| y.a_evitar()).collect();
+        fora.extend(doutros.iter().filter(|t| t.bruto_id == x.bruto_id).map(|t| (t.inicio_ms, t.fim_ms)));
         if proprio {
             fora.extend(if nada_bom { vec![inteiro] } else { maus.to_vec() });
         }

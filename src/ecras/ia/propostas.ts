@@ -1,7 +1,9 @@
 // As versões do mesmo material: escolher uma, ou trazer um plano de outra. Só funções puras.
 import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Projecto } from "../corte/projecto";
+import { semOCorrigido } from "./decisoes.ts";
 import { comPlanoNoVideo } from "./juntar.ts";
+import { comORecorteDeAntes } from "./publicidade.ts";
 
 /** O material de que as versões saíram. Se mudar (outro vídeo, outra transcrição), as versões já não servem. */
 export const baseDasPropostas = (p: Projecto) =>
@@ -17,7 +19,7 @@ export function usar(p: Projecto, id: string): Projecto {
     ...p,
     corte: { ...p.corte, sugestoes: x.sugestoes },
     // O enquadramento igual vale para qualquer versão: se ele o desfez, continua desfeito.
-    ia: { ...p.ia, decisoes: [...p.ia.decisoes.filter((d) => d.area === "enquadramento"), ...x.decisoes.filter((d) => d.area !== "enquadramento")], capitulos: x.capitulos, frases: x.frases ?? [], em_uso: id },
+    ia: { ...p.ia, visto: semOCorrigido(p), decisoes: comORecorteDeAntes(p, [...p.ia.decisoes.filter((d) => d.area === "enquadramento"), ...x.decisoes.filter((d) => d.area !== "enquadramento")]), capitulos: x.capitulos, frases: x.frases ?? [], em_uso: id },
     linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false },
   };
 }

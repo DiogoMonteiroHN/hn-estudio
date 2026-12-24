@@ -79,6 +79,8 @@ const escritas = (p: Projecto, c: Clip) => (p.motion.pecas ?? []).filter((x) => 
 export function ondeSeVe(p: Projecto, d: Defeito): number | null {
   const c = clipDoTrecho(p, d);
   if (!c) return null;
+  // Saiu o outro: já não repete nada.
+  if (d.tipo === "repetido" && d.outro && !clipDoTrecho(p, { clip_id: "", trecho: d.outro })) return null;
   if (d.tipo === "frase") {
     const pecas = escritas(p, c);
     const outras = p.legendas.blocos.length > 0 || p.motion.abertura.ligado || p.motion.nome.ligado;
@@ -142,11 +144,20 @@ export const jaSePergunta = (p: Projecto, clip_id: string): boolean =>
 export const aceitar = (p: Projecto, ids: string[]): Projecto =>
   p.ia.visto ? { ...p, ia: { ...p.ia, visto: { ...p.ia.visto, defeitos: p.ia.visto.defeitos.map((d) => (ids.includes(d.id) ? { ...d, estado: "aceite" } : d)) } } } : p;
 
+const TREME = "Parece tremer, e não percebi como o segurar";
+
+/**
+ * O que a IA tinha apontado, ninguém decidiu e continua à vista. Quando ela não responde, é o que se sabe destes planos: `null` = de todos.
+ * O que é do computador fica de fora, porque ele volta a dizê-lo.
+ */
+export const deAntes = (p: Projecto, clips: string[] | null): Defeito[] =>
+  porDecidir(p).filter(({ d, clip_id }) => d.estado === "" && !["por_medir", "mal_filmado"].includes(d.tipo) && d.o_que !== TREME && (clips === null || clips.includes(clip_id))).map(({ d, clip_id, aos_ms }) => ({ ...d, clip_id, aos_ms }));
+
 /** O que o computador já sabe e a IA não vê em imagens paradas: planos a tremer, por medir, ou chumbados antes de montar. */
 export function doComputador(p: Projecto, daIa: Defeito[], novoId: () => string): Defeito[] {
   const daImagem = (c: Clip) => daIa.some((d) => d.clip_id === c.id && d.tipo !== "frase");
   const clips = clipsDeVideo(p);
-  const deAntes = (p.ia.visto?.defeitos ?? []).flatMap((d) => {
+  const malFilmados = (p.ia.visto?.defeitos ?? []).flatMap((d) => {
     const c = d.tipo === "mal_filmado" ? clipDoTrecho(p, d) : undefined;
     return c && !daImagem(c) ? [{ ...d, clip_id: c.id, aos_ms: ondeSeVe(p, d) ?? 0 }] : [];
   });
@@ -157,10 +168,10 @@ export function doComputador(p: Projecto, daIa: Defeito[], novoId: () => string)
     return [{
       id: novoId(), tipo: medido ? "a_tremer" : "por_medir", aos_ms: clip.posicao_ms, clip_id: clip.id,
       trecho: { bruto_id: clip.bruto_id, inicio_ms: clip.entrada_ms, fim_ms: clip.saida_ms },
-      o_que: medido ? "Parece tremer, e não percebi como o segurar" : "Não consegui medir se treme", estado: "",
+      o_que: medido ? TREME : "Não consegui medir se treme", estado: "",
     }];
   });
-  return [...deAntes, ...tremem];
+  return [...malFilmados, ...tremem];
 }
 
 /**

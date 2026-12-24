@@ -441,7 +441,9 @@ fn o_recorte_que_abre_nao_esta_cortado_nem_se_repete_e_se_esta_mal_sai() {
     let como = |p: &Projecto| clips_de_video(p).into_iter().map(|c| (c.bruto_id, c.entrada_ms, c.saida_ms)).collect::<Vec<_>>();
     assert_eq!(como(&q), como(&sem));
     assert_eq!((r.feito.as_slice(), r.defeitos[0].estado.as_str()), (&["Tirei o recorte que abria o vídeo, desfocado".to_string()][..], "corrigido"));
-    assert_eq!(q.ia.decisoes.iter().find(|x| x.id == "abre-1").unwrap().estado, "desfeita", "pode voltar a pôr-se");
+    let tirada = q.ia.decisoes.iter().find(|x| x.id == "abre-1").unwrap();
+    assert_eq!(tirada.estado, "desfeita", "pode voltar a pôr-se");
+    assert!(tirada.abre.as_ref().unwrap().tirou_a_ia, "foi a IA, e não quem edita: outra montagem procura outra textura");
     // Trancado, ou com outra câmara, é do Davi: só se diz.
     let mut dele = p.clone();
     dele.ia.decisoes.iter_mut().find(|x| x.id == "abre-1").unwrap().trancada = true;
@@ -460,4 +462,38 @@ fn com_o_recorte_a_abrir_um_plano_mau_troca_se_da_mesma_maneira() {
         assert_eq!(brutos(&c)[1..], brutos(&q)[..], "plano {k}");
         assert!(c.ia.ordem().iter().filter(|t| t.fim_ms - t.inicio_ms == 1500).count() == 0, "o recorte não entra na ordem dos planos");
     }
+}
+
+/// O que já não serve num plano não entra no lugar de outro, e quem se queixa de um plano que saiu já não tem de que se queixar.
+#[test]
+fn um_plano_que_sai_nao_volta_como_reserva_nem_leva_outro_atras() {
+    // Seis ficheiros e cinco planos: a reserva é só o b5, e o b1 sai por mostrar o mesmo que o b0.
+    let p = montada(&material(6), &[1, 2, 3, 4, 5], &[]);
+    let d = visto(&p, |k, n, o| match k {
+        1 => o.repete = 1,
+        3 => o.maos = n.to_vec(),
+        _ => (),
+    });
+    let (q, r) = corrigida(&p, &d);
+    let ficou = brutos(&q);
+    assert!(!ficou.contains(&"b1".into()) || !ficou.contains(&"b3".into()), "{ficou:?}");
+    assert_eq!(ficou.iter().filter(|b| *b == "b1").count(), usize::from(r.defeitos.iter().any(|x| x.tipo == "repetido" && x.estado.is_empty())), "o que se deu por corrigido já lá não está: {ficou:?} {:?}", r.defeitos);
+    // Repetem-se dois e um deles tem mãos: sai esse, esteja à frente ou atrás, e o limpo fica.
+    let p = montada(&material(8), &[1, 2, 3, 4, 5, 6], &[]);
+    let d = visto(&p, |k, n, o| match k {
+        1 => o.maos = n.to_vec(),
+        4 => o.repete = 2,
+        _ => (),
+    });
+    assert!(d.iter().all(|x| x.trecho.bruto_id == "b1"), "{d:?}");
+    assert_eq!(d.iter().find(|x| x.tipo == "repetido").unwrap().outro.as_ref().unwrap().bruto_id, "b4");
+    let q = brutos(&corrigida(&p, &d).0);
+    assert!(q.contains(&"b4".into()) && !q.contains(&"b1".into()), "{q:?}");
+    // O outro do par já não está no vídeo: não se troca nada.
+    let so = |outro: &str| {
+        let mut x = visto(&p, |k, _, o| if k == 4 { o.repete = 1 });
+        x[0].outro.as_mut().unwrap().bruto_id = outro.into();
+        corrigir(&p, &x, &a()).projecto.is_some()
+    };
+    assert_eq!((so("b0"), so("b7")), (true, false));
 }

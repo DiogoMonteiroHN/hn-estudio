@@ -4,7 +4,11 @@ import { useMemo, useSyncExternalStore } from "react";
 import { corteAcertar, corteMontar } from "./api";
 import { andarNoHistorico, clipsDeVideo, comClips, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
 import { alterarProjecto, type Clip, type Projecto } from "./projecto";
-import { ritmoAcabar, ritmoEncaixar, type Encaixe } from "../ritmo/api"; // ritmo
+import { camaraAteAoFim, comORecorteInteiro } from "../ia/publicidade";
+import { ePublicidade } from "../imagem/acabamento";
+import { ritmoAcabar, ritmoEncaixar, ritmoEntrada, type Encaixe } from "../ritmo/api"; // ritmo
+import { comComeco } from "../ritmo/momentos";
+import { contadas } from "../ritmo/ritmo";
 
 const historicos = new Map<string, Historico>();
 const ouvintes = new Set<() => void>();
@@ -26,24 +30,38 @@ const OUTRA_PECA = "O ficheiro do projecto já é de outra peça; esta mudança 
 const baseDe = (p: Projecto) => JSON.stringify([p.linha_do_tempo, p.ritmo, p.imagem]);
 const aceites = (p: Projecto) => new Set(p.corte.sugestoes.filter((s) => s.estado === "aceite").map((s) => s.id));
 
-export const comEncaixe = (p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto => ({
-  ...comClips(p, e.clips, p.linha_do_tempo.editada_a_mao),
-  ritmo: { ...p.ritmo, acertos: e.acertos },
-});
-
-/** Os clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
-type Montado = Pick<Projecto, "imagem"> & Pick<Encaixe, "clips" | "acertos">;
-async function acabar(p: Projecto, clips: Clip[]): Promise<Montado> {
-  const { cor, imagem } = p.ritmo.visual;
-  if (!p.ritmo.encaixar && !cor && !imagem) return { clips, acertos: [], imagem: p.imagem };
-  const feito = await ritmoAcabar(comClips(p, clips, false));
-  return { clips: clipsDeVideo(feito), acertos: feito.ritmo.acertos, imagem: feito.imagem };
+export function comEncaixe(p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto {
+  const editada = p.linha_do_tempo.editada_a_mao;
+  const q = { ...comClips(p, e.clips, editada), ritmo: { ...p.ritmo, acertos: e.acertos } };
+  return editada ? q : camaraAteAoFim(q);
 }
-const comMontado = (p: Projecto, m: Montado, editada: boolean): Projecto => ({
-  ...comClips(p, m.clips, editada),
-  ritmo: { ...p.ritmo, acertos: m.acertos },
-  imagem: m.imagem,
-});
+
+/** A música a começar no sítio que a conta deu, e os cortes acertados a ela. */
+export const comEntrada = (p: Projecto, { comeco, encaixe }: Awaited<ReturnType<typeof ritmoEntrada>>): Projecto => {
+  const q = comeco ? comComeco(p, comeco) : p;
+  return encaixe ? comEncaixe(q, encaixe) : q;
+};
+
+/** Foi a montagem que pôs a música a entrar com a gama ou com o logótipo. Mudou o sítio deles: ela volta a acertar-se. */
+async function comAMusicaNoSitio(p: Projecto): Promise<Projecto> {
+  if (p.ritmo?.inicio_por !== "montagem" || !p.som.momentos || !ePublicidade(p) || !contadas(p)) return p;
+  // Se a conta falhar, fica onde estava: o corte que se mudou é que não se perde.
+  const r = await ritmoEntrada(p, false).catch(() => null);
+  return r ? comEntrada(p, r) : p;
+}
+/** Quando entra o último plano e quando acaba: é aí que a música bate. */
+const ondeBate = (p: Projecto) => JSON.stringify(clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, c.saida_ms - c.entrada_ms, c.velocidade]));
+
+/** A linha do tempo com estes clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
+type Montado = Pick<Projecto, "linha_do_tempo" | "ritmo" | "imagem">;
+async function montado(p: Projecto, clips: Clip[], editada: boolean): Promise<Montado> {
+  const q = comClips(editada ? p : comORecorteInteiro(p), clips, editada);
+  if (editada) return ondeBate(q) === ondeBate(p) ? q : comAMusicaNoSitio(q);
+  const { cor, imagem } = q.ritmo.visual;
+  const feito = q.ritmo.encaixar || cor || imagem ? await ritmoAcabar(q) : { ...q, ritmo: { ...q.ritmo, acertos: [] } };
+  return comAMusicaNoSitio(camaraAteAoFim(feito));
+}
+const comMontado = (p: Projecto, { linha_do_tempo, ritmo, imagem }: Montado): Projecto => ({ ...p, linha_do_tempo, ritmo, imagem });
 
 export interface Edicao {
   /** Muda o projecto já; entra no desfazer com este nome. */
@@ -79,12 +97,27 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
     if (!depois || !antes) throw new Error(OUTRA_PECA);
     return { antes: antes as Projecto, depois };
   };
+  /** Põe a conta feita sobre `actual`. Se os clips mudarem enquanto se faz (ex.: tirou-se um bruto), refaz-se com os de agora. */
+  const assentar = async (actual: Projecto, conta: (p: Projecto) => Promise<Montado>): Promise<Projecto> => {
+    for (;;) {
+      const base = baseDe(actual);
+      const feito = await conta(actual);
+      let serviu = false;
+      const x = await aplicar((p) => {
+        serviu = baseDe(p) === base;
+        return serviu ? comMontado(p, feito) : p;
+      });
+      if (serviu) return x.depois;
+      actual = x.depois;
+    }
+  };
   const lembrar = (nome: string, antes: Fatia, depois: Fatia) => porHistorico(id, registar(historicos.get(id) ?? HISTORICO_VAZIO, { nome, antes, depois }));
 
   const editar: Edicao["editar"] = (nome, f) =>
     naFila(id, async () => {
       const r = await aplicar(f);
-      lembrar(nome, fatiaDe(r.antes), fatiaDe(r.depois));
+      const depois = ondeBate(r.antes) === ondeBate(r.depois) ? r.depois : await assentar(r.depois, comAMusicaNoSitio);
+      lembrar(nome, fatiaDe(r.antes), fatiaDe(depois));
     });
 
   const mudarCorte: Edicao["mudarCorte"] = (nome, f) =>
@@ -95,34 +128,21 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
       const novos = r.depois.corte.transcricoes
         .filter((t) => !r.antes.corte.transcricoes.some((x) => x.bruto_id === t.bruto_id))
         .map((t) => t.bruto_id);
-      // Se os clips mudarem enquanto se faz a conta (ex.: tirou-se um bruto), refaz-se com os de agora.
-      let actual = r.depois;
-      for (;;) {
-        const base = baseDe(actual);
-        const { clips, avisos } = await corteAcertar(actual, mudadas, novos);
-        const editada = actual.linha_do_tempo.editada_a_mao;
-        const feito = editada ? { clips, acertos: actual.ritmo.acertos, imagem: actual.imagem } : await acabar(actual, clips);
-        let serviu = false;
-        const x = await aplicar((p) => {
-          serviu = baseDe(p) === base;
-          return serviu ? comMontado(p, feito, editada) : p;
-        });
-        if (serviu) {
-          if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
-          return avisos;
-        }
-        actual = x.depois;
-      }
+      let avisos: string[] = [];
+      const depois = await assentar(r.depois, async (p) => {
+        const x = await corteAcertar(p, mudadas, novos);
+        avisos = x.avisos;
+        return montado(p, x.clips, p.linha_do_tempo.editada_a_mao);
+      });
+      if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(depois));
+      return avisos;
     });
 
   const voltarAoAutomatico = () =>
     naFila(id, async () => {
-      const agora = (await aplicar((p) => p)).depois;
-      const montada = await corteMontar(agora);
-      const clips = montada.faixas.find((f) => f.tipo === "video")?.clips ?? [];
-      const feito = await acabar(agora, clips);
-      const r = await aplicar((p) => comMontado(p, feito, false));
-      lembrar("Voltar ao corte automático", fatiaDe(r.antes), fatiaDe(r.depois));
+      const antes = (await aplicar((p) => p)).depois;
+      const depois = await assentar(antes, async (p) => montado(p, (await corteMontar(p)).faixas.find((f) => f.tipo === "video")?.clips ?? [], false));
+      lembrar("Voltar ao corte automático", fatiaDe(antes), fatiaDe(depois));
     });
 
   const encaixar: Edicao["encaixar"] = (nome, aPedido, f) =>

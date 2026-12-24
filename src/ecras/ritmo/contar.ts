@@ -1,10 +1,9 @@
 // Ritmo · Contar as batidas da música de um vídeo e guardá-las nele, e escolher onde ela começa. Usam-no a escolha da música
 // (Batidas.tsx) e o clique que faz o vídeo (ia/acabarOVideo.ts).
-import { comEncaixe, type Edicao } from "../corte/edicaoDoProjecto";
+import { comEntrada, type Edicao } from "../corte/edicaoDoProjecto";
 import { alterarProjecto } from "../corte/projecto";
 import { porMusica } from "../corte/Musica";
 import { bibliotecaLer, receitasLer, ritmoContar, ritmoEntrada } from "./api";
-import { comComeco } from "./momentos";
 import { propostaPara } from "./objectivos";
 import { contadas, musicaDe } from "./ritmo";
 
@@ -50,8 +49,7 @@ export async function entrarComAMusica(ficheiro: string, id: string, edicao: Pic
   let r: Awaited<ReturnType<typeof ritmoEntrada>> = { comeco: null, encaixe: null, porque: null };
   await edicao.transformar("A gama entra com a música", async (x) => {
     r = await ritmoEntrada(x, aPedido);
-    const q = r.comeco ? comComeco(x, r.comeco) : x;
-    return r.encaixe ? comEncaixe(q, r.encaixe) : q;
+    return comEntrada(x, r);
   });
   return r;
 }

@@ -1,5 +1,6 @@
 // As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
-import { comPlanoQueAbre } from "./publicidade.ts";
+import { comORecorteDeAntes, comPlanoQueAbre } from "./publicidade.ts";
+import { ondeSeVe } from "./visto.ts";
 import type { Decisao, Defeito, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto, Visto } from "../corte/projecto";
 
 type Estado = Sugestao["estado"];
@@ -17,11 +18,14 @@ export function trocar(p: Projecto, id: string): Projecto {
   const d = p.ia.decisoes.find((x) => x.id === id);
   if (!d || (d.estado !== "feita" && d.estado !== "desfeita")) return p;
   // Ao desfazer, o recorte saiu do vídeo com a câmara dele: ao voltar, traz a que a escolha guardou.
-  const q = d.abre && d.estado === "desfeita" ? comPlanoQueAbre(p, d.abre) : p;
+  const volta = d.abre && d.estado === "desfeita";
+  const q = d.abre && volta ? comPlanoQueAbre(p, d.abre) : p;
+  const ia = comDecisao(p, id, (x) => ({ ...x, estado: x.estado === "feita" ? "desfeita" : "feita", trancada: false, ...(x.abre && { abre: { ...x.abre, tirou_a_ia: undefined } }) }));
   return {
     ...q,
     corte: comEstado(p, d.sugestao_ids, (s) => (s.estado === "aceite" ? "recusada" : "aceite")),
-    ia: comDecisao(p, id, (x) => ({ ...x, estado: x.estado === "feita" ? "desfeita" : "feita", trancada: false })),
+    // O vídeo só abre com um: volta este, sai o que lá estava.
+    ia: volta ? { ...ia, decisoes: ia.decisoes.filter((x) => x.id === id || !x.abre || x.estado !== "feita") } : ia,
   };
 }
 
@@ -64,9 +68,13 @@ export function semEstesCortes(ia: Ia, ids: string[]): Ia {
 export function comMontagem(p: Projecto, base: Projecto, r: { sugestoes: Sugestao[]; decisoes: Decisao[]; capitulos?: Ia["capitulos"]; frases?: Ia["frases"]; mal_filmado?: TrechoDoBruto[]; menos_mau?: { trecho: TrechoDoBruto; o_que: string } }): Projecto | null {
   const chave = (x: Projecto) => JSON.stringify([x.objectivo, x.brutos.map((b) => b.id), x.corte.sugestoes.map((s) => [s.id, s.estado]), x.ia.decisoes, x.linha_do_tempo.editada_a_mao]);
   if (chave(p) !== chave(base)) return null;
-  const ia: Ia = { ...p.ia, decisoes: r.decisoes, planos: comMalFilmado(p.ia.planos, r.mal_filmado ?? []), capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" };
-  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: r.menos_mau ? { ...ia, visto: comMenosMau(p.ia.visto, r.menos_mau) } : ia };
+  const ia: Ia = { ...p.ia, visto: semOCorrigido(p), decisoes: comORecorteDeAntes(p, r.decisoes), planos: comMalFilmado(p.ia.planos, r.mal_filmado ?? []), capitulos: r.capitulos ?? [], frases: r.frases ?? [], em_uso: "" };
+  return { ...p, corte: { ...p.corte, sugestoes: r.sugestoes }, ia: r.menos_mau ? { ...ia, visto: comMenosMau(ia.visto, r.menos_mau) } : ia };
 }
+
+/** Uma montagem nova deita fora as correcções da anterior: um plano corrigido que ela volte a escolher não é o Davi a desfazer a correcção. */
+export const semOCorrigido = (p: Projecto): Ia["visto"] =>
+  p.ia.visto && { ...p.ia.visto, defeitos: p.ia.visto.defeitos.filter((d) => d.estado !== "corrigido" || ondeSeVe(p, d) !== null) };
 
 /** Um plano que a IA chumbou e entrou por não haver melhor: enquanto estiver no vídeo e ninguém o aceitar, não se diz «pronto» (`visto.ts`). */
 function comMenosMau(visto: Ia["visto"], { trecho, o_que }: { trecho: TrechoDoBruto; o_que: string }): Visto {
@@ -109,10 +117,13 @@ export function comPedido(p: Projecto, base: Projecto, novo: Projecto): Projecto
   };
 }
 
-/** Junta o que se corrigiu no vídeo acabado, visto como estava em `base` (`src-tauri/src/ia/acabado.rs`). `null` se entretanto mudou. */
-export function comCorreccoes(p: Projecto, base: Projecto, novo: Projecto): Projecto | null {
+/**
+ * Junta o que se corrigiu nos planos `ids` do vídeo acabado, visto como estava em `base` (`src-tauri/src/ia/acabado.rs`). `null` se entretanto
+ * mudou, ou se se mexeu num desses planos: a câmara, a velocidade e o resto que lá `do_davi` protege.
+ */
+export function comCorreccoes(p: Projecto, base: Projecto, novo: Projecto, ids: string[]): Projecto | null {
   const chave = (x: Projecto) =>
-    JSON.stringify([x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.ia.frases, x.linha_do_tempo, (x.motion.pecas ?? []).map((y) => [y.id, y.texto, y.por, y.ligado])]);
+    JSON.stringify([x.imagem.clips.filter((i) => ids.includes(i.clip_id)).map((i) => [i.clip_id, i.parada, i.movimento, i.velocidade, i.estabilizar, i.rodas, i.curvas, i.uma_cor, i.camadas, i.separacao]), x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.ia.frases, x.linha_do_tempo, (x.motion.pecas ?? []).map((y) => [y.id, y.texto, y.por, y.ligado])]);
   if (chave(p) !== chave(base)) return null;
   const ficam = new Set((novo.motion.pecas ?? []).map((x) => x.id));
   return {

@@ -697,11 +697,9 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         }
     };
     // Ambiente entre planos e sons das transições (ritmo::desenho), do tamanho do vídeo.
-    let desenho = desenho::para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, ficheiro_da_musica.as_deref(), cancelar)?;
-    let do_desenho: Vec<&PathBuf> = desenho.ambiente.iter().chain(&desenho.sons).collect();
+    let do_ambiente = desenho::ambiente_para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, cancelar)?;
     // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
-    let ambiente = |primeira: usize| desenho.ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
-    let transicoes = |primeira: usize| desenho.sons.as_ref().map(|_| format!("{}{}", desenho.calar, desenho::juntar(primeira + usize::from(desenho.ambiente.is_some()), "transicoes"))).unwrap_or_default();
+    let ambiente = |primeira: usize| do_ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
     let na_medicao = base + usize::from(musica_da_peca.is_some()) + usize::from(pista_dos_sons.is_some());
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
     let medidas_feitas = std::cell::Cell::new(0);
@@ -718,7 +716,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
             }
             None => {
                 entradas_args(&mut c, &[]);
-                do_desenho.iter().for_each(|f| {
+                do_ambiente.iter().for_each(|f| {
                     c.arg("-i").arg(f);
                 });
             }
@@ -732,18 +730,19 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         Ok(medida_do_loudnorm(&stderr).and_then(|m| Some((m.input_i.parse().ok()?, m.input_tp.parse().ok()?))))
     };
     let medir = |entrada: Option<&Path>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
+    let medir_camara = |antes: &str| medir(None, &grafo_som(&format!("{}{antes}loudnorm=print_format=json", ambiente(na_medicao))));
+    // A voz mede-se só onde há palavras; sem fala, a música é o som principal.
+    let voz = match musica::so_a_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms).filter(|_| musica_da_peca.is_some()) {
+        Some(so_fala) => musica::e_voz(medir_camara(&so_fala)?),
+        None => None,
+    };
+    let sons = desenho::sons_para_exportar(p, &clips, duracao_ms, pasta_tmp, musica_da_peca.map(|_| voz.is_some()), ficheiro_da_musica.as_deref(), cancelar)?;
+    let do_desenho: Vec<&PathBuf> = do_ambiente.iter().chain(&sons.ficheiro).collect();
+    let transicoes = |primeira: usize| sons.ficheiro.as_ref().map(|_| format!("{}{}", sons.calar, desenho::juntar(primeira + usize::from(do_ambiente.is_some()), "transicoes"))).unwrap_or_default();
     let com_musica = match musica_da_peca {
         Some(m) => {
             // Num vídeo de publicidade a música acaba no logótipo, e não com o cartão.
             let acaba = crate::ritmo::momentos::acaba(p);
-            let medir_camara = |antes: &str| {
-                medir(None, &grafo_som(&format!("{}{antes}loudnorm=print_format=json", ambiente(na_medicao))))
-            };
-            // A voz mede-se só onde há palavras; sem fala, a música é o som principal.
-            let voz = match musica::so_a_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms) {
-                Some(so_fala) => musica::e_voz(medir_camara(&so_fala)?),
-                None => None,
-            };
             let medidas = musica::Medidas {
                 camara: match voz {
                     Some(v) => musica::SomDaCamara::Voz(v),

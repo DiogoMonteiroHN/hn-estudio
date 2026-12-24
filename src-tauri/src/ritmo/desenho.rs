@@ -85,7 +85,9 @@ pub fn caudas(p: &Projecto, clips: &[Clip]) -> Vec<Cauda> {
 
 /// Onde alguém fala no vídeo (ms): a voz dos brutos, as vozes postas por cima, e os planos ainda por ouvir, onde pode haver.
 pub(super) fn onde_se_fala(p: &Projecto, clips: &[Clip], total_ms: i64) -> Vec<(i64, i64)> {
-    let mut v = musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), total_ms);
+    // Quem fala nos planos cala-se com eles: a folga à volta da última palavra não entra pelo cartão da marca.
+    let dos_planos: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
+    let mut v = musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), total_ms.min(dos_planos));
     v.extend(soltos::vozes(p));
     let mut t = 0;
     for c in clips {
@@ -275,11 +277,11 @@ fn sons_por_cima(p: &Projecto, passagens: &[Passagem], plano: &Plano, musica: Op
     Ok(v)
 }
 
-/// As faixas para a exportação, escritas em `pasta`: o ambiente e os sons por cima. `None` = não há nada a juntar.
-pub struct Faixas {
-    pub ambiente: Option<PathBuf>,
-    pub sons: Option<PathBuf>,
-    /// O que cala o resto antes de certos cortes, já escrito para o grafo: vai antes de se juntarem os `sons`.
+/// Os sons por cima, para a exportação.
+pub struct Sons {
+    /// `None` = não há nenhum.
+    pub ficheiro: Option<PathBuf>,
+    /// O que cala o resto antes de certos cortes, já escrito para o grafo: vai antes de se juntarem os sons.
     pub calar: String,
 }
 
@@ -287,21 +289,26 @@ fn ha_palavras(p: &Projecto, total_ms: i64) -> bool {
     !musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), total_ms).is_empty()
 }
 
-pub fn para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, som_de: &dyn Fn(&str) -> Option<PathBuf>, musica: Option<&Path>, cancelar: &AtomicBool) -> Result<Faixas, String> {
-    let fazer = |v: Vec<Pedaco>, nome: &str| -> Result<Option<PathBuf>, String> {
-        if v.is_empty() {
-            return Ok(None);
-        }
-        let f = pasta.join(nome);
-        gravar(&v, total_ms, &f, &SEM_PERDAS, cancelar).map(|_| Some(f))
-    };
+fn fazer(v: Vec<Pedaco>, total_ms: i64, f: PathBuf, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+    if v.is_empty() {
+        return Ok(None);
+    }
+    gravar(&v, total_ms, &f, &SEM_PERDAS, cancelar).map(|_| Some(f))
+}
+
+/// O ambiente que passa de um plano para o outro. Faz-se antes dos sons por cima: a voz mede-se com ele.
+pub fn ambiente_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, som_de: &dyn Fn(&str) -> Option<PathBuf>, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+    fazer(pedacos_das_caudas(&caudas(p, clips), som_de, cancelar)?, total_ms, pasta.join("ambiente.flac"), cancelar)
+}
+
+/// `com_voz` = a música está por baixo de uma voz: diz-o a mistura, que a mediu. `None` = não há música, e vale haver palavras.
+pub fn sons_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, com_voz: Option<bool>, musica: Option<&Path>, cancelar: &AtomicBool) -> Result<Sons, String> {
     let fala = onde_se_fala(p, clips, total_ms);
     let passagens = passagens(p, &fala);
-    let plano = momentos::plano(p, clips, &fala, ha_palavras(p, total_ms));
-    Ok(Faixas {
+    let plano = momentos::plano(p, clips, &fala, com_voz.unwrap_or_else(|| ha_palavras(p, total_ms)));
+    Ok(Sons {
         calar: calar(&silencios(&passagens)),
-        ambiente: fazer(pedacos_das_caudas(&caudas(p, clips), som_de, cancelar)?, "ambiente.flac")?,
-        sons: fazer(sons_por_cima(p, &passagens, &plano, musica, &fala)?, "transicoes.flac")?,
+        ficheiro: fazer(sons_por_cima(p, &passagens, &plano, musica, &fala)?, total_ms, pasta.join("transicoes.flac"), cancelar)?,
     })
 }
 
@@ -324,7 +331,9 @@ pub(super) fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoN
     let total: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
     // Os momentos vão até ao fim do cartão da marca; o resto acaba com os planos.
     let com_cartao = total + motion::fecho_ms(p);
-    let plano = momentos::plano(p, &clips, &onde_se_fala(p, &clips, com_cartao), ha_palavras(p, com_cartao));
+    // A mesma conta da música no visor: palavras que a transcrição inventou no ruído da sala não são uma voz.
+    let com_voz = ha_palavras(p, com_cartao) && (!momentos::pela_musica(p) || musica::e_voz(musica::voz_nas_copias(pasta, p)?).is_some());
+    let plano = momentos::plano(p, &clips, &onde_se_fala(p, &clips, com_cartao), com_voz);
     let total = if plano.vazio() { total } else { com_cartao };
     let fala = onde_se_fala(p, &clips, total);
     let (caudas, passagens) = (caudas(p, &clips), passagens(p, &fala));

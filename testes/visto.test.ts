@@ -245,9 +245,13 @@ test("a verificação final lê o que a IA chumbou e se alguém viu o vídeo", a
 test("as correcções só entram no vídeo que a IA viu", () => {
   const p = montado(["b0", "b1"]);
   const novo = { ...montado(["b0", "r"]), ia: p.ia };
-  assert.deepEqual(comCorreccoes(p, p, novo)?.corte.sugestoes.map((s) => s.id), ["b0", "r"]);
-  assert.equal(comCorreccoes(montado(["b1", "b0"]), p, novo), null);
-  assert.ok(comCorreccoes({ ...p, som: { x: 1 } } as unknown as P, p, novo), "a música pode ter mudado");
+  assert.deepEqual(comCorreccoes(p, p, novo, ["c-b1"])?.corte.sugestoes.map((s) => s.id), ["b0", "r"]);
+  assert.equal(comCorreccoes(montado(["b1", "b0"]), p, novo, ["c-b1"]), null);
+  assert.ok(comCorreccoes({ ...p, som: { x: 1 } } as unknown as P, p, novo, ["c-b1"]), "a música pode ter mudado");
+  // Pôs a câmara parada num plano enquanto a IA via o vídeo: esse não se troca.
+  const parou = (id: string) => ({ ...p, imagem: { ...p.imagem, clips: p.imagem.clips.map((x) => (x.clip_id === id ? { ...x, parada: true } : x)) } }) as P;
+  assert.equal(comCorreccoes(parou("c-b1"), p, novo, ["c-b1"]), null);
+  assert.ok(comCorreccoes(parou("c-b0"), p, novo, ["c-b1"]), "noutro plano, não atrapalha");
 });
 
 test("o recorte que abre o vídeo e o plano de onde sai não trocam os defeitos", () => {
@@ -272,4 +276,60 @@ test("o recorte que abre o vídeo e o plano de onde sai não trocam os defeitos"
   const depois = { ...curto, linha_do_tempo: { ...curto.linha_do_tempo, faixas: [{ ...curto.linha_do_tempo.faixas[0], clips: [...curto.linha_do_tempo.faixas[0].clips, { ...clip("b1", 3), id: "c-novo", saida_ms: 2400 }] }] } } as P;
   assert.deepEqual(mudados(curto, depois), ["c-novo"]);
   assert.deepEqual(mudados(p, p), []);
+});
+
+test("se a IA não responde, o que ela já tinha apontado fica", async () => {
+  const p = montado(["b0", "b1"]);
+  const apontado = editor(p, [resposta(defeito("b0", "desfocado"), defeito("b1"))]);
+  await soVer(apontado.maos);
+  const faltam = (q: P) => porDecidir(q).map((x) => x.d.tipo);
+  for (const falha of ["sem ligação", { defeitos: [], por_ver: [], porque: "A IA respondeu a meio", custou: 0.04 }]) {
+    const e = editor(apontado.p, [falha]);
+    await soVer(e.maos);
+    assert.deepEqual([faltam(e.p), e.juizo().estado], [["desfocado", "maos"], "nao_visto"]);
+  }
+  const sem = editor(apontado.p, []);
+  await verECorrigir(false, sem.maos);
+  assert.deepEqual(faltam(sem.p), ["desfocado", "maos"]);
+  // Só não respondeu por um: desse vale o que disse antes, até o voltar a ver.
+  const a_meio = { ...resposta(), por_ver: ["c-b1"], porque: "A IA não respondeu por 1 plano" };
+  const e = editor(apontado.p, [a_meio]);
+  await soVer(e.maos);
+  assert.deepEqual(faltam(e.p), ["maos"]);
+  const viu = editor(apontado.p, [a_meio, resposta()]);
+  await verECorrigir(true, viu.maos);
+  assert.deepEqual([faltam(viu.p), viu.titulo()], [[], "O vídeo está pronto"]);
+});
+
+test("deu-se por corrigido e ainda lá está: não passa por aceite", async () => {
+  // A reserva do segundo foi o plano que o primeiro tinha acabado de deitar fora.
+  const troca: Maos["corrigir"] = async (p, d) => ({ projecto: { ...montado(["b0", "b1", "r"]), ia: p.ia }, defeitos: d.map((x) => ({ ...x, estado: "corrigido" })), feito: ["Troquei 2 planos"] });
+  const e = comCorte(editor(montado(["b0", "b1", "b2"]), [resposta(defeito("b1", "desfocado"), defeito("b2")), resposta()], troca));
+  await verECorrigir(true, e.maos);
+  assert.deepEqual([porDecidir(e.p).map((x) => [x.d.tipo, x.d.estado]), e.titulo()], [[["desfocado", ""]], "Falta decidir 1 plano"]);
+});
+
+test("montar outra vez não faz de uma correcção da IA uma escolha do Davi", async () => {
+  const p = montado(["b0", "b1"]);
+  const e = comCorte(editor(p, [resposta(defeito("b1")), resposta()], trocar));
+  await verECorrigir(true, e.maos);
+  // A montagem nova volta a escolher o b1.
+  const nova = { ...comMontagem(e.p, e.p, { sugestoes: p.corte.sugestoes, decisoes: [] })!, linha_do_tempo: p.linha_do_tempo };
+  const outra = comCorte(editor(nova, [resposta(defeito("b1")), resposta()], trocar));
+  await verECorrigir(true, outra.maos);
+  assert.deepEqual([outra.corrigiu.length, outra.titulo()], [1, "O vídeo está pronto"]);
+  // Mas se foi ele que o pôs de volta antes de montar, continua a ser escolha dele.
+  const desfez = { ...e.p, linha_do_tempo: p.linha_do_tempo };
+  const dele = editor(comMontagem(desfez, desfez, { sugestoes: p.corte.sugestoes, decisoes: [] })!, [resposta(defeito("b1"))], trocar);
+  await verECorrigir(true, dele.maos);
+  assert.deepEqual(dele.corrigiu, []);
+});
+
+test("saiu o outro do par: já não repete nada", () => {
+  const com = (quais: string[]) => {
+    const p = montado(quais);
+    const d = defeito("b1", "repetido", { outro: { bruto_id: "b0", inicio_ms: 1000, fim_ms: 3000 } });
+    return { ...p, ia: { ...p.ia, visto: { estado: "mau", visto_em: "", porque: "", edicao: "", defeitos: [d] } } } as P;
+  };
+  assert.deepEqual([porDecidir(com(["b0", "b1"])).length, porDecidir(com(["r", "b1"])).length], [1, 0]);
 });

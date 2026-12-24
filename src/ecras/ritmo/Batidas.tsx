@@ -51,11 +51,13 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
   useEffect(() => {
     if (!porContar || falhou || !caminho || estados.get(id)?.aContar === caminho) return;
     mudarEstado(id, { aContar: caminho, erro: null, ficaram: [] });
-    const soContar = aoAbrir.current.caminho === caminho && aoAbrir.current.cortado;
+    // Trocou-se de música: a de quando se abriu, se voltar, já é uma escolha.
+    if (aoAbrir.current.caminho !== caminho) aoAbrir.current.caminho = null;
+    const soContar = aoAbrir.current.caminho !== null && aoAbrir.current.cortado;
     guardarContagem(ficheiro, id, caminho, soContar)
       .then(async (ligar) => {
-        if (!ligar) return { ficaram: [] };
-        const e = await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } }));
+        if (soContar) return { ficaram: [] };
+        const e = ligar ? await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } })) : { ficaram: [] };
         // Outra música num vídeo já acabado: volta a entrar com a gama.
         const p = await alterarProjecto(ficheiro, id, (x) => x);
         if (p?.som.momentos && ePublicidade(p)) await entrarComAMusica(ficheiro, id, { transformar }, false);

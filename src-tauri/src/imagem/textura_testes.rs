@@ -70,7 +70,7 @@ fn acha_uma_zona_toda_ela_textura_sem_aro() {
     assert!(m.len() == 1 && (m[0].caixa[2] - 400.0 / 720.0).abs() < 0.06 && m[0].focada(), "{m:?}");
 }
 
-const GEL: Mancha = Mancha { caixa: [0.2, 0.4, 0.3, 0.16], viva: 0.45, nitida: 0.6, salta: 30.0, mexe: 0.0 };
+const GEL: Mancha = Mancha { caixa: [0.2, 0.4, 0.3, 0.16], viva: 0.45, nitida: 0.6, salta: 30.0, mexe: 0.0, enche: false };
 
 #[test]
 fn so_conta_se_a_mancha_ficar_focada_e_a_vista_o_trecho_todo() {
@@ -190,4 +190,35 @@ fn a_abertura_fica_na_linha_do_tempo_e_sai_quando_se_desfaz() {
     assert_eq!(serde_json::from_str::<Decisao>("{}").unwrap().abre, None);
     let d: Decisao = serde_json::from_str(&serde_json::to_string(&p.ia.decisoes[0]).unwrap()).unwrap();
     assert_eq!(d, p.ia.decisoes[0]);
+}
+
+/// O gel a sair pelas bordas não se recorta: já é um pormenor, e não se põe um recorte digital de outro plano à frente dele.
+#[test]
+fn um_plano_que_e_todo_ele_textura_ja_esta_de_perto() {
+    let pinta = |dentro: &dyn Fn(usize, usize) -> bool| {
+        let mut v = fundo();
+        for k in (0..L * A).filter(|k| dentro(k % L, k / L)) {
+            let b = (k % L * 7919 + k / L * 104_729) % 97;
+            v[k * 3..k * 3 + 3].copy_from_slice(&[220, 90 + b as u8, 150 + b as u8 / 2]);
+        }
+        manchas(&v, L, None).0
+    };
+    for m in [pinta(&|_, _| true), pinta(&|_, y| (200..1100).contains(&y))] {
+        assert!(m.len() == 1 && m[0].enche && m[0].focada(), "{m:?}");
+    }
+    assert!(pinta(&|x, y| x < 200 && (300..700).contains(&y)).is_empty(), "um bocado cortado pela borda não é um plano de perto");
+    let (p, c) = montado(1080, 1920);
+    let toda = Mancha { caixa: [0.0, 0.0, 1.0, 1.0], enche: true, ..GEL };
+    assert!(escolher(&p, &c, &[em(0, 4200, toda), em(1, 7000, GEL)], 4000).decisao.is_none(), "já abre na textura");
+    let d = escolher(&p, &c, &[em(1, 4200, toda), em(1, 7000, GEL)], 4000).decisao.unwrap();
+    assert!(d.abre.is_none() && d.ordem[0].bruto_id == "b", "passa para a frente, inteiro: {d:?}");
+}
+
+/// Num bruto deitado, o que está para os lados fica fora do vídeo: não conta como já filmado de perto.
+#[test]
+fn a_textura_tem_de_se_ver_no_quadro_do_video() {
+    let (p, c) = montado(3840, 2160);
+    let (fora, dentro) = (Mancha { caixa: [0.1, 0.3, 0.2, 0.35], ..GEL }, Mancha { caixa: [0.4, 0.3, 0.2, 0.35], ..GEL });
+    assert!(escolher(&p, &c, &[em(1, 4200, fora)], 4000).decisao.is_none_or(|d| d.ordem.is_empty()));
+    assert_eq!(escolher(&p, &c, &[em(1, 4200, dentro)], 4000).decisao.unwrap().ordem[0].bruto_id, "b");
 }

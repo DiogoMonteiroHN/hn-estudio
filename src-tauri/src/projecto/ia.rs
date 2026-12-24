@@ -82,6 +82,9 @@ pub struct Defeito {
     pub aos_ms: i64,
     pub clip_id: String,
     pub trecho: TrechoDoBruto,
+    /// Num `repetido`, o plano que mostra o mesmo: se ele sair do vídeo, já não se repete nada.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outro: Option<TrechoDoBruto>,
     /// O que se vê, numa frase curta e sem ponto final.
     pub o_que: String,
     /// Vazio = por decidir; `corrigido` (pelo editor) ou `aceite` (o Davi viu e deixou ficar).
@@ -237,6 +240,9 @@ pub struct PlanoQueAbre {
     pub movimento: super::imagem::Movimento,
     /// Onde está o material (x, y, largura, altura, 0 a 1 no fotograma): é para lá que vai a luz.
     pub produto: Option<[f64; 4]>,
+    /// Foi a IA que a desfez, ao ver o vídeo acabado, e não quem edita: outra montagem pode abrir noutro sítio, mas neste não.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tirou_a_ia: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

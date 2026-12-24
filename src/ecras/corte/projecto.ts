@@ -143,6 +143,8 @@ export interface Defeito {
   aos_ms: number;
   clip_id: string;
   trecho: TrechoDoBruto;
+  /** Num `repetido`, o plano que mostra o mesmo. */
+  outro?: TrechoDoBruto;
   o_que: string;
   /** Vazio = por decidir; `corrigido` ou `aceite`. */
   estado: string;
@@ -250,6 +252,8 @@ export interface PlanoQueAbre {
   trecho: { bruto_id: string; inicio_ms: number; fim_ms: number };
   movimento: Movimento;
   produto: [number, number, number, number] | null;
+  /** Desfê-la a IA, ao ver o vídeo acabado, e não quem edita. */
+  tirou_a_ia?: boolean;
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */

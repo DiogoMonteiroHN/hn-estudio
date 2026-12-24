@@ -202,8 +202,12 @@ pub fn plano(p: &Projecto, clips: &[Clip], fala: &[(i64, i64)], com_voz: bool) -
         fecho_ms: fecho_da_musica(p, clips, fala),
         total_ms: dura(clips) + motion::fecho_ms(p),
         com_voz,
-        pela_musica: p.som.momentos.is_some() && publicidade(p),
+        pela_musica: pela_musica(p),
     }
+}
+
+pub fn pela_musica(p: &Projecto) -> bool {
+    p.som.momentos.is_some() && publicidade(p)
 }
 
 /// Lê a música de um instante a outro da linha do tempo (ms), já ao volume a que se ouve no vídeo. Vazio = não há.

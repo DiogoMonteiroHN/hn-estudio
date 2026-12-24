@@ -269,3 +269,22 @@ fn num_video_de_produto_os_planos_ficam_curtos_e_vao_a_batida_mais_perto() {
     assert!(e.clips.iter().zip(dura).all(|(c, d)| c.duracao_ms() * 10 >= d * 6), "{:?}", cortes(&e));
     assert!((cortes(&e)[6] - 14_200).abs() <= 300);
 }
+
+/// O recorte que abre só se mediu naquele trecho: a música encurta-o um pouco, e nunca o estica.
+#[test]
+fn o_recorte_que_abre_nao_passa_do_que_se_mediu() {
+    let com = |batidas: &[i64]| {
+        let mut p = projecto(QuemManda::Musica, &[("a", 20_000, &[]), ("b", 20_000, &[])], vec![clip("abre", "a", 5000, 6500), clip("1", "b", 2000, 4000), clip("2", "a", 9000, 11_000)]);
+        p.objectivo.codigo = "produto".into();
+        p.ritmo.batidas_ms = batidas.to_vec();
+        p.ritmo.fortes_ms = batidas.to_vec();
+        let trecho = crate::projecto::ia::TrechoDoBruto { bruto_id: "a".into(), inicio_ms: 5000, fim_ms: 6500 };
+        let abre = crate::projecto::ia::PlanoQueAbre { clip_id: "abre".into(), trecho, ..Default::default() };
+        p.ia.decisoes.push(crate::projecto::ia::Decisao { id: "abre-1".into(), estado: "feita".into(), abre: Some(abre), ..Default::default() });
+        let c = encaixar(&p, false).clips[0].clone();
+        (c.entrada_ms, c.saida_ms)
+    };
+    assert_eq!(com(&[0, 1700, 3400, 5100]), (5000, 6500), "a batida que vem depois do trecho não o estica");
+    assert_eq!(com(&[0, 1300, 3400, 5500]), (5000, 6300), "a que cai lá dentro acerta-o");
+    assert_eq!(com(&[0, 900, 3400, 5500]), (5000, 6500), "curto demais não se percebe o que é");
+}

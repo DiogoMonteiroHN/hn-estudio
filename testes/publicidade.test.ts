@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { comClips } from "../src/ecras/corte/edicao.ts";
-import { escolhasDoTrecho, trocar } from "../src/ecras/ia/decisoes.ts";
-import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta } from "../src/ecras/ia/publicidade.ts";
+import { comMontagem, escolhasDoTrecho, trocar } from "../src/ecras/ia/decisoes.ts";
+import { alguemExplica, camaraAteAoFim, clipQueAbre, comAbertura, comCamaraLenta, comORecorteInteiro, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta } from "../src/ecras/ia/publicidade.ts";
 import { acabamentoAoMontar, ACABAMENTOS, ePublicidade } from "../src/ecras/imagem/acabamento.ts";
 import { noBruto } from "../src/ecras/imagem/camadas.ts";
 import { comImagem, vazia } from "../src/ecras/imagem/doClip.ts";
@@ -96,6 +96,45 @@ test("desfazer o recorte tira-o e voltar a pô-lo traz a mesma câmara; desfeito
   // No ecrã, a escolha aparece no recorte, e não no plano de onde ele sai.
   const de = (id: string) => escolhasDoTrecho(q, q.linha_do_tempo.faixas[0].clips.find((c) => c.id === id)!).map((d) => d.id);
   assert.deepEqual([de("abre"), de("2")], [["abre-1"], []]);
+});
+
+test("o recorte que a IA tirou não impede de abrir noutro sítio, e o que o Davi repõe volta a ser dele", () => {
+  const tirada = { ...decisao, estado: "desfeita", abre: { ...abrir, tirou_a_ia: true } };
+  const p = semAbrir(projecto({ ia: { planos: [], decisoes: [tirada], frases: [] } }));
+  const nova = { ...decisao, id: "abre-2", clip_ids: ["outro"], abre: { ...abrir, clip_id: "outro", trecho: { bruto_id: "b", inicio_ms: 20_000, fim_ms: 21_500 } } } as typeof decisao;
+  const q = comAbertura(p, nova);
+  assert.deepEqual([podeAbrirNaTextura(p), clipQueAbre(q), q.ia.decisoes.map((d) => d.id)], [true, "outro", ["abre-1", "abre-2"]], "a tirada fica escrita, para não se voltar ao mesmo sítio");
+  const voltou = trocar(q, "abre-1");
+  assert.deepEqual([clipQueAbre(voltou), voltou.ia.decisoes.map((d) => d.id)], ["abre", ["abre-1"]], "o vídeo só abre com um");
+  assert.ok(!podeAbrirNaTextura(trocar(voltou, "abre-1")), "desfeita por ele, já não se procura outra");
+});
+
+test("fazer outra vez guarda a cor e a câmara que se deram ao recorte que abre", () => {
+  const q = montada(comAbertura(projecto(), decisao));
+  const cor = { exposicao: 0.3 };
+  const pintado = { ...q, linha_do_tempo: { ...q.linha_do_tempo, faixas: q.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.map((c) => (c.id === "abre" ? { ...c, cor } : c)) })) } } as unknown as P;
+  const outra = comMontagem(pintado, pintado, { sugestoes: [], decisoes: [] })!;
+  assert.equal(clipQueAbre(outra), "abre", "até se procurar outra vez");
+  const de = (inicio_ms: number) => comAbertura(outra, { ...decisao, id: "abre-2", clip_ids: ["novo"], abre: { ...abrir, clip_id: "novo", trecho: { ...abrir.trecho, inicio_ms, fim_ms: inicio_ms + 1500 } } } as typeof decisao);
+  // É pelo nome do clip que o Rust lhe devolve a cor (`montar_linha_do_tempo`).
+  assert.deepEqual([clipQueAbre(de(10_600)), clipQueAbre(de(20_000))], ["abre", "novo"]);
+  assert.deepEqual(de(10_600).ia.decisoes[0].clip_ids, ["abre"]);
+  assert.equal(clipQueAbre(comMontagem({ ...pintado, imagem: { ...pintado.imagem, acabamento: null } } as unknown as P, { ...pintado, imagem: { ...pintado.imagem, acabamento: null } } as unknown as P, { sugestoes: [], decisoes: [] })!), null, "num vídeo que já não é de publicidade não fica");
+});
+
+test("o recorte apagado à mão volta inteiro, com a câmara dele", () => {
+  const q = montada(comAbertura(projecto(), decisao));
+  assert.equal(comORecorteInteiro(q), q);
+  const volta = montada(comORecorteInteiro(semAbrir(q)));
+  assert.deepEqual([imagem(volta, "abre")!.movimento, imagem(volta, "abre")!.produto], [abrir.movimento, abrir.produto]);
+});
+
+test("quando os cortes mudam, a câmara da montagem acaba com o plano; a que alguém pôs não se toca", () => {
+  const golpe = { tipo: "golpe", inicio_ms: 0, fim_ms: 300, quanto: 1.2, foco: [0.5, 0.5], curva: null, desfoque: true, porque: "", por: "davi" };
+  const p = comCamaraLenta(projecto({}, { clips: [{ ...vazia("2"), movimento: golpe }] }));
+  const q = camaraAteAoFim(comClips(p, [clip("1", 0, 1800, 0), clip("2", 10_000, 12_600, 1800), clip("3", 19_700, 22_300, 4400)] as never, false));
+  assert.deepEqual(["1", "2", "3"].map((id) => [imagem(q, id)!.movimento!.inicio_ms, imagem(q, id)!.movimento!.fim_ms]), [[0, 1800], [0, 300], [0, 2600]]);
+  assert.equal(camaraAteAoFim(q), q);
 });
 
 test("a frase vai para o plano, e não para o recorte que repete um bocado dele", () => {

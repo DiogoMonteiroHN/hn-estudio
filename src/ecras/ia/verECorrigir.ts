@@ -5,7 +5,7 @@ import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Defeito, Projecto } from "../corte/projecto";
 import type { VistoNoFim } from "./api";
 import { comCorreccoes } from "./decisoes.ts";
-import { comoAntes, comVisto, doComputador, edicaoDoVideo, juizo, mudados } from "./visto.ts";
+import { comoAntes, comVisto, deAntes, doComputador, edicaoDoVideo, juizo, mudados, ondeSeVe } from "./visto.ts";
 
 export interface Maos {
   /** O projecto como está agora. */
@@ -38,13 +38,25 @@ export const guardar = (m: Pick<Maos, "gravar">, de: Projecto, porque: string | 
     return juizo(q, { ver_no_fim: true })?.estado === "mau" ? comVisto(p, { ...visto, estado: "mau" }) : q;
   });
 
+type Vista = Pick<Awaited<ReturnType<Maos["ver"]>>, "defeitos" | "por_ver" | "porque">;
+/** Pagou-se e não veio nada que se aproveite. */
+const semResposta = (v: Vista) => v.porque !== null && v.defeitos.length === 0 && v.por_ver.length === 0;
+
+/** O que ela viu, com o que se sabia dos planos por que não respondeu, e o que só o computador sabe. `null` = não viu nenhum. */
+function comOsDeAntes(p: Projecto, v: Vista | null) {
+  const antes = deAntes(p, v === null || semResposta(v) ? null : v.por_ver);
+  const daIa = [...(v?.defeitos ?? []), ...antes];
+  const doPc = doComputador(p, daIa, novoId);
+  return { doPc, velhos: new Set(antes.map((d) => d.id)), ...comoAntes(p, [...daIa, ...doPc]) };
+}
+
 export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: string[]; avisos: string[]; custou: number }> {
   const r = { feito: [] as string[], avisos: [] as string[], custou: 0 };
   const p = await m.ler();
   if (clipsDeVideo(p).length === 0) return r;
   /** Ninguém o viu, mas o que o computador sabe diz-se na mesma. */
   const semVer = async (porque: string) => {
-    await guardar(m, p, porque, comoAntes(p, doComputador(p, [], novoId)).defeitos);
+    await guardar(m, p, porque, comOsDeAntes(p, null).defeitos);
     return r;
   };
   if (!comIa) return semVer("Fez-se sem a IA");
@@ -54,8 +66,7 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
   const visto = await m.ver(p, []).catch(frase);
   if (typeof visto === "string") return semVer(visto);
   r.custou += visto.custou;
-  const doPc = doComputador(p, visto.defeitos, novoId);
-  const { defeitos: todos, aCorrigir } = comoAntes(p, [...visto.defeitos, ...doPc]);
+  const { doPc, velhos, defeitos: todos, aCorrigir } = comOsDeAntes(p, visto);
   // O que só o computador diz (treme, não se mediu) não chega para trocar um plano: diz-se.
   const daIa = aCorrigir.filter((d) => visto.defeitos.some((x) => x.id === d.id));
   let defeitos = todos;
@@ -68,7 +79,7 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
       const novo = c.projecto;
       let serviu = false;
       const avisos = await m.mudarCorte("Corrigir o que a IA viu", (x) => {
-        const y = comCorreccoes(x, p, novo);
+        const y = comCorreccoes(x, p, novo, daIa.map((d) => d.clip_id));
         serviu = y !== null;
         return y ?? x;
       });
@@ -80,6 +91,13 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
         await guardar(m, p, "Falta confirmar o que se corrigiu", defeitos);
         r.avisos.push(...(await m.acabarOutraVez().catch((e) => ({ avisos: [`Os planos que entraram ficaram por acabar: ${frase(e)}`] }))).avisos);
         q = await m.ler();
+        // Deu-se por corrigido e ainda lá está: volta a ser por decidir.
+        const [agora, visto] = [q, q.ia.visto];
+        const ainda = c.defeitos.filter((d) => d.estado === "corrigido" && ondeSeVe(agora, d) !== null).map((d) => d.id);
+        const repor = (v: Defeito[]) => v.map((d) => (ainda.includes(d.id) ? { ...d, estado: "" } : d));
+        defeitos = repor(defeitos);
+        // Também no que se acabou de gravar: senão parecia que alguém o tinha desfeito, e ficava aceite.
+        if (visto) q = comVisto(q, { ...visto, defeitos: repor(visto.defeitos) });
       } else r.avisos.push("Mudaste o vídeo enquanto a IA o via, e ficou o que fizeste");
     }
   }
@@ -97,10 +115,12 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
     else {
       r.custou += outra.custou;
       [novos, porque] = [outra.defeitos, outra.porque];
+      // Dos que ela viu agora vale o que disse agora.
+      if (!semResposta(outra)) defeitos = defeitos.filter((d) => !velhos.has(d.id) || !so.includes(d.clip_id) || outra.por_ver.includes(d.clip_id));
     }
   } else if (visto.por_ver.length > 0) porque = null; // os que faltavam já não estão no vídeo
   const daIaAgora = [...defeitos.filter((d) => !doPc.some((x) => x.id === d.id)), ...novos];
-  const agora = comoAntes(q, [...novos, ...doComputador(q, daIaAgora.filter((d) => d.estado === ""), novoId)]).defeitos;
+  const agora = comoAntes(q, [...novos, ...doComputador(q, daIaAgora.filter((d) => d.estado === "" && ondeSeVe(q, d) !== null), novoId)]).defeitos;
   await guardar(m, q, porque, [...agora, ...daIaAgora.filter((d) => !agora.some((x) => x.id === d.id))]);
   return r;
 }
@@ -109,7 +129,6 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
 export async function soVer(m: Pick<Maos, "ler" | "gravar" | "ver">): Promise<number | null> {
   const p = await m.ler();
   const r = await m.ver(p, []).catch(frase);
-  const daIa = typeof r === "string" ? [] : r.defeitos;
-  await guardar(m, p, typeof r === "string" ? r : r.porque, comoAntes(p, [...daIa, ...doComputador(p, daIa, novoId)]).defeitos);
+  await guardar(m, p, typeof r === "string" ? r : r.porque, comOsDeAntes(p, typeof r === "string" ? null : r).defeitos);
   return typeof r === "string" ? null : r.custou;
 }

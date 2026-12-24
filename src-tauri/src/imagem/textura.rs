@@ -43,6 +43,8 @@ const COM_COR: f32 = 0.15;
 const QUADRADO: usize = 16;
 const TEXTURA: f32 = 4.0;
 const TEXTURA_COM_COR: f32 = 0.10;
+/// Que parte da imagem tem de ser textura para, a sair pelas bordas, ser um plano filmado muito de perto e não um frasco cortado.
+const ENCHE_O_QUADRO: f64 = 0.45;
 
 /// Nítida: quanto o salto de um ponto para o seguinte vale do salto a quatro pontos (0,25 = tudo desfocado), e quanto saltam os 1 % que
 /// mais saltam. **Medido a 24/12/2026:** gel desfocado 0,33 a 0,40 e 4 a 12; focado, 0,46 a 0,72 e 12 a 51.
@@ -58,6 +60,8 @@ const JA_DE_PERTO: f64 = 0.58;
 /// Quanto dura a abertura, e o menos que vale a pena.
 pub const DURA_MS: i64 = 1500;
 const DURA_MINIMA_MS: i64 = 1250;
+/// Até onde a música o pode encurtar. Esticar, nunca: a nitidez só se mediu ali, e a câmara acabava antes dele.
+pub const NA_MUSICA_MS: i64 = 1100;
 /// A luz vai até ao aro, e não só ao material.
 const COM_O_ARO: f64 = 1.35;
 
@@ -72,6 +76,8 @@ struct Mancha {
     nitida: f32,
     salta: f32,
     mexe: f32,
+    /// É textura e sai do quadro, de tão perto: não há nada a recortar, já é um pormenor.
+    enche: bool,
 }
 
 impl Mancha {
@@ -149,6 +155,7 @@ fn manchas(rgb: &[u8], l: usize, antes: Option<&[f32]>) -> (Vec<Mancha>, Vec<f32
     let luz_pequena: Vec<f32> = pequena.iter().map(|c| c.iter().zip(LUMA).map(|(c, p)| c * p).sum::<f32>() * 255.0).collect();
     let nao_e_aro: Vec<bool> = pequena.iter().map(|c| { let (m, s) = maior_e_cor(c); !(m > ARO.0 && s < ARO.1) }).collect();
     let mut caixas: Vec<([f64; 4], f32)> = Vec::new();
+    let mut toda = None;
     let mut serve = |[x, y, w, h]: [usize; 4], n: usize, (l, a): (usize, usize), enche: (f64, f64), cor: f32| {
         let na_borda = x == 0 || y == 0 || x + w == l || y + h == a;
         let cheia = n as f64 / (w * h) as f64;
@@ -166,12 +173,19 @@ fn manchas(rgb: &[u8], l: usize, antes: Option<&[f32]>) -> (Vec<Mancha>, Vec<f32
         serve(c, pontos.len(), (pl, pa), ENCHE, COM_COR);
     }
     let (quadrados, ql) = de_textura(&luz, l, rgb);
+    let qa = quadrados.len() / ql;
     for (c, pontos) in manchas_de(&quadrados, ql) {
-        serve(c, pontos.len(), (ql, quadrados.len() / ql), (ENCHE.0, 1.1), TEXTURA_COM_COR);
+        serve(c, pontos.len(), (ql, qa), (ENCHE.0, 1.1), TEXTURA_COM_COR);
+        let sai = c[0] == 0 || c[1] == 0 || c[0] + c[2] == ql || c[1] + c[3] == qa;
+        if sai && pontos.len() as f64 >= ENCHE_O_QUADRO * quadrados.len() as f64 {
+            toda = Some([c[0] as f64 / ql as f64, c[1] as f64 / qa as f64, c[2] as f64 / ql as f64, c[3] as f64 / qa as f64]);
+        }
     }
     let v = caixas
         .into_iter()
-        .filter_map(|(caixa, com_cor)| {
+        .map(|(caixa, cor)| (caixa, cor, false))
+        .chain(toda.map(|caixa| (caixa, TEXTURA_COM_COR, true)))
+        .filter_map(|(caixa, com_cor, enche)| {
             // Mede-se bem dentro: na ponta está o aro, que é nítido em qualquer frasco.
             let dentro = |l: usize, a: usize| {
                 let (cx, cy) = ((caixa[0] + caixa[2] / 2.0) * l as f64, (caixa[1] + caixa[3] / 2.0) * a as f64);
@@ -202,7 +216,7 @@ fn manchas(rgb: &[u8], l: usize, antes: Option<&[f32]>) -> (Vec<Mancha>, Vec<f32
             }
             let quase_todos = saltos.len() * 99 / 100;
             let salta = *saltos.select_nth_unstable_by(quase_todos, f32::total_cmp).1;
-            Some(Mancha { caixa, viva, nitida: (um / quatro.max(1e-6)).sqrt() as f32, salta, mexe })
+            Some(Mancha { caixa, viva, nitida: (um / quatro.max(1e-6)).sqrt() as f32, salta, mexe, enche })
         })
         .collect();
     (v, luz_pequena)
@@ -287,7 +301,7 @@ fn trechos(v: &[Vec<Mancha>], inicio: i64, dura: i64) -> Vec<Achado> {
             }
             let meio = |f: &dyn Fn(&Mancha) -> f32| { let mut q: Vec<f32> = iguais.iter().map(f).collect(); let k = q.len() / 2; *q.select_nth_unstable_by(k, f32::total_cmp).1 };
             let de = inicio + i as i64 * PASSO_MS;
-            sai.push(Achado { trecho: (de, de + dura), m: Mancha { caixa: m.caixa, viva: meio(&|x| x.viva), nitida: meio(&|x| x.nitida), salta: meio(&|x| x.salta), mexe: meio(&|x| x.mexe) } });
+            sai.push(Achado { trecho: (de, de + dura), m: Mancha { caixa: m.caixa, viva: meio(&|x| x.viva), nitida: meio(&|x| x.nitida), salta: meio(&|x| x.salta), mexe: meio(&|x| x.mexe), enche: m.enche } });
         }
     }
     sai
@@ -354,6 +368,7 @@ pub fn abrir(p: &Projecto, onde: impl Fn(&str) -> Result<PathBuf, String>) -> Re
     let nada = Abertura::default();
     let Some(r) = objectivo::do_projecto(p).publicidade.as_ref() else { return Ok(nada) };
     let antiga: Vec<String> = p.ia.decisoes.iter().filter_map(|d| d.abre.as_ref()).map(|x| x.clip_id.clone()).collect();
+    let chumbados: Vec<TrechoDoBruto> = p.ia.decisoes.iter().filter_map(|d| d.abre.as_ref()).filter(|x| x.tirou_a_ia).map(|x| x.trecho.clone()).collect();
     let mut p = p.clone();
     p.ia.decisoes.retain(|d| !d.id.starts_with(DAQUI));
     let clips_de = |p: &Projecto| p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
@@ -368,7 +383,8 @@ pub fn abrir(p: &Projecto, onde: impl Fn(&str) -> Result<PathBuf, String>) -> Re
         let Some(b) = p.brutos.iter().find(|b| b.id == c.bruto_id) else { continue };
         let t = a_volta(&p, c);
         let vistas = ver(&onde(&b.id)?, b.media.medidas().unwrap_or((1080, 1920)), t)?;
-        let de = |dura: i64| trechos(&vistas, t.0, dura).into_iter().filter(|x| x.trecho.1 <= t.1).map(|x| (k, x)).collect::<Vec<_>>();
+        let chumbado = |x: &Achado| chumbados.iter().any(|t| t.bruto_id == c.bruto_id && em_comum(x.trecho, (t.inicio_ms, t.fim_ms)) > 0);
+        let de = |dura: i64| trechos(&vistas, t.0, dura).into_iter().filter(|x| x.trecho.1 <= t.1 && !chumbado(x)).map(|x| (k, x)).collect::<Vec<_>>();
         let inteiros = de(DURA_MS);
         achados.extend(if inteiros.is_empty() { de(DURA_MINIMA_MS) } else { inteiros });
     }
@@ -378,7 +394,12 @@ pub fn abrir(p: &Projecto, onde: impl Fn(&str) -> Result<PathBuf, String>) -> Re
 /// `sobra`: quanto o vídeo ainda pode crescer.
 fn escolher(p: &Projecto, clips: &[Clip], achados: &[(usize, Achado)], sobra: i64) -> Abertura {
     let no_trecho = |k: usize, x: &Achado| em_comum(x.trecho, (clips[k].entrada_ms, clips[k].saida_ms));
-    let de_perto = |k: usize, x: &Achado| no_video(p, &clips[k], &x.m) >= JA_DE_PERTO && no_trecho(k, x) * 4 >= (x.trecho.1 - x.trecho.0) * 3;
+    // Num bruto deitado, o que está para os lados não se vê no vídeo.
+    let no_quadro = |k: usize, x: &Achado| {
+        let ((cx, cy), _) = realizar::caixa(p, &clips[k], x.m.caixa);
+        (0.0..=p.destino.largura as f64).contains(&cx) && (0.0..=p.destino.altura as f64).contains(&cy)
+    };
+    let de_perto = |k: usize, x: &Achado| (x.m.enche || (no_video(p, &clips[k], &x.m) >= JA_DE_PERTO && no_quadro(k, x))) && no_trecho(k, x) * 4 >= (x.trecho.1 - x.trecho.0) * 3;
     if achados.iter().any(|(k, x)| *k == 0 && de_perto(0, x)) {
         return Abertura::default(); // já abre na textura
     }
@@ -401,7 +422,7 @@ fn escolher(p: &Projecto, clips: &[Clip], achados: &[(usize, Achado)], sobra: i6
     let melhor = achados
         .iter()
         // Do primeiro plano só serve outro instante: colado ao mesmo, parecia repetido.
-        .filter(|(k, x)| *k > 0 || no_trecho(0, x) == 0)
+        .filter(|(k, x)| !x.m.enche && (*k > 0 || no_trecho(0, x) == 0))
         .filter_map(|(k, x)| Some((*k, x, recorte(p, &clips[*k], &x.m)?)))
         .max_by_key(|(k, x, _)| (vale(x), std::cmp::Reverse(no_trecho(*k, x)), (x.m.nitida * 100.0) as i32, std::cmp::Reverse(x.trecho.0)));
     let Some((k, x, movimento)) = melhor else { return Abertura::default() };
@@ -420,6 +441,7 @@ fn escolher(p: &Projecto, clips: &[Clip], achados: &[(usize, Achado)], sobra: i6
         trecho: TrechoDoBruto { bruto_id: c.bruto_id.clone(), inicio_ms: x.trecho.0, fim_ms: x.trecho.0 + dura },
         movimento: Movimento { fim_ms: dura, ..movimento },
         produto: Some([x0, y0, l.min(1.0 - x0), a.min(1.0 - y0)].map(certo)),
+        tirou_a_ia: false,
     };
     let segundos = format!("{:.1}", dura as f64 / 1000.0).replace('.', ",");
     let fez = format!("Um recorte de {vezes} vezes desse plano, durante {segundos} s, antes de todos. O plano inteiro continua no sítio dele.");

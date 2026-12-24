@@ -562,7 +562,8 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
 
     // A ordem, se não for a natural e o Davi não tiver trancado outra.
     let natural = ordem.windows(2).all(|x| x[0] < x[1]);
-    let ja_ha_ordem = p.ia.decisoes.iter().any(|d| !d.ordem.is_empty() && (d.trancada || d.estado == "desfeita"));
+    // Desfazer «Abri com o pormenor» é recusar aquela abertura, e não a ordem dos planos.
+    let ja_ha_ordem = p.ia.decisoes.iter().any(|d| !d.ordem.is_empty() && (d.trancada || (d.estado == "desfeita" && !d.id.starts_with(crate::imagem::textura::DAQUI))));
     if !natural && !ja_ha_ordem {
         let primeiro = [&v[ordem[0]]];
         let fez = if ordem[0] != *ordem.iter().min().unwrap() { "Mudei o que abre o vídeo." } else { "Troquei a ordem de alguns planos." };
@@ -960,6 +961,25 @@ pub(super) mod testes {
         assert_eq!(r.ia.decisoes.iter().filter(|d| d.estado == "pergunta").count(), 0, "não pergunta duas vezes: {:?}", titulos(&r));
         assert_eq!(r.ia.decisoes.iter().filter(|d| !d.ordem.is_empty() && d.estado == "feita").count(), 0);
         crate::projecto::validar(&r).unwrap();
+    }
+
+    /// Desfazer «Abri com o pormenor» é não querer aquele plano à frente; não é recusar a ordem que a IA dá aos outros.
+    #[test]
+    fn desfazer_a_abertura_nao_prende_a_ordem() {
+        let montar = |id: &str| {
+            let p = sem_o_que_a_ia_pode_refazer(&exemplo(), &a());
+            let v = pedacos(&p, &a());
+            let mut q = com(&p, aplicar(&p, &v, &resposta(&v), true).unwrap());
+            let mut d = q.ia.decisoes.iter().find(|d| !d.ordem.is_empty()).unwrap().clone();
+            q.ia.decisoes.retain(|x| x.ordem.is_empty());
+            (d.id, d.estado) = (id.into(), "desfeita".into());
+            q.ia.decisoes.push(d);
+            let q = sem_o_que_a_ia_pode_refazer(&q, &a());
+            let v = pedacos(&q, &a());
+            let r = com(&q, aplicar(&q, &v, &resposta(&v), true).unwrap());
+            r.ia.decisoes.iter().filter(|d| !d.ordem.is_empty() && d.estado == "feita").count()
+        };
+        assert_eq!((montar("abre-1"), montar("d1")), (1, 0));
     }
 
     #[test]

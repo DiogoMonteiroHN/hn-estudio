@@ -298,3 +298,17 @@ fn exportar_uma_peca_com_musica() {
     std::fs::write(format!("{}.json", v("HN_GUARDAR")), serde_json::to_vec(&p).unwrap()).unwrap();
     let _ = std::fs::remove_dir_all(tmp);
 }
+
+/// A folga à volta da última palavra não é voz por cima do cartão: ela cala-se com o plano.
+#[test]
+fn uma_palavra_que_acaba_no_ultimo_corte_nao_cala_o_fecho() {
+    let mut p = projecto();
+    let antes = (que(&p), plano_de(&p).fecho_ms);
+    let c = exportar::clips_de_video(&p).last().unwrap().clone();
+    let bruto = p.brutos.iter().position(|b| b.id == c.bruto_id).unwrap();
+    // No último plano, para lá de onde a gama entra.
+    dizer(&mut p, bruto, c.saida_ms - 400, c.saida_ms - 20);
+    let depois = plano_de(&p);
+    assert!(antes.1.is_some() && depois.fecho_ms == antes.1, "{depois:?}");
+    assert_eq!(que(&p).last(), antes.0.last(), "e o som do logótipo também fica");
+}

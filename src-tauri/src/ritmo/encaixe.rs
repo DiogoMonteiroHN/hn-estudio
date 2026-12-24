@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 
+use crate::imagem::textura::NA_MUSICA_MS;
 use crate::projecto::ritmo::{Acerto, QuemManda};
 use crate::projecto::{Bruto, Clip, Faixa, Projecto, TipoFaixa};
 
@@ -224,6 +225,9 @@ pub(super) fn encaixar_ao_pe(p: &Projecto, a_pedido: bool, alvos: Option<&[i64]>
                     return Some((clips[i].clone(), None));
                 }
                 if trancado(&clips[i]) {
+                    return None;
+                }
+                if p.ia.abertura(&clips[i].id).and_then(|d| d.abre.as_ref()).is_some_and(|x| !(NA_MUSICA_MS..=x.trecho.fim_ms - x.trecho.inicio_ms).contains(&(t - posicao))) {
                     return None;
                 }
                 if let Some(s) = &continua {

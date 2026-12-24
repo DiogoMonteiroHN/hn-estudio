@@ -63,9 +63,10 @@ fn a_faixa_tem_o_tamanho_do_video_e_o_som_no_sitio() {
         assert!(r.success());
     }
     let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
-    let f = para_exportar(&p, &exportar::clips_de_video(&p), 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), None, &AtomicBool::new(false)).unwrap();
-    assert!(f.sons.is_none());
-    let s = ler_trecho(&f.ambiente.unwrap(), 0, 9000).unwrap();
+    let (clips, nao) = (exportar::clips_de_video(&p), AtomicBool::new(false));
+    assert!(sons_para_exportar(&p, &clips, 4000, &d, None, None, &nao).unwrap().ficheiro.is_none());
+    let ambiente = ambiente_para_exportar(&p, &clips, 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), &nao).unwrap();
+    let s = ler_trecho(&ambiente.unwrap(), 0, 9000).unwrap();
     assert_eq!(s.len(), 4 * TAXA);
     let forca = |de: i64, ate: i64| (s[amostras(de) as usize..amostras(ate) as usize].iter().map(|x| x[0] * x[0]).sum::<f32>()).sqrt();
     assert_eq!((forca(0, 1755), forca(2245, 4000)), (0.0, 0.0));

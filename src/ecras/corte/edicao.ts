@@ -44,10 +44,14 @@ function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[])
   const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
   // O recorte que abre o vídeo mostra o mesmo que o plano de onde sai: entre os dois, é o que estava neste sítio.
   const ali = (a: Clip, c: Clip) => c.posicao_ms >= a.posicao_ms && c.posicao_ms < a.posicao_ms + duracaoDoClip(a);
+  // E é ampliado muitas vezes: só passa a um pedaço dele próprio, quando se divide.
+  const deRecorte = (a: Clip, c: Clip) =>
+    imagem.clips.some((x) => x.clip_id === a.id && x.movimento?.tipo === "abrir") && !(depois.some((x) => x.id === a.id) && c.entrada_ms >= a.entrada_ms && c.saida_ms <= a.saida_ms && ali(a, c));
   const novas = depois
     .filter((c) => !antes.some((a) => a.id === c.id) && !imagem.clips.some((x) => x.clip_id === c.id))
     .flatMap((c) => {
       const pai = antes.reduce<Clip | null>((m, a) => {
+        if (deRecorte(a, c)) return m;
         const [dele, melhor] = [comuns(a, c), m ? comuns(m, c) : 0];
         return dele > Math.max(0, melhor) || (m && dele === melhor && ali(a, c) && !ali(m, c)) ? a : m;
       }, null);

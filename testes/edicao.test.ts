@@ -131,6 +131,11 @@ test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", 
   const dois = { ...projecto(linha(clip("r", 1000, 2500), clip("p", 0, 4000))), imagem: { clips: [efeitos("r"), { ...efeitos("p"), nitidez: 20 }] } } as unknown as Projecto;
   const nitidez = (ms: number) => e.comClips(dois, e.dividir(e.clipsDeVideo(dois), ms, () => "n")!, true).imagem.clips.find((x) => x.clip_id === "n")?.nitidez;
   assert.deepEqual([nitidez(700), nitidez(1500 + 1700)], [10, 20]);
+  // Um plano que volta com outro nome não fica com o recorte apertado de quem abre; um pedaço desse recorte, sim.
+  const abre = { ...efeitos("r"), movimento: { tipo: "abrir", inicio_ms: 0, fim_ms: 1500 } };
+  const so = { ...projecto(linha(clip("r", 1000, 2500), clip("2", 8000, 9000))), imagem: { clips: [abre] } } as unknown as Projecto;
+  assert.deepEqual(e.comClips(so, linha(clip("r", 1000, 2500), clip("p", 0, 4000)), false).imagem.clips.map((x) => x.clip_id), ["r"]);
+  assert.deepEqual(e.comClips(so, e.dividir(e.clipsDeVideo(so), 700, () => "n")!, true).imagem.clips.map((x) => x.clip_id), ["r", "n"]);
   // Mudar só a imagem entra no desfazer.
   assert.equal(e.iguais(e.fatiaDe(p), e.fatiaDe({ ...p, imagem: { clips: [] } })), false);
 });

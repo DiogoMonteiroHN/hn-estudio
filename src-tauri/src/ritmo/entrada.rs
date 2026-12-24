@@ -25,7 +25,7 @@ const AFINAR_MS: i64 = 25;
 /// Mais do que isto num corte já não é acertar: era outra batida.
 const ACERTO_MAXIMO_MS: i64 = 2 * DA_BATIDA_MS;
 /// A entrada suave de origem (`musica_entrada_ms`, em `projecto/modelo.rs`).
-const ENTRADA_SUAVE_MS: i64 = 1000;
+pub(super) const ENTRADA_SUAVE_MS: i64 = 1000;
 
 pub const PELA_MONTAGEM: &str = "montagem";
 
@@ -89,7 +89,7 @@ pub fn escolher(p: &Projecto, a_pedido: bool) -> Result<Comeco, &'static str> {
                 .filter(|x| (e.ms - x - alvo).abs() <= JUNTO_MS && serve(*x))
                 .min_by_key(|x| (e.ms - x - alvo).abs());
             if let Some(inicio_ms) = melhor {
-                return Ok(Comeco { inicio_ms, entrada_ms: entrada_suave(p, m.entrada_ms, inicio_ms, da_montagem), cai_em, ms: e.ms - inicio_ms });
+                return Ok(Comeco { inicio_ms, entrada_ms: entrada_suave(p, m, inicio_ms, da_montagem), cai_em, ms: e.ms - inicio_ms });
             }
         }
     }
@@ -97,12 +97,12 @@ pub fn escolher(p: &Projecto, a_pedido: bool) -> Result<Comeco, &'static str> {
 }
 
 /// Se a música entra com força logo no princípio do vídeo, a entrada suave acaba antes: senão essa pancada saía a meio volume. Uma que
-/// caia no primeiro instante fica com a entrada suave: sem ela, a música começava num estalo.
-fn entrada_suave(p: &Projecto, agora: i64, inicio_ms: i64, da_montagem: bool) -> i64 {
-    if agora != ENTRADA_SUAVE_MS && !da_montagem {
-        return agora;
-    }
-    p.ritmo.entradas.iter().map(|e| e.ms - inicio_ms).filter(|t| (100..ENTRADA_SUAVE_MS).contains(t)).min().map_or(ENTRADA_SUAVE_MS, |t| t - 50)
+/// caia no primeiro instante fica com a entrada suave: sem ela, a música começava num estalo. Um valor que nem é o de origem nem o que a
+/// montagem lá pôs é de quem edita, e fica.
+fn entrada_suave(p: &Projecto, m: &crate::projecto::Musica, inicio_ms: i64, da_montagem: bool) -> i64 {
+    let para = |inicio: i64| p.ritmo.entradas.iter().map(|e| e.ms - inicio).filter(|t| (100..ENTRADA_SUAVE_MS).contains(t)).min().map_or(ENTRADA_SUAVE_MS, |t| t - 50);
+    let da_casa = m.entrada_ms == ENTRADA_SUAVE_MS || (da_montagem && m.entrada_ms == para(m.inicio_no_ficheiro_ms));
+    if da_casa { para(inicio_ms) } else { m.entrada_ms }
 }
 
 /// Com a música a começar em `c`, os cortes vão outra vez às batidas. `None` = ficam como estão: já lá caem, o Davi editou-os à mão, ou

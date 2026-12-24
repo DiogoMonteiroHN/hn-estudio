@@ -92,7 +92,11 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
         return Err("dá um nome à receita".into());
     }
     let clips = clips_de_video(p);
-    let m = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == TipoFaixa::Audio).find_map(|f| f.musica.clone());
+    let mut m = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == TipoFaixa::Audio).find_map(|f| f.musica.clone());
+    // O começo que a montagem escolheu é para os planos deste vídeo: noutro, volta a escolhê-lo.
+    if let Some(m) = m.as_mut().filter(|_| p.ritmo.inicio_por.as_deref() == Some(super::entrada::PELA_MONTAGEM)) {
+        (m.inicio_no_ficheiro_ms, m.entrada_ms) = (0, super::entrada::ENTRADA_SUAVE_MS);
+    }
     let visual = Visual {
         cor: mais_usado(clips, Clip::cor_a_aplicar).flatten(),
         imagem: mais_usado(clips, |c| imagem_do_clip(p, &c.id)).flatten(),
@@ -158,6 +162,7 @@ pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
     let mut p = p.clone();
     if let Some(m) = &r.musica {
         musica::definir(&mut p, Some(m.clone()));
+        p.ritmo.inicio_por = None;
         p.ritmo.origem = r.origem.clone();
         p.ritmo.licenca = r.licenca.clone();
     }
@@ -285,6 +290,21 @@ mod testes {
         let outra = aplicar(&outra, &r);
         assert_eq!((outra.legendas.estilo.max_palavras, outra.legendas.estilo.cor_destaque.as_str()), (2, "#E60F7D"));
         assert_eq!(crate::projecto::validar(&outra).is_ok(), true);
+    }
+
+    /// O começo que a montagem escolheu é para os planos de um vídeo: noutro, parecia escolhido pelo Davi e a gama nunca entrava com a música.
+    #[test]
+    fn a_receita_nao_leva_o_comeco_que_a_montagem_escolheu() {
+        let mut p = peca(vec![clip("1", 2000, None)]);
+        let m: Musica = serde_json::from_value(serde_json::json!({ "caminho": "/m.mp3", "nome": "m.mp3", "duracao_ms": 40_000, "inicio_no_ficheiro_ms": 7200, "entrada_ms": 300 })).unwrap();
+        musica::definir(&mut p, Some(m));
+        let comeco = |r: &Receita| r.musica.as_ref().map(|m| (m.inicio_no_ficheiro_ms, m.entrada_ms)).unwrap();
+        p.ritmo.inicio_por = Some("davi".into());
+        assert_eq!(comeco(&de_projecto(&p, "x").unwrap()), (7200, 300), "o dele vai");
+        p.ritmo.inicio_por = Some(super::super::entrada::PELA_MONTAGEM.into());
+        let r = de_projecto(&p, "x").unwrap();
+        assert_eq!(comeco(&r), (0, 1000));
+        assert_eq!(aplicar(&p, &r).ritmo.inicio_por, None, "a música é outra vez por escolher");
     }
 
     #[test]

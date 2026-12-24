@@ -330,7 +330,7 @@ pub(crate) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
 }
 
 /// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala).
-pub(super) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
+pub(crate) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
     let faixa = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video && !f.mudo);
     let usados: std::collections::BTreeSet<&str> =
         faixa.iter().flat_map(|f| &f.clips).map(|c| c.bruto_id.as_str()).collect();

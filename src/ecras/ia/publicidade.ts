@@ -3,6 +3,7 @@
 import { imagemDoPlano } from "../camaras/camaras.ts";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, Decisao, PlanoQueAbre, Projecto } from "../corte/projecto";
+import { ePublicidade } from "../imagem/acabamento.ts";
 import { comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
 import { medidasDoBruto } from "../imagem/medidas.ts";
 
@@ -32,27 +33,56 @@ const eAbertura = (d: Decisao) => d.id.startsWith("abre-");
 export const temAbertura = (p: Projecto): boolean => p.ia.decisoes.some(eAbertura);
 /** O clip que é o recorte com que o vídeo abre, se o tem (`Ia::abre`, em `projecto/ia.rs`). */
 export const clipQueAbre = (p: Projecto): string | null => p.ia?.decisoes.filter((d) => d.estado === "feita" && d.abre).pop()?.abre?.clip_id ?? null;
-/** Desfeita, trancada, com outra câmara, ou com os planos trocados à mão, a abertura é de quem edita. */
+/** Desfeita, trancada, com outra câmara, ou com os planos trocados à mão, a abertura é de quem edita. A que a IA tirou não: procura-se outra. */
 export function podeAbrirNaTextura(p: Projecto): boolean {
   const abre = clipQueAbre(p);
   const i = abre ? imagemDoClip(p, abre) : null;
-  return !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => eAbertura(d) && (d.trancada || d.estado !== "feita")) && !(i && i.movimento?.por !== "montagem");
+  return !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => eAbertura(d) && (d.trancada || (d.estado !== "feita" && !d.abre?.tirou_a_ia))) && !(i && i.movimento?.por !== "montagem");
 }
 
-/** A câmara do recorte e o sítio da luz; o resto do visual é o do plano de onde sai. */
+const emComum = (c: Pick<Clip, "bruto_id" | "entrada_ms" | "saida_ms">, { trecho: t }: PlanoQueAbre) => (c.bruto_id === t.bruto_id ? Math.min(c.saida_ms, t.fim_ms) - Math.max(c.entrada_ms, t.inicio_ms) : 0);
+
+/** A câmara do recorte e o sítio da luz; o resto do visual é o que ele já tinha, ou o do plano de onde sai. */
 export function comPlanoQueAbre(p: Projecto, a: PlanoQueAbre): Projecto {
-  const comum = (c: Clip) => (c.bruto_id === a.trecho.bruto_id ? Math.min(c.saida_ms, a.trecho.fim_ms) - Math.max(c.entrada_ms, a.trecho.inicio_ms) : 0);
+  const comum = (c: Clip) => emComum(c, a);
   const pai = clipsDeVideo(p).filter((c) => c.id !== a.clip_id && comum(c) > 0).sort((x, y) => comum(y) - comum(x))[0];
-  const { rodas, curvas, uma_cor, nitidez, cantos, grao } = (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
+  const { rodas, curvas, uma_cor, nitidez, cantos, grao } = imagemDoClip(p, a.clip_id) ?? (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
   return comImagem(p, a.clip_id, (i) => ({ ...i, rodas, curvas, uma_cor, nitidez, cantos, grao, movimento: a.movimento, produto: a.produto }));
 }
 
 /** Com esta abertura em vez da que a montagem lá tivesse posto. A linha do tempo monta-se a seguir (`mudarCorte`). */
 export function comAbertura(p: Projecto, d: Decisao | null): Projecto {
   if (!podeAbrirNaTextura(p)) return p;
-  const q: Projecto = { ...p, ia: { ...p.ia, decisoes: [...p.ia.decisoes.filter((x) => !eAbertura(x)), ...(d ? [d] : [])] } };
+  // O mesmo recorte, ou quase, fica com o nome do anterior: é por ele que guarda a cor que lhe deram.
+  const antes = clipsDeVideo(p).find((c) => c.id === clipQueAbre(p));
+  if (d?.abre && antes && 2 * emComum(antes, d.abre) >= d.abre.trecho.fim_ms - d.abre.trecho.inicio_ms) d = { ...d, clip_ids: [antes.id], abre: { ...d.abre, clip_id: antes.id } };
+  // As que a IA tirou ficam escritas, para não se voltar ao mesmo sítio.
+  const q: Projecto = { ...p, ia: { ...p.ia, decisoes: [...p.ia.decisoes.filter((x) => !eAbertura(x) || x.abre?.tirou_a_ia), ...(d ? [d] : [])] } };
   return d?.abre ? comPlanoQueAbre(q, d.abre) : q;
 }
+
+/**
+ * As escolhas de uma montagem nova, ainda com o recorte que abria a anterior: o passo que o procura (`acabarOVideo.ts`) troca-o a seguir, e
+ * até lá guarda a cor e a câmara que lhe deram.
+ */
+export function comORecorteDeAntes(p: Projecto, decisoes: Decisao[]): Decisao[] {
+  const abre = p.ia.decisoes.find((d) => d.abre && d.abre.clip_id === clipQueAbre(p) && d.estado === "feita");
+  return !abre || !ePublicidade(p) || decisoes.some((d) => d.abre && d.estado === "feita") ? decisoes : [...decisoes, abre];
+}
+
+/** O recorte que abre volta com a câmara e a luz dele, se se tinha tirado da linha do tempo à mão. */
+export function comORecorteInteiro(p: Projecto): Projecto {
+  const abre = p.ia?.decisoes.filter((d) => d.estado === "feita" && d.abre).pop()?.abre;
+  return abre && !imagemDoClip(p, abre.clip_id) ? comPlanoQueAbre(p, abre) : p;
+}
+
+/** Mudaram os cortes: a câmara que a montagem pôs acaba outra vez com o plano, sem parar antes nem ficar a meio. */
+export const camaraAteAoFim = (p: Projecto): Projecto =>
+  clipsDeVideo(p).reduce((q, c) => {
+    const m = imagemDoClip(q, c.id)?.movimento;
+    const fim_ms = duracaoDoClip(c);
+    return m?.por === "montagem" && (m.inicio_ms !== 0 || m.fim_ms !== fim_ms) ? comImagem(q, c.id, (i) => ({ ...i, movimento: { ...m, inicio_ms: 0, fim_ms } })) : q;
+  }, p);
 
 // ── A luz e a câmara ──
 

@@ -137,3 +137,15 @@ fn a_pancada_do_principio_nao_sai_a_meio_volume() {
     musica::definir(&mut p, Some(crate::projecto::Musica { entrada_ms: 1500, ..m }));
     assert_eq!(escolher(&p, false).unwrap().entrada_ms, 1500);
 }
+
+/// A montagem escolheu o início; a entrada suave que o Davi pôs a seguir não volta a 1 s na passagem seguinte.
+#[test]
+fn a_entrada_suave_que_o_davi_escolheu_fica_mesmo_depois_da_montagem() {
+    let com = |entrada_ms: i64| {
+        let mut p = com_inicio(projecto(&[2000, 3000, 3000, 2000], &[(12_000, 8.0), (20_300, 15.0)]), 12_000, Some(PELA_MONTAGEM));
+        let m = musica::musica_do_projecto(&p).unwrap().clone();
+        musica::definir(&mut p, Some(crate::projecto::Musica { entrada_ms, ..m }));
+        escolher(&p, false).unwrap().entrada_ms
+    };
+    assert_eq!((com(3000), com(0), com(1000)), (3000, 0, 1000));
+}
