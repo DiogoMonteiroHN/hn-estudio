@@ -9,7 +9,7 @@ import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { caixaNoBruto } from "./camadas";
 import { imagemDoClip } from "./doClip";
-import { comCamaraParada, comMovimento, daParaMexer, DA_MONTAGEM, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
+import { comCamaraParada, comMovimento, daMontagem, daParaMexer, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
 import { Cursor, Escolher, Seccao, useImagemDoClip, useTempoNoClip, planoVisto } from "./pecas";
 import { SeguirOAssunto, useSeguir } from "./Seguir";
 import { ApontarNoVisor } from "./SobreOVisor";
@@ -20,11 +20,11 @@ import "./imagem.css";
 function useLimite(p: Projecto, clip: Clip): Limite | null {
   const [limite, setLimite] = useState<Limite | null>(null);
   const vistos = (p.ia?.planos ?? []).filter((v) => v.bruto_id === clip.bruto_id).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
-  const firme = imagemDoClip(p, clip.id)?.estabilizar;
-  const chave = JSON.stringify([clip, p.destino.largura, p.destino.altura, vistos, firme?.ligada && [firme.forca, firme.pontos.length, firme.tremor]]);
+  const { estabilizar: firme, recorte } = imagemDoClip(p, clip.id) ?? {};
+  const chave = JSON.stringify([clip, p.destino.largura, p.destino.altura, vistos, recorte, firme?.ligada && [firme.forca, firme.pontos.length, firme.tremor]]);
   useEffect(() => {
     let vivo = true;
-    const leve: Projecto = { ...p, corte: { transcricoes: [], sugestoes: [] }, legendas: { ...p.legendas, blocos: [], textos: [] }, imagem: { ...p.imagem, clips: firme ? [{ clip_id: clip.id, estabilizar: firme } as ImagemDoClip] : [] } };
+    const leve: Projecto = { ...p, corte: { transcricoes: [], sugestoes: [] }, legendas: { ...p.legendas, blocos: [], textos: [] }, imagem: { ...p.imagem, clips: firme || recorte ? [{ clip_id: clip.id, estabilizar: firme, recorte } as ImagemDoClip] : [] } };
     invoke<Limite | null>("imagem_limite", { projecto: leve, clipId: clip.id })
       .then((l) => vivo && setLimite(l))
       .catch(() => vivo && setLimite(null));
@@ -66,6 +66,7 @@ function Escolhas({ m, clip, x }: { m: NoMontar; clip: Clip; x: Estado }) {
   const da = daParaMexer(limite);
   const sugerido = proposta?.movimento ?? null;
   const seguir = seguirDe(d.imagem, clip);
+  const posto = daMontagem(actual);
   return (
     <>
       {actual ? actual.porque && <p className="pequeno">{actual.porque}</p> : proposta && da && <p className="pequeno">{proposta.porque}</p>}
@@ -77,7 +78,7 @@ function Escolhas({ m, clip, x }: { m: NoMontar; clip: Clip; x: Estado }) {
       {(da || actual) && (
         <div className="im-visuais" role="group" aria-label="Movimento de câmara">
           <button type="button" aria-pressed={!actual} onClick={() => x.escolher(null)}><b>Parada</b><span>A imagem como foi filmada</span></button>
-          {DA_MONTAGEM.filter((q) => q.id === actual?.tipo).map((q) => <button key={q.id} type="button" aria-pressed><b>{q.nome}</b><span>{q.frase}</span></button>)}
+          {posto && <button type="button" aria-pressed><b>{posto.nome}</b><span>{posto.frase}</span></button>}
           {MOVIMENTOS.map((q) => (
             <button key={q.id} type="button" aria-pressed={actual?.tipo === q.id} disabled={!da || s.estado.tipo === "a_seguir"} onClick={() => x.escolher(q.id)}><b>{q.nome}</b><span>{q.frase}</span></button>
           ))}
@@ -133,7 +134,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   return (
     <Seccao nome="Movimento de câmara" aberta>
       <Escolhas m={m} clip={clip} x={x} />
-      {a && !DA_MONTAGEM.some((q) => q.id === a.tipo) && x.limite && daParaMexer(x.limite) && (
+      {a && !daMontagem(a) && x.limite && daParaMexer(x.limite) && (
         <>
           <Cursor id="im-mo-quanto" nome="Tamanho" valor={Math.round(Math.min(a.quanto, x.limite.maximo) * 100)} min={105} max={Math.max(106, Math.round(x.limite.maximo * 100))} unidade="%" neutro={105} aoVer={(v) => ver({ quanto: v / 100 })} aoLargar={(v) => mudar("tamanho", { quanto: v / 100 })} />
           <Cursor id="im-mo-inicio" nome="Começa aos" valor={a.inicio_ms} min={0} max={Math.max(50, dura - 100)} passo={50} unidade=" ms" aoVer={(v) => ver(comecar(v))} aoLargar={(v) => mudar("quando começa", comecar(v))} />

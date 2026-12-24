@@ -24,5 +24,7 @@ pub mod por_cima;
 pub mod procurar;
 pub mod propostas;
 pub mod publicidade;
+pub mod recortar;
+pub mod saltos;
 pub mod velocidades;
 pub mod ver;

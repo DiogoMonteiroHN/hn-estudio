@@ -4,6 +4,7 @@
 // o outro**; `scripts/comparar-imagem` compara os dois ponto a ponto. Aqui não se inventa cor nenhuma: só se aplica.
 
 import { MotorDasCamadas, porTras, type CamadasNoQuadro, type MascaraPosta, type Mascaras } from "../camadas/motor.ts";
+import { parteDe } from "./medidas.ts";
 
 export interface Tabelas {
   pontos: number;
@@ -40,11 +41,11 @@ export function lerTabelas(bytes: ArrayBuffer): Tabelas {
 const VERTICES = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1), 0, 1); }`;
 
-// Primeira volta: põe o fotograma no quadro do destino (enche e corta ao centro) e faz a cor. A linha 0 é a de cima.
+// Primeira volta: põe o fotograma no quadro do destino (enche e corta o que sobra) e faz a cor. A linha 0 é a de cima.
 const COR = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
 uniform sampler2D fonte, tabelas; uniform sampler3D cubo;
-uniform vec2 tamanho, parte; uniform mat3 matriz; uniform int pontos, lado; uniform bool acerto; uniform float corte;
+uniform vec2 tamanho, parte, meio; uniform mat3 matriz; uniform int pontos, lado; uniform bool acerto; uniform float corte;
 out vec4 sai;
 vec3 tabela(vec3 c, int linha) {
   vec3 p = clamp(c, 0., 1.) * float(pontos - 1), f = fract(p); ivec3 i = ivec3(p); vec3 r;
@@ -70,7 +71,7 @@ vec3 tetraedros(vec3 c) {
 }
 void main() {
   vec2 uv = gl_FragCoord.xy / tamanho;
-  vec3 c = texture(fonte, .5 + (uv - .5) * parte).rgb;
+  vec3 c = texture(fonte, meio + (uv - .5) * parte).rgb;
   if (uv.x >= corte) {
     c = clamp(tabela(c, 0) * matriz, 0., 1.);
     if (acerto) c = tabela(c, 1);
@@ -380,6 +381,8 @@ export interface Plano {
   quadro: Quadro | null;
   /** As máscaras do fotograma, se o plano estiver separado em camadas. */
   mascaras?: Mascaras | null;
+  /** O ponto do bruto que fica ao meio (`Recorte`); sem ele, o meio dele. */
+  centro?: [number, number] | null;
 }
 
 type Uniformes = Record<string, WebGLUniformLocation | null>;
@@ -523,9 +526,10 @@ export class MotorDoVisor {
 
   /**
    * Desenha o fotograma. `destino` são as medidas do vídeo final (a tela pode ter menos); `n` é o número do fotograma
-   * no vídeo; à esquerda de `corte` (0 a 1) fica como estava. Uma folha que ainda não chegou não se desenha.
+   * no vídeo; à esquerda de `corte` (0 a 1) fica como estava; `centro` é o do recorte do plano. Uma folha que ainda não
+   * chegou não se desenha.
    */
-  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null, alvo: WebGLFramebuffer | null = null, mascaras: Mascaras | null = null) {
+  desenhar(fonte: TexImageSource, medidas: [number, number], destino: [number, number], n: number, corte = 0, quadro: Quadro | null = null, alvo: WebGLFramebuffer | null = null, mascaras: Mascaras | null = null, centro: [number, number] | null = null) {
     const { gl, cor, fim, tex, quadros } = this.partes;
     const t = this.t;
     if (!t || medidas[0] === 0) return;
@@ -546,14 +550,15 @@ export class MotorDoVisor {
     gl.bindTexture(gl.TEXTURE_2D, tex.fonte);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fonte);
 
-    const escala = Math.max(destino[0] / medidas[0], destino[1] / medidas[1]);
+    const { parte, meio } = parteDe(medidas, destino, centro);
     gl.bindFramebuffer(gl.FRAMEBUFFER, quadros[0]);
     gl.useProgram(cor.p);
     gl.uniform1i(cor.u.fonte, 0);
     gl.uniform1i(cor.u.tabelas, 1);
     gl.uniform1i(cor.u.cubo, 2);
     gl.uniform2f(cor.u.tamanho, w, h);
-    gl.uniform2f(cor.u.parte, destino[0] / (medidas[0] * escala), destino[1] / (medidas[1] * escala));
+    gl.uniform2f(cor.u.parte, ...parte);
+    gl.uniform2f(cor.u.meio, ...meio);
     // As linhas da matriz são os canais de saída: no programa multiplica-se à esquerda.
     gl.uniformMatrix3fv(cor.u.matriz, false, t.matriz);
     gl.uniform1i(cor.u.pontos, t.pontos);
@@ -656,7 +661,7 @@ export class MotorDoVisor {
     }
     [sai, entra].forEach((x, k) => {
       this.porTabelas(x.tabelas);
-      this.desenhar(x.fonte, x.medidas, destino, n, corte, x.quadro, planos[k], x.mascaras ?? null);
+      this.desenhar(x.fonte, x.medidas, destino, n, corte, x.quadro, planos[k], x.mascaras ?? null, x.centro ?? null);
       gl.activeTexture(gl.TEXTURE7 + k);
       gl.bindTexture(gl.TEXTURE_2D, alvos[k]);
       gl.generateMipmap(gl.TEXTURE_2D);

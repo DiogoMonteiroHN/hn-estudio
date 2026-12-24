@@ -4,7 +4,7 @@
 
 use super::cena::{self, CenaNoQuadro};
 use super::luz::{self, LuzNoQuadro};
-use super::realizar::Camara;
+use super::realizar::{Camara, ParteVista};
 use crate::projecto::{Camada, Chave, Clip, ImagemDoClip, Projecto, Seguimento};
 
 /// Uma transformação plana: `x' = a·x + b·y + c`, `y' = d·x + e·y + f`.
@@ -98,8 +98,7 @@ struct Cena<'a> {
     /// Medidas do vídeo final.
     w: f64,
     h: f64,
-    /// Do fotograma do bruto (0 a 1) para o vídeo: encher o quadro e cortar ao centro.
-    bruto: (f64, f64),
+    vista: ParteVista,
     clip: &'a Clip,
     tempo: Option<super::tempo::Tempo>,
     inicio_ms: f64,
@@ -135,13 +134,13 @@ impl Cena<'_> {
             (None, Some(b)) => (b[1], b[2]),
             (None, None) => unreachable!(),
         };
-        (centro.0 + (x - 0.5) * self.bruto.0, centro.1 + (y - 0.5) * self.bruto.1)
+        self.vista.no_quadro([x, y])
     }
 
     /// O centro e as meias medidas do que se vê de uma caixa do bruto, em píxeis do vídeo sem zoom.
     fn no_video(&self, [x, y, l, a]: [f64; 4]) -> ((f64, f64), (f64, f64)) {
-        let em = |v: f64, bruto: f64, max: f64| (max / 2.0 + (v - 0.5) * bruto).clamp(0.0, max);
-        let ((x0, x1), (y0, y1)) = ((em(x, self.bruto.0, self.w), em(x + l, self.bruto.0, self.w)), (em(y, self.bruto.1, self.h), em(y + a, self.bruto.1, self.h)));
+        let em = |ponto: [f64; 2]| { let (x, y) = self.vista.no_quadro(ponto); (x.clamp(0.0, self.w), y.clamp(0.0, self.h)) };
+        let ((x0, y0), (x1, y1)) = (em([x, y]), em([x + l, y + a]));
         (((x0 + x1) / 2.0, (y0 + y1) / 2.0), ((x1 - x0) / 2.0, (y1 - y0) / 2.0))
     }
 }
@@ -297,20 +296,20 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     }
     let d = &p.destino;
     let (w, h) = (d.largura as f64, d.altura as f64);
-    let media = p.brutos.iter().find(|b| b.id == clip.bruto_id).map(|b| &b.media);
-    let (bw, bh) = media.and_then(|m| m.medidas()).map_or((w, h), |(l, a)| (l as f64, a as f64));
-    let encher = (w / bw).max(h / bh);
+    let vista = super::realizar::parte_vista(p, clip);
     let cena = Cena {
         w,
         h,
-        bruto: (bw * encher, bh * encher),
+        vista,
         clip,
         tempo: super::tempo::do_plano(p, clip),
         inicio_ms: inicio_ms as f64,
         seguir,
         batidas: crate::ritmo::encaixe::batidas_na_linha(p).iter().map(|b| b.0 as f64).collect(),
     };
-    let produto = cena.no_video(imagem.produto.unwrap_or(cena::NO_MEIO));
+    // Sem se saber onde está o produto, o meio é o do que se vê.
+    let ao_meio = || { let [x, y, l, a] = cena::NO_MEIO; [x + vista.meio.0 - 0.5, y + vista.meio.1 - 0.5, l, a] };
+    let produto = cena.no_video(imagem.produto.unwrap_or_else(ao_meio));
     let perto = camara.as_ref().map_or(1.0, Camara::perto);
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;

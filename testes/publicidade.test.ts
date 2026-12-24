@@ -94,6 +94,12 @@ test("desfazer o recorte tira-o e voltar a pô-lo traz a mesma câmara; desfeito
   assert.ok(!podeAbrirNaTextura(comEla({ trancada: true })));
   assert.ok(!podeAbrirNaTextura({ ...q, linha_do_tempo: { ...q.linha_do_tempo, editada_a_mao: true } }));
   assert.ok(!podeAbrirNaTextura(comImagem(q, "abre", comCamaraParada)));
+  // A parte que se vê é a do plano de onde sai; se ele escolheu outra, a abertura já é dele.
+  const recorte = (x: number, por: string) => ({ centro: [x, 0.5] as [number, number], bruto_id: "b", por });
+  const comParte = (por: string) => comImagem(comImagem(q, "2", (i) => ({ ...i, recorte: recorte(0.3, "ia") })), "abre", (i) => ({ ...i, recorte: recorte(0.8, por) }));
+  const outraVez = (por: string) => imagem(comAbertura(comParte(por), { ...decisao, id: "abre-2" }), "abre")!.recorte;
+  assert.deepEqual([podeAbrirNaTextura(comParte("ia")), outraVez("ia")], [true, recorte(0.3, "ia")]);
+  assert.deepEqual([podeAbrirNaTextura(comParte("davi")), outraVez("davi")], [false, recorte(0.8, "davi")]);
   // No ecrã, a escolha aparece no recorte, e não no plano de onde ele sai.
   const de = (id: string) => escolhasDoTrecho(q, q.linha_do_tempo.faixas[0].clips.find((c) => c.id === id)!).map((d) => d.id);
   assert.deepEqual([de("abre"), de("2")], [["abre-1"], []]);

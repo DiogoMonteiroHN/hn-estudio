@@ -14,6 +14,7 @@ use super::montar::{curto, em_comum, frase, pedaco, seg};
 use super::objectivo;
 use crate::corte::exportar::clips_de_video;
 use crate::corte::sugerir::{self, Afinacao};
+use crate::imagem::realizar;
 use crate::imagem::transicoes::{direcao, janelas, Codigo};
 use crate::projecto::ia::{Decisao, Falta, PlanoVisto, TrechoDoBruto};
 use crate::projecto::{novo_id, Clip, Objectivo, Projecto, Transicao};
@@ -357,15 +358,11 @@ pub async fn pedir(cliente: &anthropic::Client, o: &Objectivo, texto: String, co
 
 // ───────────────────────── Escrever as escolhas ─────────────────────────
 
-/// O centro do que interessa, do fotograma do bruto para o quadro do vídeo (que enche e corta ao meio).
-fn no_quadro(p: &Projecto, x: &PlanoVisto) -> Option<[f64; 2]> {
-    let [fx, fy, fl, fa] = x.foco?;
-    let (l, a) = p.brutos.iter().find(|b| b.id == x.bruto_id)?.media.medidas()?;
-    let (l, a) = (f64::from(l), f64::from(a));
-    let (dl, da) = (f64::from(p.destino.largura.max(1)), f64::from(p.destino.altura.max(1)));
-    let escala = (dl / l).max(da / a);
-    let onde = |c: f64, bruto: f64, destino: f64| ((c * bruto * escala - (bruto * escala - destino) / 2.0) / destino).clamp(0.1, 0.9);
-    Some([onde(fx + fl / 2.0, l, dl), onde(fy + fa / 2.0, a, da)])
+/// O centro do que interessa, no quadro do vídeo (0 a 1). `clip` como se vê.
+fn no_quadro(p: &Projecto, clip: &Clip, x: &PlanoVisto) -> Option<[f64; 2]> {
+    let ((cx, cy), _) = realizar::caixa(p, clip, x.foco.filter(|_| x.bruto_id == clip.bruto_id)?);
+    let onde = |c: f64, lado: u32| (c / f64::from(lado.max(1))).clamp(0.1, 0.9);
+    Some([onde(cx, p.destino.largura), onde(cy, p.destino.altura)])
 }
 
 /// Quanto dura e que nome tem no ecrã.
@@ -398,7 +395,7 @@ pub fn aplicar(p: &Projecto, m: &Material, r: &Resposta) -> Projecto {
         if postas.iter().map(|y| y.0).chain(ja.iter().copied()).any(|t| (t - c.aos_ms).abs() < RESPIRO_MS) || x.porque.trim().is_empty() {
             continue;
         }
-        let centro = c.sai_ve.as_ref().and_then(|v| no_quadro(p, v)).map(|v| acertado(c.entra - 1).unwrap_or(v));
+        let centro = c.sai_ve.as_ref().and_then(|v| no_quadro(p, &crate::camaras::imagem(p, &clips[c.entra - 1]), v)).map(|v| acertado(c.entra - 1).unwrap_or(v));
         match codigo {
             // `matches!` e não `== Some(None)`: o Rust 1.97.0, a optimizar, dava esta comparação por certa quando não era
             // (defeito do compilador, corrigido na 1.97.1).

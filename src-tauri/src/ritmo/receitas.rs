@@ -75,10 +75,19 @@ fn mais_usado<T: Clone + PartialEq>(clips: &[Clip], valor: impl Fn(&Clip) -> T) 
     v.into_iter().max_by_key(|(_, t)| *t).map(|(x, _)| x)
 }
 
-fn imagem_do_clip(p: &Projecto, id: &str) -> Option<ImagemDoClip> {
-    let i = p.imagem.clips.iter().find(|x| x.clip_id == id)?;
-    let sem_dono = ImagemDoClip { clip_id: String::new(), ..i.clone() };
-    (sem_dono != ImagemDoClip::default()).then_some(sem_dono)
+/// `visual` neste plano, que fica com o que é só dele: a parte que se vê, a câmara, a velocidade e o que se mediu no que se filmou.
+fn vestido(plano: ImagemDoClip, visual: ImagemDoClip) -> ImagemDoClip {
+    let ImagemDoClip { clip_id, produto, seguir, movimento, parada, velocidade, separacao, estabilizar, recorte, .. } = plano;
+    ImagemDoClip { clip_id, produto, seguir, movimento, parada, velocidade, separacao, estabilizar, recorte, ..visual }
+}
+
+/// O que passa de um plano para outro: a cor avançada, o acabamento, os efeitos e a luz. `None` = nada disso.
+fn visual_de(i: &ImagemDoClip) -> Option<ImagemDoClip> {
+    Some(vestido(ImagemDoClip::default(), i.clone())).filter(|v| *v != ImagemDoClip::default())
+}
+
+fn visual_do_clip(p: &Projecto, id: &str) -> Option<ImagemDoClip> {
+    p.imagem.clips.iter().find(|x| x.clip_id == id).and_then(visual_de)
 }
 
 fn clips_de_video(p: &Projecto) -> &[Clip] {
@@ -102,7 +111,7 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
     }
     let visual = Visual {
         cor: mais_usado(clips, Clip::cor_a_aplicar).flatten(),
-        imagem: mais_usado(clips, |c| imagem_do_clip(p, &c.id)).flatten(),
+        imagem: mais_usado(clips, |c| visual_do_clip(p, &c.id)).flatten(),
     };
     let mut partes = vec![match p.ritmo.manda {
         QuemManda::Voz => "Manda a voz",
@@ -134,7 +143,7 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
 }
 
 /// Dá a cor e os efeitos da receita aos planos que ainda não têm os seus. `antes` = a receita que lá estava: o que era
-/// dela troca-se, o que alguém mudou fica.
+/// dela troca-se, o que alguém mudou fica. Um plano enquadrado, estabilizado ou com câmara não tem por isso efeitos seus.
 fn vestir(p: &mut Projecto, antes: &Visual) {
     let novo = p.ritmo.visual.clone();
     let trancados: Vec<String> = p.ia.decisoes.iter().filter(|d| d.trancada).flat_map(|d| d.clip_ids.clone()).collect();
@@ -148,11 +157,17 @@ fn vestir(p: &mut Projecto, antes: &Visual) {
             x.cor = novo.cor;
         }
     }
+    // As receitas de antes podem trazer também o que era só do plano de onde saíram.
+    let [antes, novo] = [antes, &novo].map(|v| v.imagem.as_ref().and_then(visual_de));
     for id in ids {
-        let actual = imagem_do_clip(p, &id);
-        if actual.is_none() || actual == antes.imagem {
-            p.imagem.clips.retain(|x| x.clip_id != id);
-            p.imagem.clips.extend(novo.imagem.clone().map(|i| ImagemDoClip { clip_id: id, ..i }));
+        let actual = visual_do_clip(p, &id);
+        if actual.is_none() || actual == antes {
+            let k = p.imagem.clips.iter().position(|x| x.clip_id == id);
+            let plano = k.map_or(ImagemDoClip { clip_id: id, ..Default::default() }, |k| p.imagem.clips.remove(k));
+            let i = vestido(plano, novo.clone().unwrap_or_default());
+            if (ImagemDoClip { clip_id: String::new(), ..i.clone() }) != ImagemDoClip::default() {
+                p.imagem.clips.insert(k.unwrap_or(p.imagem.clips.len()), i);
+            }
         }
     }
 }
@@ -329,6 +344,53 @@ mod testes {
         p.linha_do_tempo.faixas[0].clips.push(clip("3", 1000, None));
         vestir_novos(&mut p);
         assert_eq!(cores(&p), [15.0, 15.0, 15.0]);
+    }
+
+    /// O que é só de um plano: a parte que se vê, a câmara e o que se estabilizou. Põe-se sozinho ao fazer o vídeo.
+    fn da_montagem(id: &str) -> ImagemDoClip {
+        serde_json::from_value(serde_json::json!({
+            "clip_id": id, "recorte": { "centro": [0.25, 0.5], "bruto_id": "a", "por": "ia" }, "estabilizar": { "ligada": true, "bruto_id": "a", "por": "ia" },
+            "movimento": { "tipo": "fixar", "fim_ms": 900, "quanto": 1.12, "por": "montagem" }
+        }))
+        .unwrap()
+    }
+
+    /// Um plano que só tem isso não «tem os seus efeitos»: ficava sem o visual da receita, e com o da anterior ao trocar.
+    #[test]
+    fn a_receita_veste_os_planos_ja_enquadrados_e_deixa_o_que_e_de_cada_um() {
+        let com_grao = |grao: f64| Receita { visual: Visual { cor: None, imagem: Some(ImagemDoClip { grao, ..Default::default() }) }, ..Default::default() };
+        let ve = |p: &Projecto| ["1", "2"].map(|id| p.imagem.clips.iter().find(|i| i.clip_id == id).cloned().unwrap_or_default());
+        let mut p = peca(vec![clip("1", 1000, None), clip("2", 1000, None)]);
+        p.imagem.clips = vec![da_montagem("1")];
+        let q = aplicar(&p, &com_grao(20.0));
+        assert_eq!(ve(&q), [ImagemDoClip { grao: 20.0, ..da_montagem("1") }, ImagemDoClip { clip_id: "2".into(), grao: 20.0, ..Default::default() }]);
+        assert_eq!(ve(&aplicar(&q, &com_grao(70.0))).map(|i| i.grao), [70.0, 70.0]);
+        // Sem visual nenhum, tira o da outra, e o que não tem mais nada sai do projecto.
+        assert_eq!(aplicar(&q, &Receita::default()).imagem.clips, [da_montagem("1")]);
+        // Um plano novo, que herdou o enquadramento do antigo.
+        let mut nova = q.clone();
+        nova.linha_do_tempo.faixas[0].clips = vec![clip("3", 1000, None)];
+        nova.imagem.clips = vec![da_montagem("3")];
+        vestir_novos(&mut nova);
+        assert_eq!(nova.imagem.clips, [ImagemDoClip { grao: 20.0, ..da_montagem("3") }]);
+        // O que alguém pôs à mão fica.
+        p.imagem.clips[0].cantos = 30.0;
+        assert_eq!(ve(&aplicar(&p, &com_grao(20.0))).map(|i| (i.cantos, i.grao)), [(30.0, 0.0), (0.0, 20.0)]);
+    }
+
+    #[test]
+    fn a_receita_nao_leva_o_que_e_so_de_cada_plano() {
+        let mut p = peca(vec![clip("1", 1000, None), clip("2", 1000, None), clip("3", 1500, None)]);
+        p.imagem.clips = ["1", "2", "3"].map(da_montagem).to_vec();
+        let r = de_projecto(&p, "x").unwrap();
+        assert_eq!((r.resumo.as_str(), r.visual.imagem), ("Voz e música.", None));
+        // Dois planos com o mesmo visual contam juntos, ainda que se vejam partes diferentes de cada um.
+        (p.imagem.clips[0].grao, p.imagem.clips[1].grao) = (20.0, 20.0);
+        p.imagem.clips[1].recorte = None;
+        assert_eq!(de_projecto(&p, "x").unwrap().visual.imagem, Some(ImagemDoClip { grao: 20.0, ..Default::default() }));
+        // Uma guardada com isso lá dentro não o põe nos planos de outro vídeo.
+        let antiga = Receita { visual: Visual { cor: None, imagem: Some(ImagemDoClip { grao: 20.0, ..da_montagem("") }) }, ..Default::default() };
+        assert_eq!(aplicar(&peca(vec![clip("1", 1000, None)]), &antiga).imagem.clips, [ImagemDoClip { clip_id: "1".into(), grao: 20.0, ..Default::default() }]);
     }
 
     #[test]

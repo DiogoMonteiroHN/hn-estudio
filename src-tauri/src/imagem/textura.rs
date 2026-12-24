@@ -18,7 +18,7 @@ use super::realizar;
 use crate::corte::{ferramentas, sugerir};
 use crate::ia::objectivo;
 use crate::projecto::ia::{Decisao, PlanoQueAbre, TrechoDoBruto};
-use crate::projecto::{Clip, EstadoSugestao, Movimento, Projecto, TipoFaixa};
+use crate::projecto::{Clip, EstadoSugestao, ImagemDoClip, Movimento, Projecto, TipoFaixa};
 
 /// Lado mais curto da imagem em que se mede a nitidez, e quantas vezes mais pequena é a em que se procuram as manchas.
 const LADO: usize = 720;
@@ -380,7 +380,16 @@ pub fn abrir(p: &Projecto, onde: impl Fn(&str) -> Result<PathBuf, String>) -> Re
     let clips_de = |p: &Projecto| p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
     let clips = clips_de(&Projecto { linha_do_tempo: sugerir::montar_linha_do_tempo(&p, &objectivo::afinacao(&p)), ..p.clone() });
     // O que se vê agora, já com os cortes na música, menos a abertura de antes.
-    let agora: i64 = clips_de(&p).iter().filter(|c| !antiga.contains(&c.id)).map(Clip::duracao_ms).sum();
+    let vistos: Vec<Clip> = clips_de(&p).into_iter().filter(|c| !antiga.contains(&c.id)).collect();
+    let agora: i64 = vistos.iter().map(Clip::duracao_ms).sum();
+    // Montados outra vez, os planos têm nomes novos: cada um leva o recorte do que mostra o mesmo.
+    for c in &clips {
+        let comum = |a: &&Clip| if a.bruto_id == c.bruto_id { em_comum((a.entrada_ms, a.saida_ms), (c.entrada_ms, c.saida_ms)) } else { 0 };
+        let pai = vistos.iter().filter(|a| comum(a) > 0).max_by_key(comum);
+        if let Some(recorte) = pai.and_then(|a| p.imagem.clips.iter().find(|i| i.clip_id == a.id)).and_then(|i| i.recorte.clone()) {
+            p.imagem.clips.push(ImagemDoClip { clip_id: c.id.clone(), recorte: Some(recorte), ..Default::default() });
+        }
+    }
     if clips.len() < 2 || clips.iter().any(|c| c.camara.is_some()) {
         return Ok(nada);
     }

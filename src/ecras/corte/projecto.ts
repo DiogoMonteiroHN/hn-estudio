@@ -404,6 +404,18 @@ export interface ImagemDoClip {
   separacao?: Separacao | null;
   /** Tirar o tremor da câmara; sem isto, nunca se mediu. */
   estabilizar?: Estabilizacao | null;
+  /** Que parte do bruto se vê, se ele não tem a forma do vídeo; sem isto, a do meio. */
+  recorte?: Recorte | null;
+}
+
+/** Espelho de `Recorte` em `projecto/imagem.rs`. A conta é de `parteVista`, em `imagem/medidas.ts`. */
+export interface Recorte {
+  /** O ponto do bruto (0 a 1) que fica ao meio do que se vê, até às bordas. */
+  centro: [number, number];
+  /** De que bruto é: se o plano passar a mostrar outro, não vale. */
+  bruto_id: string;
+  /** `ia` ou `davi`. */
+  por: string;
 }
 
 /** Espelho de `Estabilizacao` em `projecto/imagem.rs`. */

@@ -154,7 +154,7 @@ fn so_se_pede_quando_ha_quem_fale_e_o_que_mostrar() {
     let mut p = fala_e_trabalho();
     let v = pedacos(&p, &regras(&p));
     let t = montar::pedido(&p, &v, None);
-    assert!(t.contains("`por_cima`") && t.contains("entre 1,5 s e 4,0 s") && t.contains("2,0 s da cara") && t.contains("50 % da fala"), "{t}");
+    assert!(t.contains("`por_cima`") && t.contains("entre 1,2 s e 3,0 s") && t.contains("2,0 s da cara") && t.contains("50 % da fala"), "{t}");
     let calados: Vec<Pedaco> = v.iter().filter(|x| x.ouve.is_empty()).cloned().collect();
     let falados: Vec<Pedaco> = v.iter().filter(|x| !x.ouve.is_empty()).cloned().collect();
     assert!(!montar::pedido(&p, &calados, None).contains("por_cima") && !montar::pedido(&p, &falados, None).contains("por_cima"));
@@ -183,7 +183,7 @@ fn poe_se_onde_se_fala_disso_e_nao_aparece_sozinho() {
     // desfoque acaba aos 1500), à volta da melhor.
     let fala = clips_de(&p).into_iter().find(|x| x.bruto_id == "a" && x.entrada_ms < 11_950 && x.saida_ms > 11_950).unwrap();
     assert_eq!(c.entrada_ms, fala.entrada_ms, "{c:?}");
-    assert_eq!((c.por_cima.as_ref().unwrap().inicio_ms, c.duracao_ms()), (2000, 4000));
+    assert_eq!((c.por_cima.as_ref().unwrap().inicio_ms, c.duracao_ms()), (2500, 3000));
     assert_eq!(q.ia.decisoes.iter().filter(|d| d.area == AREA).map(|d| d.estado.as_str()).collect::<Vec<_>>(), ["feita"]);
     assert!(crate::projecto::validar(&q).is_ok());
 }

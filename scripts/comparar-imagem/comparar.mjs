@@ -16,6 +16,9 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const [L, A] = [270, 480];
 /** Média e pior ponto, em níveis de 0 a 255. O pior dá folga porque a nitidez aumenta os arredondamentos de 1 nível da cor. */
 const FOLHAS = ["estrela", "nome|#E60F7D|Açaí 12", "titulo|#FFFFFF|NOVO"];
+/** Os casos com um bruto deitado, de que só se vê uma parte (`casos_deitados`, em corte/exportar.rs), e o centro do recorte de cada um. */
+const DEITADA = 854;
+const DEITADOS = { recorte: [0.25, 0.5], "recorte-na-borda": [1, 0.5], "recorte-firme": [0.25, 0.5], "recorte-com-tudo": [0.25, 0.5] };
 const MEDIA = 0.6;
 const PIOR = 6;
 
@@ -34,23 +37,23 @@ try {
   const b64 = (f) => readFileSync(path.join(pasta, f)).toString("base64");
   let falhou = false;
   /** O que o visor mostra: esta imagem com estas tabelas e o quadro `i` do plano, na imagem `n` do vídeo. */
-  const noVisor = (carta, caso, n, i, mascara) => pagina.evaluate(async ([carta, tabelas, l, a, quadros, folhas, mascara, n, i]) => {
+  const noVisor = (carta, caso, n, i, mascara, largura = L, centro = null) => pagina.evaluate(async ([carta, tabelas, l, a, quadros, folhas, mascara, n, i, largura, centro]) => {
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     const rgb = bytes(carta);
-    const img = new ImageData(l, a);
-    for (let k = 0; k < l * a; k++) img.data.set([rgb[3 * k], rgb[3 * k + 1], rgb[3 * k + 2], 255], 4 * k);
+    const img = new ImageData(largura, a);
+    for (let k = 0; k < largura * a; k++) img.data.set([rgb[3 * k], rgb[3 * k + 1], rgb[3 * k + 2], 255], 4 * k);
     const tela = Object.assign(document.createElement("canvas"), { width: l, height: a });
     const m = motor.MotorDoVisor.criar(tela);
     if (!m) throw new Error("sem WebGL2");
     m.porTabelas(motor.lerTabelas(bytes(tabelas).buffer));
     for (const [chave, f] of folhas) m.porFolha(chave, motor.lerFolha(bytes(f).buffer));
-    m.desenhar(img, [l, a], [l, a], n, 0, motor.lerQuadros(bytes(quadros).buffer).quadros[i] ?? null, null, mascara && (await motor.lerFotogramas(bytes(mascara).buffer))[0]);
+    m.desenhar(img, [largura, a], [l, a], n, 0, motor.lerQuadros(bytes(quadros).buffer).quadros[i] ?? null, null, mascara && (await motor.lerFotogramas(bytes(mascara).buffer))[0], centro);
     const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
     c.drawImage(tela, 0, 0);
     const d = Array.from(c.getImageData(0, 0, l, a).data).filter((_, k) => k % 4 !== 3);
     m.largar();
     return d;
-  }, [carta, b64(`${caso}.tabelas`), L, A, b64(`${caso}.quadros`), FOLHAS.map((c, k) => [c, b64(`folha-${k}`)]), mascara, n, i]);
+  }, [carta, b64(`${caso}.tabelas`), L, A, b64(`${caso}.quadros`), FOLHAS.map((c, k) => [c, b64(`folha-${k}`)]), mascara, n, i, largura, centro]);
   const comparar = (caso, visor, exporta, maximo) => {
     let soma = 0;
     let pior = 0;
@@ -71,11 +74,12 @@ try {
     }
     console.log(`${bem ? "igual " : "DIFERE"} ${caso.padEnd(15)} média ${media.toFixed(3)} · pior ${pior} em (${p % L}, ${Math.floor(p / L)})`);
   };
-  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "halo", "profundidade", "pelicula-com-tudo", "zoom", "efeitos", "luz", "luz-com-tudo", "cena", "cena-com-tudo", "golpe", "tudo", "camadas-desfocar", "camadas-luzes", "camadas-com-tudo", "camadas-texto", "camadas-so-mascara", "camadas-foco", "camadas-foco-atras"]) {
+  for (const caso of ["ajuste", "rodas-e-curvas", "uma-cor", "nitidez", "cantos", "grao", "halo", "profundidade", "pelicula-com-tudo", "zoom", "efeitos", "luz", "luz-com-tudo", "cena", "cena-com-tudo", "golpe", "tudo", "camadas-desfocar", "camadas-luzes", "camadas-com-tudo", "camadas-texto", "camadas-so-mascara", "camadas-foco", "camadas-foco-atras", ...Object.keys(DEITADOS)]) {
     // A luz das camadas e a faixa da luz de publicidade (até 1,3 vezes) aumentam também as diferenças que o zoom e a nitidez já traziam:
     // o zoom sozinho chega a 5. A luz de publicidade sozinha («cena») tem de dar o mesmo dos dois lados.
     const maximo = caso === "camadas-com-tudo" || caso === "cena-com-tudo" ? 8 : PIOR;
-    comparar(caso, await noVisor(b64("carta.rgb"), caso, 3, 3, b64("mascara")), readFileSync(path.join(pasta, `${caso}.rgb`)), maximo);
+    const deitado = caso in DEITADOS;
+    comparar(caso, await noVisor(b64(deitado ? "deitada.rgb" : "carta.rgb"), caso, 3, 3, b64("mascara"), deitado ? DEITADA : L, DEITADOS[caso] ?? null), readFileSync(path.join(pasta, `${caso}.rgb`)), maximo);
   }
   // Um plano por cima de quem fala, que atravessa um corte da fala: aqui é o visor que diz que ficheiro e que fotograma se vêem.
   const porCima = JSON.parse(readFileSync(path.join(pasta, "por-cima.json"), "utf8"));
@@ -95,27 +99,28 @@ try {
     comparar(`por-cima ${n}, ${bruto.id} ${k}`, await noVisor(lido.toString("base64"), `por-cima-${clip}`, n, i, null), readFileSync(path.join(pasta, `por-cima-${n}.rgb`)), PIOR);
   }
   // As transições. O desfocado faz-se a metade do tamanho na exportação e inteiro no visor: a folga é maior, mas pequena.
-  for (const nome of ["movimento", "movimento-baixo", "aproximacao", "foco", "luz"]) {
+  for (const nome of ["movimento", "movimento-baixo", "aproximacao", "foco", "luz", "recortes"]) {
+    const deitados = nome === "recortes";
     for (const n of [13, 18, 20, 26]) {
-      const visor = await pagina.evaluate(([um, outro, tabelas, janela, l, a, n]) => {
+      const visor = await pagina.evaluate(([um, outro, tabelas, janela, l, a, n, largura, centros]) => {
         const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
         const imagem = (s) => {
           const rgb = bytes(s);
-          const img = new ImageData(l, a);
-          for (let i = 0; i < l * a; i++) img.data.set([rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2], 255], 4 * i);
+          const img = new ImageData(largura, a);
+          for (let i = 0; i < largura * a; i++) img.data.set([rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2], 255], 4 * i);
           return img;
         };
         const tela = Object.assign(document.createElement("canvas"), { width: l, height: a });
         const m = motor.MotorDoVisor.criar(tela);
         const t = motor.lerTabelas(bytes(tabelas).buffer);
-        const plano = (s) => ({ fonte: imagem(s), medidas: [l, a], tabelas: t, quadro: null });
-        m.desenharPassagem(plano(um), plano(outro), JSON.parse(atob(janela)), [l, a], n);
+        const plano = (s, k) => ({ fonte: imagem(s), medidas: [largura, a], tabelas: t, quadro: null, centro: centros[k] });
+        m.desenharPassagem(plano(um, 0), plano(outro, 1), JSON.parse(atob(janela)), [l, a], n);
         const c = Object.assign(document.createElement("canvas"), { width: l, height: a }).getContext("2d");
         c.drawImage(tela, 0, 0);
         const d = Array.from(c.getImageData(0, 0, l, a).data).filter((_, i) => i % 4 !== 3);
         m.largar();
         return d;
-      }, [b64("carta.rgb"), b64("outra.rgb"), b64("neutro.tabelas"), b64(`${nome}.janela`), L, A, n]);
+      }, [b64(deitados ? "deitada.rgb" : "carta.rgb"), b64(deitados ? "deitada.rgb" : "outra.rgb"), b64("neutro.tabelas"), b64(`${nome}.janela`), L, A, n, deitados ? DEITADA : L, deitados ? [DEITADOS.recorte, DEITADOS["recorte-na-borda"]] : [null, null]]);
       const exporta = readFileSync(path.join(pasta, `${nome}-${n}.rgb`));
       const d = visor.map((v, i) => Math.abs(v - exporta[i]));
       const media = d.reduce((x, y) => x + y, 0) / d.length;

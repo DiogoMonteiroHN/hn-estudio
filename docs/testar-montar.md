@@ -85,6 +85,8 @@ Num vídeo de unhas já montado, com quatro ou mais planos. Cada coisa desfaz-se
    borda e nada parece gelatina. Depois «Estabilizar todos os que tremem»: diz-me se mexeu nalgum que estava bem, ou se deixou algum a tremer.
 9. **Enquadramento igual.** Num vídeo de técnica acabado de montar, passa de passo para passo. **Certo:** a unha fica quase no mesmo sítio e do mesmo
    tamanho, nunca cortada nem desfocada. Em «Transições e movimento», «Pus a unha sempre no mesmo sítio», carrega em «Desfazer» e compara.
+   Com um vídeo filmado deitado, num vídeo ao alto: **certo** é o que interessa ficar à vista em cada plano. Muda um em «Que parte se vê», no separador
+   Plano, e faz o vídeo outra vez: esse fica como o deixaste. Em quem fala, **certo** é os cortes a meio da fala parecerem outra câmara, e não um engano.
 10. **Vídeo de produto.** Numa peça com o objectivo «Produto ou colecção», monta com a IA. **Certo:** um só cenário, uma ideia de cada vez, planos
    sempre diferentes do anterior, e acaba no produto inteiro. No separador Texto aparecem as frases propostas: **certo** é não inventarem nada, e
    depois de postas nunca taparem o rótulo. Se puseres uma num plano em que não há lugar, avisa.

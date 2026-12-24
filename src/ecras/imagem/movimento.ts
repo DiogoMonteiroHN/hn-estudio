@@ -3,6 +3,7 @@
 import type { Clip, ImagemDoClip, Movimento, Projecto } from "../corte/projecto";
 import { proporAssunto, vistoEm } from "./assunto.ts";
 import { estaFixa, imagemDoClip, temMovimento } from "./doClip.ts";
+import { parteVista } from "./medidas.ts";
 import { seguirDe } from "./valoresDaLuz.ts";
 
 export type TipoDeMovimento = "aproximar" | "golpe" | "recuar" | "acompanhar";
@@ -16,8 +17,11 @@ export const MOVIMENTOS: { id: TipoDeMovimento; nome: string; frase: string; qua
 export const FIXAR = { id: "fixar", nome: "Igual aos outros", frase: "A unha no mesmo sítio dos outros passos" };
 /** O recorte com que um vídeo de publicidade abre (`imagem/textura.rs`): também só nasce na montagem. */
 export const ABRIR = { id: "abrir", nome: "Muito de perto", frase: "Abre na textura e recua devagar" };
-export const DA_MONTAGEM = [FIXAR, ABRIR];
-export const nomeDoMovimento = (tipo: string) => [...MOVIMENTOS, ...DA_MONTAGEM].find((x) => x.id === tipo)?.nome ?? tipo;
+/** O mesmo que `FIXAR`, posto por outra razão: um plano sim e outro não, nos cortes a meio da fala (`ia/saltos.rs`). */
+const CHEGADO = { id: "fixar", nome: "Um pouco mais perto", frase: "Disfarça o corte a meio da fala" };
+/** Como se diz um movimento que só a montagem põe; `null` se é dos que se escolhem. */
+export const daMontagem = (m: Movimento | null) => (m?.tipo === "fixar" && m.por === "montagem" ? CHEGADO : ([FIXAR, ABRIR].find((x) => x.id === m?.tipo) ?? null));
+export const nomeDoMovimento = (tipo: string) => [...MOVIMENTOS, FIXAR, ABRIR].find((x) => x.id === tipo)?.nome ?? tipo;
 
 /** Espelho de `Limite` em `imagem/realizar.rs`. */
 export interface Limite {
@@ -50,13 +54,13 @@ export function naPalavra(p: Projecto, clip: Clip, t: number): number {
   return Math.round(perto !== undefined && Math.abs(perto - t) <= 500 ? perto : t);
 }
 
-/** O que fica no sítio: o centro do que a IA viu; sem isso, o que se está a seguir; sem nada, o meio. */
+/** O que fica no sítio: o centro do que a IA viu; sem isso, o que se está a seguir; sem nada, o meio do que se vê. */
 function focoDe(p: Projecto, clip: Clip, i: ImagemDoClip | null): [number, number] {
   const f = proporAssunto(p, clip).onde?.caixa;
   if (f) return [f[0] + f[2] / 2, f[1] + f[3] / 2];
   const v = seguirDe(i, clip)?.pontos;
   const meio = v?.[Math.floor(v.length / 2)];
-  return meio ? [meio[1], meio[2]] : [0.5, 0.5];
+  return meio ? [meio[1], meio[2]] : parteVista(p, clip, i).meio;
 }
 
 /** Um movimento novo. `t`: quando dá o golpe (`naPalavra`). O `clip` é o plano como se vê. */

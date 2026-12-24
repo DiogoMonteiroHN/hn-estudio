@@ -259,7 +259,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
       >
         <div className="visor-quadro" style={{ aspectRatio: `${largura} / ${altura}` }} onClick={alternar}>
           {([0, 1] as const).map((k) => (
-            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && ve ? "activo" : ""} style={k === leitor.activo ? estiloDaCor(cor) : undefined} />
+            <video key={k} {...leitor.propsDoVideo(k)} className={k === leitor.activo && ve ? "activo" : ""} style={k === leitor.activo ? { ...estiloDaCor(cor), objectPosition: imagem.sitio } : undefined} />
           ))}
           {imagem.ha && ve && (
             <TelaDaImagem imagem={imagem} t={t} fps={projecto.destino.fps} vista={vistaDaCor} destino={[largura, altura]} />

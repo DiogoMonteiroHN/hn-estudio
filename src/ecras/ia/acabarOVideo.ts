@@ -1,8 +1,9 @@
-// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos por cima de quem fala, os firmes, a cor igual, as transições e os movimentos, as
-// frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
-// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
-// abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o
-// pedem (`verECorrigir.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
+// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos por cima de quem fala, a parte que se vê de cada plano, os planos
+// firmes, a cor igual, as transições e os movimentos, os cortes a meio da fala, a voz limpa, o título e os nomes, as frases, o cartão da marca
+// no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo do «Desfazer», e nada passa por
+// cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo abre na textura, os cortes são secos e a
+// câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o pedem (`verECorrigir.ts`). O que falhar fica por
+// fazer e diz-se: a montagem já está feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
@@ -20,8 +21,9 @@ import { comMomentosNovos, QUAIS } from "../ritmo/momentos";
 import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
-import { iaPassagens, iaPorCima } from "./api";
+import { iaPassagens, iaPorCima, iaRecortar, iaSaltos } from "./api";
 import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, oQueDizOFecho, quantasSeVeem, vozPorLimpar } from "./doObjectivo";
+import { comRecortes, comSaltos } from "./enquadrarPlanos";
 import { fichaDe } from "./fichas";
 import { faltaDizer, type Ficha } from "./objectivos";
 import { comEscolhas, comPostos } from "./passagens";
@@ -71,11 +73,21 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   const agora = await deAgora();
   const publicidade = ePublicidade(agora);
-  if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+  if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara da montagem de antes", semCamaraLenta);
   // A montagem guardou o recorte que abria a de antes; num vídeo que já não é de publicidade, não abre com ele.
   if (!publicidade && !a.outraVez && clipQueAbre(agora) && podeAbrirNaTextura(agora)) {
     await passo("A abrir com o primeiro plano", "O vídeo ainda abre no pormenor da textura", () => mudarCorte("Abrir com o primeiro plano", (q) => comAbertura(q, null)).then(() => undefined));
   }
+  // Antes da textura, do tremor e da câmara: tudo isso se mede na parte que se vê.
+  const enquadrados = new Set<string>();
+  const enquadrar = () =>
+    passo("A enquadrar cada plano", "Não enquadrei os planos pelo que interessa", async () => {
+      const escolhidos = await iaRecortar(await deAgora());
+      if (escolhidos.length === 0) return;
+      await editar("Enquadrar cada plano", (q) => comRecortes(q, escolhidos));
+      escolhidos.forEach((x) => (x.recorte ? enquadrados.add(x.clip_id) : enquadrados.delete(x.clip_id)));
+    });
+  await enquadrar();
   // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
   // Na segunda passagem fica a que lá está: a que a IA mandou tirar não volta.
   if (publicidade && !a.outraVez) {
@@ -106,8 +118,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
 
   // Com os cortes já nas batidas, que é quando se sabe onde a fala acaba; e antes de se medirem os planos que se vêem.
   if ((await deAgora()).ia.decisoes.some((d) => d.area === "por_cima" && d.estado === "proposta")) {
+    let postos = 0;
     await passo("A pôr planos por cima de quem fala", "Os planos por cima de quem fala ficaram por pôr", async () => {
-      let postos = 0;
       let faltas: string[] = [];
       await transformar("Pôr planos por cima de quem fala", async (q) => {
         const x = await iaPorCima(q);
@@ -117,7 +129,9 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (postos > 0) feito.push(`Pus ${plural(postos, "plano", "planos")} por cima de quem fala`);
       avisos.push(...faltas);
     });
+    if (postos > 0) await enquadrar();
   }
+  if (enquadrados.size > 0) feito.push(`Enquadrei ${plural(enquadrados.size, "plano", "planos")} pelo que interessa`);
 
   if (a.parou?.()) return { feito, avisos, custou };
   a.dizer?.("A tirar o tremor dos planos");
@@ -166,6 +180,15 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       });
       if (!serviu) avisos.push("Mudaste o vídeo enquanto a IA escolhia as transições, e ficou o que fizeste");
       else if (r.transicoes + r.movimentos > 0) feito.push([r.transicoes && plural(r.transicoes, "transição", "transições"), r.movimentos && plural(r.movimentos, "movimento", "movimentos")].filter(Boolean).join(" e "));
+    });
+  }
+  // Depois dos movimentos: só nos planos que ficaram livres.
+  if (!publicidade && ficha.saltos) {
+    await passo("A disfarçar os cortes a meio da fala", "Os cortes a meio da fala ficaram como estavam", async () => {
+      const r = await iaSaltos(await deAgora());
+      if (r.planos.length === 0) return;
+      await editar("Disfarçar os cortes a meio da fala", (q) => comSaltos(q, r));
+      feito.push(`Disfarcei ${plural(r.cortes, "corte", "cortes")} a meio da fala`);
     });
   }
   if (a.primeira && vozPorLimpar(agora)) {

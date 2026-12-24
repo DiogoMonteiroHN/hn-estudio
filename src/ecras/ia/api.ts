@@ -1,6 +1,7 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
 import type { Bruto, Clip, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
+import type { RecorteDoPlano, Saltos } from "./enquadrarPlanos";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -164,6 +165,10 @@ export interface Enquadramento {
   decisao: Decisao | null;
 }
 export const iaEnquadrar = (projecto: Projecto) => invoke<Enquadramento>("ia_enquadrar", { projecto });
+/** Os planos em que muda a parte que se vê (`ia/recortar.rs`). Não custa nada. */
+export const iaRecortar = (projecto: Projecto) => invoke<RecorteDoPlano[]>("ia_recortar", { projecto });
+/** Os planos que se chegam um pouco nos cortes a meio da fala, e quantos cortes disfarçam (`ia/saltos.rs`). Não custa nada. */
+export const iaSaltos = (projecto: Projecto) => invoke<Saltos>("ia_saltos", { projecto });
 export const iaPassagens = (projecto: Projecto) => invoke<{ projecto: Projecto | null; transicoes: number; movimentos: number; faltas: number; custou: number }>("ia_passagens", { projecto });
 export const iaCamarasCusto = (projecto: Projecto) => invoke<number>("ia_camaras_custo", { projecto });
 /** PAGA-SE. A câmara de cada momento, numa aula com várias. */

@@ -49,6 +49,9 @@ pub struct Ficha {
     /// Os planos de perto ficam todos com o mesmo enquadramento (`enquadrar.rs`).
     #[serde(default)]
     pub mesmo_enquadramento: bool,
+    /// Nos cortes a meio da fala, quanto se aproxima um plano sim, outro não (`saltos.rs`); 0 = nunca.
+    #[serde(default)]
+    pub saltos: f64,
     /// Se se pode abrandar ou acelerar dentro de um plano (`velocidades.rs`).
     pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,

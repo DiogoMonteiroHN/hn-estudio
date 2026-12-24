@@ -154,7 +154,8 @@ ficheiro de sons e o mesmo fecho (`musica_no_visor`, campo `acaba`). As receitas
 (tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por
 omissão, `musica`), `encaixar` (falso: os cortes seguem as batidas), `acertos[]` (`clip_id`, `antes` e `depois` =
 [entrada, saída] no bruto: o que a música mudou, para se partir sempre dos cortes de origem), `receita_id`, `visual` (`cor` e `imagem` da
-receita, para os planos que se montarem depois de a escolher; `null` = nada), `origem` e `licenca` da
+receita, para os planos que se montarem depois de a escolher; `null` = nada; o que é só de cada plano, como o `recorte`, o `movimento` ou a
+estabilização, não conta aqui), `origem` e `licenca` da
 música (escritas pelo Davi), e `fontes[]` (`bruto_id`, `origem`, `licenca`, `feito_com_ia`): os brutos que não foram
 filmados. O Entregar avisa se faltar uma licença ou se houver no vídeo imagem feita com IA.
 As propostas por objectivo (receita, som, começos, ideias de texto e cuidados da tradução) estão em
@@ -310,9 +311,13 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `chaves[]` com `tempo_ms` (no clip), `onde` (a distância nítida, 0 a 1; null = na pessoa) e `curva`; ligado, `desfocar` não conta. As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.
 
+- `recorte` (omitido = corta-se o mesmo dos dois lados): que parte se vê de um bruto que não tem a forma do vídeo. `centro` ([x, y] de 0 a 1 no
+  fotograma do bruto, já rodado: o ponto que fica ao meio; a janela nunca passa da borda), `bruto_id` (de que bruto é: se o plano passar a mostrar outro, não conta) e `por`
+  (`ia`: escolhido em `ia/recortar.rs` a partir de `ia.planos[].foco`, refaz-se em cada montagem; ou `davi`, que não se mexe). A conta é `realizar::parte_vista`, igual a `parteVista`
+  no ecrã (`imagem/medidas.ts`): tudo o que passa do bruto para o quadro usa uma delas.
 - `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo; ou `abrir`: um recorte apertado, com o `foco` em `alvo`, que recua devagar), `inicio_ms` e `fim_ms` no
   clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6; em `abrir`, até 3,5), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
-  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, que se refaz em cada montagem). Só `tipo`,
+  (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, ou um `fixar` sem `alvo` num corte a meio da fala (`ia/saltos.rs`), que se refazem em cada montagem). Só `tipo`,
   tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta. As excepções são a da `montagem`, até 1,1, e a de `abrir`.
 - `parada` (omitido se falso): alguém quis a câmara parada neste plano, e nenhuma montagem a volta a pôr a andar.
 

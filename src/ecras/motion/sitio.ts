@@ -4,7 +4,7 @@ import type { Clip, PecaDoMotion, Projecto } from "../corte/projecto";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import { estaFirme, imagemDoClip } from "../imagem/doClip.ts";
-import { medidasDoBruto } from "../imagem/medidas.ts";
+import { doBrutoAoQuadro, parteVista } from "../imagem/medidas.ts";
 
 export interface Quadro {
   l: number;
@@ -45,9 +45,7 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
   const medido = ePublicidade(p) ? imagemDoClip(p, clip.id)?.produto : null;
   if (medido) caixas.splice(0, caixas.length, medido);
   if (caixas.length === 0) return null;
-  const [w, h] = [p.destino.largura, p.destino.altura];
-  const [bw, bh] = medidasDoBruto(p, clip.bruto_id);
-  const s = Math.max(w / bw, h / bh);
+  const vista = parteVista(p, clip);
   const i = imagemDoClip(p, clip.id);
   const m = i?.movimento;
   const q = Math.max(1, m?.quanto ?? 1);
@@ -57,8 +55,8 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
     return longe + Math.max(-(q - 1) / 2, Math.min((q - 1) / 2, alvo - longe));
   };
   const v = caixas.flatMap(([cx, cy, l, a]): Ocupado[] => {
-    const [mx, my] = [0.5 + ((cx + l / 2 - 0.5) * bw * s) / w, 0.5 + ((cy + a / 2 - 0.5) * bh * s) / h];
-    const [ml, ma] = [(l * bw * s * q) / w / 2, (a * bh * s * q) / h / 2];
+    const [mx, my] = doBrutoAoQuadro(vista, [cx + l / 2, cy + a / 2]);
+    const [ml, ma] = [(l * q) / vista.parte[0] / 2, (a * q) / vista.parte[1] / 2];
     const em = (x: number, y: number): Ocupado => [x - ml, y - ma, x + ml, y + ma];
     // Uma aproximação cresce à volta do produto; «fixar» e «abrir» põem-no no sítio dele; «acompanhar» leva-o de onde está para o meio.
     if (m?.tipo === "fixar" || m?.tipo === "abrir") return [em(posto(mx, m.alvo?.[0] ?? mx), posto(my, m.alvo?.[1] ?? my))];
