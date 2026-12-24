@@ -27,7 +27,7 @@ export interface AndamentoDaMontagem {
   parou: () => boolean;
   /** O que se está a fazer dentro do passo, quando não há outro aviso. */
   dizer?: (texto: string) => void;
-  /** O projecto como está no disco, antes de se começar; pode recusar, com um erro. */
+  /** O projecto como está, antes de se começar; pode recusar, com um erro. */
   aberto?: (p: Projecto) => void;
 }
 
@@ -46,15 +46,16 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   const notas: string[] = [];
   let custou = 0;
   await esperarGravacao(caminho);
-  let p = await projectoAbrir(caminho);
-  a.aberto?.(p);
-  const { id } = p;
+  const { id } = await projectoAbrir(caminho);
   /** Como está agora: no ecrã que o tenha aberto, ou no disco. */
   const deAgora = async () => {
     const x = await alterarProjecto(caminho, id, (y) => y);
     if (!x) throw new Error("o ficheiro já é de outra peça");
     return x;
   };
+  // O ecrã grava 1,5 s depois da última mudança: quem carrega no botão mal acaba a importação ainda não tem os brutos no disco.
+  let p = await deAgora();
+  a.aberto?.(p);
   const { mudarCorte } = edicaoDe(caminho, id);
   /** O objectivo, se ainda ninguém o escolheu: pelo título, pelo que a IA percebeu ou pelo que se viu nos brutos. */
   const propor = async () => {
