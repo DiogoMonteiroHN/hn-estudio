@@ -44,11 +44,12 @@ export interface Acabar {
   outraVez?: boolean;
 }
 
-/** `feito` e `avisos`: frases sem ponto final. `custou`: em dólares. */
-export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos: string[]; custou: number }> {
+/** `feito` e `avisos`: frases sem ponto final. `custou`: em dólares. `notam`: em quantos planos o branco ainda se vê de outra cor. */
+export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos: string[]; custou: number; notam: number }> {
   const { id, caminho } = a;
   const feito: string[] = [];
   const avisos: string[] = [];
+  let notam = 0;
   let custou = 0;
   const { editar, mudarCorte, encaixar, transformar } = edicaoDe(caminho, id);
   const deAgora = async () => {
@@ -65,7 +66,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
 
   const inicio = await deAgora();
   const ficha = fichaDe(inicio.objectivo.codigo);
-  if (clipsDeVideo(inicio).length === 0) return { feito, avisos, custou };
+  if (clipsDeVideo(inicio).length === 0) return { feito, avisos, custou, notam };
   // Primeiro, porque decide como se faz o resto.
   const acabamento = ficha.acabamento === "publicidade" && alguemExplica(inicio) ? "discreto" : ficha.acabamento;
   if (acabamentoAoMontar(inicio, acabamento, a.primeira) !== inicio) {
@@ -133,7 +134,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   if (enquadrados.size > 0) feito.push(`Enquadrei ${plural(enquadrados.size, "plano", "planos")} pelo que interessa`);
 
-  if (a.parou?.()) return { feito, avisos, custou };
+  if (a.parou?.()) return { feito, avisos, custou, notam };
   a.dizer?.("A tirar o tremor dos planos");
   const planos = await acabarOsPlanos(id, caminho, a.parou);
   feito.push(...planos.feito);
@@ -143,9 +144,10 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
 
   if (ficha.cor_igual) {
     await passo("A pôr a cor igual em todos os planos", "A cor ficou como foi filmada", async () => {
-      const { n, notam } = await igualarCores(await deAgora(), editar);
+      const x = await igualarCores(await deAgora(), editar);
+      const { n } = x;
+      notam = x.notam;
       if (n > 0) feito.push(n === 1 ? "Acertei a cor de 1 plano pela dos outros" : `Acertei a cor de ${n} planos, para ficarem iguais`);
-      if (notam > 0) avisos.push(`O branco da embalagem ainda se vê de outra cor em ${notam === 1 ? "1 plano" : `${notam} planos`}: vê-o no separador Cor`);
     });
   }
   if (publicidade) {
@@ -261,17 +263,24 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   // O último passo de todos: o que se acrescentar ao clique entra antes, para a IA o ver.
   if (ficha.ver_no_fim && !a.outraVez) {
-    const fim = await verOAcabado(a, () => acabarOVideo({ ...a, primeira: false, outraVez: true })).catch((e) => ({ feito: [], avisos: [`A IA não viu o vídeo acabado: ${String(e)}`], custou: 0 }));
+    const fim = await verOAcabado(a, async () => {
+      const outra = await acabarOVideo({ ...a, primeira: false, outraVez: true });
+      notam = outra.notam;
+      return outra;
+    }).catch((e) => ({ feito: [], avisos: [`A IA não viu o vídeo acabado: ${String(e)}`], custou: 0 }));
     feito.push(...fim.feito);
     avisos.push(...fim.avisos.filter((x) => !avisos.includes(x)));
     custou += fim.custou;
   }
-  // Só agora: os planos ainda mudam depois de a IA ver o vídeo, e com eles os passos.
+  // Só agora: os planos ainda mudam depois de a IA ver o vídeo, e com eles a cor e os passos.
+  if (notam > 0 && !a.outraVez) {
+    avisos.push(`O branco ${publicidade ? "da embalagem " : ""}ainda se vê de outra cor em ${notam === 1 ? "1 plano" : `${notam} planos`}: vê-o no separador Cor`);
+  }
   if (a.comIa && !publicidade && !a.outraVez) {
     const { porConfirmar } = comPartes(await deAgora(), () => crypto.randomUUID());
     if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} ${porConfirmar === 1 ? "nome de passo à espera que o confirmes" : "nomes de passos à espera que os confirmes"}, em «Texto»: só os vi, ninguém os disse`);
   }
-  return { feito, avisos, custou };
+  return { feito, avisos, custou, notam };
 }
 
 /** Escurece, lê-se e apaga-se: o logótipo vê-se inteiro 1,3 s. Mais do que isto e quem vê já passou ao vídeo seguinte. */
