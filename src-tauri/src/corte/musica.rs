@@ -632,7 +632,7 @@ mod testes {
                 .collect(),
         });
         p.linha_do_tempo.faixas[0].clips =
-            vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 10_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+            vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 10_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         definir(&mut p, Some(ler(&mus).unwrap()));
         (pasta, p)
     }
@@ -692,7 +692,7 @@ mod testes {
         p.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![como], ..Default::default() });
         for planos in [2i64, 24] {
             let ms = 9600 / planos;
-            let clip = |k: i64| crate::projecto::Clip { id: format!("c{k}"), bruto_id: "b".into(), entrada_ms: k * ms, saida_ms: (k + 1) * ms, posicao_ms: k * ms, velocidade: 1.0, cor: None, camara: None };
+            let clip = |k: i64| crate::projecto::Clip { id: format!("c{k}"), bruto_id: "b".into(), entrada_ms: k * ms, saida_ms: (k + 1) * ms, posicao_ms: k * ms, velocidade: 1.0, cor: None, camara: None, por_cima: None };
             p.linha_do_tempo.faixas[0].clips = (0..planos).map(clip).collect();
             let f = exporta(&pasta, &p, &format!("{planos}.mp4"));
             let (dito, resto) = (nivel(&f, 1.3, 1.9, GRAVES), nivel(&f, 6.0, 9.0, GRAVES));

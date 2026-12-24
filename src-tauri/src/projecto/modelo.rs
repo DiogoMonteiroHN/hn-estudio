@@ -570,6 +570,27 @@ pub struct Clip {
     /// Que câmara se vê (`camaras.rs`), numa aula com várias. `null` = a que dá o som. Lê-se com `crate::camaras::imagem`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camara: Option<String>,
+    /// Ouve-se este plano e vê-se outro ficheiro por cima dele. Ganha à câmara, e também se lê com `crate::camaras::imagem`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub por_cima: Option<PorCima>,
+}
+
+/// O que se vê por cima de quem fala, sempre à velocidade normal.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PorCima {
+    pub bruto_id: String,
+    /// Onde começa neste ficheiro. Partir ou aparar o plano pelo princípio anda com isto (`Clip::com_trecho`; no ecrã, `comTrecho`).
+    pub inicio_ms: i64,
+    /// O `id` do plano de quem fala que está aqui: tirado o de cima, volta a ser ele, com a cor e os efeitos que tinha.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub plano: String,
+    /// A cor desse plano, para voltar com ele. A do `Clip` é a do que se vê.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cor: Option<AjusteDeCor>,
+    /// Só nos planos como se vêem (`camaras::imagens`), nunca no projecto: a imagem continua a do plano de antes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub continua: bool,
 }
 
 fn um() -> f64 {
@@ -620,6 +641,29 @@ impl Clip {
     /// Duração na linha do tempo, já com a velocidade.
     pub fn duracao_ms(&self) -> i64 {
         ((self.saida_ms - self.entrada_ms) as f64 / self.velocidade).round() as i64
+    }
+
+    /// Só este trecho do plano (ou mais do que ele), com o que se vê por cima a continuar no mesmo sítio. A mesma conta em `comTrecho`
+    /// (`src/ecras/corte/edicao.ts`).
+    pub fn com_trecho(&self, entrada_ms: i64, saida_ms: i64) -> Clip {
+        let passou = ((entrada_ms - self.entrada_ms) as f64 / self.velocidade).round() as i64;
+        let por_cima = self.por_cima.clone().map(|x| PorCima { inicio_ms: (x.inicio_ms + passou).max(0), ..x });
+        Clip { entrada_ms, saida_ms, por_cima, ..self.clone() }
+    }
+
+    /// O que `c` mostra e diz vem logo a seguir ao que este mostra e diz: juntos num só, não se perde nada.
+    pub fn segue_se(&self, c: &Clip) -> bool {
+        (&self.bruto_id, self.saida_ms, self.velocidade, &self.camara) == (&c.bruto_id, c.entrada_ms, c.velocidade, &c.camara) && self.com_trecho(c.entrada_ms, c.saida_ms).por_cima == c.por_cima
+    }
+
+    /// Entre este e `c` não há corte no que se ouve: só entra, ou sai, um plano por cima de quem fala (no ecrã, `soTapa` em `edicao.ts`).
+    pub fn so_tapa(&self, c: &Clip) -> bool {
+        (self.por_cima.is_some() || c.por_cima.is_some()) && (&self.bruto_id, self.saida_ms) == (&c.bruto_id, c.entrada_ms)
+    }
+
+    /// Como se vê (`camaras::imagens`), a imagem continua a do plano de antes: nem o primeiro fotograma se prende à entrada.
+    pub fn continua(&self) -> bool {
+        self.por_cima.as_ref().is_some_and(|x| x.continua)
     }
 
     /// O ajuste de cor, se mudar alguma coisa.

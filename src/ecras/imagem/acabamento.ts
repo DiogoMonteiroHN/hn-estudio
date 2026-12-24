@@ -1,6 +1,6 @@
 // Imagem · O acabamento do vídeo todo e a cor igual entre planos. Só funções puras; as contas são de `imagem/pelicula.rs` e
 // `imagem/igualar.rs`.
-import { corDoPlano, imagemDoPlano } from "../camaras/camaras.ts";
+import { corDoPlano, imagemDoPlano, imagensSeguidas } from "../camaras/camaras.ts";
 import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Acabamento, AjusteDeCor, Clip, Projecto } from "../corte/projecto";
 import { dadosDe, proporAssunto } from "./assunto.ts";
@@ -77,6 +77,8 @@ export function emPalavras([luz, temperatura]: Acerto["muda"]): string {
 /** Os planos com os ajustes propostos. Os outros ficam como estavam. */
 export function comAcertos(p: Projecto, acertos: Acerto[]): Projecto {
   const cores = new Map(acertos.flatMap((a) => (a.cor ? [[a.clip_id, a.cor] as const] : [])));
+  // Um plano por cima que atravessa um corte tem uma cor só.
+  for (const { clips: [um, ...outros] } of imagensSeguidas(p)) if (cores.has(um.id)) outros.forEach((c) => cores.set(c.id, cores.get(um.id)!));
   const faixas = p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => (cores.has(c.id) ? { ...c, cor: cores.get(c.id)! } : c)) } : f));
   return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } };
 }

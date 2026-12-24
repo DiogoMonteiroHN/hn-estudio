@@ -63,7 +63,7 @@ fn aula(f: &Path) -> Projecto {
 fn com_cortes(p: &mut Projecto, n: i64, ate: i64, total: i64) {
     let (passo, dura) = (ate / n, total / n);
     p.linha_do_tempo.faixas[0].clips = (0..n)
-        .map(|i| Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: i * passo, saida_ms: i * passo + dura, posicao_ms: i * dura, velocidade: 1.0, cor: None, camara: None })
+        .map(|i| Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: i * passo, saida_ms: i * passo + dura, posicao_ms: i * dura, velocidade: 1.0, cor: None, camara: None, por_cima: None })
         .collect();
 }
 

@@ -20,6 +20,7 @@ pub mod passagens;
 pub mod pedir;
 pub mod perceber;
 pub mod planos;
+pub mod por_cima;
 pub mod procurar;
 pub mod propostas;
 pub mod publicidade;

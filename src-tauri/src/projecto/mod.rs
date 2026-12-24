@@ -111,6 +111,9 @@ pub fn validar(p: &Projecto) -> Result<(), ErroProjecto> {
             if !ids.contains(c.bruto_id.as_str()) {
                 return invalido(format!("o clip {} aponta para um bruto que não está no projecto ({})", c.id, c.bruto_id));
             }
+            if let Some(x) = c.por_cima.as_ref().filter(|x| !ids.contains(x.bruto_id.as_str()) || x.inicio_ms < 0) {
+                return invalido(format!("o clip {} mostra um bruto que não está no projecto ({})", c.id, x.bruto_id));
+            }
             if c.saida_ms <= c.entrada_ms || c.entrada_ms < 0 || c.posicao_ms < 0 {
                 return invalido(format!("o clip {} tem tempos sem sentido", c.id));
             }
@@ -199,7 +202,7 @@ mod testes {
     }
 
     fn clip(id: &str, bruto: &str) -> Clip {
-        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
+        Clip { id: id.into(), bruto_id: bruto.into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }
     }
 
     fn pasta_de_teste(nome: &str) -> PathBuf {

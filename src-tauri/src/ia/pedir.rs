@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::custo::Gasto;
 use super::montar::{curto, em_comum, linha, novo_corte, seg, Pedaco};
-use super::{objectivo, ordem};
+use super::{objectivo, ordem, por_cima};
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::Decisao;
 use crate::projecto::{novo_id, Clip, EstadoSugestao, Limpeza, Objectivo, Projecto, TipoFaixa, TipoSugestao};
@@ -121,7 +121,7 @@ pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     let automatica = clips_de(&Projecto { linha_do_tempo: sugerir::montar_linha_do_tempo(p, a), ..p.clone() });
     // Sem mexidas à mão trabalha-se na montagem antes de a música lhe acertar as pontas: um corte pelas pontas acertadas
     // deixava restos de poucos milissegundos.
-    let clips = if p.linha_do_tempo.editada_a_mao { clips_de(p) } else { automatica.clone() };
+    let clips = if p.linha_do_tempo.editada_a_mao { por_cima::levantar(&clips_de(p), |_| true).0 } else { automatica.clone() };
     let trancados: HashSet<&String> = p.ia.decisoes.iter().filter(|d| d.trancada && !d.pedido).flat_map(|d| &d.sugestao_ids).collect();
     let guardado = |x: &Pedaco| {
         p.corte.sugestoes.iter().any(|s| {
@@ -326,20 +326,30 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
     // A cor fica nos clips como se vêem; ao montar outra vez, cada um herda-a do que lá estava.
     if let Some(f) = q.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
         for (quais, tipo, valor) in cor {
+            let todos = quais.len() == m.clips.len();
             for c in f.clips.iter_mut() {
                 let dele = quais.iter().any(|&i| m.clips[i].bruto_id == c.bruto_id && em_comum((m.clips[i].entrada_ms, m.clips[i].saida_ms), (c.entrada_ms, c.saida_ms)) * 2 >= c.saida_ms - c.entrada_ms);
                 if !dele {
                     continue;
                 }
-                let mut x = c.cor.unwrap_or_default();
-                match tipo {
-                    Tipo::Luz => x.exposicao += valor.clamp(-1.0, 1.0),
-                    Tipo::Temperatura => x.temperatura += valor.clamp(-100.0, 100.0),
-                    _ => x.saturacao += valor.clamp(-1.0, 1.0),
+                let mut muda = |cor: &mut Option<crate::projecto::AjusteDeCor>| {
+                    let mut x = cor.unwrap_or_default();
+                    match tipo {
+                        Tipo::Luz => x.exposicao += valor.clamp(-1.0, 1.0),
+                        Tipo::Temperatura => x.temperatura += valor.clamp(-100.0, 100.0),
+                        _ => x.saturacao += valor.clamp(-1.0, 1.0),
+                    }
+                    let x = x.limitado();
+                    mudou |= cor.unwrap_or_default() != x;
+                    *cor = Some(x);
+                };
+                // O pedaço é o que se ouve: o que está por cima só muda quando muda o vídeo todo, e a cor de quem fala espera por baixo.
+                if let Some(x) = &mut c.por_cima {
+                    muda(&mut x.cor);
                 }
-                let x = x.limitado();
-                mudou |= c.cor.unwrap_or_default() != x;
-                c.cor = Some(x);
+                if c.por_cima.is_none() || todos {
+                    muda(&mut c.cor);
+                }
             }
         }
     }
@@ -394,9 +404,11 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
         if p.linha_do_tempo.editada_a_mao {
             if let Some(f) = q.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
                 let agora = clips_de(&Projecto { linha_do_tempo: crate::projecto::LinhaDoTempo { faixas: vec![f.clone()], editada_a_mao: true }, ..p.clone() });
+                let (agora, tirados) = por_cima::levantar(&agora, |_| true);
                 let (abre, resto): (Vec<Clip>, Vec<Clip>) = agora.into_iter().partition(|c| p.ia.abertura(&c.id).is_some());
                 f.clips = [abre, ordem::ordenar(resto, &trechos)].concat();
                 seguidos(&mut f.clips);
+                f.clips = por_cima::pousar(std::mem::take(&mut f.clips), &tirados);
             }
             mudou = true;
         } else {

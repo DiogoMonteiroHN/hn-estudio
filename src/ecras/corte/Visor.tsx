@@ -23,7 +23,7 @@ import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experime
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
 import { useTempos } from "../imagem/tempos"; // imagem
-import { andarUmaImagem, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, type Parte, type Pedaco } from "./visorTempo";
+import { andarUmaImagem, continuaDe, duracaoDoPedaco, duracaoTotal, emPartes, inicios, ondeEsta, parteDe, pedacoDoTrecho, pedacosDoProjecto, relogio, type Parte, type Pedaco } from "./visorTempo";
 import "./visor.css";
 
 type Blocos = Projecto["legendas"]["blocos"];
@@ -50,13 +50,15 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
     [trecho, brutoDoTrecho, daLinha],
   );
   const visto = useMemo(() => comoSeVe(projecto), [projecto]); // várias câmaras
-  const camaraDe = useMemo(() => new Map(clipsDeVideo(projecto).map((c) => [c.id, c.camara])), [projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const varias = useMemo(() => doSom.some((p) => gravacaoDe(projecto, p.bruto_id)), [doSom, projecto.gravacoes, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imagemDe = useMemo(() => new Map(clipsDeVideo(projecto).map((c) => [c.id, { camara: c.camara, por_cima: c.por_cima }])), [projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deCima = (p: Pedaco) => (p.clip_id && imagemDe.get(p.clip_id)?.por_cima) || null;
+  // Com a imagem de um ficheiro e o som de outro, toca-se cada um à parte.
+  const varias = useMemo(() => doSom.some((p) => gravacaoDe(projecto, p.bruto_id) || deCima(p)), [doSom, imagemDe, projecto.gravacoes, brutos]); // eslint-disable-line react-hooks/exhaustive-deps
   const tempos = useTempos(projecto); // imagem: os planos que mudam de velocidade a meio
   const comTempo = useMemo(() => (tempos ? doSom.map((p) => (p.clip_id && tempos[p.clip_id] ? { ...p, tempo: tempos[p.clip_id] } : p)) : doSom), [doSom, tempos]);
   const pedacos = useMemo<Pedaco[]>(
-    () => (varias ? doSom.map((p) => imagemDoPlano(projecto, { ...p, camara: p.clip_id && camaraDe.get(p.clip_id) })) : comTempo),
-    [varias, doSom, comTempo, camaraDe, projecto.gravacoes, brutos], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (varias ? continuaDe(comTempo.map((p) => imagemDoPlano(projecto, { ...p, ...(p.clip_id && imagemDe.get(p.clip_id)) })), (p) => Boolean(deCima(p))) : comTempo),
+    [varias, comTempo, imagemDe, projecto.gravacoes, brutos], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const [primeiro, setPrimeiro] = useState<string | null>(null);

@@ -33,7 +33,8 @@ pub fn a_tocar(p: &Projecto) -> Vec<(&SomSolto, i64)> {
     p.sons
         .iter()
         .filter_map(|s| {
-            let (c, i) = planos.iter().find(|(c, _)| c.id == s.clip_id)?;
+            // Com um plano por cima, o de quem fala fica partido, ou todo tapado: conta-se do primeiro pedaço.
+            let (c, i) = planos.iter().find(|(c, _)| c.id == s.clip_id || c.por_cima.as_ref().is_some_and(|x| x.plano == s.clip_id))?;
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let onde = i + ((s.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
             (onde < inicio).then_some((s, onde))
@@ -204,7 +205,7 @@ mod testes {
         b.id = "b".into();
         b.media.cor.curva = Some("rec709".into());
         p.brutos.push(b);
-        let c = |id: &str, e: i64, pos: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: e + 3000, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None };
+        let c = |id: &str, e: i64, pos: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: e + 3000, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![c("c1", 3000, 0), c("c2", 0, 3000)];
         p
     }

@@ -21,12 +21,12 @@ pub fn ordenar(clips: Vec<Clip>, ordem: &[TrechoDoBruto]) -> Vec<Clip> {
                 continue;
             }
             if c.entrada_ms < i {
-                resto.push(Clip { id: crate::projecto::novo_id(), saida_ms: i, ..c.clone() });
+                resto.push(Clip { id: crate::projecto::novo_id(), ..c.com_trecho(c.entrada_ms, i) });
             }
             if c.saida_ms > f {
-                resto.push(Clip { id: crate::projecto::novo_id(), entrada_ms: f, ..c.clone() });
+                resto.push(Clip { id: crate::projecto::novo_id(), ..c.com_trecho(f, c.saida_ms) });
             }
-            v.push(Clip { entrada_ms: i, saida_ms: f, ..c });
+            v.push(c.com_trecho(i, f));
         }
         por_por = resto;
     }
@@ -39,7 +39,7 @@ pub fn ordenar(clips: Vec<Clip>, ordem: &[TrechoDoBruto]) -> Vec<Clip> {
     let mut juntos: Vec<Clip> = Vec::with_capacity(v.len());
     for c in v {
         match juntos.last_mut() {
-            Some(u) if u.bruto_id == c.bruto_id && u.saida_ms == c.entrada_ms && u.velocidade == c.velocidade => u.saida_ms = c.saida_ms,
+            Some(u) if u.segue_se(&c) => u.saida_ms = c.saida_ms,
             _ => juntos.push(c),
         }
     }
@@ -56,7 +56,7 @@ mod testes {
     use super::*;
 
     fn clip(b: &str, e: i64, s: i64) -> Clip {
-        Clip { id: crate::projecto::novo_id(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
+        Clip { id: crate::projecto::novo_id(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }
     }
     fn t(b: &str, i: i64, f: i64) -> TrechoDoBruto {
         TrechoDoBruto { bruto_id: b.into(), inicio_ms: i, fim_ms: f }

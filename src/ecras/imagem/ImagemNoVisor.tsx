@@ -201,13 +201,14 @@ export function useImagemNoVisor(projecto: Projecto, clipId: string | undefined,
       const aMexer = p?.clip_id === clip.id ? p : null;
       const imagem = comAcabamento(aMexer?.imagem ?? imagemDoClip(projecto, clip.id), clip.id, acabamento);
       const isolar = Boolean(aMexer?.isolar);
+      const visto = imagemDoPlano(projecto, clip);
       // O que a IA viu limita o movimento da câmara (`realizar.rs`).
-      const vistos = temMovimento(imagem) && (planosVistos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < clip.saida_ms && v.fim_ms > clip.entrada_ms).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
+      const vistos = temMovimento(imagem) && (planosVistos ?? []).filter((v) => v.bruto_id === visto.bruto_id && v.inicio_ms < visto.saida_ms && v.fim_ms > visto.entrada_ms).map((v) => [v.inicio_ms, v.fim_ms, v.foco]);
       const passa = doProjecto.some((j) => j.clip_id === clip.id || j.sai_id === clip.id);
       if (!mudaAlgumaCoisa(imagem) && !isolar && !passa && !(sempre && clip.id === clipId)) return [];
       const c = corAMexer?.clip_id === clip.id ? corAMexer.cor : (clip.cor ?? null);
       const cor = eNeutra(c) ? null : c;
-      const media = brutos.find((b) => b.id === clip.bruto_id)?.media;
+      const media = brutos.find((b) => b.id === visto.bruto_id)?.media;
       return [{
         clip, cor, imagem, isolar,
         chaveDaCor: JSON.stringify([cor, imagem && [imagem.rodas, imagem.curvas, imagem.uma_cor, imagem.nitidez, imagem.cantos, imagem.grao, imagem.halo, imagem.profundidade], isolar]),

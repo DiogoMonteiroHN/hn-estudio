@@ -1,5 +1,6 @@
 // Várias câmaras da mesma aula: que imagem se vê em cada plano. As mesmas contas que em `src-tauri/src/camaras/mod.rs`:
 // mudar aqui obriga a mudar lá. Sem DOM nem Tauri, para se poder testar.
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { AjusteDeCor, Bruto, Camara, Clip, FicheiroDaCamara, Gravacao, Projecto } from "../corte/projecto";
 
 const FOLGA_MS = 20;
@@ -109,6 +110,7 @@ export function vista(p: Projecto, c: Trecho & Pick<Clip, "camara">): Vista | nu
 /** A cor de um plano: a posta à mão ou, sem ela, a da câmara que se vê. */
 export function corDoPlano(p: Projecto, c: Clip): AjusteDeCor | null {
   if (c.cor) return c.cor;
+  if (deCima(p, c)) return gravacaoDe(p, c.por_cima!.bruto_id)?.camara.cor ?? null;
   const id = vista(p, c)?.camara;
   return (p.gravacoes ?? []).flatMap((g) => g.camaras).find((x) => x.id === id)?.cor ?? null;
 }
@@ -116,14 +118,14 @@ export function corDoPlano(p: Projecto, c: Clip): AjusteDeCor | null {
 /** A cor deste plano passa a ser a da câmara que se vê nele; os outros planos dela largam a sua. */
 export function corParaACamara(p: Projecto, clipId: string): Projecto {
   const clips = p.linha_do_tempo.faixas.flatMap((f) => (f.tipo === "video" ? f.clips : []));
-  const este = clips.find((c) => c.id === clipId);
+  const este = clips.find((c) => c.id === clipId && !c.por_cima);
   const id = este && vista(p, este)?.camara;
   if (!este?.cor || !id) return p;
   const cor = este.cor;
   return {
     ...p,
     gravacoes: p.gravacoes?.map((g) => ({ ...g, camaras: g.camaras.map((c) => (c.id === id ? { ...c, cor } : c)) })),
-    linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => (vista(p, c)?.camara === id ? { ...c, cor: null } : c)) } : f)) },
+    linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => (!c.por_cima && vista(p, c)?.camara === id ? { ...c, cor: null } : c)) } : f)) },
   };
 }
 
@@ -134,16 +136,39 @@ export function gravacoesSem(p: Projecto, brutoId: string): Gravacao[] | undefin
     .filter((g) => g.camaras.some((c) => c.id === g.som) && (g.confirmada || g.camaras.length > 1));
 }
 
+const deCima = (p: Projecto, c: Pick<Clip, "por_cima">) => (c.por_cima && p.brutos.some((b) => b.id === c.por_cima!.bruto_id) ? c.por_cima : null);
+
 /** O plano a apontar para o ficheiro de que se lê a IMAGEM, com a mesma duração. O som lê-se sempre do plano original. */
-export function imagemDoPlano<T extends Trecho & Pick<Clip, "camara" | "velocidade">>(p: Projecto, c: T): T {
+export function imagemDoPlano<T extends Trecho & Pick<Clip, "camara" | "velocidade" | "por_cima">>(p: Projecto, c: T): T {
+  const x = deCima(p, c);
+  if (x) return { ...c, bruto_id: x.bruto_id, entrada_ms: x.inicio_ms, saida_ms: x.inicio_ms + duracaoDoClip(c), velocidade: 1 };
   const i = vista(p, c)?.imagem;
   if (!i || i.bruto_id === c.bruto_id) return c;
   return { ...c, ...i, velocidade: (c.velocidade * (i.saida_ms - i.entrada_ms)) / Math.max(1, c.saida_ms - c.entrada_ms) };
 }
 
-/** O projecto como se VÊ: cada plano a apontar para o ficheiro da câmara dele e com a cor dela. Sem várias câmaras, é o mesmo. */
+/** O que se mostra neste plano, sem olhar às câmaras: o que está por cima de quem fala ou, sem nada por cima, ele próprio. */
+export const oQueSeVe = (p: Projecto, c: Clip): Clip => (deCima(p, c) ? imagemDoPlano(p, c) : c);
+
+/**
+ * Os planos como se vêem, com os lados de um plano por cima que atravessa cortes da fala juntos: para quem vê é um plano só, e o que se
+ * mede ou escolhe para um tem de ser igual nos outros, senão a imagem salta no corte.
+ */
+export function imagensSeguidas(p: Projecto): { clips: Clip[]; visto: Clip }[] {
+  const v: { clips: Clip[]; visto: Clip }[] = [];
+  for (const c of clipsDeVideo(p)) {
+    const [visto, antes] = [imagemDoPlano(p, c), v[v.length - 1]];
+    if (c.por_cima && antes?.visto.por_cima && antes.visto.bruto_id === visto.bruto_id && antes.visto.saida_ms === visto.entrada_ms) {
+      antes.clips.push(c);
+      antes.visto = { ...antes.visto, saida_ms: visto.saida_ms };
+    } else v.push({ clips: [c], visto });
+  }
+  return v;
+}
+
+/** O projecto como se VÊ: cada plano a apontar para o ficheiro da câmara dele, ou do que está por cima, e com a cor certa. */
 export function comoSeVe(p: Projecto): Projecto {
-  if (!(p.gravacoes ?? []).some((g) => g.confirmada)) return p;
+  if (!(p.gravacoes ?? []).some((g) => g.confirmada) && !p.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.por_cima))) return p;
   const faixas = p.linha_do_tempo.faixas.map((f) => (f.tipo === "video" ? { ...f, clips: f.clips.map((c) => ({ ...imagemDoPlano(p, c), cor: corDoPlano(p, c) })) } : f));
   return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } };
 }

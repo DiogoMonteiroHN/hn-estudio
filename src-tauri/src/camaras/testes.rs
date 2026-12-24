@@ -14,7 +14,7 @@ pub fn camara_de(id: &str, ficheiros: &[(&str, f64, f64)]) -> Camara {
     Camara { id: id.into(), nome: id.into(), cor: None, ficheiros: ficheiros.iter().map(f).collect() }
 }
 fn plano(id: &str, e: i64, s: i64, camara: Option<&str>) -> Clip {
-    Clip { id: id.into(), bruto_id: "cara".into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: camara.map(String::from) }
+    Clip { id: id.into(), bruto_id: "cara".into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: camara.map(String::from), por_cima: None }
 }
 /// «cara» dá o som (60 s). «maos» começou 5 s depois, parou aos 30 s e recomeçou aos 40 s. «gravador» não tem imagem.
 fn aula() -> Projecto {

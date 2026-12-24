@@ -121,9 +121,10 @@ export function comNomes(p: Projecto, novoId: () => string): Projecto {
     if (ditos.has(quem.nome.trim().toLocaleLowerCase("pt-PT"))) return [];
     const palavras = p.corte.transcricoes.find((t) => t.bruto_id === quem.bruto_id)?.palavras ?? [];
     for (const [k, c] of clips.entries()) {
-      if (c.bruto_id !== quem.bruto_id || !palavras.some((w) => w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)) continue;
+      // Com outro plano por cima, ouve-se a pessoa mas não se vê.
+      if (c.bruto_id !== quem.bruto_id || c.por_cima || !palavras.some((w) => w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)) continue;
       const quando = Math.max(c.posicao_ms + DEPOIS_DE_ENTRAR_MS, livreDe);
-      const outro = clips.findIndex((y, i) => i > k && y.bruto_id !== c.bruto_id);
+      const outro = clips.findIndex((y, i) => i > k && (y.bruto_id !== c.bruto_id || Boolean(y.por_cima)));
       const ate = (clips[outro < 0 ? clips.length : outro] ?? { posicao_ms: Infinity }).posicao_ms;
       const fim = Math.min(ate, clips[clips.length - 1].posicao_ms + duracaoDoClip(clips[clips.length - 1]));
       // Um corte a meio da mesma fala não tira o nome: conta até se deixar de ver a pessoa. Mas começa neste clip.

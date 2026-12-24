@@ -125,7 +125,8 @@ function noEixo(de: number, tamanho: number, visto: number): { apertado: boolean
  * plano, que é a gama, também. Os outros alternam. Um movimento escolhido fica, e um plano que alguém quis parado também. */
 export function comCamaraLenta(p: Projecto): Projecto {
   const abre = clipQueAbre(p);
-  const clips = clipsDeVideo(p).filter((c) => c.id !== abre);
+  // Um plano por cima de quem fala fica quieto: se atravessa um corte, a câmara recomeçava a meio dele.
+  const clips = clipsDeVideo(p).filter((c) => c.id !== abre && !c.por_cima);
   const decididos = new Set(p.ia.decisoes.filter((d) => d.trancada || d.estado === "desfeita").flatMap((d) => (d.movimento ? [d.movimento.clip_id] : [])));
   let antes = "recuar"; // o recorte que abre o vídeo também recua
   return clips.reduce((q, c, k) => {

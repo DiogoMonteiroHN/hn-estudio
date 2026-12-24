@@ -315,6 +315,8 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;
     let dura = clip.duracao_ms() as f64;
+    // Num plano por cima de quem fala a faixa de luz não passa: se ele atravessa um corte, recomeçava a meio.
+    let da_faixa = |t: f64| if clip.por_cima.is_some() { 1.1 } else { t / dura };
     let desvio_ms = desvio_do_inicio(inicio_ms, fps);
     imagens
         .map(|i| {
@@ -350,7 +352,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                 let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));
                 luz::no_quadro(l, luz::visivel(s, cena.no_bruto(t)), t, (w, h), unha, escala, roda)
             });
-            q.cena = (imagem.cena > 0.0).then(|| cena::no_quadro(imagem.cena, produto, q.base, (t / dura, inicio_ms as f64 + t), (w, h), perto));
+            q.cena = (imagem.cena > 0.0).then(|| cena::no_quadro(imagem.cena, produto, q.base, (da_faixa(t), inicio_ms as f64 + t), (w, h), perto));
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
                 desenhar(&cena, n, c, t, quadro_ms, &|t| com(estavel.as_ref().map(|e| Zoom::do_estavel(e.escala, e.entre(cena.no_bruto(t)))), zooms(t)), folhas, &mut q.desenhos);
             }
@@ -430,7 +432,7 @@ mod testes {
         Camada { id: tipo.into(), tipo: tipo.into(), ligada: true, chaves, ..Default::default() }
     }
     fn clip() -> Clip {
-        Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 1000, saida_ms: 3000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
+        Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 1000, saida_ms: 3000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }
     }
     fn projecto() -> Projecto {
         let mut p = novo("x", None);

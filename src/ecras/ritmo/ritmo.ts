@@ -1,5 +1,6 @@
 // Ritmo · contas do ecrã sobre as batidas, sem React nem Tauri (testes/ritmo.test.ts). Contar as batidas e encaixar os
 // cortes faz-se no Rust (src-tauri/src/ritmo/).
+import { imagemDoPlano } from "../camaras/camaras.ts";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Musica, Projecto, Ritmo, Traducao } from "../corte/projecto";
 
@@ -106,7 +107,8 @@ export function avisosDasFontes(p: Projecto): string[] {
     else if (origem === "artlist" && /social/i.test(licenca)) avisos.push(`${oQue} tem a licença «${licenca}» do Artlist, que não cobre anúncios pagos.`);
   };
   if (faixa?.musica) licenca(`A música «${semExtensao(faixa.musica.nome)}»`, p.ritmo.origem, p.ritmo.licenca);
-  const usados = new Set(clipsDeVideo(p).map((c) => c.bruto_id));
+  // O que se vê conta mesmo quando o som é de outro.
+  const usados = new Set(clipsDeVideo(p).flatMap((c) => [c.bruto_id, imagemDoPlano(p, c).bruto_id]));
   const fontes = (p.ritmo.fontes ?? []).filter((f) => usados.has(f.bruto_id));
   const nome = (id: string) => semExtensao(p.brutos.find((b) => b.id === id)?.nome ?? "?");
   for (const f of fontes) licenca(`O vídeo «${nome(f.bruto_id)}»`, f.origem, f.licenca);

@@ -34,6 +34,9 @@ pub fn com_abertura(p: &Projecto, clip_id: &str) -> Result<(Projecto, bool), Str
     if i == 0 {
         return Err("este já é o primeiro plano do vídeo".into());
     }
+    if clips[i].por_cima.is_some() {
+        return Err("este plano está por cima de quem fala, e sem a fala à volta não serve de início".into());
+    }
     let sem_bruto = "um dos planos é de um bruto que já não está no projecto";
     let (m, fala) = margem_do_clip(p, &clips, i).ok_or(sem_bruto)?;
     let troca = !margem_do_clip(p, &clips, 0).ok_or(sem_bruto)?.1 && !crate::ia::objectivo::do_projecto(p).ordem_fixa;

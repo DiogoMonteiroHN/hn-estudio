@@ -166,3 +166,15 @@ test("os objectivos que também se fazem sem voz são os que têm um molde para 
   const fichas: { codigo: string; publicidade?: object; sem_voz?: object }[] = JSON.parse(readFileSync(new URL("../src-tauri/src/ia/objectivos.json", import.meta.url), "utf8"));
   assert.deepEqual(fichas.filter((f) => f.publicidade || f.sem_voz).map((f) => f.codigo).sort(), [...TAMBEM_SEM_VOZ].sort());
 });
+
+test("o nome entra num plano em que se vê a pessoa, e nunca com outro por cima", () => {
+  const percebido = filmado({ a: "conversa" }, { pessoas: [{ nome: "Marta Pinto", funcao: "Formadora", bruto_id: "a" }] });
+  const tapa = { bruto_id: "c", inicio_ms: 0 };
+  const clips = [{ ...clip("1", "a", 0, 4000, 0), por_cima: tapa }, clip("2", "a", 4000, 9000, 4000)];
+  const nomes = (v: object[]) => (comNomes(projecto({ clips: v as typeof clips, percebido }), novoId).motion.pecas ?? []).filter((x) => x.tipo === "nome");
+  const [so] = nomes(clips);
+  assert.ok(so.no_bruto_ms >= 4000, `entra aos ${so.no_bruto_ms}`);
+  // Sai quando lhe põem uma imagem por cima, e se não der para ler, espera por outro plano.
+  const [curto] = nomes([clip("1", "a", 0, 1500, 0), { ...clip("2", "a", 1500, 4000, 1500), por_cima: tapa }, clip("3", "a", 4000, 9000, 4000)]);
+  assert.ok(curto.no_bruto_ms >= 4000, `entra aos ${curto.no_bruto_ms}`);
+});

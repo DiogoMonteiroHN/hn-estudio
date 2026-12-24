@@ -96,6 +96,11 @@ pub fn vista(p: &Projecto, c: &Clip) -> Option<Vista> {
 /// O mesmo plano, a apontar para o ficheiro de que se lê a IMAGEM: o mesmo `id`, a mesma posição e a mesma duração. A
 /// velocidade leva o desvio dos relógios, para a imagem não fugir do som num plano comprido. O som lê-se sempre do plano original.
 pub fn imagem(p: &Projecto, c: &Clip) -> Clip {
+    // O que está por cima de quem fala ganha à câmara, com a cor do ficheiro que se vê.
+    if let Some(x) = c.por_cima.as_ref().filter(|x| bruto(p, &x.bruto_id).is_some()) {
+        let cor = c.cor.or_else(|| de(p, &x.bruto_id).and_then(|d| d.1.cor));
+        return Clip { cor, bruto_id: x.bruto_id.clone(), entrada_ms: x.inicio_ms, saida_ms: x.inicio_ms + c.duracao_ms(), velocidade: 1.0, ..c.clone() };
+    }
     let Some(v) = vista(p, c) else { return c.clone() };
     let Some(t) = v.imagem else { return c.clone() };
     // A cor posta à mão num plano ganha à da câmara.
@@ -107,9 +112,38 @@ pub fn imagem(p: &Projecto, c: &Clip) -> Clip {
     Clip { velocidade: c.velocidade * (t.saida_ms - t.entrada_ms) as f64 / dura, bruto_id: t.bruto_id, entrada_ms: t.entrada_ms, saida_ms: t.saida_ms, cor, ..c.clone() }
 }
 
-/// A linha do tempo como se VÊ: os mesmos planos, cada um a apontar para o ficheiro da câmara dele.
+/// A linha do tempo como se VÊ: os mesmos planos, cada um a apontar para o ficheiro da câmara dele, ou do que está por cima.
 pub fn imagens(p: &Projecto) -> Vec<Clip> {
-    crate::corte::exportar::clips_de_video(p).iter().map(|c| imagem(p, c)).collect()
+    imagens_de(p, &crate::corte::exportar::clips_de_video(p))
+}
+
+/// O mesmo para estes `clips` seguidos. Um plano por cima que atravessa um corte da fala são dois clips e uma imagem só: marca-se que a
+/// do segundo é a continuação da do primeiro, para o corte não repetir nem saltar um fotograma (no visor, `continuaDe` em `visorTempo.ts`).
+pub fn imagens_de(p: &Projecto, clips: &[Clip]) -> Vec<Clip> {
+    let mut v: Vec<Clip> = clips.iter().map(|c| imagem(p, c)).collect();
+    for i in 1..v.len() {
+        let seguido = v[i - 1].por_cima.is_some() && v[i - 1].bruto_id == v[i].bruto_id && v[i - 1].saida_ms == v[i].entrada_ms;
+        if let Some(x) = &mut v[i].por_cima {
+            x.continua = seguido;
+        }
+    }
+    v
+}
+
+/// Estes `vistos` (`imagens_de`), com o trecho todo em cada lado de um plano por cima que atravessa cortes: o que se escolhe pela imagem
+/// tem de dar o mesmo nos lados todos (no visor, `imagensSeguidas` em `camaras.ts`).
+pub fn inteiros(mut vistos: Vec<Clip>) -> Vec<Clip> {
+    let mut de = 0;
+    for i in 0..vistos.len() {
+        if !vistos[i].continua() {
+            de = i;
+        }
+        let (entrada_ms, saida_ms) = (vistos[de].entrada_ms, vistos[i].saida_ms);
+        for v in &mut vistos[de..=i] {
+            (v.entrada_ms, v.saida_ms) = (entrada_ms, saida_ms);
+        }
+    }
+    vistos
 }
 
 /// Uma troca pedida: neste trecho do som, vê-se esta câmara.
@@ -142,14 +176,14 @@ pub fn trocar(p: &Projecto, clips: &[Clip], trocas: &[Troca]) -> (Vec<Clip>, Vec
                     if f - i < MINIMO_MS.min(x.saida_ms - x.entrada_ms) {
                         return vec![x];
                     }
-                    let meio = Clip { entrada_ms: i, saida_ms: f, camara: Some(t.camara.clone()), ..x.clone() };
+                    let meio = Clip { camara: Some(t.camara.clone()), ..x.com_trecho(i, f) };
                     if !vistas(p, &meio).iter().any(|v| v.camara == t.camara && v.imagem.is_some()) {
                         return vec![x];
                     }
                     [(x.entrada_ms, i, x.camara.clone()), (i, f, meio.camara), (f, x.saida_ms, x.camara.clone())]
                         .into_iter()
                         .filter(|(a, b, _)| b > a)
-                        .map(|(a, b, camara)| Clip { entrada_ms: a, saida_ms: b, camara, ..x.clone() })
+                        .map(|(a, b, camara)| Clip { camara, ..x.com_trecho(a, b) })
                         .collect()
                 })
                 .collect();
@@ -158,7 +192,7 @@ pub fn trocar(p: &Projecto, clips: &[Clip], trocas: &[Troca]) -> (Vec<Clip>, Vec
         let mut juntas: Vec<Clip> = Vec::new();
         for x in partes {
             match juntas.last_mut() {
-                Some(u) if u.camara == x.camara && u.saida_ms == x.entrada_ms => u.saida_ms = x.saida_ms,
+                Some(u) if u.segue_se(&x) => u.saida_ms = x.saida_ms,
                 _ => juntas.push(x),
             }
         }

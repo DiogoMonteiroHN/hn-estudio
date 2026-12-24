@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 
+use crate::ia::por_cima;
 use crate::imagem::textura::NA_MUSICA_MS;
 use crate::projecto::ritmo::{Acerto, QuemManda};
 use crate::projecto::{Bruto, Clip, Faixa, Projecto, TipoFaixa};
@@ -120,7 +121,7 @@ pub(super) fn com_duracao(c: &Clip, m: &Margem, falta: i64) -> Option<Clip> {
     let resto = no_bruto - (saida - c.saida_ms);
     let entrada = c.entrada_ms - resto;
     let cabe = resto == 0 || (m.entrada.0..=m.entrada.1).contains(&entrada);
-    (cabe && saida > entrada).then(|| Clip { entrada_ms: entrada, saida_ms: saida, ..c.clone() })
+    (cabe && saida > entrada).then(|| c.com_trecho(entrada, saida))
 }
 
 fn e_continuacao(a: &Clip, b: &Clip) -> bool {
@@ -171,16 +172,17 @@ pub fn encaixar(p: &Projecto, a_pedido: bool) -> Encaixe {
 
 /// `alvos`: onde se quer cada corte de um vídeo de publicidade (ms); sem eles, onde a montagem o pôs.
 pub(super) fn encaixar_ao_pe(p: &Projecto, a_pedido: bool, alvos: Option<&[i64]>) -> Encaixe {
-    let nada = |porque: Option<&str>| Encaixe {
-        clips: clips_por_ordem(p),
-        acertos: p.ritmo.acertos.clone(),
-        pedidos: 0,
-        na_batida: 0,
-        ficaram: porque.map(String::from).into_iter().collect(),
-    };
     if p.linha_do_tempo.editada_a_mao && !a_pedido {
-        return nada(Some("Editaste os cortes à mão, por isso não lhes mexi."));
+        let ficaram = vec!["Editaste os cortes à mão, por isso não lhes mexi.".into()];
+        return Encaixe { clips: clips_por_ordem(p), acertos: p.ritmo.acertos.clone(), pedidos: 0, na_batida: 0, ficaram };
     }
+    // Quem vai às batidas é a fala; o que está por cima dela volta a pôr-se no fim.
+    let (q, tirados) = por_cima::levantado(p);
+    let e = encaixar_quem_fala(&q, alvos);
+    Encaixe { clips: por_cima::pousar(e.clips, &tirados), ..e }
+}
+
+fn encaixar_quem_fala(p: &Projecto, alvos: Option<&[i64]>) -> Encaixe {
     let mut clips = de_origem(p);
     let origem = clips.clone();
     let batidas = if p.ritmo.encaixar { batidas_na_linha(p) } else { vec![] };

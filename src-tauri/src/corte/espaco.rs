@@ -83,7 +83,7 @@ mod testes {
     #[test]
     fn um_video_curto_nao_guarda_nada_a_mais_e_uma_aula_sim() {
         let mut p = novo("x", None);
-        let clip = |i: i64, dura: i64| Clip { id: format!("{i}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None };
+        let clip = |i: i64, dura: i64| Clip { id: format!("{i}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip(0, 30_000)];
         assert_eq!(preciso(&p), (30 * VIDEO_POR_SEGUNDO, 0));
         p.linha_do_tempo.faixas[0].clips = vec![clip(0, 90 * 60_000)];

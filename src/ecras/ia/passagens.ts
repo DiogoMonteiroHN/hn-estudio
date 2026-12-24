@@ -1,8 +1,8 @@
 // As escolhas entre os planos: transições, o que falta e que câmara se vê. Só funções puras.
-import { clipsDeVideo } from "../corte/edicao.ts";
+import { clipsDeVideo, comClips } from "../corte/edicao.ts";
 import type { Clip, Decisao, Projecto } from "../corte/projecto";
 import { comImagem, imagemDoClip } from "../imagem/doClip.ts"; // imagem
-import type { Enquadramento } from "./api";
+import type { Enquadramento, Postos } from "./api";
 import { comPlanoNoVideo } from "./juntar.ts";
 
 /** Junta o que a IA escolheu sobre `base`. `null` se entretanto os planos, a imagem ou as escolhas mudaram: já não encaixa, e apagava o que se fez. */
@@ -11,6 +11,12 @@ export function comEscolhas(p: Projecto, base: Projecto, novo: Projecto): Projec
   if (chave(p) !== chave(base)) return null;
   return { ...p, ia: { ...p.ia, decisoes: novo.ia.decisoes }, imagem: novo.imagem, sons: novo.sons, linha_do_tempo: novo.linha_do_tempo };
 }
+
+/** Com os planos por cima postos, ou tirados. O que se ouve é igual: não conta como mexido à mão, e a música e as batidas ficam. */
+export const comPostos = (p: Projecto, x: Postos): Projecto => {
+  const q = comClips(p, x.clips, p.linha_do_tempo.editada_a_mao);
+  return { ...q, ia: { ...q.ia, decisoes: x.decisoes } };
+};
 
 const comEstado = (p: Projecto, id: string, estado: string): Projecto["ia"] => ({
   ...p.ia,

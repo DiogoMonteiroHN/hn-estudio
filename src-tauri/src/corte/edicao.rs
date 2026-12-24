@@ -5,6 +5,7 @@
 //! novo entra no fim.
 
 use super::sugerir::{self, Afinacao};
+use crate::ia::por_cima;
 use crate::projecto::{Clip, EstadoSugestao, Projecto, Sugestao, TipoFaixa, TipoSugestao};
 
 fn clips_de_video(p: &Projecto) -> Vec<Clip> {
@@ -34,7 +35,7 @@ fn tirar(clips: Vec<Clip>, s: &Sugestao, a: &Afinacao) -> Vec<Clip> {
         let (pausas, takes): (&[_], &[_]) = if s.tipo == TipoSugestao::Pausa { (&trecho, &[]) } else { (&[], &trecho) };
         for (n, (i, f)) in sugerir::intervalos_que_ficam(c.saida_ms - c.entrada_ms, pausas, takes, a.plano_minimo_ms).into_iter().enumerate() {
             let id = if n == 0 { c.id.clone() } else { crate::projecto::novo_id() };
-            v.push(Clip { id, entrada_ms: c.entrada_ms + i, saida_ms: c.entrada_ms + f, ..c.clone() });
+            v.push(Clip { id, ..c.com_trecho(c.entrada_ms + i, c.entrada_ms + f) });
         }
     }
     v
@@ -67,10 +68,11 @@ fn repor(clips: &mut Vec<Clip>, s: &Sugestao) -> bool {
 /// `novos`: brutos acabados de analisar pela primeira vez. Devolve também o que não se conseguiu fazer, em frases.
 pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao) -> (Vec<Clip>, Vec<String>) {
     if !p.linha_do_tempo.editada_a_mao {
-        let montada = sugerir::montar_linha_do_tempo(p, a);
+        let montada = por_cima::montada(p, a);
         return (montada.faixas.into_iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips).unwrap_or_default(), vec![]);
     }
-    let mut clips = clips_de_video(p);
+    // Corta-se na fala de quem fala; o que está por cima dela volta a pôr-se no fim.
+    let (mut clips, tirados) = por_cima::levantar(&clips_de_video(p), |_| true);
     let mut avisos = Vec::new();
     for s in p.corte.sugestoes.iter().filter(|s| mudadas.contains(&s.id) && !novos.contains(&s.bruto_id)) {
         if s.estado == EstadoSugestao::Aceite {
@@ -88,7 +90,7 @@ pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao)
     so_novos.linha_do_tempo = sugerir::montar_linha_do_tempo(&so_novos, a);
     clips.extend(clips_de_video(&so_novos));
     encostar(&mut clips);
-    (clips, avisos)
+    (por_cima::pousar(clips, &tirados), avisos)
 }
 
 #[cfg(test)]
@@ -97,7 +99,7 @@ mod testes {
     use crate::projecto::{novo, novo_id, Bruto, Media, Original, Transcricao};
 
     fn clip(bruto: &str, e: i64, s: i64) -> Clip {
-        Clip { id: novo_id(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }
+        Clip { id: novo_id(), bruto_id: bruto.into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }
     }
     fn sug(id: &str, tipo: TipoSugestao, i: i64, f: i64, estado: EstadoSugestao) -> Sugestao {
         Sugestao { id: id.into(), tipo, bruto_id: "a".into(), inicio_ms: i, fim_ms: f, motivo: String::new(), estado }

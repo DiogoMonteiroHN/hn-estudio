@@ -55,7 +55,7 @@ export function useTempos(p: Projecto): Record<string, Tempo> | null {
 export interface LimiteDoTempo {
   minimo: number;
   maximo: number;
-  porque: "fala" | "por_ouvir" | "camaras" | "duracao" | "imagens" | "";
+  porque: "fala" | "por_ouvir" | "por_cima" | "camaras" | "duracao" | "imagens" | "";
   imagens: number;
 }
 export const pedirLimite = (p: Projecto, clip: Clip) =>

@@ -168,5 +168,19 @@ export const iaPassagens = (projecto: Projecto) => invoke<{ projecto: Projecto |
 export const iaCamarasCusto = (projecto: Projecto) => invoke<number>("ia_camaras_custo", { projecto });
 /** PAGA-SE. A câmara de cada momento, numa aula com várias. */
 export const iaCamaras = (projecto: Projecto) => invoke<{ projecto: Projecto | null; trocas: number; custou: number }>("ia_camaras", { projecto });
+/** Os planos por cima de quem fala (`ia/por_cima.rs`): a linha do tempo e as escolhas como ficam. Nada disto custa. */
+export interface Postos {
+  clips: Clip[];
+  decisoes: Decisao[];
+  /** Quantos se puseram agora. */
+  postos: number;
+  avisos: string[];
+}
+/** Põe os que a montagem deixou por pôr, com os cortes já no sítio. */
+export const iaPorCima = (projecto: Projecto) => invoke<Postos>("ia_por_cima", { projecto });
+/** Tira o de uma escolha, ou volta a pô-lo. */
+export const iaPorCimaDesfazer = (projecto: Projecto, id: string) => invoke<Postos>("ia_por_cima_desfazer", { projecto, id });
+/** Tira o que se vê neste clip, de uma ponta à outra. */
+export const iaPorCimaTirar = (projecto: Projecto, clipId: string) => invoke<Postos>("ia_por_cima_tirar", { projecto, clipId });
 /** Desfaz uma escolha de câmara, ou volta a pô-la. Não custa nada. */
 export const iaCamarasDesfazer = (projecto: Projecto, id: string) => invoke<Projecto>("ia_camaras_desfazer", { projecto, id });

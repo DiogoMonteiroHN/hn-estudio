@@ -7,7 +7,7 @@ import { CONTROLOS, COR_NEUTRA, eNeutra } from "../corte/corDoClip";
 import { porPrevia, type VistaDaCor } from "../corte/corNoVisor";
 import { clipsDeVideo, comClips } from "../corte/edicao";
 import type { AjusteDeCor, Clip, Projecto } from "../corte/projecto";
-import { corDoPlano } from "../camaras/camaras"; // várias câmaras
+import { corDoPlano, imagemDoPlano } from "../camaras/camaras"; // várias câmaras
 import { visualEmTodos } from "../imagem/doClip"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import "./cor.css";
@@ -32,7 +32,7 @@ export function CorSimples({ projecto, edicao, clip, vistaDaCor, mudarVistaDaCor
     return <Cartao titulo="Cor"><p className="mut">Primeiro o corte: a cor ajusta-se plano a plano, e ainda não há nenhum na linha do tempo.</p></Cartao>;
   }
   const clips = clipsDeVideo(projecto);
-  const bruto = projecto.brutos.find((b) => b.id === clip.bruto_id);
+  const bruto = projecto.brutos.find((b) => b.id === imagemDoPlano(projecto, clip).bruto_id);
   const guardada = corDoPlano(projecto, clip) ?? COR_NEUTRA;
 
   /** `resto`: o que mais muda no mesmo passo do «Desfazer». */

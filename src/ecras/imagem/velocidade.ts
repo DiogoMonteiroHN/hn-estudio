@@ -5,6 +5,7 @@ import type { LimiteDoTempo } from "./tempos";
 const RAZOES: Record<string, string> = {
   fala: "Aqui há fala: a velocidade não se mexe, senão a boca deixava de bater com a voz.",
   por_ouvir: "Este vídeo ainda não foi ouvido. Primeiro ouve-se, para não mexer onde há fala.",
+  por_cima: "Por cima de quem fala, um plano anda sempre à velocidade normal.",
   camaras: "Numa gravação com várias câmaras a velocidade não se mexe: a imagem perdia o som.",
   duracao: "Este plano é curto ou comprido demais para mudar de velocidade a meio.",
 };

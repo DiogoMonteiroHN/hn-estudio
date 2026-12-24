@@ -80,11 +80,11 @@ pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64
             let (c, pos) = (&clips[k], clips[..k].iter().map(|c| c.duracao_ms()).sum::<i64>());
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let inicio = pos + ((x.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
-            // Uma frase fala do plano em que está: sai com ele.
             let ate = match x.tipo.as_str() {
-                "frase" => clips_ms.min(pos + c.duracao_ms()),
-                // O nome é de quem se vê: sai quando o vídeo passa a outro ficheiro.
-                "nome" => clips_ms.min(pos + clips[k..].iter().take_while(|y| y.bruto_id == c.bruto_id).map(|y| y.duracao_ms()).sum::<i64>()),
+                // Uma frase fala do plano em que está: sai com ele. Um plano por cima só lhe tapa a imagem.
+                "frase" => clips_ms.min(clips[k..].windows(2).take_while(|v| v[0].so_tapa(&v[1])).fold(pos + c.duracao_ms(), |t, v| t + v[1].duracao_ms())),
+                // O nome é de quem se vê: sai quando o vídeo passa a outro ficheiro, ou lhe põe outra imagem por cima.
+                "nome" => clips_ms.min(clips[k + 1..].iter().take_while(|y| y.bruto_id == c.bruto_id && y.por_cima.is_none()).fold(pos + c.duracao_ms(), |t, y| t + y.duracao_ms())),
                 _ => clips_ms,
             };
             Some((x, inicio, (inicio + x.elemento.duracao_ms).min(ate)))
@@ -328,7 +328,7 @@ mod testes {
         let mut p = crate::projecto::novo("x", None);
         let peca = |id: &str, tipo: &str, no_bruto_ms| PecaDoMotion { id: id.into(), tipo: tipo.into(), bruto_id: "b".into(), no_bruto_ms, elemento: elemento(0, 2500), ..Default::default() };
         p.motion.pecas = vec![peca("2", "passo", 9000), peca("1", "capitulo", 1000), peca("fora", "passo", 30_000), peca("novo", "de-outra-versao", 9000)];
-        let clip = |id: &str, e, s| crate::projecto::Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None };
+        let clip = |id: &str, e, s| crate::projecto::Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         let em = |p: &Projecto, ms| camadas(p, ms).iter().map(|c| (c.inicio_ms, c.fim_ms)).collect::<Vec<_>>();
         // O corte comeu 0,8 s ao princípio do segundo: fica no início do plano. O primeiro acaba quando ele entra.
         p.linha_do_tempo.faixas[0].clips = vec![clip("a", 500, 2500), clip("c", 9800, 14_000)];
@@ -357,6 +357,14 @@ mod testes {
         let c = camadas(&p, 6000);
         assert_eq!(c[0].salta, vec![(800, 3000), (3500, 6000)]);
         assert!(filtros(&c, 0, 1920, 30.0, 0, 0, None).iter().any(|f| f.contains("enable='not(between(t,0.800,3.000)+between(t,3.500,6.000))'")));
+        // Com um plano por cima no meio, quem fala continua: a frase não se encurta.
+        let tapa = |c: crate::projecto::Clip, posicao_ms| crate::projecto::Clip { posicao_ms, por_cima: Some(crate::projecto::PorCima { bruto_id: "x".into(), ..Default::default() }), ..c };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 9800, 13_200), tapa(clip("d-p0", 13_200, 14_000), 3400), crate::projecto::Clip { posicao_ms: 4200, ..clip("d-d", 14_000, 16_000) }];
+        (p.motion.marca, p.motion.pecas) = (None, vec![peca("f", "frase", 12_000)]);
+        assert_eq!(em(&p, 6200), vec![(2200, 4700)]);
+        // O nome, sim: é de quem se vê.
+        p.motion.pecas = vec![peca("n", "nome", 12_000)];
+        assert_eq!(em(&p, 6200), vec![(2200, 3400)]);
         // Num ficheiro de antes disto não há peças, e sem elas nada se escreve.
         p.motion.pecas.clear();
         assert!(!serde_json::to_string(&p.motion).unwrap().contains("pecas"));
@@ -430,7 +438,7 @@ mod testes {
         assert!(ff(&["-f", "lavfi", "-i", "color=c=0x00FF00:s=1080x1920,format=rgba", "-frames:v", "1", "fecho.png"]));
         let mut p = crate::projecto::novo("m", None);
         let b = crate::corte::importar::importar_um(&pasta.join("bruto.mp4")).unwrap();
-        p.linha_do_tempo.faixas[0].clips = vec![crate::projecto::Clip { id: "c".into(), bruto_id: b.id.clone(), entrada_ms: 0, saida_ms: 3710, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![crate::projecto::Clip { id: "c".into(), bruto_id: b.id.clone(), entrada_ms: 0, saida_ms: 3710, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         p.brutos.push(b);
         p.brutos[0].media.cor.curva = Some("rec709".into());
         let com = |n: &str, i: i64, d: i64| ElementoMotion { imagem: Some(pasta.join(format!("{n}.png")).display().to_string()), ..elemento(i, d) };

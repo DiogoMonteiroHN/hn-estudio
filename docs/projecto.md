@@ -72,6 +72,10 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 −2 a 2), `contraste` (0,5 a 1,5; 1 não muda), `temperatura` (−100 fria a 100 quente), `tinta` (−100 verde a 100 magenta) e
 `saturacao` (0 a 2; 1 não muda). A conta é a mesma na exportação (`corte/cor.rs`) e no visor (`corDoClip.ts`).
 Por omissão há duas faixas: `v1` «Vídeo 1» e `a1` «Voz». Os clips de vídeo estão sempre encostados (sem buracos).
+`por_cima` (não vem quando não há): ouve-se o `bruto_id` do clip e vê-se outro ficheiro, sempre à velocidade normal. `bruto_id` e `inicio_ms` dizem qual e
+onde começa; partir ou aparar o clip pelo princípio anda também com o `inicio_ms`. `plano` e `cor` são o `id` e a cor do plano de quem fala que está por
+baixo, para voltar igual quando se tira o de cima; `cor`, no clip, é a do que se vê. Ganha à `camara`. Se atravessa um corte da fala são dois clips seguidos,
+e o segundo começa exactamente onde o primeiro acaba. Nunca se lê o campo à mão: `camaras::imagens` (Rust), `imagemDoPlano` e `imagensSeguidas` (ecrã).
 
 `linha_do_tempo.editada_a_mao` (falso por omissão): o Davi dividiu, apagou, aparou ou trocou clips. Enquanto é falso, cada
 decisão monta a linha do tempo do zero a partir das sugestões aceites; depois, cada decisão tira ou repõe só o seu trecho e
@@ -234,13 +238,16 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 - Montar outra vez só refaz as escolhas `feita` ou `pergunta` que não estão trancadas. Um corte que o Davi decida um a um sai da
   escolha e deixa de ser da IA. Com `editada_a_mao`, a IA não monta.
 
-Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`), por `area`:
+Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`, `ia/por_cima.rs`), por `area`:
 - `passagem`: `passagem` é a transição como a IA a escolheu; a que vale é a de `imagem.transicoes[]` (`por: "ia"`). Se lá não está, o Davi tirou-a.
 - `movimento`: `movimento` = `{ clip_id, movimento }`, como a IA o escolheu (`ia/movimentos.rs`); o que vale é o de `imagem.clips[]`.
 - `enquadramento`: uma só por projecto (`ia/enquadrar.rs`). `enquadramentos[]` = `{ clip_id, movimento }`, com `tipo: "fixar"`. Vale nos `clip_ids`;
   um plano que está em `enquadramentos` e não em `clip_ids` foi o Davi que o tirou, e não volta.
 - `velocidade`: `velocidade` = `{ clip_id, velocidade }` (`ia/velocidades.rs`); o que vale é o de `imagem.clips[]`.
 - `camara`: `trocas[]` (o que se passou a ver) e `antes[]` (o que se via; `camara` vazia = a do som), em tempos do bruto do som.
+- `por_cima`: o plano que se mostra enquanto se fala (`ia/por_cima.rs`). `por_cima` = `{ bruto_id, inicio_ms, fim_ms, de }`, em tempos do bruto do SOM, e em
+  `de` o trecho que se vê. A montagem deixa-o em `proposta`; põe-se (`feita`) com os cortes já nas batidas, e os `clip_ids` são os que o mostram. Está aqui
+  e não só nos clips porque a linha do tempo se monta de novo a cada mudança. Um `desfeita` ou trancado, com a mesma imagem, não volta a ser proposto.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
