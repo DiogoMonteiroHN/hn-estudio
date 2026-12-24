@@ -313,7 +313,13 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
         o_que: if o_que.is_empty() { por_dizer(tipo).into() } else { o_que.into() },
         ..Default::default()
     };
-    let estragado = |k: usize| r.planos.iter().find(|o| o.plano as usize == k + 1).is_some_and(|o| [&o.maos, &o.desfocado, &o.a_tremer, &o.cortado].iter().any(|l| !l.is_empty()));
+    // Está mal, e encurtá-lo não chega.
+    let estragado = |k: usize| {
+        let (x, antes) = (&planos[k], planos[..k].iter().map(|y| y.imagens.len()).sum::<usize>() + 1);
+        let Some(o) = r.planos.iter().find(|o| o.plano as usize == k + 1).filter(|_| x.responde) else { return false };
+        let maus: Vec<usize> = [&o.maos, &o.desfocado, &o.a_tremer, &o.cortado].into_iter().flatten().filter_map(|n| (*n as usize).checked_sub(antes)).filter(|i| *i < x.imagens.len()).collect();
+        !maus.is_empty() && livre((x.clip.entrada_ms, x.clip.saida_ms), &[trecho_mau(x, &maus)]).iter().all(|(i, f)| f - i < PLANO_BOM_MS)
+    };
     for (k, x) in planos.iter().enumerate() {
         let minhas = primeira..primeira + x.imagens.len() as u32;
         primeira = minhas.end;
@@ -349,10 +355,10 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
         if !frase.is_empty() {
             v.push(novo(x, "frase", x.imagens[frase[0]], trecho_mau(x, &frase), &a_dizer()));
         }
-        // Dos dois que se repetem, sai o que tem mais defeitos; sem isso, o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
+        // Dos dois que se repetem, sai o que não tem parte boa; sem isso, o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
         if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len() && !x.abre && !planos[j].abre) {
             let (a, b) = (k.min(outro), k.max(outro));
-            let mau = [a, b].into_iter().filter(|&j| planos[j].responde && estragado(j)).collect::<Vec<_>>();
+            let mau = [a, b].into_iter().filter(|&j| estragado(j)).collect::<Vec<_>>();
             let sai = match mau[..] {
                 [so] => so,
                 _ if planos[b].responde && !(b + 1 == planos.len() && a > 0 && planos[a].responde) => b,
@@ -411,8 +417,16 @@ pub fn corrigir(p: &Projecto, defeitos: &[Defeito], a: &Afinacao) -> Corrigido {
         }
         // O que se vê mal noutros planos, ou lá repete, também não serve de reserva a este: nem o que já saiu nesta volta.
         let doutros: Vec<&TrechoDoBruto> = defeitos.iter().filter(|x| x.clip_id != clip.id && !matches!(x.tipo.as_str(), "frase" | "por_medir")).map(|x| &x.trecho).collect();
-        if let Some(fez) = corrigir_plano(&mut q, &clip, &quais, &doutros, a) {
-            r.defeitos.iter_mut().filter(|x| da_imagem(x)).for_each(|x| x.estado = "corrigido".into());
+        let mut fez = corrigir_plano(&mut q, &clip, &quais, &doutros, a);
+        let mut repete = false;
+        // Não há outro para o lugar dele: fica a repetir, e diz-se, mas o que estava mal sai.
+        let resto: Vec<&Defeito> = quais.iter().copied().filter(|x| x.tipo != "repetido").collect();
+        if fez.is_none() && !resto.is_empty() && resto.len() < quais.len() {
+            fez = corrigir_plano(&mut q, &clip, &resto, &doutros, a);
+            repete = true;
+        }
+        if let Some(fez) = fez {
+            r.defeitos.iter_mut().filter(|x| da_imagem(x) && !(repete && x.tipo == "repetido")).for_each(|x| x.estado = "corrigido".into());
             r.feito.push(fez);
         }
     }

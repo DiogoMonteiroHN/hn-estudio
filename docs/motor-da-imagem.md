@@ -74,7 +74,8 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   textura), mede a nitidez **dentro** dele, e abre com 1,5 s de um recorte apertado, com o material a 60 a 70 % da largura e a câmara a recuar 1,07 vezes. Um bruto
   de 1080 recorta-se até 2,3 vezes; um com mais píxeis, até 3,5. O plano inteiro continua no sítio dele e, se der, noutro instante. Se já houver um
   pormenor filmado nítido, é esse que passa para a frente; se nada servir, ou o vídeo já estiver no tamanho máximo, não se força. É uma escolha do
-  corte (`ia.decisoes[].abre`): vê-se porquê, desfaz-se e tranca-se.
+  corte (`ia.decisoes[].abre`): vê-se porquê, desfaz-se e tranca-se. Se a IA o tirar no fim (`tirou_a_ia`), a montagem seguinte procura noutro sítio. O acerto
+  à música encurta-o, mas não o estica: fora do trecho não se mediu nada. Montar outra vez guarda a cor e a câmara que lhe deram.
 - **A câmara não corta frascos** (`comCamaraLenta`): com o produto a menos de 7 % de uma borda, recua e acaba no quadro inteiro, e o lado apertado não anda;
   o último plano recua sempre; os outros alternam. O último é o que mostra mais cores com tudo inteiro (`ia/publicidade.rs`, com o que a IA viu de perto).
 - **Onde está o produto** mede-se na imagem (`imagem_produto`), em cada montagem, e guarda-se em `imagem.clips[].produto`. Sem medida, a luz fica ao meio.
@@ -114,7 +115,8 @@ Nos objectivos com `ver_no_fim` na ficha (hoje só o produto), é o último pass
   suspeita. No ensaio de 24/12/2026 (6 planos, 15,6 s) apanhou as duas imagens de outro plano que lá estavam, aos 4,1 s, e mais nada.
 - **Corrige sozinha** (`corrigir`) só o que tem correcção certa, por esta ordem: tirar a frase; encurtar para fora do trecho mau, se sobrarem 1,2 s; trocar pela melhor
   reserva, com a mesma duração. Um plano trancado, pedido, reposto ou com fala não se toca: diz-se. A seguir, `acabarOVideo` corre outra vez sem pagar nada, para o plano novo
-  ter a luz, a cor, a câmara e o tremor dos outros.
+  ter a luz, a cor, a câmara e o tremor dos outros. Um plano que sai não volta como reserva de outro, e de dois que se repetem sai o que tiver outro defeito.
+- **Se ela não responder,** o que já tinha apontado e ninguém decidiu continua no ecrã.
 - **Uma volta só:** a IA confirma apenas os planos que mudaram (`mudados`) e os que deixou por responder. O que ficar mal fica por decidir.
 - **Três estados** (`juizo`, em `ecras/ia/visto.ts`): «O vídeo está pronto» só com o vídeo de agora visto e sem nada por decidir; «Falta decidir 1 plano», com o momento;
   e «Ninguém viu o vídeo acabado», sem IA, com o limite do dia gasto, com uma resposta estragada, ou se a imagem mudou desde então (`edicaoDoVideo`).

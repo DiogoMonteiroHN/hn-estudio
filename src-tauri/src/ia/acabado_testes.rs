@@ -497,3 +497,24 @@ fn um_plano_que_sai_nao_volta_como_reserva_nem_leva_outro_atras() {
     };
     assert_eq!((so("b0"), so("b7")), (true, false));
 }
+
+/// Um plano com uma ponta má encurta-se, mesmo que outro mostre o mesmo; e sem reserva para o que se repete, sai pelo menos o que estava mal.
+#[test]
+fn uma_ponta_ma_encurta_se_mesmo_num_par_que_se_repete() {
+    let p = montada(&material(8), &[1, 2, 3, 4, 5, 6], &[]);
+    let d = visto(&p, |k, n, o| match k {
+        1 => o.repete = 6,
+        5 => o.desfocado = vec![*n.last().unwrap()],
+        _ => (),
+    });
+    let de = |t: &str| d.iter().find(|x| x.tipo == t).unwrap().trecho.bruto_id.clone();
+    assert_eq!((de("desfocado"), de("repetido")), ("b5".into(), "b1".into()), "o que fecha o vídeo fica");
+    let (q, r) = corrigida(&p, &d);
+    assert!(brutos(&q).contains(&"b5".into()) && r.defeitos.iter().all(|x| x.estado == "corrigido"), "{:?}", r.feito);
+    // Sem mais planos por onde trocar.
+    let p = montada(&material(3), &[1, 2, 3], &[]);
+    let d = visto(&p, |k, n, o| if k == 1 { (o.repete, o.desfocado) = (1, vec![*n.last().unwrap()]) });
+    let (_, r) = corrigida(&p, &d);
+    let estado = |t: &str| r.defeitos.iter().find(|x| x.tipo == t).unwrap().estado.clone();
+    assert_eq!((estado("desfocado"), estado("repetido")), ("corrigido".into(), String::new()), "{:?}", r.feito);
+}

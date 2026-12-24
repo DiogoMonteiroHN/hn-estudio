@@ -207,6 +207,9 @@ fn um_plano_que_e_todo_ele_textura_ja_esta_de_perto() {
         assert!(m.len() == 1 && m[0].enche && m[0].focada(), "{m:?}");
     }
     assert!(pinta(&|x, y| x < 200 && (300..700).contains(&y)).is_empty(), "um bocado cortado pela borda não é um plano de perto");
+    // Um frasco liso, pousado num papel de purpurina com cor: ao meio, ou para um lado.
+    let frasco = |cx: i64, cy: i64| pinta(&|x, y| (x as i64 - cx).pow(2) + (y as i64 - cy).pow(2) > 130 * 130);
+    assert!(frasco(360, 640).iter().chain(&frasco(330, 560)).all(|m| !m.enche));
     let (p, c) = montado(1080, 1920);
     let toda = Mancha { caixa: [0.0, 0.0, 1.0, 1.0], enche: true, ..GEL };
     assert!(escolher(&p, &c, &[em(0, 4200, toda), em(1, 7000, GEL)], 4000).decisao.is_none(), "já abre na textura");

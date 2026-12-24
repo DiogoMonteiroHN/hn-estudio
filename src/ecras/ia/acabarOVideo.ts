@@ -77,7 +77,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
   // Na segunda passagem fica a que lá está: a que a IA mandou tirar não volta.
   if (publicidade && !a.outraVez) {
-    await passo("A procurar a textura para abrir o vídeo", "O vídeo abre com o primeiro plano, sem o pormenor da textura", async () => {
+    const falhou = clipQueAbre(agora) ? "O vídeo abre no pormenor que já tinha: não procurei outro" : "O vídeo abre com o primeiro plano, sem o pormenor da textura";
+    await passo("A procurar a textura para abrir o vídeo", falhou, async () => {
       const p = await deAgora();
       if (!podeAbrirNaTextura(p)) return;
       const { decisao, falta } = await invoke<Abertura>("imagem_abertura", { projecto: p });

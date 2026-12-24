@@ -43,8 +43,10 @@ const COM_COR: f32 = 0.15;
 const QUADRADO: usize = 16;
 const TEXTURA: f32 = 4.0;
 const TEXTURA_COM_COR: f32 = 0.10;
-/// Que parte da imagem tem de ser textura para, a sair pelas bordas, ser um plano filmado muito de perto e não um frasco cortado.
+/// Que parte da imagem, e do meio dela, tem de ser textura para, a sair pelas bordas, ser um plano filmado muito de perto: um frasco cortado
+/// não a enche, e um frasco pousado num papel de purpurina deixa o buraco dele.
 const ENCHE_O_QUADRO: f64 = 0.45;
+const ENCHE_O_MEIO: f64 = 0.9;
 
 /// Nítida: quanto o salto de um ponto para o seguinte vale do salto a quatro pontos (0,25 = tudo desfocado), e quanto saltam os 1 % que
 /// mais saltam. **Medido a 24/12/2026:** gel desfocado 0,33 a 0,40 e 4 a 12; focado, 0,46 a 0,72 e 12 a 51.
@@ -177,10 +179,14 @@ fn manchas(rgb: &[u8], l: usize, antes: Option<&[f32]>) -> (Vec<Mancha>, Vec<f32
     for (c, pontos) in manchas_de(&quadrados, ql) {
         serve(c, pontos.len(), (ql, qa), (ENCHE.0, 1.1), TEXTURA_COM_COR);
         let sai = c[0] == 0 || c[1] == 0 || c[0] + c[2] == ql || c[1] + c[3] == qa;
-        if sai && pontos.len() as f64 >= ENCHE_O_QUADRO * quadrados.len() as f64 {
+        let meio = |k: &&usize| (ql / 3..ql - ql / 3).contains(&(**k % ql)) && (qa / 3..qa - qa / 3).contains(&(**k / ql));
+        let no_meio = pontos.iter().filter(meio).count() as f64 / ((ql - ql / 3 * 2) * (qa - qa / 3 * 2)) as f64;
+        if sai && no_meio >= ENCHE_O_MEIO && pontos.len() as f64 >= ENCHE_O_QUADRO * quadrados.len() as f64 {
             toda = Some([c[0] as f64 / ql as f64, c[1] as f64 / qa as f64, c[2] as f64 / ql as f64, c[3] as f64 / qa as f64]);
         }
     }
+    // Se se vê o aro de um frasco, a textura é o que está por trás dele.
+    let toda = toda.filter(|_| caixas.is_empty());
     let v = caixas
         .into_iter()
         .map(|(caixa, cor)| (caixa, cor, false))

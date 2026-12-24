@@ -51,12 +51,14 @@ async function comAMusicaNoSitio(p: Projecto): Promise<Projecto> {
 }
 /** Quando entra o último plano e quando acaba: é aí que a música bate. */
 const ondeBate = (p: Projecto) => JSON.stringify(clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, c.saida_ms - c.entrada_ms, c.velocidade]));
+const seMudou = async (antes: Projecto, p: Projecto): Promise<Projecto> => (ondeBate(antes) === ondeBate(p) ? p : comAMusicaNoSitio(p));
 
 /** A linha do tempo com estes clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
 type Montado = Pick<Projecto, "linha_do_tempo" | "ritmo" | "imagem">;
-async function montado(p: Projecto, clips: Clip[], editada: boolean): Promise<Montado> {
+async function montado(antes: Projecto, p: Projecto, clips: Clip[]): Promise<Montado> {
+  const editada = p.linha_do_tempo.editada_a_mao;
   const q = comClips(editada ? p : comORecorteInteiro(p), clips, editada);
-  if (editada) return ondeBate(q) === ondeBate(p) ? q : comAMusicaNoSitio(q);
+  if (editada) return seMudou(antes, q);
   const { cor, imagem } = q.ritmo.visual;
   const feito = q.ritmo.encaixar || cor || imagem ? await ritmoAcabar(q) : { ...q, ritmo: { ...q.ritmo, acertos: [] } };
   return comAMusicaNoSitio(camaraAteAoFim(feito));
@@ -116,7 +118,7 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
   const editar: Edicao["editar"] = (nome, f) =>
     naFila(id, async () => {
       const r = await aplicar(f);
-      const depois = ondeBate(r.antes) === ondeBate(r.depois) ? r.depois : await assentar(r.depois, comAMusicaNoSitio);
+      const depois = ondeBate(r.antes) === ondeBate(r.depois) ? r.depois : await assentar(r.depois, (p) => seMudou(r.antes, p));
       lembrar(nome, fatiaDe(r.antes), fatiaDe(depois));
     });
 
@@ -132,7 +134,7 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
       const depois = await assentar(r.depois, async (p) => {
         const x = await corteAcertar(p, mudadas, novos);
         avisos = x.avisos;
-        return montado(p, x.clips, p.linha_do_tempo.editada_a_mao);
+        return montado(r.antes, p, x.clips);
       });
       if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(depois));
       return avisos;
@@ -141,28 +143,23 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
   const voltarAoAutomatico = () =>
     naFila(id, async () => {
       const antes = (await aplicar((p) => p)).depois;
-      const depois = await assentar(antes, async (p) => montado(p, (await corteMontar(p)).faixas.find((f) => f.tipo === "video")?.clips ?? [], false));
+      const depois = await assentar(antes, async (p) => {
+        const clips = (await corteMontar(p)).faixas.find((f) => f.tipo === "video")?.clips ?? [];
+        return montado(antes, { ...p, linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: false } }, clips);
+      });
       lembrar("Voltar ao corte automático", fatiaDe(antes), fatiaDe(depois));
     });
 
   const encaixar: Edicao["encaixar"] = (nome, aPedido, f) =>
     naFila(id, async () => {
       const r = await aplicar(f);
-      let actual = r.depois;
-      for (;;) {
-        const base = baseDe(actual);
-        const e = await ritmoEncaixar(actual, aPedido);
-        let serviu = false;
-        const x = await aplicar((p) => {
-          serviu = baseDe(p) === base;
-          return serviu ? comEncaixe(p, e) : p;
-        });
-        if (serviu) {
-          if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(x.depois));
-          return e;
-        }
-        actual = x.depois;
-      }
+      let e!: Encaixe;
+      const depois = await assentar(r.depois, async (p) => {
+        e = await ritmoEncaixar(p, aPedido);
+        return seMudou(r.antes, comEncaixe(p, e));
+      });
+      if (nome) lembrar(nome, fatiaDe(r.antes), fatiaDe(depois));
+      return e;
     });
 
   const transformar: Edicao["transformar"] = (nome, f) =>
@@ -172,7 +169,8 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
       let actual = (await aplicar((p) => p)).depois;
       for (;;) {
         const base = semGravacao(actual);
-        const novo = await f(actual);
+        const feito = await f(actual);
+        const novo = await seMudou(actual, feito.linha_do_tempo.editada_a_mao ? feito : camaraAteAoFim(feito));
         let serviu = false;
         const x = await aplicar((p) => {
           serviu = semGravacao(p) === base;

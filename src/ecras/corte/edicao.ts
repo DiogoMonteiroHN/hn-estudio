@@ -1,7 +1,7 @@
 // F1 · Edição à mão: clips da linha do tempo, texto das legendas e o histórico de desfazer.
 // Só funções puras e só tipos importados: correm nos testes com o Node (testes/edicao.test.ts).
 import { porCadencia } from "./cadencia.ts";
-import type { Clip, Imagem, LinhaDoTempo, Projecto, Sugestao } from "./projecto";
+import type { Clip, Imagem, LinhaDoTempo, Musica, Projecto, Sugestao } from "./projecto";
 
 /** Um pedaço nunca fica mais curto do que isto (ms). */
 export const PEDACO_MINIMO_MS = 200;
@@ -245,6 +245,9 @@ interface Area {
 }
 const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projecto): Area => ({ ler, por });
 const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
+const naMusica = (p: Projecto, m: Partial<Musica>): Projecto => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } });
+/** Estas mudam por arrasto. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
+const POR_ARRASTO = ["comeco", "entrada"];
 /** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
 const AREAS: Record<string, Area> = {
   batidas: area(
@@ -257,10 +260,17 @@ const AREAS: Record<string, Area> = {
     ({ ritmo: r }) => r && { receita_id: r.receita_id, visual: r.visual, origem: r.origem, licenca: r.licenca, certificado: r.certificado, feito_com_ia: r.feito_com_ia },
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
   ),
-  musica: area(naFaixaDaMusica, (p, x) => {
-    const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
-    return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x ? [...faixas, x] : faixas } };
-  }),
+  // Onde ela começa conta à parte: muda sozinho quando os cortes mudam, e o volume e o resto mexem-se fora do desfazer.
+  musica: area(
+    (p) => { const f = naFaixaDaMusica(p); return f?.musica && { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: 0, entrada_ms: 0 } }; },
+    (p, x) => {
+      const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
+      const { inicio_no_ficheiro_ms = 0, entrada_ms = 1000 } = naFaixaDaMusica(p)?.musica ?? {};
+      return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x?.musica ? [...faixas, { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms, entrada_ms } }] : faixas } };
+    },
+  ),
+  comeco: area((p) => naFaixaDaMusica(p)?.musica?.inicio_no_ficheiro_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { inicio_no_ficheiro_ms: ms })),
+  entrada: area((p) => naFaixaDaMusica(p)?.musica?.entrada_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { entrada_ms: ms })),
   sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
   // O desenho das peças não conta: faz-se sozinho a seguir, e refaz-se se o desfazer mudar o texto.
   pecas: area(
@@ -356,9 +366,12 @@ export function andarNoHistorico(p: Projecto, h: Historico, sentido: "desfazer" 
   const passo = (sentido === "desfazer" ? h.feitos : h.desfeitos).slice(-1)[0] as Passo | undefined;
   if (!passo) return null;
   const [de, para] = sentido === "desfazer" ? [passo.depois, passo.antes] : [passo.antes, passo.depois];
-  if (!iguais(fatiaDe(p), de)) return null;
+  const agora = fatiaDe(p);
+  const ficam = POR_ARRASTO.filter((k) => k in (de.resto ?? {}) && !igual(agora.resto?.[k], de.resto?.[k]));
+  const sem = (f: Fatia): Fatia => ({ ...f, resto: Object.fromEntries(Object.entries(f.resto ?? {}).filter(([k]) => !ficam.includes(k))) });
+  if (!iguais(agora, sem(de))) return null;
   return {
-    p: porFatia(p, para),
+    p: porFatia(p, sem(para)),
     nome: passo.nome,
     h:
       sentido === "desfazer"

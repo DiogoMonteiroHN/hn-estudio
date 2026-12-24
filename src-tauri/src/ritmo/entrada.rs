@@ -100,9 +100,13 @@ pub fn escolher(p: &Projecto, a_pedido: bool) -> Result<Comeco, &'static str> {
 /// caia no primeiro instante fica com a entrada suave: sem ela, a música começava num estalo. Um valor que nem é o de origem nem o que a
 /// montagem lá pôs é de quem edita, e fica.
 fn entrada_suave(p: &Projecto, m: &crate::projecto::Musica, inicio_ms: i64, da_montagem: bool) -> i64 {
-    let para = |inicio: i64| p.ritmo.entradas.iter().map(|e| e.ms - inicio).filter(|t| (100..ENTRADA_SUAVE_MS).contains(t)).min().map_or(ENTRADA_SUAVE_MS, |t| t - 50);
-    let da_casa = m.entrada_ms == ENTRADA_SUAVE_MS || (da_montagem && m.entrada_ms == para(m.inicio_no_ficheiro_ms));
-    if da_casa { para(inicio_ms) } else { m.entrada_ms }
+    let da_casa = m.entrada_ms == ENTRADA_SUAVE_MS || (da_montagem && m.entrada_ms == entrada_para(p, m.inicio_no_ficheiro_ms));
+    if da_casa { entrada_para(p, inicio_ms) } else { m.entrada_ms }
+}
+
+/// A entrada suave que a montagem põe quando a música começa em `inicio`.
+pub(super) fn entrada_para(p: &Projecto, inicio: i64) -> i64 {
+    p.ritmo.entradas.iter().map(|e| e.ms - inicio).filter(|t| (100..ENTRADA_SUAVE_MS).contains(t)).min().map_or(ENTRADA_SUAVE_MS, |t| t - 50)
 }
 
 /// Com a música a começar em `c`, os cortes vão outra vez às batidas. `None` = ficam como estão: já lá caem, o Davi editou-os à mão, ou

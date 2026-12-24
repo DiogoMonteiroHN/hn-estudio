@@ -95,7 +95,10 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
     let mut m = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == TipoFaixa::Audio).find_map(|f| f.musica.clone());
     // O começo que a montagem escolheu é para os planos deste vídeo: noutro, volta a escolhê-lo.
     if let Some(m) = m.as_mut().filter(|_| p.ritmo.inicio_por.as_deref() == Some(super::entrada::PELA_MONTAGEM)) {
-        (m.inicio_no_ficheiro_ms, m.entrada_ms) = (0, super::entrada::ENTRADA_SUAVE_MS);
+        if m.entrada_ms == super::entrada::entrada_para(p, m.inicio_no_ficheiro_ms) {
+            m.entrada_ms = super::entrada::ENTRADA_SUAVE_MS;
+        }
+        m.inicio_no_ficheiro_ms = 0;
     }
     let visual = Visual {
         cor: mais_usado(clips, Clip::cor_a_aplicar).flatten(),
@@ -302,8 +305,10 @@ mod testes {
         p.ritmo.inicio_por = Some("davi".into());
         assert_eq!(comeco(&de_projecto(&p, "x").unwrap()), (7200, 300), "o dele vai");
         p.ritmo.inicio_por = Some(super::super::entrada::PELA_MONTAGEM.into());
+        assert_eq!(comeco(&de_projecto(&p, "x").unwrap()), (0, 300), "a entrada suave é dele");
+        p.ritmo.entradas = vec![crate::projecto::ritmo::Entrada { ms: 7550, forca: 9.0 }];
         let r = de_projecto(&p, "x").unwrap();
-        assert_eq!(comeco(&r), (0, 1000));
+        assert_eq!(comeco(&r), (0, 1000), "esta pô-la a montagem, por causa da pancada dos 7550");
         assert_eq!(aplicar(&p, &r).ritmo.inicio_por, None, "a música é outra vez por escolher");
     }
 

@@ -169,3 +169,86 @@ test("no visor a música acaba onde a exportação a acaba, e o som volta a pedi
   assert.ok(fecho({}) !== fecho({ duracao_ms: 2000 }) && fecho({}) !== fecho({ ligado: false }));
   assert.equal(x.chaveDosMomentos(projecto()), "", "sem sons próprios não há nada que mude");
 });
+
+/** A música tem de entrar no instante em que entra o último plano (entrada aos 9100 do ficheiro), como em `ritmo/entrada.rs`. */
+const comAGama = ({ projecto: p }: any) => {
+  const ultimo = p.linha_do_tempo.faixas[0].clips.at(-1);
+  return { comeco: { inicio_ms: 9100 - ultimo.posicao_ms, entrada_ms: 1000, cai_em: "gama", ms: ultimo.posicao_ms }, encaixe: null, porque: null };
+};
+/** Onde entra a gama, e onde a música bate no vídeo. */
+const bate = (p: any) => [p.linha_do_tempo.faixas[0].clips.at(-1).posicao_ms, 9100 - daMusica(p).inicio_no_ficheiro_ms];
+const comClipsNovos = (clips: any[], editada = true) => (p: any) => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, editada_a_mao: editada, faixas: p.linha_do_tempo.faixas.map((f: any) => (f.tipo === "video" ? { ...f, clips } : f)) } });
+const camara = (clip_id: string, fim_ms: number) => ({ clip_id, nitidez: 0, cantos: 0, grao: 0, curvas: [[], [], [], []], camadas: [], luz: [], movimento: { tipo: "aproximar", inicio_ms: 0, fim_ms, quanto: 1.07, foco: [0.5, 0.5], curva: null, desfoque: false, porque: "", por: "montagem" } });
+
+test("mudou-se um corte: a música volta a entrar com a gama no mesmo passo, seja por onde for", async () => {
+  responde.ritmo_entrada = comAGama;
+  const curtos = [clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)];
+  const fazer: Record<string, (e: any) => Promise<unknown>> = {
+    "na linha do tempo": (e) => e.editar("Aparar", comClipsNovos(curtos)),
+    "a pedido, num vídeo editado à mão": async (e) => {
+      responde.corte_acertar = ({ projecto: p }) => ({ clips: p.linha_do_tempo.faixas[0].clips, avisos: [] });
+      await e.mudarCorte("Pedir mudanças", comClipsNovos(curtos));
+    },
+    "a desligar as batidas": (e) => {
+      responde.ritmo_encaixar = () => ({ clips: curtos, acertos: [], pedidos: 0, na_batida: 0, ficaram: [] });
+      return e.encaixar("Cortar nas batidas", false, (p: any) => ({ ...p, ritmo: { ...p.ritmo, encaixar: false } }));
+    },
+    "por uma receita": (e) => e.transformar("Receita", async (p: any) => comClipsNovos(curtos, false)(p)),
+    "a montar do zero": (e) => {
+      responde.corte_montar = () => ({ faixas: [{ tipo: "video", clips: curtos }] });
+      responde.ritmo_acabar = ({ projecto: p }) => p;
+      return e.voltarAoAutomatico();
+    },
+  };
+  for (const [nome, f] of Object.entries(fazer)) {
+    const { p, edicao } = await clique(projecto({ ritmo: { ...ritmo, visual: { cor: null, imagem: null } } }));
+    assert.deepEqual(bate(p), [6000, 6000], nome);
+    await f(edicao);
+    assert.deepEqual(bate(disco), [4800, 4800], nome);
+    if (!disco.linha_do_tempo.editada_a_mao) assert.equal(disco.imagem.clips.find((i: any) => i.clip_id === "1").movimento.fim_ms, 4800, `${nome}: a câmara acaba com o plano`);
+    assert.ok(await edicao.andar("desfazer"), nome);
+    assert.deepEqual(bate(disco), [6000, 6000], `${nome}: um «Desfazer» repõe as duas coisas`);
+  }
+});
+
+test("o começo que o Davi escolheu não anda com os cortes, e num vídeo sem luz de publicidade nada se pede", async () => {
+  responde.ritmo_entrada = comAGama;
+  const curtos = comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]);
+  for (const mais of [{ ritmo: { ...ritmo, inicio_por: "davi" }, som: { ...projecto().som, momentos: x.TODOS } }, { imagem: { clips: [], transicoes: [] }, ritmo: { ...ritmo, inicio_por: "montagem" } }]) {
+    disco = { ...projecto(mais), id: `p${n++}` };
+    const e = x.edicaoDe(`${disco.id}.hnestudio`, disco.id);
+    await e.editar("Aparar", curtos);
+    assert.deepEqual([daMusica(disco).inicio_no_ficheiro_ms, pedidos.includes("ritmo_entrada")], [0, false]);
+  }
+});
+
+test("se a conta da música falhar, o corte fica feito", async () => {
+  const { edicao } = await clique(projecto());
+  responde.ritmo_entrada = () => { throw new Error("falhou"); };
+  await edicao.editar("Aparar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+  assert.deepEqual([disco.linha_do_tempo.faixas[0].clips[1].posicao_ms, daMusica(disco).inicio_no_ficheiro_ms], [4800, 3100]);
+});
+
+test("mexer no volume, na entrada suave ou no começo da música depois de um corte não estraga o «Desfazer»", async () => {
+  responde.ritmo_entrada = comAGama;
+  const mexer: [object, number][] = [[{ volume_db: -14 }, 3100], [{ entrada_ms: 3000 }, 3100], [{ inicio_no_ficheiro_ms: 2000 }, 2000]];
+  for (const [m, comeca] of mexer) {
+    const { edicao } = await clique(projecto());
+    await edicao.editar("Aparar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+    // As réguas da música gravam fora do «Desfazer».
+    disco = { ...disco, linha_do_tempo: { ...disco.linha_do_tempo, faixas: disco.linha_do_tempo.faixas.map((f: any) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } };
+    assert.equal(await edicao.andar("desfazer"), "Aparar", JSON.stringify(m));
+    assert.deepEqual(disco.linha_do_tempo.faixas[0].clips.map((c: any) => c.saida_ms), [6000, 4000]);
+    assert.deepEqual({ ...daMusica(disco), ...m }, daMusica(disco), "o que se mexeu na música fica");
+    assert.equal(daMusica(disco).inicio_no_ficheiro_ms, comeca);
+    assert.ok(await edicao.andar("desfazer"), "e os passos de antes continuam lá");
+  }
+});
+
+test("a textura não se conseguiu procurar: diz-se com que é que o vídeo abre", async () => {
+  responde.imagem_abertura = () => { throw new Error("o disco está desligado"); };
+  assert.ok((await clique(projecto())).avisos.some((a: string) => a.startsWith("O vídeo abre com o primeiro plano")));
+  const abre = { id: "abre-1", area: "corte", titulo: "", estado: "feita", trancada: false, sugestao_ids: [], clip_ids: ["1"], ordem: [], abre: { clip_id: "1", trecho: { bruto_id: "a", inicio_ms: 0, fim_ms: 1500 }, movimento: { ...camara("1", 1500).movimento, tipo: "abrir" }, produto: null } };
+  const p = projecto({ ia: { ...projecto().ia, decisoes: [abre] }, imagem: { ...projecto().imagem, clips: [{ ...camara("1", 1500), movimento: abre.abre.movimento }] } });
+  assert.ok((await clique(p)).avisos.some((a: string) => a.startsWith("O vídeo abre no pormenor que já tinha")));
+});
