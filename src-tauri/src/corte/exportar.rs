@@ -254,7 +254,8 @@ fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
         Video::Motor(k) => vec![do_motor(k, "")],
     };
     let clips_ms: i64 = clips.iter().map(|c| c.duracao_ms()).sum();
-    g.extend(grafo_do_som(clips, &|i| entrada_do_som(&clips[i].bruto_id).map(|k| (k, 0)), fecho_ms));
+    let calados = legendas::calados(p);
+    g.extend(grafo_do_som(clips, &|i| entrada_do_som(&clips[i].bruto_id).filter(|_| !calados.contains(&clips[i].id)).map(|k| (k, 0)), fecho_ms));
     if video != Video::Nao {
         // Pela ordem de `entradas_args`: brutos, sons tratados, música e só depois os PNG.
         let tratados = entradas.iter().filter_map(|e| entrada_do_som(e)).filter(|s| *s >= entradas.len()).count();
@@ -680,7 +681,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     };
     if let Some(b) = &blocos_do_video {
         // O som de cada bruto: o tratado, se houver, ou o dele. Sem som, cala-se.
-        som_em_blocos(b, &som_de, fecho_ms, pasta_tmp, cancelar)?;
+        som_em_blocos(b, &som_de, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
     }
     // Onde acabam os sons dos brutos, nas entradas de quem mede e mistura.
     let base = if blocos_do_video.is_some() { 1 } else { entradas.len() + tratados.len() };
@@ -959,16 +960,17 @@ const SOM_JUNTO: &str = "som.lista";
 const LISTA_DO_VIDEO: &str = "video.lista";
 
 /// O som da linha do tempo, bloco a bloco e sem perdas (WAV de 24 bits; o FLAC não se deixa juntar pela lista), com o silêncio do fecho no fim.
-fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<(), String> {
+fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calados: &std::collections::BTreeSet<String>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<(), String> {
     let mut lista = Vec::new();
     for (n, b) in partes.iter().enumerate() {
         let clips = b.clips();
         // Só se lêem os que têm som.
-        let com: Vec<Clip> = clips.iter().filter(|c| som(&c.bruto_id).is_some()).cloned().collect();
+        let ouve_se = |c: &Clip| !calados.contains(&c.id) && som(&c.bruto_id).is_some();
+        let com: Vec<Clip> = clips.iter().filter(|c| ouve_se(c)).cloned().collect();
         let (leituras, qual) = blocos::leituras(&com);
         let onde = |i: usize| {
-            som(&clips[i].bruto_id)?;
-            let k = qual[clips[..i].iter().filter(|c| som(&c.bruto_id).is_some()).count()];
+            ouve_se(&clips[i]).then_some(())?;
+            let k = qual[clips[..i].iter().filter(|c| ouve_se(c)).count()];
             Some((k, leituras[k].inicio_ms))
         };
         let fecho = if n + 1 == partes.len() { fecho_ms } else { 0 };

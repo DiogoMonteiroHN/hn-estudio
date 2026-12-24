@@ -44,6 +44,16 @@ pub fn conversa_de_fundo(p: &Projecto, bruto_id: &str, de: i64, ate: i64) -> boo
         && !p.legendas.textos.iter().any(|x| x.bruto_id == bruto_id && (de..ate).contains(&x.inicio_ms))
 }
 
+/// Os planos que se calam na exportação: com música, a conversa de quem filma ouvia-se por baixo dela como um erro. Sem música fica tudo, que o
+/// som da câmara é o único que há. O mesmo em `ia/voz.ts` (`calados`).
+pub fn calados(p: &Projecto) -> std::collections::BTreeSet<String> {
+    if super::musica::musica_do_projecto(p).is_none() {
+        return Default::default();
+    }
+    let dita = |c: &Clip| p.corte.transcricoes.iter().filter(|t| t.bruto_id == c.bruto_id).flat_map(|t| &t.palavras).any(|w| w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms);
+    clips_encostados(p).iter().filter(|c| dita(c) && conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms)).map(|c| c.id.clone()).collect()
+}
+
 /// Palavras da transcrição postas no tempo da linha do tempo (só as que caem dentro dos clips de «Vídeo 1»).
 fn com_origem(p: &Projecto) -> Vec<(Palavra, Origem)> {
     let mut v = Vec::new();
@@ -402,9 +412,13 @@ mod testes {
         let como = |x: &str| Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b".into(), como: x.into(), na_mao: false }], ..Default::default() });
         p.ia.percebido = como("ambiente");
         assert_eq!(ditas(&p), 0);
+        assert!(calados(&p).is_empty(), "sem música, o som da câmara é o único que há");
+        let musica = serde_json::from_value(serde_json::json!({ "caminho": "m.wav", "nome": "m.wav", "duracao_ms": 9000 })).unwrap();
+        crate::corte::musica::definir(&mut p, Some(musica));
+        assert!(calados(&p).contains("c"));
         for (codigo, x) in [("evento", "conversa"), ("tecnica", "maos"), ("testemunho", "ambiente")] {
             (p.objectivo.codigo, p.ia.percebido) = (codigo.into(), como(x));
-            assert_eq!(ditas(&p), 2, "{codigo} {x}");
+            assert_eq!((ditas(&p), calados(&p).len()), (2, 0), "{codigo} {x}");
         }
         (p.objectivo.codigo, p.ia.percebido) = ("evento".into(), como("ambiente"));
         let mut q = p.clone();

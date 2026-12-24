@@ -683,6 +683,25 @@ mod testes {
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
+    /// A conversa de quem filma cala-se por baixo da música, no plano dela e só nele; num ffmpeg só e aos blocos.
+    #[test]
+    fn a_conversa_de_quem_filma_cala_se_na_exportacao() {
+        let (pasta, mut p) = projecto("conversa", "sine=f=300:d=10:r=48000", MUSICA_AGUDA, &[(1000, 1400), (1400, 1900)]);
+        p.objectivo.codigo = "evento".into();
+        let como = crate::projecto::ia::ComoFoiFilmado { bruto_id: "b".into(), como: "ambiente".into(), na_mao: false };
+        p.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![como], ..Default::default() });
+        for planos in [2i64, 24] {
+            let ms = 9600 / planos;
+            let clip = |k: i64| crate::projecto::Clip { id: format!("c{k}"), bruto_id: "b".into(), entrada_ms: k * ms, saida_ms: (k + 1) * ms, posicao_ms: k * ms, velocidade: 1.0, cor: None, camara: None };
+            p.linha_do_tempo.faixas[0].clips = (0..planos).map(clip).collect();
+            let f = exporta(&pasta, &p, &format!("{planos}.mp4"));
+            let (dito, resto) = (nivel(&f, 1.3, 1.9, GRAVES), nivel(&f, 6.0, 9.0, GRAVES));
+            assert!(resto - dito > 25.0, "{planos} planos: na conversa {dito} dB, no resto {resto} dB");
+            assert!((ler(&f).unwrap().duracao_ms - 9600).abs() < 100);
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
     /// Som profissional da música: o que o equalizador tira no visor falta também, na mesma medida, no vídeo exportado.
     #[test]
     fn a_musica_tratada_e_a_mesma_no_visor_e_na_exportacao() {

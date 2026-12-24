@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { Projecto } from "../src/ecras/corte/projecto";
 import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
-import { ditasNoVideo, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
+import { calados, ditasNoVideo, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
 import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 import { alturaDoTitulo } from "../src/ecras/motion/sitio.ts";
 
@@ -153,6 +153,13 @@ test("a conversa de quem filma não se legenda nem conta como voz, onde o vídeo
   assert.deepEqual([quantas("evento", "conversa"), quantas("tecnica", "maos"), quantas("testemunho", "ambiente")], [12, 12, 12]);
   assert.equal(quantas("evento", "ambiente", { ia: { planos: [{ bruto_id: "a", papel: "fala", inicio_ms: 1000, fim_ms: 3000 }] } }), 12, "a IA viu alguém a falar neste plano");
   assert.equal(ditasNoVideo(projecto({ codigo: "evento", falas, percebido: null })).length, 12, "sem se saber como foi filmado, fica como era");
+});
+
+test("com música, cala-se a câmara nos planos em que quem filma fala; sem música, não", () => {
+  const peca = { codigo: "evento", falas: [fala("a", 0, 6000)], percebido: filmado({ a: "ambiente" }) };
+  assert.deepEqual(calados(projecto(peca)), []);
+  assert.deepEqual(calados(projecto({ ...peca, musica: { nome: "x" } })), [[0, 8000]], "no segundo plano ninguém diz nada");
+  assert.deepEqual(calados(projecto({ ...peca, codigo: "tecnica", musica: { nome: "x" } })), []);
 });
 
 test("os objectivos que também se fazem sem voz são os que têm um molde para isso", () => {

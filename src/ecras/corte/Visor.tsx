@@ -18,6 +18,7 @@ import { useMusicaNoVisor } from "./musicaNoVisor"; // F2
 import { useSomNoVisor } from "./somNoVisor"; // F2
 import { useDesenhoNoVisor, useTocarDesenho } from "../ritmo/desenhoNoVisor"; // ritmo
 import { useSonsNoVisor, useTocarSons } from "./sonsNoVisor"; // Envato
+import { calados } from "../ia/voz";
 import { useProjectoAOuvir, useTocarOQueSeExperimenta } from "../envato/experimentar"; // Envato
 import type { Projecto } from "./projecto";
 import { ouvirMover, ouvirTrechos, publicarCopias, publicarCursor, type TrechoAVer } from "./visorEventos";
@@ -97,9 +98,12 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const desenho = useDesenhoNoVisor({ projecto, ligada: !trecho && !antes, prontas }); // ritmo
   // Quanto se ouve da câmara e da música: menos debaixo de uma voz, e calado antes de certos cortes.
   const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
+  // Num trecho ouve-se tudo: é para se perceber o que lá está.
+  const semConversa = useMemo(() => (trecho ? [] : calados(projecto)), [trecho, projecto]);
+  const daCamara = useCallback((ms: number) => (semConversa.some(([de, ate]) => ms >= de && ms < ate) ? 0 : resto(ms)), [semConversa, resto]);
   const somDaAula = useMemo(() => (varias ? emPartes(doSom, partesDe).pedacos : null), [varias, doSom, chaveDasPartes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const aula = useSomDaAula({ pedacos: somDaAula, urlDe, volume: resto });
-  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : resto, varias ? aula : null, projecto.destino.fps || 30);
+  const aula = useSomDaAula({ pedacos: somDaAula, urlDe, volume: daCamara });
+  const leitor = useLeitor(aTocarDe.pedacos, urlDe, trecho ? 0 : fechoMs(projecto), varias ? CALADO : daCamara, varias ? aula : null, projecto.destino.fps || 30);
   const camadas = useMemo(() => (trecho ? [] : camadasDoMotion(projecto, duracaoTotal(daLinha))), [trecho, projecto, daLinha]);
   const { t, total, aTocar, tocar, parar, irPara, preparar } = leitor;
 

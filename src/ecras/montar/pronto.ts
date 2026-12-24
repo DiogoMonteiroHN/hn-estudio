@@ -2,7 +2,7 @@
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Projecto } from "../corte/projecto";
 import type { Juizo } from "../ia/visto";
-import { ditasNoVideo } from "../ia/voz.ts";
+import { calados, ditasNoVideo } from "../ia/voz.ts";
 import { jaMontado, type Passo } from "./aSeguir.ts";
 import { estaFirme, estaFixa, imagemDoClip, temMovimento } from "../imagem/doClip.ts";
 
@@ -17,6 +17,7 @@ export function oQueLeva(p: Projecto): string[] {
   return [
     musica && `Música «${musica.nome.replace(/\.[^.]+$/, "")}»`,
     p.som.realcar ? (p.som.limpar === "nao" ? "Voz realçada" : "Voz limpa e realçada") : p.som.limpar !== "nao" && "Voz limpa",
+    n(calados(p).length, "plano sem a conversa de quem filma", "planos sem a conversa de quem filma"),
     n(imagens.filter(estaFirme).length, "plano estabilizado", "planos estabilizados"),
     n(clips.filter((c) => c.cor).length, "plano com a cor acertada", "planos com a cor acertada"),
     n((p.imagem.transicoes ?? []).filter((t) => clips.some((c) => c.id === t.clip_id)).length, "transição", "transições"),
