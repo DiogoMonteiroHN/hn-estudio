@@ -6,6 +6,7 @@ import type { Clip, Decisao, PlanoQueAbre, Projecto } from "../corte/projecto";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import { comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
 import { medidasDoBruto } from "../imagem/medidas.ts";
+import { ditasNoVideo } from "./voz.ts";
 
 /** Quanto se aproxima ou recua num plano. Até 1,1 o motor deixa-o andar mesmo que o produto já esteja cortado (`imagem/realizar.rs`). */
 const DEVAGAR = 1.07;
@@ -16,11 +17,7 @@ const ATE_PARAR: [number, number, number, number] = [0.33, 0.5, 0.45, 1];
 /** Menos palavras do que isto não são uma explicação (`VOZ_PALAVRAS`, em `ia/publicidade.rs`). */
 const VOZ_PALAVRAS = 10;
 /** Há alguém a explicar no que ficou no vídeo: a luz de publicidade escurecia tudo à volta do produto, e a pessoa com isso. */
-export const alguemExplica = (p: Projecto): boolean => {
-  const clips = clipsDeVideo(p);
-  const ditas = p.corte.transcricoes.flatMap((t) => t.palavras.filter((w) => clips.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)));
-  return ditas.length >= VOZ_PALAVRAS;
-};
+export const alguemExplica = (p: Projecto): boolean => ditasNoVideo(p).length >= VOZ_PALAVRAS;
 
 // ── Abrir na textura (quem a procura e diz porquê é `imagem/textura.rs`) ──
 

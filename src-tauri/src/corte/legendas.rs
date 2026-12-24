@@ -27,11 +27,31 @@ fn clips_encostados(p: &Projecto) -> Vec<Clip> {
     v
 }
 
+/// Com esta parte do ficheiro a ser falada, é uma explicação, e não conversa de quem filma.
+const E_A_VOZ: f64 = 0.25;
+
+/// A conversa de quem filma, ou de quem passa, não é a voz do vídeo: não se legenda nem baixa a música. Só num objectivo que também se faz sem
+/// voz (numa técnica ou num testemunho, tudo o que se diz conta), num ficheiro que a IA percebeu que só mostra coisas e em que se fala pouco, num
+/// plano em que ela não viu ninguém a falar. Se alguém corrigiu lá uma legenda, é porque a quer. O mesmo em `ia/voz.ts`.
+pub fn conversa_de_fundo(p: &Projecto, bruto_id: &str, de: i64, ate: i64) -> bool {
+    let ficha = crate::ia::objectivo::do_projecto(p);
+    let so_mostra = |b: &crate::projecto::ia::ComoFoiFilmado| b.bruto_id == bruto_id && matches!(b.como.as_str(), "maos" | "produto" | "ambiente");
+    let falado: i64 = p.corte.transcricoes.iter().filter(|t| t.bruto_id == bruto_id).flat_map(|t| &t.palavras).map(|w| w.fim_ms - w.inicio_ms).sum();
+    (ficha.publicidade.is_some() || ficha.sem_voz.is_some())
+        && p.ia.percebido.as_ref().is_some_and(|x| x.brutos.iter().any(so_mostra))
+        && (falado as f64) < E_A_VOZ * p.brutos.iter().find(|b| b.id == bruto_id).map_or(0, |b| b.media.duracao_ms) as f64
+        && !p.ia.planos.iter().any(|x| x.bruto_id == bruto_id && x.papel == "fala" && x.inicio_ms < ate && x.fim_ms > de)
+        && !p.legendas.textos.iter().any(|x| x.bruto_id == bruto_id && (de..ate).contains(&x.inicio_ms))
+}
+
 /// Palavras da transcrição postas no tempo da linha do tempo (só as que caem dentro dos clips de «Vídeo 1»).
 fn com_origem(p: &Projecto) -> Vec<(Palavra, Origem)> {
     let mut v = Vec::new();
     for c in &clips_encostados(p) {
         let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == c.bruto_id) else { continue };
+        if conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms) {
+            continue;
+        }
         for w in &t.palavras {
             // Entra se o meio da palavra estiver dentro do clip.
             let meio = (w.inicio_ms + w.fim_ms) / 2;
@@ -366,6 +386,34 @@ mod testes {
     }
 
     /// Tirou-se o primeiro bruto: o clip que ficou guarda a posição antiga, mas no vídeo passa a começar aos 0 s.
+    #[test]
+    fn a_conversa_de_quem_filma_nao_se_legenda() {
+        let mut p = novo("x", None);
+        p.brutos.push(crate::projecto::Bruto {
+            id: "b".into(), nome: String::new(), comprimido: None, claquete: None, ruido_da_sala: None,
+            original: crate::projecto::Original { caminho: String::new(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            media: crate::projecto::Media { duracao_ms: 20_000, ..Default::default() },
+        });
+        p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), palavras: vec![w("espera", 500, 900), w("aí", 900, 1200)], ..Default::default() });
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 5000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        let ditas = |p: &Projecto| palavras_na_linha_do_tempo(p).len();
+        p.objectivo.codigo = "evento".into();
+        assert_eq!(ditas(&p), 2, "sem a IA dizer como foi filmado, fica como sempre foi");
+        let como = |x: &str| Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b".into(), como: x.into(), na_mao: false }], ..Default::default() });
+        p.ia.percebido = como("ambiente");
+        assert_eq!(ditas(&p), 0);
+        for (codigo, x) in [("evento", "conversa"), ("tecnica", "maos"), ("testemunho", "ambiente")] {
+            (p.objectivo.codigo, p.ia.percebido) = (codigo.into(), como(x));
+            assert_eq!(ditas(&p), 2, "{codigo} {x}");
+        }
+        (p.objectivo.codigo, p.ia.percebido) = ("evento".into(), como("ambiente"));
+        let mut q = p.clone();
+        q.corte.transcricoes[0].palavras.push(w("explica", 6000, 12_000));
+        assert_eq!(ditas(&q), 2, "fala-se em mais de um quarto do ficheiro");
+        p.legendas.textos.push(crate::projecto::TextoCorrigido { bruto_id: "b".into(), inicio_ms: 900, ouvido: "aí".into(), texto: "aqui".into() });
+        assert_eq!(ditas(&p), 2, "quem a corrigiu, quer lê-la");
+    }
+
     #[test]
     fn um_buraco_nas_posicoes_nao_atrasa_as_legendas() {
         let mut p = novo("x", None);

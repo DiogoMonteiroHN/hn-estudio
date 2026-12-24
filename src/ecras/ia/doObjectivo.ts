@@ -11,12 +11,12 @@ import { musicaDe } from "../ritmo/ritmo.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import type { Ficha } from "./objectivos.ts";
 import { alguemExplica } from "./publicidade.ts";
+import { E_A_VOZ, parteFalada } from "./voz.ts";
 
 // ── Antes de montar ──
 
-/** O mesmo que em `ia/publicidade.rs`: menos do que isto dito, ou menos desta parte do ficheiro falada, não é uma explicação. */
+/** O mesmo que em `ia/publicidade.rs`: menos do que isto dito não é uma explicação. */
 const VOZ_PALAVRAS = 10;
-const E_A_VOZ = 0.25;
 /** Como se filma quem fala para quem vê. Nos outros ficheiros a voz pode ser de quem está atrás da câmara. */
 const FALA_SE = new Set(["para_a_camara", "conversa", "sala", "ecra", "ja_montado"]);
 
@@ -26,8 +26,7 @@ export function haVoz(p: Projecto): boolean {
     if (t.palavras.length < VOZ_PALAVRAS) return false;
     const como = p.ia.percebido?.brutos.find((b) => b.bruto_id === t.bruto_id)?.como;
     if (como && FALA_SE.has(como)) return true;
-    const dura = p.brutos.find((b) => b.id === t.bruto_id)?.media.duracao_ms ?? 0;
-    return t.palavras.reduce((s, w) => s + w.fim_ms - w.inicio_ms, 0) >= E_A_VOZ * dura;
+    return parteFalada(p, t.bruto_id) >= E_A_VOZ;
   });
 }
 

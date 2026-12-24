@@ -201,11 +201,45 @@ fn dar_tempo(p: &Projecto, v: &[Pedaco], m: &mut Montagem, ordem: &[usize], r: &
     }
 }
 
+/// O mesmo assunto aparece no máximo estas vezes, e nunca duas seguidas: repetir para encher é o que mais se nota num evento fraco.
+const DO_MESMO: usize = 2;
+
+/// Tira de `ordem` os planos que repetem o assunto de outro e os que passam do que cabe. A ordem é a da IA, e o primeiro, o último, o que tem fala
+/// e o que o Davi repôs ficam. Pára antes de o vídeo deixar de chegar ao mínimo: com pouco material, mais vale repetir.
+fn a_mais_sem_voz(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &mut Vec<usize>, r: &Publicidade) -> Vec<usize> {
+    let da = |i: usize| { let (de, ate) = montar::o_que_fica(v, m, i); (ate - de).min(r.plano_ms.1) };
+    let mut cenario = cenarios(v, m, ordem);
+    let mut saem = Vec::new();
+    while ordem.len() > 3 {
+        let demais = ordem.len() > r.planos;
+        let seguido = |k: usize| cenario[k - 1] == cenario[k] || cenario[k + 1] == cenario[k];
+        let repete = |k: usize| seguido(k) || cenario.iter().filter(|c| **c == cenario[k]).count() > DO_MESMO;
+        let pode = |k: &usize| (demais || repete(*k)) && !montar::reposto(p, &v[ordem[*k]]) && v[ordem[*k]].ouve.is_empty();
+        // Primeiro os que estão ao lado de outro igual, depois os que repetem, e só então os que estão a mais; entre iguais, o pior visto, o mais curto
+        // e o último.
+        let vale = |k: usize| (!seguido(k), !repete(k), m.melhor_visto.contains_key(&(ordem[k] as u32 + 1)) || !v[ordem[k]].melhores().is_empty(), da(ordem[k]));
+        let Some(k) = (1..ordem.len() - 1).rev().filter(pode).min_by_key(|&k| vale(k)) else { break };
+        if ordem.iter().map(|&i| da(i)).sum::<i64>() - da(ordem[k]) < r.total_ms.0 {
+            break;
+        }
+        saem.push(ordem.remove(k));
+        cenario.remove(k);
+    }
+    saem
+}
+
 /// Acerta a montagem à regra. O que o Davi já repôs fica sempre; o que se aprendeu com ele (a ordem, não encurtar) também manda.
 /// Devolve o que ele deve saber, se o material não chegar.
 pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSet<String>) -> Option<String> {
     if let Some(r) = objectivo::do_projecto(p).sem_voz.as_ref().filter(|_| sem_voz_no_que_se_escolheu(v, m)) {
-        let ordem = montar::escolhidos(v, m);
+        let mut ordem = montar::escolhidos(v, m);
+        let saem = a_mais_sem_voz(p, v, m, &mut ordem, r);
+        if !saem.is_empty() {
+            let numeros = |x: &[usize]| x.iter().map(|&i| i as u32 + 1).collect::<Vec<u32>>();
+            m.ordem = numeros(&ordem);
+            m.frases.retain(|f| m.ordem.contains(&f.pedaco));
+            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: "Tirei planos que se repetiam".into(), porque: "Mostravam o mesmo que outro que ficou, ou eram mais do que cabem".into() });
+        }
         dar_tempo(p, v, m, &ordem, r, aprendido);
         return None;
     }

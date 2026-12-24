@@ -306,3 +306,20 @@ fn nos_outros_videos_sem_voz_a_ordem_e_da_ia_e_os_tempos_do_molde() {
     assert_eq!(dura(&v, &dito), [10_000; 8]);
     assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((7, 60)));
 }
+
+/// Doze planos de um evento, seis deles do mesmo brinde: ficam dois, separados. Com material a menos, ficam todos.
+#[test]
+fn num_evento_o_mesmo_assunto_nao_aparece_mais_de_duas_vezes_nem_seguido() {
+    let (p, v) = material_de("evento", 12);
+    let mut m = Montagem { ordem: (1..=12).collect(), cenas: vec![cena(&[2, 3, 5, 7, 9, 10], "")], ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!((m.ordem.first(), m.ordem.last(), m.ordem.len()), (Some(&1), Some(&12), 8));
+    let brinde: Vec<usize> = m.ordem.iter().enumerate().filter(|(_, x)| [2, 3, 5, 7, 9, 10].contains(*x)).map(|(k, _)| k).collect();
+    assert!(brinde.len() == 2 && brinde[1] > brinde[0] + 1, "{:?}", m.ordem);
+    assert_eq!((m.fora[0].titulo.as_str(), m.fora[0].pedacos.len()), ("Tirei planos que se repetiam", 4));
+    // Três planos do mesmo: tirar um deixava o vídeo com menos de dez segundos.
+    let (p, v) = material_de("evento", 4);
+    let mut m = Montagem { ordem: vec![1, 2, 3, 4], cenas: vec![cena(&[1, 2, 3, 4], "")], ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!((m.ordem.len(), m.fora.len()), (4, 0));
+}

@@ -229,6 +229,12 @@ pub fn pedacos(p: &Projecto, a: &Afinacao) -> Vec<Pedaco> {
             .collect();
         dele.extend(fora.iter().filter(|s| com_imagem(s)).map(|s| Pedaco { pausa: Some(s.id.clone()), ..pedaco(p, &b.id, s.inicio_ms, s.fim_ms) }));
         dele.sort_by_key(|x| x.inicio_ms);
+        // A conversa de quem filma não prende um plano: escolhe-se e corta-se pelo que se vê nele.
+        for x in &mut dele {
+            if crate::corte::legendas::conversa_de_fundo(p, &x.bruto_id, x.inicio_ms, x.fim_ms) {
+                x.ouve.clear();
+            }
+        }
         v.extend(dele);
     }
     v

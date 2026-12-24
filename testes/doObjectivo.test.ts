@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { Projecto } from "../src/ecras/corte/projecto";
 import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
+import { ditasNoVideo, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
 import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 import { alturaDoTitulo } from "../src/ecras/motion/sitio.ts";
 
@@ -141,4 +142,20 @@ test("o cartão do fim diz a data e o local de uma formação, com o tempo de os
   assert.equal(oQueDizOFecho(projecto({ codigo: "evento", percebido }), { precisa: [] }), null, "o que já aconteceu não tem de dizer quando é");
   assert.equal(oQueDizOFecho(projecto({ codigo: "promocao" }), { precisa }), null);
   assert.equal(oQueDizOFecho(projecto({ codigo: "aviso", percebido: filmado({}, { cartao: Array(3).fill("x".repeat(34)) }) }), { precisa })?.duracao_ms, 6000);
+});
+
+test("a conversa de quem filma não se legenda nem conta como voz, onde o vídeo também se faz sem ela", () => {
+  // Doze palavras em vinte segundos: há quem fale atrás da câmara.
+  const falas = [fala("a", 0, 6000)];
+  const quantas = (codigo: string, como: string, mais: object = {}) => ditasNoVideo({ ...projecto({ codigo, falas, percebido: filmado({ a: como }), ...mais }) }).length;
+  assert.equal(quantas("evento", "ambiente"), 0);
+  assert.equal(quantas("produto", "maos"), 0);
+  assert.deepEqual([quantas("evento", "conversa"), quantas("tecnica", "maos"), quantas("testemunho", "ambiente")], [12, 12, 12]);
+  assert.equal(quantas("evento", "ambiente", { ia: { planos: [{ bruto_id: "a", papel: "fala", inicio_ms: 1000, fim_ms: 3000 }] } }), 12, "a IA viu alguém a falar neste plano");
+  assert.equal(ditasNoVideo(projecto({ codigo: "evento", falas, percebido: null })).length, 12, "sem se saber como foi filmado, fica como era");
+});
+
+test("os objectivos que também se fazem sem voz são os que têm um molde para isso", () => {
+  const fichas: { codigo: string; publicidade?: object; sem_voz?: object }[] = JSON.parse(readFileSync(new URL("../src-tauri/src/ia/objectivos.json", import.meta.url), "utf8"));
+  assert.deepEqual(fichas.filter((f) => f.publicidade || f.sem_voz).map((f) => f.codigo).sort(), [...TAMBEM_SEM_VOZ].sort());
 });

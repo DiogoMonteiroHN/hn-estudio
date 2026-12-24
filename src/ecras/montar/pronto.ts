@@ -2,6 +2,7 @@
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Projecto } from "../corte/projecto";
 import type { Juizo } from "../ia/visto";
+import { ditasNoVideo } from "../ia/voz.ts";
 import { jaMontado, type Passo } from "./aSeguir.ts";
 import { estaFirme, estaFixa, imagemDoClip, temMovimento } from "../imagem/doClip.ts";
 
@@ -25,7 +26,7 @@ export function oQueLeva(p: Projecto): string[] {
     n(daPeca("capitulo"), "capítulo", "capítulos"),
     n(daPeca("passo"), "passo com nome", "passos com nome"),
     n(daPeca("frase"), "frase", "frases"),
-    p.legendas.blocos.length > 0 && "Legendas",
+    ditasNoVideo(p).length > 0 && "Legendas",
     marca?.ligado && "Logótipo pequeno do princípio ao fim",
     fecho.ligado && "Cartão da marca no fim",
   ].filter((x): x is string => Boolean(x));
