@@ -70,6 +70,17 @@ pub(super) fn protegido(p: &Projecto, b: &Bruto) -> Protegido {
     Protegido { fala, maus, por_ouvir: false }
 }
 
+/// Fala-se que chegue para ser a voz do vídeo, e não um «adorei, obrigada»: a mesma medida com que se escolhe o molde (`ia/publicidade.rs`).
+fn ha_uma_voz(p: &Projecto, clips: &[Clip], fala: &[bool]) -> bool {
+    use crate::ia::publicidade::{VOZ_MS, VOZ_PALAVRAS};
+    let falados: Vec<&Clip> = clips.iter().zip(fala).filter(|(_, f)| **f).map(|(c, _)| c).collect();
+    let dela = |c: &Clip| {
+        let palavras = p.corte.transcricoes.iter().filter(|t| t.bruto_id == c.bruto_id).flat_map(|t| &t.palavras);
+        palavras.filter(|w| w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms).count()
+    };
+    falados.iter().map(|c| c.duracao_ms()).sum::<i64>() >= VOZ_MS && falados.iter().map(|c| dela(c)).sum::<usize>() >= VOZ_PALAVRAS
+}
+
 /// O que não se pode cortar neste plano. A conversa de quem filma não se ouve no vídeo: não prende os cortes.
 fn do_plano(p: &Projecto, b: &Bruto, c: &Clip) -> Protegido {
     let mut x = protegido(p, b);
@@ -210,7 +221,7 @@ fn encaixar_quem_fala(p: &Projecto, alvos: Option<&[i64]>) -> Encaixe {
     // Os que se montam sem voz têm planos de um a três segundos, com as durações do molde (`ia/publicidade.rs`): um compasso inteiro por plano
     // desfazia-as. Num evento, 20 s de vídeo passavam a 40.
     let ficha = crate::ia::objectivo::do_projecto(p);
-    let de_curtos = ficha.publicidade.is_some() || (ficha.sem_voz.is_some() && !fala.contains(&true));
+    let de_curtos = ficha.publicidade.is_some() || (ficha.sem_voz.is_some() && !ha_uma_voz(p, &clips, &fala));
     let (mut posicao, mut na_montagem) = (0, 0);
     for i in 0..n {
         let fim = posicao + clips[i].duracao_ms();

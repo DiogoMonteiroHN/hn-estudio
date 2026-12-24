@@ -258,7 +258,15 @@ fn num_video_de_produto_os_planos_ficam_curtos_e_vao_a_batida_mais_perto() {
     q.objectivo.codigo = "evento".into();
     assert_eq!(cortes(&encaixar(&q, false)), cortes(&e));
     q.corte.transcricoes[3].palavras = palavras(&[(3200, 3600)]);
+    let com_um_obrigada = cortes(&encaixar(&q, false));
+    assert_eq!(com_um_obrigada[..2], cortes(&e)[..2], "um «obrigada» não é a voz do vídeo");
+    assert!(*com_um_obrigada.last().unwrap() < 16_000, "{com_um_obrigada:?}");
+    for k in [3, 4, 5] {
+        q.corte.transcricoes[k].palavras = (0..5).map(|w| (3000 + w * 380, 3300 + w * 380)).flat_map(|x| palavras(&[x])).collect();
+    }
     assert!(cortes(&encaixar(&q, false))[..3].iter().all(|c| c % 2396 == 0));
+    q.corte.transcricoes[4].palavras.clear();
+    q.corte.transcricoes[5].palavras.clear();
     // A conversa de quem filma não conta.
     q.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b3".into(), como: "ambiente".into(), na_mao: true }], ..Default::default() });
     assert_eq!(cortes(&encaixar(&q, false)), cortes(&e));

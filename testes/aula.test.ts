@@ -61,3 +61,12 @@ test("cortar por cima de vários pedaços tira os do meio inteiros", () => {
   const q = cortarFala(p, v.find((w) => w.aos_ms === 1000)!, v.find((w) => w.aos_ms === 4500)!, () => "novo");
   assert.deepEqual(clipsDeVideo(q).map((c) => [c.id, c.entrada_ms, c.saida_ms]), [["a", 0, 950], ["c", 6950, 8000]]);
 });
+
+test("uma palavra que acaba debaixo de um plano por cima corta-se inteira", () => {
+  const tapa = { bruto_id: "mesa", inicio_ms: 0, plano: "a" };
+  const p = projecto([clip("a", 0, 1200, 0), { ...clip("x", 1200, 3000, 1200), por_cima: tapa }, clip("x-d", 3000, 900_000, 3000)]);
+  const v = ditas(p);
+  const q = cortarFala(p, v[2], v[2], () => "novo");
+  assert.deepEqual(clipsDeVideo(q).map((c) => [c.id, c.entrada_ms, c.saida_ms]), [["a", 0, 950], ["x", 1450, 3000], ["x-d", 3000, 900_000]]);
+  assert.deepEqual(ditas(q).slice(0, 3).map((w) => w.texto), ["Agora", "passamos", "camada"]);
+});

@@ -86,13 +86,14 @@ const vazio = (e: ElementoMotion) => !e.ligado && e.desenho === null && e.imagem
 /** Lê-se a uns 17 letras por segundo; menos do que 2,5 s passa sem se dar por ele. */
 const LETRA_MS = 60;
 const TITULO_MS: [number, number] = [2500, 4000];
+const paraLerOTitulo = (texto: string) => Math.min(TITULO_MS[1], Math.max(TITULO_MS[0], 600 + texto.replaceAll("*", "").length * LETRA_MS));
 
 /** O título que a IA encontrou no que se disse ou escreveu, por cima dos primeiros segundos. Um anúncio não leva: abre no produto e tem as frases dele. */
 export function comTitulo(p: Projecto): Projecto {
   const texto = p.ia.percebido?.titulo.trim() ?? "";
   if (!texto || !propostaPara(p)?.titulo || !vazio(p.motion.abertura) || ePublicidade(p)) return p;
   const total = clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
-  const duracao_ms = Math.min(TITULO_MS[1], Math.max(TITULO_MS[0], 600 + texto.replaceAll("*", "").length * LETRA_MS));
+  const duracao_ms = paraLerOTitulo(texto);
   // Num vídeo de poucos segundos o título não pode ser o vídeo todo.
   if (total < 2 * duracao_ms) return p;
   return { ...p, motion: { ...p.motion, abertura: { ...p.motion.abertura, ligado: true, texto, inicio_ms: 0, duracao_ms } } };
@@ -195,17 +196,28 @@ export function oQueDizOFecho(p: Projecto, ficha: Pick<Ficha, "precisa">): Pick<
 const APAGADO = { ligado: false, texto: "", texto_2: "", imagem: null, desenho: null };
 
 /**
- * Guarda o que a IA percebeu. O título e o cartão do fim que a montagem escreveu com o que ela tinha percebido antes saem, para se escreverem outra
- * vez: no Hub pode ter mudado a data. Os que alguém escreveu ou mudou ficam.
+ * Guarda o que a IA percebeu. O título e o cartão do fim que a montagem escreveu com o que ela tinha percebido antes passam a dizer o de agora: no Hub
+ * pode ter mudado a data. Muda só o texto, e já: se a montagem parar a meio, o vídeo não fica sem eles, e um que alguém desligou continua desligado.
+ * Os que alguém escreveu ou mudou ficam.
  */
 export function comPercebido(p: Projecto, percebido: Percebido, ficha: Pick<Ficha, "precisa">): Projecto {
   const q = { ...p, ia: { ...p.ia, percebido } };
-  const antes = p.ia.percebido;
-  if (!antes) return q;
-  const { abertura, fecho } = p.motion;
-  const [era, passa] = [oQueDizOFecho(p, ficha), oQueDizOFecho(q, ficha)];
-  const tituloVelho = antes.titulo.trim() !== "" && abertura.texto === antes.titulo.trim() && percebido.titulo.trim() !== antes.titulo.trim();
-  const cartaoVelho = era !== null && fecho.texto === era.texto && fecho.texto_2 === era.texto_2 && (passa?.texto !== era.texto || passa.texto_2 !== era.texto_2);
-  if (!tituloVelho && !cartaoVelho) return q;
-  return { ...q, motion: { ...q.motion, ...(tituloVelho && { abertura: { ...abertura, ...APAGADO } }), ...(cartaoVelho && { fecho: { ...fecho, ...APAGADO, logo_id: null } }) } };
+  if (!p.ia.percebido) return q;
+  let { abertura, fecho } = p.motion;
+  const [tituloDantes, titulo] = [p.ia.percebido.titulo.trim(), percebido.titulo.trim()];
+  if (tituloDantes && titulo !== tituloDantes && abertura.texto === tituloDantes) {
+    const duracao_ms = abertura.duracao_ms === paraLerOTitulo(tituloDantes) ? paraLerOTitulo(titulo) : abertura.duracao_ms;
+    if (titulo) abertura = { ...abertura, texto: titulo, duracao_ms, imagem: null, desenho: null };
+    else if (abertura.ligado) abertura = { ...abertura, ...APAGADO };
+  }
+  // Sem data nem local para dizer, a montagem põe só a chamada.
+  const chamada = propostaPara(p)?.fecho ?? "";
+  const cartao = (x: Projecto) => oQueDizOFecho(x, ficha) ?? (chamada ? { texto: "", texto_2: chamada, duracao_ms: fecho.duracao_ms } : null);
+  const oMesmo = (a: Pick<ElementoMotion, "texto" | "texto_2"> | null, b: Pick<ElementoMotion, "texto" | "texto_2"> | null) => a?.texto === b?.texto && a?.texto_2 === b?.texto_2;
+  const [era, passa] = [cartao(p), cartao(q)];
+  if (era && oMesmo(fecho, era) && !oMesmo(era, passa)) {
+    if (passa) fecho = { ...fecho, ...passa, duracao_ms: ePublicidade(p) || fecho.duracao_ms !== era.duracao_ms ? fecho.duracao_ms : passa.duracao_ms, imagem: null, desenho: null };
+    else if (fecho.ligado) fecho = { ...fecho, ...APAGADO, logo_id: null };
+  }
+  return abertura === p.motion.abertura && fecho === p.motion.fecho ? q : { ...q, motion: { ...q.motion, abertura, fecho } };
 }

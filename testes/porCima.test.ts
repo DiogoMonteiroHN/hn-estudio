@@ -178,6 +178,15 @@ test("sem o bruto que se via por cima, a cara volta com o nome e os efeitos dela
   assert.ok(meio.id !== "x-p0" && meio.id !== "a", meio.id);
   assert.deepEqual([a, meio].map((c) => [imagemDoClip(q, c.id)?.movimento?.quanto, imagemDoClip(q, c.id)?.estabilizar?.bruto_id]), [[1.1, "cara"], [1.1, "cara"]]);
   assert.deepEqual([q.ia.decisoes, q.brutos.map((b) => b.id), imagemDoClip(q, "x-p0")], [[], ["cara"], null]);
+  // Sem um bruto do princípio, os que ficam encostam-se: um buraco nas posições fazia cortar três segundos ao lado.
+  const comMais = projecto([clip("m", "mesa", 0, 3000), ...aoMeio]);
+  const semEle = semBruto(comMais, "mesa");
+  assert.deepEqual(clipsDeVideo(semEle).map((c) => c.posicao_ms), [0, 3000, 6000]);
+  // E onde a fala segue não há palavra cortada, ainda que sejam dois clips.
+  const transcricoes = [{ bruto_id: "cara", motor: "ElevenLabs Scribe", palavras: [{ texto: "unha", inicio_ms: 2700, fim_ms: 3300 }], silencios_ms: [] }];
+  const cortadas = (x: Projecto) => verificacaoFinal({ ...x, corte: { ...x.corte, transcricoes } } as unknown as Projecto, { conferir: [], precisa: [] } as unknown as Parameters<typeof verificacaoFinal>[1]).filter((y) => y.texto.includes("a meio") && !y.ok).length;
+  assert.equal(cortadas(semEle), 0);
+  assert.equal(cortadas(projecto([clip("a", "cara", 0, 3000), clip("b", "cara", 3100, 9000)])), 2);
   // Toda tapada: volta com o nome dela.
   const toda = semBruto(projecto([{ ...aoMeio[1], entrada_ms: 0 }]), "mesa");
   assert.deepEqual(clipsDeVideo(toda).map((c) => c.id), ["a"]);

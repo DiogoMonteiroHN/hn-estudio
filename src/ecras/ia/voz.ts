@@ -1,6 +1,6 @@
 // O que se ouve no vídeo é a voz dele, ou conversa de quem filma? Só funções puras. O mesmo que `conversa_de_fundo`, em `corte/legendas.rs`: é ele que
 // manda nas legendas e na música; isto é para o ecrã dizer o mesmo.
-import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
+import { clipsDeVideo, comoSeOuve, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, Palavra, Projecto } from "../corte/projecto";
 
 /** Com esta parte do ficheiro a ser falada, é uma explicação. */
@@ -40,9 +40,12 @@ function eDeFundo(p: Projecto, c: Clip): boolean {
   );
 }
 
+/** Decide-se pela fala inteira, e não por cada bocado dela: um plano por cima não muda o que se ouve. */
+const falas = (p: Projecto): Clip[] => comoSeOuve(clipsDeVideo(p));
+
 /** O que se diz no vídeo a quem o vê: é o que sai nas legendas. */
 export function ditasNoVideo(p: Projecto): Palavra[] {
-  return clipsDeVideo(p).flatMap((c) => {
+  return falas(p).flatMap((c) => {
     const ditas = (p.corte.transcricoes.find((t) => t.bruto_id === c.bruto_id)?.palavras ?? []).filter((w) => (w.inicio_ms + w.fim_ms) / 2 >= c.entrada_ms && (w.inicio_ms + w.fim_ms) / 2 < c.saida_ms);
     return ditas.length > 0 && !eDeFundo(p, c) ? ditas : [];
   });
@@ -52,7 +55,7 @@ const conversaDeFundo = (p: Projecto, c: Clip): boolean =>
   p.corte.transcricoes.some((t) => t.bruto_id === c.bruto_id && t.palavras.some((w) => w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)) && eDeFundo(p, c);
 
 /** Os planos do vídeo em que se achou que só se ouvia conversa de quem filma. */
-export const comConversaDeFundo = (p: Projecto): Clip[] => clipsDeVideo(p).filter((c) => conversaDeFundo(p, c));
+export const comConversaDeFundo = (p: Projecto): Clip[] => falas(p).filter((c) => conversaDeFundo(p, c));
 
 /**
  * Afinal era para se ouvir: o que se diz nesses ficheiros passa a legendar-se, e a música baixa. Fica escrito como as legendas corrigidas à mão, com
@@ -71,7 +74,7 @@ export function paraSeOuvir(p: Projecto): Projecto {
 export function calados(p: Projecto): [number, number][] {
   if (!p.linha_do_tempo.faixas.some((f) => f.tipo === "audio" && !f.mudo && f.musica)) return [];
   let ms = 0;
-  return clipsDeVideo(p).flatMap((c): [number, number][] => {
+  return falas(p).flatMap((c): [number, number][] => {
     const de = ms;
     ms += duracaoDoClip(c);
     return conversaDeFundo(p, c) ? [[de, ms]] : [];

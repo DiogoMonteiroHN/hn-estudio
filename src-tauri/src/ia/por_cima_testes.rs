@@ -659,3 +659,37 @@ fn desfeito_o_corte_que_o_guarda_sai_de_cima() {
         assert_eq!((de_cima(&volta), sozinhos(&volta)), (de_cima(&p), sozinhos(&p)), "à mão: {editada}");
     }
 }
+
+/// Numa linha do tempo mexida à mão, um corte da fala encurta o plano por cima, ou tira-o. Desfeito o corte, volta tudo ao que estava.
+#[test]
+fn desfeito_um_corte_da_fala_o_plano_por_cima_volta_inteiro() {
+    let mut p = a_mao(vec![plano("fala", "a", 0, 20_000)]);
+    p.brutos.iter_mut().for_each(|b| b.media.duracao_ms = 20_000);
+    let mut d = proposta(pedido(5000, 8000, 1000, 4000), String::new(), String::new());
+    (d.id, d.estado) = ("x".into(), "feita".into());
+    p.ia.decisoes = vec![d.clone()];
+    p = com_clips(&p, super::pousar(clips_de(&p), &[pousado(&d).unwrap()], &[]));
+    assert_eq!(de_cima(&p), [(5000, 3000, 1000)]);
+    let voltar = |p: &Projecto| {
+        let mut q = p.clone();
+        q.corte.sugestoes.iter_mut().for_each(|s| s.estado = EstadoSugestao::Pendente);
+        com_clips(&q, crate::corte::edicao::acertar(&q, &["s".into()], &[], &regras(&q)).0)
+    };
+    for (i, f) in [(6000, 7000), (5500, 7700), (4600, 8600), (7200, 9500), (3000, 5900), (1000, 2000), (12_000, 15_000)] {
+        let cortada = cortar(&p, i, f);
+        assert_eq!(resumo(&clips_de(&voltar(&cortada))), resumo(&clips_de(&p)), "{i} a {f}: {:?}", resumo(&clips_de(&cortada)));
+    }
+    // Quando sai com o corte, diz-se.
+    let mut q = p.clone();
+    q.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Plano, bruto_id: "a".into(), inicio_ms: 4600, fim_ms: 8600, motivo: String::new(), estado: EstadoSugestao::Aceite });
+    let avisos = crate::corte::edicao::acertar(&q, &["s".into()], &[], &regras(&q)).1;
+    assert!(avisos.len() == 1 && avisos[0].contains("saiu com este corte"), "{avisos:?}");
+    // O que alguém encurtou à mão fica curto: só volta o que o corte tinha tirado.
+    let mut v = clips_de(&cortar(&p, 6000, 7000));
+    let k = v.iter().rposition(|c| c.por_cima.is_some()).unwrap();
+    v[k] = v[k].com_trecho(7000, 7500);
+    v[k + 1].entrada_ms = 7500;
+    encostar(&mut v);
+    let encurtado = com_clips(&cortar(&p, 6000, 7000), v);
+    assert_eq!(de_cima(&voltar(&encurtado)), [(5000, 2500, 1000)]);
+}

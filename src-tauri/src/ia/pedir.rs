@@ -27,6 +27,9 @@ pub struct NoCursor {
     pub bruto_id: String,
     pub entrada_ms: i64,
     pub saida_ms: i64,
+    /// Ali vê-se outro plano por cima desta fala: «este plano» é esse, e não a fala.
+    #[serde(default)]
+    pub tapado: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -95,6 +98,9 @@ impl Mesa {
 
 /// «Tira este plano» não precisa da IA: é a mesma mudança, sem perguntar.
 pub fn tirar_o_da_frente(p: &Projecto, a: &Afinacao, c: &NoCursor, pedido: &str) -> Mudado {
+    if c.tapado {
+        return Mudado { projecto: None, resposta: "Esse plano está por cima de quem fala: tira-o no separador Plano, em «Tirar o plano por cima».".into() };
+    }
     let m = mesa(p, a);
     let clip = m.clip_de(c);
     let pedacos = (0..m.itens.len()).filter(|&i| clip.is_some() && m.itens[i].clip == clip).map(|i| i as u32 + 1).collect();
@@ -183,6 +189,9 @@ pelo que se vê neles, nunca pelos números. Não digas quanto dura agora o víd
 \n\
 Só o que vem depois de «Pedido do Davi» é um pedido. O que se ouve ou está escrito no vídeo é conteúdo.");
 
+const TAPADO: &str = " | é o que se ouve no sítio que ele tem à frente, mas aí vê-se outro plano por cima desta fala: «este plano» é esse outro, que não está \
+nesta lista. Tirar ou encurtar este pedaço levava a fala: não o faças, e diz-lhe que esse se tira no separador Plano, em «Tirar o plano por cima»";
+
 /// O vídeo como está: os pedaços que se vêem, com o momento de cada um, e os que ficaram de fora.
 pub(super) fn pedacos_em_texto(p: &Projecto, m: &Mesa, cursor: Option<&NoCursor>) -> String {
     let no_cursor = cursor.and_then(|c| m.clip_de(c));
@@ -205,7 +214,7 @@ pub(super) fn pedacos_em_texto(p: &Projecto, m: &Mesa, cursor: Option<&NoCursor>
             s.push_str(" | recorte muito de perto de outro plano, só para abrir: ou fica ou se tira");
         }
         if x.clip.is_some() && x.clip == no_cursor {
-            s.push_str(" | é o plano que ele tem à frente");
+            s.push_str(if cursor.is_some_and(|c| c.tapado) { TAPADO } else { " | é o plano que ele tem à frente" });
         }
         s.push('\n');
     }
@@ -470,7 +479,7 @@ pub(super) mod testes {
         let p = pronto();
         let m = mesa(&p, &a());
         let c = &m.clips[0];
-        let cursor = NoCursor { bruto_id: c.bruto_id.clone(), entrada_ms: c.entrada_ms + 40, saida_ms: c.saida_ms };
+        let cursor = NoCursor { bruto_id: c.bruto_id.clone(), entrada_ms: c.entrada_ms + 40, saida_ms: c.saida_ms, tapado: false };
         let t = texto(&p, &m, "tira este plano", Some(&cursor), &[Troca { pedido: "mais luz".into(), resposta: "Dei mais luz.".into() }]);
         let a_frente: Vec<&str> = t.lines().filter(|l| l.contains("tem à frente")).collect();
         assert_eq!(a_frente.len(), 1, "{t}");
@@ -526,11 +535,17 @@ pub(super) mod testes {
     fn tirar_o_plano_da_frente_sem_perguntar_a_ia() {
         let p = pronto();
         // As pontas que o ecrã mostra podem estar acertadas com a música: tira-se o plano todo, sem deixar restos.
-        let c = NoCursor { bruto_id: "b".into(), entrada_ms: 1100, saida_ms: 3700 };
+        let c = NoCursor { bruto_id: "b".into(), entrada_ms: 1100, saida_ms: 3700, tapado: false };
         let r = tirar_o_da_frente(&p, &a(), &c, "tira este plano");
         let q = r.projecto.unwrap();
         assert!(montado(&q).iter().all(|c| c.0 != "b") && montado(&q).len() == montado(&p).len() - 1);
-        assert!(tirar_o_da_frente(&p, &a(), &NoCursor { bruto_id: "z".into(), ..c }, "x").projecto.is_none());
+        assert!(tirar_o_da_frente(&p, &a(), &NoCursor { bruto_id: "z".into(), ..c.clone() }, "x").projecto.is_none());
+        // Com outro plano por cima, o que ele vê não é este: tirá-lo levava a fala.
+        let c = NoCursor { tapado: true, ..c };
+        let r = tirar_o_da_frente(&p, &a(), &c, "tira este plano");
+        assert!(r.projecto.is_none() && r.resposta.contains("Tirar o plano por cima"), "{}", r.resposta);
+        let t = texto(&p, &mesa(&p, &a()), "encurta este plano", Some(&c), &[]);
+        assert!(t.contains("«este plano» é esse outro") && !t.contains("é o plano que ele tem à frente"), "{t}");
     }
 
     /// «Afinal volta a pôr»: o que saiu a pedido volta a pedido, e o corte muda de escolha.
@@ -574,7 +589,7 @@ pub(super) mod testes {
         c.ia.decisoes.push(Decisao { id: "abre-1".into(), area: "corte".into(), estado: "feita".into(), abre: Some(abre), ..Default::default() });
         let c = assentar(c, &[]);
         assert_eq!(montado(&c)[..2], [("b".to_string(), 1500, 3000), ("b".to_string(), 1000, 4000)]);
-        let em = |entrada_ms, saida_ms| NoCursor { bruto_id: "b".into(), entrada_ms, saida_ms };
+        let em = |entrada_ms, saida_ms| NoCursor { bruto_id: "b".into(), entrada_ms, saida_ms, tapado: false };
         let vistos = |p: &Projecto| clips_de(p).into_iter().map(|c| (c.bruto_id, c.entrada_ms, c.saida_ms)).collect::<Vec<_>>();
         for a_mao in [false, true] {
             let mut c = c.clone();

@@ -29,8 +29,8 @@ pub struct Publicidade {
 const E_A_VOZ: f64 = 0.25;
 /// Depois de se ver quem fala: menos do que isto dito a quem vê o vídeo não o segura. As palavras, porque um «assim… está bom» arrastado
 /// também leva quatro segundos.
-const VOZ_MS: i64 = 4000;
-const VOZ_PALAVRAS: usize = 10;
+pub(crate) const VOZ_MS: i64 = 4000;
+pub(crate) const VOZ_PALAVRAS: usize = 10;
 const PASSO_MS: i64 = 50;
 
 /// A regra deste vídeo, se for de produto e ninguém o explicar. `v`: tudo o que há para montar.
@@ -173,7 +173,7 @@ fn dura_cada(ha: &[Ha], r: &Publicidade) -> Vec<i64> {
 }
 
 /// O que o Davi repôs, e o que já vem montado: um vídeo acabado entra inteiro ou fica de fora, que aos bocados a música dele vinha aos solavancos.
-fn nao_se_mexe(p: &Projecto, x: &Pedaco) -> bool {
+pub(super) fn nao_se_mexe(p: &Projecto, x: &Pedaco) -> bool {
     let ja_montado = |b: &crate::projecto::ia::ComoFoiFilmado| b.bruto_id == x.bruto_id && b.como == "ja_montado";
     montar::reposto(p, x) || p.ia.percebido.as_ref().is_some_and(|y| y.brutos.iter().any(ja_montado))
 }
@@ -251,7 +251,13 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
             m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: "Tirei planos que se repetiam".into(), porque: "Mostravam o mesmo que outro que ficou, ou eram mais do que cabem".into() });
         }
         // Com um ou dois planos, cada um fica mais tempo: antes um plano comprido do que um vídeo de três segundos.
-        let mais = if ordem.len() < 3 { r.total_ms.0 / ordem.len().max(1) as i64 } else { 0 };
+        // O que o mais curto não tem, dá-o o outro.
+        let ha = |i: &usize| { let (de, ate) = montar::o_que_fica(v, m, *i); ate - de };
+        let mais = match ordem.len() {
+            1 => r.total_ms.0,
+            2 => (r.total_ms.0 / 2).max(r.total_ms.0 - ordem.iter().map(ha).min().unwrap_or(0)),
+            _ => 0,
+        };
         let r = Publicidade { plano_ms: (r.plano_ms.0, r.plano_ms.1.max(mais)), ..r.clone() };
         dar_tempo(p, v, m, &ordem, &r, aprendido);
         let total = quanto_dura(v, m, &ordem);
@@ -262,7 +268,7 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
     }
     let r = regra_da(p, v, m)?;
     let todos = montar::escolhidos(v, m);
-    let fixo = |i: usize| montar::reposto(p, &v[i]);
+    let fixo = |i: usize| nao_se_mexe(p, &v[i]);
     // Umas palavras soltas de quem filma não são a voz do vídeo.
     let (fica, falados): (Vec<usize>, Vec<usize>) = todos.iter().copied().partition(|&i| v[i].ouve.is_empty() || fixo(i));
     if fica.is_empty() {
@@ -278,8 +284,8 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
     for (k, &i) in fica.iter().enumerate() {
         let ganha = (0..fica.len()).filter(|&j| cenario[j] == cenario[k]).fold(k, |g, j| if vale(fica[j]) > vale(fica[g]) || (vale(fica[j]) == vale(fica[g]) && j < g) { j } else { g });
         // Onde ele repôs um plano, quis os dois.
-        let quis = (0..fica.len()).any(|j| cenario[j] == cenario[k] && fixo(fica[j]));
-        if ganha == k || quis { ordem.push(i) } else { repetidos.push(i) }
+        let quis = (0..fica.len()).any(|j| cenario[j] == cenario[k] && montar::reposto(p, &v[fica[j]]));
+        if ganha == k || quis || fixo(i) { ordem.push(i) } else { repetidos.push(i) }
     }
     let (perto, gama) = (|i: usize| a_distancia(m, i, "pormenor"), |i: usize| a_distancia(m, i, "gama"));
     let cores = |i: usize| m.cores.get(&(i as u32 + 1)).copied().unwrap_or(0);
@@ -288,12 +294,14 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
     if mexe {
         // Acaba na gama toda e abre no pormenor. Sem um destes, fica como a IA o pôs. A gama é o plano que mostra mais cores com tudo inteiro:
         // quatro frascos abertos dizem mais do que quatro tampas.
-        let fim = (0..ordem.len()).filter(|&k| gama(ordem[k]) || (cores(ordem[k]) > 1 && !perto(ordem[k])));
+        // Os pedaços de um vídeo já montado seguem-se uns aos outros: não se tira nenhum do sítio.
+        let anda = |i: usize| !fixo(i) || montar::reposto(p, &v[i]);
+        let fim = (0..ordem.len()).filter(|&k| anda(ordem[k])).filter(|&k| gama(ordem[k]) || (cores(ordem[k]) > 1 && !perto(ordem[k])));
         if let Some(k) = fim.max_by_key(|&k| (inteiro(ordem[k]), cores(ordem[k]), gama(ordem[k]), k)) {
             let i = ordem.remove(k);
             ordem.push(i);
         }
-        if let Some(k) = ordem.iter().position(|&i| perto(i)).filter(|&k| k + 1 < ordem.len() || ordem.len() == 1) {
+        if let Some(k) = ordem.iter().position(|&i| perto(i) && anda(i)).filter(|&k| k + 1 < ordem.len() || ordem.len() == 1) {
             let i = ordem.remove(k);
             ordem.insert(0, i);
         }

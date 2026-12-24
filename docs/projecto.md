@@ -252,7 +252,8 @@ Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`, `ia/por_cima.rs`), 
   e não só nos clips porque a linha do tempo se monta de novo a cada mudança. Um `desfeita` ou trancado, com a mesma imagem, não volta a ser proposto.
   Numa `desfeita`, `por_cima.cor` é a cor que o plano tinha, para voltar com ela (não vem quando não havia), e `por_cima.saiu_com_o_corte` diz que se
   desfez com o corte que o guardava (`vai por cima de quem fala`), e que é com ele que volta (não vem quando é falso). Enquanto a escolha existir, os
-  clips `<id>-p…` e `<id>-d…` guardam os efeitos em `imagem.clips[]`, mesmo fora da linha do tempo.
+  clips `<id>-p…` e `<id>-d…` guardam os efeitos em `imagem.clips[]`, mesmo fora da linha do tempo. É também por ela que um corte da fala, ao desfazer-se numa linha do tempo
+  mexida à mão, devolve ao plano o que lhe tinha tirado.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo

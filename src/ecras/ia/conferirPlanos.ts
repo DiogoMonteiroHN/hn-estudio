@@ -2,7 +2,6 @@
 import type { Clip, Projecto } from "../corte/projecto";
 import { oQueSeVe } from "../camaras/camaras.ts";
 import type { ListaDePlanos } from "../claquete/tipos";
-import { soTapa } from "../corte/edicao.ts";
 import type { EstadoDoBruto } from "./api";
 import { faltaDizer, type Ficha } from "./objectivos.ts";
 import { jaSePergunta, juizo } from "./visto.ts";
@@ -141,9 +140,11 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
   const fiaveis = new Map(p.corte.transcricoes.filter((t) => t.motor.startsWith("ElevenLabs Scribe") && t.palavras.length > 0).map((t) => [t.bruto_id, t]));
   if (clips.some((c) => fiaveis.has(c.bruto_id))) {
     conferir(
-      clips.flatMap((c) =>
+      clips.flatMap((c, k) =>
         [c.entrada_ms, c.saida_ms].flatMap((ms) => {
-          if (clips.some((x) => (ms === c.saida_ms ? soTapa(c, x) : soTapa(x, c)))) return [];
+          // Onde o ficheiro segue de um clip para o outro não há corte nenhum no que se ouve, tenha um plano por cima ou não.
+          const [antes, depois] = ms === c.saida_ms ? [c, clips[k + 1]] : [clips[k - 1], c];
+          if (antes && depois && antes.bruto_id === depois.bruto_id && antes.saida_ms === depois.entrada_ms) return [];
           const t = fiaveis.get(c.bruto_id);
           if (t?.silencios_ms?.some(([i, f]) => ms >= i && ms <= f)) return [];
           const w = t?.palavras.find((x) => ms > x.inicio_ms + 60 && ms < x.fim_ms - 60);

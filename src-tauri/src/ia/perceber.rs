@@ -357,7 +357,8 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
         let nome = escrito(&x.nome, 40);
         if !nome.is_empty() && recebido.contains(&format!(" {} ", limpo(&nome))) && !pessoas.iter().any(|y| y.bruto_id == b.id || limpo(&y.nome) == limpo(&nome)) {
             // O que faz também sai escrito no vídeo: sem se ter ouvido nem lido, fica só o nome.
-            let sabe_se = |f: &String| limpo(f).split(' ').filter(|w| w.chars().count() > 3).all(|w| recebido.contains(&format!(" {w} ")));
+            let de_ligar = ["a", "o", "e", "de", "da", "do", "das", "dos", "em", "na", "no"];
+            let sabe_se = |f: &String| limpo(f).split(' ').filter(|w| !de_ligar.contains(w)).all(|w| recebido.contains(&format!(" {w} ")));
             let funcao = Some(escrito(&x.funcao, 48)).filter(sabe_se).unwrap_or_default();
             pessoas.push(QuemFala { bruto_id: b.id.clone(), nome, funcao });
         }

@@ -224,15 +224,19 @@ export interface Origem {
   ouvido: string;
 }
 
-/** As correcções com o texto novo de uma legenda. Uma palavra que volta a ser a que se ouviu deixa de ser correcção. */
+/**
+ * As correcções com o texto novo de uma legenda. Uma palavra que volta a ser a que se ouviu não é correcção, mas se já lá estava fica escrita: é
+ * por haver palavras escritas num plano que se sabe que é para se ouvir (`ia/voz.ts`).
+ */
 export function corrigirLegenda(textos: TextoCorrigido[], origens: Origem[], antigas: string[], texto: string): TextoCorrigido[] {
   const novas = distribuir(antigas, texto);
   const chave = (o: { bruto_id: string; inicio_ms: number }) => `${o.bruto_id}|${o.inicio_ms}`;
+  const ja = new Set(textos.map(chave));
   const mudam = new Map(origens.map((o, i) => [chave(o), { o, texto: novas[i] }]));
   return [
     ...textos.filter((t) => !mudam.has(chave(t))),
     ...[...mudam.values()]
-      .filter((x) => x.texto !== x.o.ouvido)
+      .filter((x) => x.texto !== x.o.ouvido || ja.has(chave(x.o)))
       .map((x) => ({ bruto_id: x.o.bruto_id, inicio_ms: x.o.inicio_ms, ouvido: x.o.ouvido, texto: x.texto })),
   ];
 }
@@ -256,7 +260,7 @@ export function reencaixarTextos(
       .filter((w) => normal(w.texto) === normal(c.ouvido) && Math.abs(w.inicio_ms - c.inicio_ms) <= 500)
       .sort((a, b) => Math.abs(a.inicio_ms - c.inicio_ms) - Math.abs(b.inicio_ms - c.inicio_ms));
     if (iguais.length === 0) {
-      perdidas.push(c);
+      if (c.texto !== c.ouvido) perdidas.push(c);
       return [];
     }
     return [{ ...c, inicio_ms: iguais[0].inicio_ms }];

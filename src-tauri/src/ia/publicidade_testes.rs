@@ -334,6 +334,11 @@ fn com_um_ou_dois_planos_cada_um_fica_mais_tempo_e_diz_se_se_nao_chega() {
     };
     assert_eq!(acerta("evento", 1), (None, vec![10_000]));
     assert_eq!(acerta("evento", 2), (None, vec![5000, 5000]));
+    // Um de 2 s e outro de 10: o que falta a um dá-o o outro.
+    let (p, mut v) = material_de("evento", 2);
+    v[0].fim_ms = 2000;
+    let mut m = Montagem { ordem: vec![1, 2], ..Default::default() };
+    assert_eq!((acertar(&p, &v, &mut m, &BTreeSet::new()), dura(&v, &m)), (None, vec![2000, 8000]));
     // Uma promoção tem de chegar aos 15 s, e só há 10 filmados.
     let (aviso, ficou) = acerta("promocao", 1);
     assert_eq!(ficou, [10_000]);
@@ -349,4 +354,19 @@ fn o_que_ja_vem_montado_nao_se_encurta_nem_se_tira() {
     acertar(&p, &v, &mut m, &BTreeSet::new());
     let (k, d) = (m.ordem.iter().position(|x| *x == 3).expect("ficou"), dura(&v, &m));
     assert!(d[k] == 10_000 && d.iter().enumerate().all(|(i, x)| i == k || *x <= 3000), "{d:?}");
+}
+
+/// O mesmo num vídeo de produto: os pedaços ficam todos, seguidos e pela ordem deles.
+#[test]
+fn num_produto_o_que_ja_vem_montado_tambem_nao_se_baralha() {
+    let (mut p, mut v) = material("produto");
+    for x in &mut v[2..6] {
+        x.bruto_id = "b2".into();
+    }
+    p.ia.percebido = Some(crate::projecto::ia::Percebido { brutos: vec![crate::projecto::ia::ComoFoiFilmado { bruto_id: "b2".into(), como: "ja_montado".into(), na_mao: false }], ..Default::default() });
+    let mut m = Montagem { ordem: (1..=8).collect(), cenas: vec![cena(&[3, 4, 2], ""), cena(&[5], "pormenor"), cena(&[6], "gama")], ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    let onde = m.ordem.iter().position(|x| *x == 3).expect("ficou");
+    assert_eq!(m.ordem[onde..onde + 4], [3, 4, 5, 6], "{:?}", m.ordem);
+    assert!(!m.ordem.contains(&2), "o que mostra o mesmo que ele sai");
 }

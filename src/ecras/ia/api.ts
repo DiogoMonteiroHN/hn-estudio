@@ -88,7 +88,7 @@ export interface Troca {
   resposta: string;
 }
 export const iaPedirCusto = (projecto: Projecto) => invoke<number>("ia_pedir_custo", { projecto });
-const noCursor = (c: Clip) => ({ bruto_id: c.bruto_id, entrada_ms: c.entrada_ms, saida_ms: c.saida_ms });
+const noCursor = (c: Clip) => ({ bruto_id: c.bruto_id, entrada_ms: c.entrada_ms, saida_ms: c.saida_ms, tapado: Boolean(c.por_cima) });
 /** Tira o plano que está à frente, sem IA nem custo. */
 export const iaTirarPlano = (projecto: Projecto, clip: Clip, pedido: string) =>
   invoke<{ projecto: Projecto | null; resposta: string }>("ia_tirar_plano", { projecto, cursor: noCursor(clip), pedido });

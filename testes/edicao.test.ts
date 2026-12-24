@@ -65,11 +65,11 @@ test("o texto novo reparte-se pelas palavras, que mantêm os tempos", () => {
   }
 });
 
-test("corrigir uma legenda, e voltar ao que se ouviu deixa de ser correcção", () => {
+test("corrigir uma legenda, e voltar ao que se ouviu", () => {
   const o = ["o", "jel"].map((ouvido, i) => ({ bruto_id: "a", inicio_ms: i * 300, ouvido }));
   const t = e.corrigirLegenda([{ bruto_id: "b", inicio_ms: 300, ouvido: "x", texto: "y" }], o, ["o", "jel"], "o gel");
   assert.deepEqual(t.map((c) => [c.bruto_id, c.inicio_ms, c.texto]), [["b", 300, "y"], ["a", 300, "gel"]]);
-  assert.deepEqual(e.corrigirLegenda(t, o, ["o", "gel"], "o jel").map((c) => c.bruto_id), ["b"]);
+  assert.deepEqual(e.corrigirLegenda(t, o, ["o", "gel"], "o jel").map((c) => [c.bruto_id, c.texto]), [["b", "y"], ["a", "jel"]], "fica escrita como se ouviu");
 });
 
 test("analisar de novo: as correcções reencaixam ou são devolvidas para avisar", () => {
@@ -83,6 +83,7 @@ test("analisar de novo: as correcções reencaixam ou são devolvidas para avisa
   const r = e.reencaixarTextos(cs, antes, tr("2", ["Jel,", 1080], ["unha", 5000]));
   assert.deepEqual(r.textos.map((c) => [c.inicio_ms, c.texto]), [[1080, "gel"]]);
   assert.deepEqual(r.perdidas.map((c) => c.texto), ["unha"]);
+  assert.deepEqual(e.reencaixarTextos([{ ...cs[1], texto: "onha" }], antes, tr("2", ["unha", 5000])), { textos: [], perdidas: [] }, "uma que está como se ouviu não é correcção");
   // O Claude corrigiu o texto da mesma audição: os tempos são os mesmos e nada se perde.
   assert.equal(e.reencaixarTextos(cs, antes, tr("1", ["gel", 1000], ["unha", 5000])).textos.length, 2);
 });

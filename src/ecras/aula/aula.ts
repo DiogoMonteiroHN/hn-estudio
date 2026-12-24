@@ -1,5 +1,5 @@
 // Vídeos longos (aulas): o que se diz no vídeo montado, por secções, e cortar pelo texto. Só funções puras.
-import { clipEm, clipsDeVideo, comClips, comoSeOuve, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS } from "../corte/edicao.ts";
+import { clipEm, clipsDeVideo, comClips, comoSeOuve, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS, soTapa } from "../corte/edicao.ts";
 import type { Clip, Projecto } from "../corte/projecto";
 import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
 
@@ -107,8 +107,11 @@ export const tirarCapitulo = (p: Projecto, indice: number) => comCapitulos(p, (v
 /** Tira do vídeo o que se diz de `de` até `ate` (palavras do vídeo, inclusive). O corte fica a meio do silêncio de cada lado. */
 export function cortarFala(p: Projecto, de: Dita, ate: Dita, novoId: () => string): Projecto {
   const v = clipsDeVideo(p);
-  const [a, b] = [quem(v, de), quem(v, ate)];
+  const a = quem(v, de);
+  let b = quem(v, ate);
   if (a < 0 || b < a) return p;
+  // A última palavra pode acabar já debaixo de um plano por cima, que na linha do tempo é o clip seguinte.
+  while (v[b + 1] && soTapa(v[b], v[b + 1]) && ate.fim_ms > v[b].saida_ms) b++;
   const palavras = (id: string) => p.corte.transcricoes.find((t) => t.bruto_id === id)?.palavras ?? [];
   // Até meio do espaço para a palavra vizinha, no máximo 120 ms: não come a fala que fica nem deixa respirações soltas.
   const folga = (espaco: number) => Math.max(0, Math.min(120, Math.floor(espaco / 2)));

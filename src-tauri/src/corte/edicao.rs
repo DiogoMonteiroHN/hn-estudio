@@ -82,12 +82,17 @@ pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao)
     // Corta-se na fala; o que está por cima dela, nesse sítio, volta a pôr-se no fim. O resto fica como o Davi o deixou.
     let antes = clips_de_video(p);
     let trechos: Vec<_> = decididas.iter().map(|s| (s.bruto_id.as_str(), s.inicio_ms, s.fim_ms)).collect();
-    let (mut clips, tirados) = por_cima::levantar_em(&antes, &trechos, a.plano_minimo_ms);
+    let (mut clips, mut tirados) = por_cima::levantar_em(&antes, &trechos, a.plano_minimo_ms);
     let mut avisos = Vec::new();
+    let dura = |v: &[Clip]| v.iter().map(Clip::duracao_ms).sum::<i64>();
+    let mut voltaram: Vec<&Sugestao> = Vec::new();
     for s in &decididas {
+        let havia = dura(&clips);
         if s.estado == EstadoSugestao::Aceite {
             clips = tirar(clips, s, a);
-        } else if !repor(&mut clips, s) {
+        } else if repor(&mut clips, s) {
+            voltaram.extend((dura(&clips) > havia).then_some(*s));
+        } else {
             let nome = p.brutos.iter().find(|b| b.id == s.bruto_id).map(|b| b.nome.as_str()).unwrap_or("?");
             avisos.push(format!(
                 "{nome}, aos {}: não consegui repor este trecho, porque já mexeste aí à mão. Estica o pedaço na linha do tempo.",
@@ -100,7 +105,12 @@ pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao)
     so_novos.linha_do_tempo = sugerir::montar_linha_do_tempo(&so_novos, a);
     clips.extend(clips_de_video(&so_novos));
     encostar(&mut clips);
-    (por_cima::pelas_escolhas(p, por_cima::pousar(clips, &tirados, &antes), &decididas), avisos)
+    por_cima::devolver(p, &clips, &mut tirados, &voltaram);
+    let postos = por_cima::pousar(clips, &tirados, &antes);
+    for x in tirados.iter().filter(|x| !x.esta_em(&postos)) {
+        avisos.push(format!("O plano que ia por cima de quem fala, aos {} desse bruto, saiu com este corte. Se desfizeres o corte, volta.", sugerir::relogio(x.desde())));
+    }
+    (por_cima::pelas_escolhas(p, postos, &decididas), avisos)
 }
 
 #[cfg(test)]

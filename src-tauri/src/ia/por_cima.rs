@@ -48,6 +48,15 @@ struct Lado {
     de: (i64, i64),
 }
 
+impl Pousado {
+    pub fn desde(&self) -> i64 {
+        self.pedido.inicio_ms
+    }
+    pub fn esta_em(&self, clips: &[Clip]) -> bool {
+        clips.iter().filter_map(do_clip).any(|x| mesmo(&self.pedido, &x))
+    }
+}
+
 fn nome(base: &str, n: usize) -> String {
     format!("{base}-p{}", n + 1)
 }
@@ -297,6 +306,25 @@ pub fn pousar(clips: Vec<Clip>, quais: &[Pousado], antes: &[Clip]) -> Vec<Clip> 
         }
     }
     v
+}
+
+/// Um corte que se desfez devolve ao plano por cima o que lhe tinha tirado, e não mais do que a escolha lhe dava: o que alguém encurtou à mão fica
+/// curto. `voltaram`: os cortes cujo trecho voltou mesmo a `clips`.
+pub fn devolver(p: &Projecto, clips: &[Clip], tirados: &mut [Pousado], voltaram: &[&Sugestao]) {
+    for x in tirados {
+        let q = &mut x.pedido;
+        let feitas = p.ia.decisoes.iter().filter(|d| d.area == AREA && d.estado == "feita").filter_map(|d| d.por_cima.as_ref());
+        let Some(da_escolha) = feitas.into_iter().find(|o| mesmo(o, q)) else { continue };
+        let velocidade = clips.iter().find(|c| c.bruto_id == q.bruto_id && c.por_cima.is_none()).map_or(1.0, |c| c.velocidade);
+        for s in voltaram.iter().filter(|s| s.bruto_id == da_escolha.bruto_id) {
+            let (i, f) = (s.inicio_ms.max(da_escolha.inicio_ms), s.fim_ms.min(da_escolha.fim_ms));
+            if f > i && s.inicio_ms <= q.fim_ms && s.fim_ms >= q.inicio_ms {
+                (q.inicio_ms, q.fim_ms) = (q.inicio_ms.min(i), q.fim_ms.max(f));
+                let com = q.de.fim_ms + ((f - i) as f64 / velocidade).round() as i64;
+                q.de.fim_ms = q.de.fim_ms.max(com.min(da_escolha.de.fim_ms));
+            }
+        }
+    }
 }
 
 /// Os que as escolhas feitas mandam pôr, com os nomes e as cores que têm na linha do tempo.
@@ -665,14 +693,15 @@ pub fn mostra(p: &Projecto, s: &Sugestao, d: &Decisao) -> bool {
     d.por_cima.as_ref().is_some_and(|x| mesma_imagem(&x.de, &TrechoDoBruto { bruto_id: c.bruto_id, inicio_ms: c.entrada_ms, fim_ms: c.saida_ms }))
 }
 
-/// Numa linha do tempo mexida à mão: tira os das escolhas que se desfizeram com o corte que os guardava, e volta a pôr os que voltaram com ele
-/// (`decididas`: os cortes que mudaram agora). As escolhas já vêm mudadas de `comOsDeCima` (`src/ecras/ia/decisoes.ts`).
+/// Numa linha do tempo mexida à mão: tira os das escolhas que se desfizeram com o corte que os guardava, e volta a pôr os que voltaram com ele, ou
+/// que tinham saído com um corte da fala que agora se desfez (`decididas`: os cortes que mudaram agora). As escolhas já vêm mudadas de `comOsDeCima` (`src/ecras/ia/decisoes.ts`).
 pub fn pelas_escolhas(p: &Projecto, clips: Vec<Clip>, decididas: &[&Sugestao]) -> Vec<Clip> {
     let de = |estado: &str| p.ia.decisoes.iter().filter(|d| d.area == AREA && d.estado == estado).collect::<Vec<_>>();
     let (feitas, desfeitas) = (de("feita"), de("desfeita"));
     let sai = |c: &Clip| desfeitas.iter().any(|d| e_da_escolha(d, c)) && !feitas.iter().any(|d| e_da_escolha(d, c));
     let v = if clips.iter().any(sai) { levantar_e_juntar(&clips, sai, |a, b| mesmo_aspecto(p, a, b)).0 } else { clips };
-    let volta = |d: &&&Decisao| decididas.iter().any(|s| s.estado == EstadoSugestao::Aceite && s.motivo == montar::GUARDADO && mostra(p, s, d));
+    let da_fala = |s: &Sugestao, d: &Decisao| d.por_cima.as_ref().is_some_and(|x| x.bruto_id == s.bruto_id && em_comum((x.inicio_ms, x.fim_ms), (s.inicio_ms, s.fim_ms)) > 0);
+    let volta = |d: &&&Decisao| decididas.iter().any(|s| if s.estado == EstadoSugestao::Aceite { s.motivo == montar::GUARDADO && mostra(p, s, d) } else { da_fala(s, d) });
     feitas.iter().filter(volta).fold(v, |v, d| {
         if v.iter().any(|c| e_da_escolha(d, c)) {
             return v;

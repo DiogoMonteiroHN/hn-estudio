@@ -3,10 +3,8 @@
 import { useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import { aparar, apagar, clipsDeVideo, comClips, duracaoDoClip } from "../corte/edicao";
-import { iaPorCimaTirar } from "../ia/api";
-import { comPostos } from "../ia/passagens";
+import { tirarODeCima } from "../ia/tirarDeCima";
 import { falaDoPlano } from "../corte/nomeDoPlano";
-import { medirOsQueCresceram } from "../imagem/estabilizarPlanos";
 import type { Clip } from "../corte/projecto";
 import type { NoMontar } from "./contexto";
 
@@ -33,8 +31,7 @@ export function EstePlano({ projecto, edicao, clip }: NoMontar) {
   const destapar = () => {
     setErro(null);
     setAFazer(true);
-    edicao
-      .transformar("Tirar o plano por cima", async (p) => medirOsQueCresceram(p, comPostos(p, await iaPorCimaTirar(p, clip.id))))
+    tirarODeCima(edicao, clip.id)
       .catch((e) => setErro(`Não ficou feito: ${String(e)}`))
       .finally(() => setAFazer(false));
   };

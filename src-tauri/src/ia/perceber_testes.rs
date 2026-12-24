@@ -92,6 +92,9 @@ fn so_guarda_o_que_bate_certo_com_o_que_se_mandou() {
     assert_eq!(x.pessoas, quem(""));
     let sabe = EscritoNoHub { pedido: "A formadora de gel é a Marta".into(), ..h.clone() };
     assert_eq!(aplicar(&p, &sabe, &m, &resposta()).pessoas, quem("formadora"));
+    let mut curta = resposta();
+    curta.pessoas[0].funcao = "CEO da HN".into();
+    assert_eq!(aplicar(&p, &h, &m, &curta).pessoas, quem(""));
     assert!(x.publicacao.starts_with("OS 12 TONS"));
 
     // Um número que ninguém disse nem escreveu, um nome inventado e um título comprido de mais ficam de fora.

@@ -11,7 +11,9 @@ import { cursorDoVisor, moverCursorDoVisor } from "./visorEventos";
 const POR_PAGINA = 100;
 
 export function EditarLegendas({ projecto, verif, edicao }: { projecto: Projecto; verif: VerificacaoLegendas; edicao: Edicao }) {
-  const { textos } = projecto.legendas;
+  // As que ficaram escritas tal como se ouviram («Era para se ouvir») não são correcções.
+  const corrigidas = projecto.legendas.textos.filter((t) => t.texto !== t.ouvido);
+  const reposta = (t: TextoCorrigido): TextoCorrigido => ({ ...t, texto: t.ouvido });
   const [pagina, setPagina] = useState<number | null>(null);
   const mudar = (nome: string, f: (t: TextoCorrigido[]) => TextoCorrigido[]) =>
     void edicao.editar(nome, (p) => ({ ...p, legendas: { ...p.legendas, textos: f(p.legendas.textos) } }));
@@ -35,12 +37,12 @@ export function EditarLegendas({ projecto, verif, edicao }: { projecto: Projecto
   return (
     <details className="corte-textos" onToggle={(e) => (e.currentTarget.open ? abrir() : setPagina(null))}>
       <summary>
-        Corrigir o texto{textos.length > 0 ? ` · ${textos.length} palavra${textos.length === 1 ? "" : "s"} corrigida${textos.length === 1 ? "" : "s"} por ti` : ""}
+        Corrigir o texto{corrigidas.length > 0 ? ` · ${corrigidas.length} palavra${corrigidas.length === 1 ? "" : "s"} corrigida${corrigidas.length === 1 ? "" : "s"} por ti` : ""}
       </summary>
       <div className="corte-pilha">
         <div className="corte-linha corte-entre">
           <span className="mut">Enter guarda, Esc deixa como estava. Os tempos das palavras não mudam.</span>
-          {textos.length > 0 && <Botao variante="fantasma" onClick={() => mudar("Repor o texto das legendas", () => [])}>Repor tudo como foi ouvido</Botao>}
+          {corrigidas.length > 0 && <Botao variante="fantasma" onClick={() => mudar("Repor o texto das legendas", (t) => t.map(reposta))}>Repor tudo como foi ouvido</Botao>}
         </div>
         {paginas > 1 && (
           <div className="corte-linha corte-entre">
@@ -51,7 +53,7 @@ export function EditarLegendas({ projecto, verif, edicao }: { projecto: Projecto
         )}
         <ul>
           {linhas.slice(actual * POR_PAGINA, (actual + 1) * POR_PAGINA).map(({ b, origens }) => {
-            const minhas = textos.some(daLegenda(origens));
+            const minhas = corrigidas.some(daLegenda(origens));
             const guardar = (campo: HTMLInputElement) => {
               if (campo.value.trim().replace(/\s+/g, " ") === b.texto) return;
               mudar("Corrigir legenda", (t) => corrigirLegenda(t, origens, b.palavras.map((w) => w.texto), campo.value));
@@ -72,7 +74,7 @@ export function EditarLegendas({ projecto, verif, edicao }: { projecto: Projecto
                     if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
                   }}
                 />
-                {minhas && <Botao variante="fantasma" onClick={() => mudar("Repor legenda", (t) => t.filter((x) => !daLegenda(origens)(x)))}>Repor</Botao>}
+                {minhas && <Botao variante="fantasma" onClick={() => mudar("Repor legenda", (t) => t.map((x) => (daLegenda(origens)(x) ? reposta(x) : x)))}>Repor</Botao>}
               </li>
             );
           })}

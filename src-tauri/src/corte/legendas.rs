@@ -18,6 +18,10 @@ pub struct Origem {
 /// posições gravadas com um buraco no sítio dele, e as legendas saíam atrasadas esse tempo todo. Onde só entra ou sai um plano por cima de
 /// quem fala, o que se ouve não se parte: é um só, senão a palavra a meio ficava cortada.
 fn clips_encostados(p: &Projecto) -> Vec<Clip> {
+    falas_juntas(p).into_iter().map(|x| x.0).collect()
+}
+/// Cada um com os nomes dos que o fazem na linha do tempo.
+fn falas_juntas(p: &Projecto) -> Vec<(Clip, Vec<String>)> {
     let mut v = p.linha_do_tempo.faixas.iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips.clone()).unwrap_or_default();
     v.sort_by_key(|c| c.posicao_ms);
     let mut posicao = 0;
@@ -25,14 +29,19 @@ fn clips_encostados(p: &Projecto) -> Vec<Clip> {
         c.posicao_ms = posicao;
         posicao += c.duracao_ms();
     }
-    let mut juntos: Vec<(Clip, Clip)> = Vec::with_capacity(v.len());
+    let mut juntos: Vec<(Clip, Vec<String>)> = Vec::with_capacity(v.len());
+    let mut ultimo: Option<Clip> = None;
     for c in v {
-        match juntos.last_mut().filter(|(_, ultimo)| ultimo.so_tapa(&c) && ultimo.velocidade == c.velocidade) {
-            Some((todo, ultimo)) => (todo.saida_ms, *ultimo) = (c.saida_ms, c),
-            None => juntos.push((c.clone(), c)),
+        match juntos.last_mut().filter(|_| ultimo.as_ref().is_some_and(|u| u.so_tapa(&c) && u.velocidade == c.velocidade)) {
+            Some((todo, nomes)) => {
+                todo.saida_ms = c.saida_ms;
+                nomes.push(c.id.clone());
+            }
+            None => juntos.push((c.clone(), vec![c.id.clone()])),
         }
+        ultimo = Some(c);
     }
-    juntos.into_iter().map(|x| x.0).collect()
+    juntos
 }
 
 /// Com esta parte do ficheiro a ser falada, é uma explicação, e não conversa de quem filma.
@@ -72,7 +81,8 @@ pub fn calados(p: &Projecto) -> std::collections::BTreeSet<String> {
         return Default::default();
     }
     let dita = |c: &Clip| p.corte.transcricoes.iter().filter(|t| t.bruto_id == c.bruto_id).flat_map(|t| &t.palavras).any(|w| w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms);
-    clips_encostados(p).iter().filter(|c| dita(c) && conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms)).map(|c| c.id.clone()).collect()
+    // Decide-se pela fala inteira, e calam-se os planos todos que a fazem, que é um a um que se exportam.
+    falas_juntas(p).into_iter().filter(|(c, _)| dita(c) && conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms)).flat_map(|x| x.1).collect()
 }
 
 /// Palavras da transcrição postas no tempo da linha do tempo (só as que caem dentro dos clips de «Vídeo 1»).
@@ -453,6 +463,19 @@ mod testes {
         let musica = serde_json::from_value(serde_json::json!({ "caminho": "m.wav", "nome": "m.wav", "duracao_ms": 9000 })).unwrap();
         crate::corte::musica::definir(&mut p, Some(musica));
         assert!(calados(&p).contains("c"));
+        // Com um plano por cima a meio, a mesma fala são três clips: calam-se os três, que é um a um que se exportam.
+        let mut tapada = p.clone();
+        let c = tapada.linha_do_tempo.faixas[0].clips[0].clone();
+        let de_cima = crate::projecto::PorCima { bruto_id: "mesa".into(), inicio_ms: 0, plano: "c".into(), cor: None, continua: false };
+        tapada.linha_do_tempo.faixas[0].clips = vec![
+            c.com_trecho(0, 1000),
+            Clip { id: "x-p1".into(), posicao_ms: 1000, por_cima: Some(de_cima), ..c.com_trecho(1000, 3000) },
+            Clip { id: "x-d".into(), posicao_ms: 3000, ..c.com_trecho(3000, 5000) },
+        ];
+        assert_eq!(calados(&tapada).into_iter().collect::<Vec<_>>(), ["c", "x-d", "x-p1"]);
+        // Alguém fala para quem vê no princípio dela: a fala é toda para se ouvir, também debaixo do plano por cima.
+        tapada.ia.planos.push(crate::projecto::ia::PlanoVisto { bruto_id: "b".into(), papel: "fala".into(), inicio_ms: 0, fim_ms: 900, ..Default::default() });
+        assert_eq!((ditas(&tapada), calados(&tapada).len()), (2, 0));
         for (codigo, x) in [("evento", "conversa"), ("tecnica", "maos"), ("testemunho", "ambiente")] {
             (p.objectivo.codigo, p.ia.percebido) = (codigo.into(), como(x));
             assert_eq!((ditas(&p), calados(&p).len()), (2, 0), "{codigo} {x}");

@@ -9,6 +9,7 @@ import { iaPedir, iaPedirCusto, iaTirarPlano, type Troca } from "./api";
 import { comPedido, pedidoSimples } from "./decisoes";
 import { useDisponivel } from "./disponivel";
 import { dolares } from "./planos";
+import { tirarODeCima } from "./tirarDeCima";
 import "./ia.css";
 
 interface Fala extends Troca {
@@ -39,6 +40,11 @@ async function pedir(projecto: Projecto, edicao: Edicao, clip: Clip | null, pedi
     if (simples === "desfazer") {
       const o = await edicao.andar("desfazer");
       return acabar(id, o ? `Desfiz: ${o}.` : "Não há nada para desfazer.", null);
+    }
+    // O que ele tem à frente é o de cima: tirar o clip levava a fala que está por baixo.
+    if (simples === "tirar" && clip?.por_cima) {
+      await tirarODeCima(edicao, clip.id, nome);
+      return acabar(id, "Tirei o plano que estava por cima. Volta a ver-se quem fala, e o som não mudou.", nome);
     }
     const r = simples === "tirar" && clip ? await iaTirarPlano(projecto, clip, pedido) : await iaPedir(projecto, pedido, clip, antes);
     if (!r.projecto) return acabar(id, r.resposta, null);

@@ -134,7 +134,7 @@ pub fn grupos(p: &Projecto, v: &[Pedaco], m: &Montagem) -> Vec<Grupo> {
     let usados = montar::escolhidos(v, m);
     let com_imagem = |x: &Pedaco| p.brutos.iter().any(|b| b.id == x.bruto_id && crate::camaras::tem_imagem(b));
     let fala = ve_a_fala(p, usados.iter().filter(|&&i| !v[i].ouve.is_empty()).count());
-    let a_ver: Vec<usize> = usados.iter().copied().filter(|&i| com_imagem(&v[i]) && (fala || v[i].ouve.is_empty()) && !montar::reposto(p, &v[i])).collect();
+    let a_ver: Vec<usize> = usados.iter().copied().filter(|&i| com_imagem(&v[i]) && (fala || v[i].ouve.is_empty()) && !super::publicidade::nao_se_mexe(p, &v[i])).collect();
     // Num vídeo de produto vê-se sempre: umas palavras de quem filma em todos os planos não podem deixá-los sem ninguém os ver.
     let vale = |i: &usize| v[*i].ouve.is_empty() || objectivo::do_projecto(p).publicidade.is_some();
     if !serve(p) || !a_ver.iter().any(vale) {

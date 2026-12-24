@@ -104,7 +104,7 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Sozinha, no vídeo de um clique** (`igualar::imagem_igualar_sozinho`, com `cor_igual` na ficha): compara pela pele e, sem pele, pelo branco das tampas
   e dos rótulos: a maior mancha clara e lisa, e só sem nenhuma os pontos com menos cor, que são contornos. Numa tampa grande tira-se o verde quase todo (a tinta até 60; de resto,
   30), e depois de acertar volta-se a medir: se ainda se notar (`nota_se`), diz-se. Só corre nos objectivos em que a cor dos planos tem de ser a mesma. Num vídeo com a luz de publicidade, brancos todos cinzentos sobem até `BRANCO_LIMPO`, no máximo 0,35 stops; nos outros ficam como foram filmados.
-  Pela pele corrige-se no máximo 0,35 stops e 50 de temperatura, porque ninguém disse que é a mesma pessoa; e num plano de fundo branco a luz não desce, para o branco não sair cinzento.
+  Pela pele corrige-se no máximo 0,35 stops e 50 de temperatura, porque ninguém disse que é a mesma pessoa; e num plano de fundo branco a luz não desce, para o branco não sair cinzento. Pelo branco, num anúncio, desce: aí nenhum fica abaixo de 0,85.
 
 ## O vídeo sai acabado
 - **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, enquadra cada plano pelo que interessa, procura a textura para abrir (só com a luz de publicidade), põe os planos por cima de quem fala (e enquadra-os), tira o tremor e escolhe o trecho mais firme, acerta o

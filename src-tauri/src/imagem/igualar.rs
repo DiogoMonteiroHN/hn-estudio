@@ -310,9 +310,10 @@ pub fn igualar_sozinho(brutos: &[Bruto], planos: &[PlanoAIgualar], limpo: bool, 
     let vistos = a_quatro(planos, |p| do_bruto(brutos, p, &onde)).into_iter().collect::<Result<Vec<_>, _>>()?;
     let medidos: Vec<_> = planos.iter().zip(&vistos).map(|(p, (v, m))| (branco(v, *m), pele(v, *m, p.fora))).collect();
     let mut acertos = decidir_sozinho(planos, &medidos, limpo);
+    let pela_pele = !compara_se_o_branco(&medidos);
     for (a, (v, _)) in acertos.iter_mut().zip(&vistos) {
         if let Some(fundo) = fundo_branco(v) {
-            sem_o_sujar(a, fundo);
+            sem_o_sujar(a, fundo, pela_pele, limpo);
         }
     }
     ver_se_ainda_se_nota(planos, &vistos, &mut acertos);
@@ -329,12 +330,17 @@ fn fundo_branco(imagens: &[u8]) -> Option<[f64; 3]> {
     (brancos.len() as f64 >= FUNDO_BRANCO * (imagens.len() / 3) as f64).then(|| cor_do_meio(&brancos))
 }
 
-/// Um fundo branco não escurece para ficar com a luz dos outros, nem passa de frio a quente (ou ao contrário): pára no branco.
-fn sem_o_sujar(a: &mut Acerto, fundo: [f64; 3]) {
+/// Um fundo branco não escurece para ficar com a luz dos outros, nem passa de frio a quente (ou ao contrário): pára no branco. Quem se acertou
+/// pelo branco já tem a cor medida nele; e num anúncio (`limpo`) a luz também, que aí os brancos nunca descem de `BRANCO_LIMPO`.
+fn sem_o_sujar(a: &mut Acerto, fundo: [f64; 3], pela_pele: bool, limpo: bool) {
     let Some(c) = &mut a.cor else { return };
-    let ate_ao_branco = falta(fundo, [1.0; 3])[0].round();
-    c.exposicao = c.exposicao.max(0.0);
-    c.temperatura = c.temperatura.clamp(ate_ao_branco.min(0.0), ate_ao_branco.max(0.0));
+    if pela_pele || !limpo {
+        c.exposicao = c.exposicao.max(0.0);
+    }
+    if pela_pele {
+        let ate_ao_branco = falta(fundo, [1.0; 3])[0].round();
+        c.temperatura = c.temperatura.clamp(ate_ao_branco.min(0.0), ate_ao_branco.max(0.0));
+    }
     a.muda = [c.exposicao, c.temperatura];
     if *c == AjusteDeCor::default() {
         (a.cor, a.estado) = (None, "igual");
@@ -366,12 +372,16 @@ fn o_mais_branco(v: impl Iterator<Item = [f64; 3]>) -> Option<[f64; 3]> {
     v.min_by(|a, b| sem_cor(*a).total_cmp(&sem_cor(*b)))
 }
 
+/// O que houver em mais planos: o branco ou a pele.
+fn compara_se_o_branco(medidos: &[(Option<Branco>, Option<[f64; 3]>)]) -> bool {
+    medidos.iter().filter(|m| m.0.is_some()).count() >= medidos.iter().filter(|m| m.1.is_some()).count()
+}
+
 fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<Branco>, Option<[f64; 3]>)], limpo: bool) -> Vec<Acerto> {
     let ajuste = |p: &PlanoAIgualar| p.cor.map(AjusteDeCor::limitado).unwrap_or_default();
     let sem = |p: &PlanoAIgualar, estado| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda: [0.0; 2], nota_se: false };
-    let (com_branco, com_pele) = (medidos.iter().filter(|m| m.0.is_some()).count(), medidos.iter().filter(|m| m.1.is_some()).count());
     let juntos = || planos.iter().zip(medidos);
-    if com_branco >= com_pele {
+    if compara_se_o_branco(medidos) {
         let como_se_ve = |(p, m): (&PlanoAIgualar, &(Option<Branco>, _))| {
             let g = cor::ganhos(&ajuste(p));
             m.0.map(|b| Branco { cor: std::array::from_fn(|k| b.cor[k] * g[k]), ..b })
@@ -605,7 +615,7 @@ mod testes {
         assert_eq!(v[0].muda[0], -0.35, "sozinho, só até onde se confia: {:?}", v[0]);
         let com = |exposicao: f64, temperatura: f64| {
             let mut a = Acerto { cor: Some(AjusteDeCor { exposicao, temperatura, ..Default::default() }), muda: [exposicao, temperatura], ..v[0].clone() };
-            sem_o_sujar(&mut a, fundo);
+            sem_o_sujar(&mut a, fundo, true, false);
             (a.estado, a.muda)
         };
         assert_eq!(com(-0.35, 0.0), ("igual", [0.0; 2]));
@@ -613,6 +623,13 @@ mod testes {
         assert_eq!(com(-0.35, -20.0), ("igual", [0.0; 2]), "já é frio: não fica mais");
         let (_, [luz, temperatura]) = com(-0.35, 50.0);
         assert!(luz == 0.0 && (1.0..45.0).contains(&temperatura) && falta(std::array::from_fn(|k| fundo[k] * cor::ganhos(&AjusteDeCor { temperatura, ..Default::default() })[k]), [1.0; 3])[0].abs() < 1.0, "aquece só até ser branco: {temperatura}");
+        // Pelo branco, a cor já vem medida nele; e num anúncio a luz também: a tampa vista de perto desce até às outras.
+        let pelo_branco = |limpo| {
+            let mut a = Acerto { cor: Some(AjusteDeCor { exposicao: -0.26, temperatura: 33.0, ..Default::default() }), ..v[0].clone() };
+            sem_o_sujar(&mut a, fundo, false, limpo);
+            a.muda
+        };
+        assert_eq!((pelo_branco(true), pelo_branco(false)), ([-0.26, 33.0], [0.0, 33.0]));
     }
 
     #[test]

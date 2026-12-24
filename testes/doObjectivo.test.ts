@@ -6,6 +6,7 @@ import type { Projecto } from "../src/ecras/corte/projecto";
 import { brutosComVoz, comNomes, comPartes, comPercebido, comTitulo, comVozLimpa, haVoz, musicaParaMontar, oQueDizOFecho, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
 import { calados, comConversaDeFundo, ditasNoVideo, paraSeOuvir, TAMBEM_SEM_VOZ } from "../src/ecras/ia/voz.ts";
 import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
+import { corrigirLegenda } from "../src/ecras/corte/edicao.ts";
 import { fechoPorTocar } from "../src/ecras/motion/fecho.ts";
 import { mudarPeca, pecasNoVideo, proporPecas, tirarPeca } from "../src/ecras/motion/pecas.ts";
 import { arrumarTitulo } from "../src/ecras/motion/sitio.ts";
@@ -211,8 +212,8 @@ test("um nome corrigido ou tirado fica como a pessoa o deixou", () => {
   const sem = comNomes(tirarPeca(posto, id), novoId);
   assert.deepEqual(nomesDe(sem), []);
   assert.equal(pecasNoVideo(sem).length, 0);
-  // Uma que a pessoa pôs apaga-se mesmo.
-  assert.equal(tirarPeca(mudarPeca(posto, id, { por: "davi" }), id).motion.pecas?.length, 0);
+  // Corrigido e depois tirado também não volta, e muito menos com o erro da IA.
+  assert.deepEqual(nomesDe(comNomes(tirarPeca(mudarPeca(posto, id, { texto: "Marta Pinto", por: "davi" }), id), novoId)), []);
 });
 
 test("corrigir ou tirar um passo não leva os outros", () => {
@@ -226,6 +227,8 @@ test("corrigir ou tirar um passo não leva os outros", () => {
   const tirado = tirarPeca(p, terceiro.id);
   assert.deepEqual(nomesDe(comPartes(tirado, novoId).projecto).length, 2);
   assert.ok(!proporPecas(tirado).some((x) => x.texto === terceiro.texto), "nem se torna a propor");
+  const outro = tirarPeca(mudarPeca(p, terceiro.id, { texto: "Fazer a flor", por: "davi" }), terceiro.id);
+  assert.ok(!proporPecas(outro).some((x) => x.texto === terceiro.texto), "nem corrigido antes de tirar");
 });
 
 test("o nome de quem fala não tira o primeiro capítulo", () => {
@@ -249,8 +252,18 @@ test("se a data mudou no Hub, o título e o cartão que a montagem escreveu muda
   const cartao = oQueDizOFecho(p0, { precisa })!;
   const p = { ...comTitulo(p0), motion: { ...comTitulo(p0).motion, fecho: { ...parado, ligado: true, ...cartao, desenho: "x", logo_id: "l" } } } as unknown as Projecto;
   const q = comPercebido(p, passa, { precisa });
-  assert.deepEqual([q.motion.abertura.ligado, q.motion.abertura.texto, fechoPorTocar(q)], [false, "", true], "ficam por escrever");
-  assert.equal(comTitulo(q).motion.abertura.texto, "Curso a 19 de janeiro");
+  // Já ligados e com o texto novo: se a montagem parar logo a seguir, o vídeo não fica sem título nem data.
+  const { abertura: a, fecho: f } = q.motion;
+  assert.deepEqual([a.ligado, a.texto, a.desenho, f.ligado, f.texto, f.texto_2, f.logo_id, f.desenho], [true, "Curso a 19 de janeiro", null, true, "Dia 19 de janeiro", cartao.texto_2, "l", null]);
+  // Os que alguém desligou mudam de texto, e continuam desligados.
+  const desligados = { ...p, motion: { ...p.motion, abertura: { ...p.motion.abertura, ligado: false }, fecho: { ...p.motion.fecho, ligado: false } } };
+  const d = comTitulo(comPercebido(desligados, passa, { precisa }));
+  assert.deepEqual([d.motion.abertura.ligado, d.motion.fecho.ligado, fechoPorTocar(d)], [false, false, false]);
+  // Montou-se antes de haver data: o cartão só tinha a chamada, e passa a dizê-la.
+  const semData = { ...p, ia: { ...p.ia, percebido: { ...era, cartao: [] } }, motion: { ...p.motion, fecho: { ...p.motion.fecho, texto: "", texto_2: cartao.texto_2 } } } as unknown as Projecto;
+  assert.equal(comPercebido(semData, passa, { precisa }).motion.fecho.texto, "Dia 19 de janeiro");
+  // E se deixou de haver título, sai.
+  assert.equal(comPercebido(p, { ...era, titulo: "" } as never, { precisa }).motion.abertura.ligado, false);
   const dela = { ...p, motion: { ...p.motion, abertura: { ...p.motion.abertura, texto: "O meu título" }, fecho: { ...p.motion.fecho, texto: "Só a marca" } } };
   assert.equal(comPercebido(dela, passa, { precisa }).motion, dela.motion);
   assert.equal(comPercebido(p, era as never, { precisa }).motion, p.motion, "não mudou nada");
@@ -272,6 +285,17 @@ test("uma explicação curta atrás da câmara é a voz do vídeo; e o que se ac
   const q = paraSeOuvir(p);
   assert.deepEqual([ditasNoVideo(q).length, calados(q), comConversaDeFundo(q).length, haVoz(q)], [18, [], 0, true]);
   assert.equal(paraSeOuvir(q).legendas.textos.length, 18, "outra vez, não repete");
+  // Corrigir uma palavra e voltar atrás não a cala outra vez.
+  const o = [{ bruto_id: "a", inicio_ms: 0, ouvido: "então" }];
+  const mexida = ["olha", "então"].reduce((x, t) => ({ ...x, legendas: { ...x.legendas, textos: corrigirLegenda(x.legendas.textos, o, ["então"], t) } }), q);
+  assert.deepEqual([mexida.legendas.textos.length, calados(mexida)], [18, []]);
+  // Um plano por cima não muda o que se ouve: calam-se os mesmos segundos, e se a fala é para se ouvir, ouve-se toda.
+  const tapa = { bruto_id: "b", inicio_ms: 0, plano: "1" };
+  const partes = [clip("1", "a", 0, 1000, 0), { ...clip("x-p1", "a", 1000, 2000, 1000), por_cima: tapa }, clip("x-d", "a", 2000, 60_000, 2000)];
+  const comTapa = (ia: object) => minuto([soltas], "evento", { musica: { nome: "x" }, clips: partes, ia });
+  assert.deepEqual([calados(comTapa({})), comConversaDeFundo(comTapa({})).length], [[[0, 60_000]], 1]);
+  const alguemFala = comTapa({ planos: [{ bruto_id: "a", papel: "fala", inicio_ms: 0, fim_ms: 900 }] });
+  assert.deepEqual([calados(alguemFala), ditasNoVideo(alguemFala).length], [[], 18]);
 });
 
 test("um vídeo que já vem montado traz a música dele", () => {

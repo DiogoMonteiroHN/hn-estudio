@@ -1,6 +1,6 @@
 // Tirar um bruto do projecto. Só funções puras.
 import { gravacoesSem } from "../camaras/camaras.ts";
-import { clipsDeVideo, comClips } from "../corte/edicao.ts";
+import { clipsDeVideo, comClips, encostar } from "../corte/edicao.ts";
 import type { Clip, Projecto } from "../corte/projecto";
 
 /** O projecto sem o bruto `id`: sai dos brutos, das transcrições, das sugestões e dos clips. */
@@ -18,7 +18,7 @@ export function semBruto(p: Projecto, id: string): Projecto {
   };
   const sem = (clips: Clip[]) => clips.filter((c) => c.bruto_id !== id).map(destapado);
   const ia = { ...p.ia, decisoes: p.ia.decisoes.filter((d) => d.por_cima?.de.bruto_id !== id) };
-  const q = p.linha_do_tempo.faixas.some((f) => f.tipo === "video") ? comClips({ ...p, ia }, sem(clipsDeVideo(p)), p.linha_do_tempo.editada_a_mao) : p;
+  const q = p.linha_do_tempo.faixas.some((f) => f.tipo === "video") ? comClips({ ...p, ia }, encostar(sem(clipsDeVideo(p))), p.linha_do_tempo.editada_a_mao) : p;
   return {
     ...q,
     brutos: p.brutos.filter((b) => b.id !== id),

@@ -26,9 +26,9 @@ export const novaPeca = (s: Sitio, por: string, id: string): PecaDoMotion => ({
 
 export const comPecas = (p: Projecto, pecas: PecaDoMotion[]): Projecto => ({ ...p, motion: { ...p.motion, pecas } });
 export const mudarPeca = (p: Projecto, id: string, com: Partial<PecaDoMotion>): Projecto => comPecas(p, (p.motion.pecas ?? []).map((x) => (x.id === id ? { ...x, ...com } : x)));
-/** Uma que a montagem pôs fica guardada, desligada: senão voltava na vez seguinte. */
+/** Fica guardada, desligada: senão voltava na vez seguinte, e com o texto da IA, se alguém o tinha corrigido antes de a tirar. */
 export const tirarPeca = (p: Projecto, id: string): Projecto =>
-  comPecas(p, (p.motion.pecas ?? []).flatMap((x) => (x.id !== id ? [x] : x.por === "ia" ? [{ ...x, ligado: false, por: "davi", imagem: null, desenho: null }] : [])));
+  comPecas(p, (p.motion.pecas ?? []).map((x) => (x.id !== id ? x : { ...x, ligado: false, por: "davi", imagem: null, desenho: null })));
 
 const total = (p: Projecto) => clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
 export const pecasNoVideo = (p: Projecto) => ondeFicamAsPecas(p, total(p));
@@ -116,8 +116,9 @@ const fala = (p: Projecto, bruto_id: string, i: number, f: number): boolean =>
 /** O título e uma frase que dizem o mesmo por palavras iguais: só se escreve uma vez. */
 const asMesmas = (t: string) => palavras(t).join(" ");
 
-/** O que a montagem tinha escrito e alguém tirou (`tirarPeca`): não se propõe outra vez. */
-const tirada = (p: Projecto, tipo: TipoDePeca, texto: string): boolean => (p.motion.pecas ?? []).some((x) => !x.ligado && x.tipo === tipo && asMesmas(x.texto) === asMesmas(texto));
+/** O que estava escrito e alguém tirou (`tirarPeca`) não se propõe outra vez: nem o mesmo texto, nem naquele sítio, que podia estar corrigido. */
+const tirada = (p: Projecto, s: Sitio): boolean =>
+  (p.motion.pecas ?? []).some((x) => !x.ligado && x.tipo === s.tipo && (asMesmas(x.texto) === asMesmas(s.texto) || (x.bruto_id === s.bruto_id && Math.abs(x.no_bruto_ms - s.no_bruto_ms) < 1500)));
 
 /** Num anúncio diz-se pouco. */
 const FRASES_DE_ANUNCIO = 3;
@@ -147,8 +148,9 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
     if (fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
     // Num anúncio, se a frase não se prova, serve o nome que se leu no produto.
     for (const texto of new Set([nomeCurto(f.titulo), ...(anuncio ? [nomeCurto(f.lido ?? "")] : [])])) {
-      if (!texto || ditasJa.has(asMesmas(texto)) || asMesmas(texto) === titulo || tirada(p, "frase", texto) || (anuncio && ditasJa.size >= FRASES_DE_ANUNCIO)) continue;
+      if (!texto || ditasJa.has(asMesmas(texto)) || asMesmas(texto) === titulo || (anuncio && ditasJa.size >= FRASES_DE_ANUNCIO)) continue;
       const s = sitioEm(clip, quando, "frase", texto);
+      if (tirada(p, s)) continue;
       const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
       const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
       const noRotulo = () => {
@@ -180,9 +182,10 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
   const por = (tipo: TipoDePeca, texto: string, aos: number, gesto: string | null = null) => {
     const quando = Math.max(aos, livreDe);
     const clip = clips.find((c) => quando >= c.posicao_ms && quando < c.posicao_ms + duracaoDoClip(c));
-    if (!clip || !texto || tirada(p, tipo, gesto ?? texto) || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
+    if (!clip || !texto || quando - aos > 3000 || ja.some((x) => Math.abs(x.inicio_ms - quando) < 1500)) return;
     // Um capítulo resume o que se diz daí para a frente; um passo, o que se diz no plano dele.
     const s = sitioEm(clip, quando, tipo, texto);
+    if (tirada(p, { ...s, texto: gesto ?? texto })) return;
     const dito = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, tipo === "capitulo" ? s.no_bruto_ms + 120_000 : clip.saida_ms, texto);
     if (!dito && !gesto && afirma(texto)) return;
     v.push({ s: dito ? { ...s, de: "fala" } : gesto ? { ...s, texto: gesto, de: "gesto" } : { ...s, de: "imagem" }, aos: quando });
