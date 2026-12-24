@@ -16,7 +16,7 @@ use super::custo::{self, Gasto};
 use super::montar::{self, curto, em_comum, novo_corte, seg, Montagem, Pedaco};
 use super::pedir::{self, Mesa};
 use super::ver::{base64, etiqueta, Fotograma};
-use super::{medir, objectivo};
+use super::{medir, objectivo, publicidade};
 use crate::corte::exportar::clips_de_video;
 use crate::corte::sugerir::Afinacao;
 use crate::imagem::tempo::{self, Tempo};
@@ -558,7 +558,8 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
         }
         let passa = passa_sem_ele(q, &mesa, k, clip, repetido);
         // Uma reserva que repete outro plano do vídeo não corrige nada a um que se repete; a um estragado, só se não se puder tirar.
-        let nova = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a).filter(|(repete, _)| !repete || !(repetido || passa));
+        // Num passo a passo, o que se repete sai e mais nada: outro plano no lugar dele era um passo fora do sítio.
+        let nova = if repetido && molde(q).is_none() { None } else { reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a).filter(|(repete, _)| !repete || !(repetido || passa)) };
         if let Some((_, nova)) = nova {
             let entra = montar::pedaco(q, &nova.bruto_id, nova.inicio_ms, nova.fim_ms);
             d.titulo = format!("Troquei um plano {causa}");
@@ -585,12 +586,17 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
     Some(fez)
 }
 
-/// Sem outro para o lugar, um plano com defeito pode sair, se o vídeo chegar na mesma à duração do objectivo. Onde ninguém a marcou (uma técnica, uma
-/// aula), cada plano pode ser um passo: só sai o que se repete, e se ficarem cinco. O último, que fecha o vídeo, e o que leva uma frase por cima ficam.
-fn passa_sem_ele(q: &Projecto, mesa: &Mesa, k: usize, clip: &Clip, repetido: bool) -> bool {
+/// Os tempos do objectivo, onde os há. Sem eles (uma técnica, um testemunho), cada plano pode ser um passo, e a ordem conta.
+fn molde(q: &Projecto) -> Option<&'static publicidade::Publicidade> {
     let f = objectivo::do_projecto(q);
+    f.publicidade.as_ref().or(f.sem_voz.as_ref())
+}
+
+/// Sem outro para o lugar, um plano com defeito pode sair, se o vídeo chegar na mesma à duração do objectivo. Sem molde, só sai o que se repete, e se
+/// ficarem cinco. O último, que fecha o vídeo, e o que leva uma frase por cima ficam.
+fn passa_sem_ele(q: &Projecto, mesa: &Mesa, k: usize, clip: &Clip, repetido: bool) -> bool {
     let resto: i64 = mesa.clips.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.saida_ms - c.entrada_ms).sum();
-    let chega = match f.publicidade.as_ref().or(f.sem_voz.as_ref()) {
+    let chega = match molde(q) {
         Some(r) => resto >= r.total_ms.0,
         None => repetido && mesa.clips.len() > 5,
     };
@@ -602,8 +608,6 @@ fn papel(x: &Pedaco) -> Option<&str> {
     let ocupa = |y: &&crate::projecto::ia::PlanoVisto| em_comum((y.inicio_ms, y.fim_ms), (x.inicio_ms, x.fim_ms));
     x.planos.iter().max_by_key(ocupa).map(|y| y.papel.as_str()).filter(|t| !t.is_empty())
 }
-
-/// O que se escreve num corte de um plano que saiu por mostrar o mesmo que outro (`publicidade::acertar`).
 
 /// O melhor trecho do mesmo papel que não está no vídeo, com a duração do que sai. Sem fala, sem o que não se aproveita, e que o Davi não tenha tirado.
 #[allow(clippy::too_many_arguments)]
@@ -644,9 +648,18 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
         let (i, f) = montar::a_volta_de(t, melhor(&t).unwrap_or((t.0 + t.1) / 2), dura);
         let era_repetido = repetem.iter().any(|s| s.bruto_id == x.bruto_id && em_comum((s.inicio_ms, s.fim_ms), (i, f)) > 0);
         let doutro = mesa.clips.iter().enumerate().any(|(j, y)| j != k && y.bruto_id == x.bruto_id);
-        let comuns = etiquetas(&x).iter().filter(|e| dele.contains(e)).count();
-        // Primeiro o que não repete outro plano do vídeo; depois, se parte do que sai estava boa, o resto dele, que já se sabe que serve aqui.
-        let vale = (era_repetido, doutro, proprio == nada_bom, melhor(&t).is_none(), dura - (f - i), std::cmp::Reverse(comuns), n);
+        // Outro bocado do mesmo plano contínuo mostra o mesmo.
+        let continua = |y: &Clip| x.planos.iter().any(|z| [(y.entrada_ms, y.saida_ms), (i, f)].iter().all(|t| em_comum((z.inicio_ms, z.fim_ms), *t) > 0));
+        let repete = era_repetido || mesa.clips.iter().enumerate().any(|(j, y)| j != k && y.bruto_id == x.bruto_id && continua(y));
+        let (suas, sem_molde) = (etiquetas(&x), molde(q).is_none());
+        let comuns = suas.iter().filter(|e| dele.contains(e)).count();
+        // Num passo a passo, o que entra tem de mostrar o mesmo passo, mesmo que tenha saído por o repetir.
+        if sem_molde && !proprio && comuns * 2 < dele.len().min(suas.len()) {
+            continue;
+        }
+        let o_mesmo_passo = std::cmp::Reverse(if sem_molde { comuns } else { 0 });
+        // Primeiro o que não repete outro plano do vídeo (ou, num passo a passo, o que mais se parece com o que sai); depois, se parte do que sai estava boa, o resto dele, que já se sabe que serve aqui.
+        let vale = (repete && !sem_molde, o_mesmo_passo, doutro, proprio == nada_bom, melhor(&t).is_none(), dura - (f - i), std::cmp::Reverse(comuns), n);
         v.push((vale, TrechoDoBruto { bruto_id: x.bruto_id, inicio_ms: i, fim_ms: f }));
     }
     v.into_iter().min_by(|a, b| a.0.cmp(&b.0)).map(|(vale, t)| (vale.0, t))

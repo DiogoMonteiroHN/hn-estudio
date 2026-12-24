@@ -600,3 +600,47 @@ fn uma_repeticao_so_entra_no_lugar_de_um_plano_estragado_se_ele_fizer_falta() {
     };
     assert_eq!((monta(6).as_str(), monta(7).as_str()), ("Troquei um plano em que se viam mãos", "Tirei um plano em que se viam mãos"));
 }
+
+/// Aconteceu no ensaio de uma técnica: o lugar de um plano de unhas que se repetia foi para um plano de lábios, e do mesmo que já lá estava.
+#[test]
+fn num_passo_a_passo_so_entra_um_plano_do_mesmo_passo() {
+    let monta = |codigo: &str, n: u32, reserva: &[&str]| {
+        let mut p = material(n as usize + 1);
+        p.objectivo.codigo = codigo.into();
+        p.ia.planos.iter_mut().for_each(|x| x.etiquetas = ["pintar", "unha", "pincel"].map(String::from).to_vec());
+        p.ia.planos[n as usize].etiquetas = reserva.iter().map(|x| x.to_string()).collect();
+        let v = montar::pedacos(&p, &a());
+        let fora = vec![montar::Fora { pedacos: vec![n + 1], titulo: "Tirei um".into(), porque: "Não coube".into(), saiu: "repete".into() }];
+        let mut q = assentar(com(&p, montar::aplicar(&p, &v, &Montagem { ordem: (1..=n).collect(), fora, ..Default::default() }, true).unwrap()), &[]);
+        q.ia.planos.iter_mut().take(n as usize).for_each(|x| x.fraco = vec![Trecho { inicio_ms: 0, fim_ms: 10_000 }]);
+        q
+    };
+    let estraga = |p: &Projecto| corrigir(p, &visto(p, tudo_com_maos(2)), &a()).feito.join("");
+    // Um passo estragado troca-se por outro bocado do mesmo passo, mesmo que tenha saído por o repetir; por outro passo, não.
+    assert_eq!(estraga(&monta("tecnica", 4, &["pintar", "unha", "frasco"])), "Troquei um plano em que se viam mãos");
+    assert_eq!(estraga(&monta("tecnica", 4, &["labios", "lapis", "pincel"])), "");
+    // O que se repete sai e mais nada, se ficarem planos que cheguem.
+    let repete = |p: &Projecto| corrigir(p, &visto(p, |k, _, o| if k == 2 { o.repete = 2 }), &a()).feito.join("");
+    assert_eq!(repete(&monta("tecnica", 6, &["pintar", "unha", "frasco"])), "Tirei um plano que repetia outro");
+    assert_eq!(repete(&monta("tecnica", 4, &["labios", "lapis", "pincel"])), "");
+}
+
+#[test]
+fn outro_bocado_do_mesmo_plano_nao_vai_para_o_lugar_do_que_se_repete() {
+    // Só há mais um ficheiro, e um bocado dele já está no vídeo: é o mesmo plano, ou, se a câmara parou pelo meio, outro.
+    let monta = |dois: bool| {
+        let mut p = material(4);
+        p.ia.planos[3].fim_ms = 4_500;
+        p.ia.planos[3].melhor_ms = vec![2000];
+        let mais = PlanoVisto { id: "b3-2".into(), inicio_ms: 4_500, fim_ms: 10_000, melhor_ms: vec![7000], descricao: "A gama toda".into(), ..p.ia.planos[3].clone() };
+        if dois { p.ia.planos.push(mais) } else { p.ia.planos[3].fim_ms = 10_000 }
+        let v = montar::pedacos(&p, &a());
+        let onde = v.iter().position(|x| x.bruto_id == "b3").unwrap() as u32 + 1;
+        let aparar = vec![montar::Aparo { pedaco: onde, de: 1.0, ate: 3.0 }];
+        assentar(com(&p, montar::aplicar(&p, &v, &Montagem { ordem: vec![1, 2, 3, onde], aparar, ..Default::default() }, true).unwrap()), &[])
+    };
+    let q = |p: Projecto| corrigir(&p, &visto(&p, |k, _, o| if k == 1 { o.repete = 1 }), &a()).projecto.map(|x| brutos(&assentar(x, &[])));
+    let com_outro = q(monta(true)).expect("há outro plano no mesmo ficheiro");
+    assert_eq!(com_outro.iter().filter(|b| *b == "b3").count(), 2, "{com_outro:?}");
+    assert!(q(monta(false)).is_none_or(|x| x.iter().filter(|b| *b == "b3").count() == 1));
+}

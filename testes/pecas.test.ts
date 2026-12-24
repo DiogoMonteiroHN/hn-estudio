@@ -22,6 +22,17 @@ test("num vídeo de técnica propõem-se os passos; com capítulos, são eles", 
   assert.deepEqual(proporPecas(projecto({ ia })).map((x) => [x.tipo, x.texto]), [["capitulo", "Preparar"], ["capitulo", "Pintar"]]);
 });
 
+test("o nome de um passo sai com o plano dele, e não fica por cima do gesto seguinte", () => {
+  const p = projecto();
+  const [limar] = proporPecas(p);
+  const q = comPecas(p, [novaPeca(limar, "ia", "1")]);
+  assert.deepEqual(pecasNoVideo(q).map((x) => [x.inicio_ms, x.fim_ms]), [[0, 4000]]);
+  const video = (clips: unknown[]) => ({ ...q, linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips }] } }) as unknown as P;
+  // O plano seguinte é de outro ficheiro; o do mesmo ainda é o mesmo gesto.
+  assert.deepEqual(pecasNoVideo(video([clip("1", 0, 2500, 0), { ...clip("2", 0, 5000, 2500), bruto_id: "c" }])).map((x) => x.fim_ms), [2500]);
+  assert.deepEqual(pecasNoVideo(video([clip("1", 0, 1500, 0), clip("2", 3000, 4500, 1500), { ...clip("3", 0, 5000, 3000), bruto_id: "c" }])).map((x) => x.fim_ms), [3000]);
+});
+
 test("a peça espera pelo título de abertura, e o que já lá está não se propõe outra vez", () => {
   const p = projecto({ motion: { abertura: { ...parado, ligado: true }, nome: parado, fecho: parado } });
   const v = proporPecas(p);

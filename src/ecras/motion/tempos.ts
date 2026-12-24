@@ -47,11 +47,11 @@ export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMo
       if (serve.includes(c)) {
         const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
         // Uma frase fala do plano em que está: sai com ele, e um plano por cima só lhe tapa a imagem. O nome é de quem se vê: sai quando o vídeo
-        // passa a outro ficheiro, ou lhe põe outra imagem por cima.
-        const segue = (i: number) => (peca.tipo === "frase" ? soTapa(todos[i - 1], todos[i]) : todos[i].bruto_id === c.bruto_id && !todos[i].por_cima);
+        // passa a outro ficheiro, ou lhe põe outra imagem por cima. Um passo é o que se está a fazer: por cima do gesto seguinte, ensinava mal.
+        const segue = (i: number) => (peca.tipo === "frase" ? soTapa(todos[i - 1], todos[i]) : todos[i].bruto_id === c.bruto_id && (peca.tipo === "passo" || !todos[i].por_cima));
         let ate = pos + duracaoDoClip(c);
         for (let i = k + 1; i < todos.length && segue(i); i++) ate += duracaoDoClip(todos[i]);
-        if (peca.tipo !== "frase" && peca.tipo !== "nome") ate = clipsMs;
+        if (peca.tipo === "capitulo") ate = clipsMs;
         return [{ peca, inicio_ms, fim_ms: Math.min(clipsMs, ate, inicio_ms + peca.duracao_ms) }];
       }
       pos += duracaoDoClip(c);

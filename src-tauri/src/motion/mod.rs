@@ -84,6 +84,8 @@ pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64
                 // Uma frase fala do plano em que está: sai com ele. Um plano por cima só lhe tapa a imagem.
                 "frase" => clips_ms.min(clips[k..].windows(2).take_while(|v| v[0].so_tapa(&v[1])).fold(pos + c.duracao_ms(), |t, v| t + v[1].duracao_ms())),
                 // O nome é de quem se vê: sai quando o vídeo passa a outro ficheiro, ou lhe põe outra imagem por cima.
+                // Um passo é o que se está a fazer: por cima do gesto seguinte, ensinava mal.
+                "passo" => clips_ms.min(clips[k + 1..].iter().take_while(|y| y.bruto_id == c.bruto_id).fold(pos + c.duracao_ms(), |t, y| t + y.duracao_ms())),
                 "nome" => clips_ms.min(clips[k + 1..].iter().take_while(|y| y.bruto_id == c.bruto_id && y.por_cima.is_none()).fold(pos + c.duracao_ms(), |t, y| t + y.duracao_ms())),
                 _ => clips_ms,
             };
@@ -400,6 +402,10 @@ mod testes {
         // O nome, sim: é de quem se vê.
         p.motion.pecas = vec![peca("n", "nome", 12_000)];
         assert_eq!(em(&p, 6200), vec![(2200, 3400)]);
+        // O nome de um passo dura o plano dele, e os que vêm a seguir do mesmo ficheiro.
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0, 1000), crate::projecto::Clip { posicao_ms: 1000, ..clip("d", 5000, 6000) }, crate::projecto::Clip { bruto_id: "c".into(), posicao_ms: 2000, ..clip("o", 0, 3000) }];
+        p.motion.pecas = vec![peca("s", "passo", 0)];
+        assert_eq!(em(&p, 5000), vec![(0, 2000)]);
         // Num ficheiro de antes disto não há peças, e sem elas nada se escreve.
         p.motion.pecas.clear();
         assert!(!serde_json::to_string(&p.motion).unwrap().contains("pecas"));
