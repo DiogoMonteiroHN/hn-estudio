@@ -6,6 +6,7 @@ import { aparar, apagar, clipsDeVideo, comClips, duracaoDoClip } from "../corte/
 import { iaPorCimaTirar } from "../ia/api";
 import { comPostos } from "../ia/passagens";
 import { falaDoPlano } from "../corte/nomeDoPlano";
+import { medirOsQueCresceram } from "../imagem/estabilizarPlanos";
 import type { Clip } from "../corte/projecto";
 import type { NoMontar } from "./contexto";
 
@@ -13,6 +14,7 @@ const segundos = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`
 
 export function EstePlano({ projecto, edicao, clip }: NoMontar) {
   const [erro, setErro] = useState<string | null>(null);
+  const [aFazer, setAFazer] = useState(false);
   if (!clip) return null; // ainda sem cortes: basta o cartão dos brutos
   const clips = clipsDeVideo(projecto);
   const bruto = projecto.brutos.find((b) => b.id === clip.bruto_id);
@@ -30,7 +32,11 @@ export function EstePlano({ projecto, edicao, clip }: NoMontar) {
     });
   const destapar = () => {
     setErro(null);
-    edicao.transformar("Tirar o plano por cima", async (p) => comPostos(p, await iaPorCimaTirar(p, clip.id))).catch((e) => setErro(`Não ficou feito: ${String(e)}`));
+    setAFazer(true);
+    edicao
+      .transformar("Tirar o plano por cima", async (p) => medirOsQueCresceram(p, comPostos(p, await iaPorCimaTirar(p, clip.id))))
+      .catch((e) => setErro(`Não ficou feito: ${String(e)}`))
+      .finally(() => setAFazer(false));
   };
   return (
     <Cartao titulo={`Plano ${clips.findIndex((c) => c.id === clip.id) + 1} de ${clips.length}`} contagem={segundos(duracaoDoClip(clip))}>
@@ -43,7 +49,7 @@ export function EstePlano({ projecto, edicao, clip }: NoMontar) {
       </dl>
       {/* Encurtar ou tirar mexia na fala que está por baixo: aqui só se destapa. */}
       {clip.por_cima ? (
-        <div className="corte-linha"><Botao onClick={destapar} title="Volta a ver-se quem fala; o som não muda">Tirar o plano por cima</Botao></div>
+        <div className="corte-linha"><Botao onClick={destapar} disabled={aFazer} title="Volta a ver-se quem fala; o som não muda">{aFazer ? "A tirar…" : "Tirar o plano por cima"}</Botao></div>
       ) : <div className="corte-linha">
         <Botao onClick={() => fim(-1000)} title="Tira um segundo ao fim deste plano">−1 s</Botao>
         <Botao onClick={() => fim(1000)} disabled={!bruto || clip.saida_ms >= bruto.media.duracao_ms} title="Junta um segundo ao fim deste plano">+1 s</Botao>

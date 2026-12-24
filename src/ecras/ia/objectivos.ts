@@ -1,4 +1,5 @@
 // Para que serve o vídeo: propor o objectivo e o que ele obriga a conferir. Só funções puras (as fichas vêm de fora).
+import { comoSeOuve } from "../corte/edicao.ts";
 import type { Objectivo, PlanoVisto, Projecto } from "../corte/projecto";
 
 export interface Ficha {
@@ -80,7 +81,7 @@ const clips = (p: Projecto) => p.linha_do_tempo.faixas.filter((f) => f.tipo === 
 
 /** O que o objectivo obriga a dizer e não se ouve nem se lê no vídeo montado. Procura palavras: pode falhar, por isso só avisa. */
 export function faltaDizer(p: Projecto, ficha: Pick<Ficha, "precisa">): string[] {
-  const v = clips(p);
+  const v = comoSeOuve(clips(p));
   if (ficha.precisa.length === 0 || v.length === 0) return [];
   const dito = p.corte.transcricoes.flatMap((t) =>
     t.palavras.filter((w) => v.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms >= c.entrada_ms - 60 && w.fim_ms <= c.saida_ms + 60)).map((w) => w.texto),

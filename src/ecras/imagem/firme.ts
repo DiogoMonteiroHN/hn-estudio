@@ -3,6 +3,7 @@
 import type { Clip, Estabilizacao, ImagemDoClip, Projecto } from "../corte/projecto";
 import type { Plana, Quadro } from "./motor";
 import { imagensSeguidas } from "../camaras/camaras.ts";
+import { clipsDeVideo } from "../corte/edicao.ts";
 import { comImagem, imagemDoClip } from "./doClip.ts";
 
 export type Nivel = "suave" | "forte";
@@ -45,6 +46,20 @@ export const porMedir = (p: Projecto, planos: { clips: Clip[]; visto: Clip }[]) 
     // Os que ficaram «fraca» medem-se outra vez: até 23/12/2026 também contavam os segundos em que se pegava na câmara.
     return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !medidas.every((e) => e && e.qualidade === "boa" && cobreOPlano(e, visto));
   });
+
+/**
+ * Os que cresceram desde `antes` para fora do que se mediu (destapou-se quem fala): o resto ficava a tremer. Só os que estão estabilizados, ou que
+ * a IA viu e não tremiam; um plano por medir continua por medir.
+ */
+export const cresceram = (antes: Projecto, p: Projecto): { clip_id: string; visto: Clip; e: Estabilizacao }[] =>
+  imagensSeguidas(p).flatMap(({ clips: [c], visto }) => {
+    const e = medidaDe(imagemDoClip(p, c.id), visto);
+    if (!e || cobreOPlano(e, visto) || clipsDeVideo(antes).some((x) => x.id === c.id && x.entrada_ms <= c.entrada_ms && x.saida_ms >= c.saida_ms)) return [];
+    return e.ligada || (e.por === "ia" && visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS) ? [{ clip_id: c.id, visto, e }] : [];
+  });
+/** Com a medida nova. O que o Davi escolheu fica; o que a IA escolheu escolhe-se outra vez. */
+export const comMedidaNova = (p: Projecto, clipId: string, era: Estabilizacao, e: Estabilizacao): Projecto =>
+  comMedida(p, clipId, era.por === "ia" ? comNivel(e, nivelPara(e), "ia") : (i) => ({ ...i, estabilizar: { ...e, ligada: era.ligada, forca: era.forca, por: era.por } }));
 
 /** A mesma medida em todos os lados do plano deste clip. */
 export const comMedida = (p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto =>

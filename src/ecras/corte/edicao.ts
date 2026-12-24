@@ -1,7 +1,7 @@
 // F1 · Edição à mão: clips da linha do tempo, texto das legendas e o histórico de desfazer.
 // Só funções puras e só tipos importados: correm nos testes com o Node (testes/edicao.test.ts).
 import { porCadencia } from "./cadencia.ts";
-import type { Clip, Imagem, LinhaDoTempo, Musica, Projecto, Sugestao } from "./projecto";
+import type { Clip, Imagem, LinhaDoTempo, Musica, Projecto, SomSolto, Sugestao } from "./projecto";
 
 /** Um pedaço nunca fica mais curto do que isto (ms). */
 export const PEDACO_MINIMO_MS = 200;
@@ -17,6 +17,16 @@ export function comTrecho(c: Clip, entrada_ms: number, saida_ms: number): Clip {
 
 /** Entre estes dois não há corte no que se ouve: só entra, ou sai, um plano por cima de quem fala (`Clip::so_tapa`, em `modelo.rs`). */
 export const soTapa = (a: Clip, b: Clip) => Boolean(a.por_cima || b.por_cima) && a.bruto_id === b.bruto_id && a.saida_ms === b.entrada_ms;
+
+/** Os planos como se ouvem: com um por cima, a fala é uma só e a palavra a meio não se parte (`clips_encostados`, em `corte/legendas.rs`). */
+export function comoSeOuve(clips: Clip[]): Clip[] {
+  const junta = (i: number) => i > 0 && i < clips.length && soTapa(clips[i - 1], clips[i]) && clips[i - 1].velocidade === clips[i].velocidade;
+  return clips.flatMap((c, i) => {
+    let k = i;
+    while (junta(k + 1)) k++;
+    return junta(i) ? [] : [{ ...c, saida_ms: clips[k].saida_ms }];
+  });
+}
 
 /** Os clips de «Vídeo 1», pela ordem em que se vêem. */
 export function clipsDeVideo(p: Projecto): Clip[] {
@@ -41,19 +51,37 @@ export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Proj
     i < 0
       ? [{ id: "v1", tipo: "video", nome: "Vídeo 1", clips, mudo: false }, ...p.linha_do_tempo.faixas]
       : p.linha_do_tempo.faixas.map((f, j) => (j === i ? { ...f, clips } : f));
-  const imagem = herdarImagem(p.imagem, i < 0 ? [] : p.linha_do_tempo.faixas[i].clips, clips);
-  return { ...p, ...(imagem && { imagem }), linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+  const eram = i < 0 ? [] : p.linha_do_tempo.faixas[i].clips;
+  // Os lados de uma escolha chamam-se sempre pelo nome dela (`nome` e `depois`, em `ia/por_cima.rs`): os efeitos deles esperam que ela volte.
+  const daEscolha = (id: string) => (p.ia?.decisoes ?? []).some((d) => d.por_cima && (id.startsWith(`${d.id}-p`) || id.startsWith(`${d.id}-d`)));
+  const imagem = herdarImagem(p.imagem, eram, clips, daEscolha);
+  return { ...p, ...(imagem && { imagem }), ...(p.sons?.length && { sons: sonsPresos(p.sons, eram, clips) }), linha_do_tempo: { ...p.linha_do_tempo, faixas, editada_a_mao: editadaAMao } };
+}
+
+/** Um som cujo plano deixou de haver passa para o que ficou com esse instante: ao destapar quem fala, os pedaços dele voltam a ser um só. */
+function sonsPresos(sons: SomSolto[], eram: Clip[], sao: Clip[]): SomSolto[] {
+  const dele = (id: string) => (c: Clip) => c.id === id || c.por_cima?.plano === id;
+  return sons.map((s) => {
+    const era = eram.find(dele(s.clip_id));
+    if (!era || sao.some(dele(s.clip_id))) return s;
+    const tem = (c: Clip) => c.bruto_id === era.bruto_id && s.no_bruto_ms >= c.entrada_ms && s.no_bruto_ms <= c.saida_ms;
+    // Noutro que já o mostrava não: tirou-se o plano do som, e ele sai com o plano.
+    const novo = sao.find((c) => tem(c) && !eram.some((x) => x.id === c.id && tem(x)));
+    return novo ? { ...s, clip_id: novo.por_cima?.plano || novo.id } : s;
+  });
 }
 
 /**
  * A cor avançada e os efeitos (`imagem`) guardam-se por clip. Um clip com id novo (dividido, ou montado outra vez) fica
  * com os do clip antigo que mostrava mais do mesmo trecho; os keyframes acertam-se ao início novo.
  */
-function herdarImagem(imagem: Imagem | undefined, eram: Clip[], sao: Clip[]): Imagem | undefined {
+function herdarImagem(imagem: Imagem | undefined, eram: Clip[], sao: Clip[], esperam: (id: string) => boolean): Imagem | undefined {
   if (!imagem?.clips.length) return imagem;
   // Os efeitos são do que se vê: num plano por cima de quem fala, do outro ficheiro.
   const visto = (c: Clip): Clip => (c.por_cima ? { ...c, bruto_id: c.por_cima.bruto_id, entrada_ms: c.por_cima.inicio_ms, saida_ms: c.por_cima.inicio_ms + duracaoDoClip(c), velocidade: 1 } : c);
-  const [antes, depois] = [eram.map(visto), sao.map(visto)];
+  // Quem está tapado também conta: um pedaço dele que se destape fica com o que era dele, e não com o que se via por cima.
+  const tapados = eram.flatMap((c) => (c.por_cima?.plano ? [{ ...c, id: c.por_cima.plano, por_cima: null }] : []));
+  const [antes, depois] = [[...eram.map(visto), ...tapados], sao.map(visto)];
   const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
   // O recorte que abre o vídeo mostra o mesmo que o plano de onde sai: entre os dois, é o que estava neste sítio.
   const ali = (a: Clip, c: Clip) => c.posicao_ms >= a.posicao_ms && c.posicao_ms < a.posicao_ms + duracaoDoClip(a);
@@ -70,7 +98,7 @@ function herdarImagem(imagem: Imagem | undefined, eram: Clip[], sao: Clip[]): Im
       }, null);
       const dele = pai && imagem.clips.find((x) => x.clip_id === pai.id);
       if (!pai || !dele) return [];
-      const passou = Math.round((c.entrada_ms - pai.entrada_ms) / c.velocidade);
+      const passou = Math.round((c.entrada_ms - antes.find((a) => a.id === pai.id)!.entrada_ms) / c.velocidade);
       const acertar = <T extends { chaves: { tempo_ms: number }[] }>(v: T[]) => v.map((k) => ({ ...k, chaves: k.chaves.map((x) => ({ ...x, tempo_ms: x.tempo_ms - passou })) }));
       // A velocidade só passa se o trecho dela ficou inteiro neste: metade de uma câmara lenta não é nada.
       const v = dele.velocidade && { ...dele.velocidade, inicio_ms: dele.velocidade.inicio_ms - passou, fim_ms: dele.velocidade.fim_ms - passou };
@@ -79,7 +107,7 @@ function herdarImagem(imagem: Imagem | undefined, eram: Clip[], sao: Clip[]): Im
         ...(dele.separacao?.foco && { separacao: { ...dele.separacao, foco: { ...dele.separacao.foco, chaves: dele.separacao.foco.chaves.map((k) => ({ ...k, tempo_ms: k.tempo_ms - passou })) } } }) }];
     });
   // Os de quem ficou todo tapado esperam por ele.
-  const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id || c.por_cima?.plano === x.clip_id)), ...novas];
+  const clips = [...imagem.clips.filter((x) => esperam(x.clip_id) || depois.some((c) => c.id === x.clip_id || c.por_cima?.plano === x.clip_id)), ...novas];
   return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };
 }
 

@@ -1,4 +1,6 @@
 // As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
+import { imagemDoPlano } from "../camaras/camaras.ts";
+import { clipsDeVideo } from "../corte/edicao.ts";
 import { comORecorteDeAntes, comPlanoQueAbre } from "./publicidade.ts";
 import { ondeSeVe } from "./visto.ts";
 import type { Decisao, Defeito, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto, Visto } from "../corte/projecto";
@@ -27,6 +29,35 @@ export function trocar(p: Projecto, id: string): Projecto {
     // O vídeo só abre com um: volta este, sai o que lá estava.
     ia: volta ? { ...ia, decisoes: ia.decisoes.filter((x) => x.id === id || !x.abre || x.estado !== "feita") } : ia,
   };
+}
+
+/** O motivo do corte que guarda um plano para se ver por cima de quem fala (`GUARDADO`, em `ia/montar.rs`). */
+const GUARDADO = "vai por cima de quem fala";
+/** O trecho que este corte tirou é o que se vê nesta escolha (`mostra`, em `ia/por_cima.rs`). */
+function mostra(p: Projecto, s: Sugestao, d: Decisao): boolean {
+  const c = imagemDoPlano(p, { bruto_id: s.bruto_id, entrada_ms: s.inicio_ms, saida_ms: s.fim_ms, velocidade: 1 });
+  const de = d.por_cima!.de;
+  return c.bruto_id === de.bruto_id && c.entrada_ms < de.fim_ms && c.saida_ms > de.inicio_ms;
+}
+/**
+ * Um plano não se vê sozinho e por cima de quem fala: desfeito o corte que o guardava, sai de cima; e volta com ele. O que o Davi já lá tinha
+ * tirado fica tirado.
+ */
+export function comOsDeCima(antes: Projecto, p: Projecto): Projecto {
+  const aceite = (x: Projecto) => new Map(x.corte.sugestoes.filter((s) => s.motivo === GUARDADO).map((s) => [s.id, s.estado === "aceite"]));
+  const [era, e] = [aceite(antes), aceite(p)];
+  const mudaram = p.corte.sugestoes.filter((s) => era.has(s.id) && e.has(s.id) && era.get(s.id) !== e.get(s.id));
+  if (mudaram.length === 0) return p;
+  const decisoes = p.ia.decisoes.map((d) => {
+    const x = d.por_cima;
+    if (!x || !mudaram.some((s) => mostra(p, s, d))) return d;
+    const guardado = p.corte.sugestoes.some((s) => s.estado === "aceite" && mostra(p, s, d));
+    if (guardado && x.saiu_com_o_corte) return { ...d, estado: "feita", por_cima: { ...x, saiu_com_o_corte: undefined } };
+    if (guardado || d.estado !== "feita") return d;
+    const cor = clipsDeVideo(p).find((c) => c.por_cima && c.id.startsWith(`${d.id}-p`))?.cor ?? undefined;
+    return { ...d, estado: "desfeita", por_cima: { ...x, cor, saiu_com_o_corte: true } };
+  });
+  return { ...p, ia: { ...p.ia, decisoes } };
 }
 
 export const trancar = (p: Projecto, id: string): Projecto => ({ ...p, ia: comDecisao(p, id, (d) => ({ ...d, trancada: !d.trancada })) });

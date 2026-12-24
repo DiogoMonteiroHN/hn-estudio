@@ -19,7 +19,8 @@ import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
 import type { NoMontar } from "./contexto";
 import { importarBrutos, useImportacao } from "./importacao";
 import { usePreparacao } from "../corte/visorEventos";
-import { calados, gravacoesSem, temImagem } from "../camaras/camaras"; // várias câmaras
+import { calados, temImagem } from "../camaras/camaras"; // várias câmaras
+import { semBruto } from "./semBruto";
 
 export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
   return (
@@ -201,29 +202,6 @@ function Barra({ fraccao, nome, children }: { fraccao: number | null; nome: stri
       </div>
     </div>
   );
-}
-
-/** O projecto sem o bruto `id`: sai dos brutos, das transcrições, das sugestões e dos clips. */
-export function semBruto(p: Projecto, id: string): Projecto {
-  const tinhaClips = p.linha_do_tempo.faixas.some((f) => f.clips.some((c) => c.bruto_id === id));
-  return {
-    ...p,
-    brutos: p.brutos.filter((b) => b.id !== id),
-    ...(p.gravacoes ? { gravacoes: gravacoesSem(p, id) } : {}),
-    corte: {
-      ...p.corte,
-      transcricoes: p.corte.transcricoes.filter((t) => t.bruto_id !== id),
-      sugestoes: p.corte.sugestoes.filter((s) => s.bruto_id !== id),
-    },
-    linha_do_tempo: {
-      ...p.linha_do_tempo,
-      // Onde ele estava por cima de quem fala, volta a ver-se a pessoa.
-      faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => c.bruto_id !== id).map((c) => (c.por_cima?.bruto_id === id ? { ...c, cor: c.por_cima.cor ?? null, por_cima: null } : c)) })),
-    },
-    ia: { ...p.ia, decisoes: p.ia.decisoes.filter((d) => d.por_cima?.de.bruto_id !== id) },
-    // As legendas são da linha do tempo decidida; sem os clips dele ficariam com frases que já não estão lá.
-    legendas: tinhaClips ? { ...p.legendas, blocos: [] } : p.legendas,
-  };
 }
 
 function LinhaBruto(props: {

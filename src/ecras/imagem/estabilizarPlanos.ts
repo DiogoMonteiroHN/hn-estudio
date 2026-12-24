@@ -5,7 +5,7 @@ import { imagemDoPlano, imagensSeguidas } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import type { Clip, Estabilizacao, Projecto } from "../corte/projecto";
-import { cobreOPlano, comMedida, comMedidos, comNivel, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
+import { cobreOPlano, comMedida, comMedidaNova, comMedidos, comNivel, cresceram, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
 import { imagemDoClip } from "./doClip";
 
 export interface AEstabilizar {
@@ -65,6 +65,19 @@ export async function estabilizarPlano(p: Projecto, caminho: string, clip: Clip,
   } catch (x) {
     mudar(p.id, { ...NADA, nota: `Não consegui estabilizar: ${String(x)}`, nota_de: clip.id });
   }
+}
+
+/** `p` com os planos que cresceram medidos outra vez. Um que não se consiga medir fica como estava, e diz-se no separador dele. */
+export async function medirOsQueCresceram(antes: Projecto, p: Projecto): Promise<Projecto> {
+  let q = p;
+  for (const { clip_id, visto, e } of cresceram(antes, p)) {
+    try {
+      q = comMedidaNova(q, clip_id, e, await medir(p, visto));
+    } catch (x) {
+      mudar(p.id, { nota: `Não consegui ver outra vez o tremor deste plano: ${String(x)}`, nota_de: clip_id });
+    }
+  }
+  return q;
 }
 
 export function pararDeEstabilizar(id: string) {

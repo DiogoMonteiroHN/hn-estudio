@@ -404,11 +404,11 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
         if p.linha_do_tempo.editada_a_mao {
             if let Some(f) = q.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
                 let agora = clips_de(&Projecto { linha_do_tempo: crate::projecto::LinhaDoTempo { faixas: vec![f.clone()], editada_a_mao: true }, ..p.clone() });
-                let (agora, tirados) = por_cima::levantar(&agora, |_| true);
-                let (abre, resto): (Vec<Clip>, Vec<Clip>) = agora.into_iter().partition(|c| p.ia.abertura(&c.id).is_some());
+                let (quem_fala, tirados) = por_cima::levantar(&agora, |_| true);
+                let (abre, resto): (Vec<Clip>, Vec<Clip>) = quem_fala.into_iter().partition(|c| p.ia.abertura(&c.id).is_some());
                 f.clips = [abre, ordem::ordenar(resto, &trechos)].concat();
                 seguidos(&mut f.clips);
-                f.clips = por_cima::pousar(std::mem::take(&mut f.clips), &tirados);
+                f.clips = por_cima::pousar(std::mem::take(&mut f.clips), &tirados, &agora);
             }
             mudou = true;
         } else {

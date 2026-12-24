@@ -90,8 +90,24 @@ fn da_ia(d: &Decisao) -> bool {
 /// O que o Davi decidiu, desfez ou trancou fica como está.
 pub fn sem_o_que_a_ia_pode_refazer(p: &Projecto, a: &Afinacao) -> Projecto {
     let mut q = p.clone();
-    let soltas: HashSet<String> = q.ia.decisoes.iter().filter(|d| da_ia(d)).flat_map(|d| d.sugestao_ids.clone()).collect();
-    q.ia.decisoes.retain(|d| !da_ia(d) && !por_cima::da_ia(d));
+    let mut soltas: HashSet<String> = q.ia.decisoes.iter().filter(|d| da_ia(d)).flat_map(|d| d.sugestao_ids.clone()).collect();
+    // Um plano por cima de quem fala e o corte que o guarda para isso andam juntos: trancado um, ficam os dois. Sem o corte, a IA recebia-o
+    // outra vez e o plano via-se também sozinho.
+    let guardados: Vec<&Sugestao> = p.corte.sugestoes.iter().filter(|s| s.motivo == GUARDADO && s.estado == EstadoSugestao::Aceite).collect();
+    let postos = p.ia.decisoes.iter().filter(|d| d.area == por_cima::AREA && d.estado == "feita");
+    let ficam: Vec<&Decisao> = postos.filter(|d| !por_cima::da_ia(d) || guardados.iter().any(|s| !soltas.contains(&s.id) && por_cima::mostra(p, s, d))).collect();
+    for s in guardados.iter().filter(|s| ficam.iter().any(|d| por_cima::mostra(p, s, d))) {
+        soltas.remove(&s.id);
+    }
+    let fica = |d: &Decisao| -> Option<Decisao> {
+        if !da_ia(d) {
+            return (!por_cima::da_ia(d) || ficam.iter().any(|x| x.id == d.id)).then(|| d.clone());
+        }
+        let dele: Vec<&Sugestao> = guardados.iter().copied().filter(|s| d.sugestao_ids.contains(&s.id) && !soltas.contains(&s.id)).collect();
+        let x: Vec<Pedaco> = dele.iter().map(|s| pedaco(p, &s.bruto_id, s.inicio_ms, s.fim_ms)).collect();
+        (!dele.is_empty()).then(|| Decisao { id: d.id.clone(), ..guardei(&x.iter().collect::<Vec<_>>(), dele.iter().map(|s| s.id.clone()).collect()) })
+    };
+    q.ia.decisoes = p.ia.decisoes.iter().filter_map(fica).collect();
     q.corte.sugestoes.retain(|s| !(s.tipo == TipoSugestao::Plano && soltas.contains(&s.id)));
     for s in q.corte.sugestoes.iter_mut().filter(|s| soltas.contains(&s.id)) {
         s.estado = EstadoSugestao::Pendente;
@@ -513,6 +529,13 @@ fn decisao(titulo: String, viu: String, ouviu: String, fez: String) -> Decisao {
     Decisao { id: novo_id(), area: "corte".into(), titulo, viu, ouviu, fez, estado: "feita".into(), ..Default::default() }
 }
 
+/// O motivo do corte de um plano que só se vê por cima de quem fala (também em `comOsDeCima`, `src/ecras/ia/decisoes.ts`).
+pub const GUARDADO: &str = "vai por cima de quem fala";
+fn guardei(x: &[&Pedaco], sugestao_ids: Vec<String>) -> Decisao {
+    let titulo = format!("Guardei {} para mostrar por cima de quem fala", quantos(x.len(), "plano", "planos"));
+    Decisao { sugestao_ids, ..decisao(titulo, viu(x), String::new(), "Não se vêem sozinhos: a voz continua por baixo deles.".into()) }
+}
+
 pub(super) fn curto(t: &str, maximo: usize) -> String {
     if t.chars().count() <= maximo {
         return t.to_string();
@@ -599,10 +622,8 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         let dele: Vec<usize> = postos.iter().map(|x| x.0).collect();
         fora.retain(|i| !dele.contains(i));
         let x: Vec<&Pedaco> = dele.iter().map(|&i| &v[i]).collect();
-        let titulo = format!("Guardei {} para mostrar por cima de quem fala", quantos(x.len(), "plano", "planos"));
-        let mut d = decisao(titulo, viu(&x), String::new(), "Não se vêem sozinhos: a voz continua por baixo deles.".into());
-        d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, "vai por cima de quem fala", EstadoSugestao::Aceite)).collect();
-        feitas.push(d);
+        let ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, GUARDADO, EstadoSugestao::Aceite)).collect();
+        feitas.push(guardei(&x, ids));
     }
     let maus: Vec<usize> = fora.iter().copied().filter(|&i| v[i].nao_presta()).collect();
     fora.retain(|i| !maus.contains(i));

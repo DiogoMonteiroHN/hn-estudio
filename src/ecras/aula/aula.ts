@@ -1,5 +1,5 @@
 // Vídeos longos (aulas): o que se diz no vídeo montado, por secções, e cortar pelo texto. Só funções puras.
-import { clipEm, clipsDeVideo, comClips, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS } from "../corte/edicao.ts";
+import { clipEm, clipsDeVideo, comClips, comoSeOuve, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS } from "../corte/edicao.ts";
 import type { Clip, Projecto } from "../corte/projecto";
 import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
 
@@ -24,7 +24,7 @@ export interface Dita {
 export function ditas(p: Projecto): Dita[] {
   const corrigidas = new Map(p.legendas.textos.map((t) => [`${t.bruto_id} ${t.inicio_ms}`, t.texto]));
   const palavras = new Map(p.corte.transcricoes.map((t) => [t.bruto_id, t.palavras]));
-  return clipsDeVideo(p).flatMap((c) => {
+  return comoSeOuve(clipsDeVideo(p)).flatMap((c) => {
     const v = palavras.get(c.bruto_id) ?? [];
     const r: Dita[] = [];
     for (let i = primeira(v, c.entrada_ms); i < v.length && v[i].inicio_ms < c.saida_ms; i++) {

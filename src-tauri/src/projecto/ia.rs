@@ -283,6 +283,12 @@ pub struct PedidoPorCima {
     pub fim_ms: i64,
     /// O que se vê, até onde é bom: nunca se mostra mais do que isto.
     pub de: TrechoDoBruto,
+    /// Só numa escolha desfeita: a cor que o plano tinha, para voltar com ela.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cor: Option<super::AjusteDeCor>,
+    /// Desfez-se com o corte que guardava o plano, e é com ele que volta (`comOsDeCima`, em `src/ecras/ia/decisoes.ts`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saiu_com_o_corte: bool,
 }
 
 /// Um recorte apertado de um plano, antes de todos os outros (`imagem/textura.rs`). O plano de onde sai continua no sítio dele. Guarda-se

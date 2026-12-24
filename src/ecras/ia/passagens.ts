@@ -13,10 +13,7 @@ export function comEscolhas(p: Projecto, base: Projecto, novo: Projecto): Projec
 }
 
 /** Com os planos por cima postos, ou tirados. O que se ouve é igual: não conta como mexido à mão, e a música e as batidas ficam. */
-export const comPostos = (p: Projecto, x: Postos): Projecto => {
-  const q = comClips(p, x.clips, p.linha_do_tempo.editada_a_mao);
-  return { ...q, ia: { ...q.ia, decisoes: x.decisoes } };
-};
+export const comPostos = (p: Projecto, x: Postos): Projecto => comClips({ ...p, ia: { ...p.ia, decisoes: x.decisoes } }, x.clips, p.linha_do_tempo.editada_a_mao);
 
 const comEstado = (p: Projecto, id: string, estado: string): Projecto["ia"] => ({
   ...p.ia,

@@ -4,7 +4,7 @@
 //! cortes no sítio, e guarda cada um numa escolha com `area: "por_cima"`. O pedido está em tempo do bruto do som: quando a linha do tempo se
 //! monta outra vez, ou os cortes vão às batidas, tiram-se todos, mexe-se só em quem fala, e voltam a pôr-se (`levantar` e `pousar`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use serde::Serialize;
@@ -14,7 +14,8 @@ use super::objectivo::{self, PorCimaDaFicha};
 use crate::camaras::MINIMO_MS;
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::{Decisao, PedidoPorCima, TrechoDoBruto};
-use crate::projecto::{AjusteDeCor, Clip, LinhaDoTempo, Palavra, PorCima, Projecto, TipoFaixa};
+use crate::projecto::imagem::{Estabilizacao, Movimento};
+use crate::projecto::{AjusteDeCor, Clip, EstadoSugestao, LinhaDoTempo, Palavra, PorCima, Projecto, Sugestao, TipoFaixa};
 
 pub const AREA: &str = "por_cima";
 /// Um corte da fala a menos disto de uma ponta tapa-se: a ponta vai até ele, ou afasta-se.
@@ -29,12 +30,22 @@ const LASCA_MS: i64 = 200;
 
 // ───────────────────────── Tirar e pôr ─────────────────────────
 
-/// Um plano que estava por cima, para se voltar a pôr. `ids`: os nomes dos planos que ocupava, um por cada lado dos cortes que atravessava.
+/// Um plano que estava por cima, para se voltar a pôr tal como estava.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pousado {
-    ids: Vec<String>,
-    cor: Option<AjusteDeCor>,
     pedido: PedidoPorCima,
+    lados: Vec<Lado>,
+    /// O nome que tinha a fala que se via logo a seguir a ele.
+    resto: Option<String>,
+    /// A que distância das pontas estavam os cortes da fala. Uma ponta que não mudou de sítio não se encosta: foi alguém que a deixou ali.
+    folgas: Option<(i64, i64)>,
+}
+/// Um plano na linha do tempo por cada lado dos cortes que se atravessam, e por cada divisão feita à mão. `de`: que trecho do som tapa.
+#[derive(Debug, Clone, PartialEq)]
+struct Lado {
+    id: String,
+    cor: Option<AjusteDeCor>,
+    de: (i64, i64),
 }
 
 fn nome(base: &str, n: usize) -> String {
@@ -44,8 +55,15 @@ fn base(id: &str) -> &str {
     id.rsplit_once("-p").filter(|x| !x.1.is_empty() && x.1.bytes().all(|b| b.is_ascii_digit())).map_or(id, |x| x.0)
 }
 /// Quem fala, depois de um plano por cima que lhe ficou a meio.
-fn depois(base: &str) -> String {
-    format!("{base}-d")
+fn depois(base: &str, n: usize) -> String {
+    if n == 0 { format!("{base}-d") } else { format!("{base}-d{}", n + 1) }
+}
+fn e_resto(id: &str) -> bool {
+    id.rsplit_once("-d").is_some_and(|x| x.1.len() < 4 && x.1.bytes().all(|b| b.is_ascii_digit()))
+}
+/// O primeiro nome que ninguém tem.
+fn livre(nomes: impl Fn(usize) -> String, usados: &HashSet<String>) -> String {
+    (0..).map(nomes).find(|x| !usados.contains(x)).unwrap_or_default()
 }
 
 fn encostar(clips: &mut [Clip]) {
@@ -58,56 +76,91 @@ fn encostar(clips: &mut [Clip]) {
 
 /// Os planos sem os que estão por cima (só os que `quais` disser), com quem fala outra vez inteiro e com o nome que tinha.
 pub fn levantar(clips: &[Clip], quais: impl Fn(&Clip) -> bool) -> (Vec<Clip>, Vec<Pousado>) {
-    let mut v: Vec<Clip> = Vec::with_capacity(clips.len());
+    levantar_e_juntar(clips, quais, |_, _| true)
+}
+
+/// Só os que estão por cima destes trechos de fala, ou a menos de `perto` deles: nos outros não se toca.
+pub fn levantar_em(clips: &[Clip], trechos: &[(&str, i64, i64)], perto: i64) -> (Vec<Clip>, Vec<Pousado>) {
+    let perto = perto.max(AO_PE_DO_CORTE_MS);
+    let ali = |x: &PedidoPorCima| trechos.iter().any(|t| t.0 == x.bruto_id && t.1 - perto < x.fim_ms && t.2 + perto > x.inicio_ms);
+    let tirados = levantar(clips, |_| true).1;
+    let ids: HashSet<&str> = tirados.iter().filter(|x| ali(&x.pedido)).flat_map(|x| x.lados.iter().map(|l| l.id.as_str())).collect();
+    levantar(clips, |c| ids.contains(c.id.as_str()))
+}
+
+/// `junta`: se a fala que se via a seguir pode ficar num só plano com a de antes. Se não pode, fica cada uma por si, como se viam.
+fn levantar_e_juntar(clips: &[Clip], quais: impl Fn(&Clip) -> bool, junta: impl Fn(&Clip, &Clip) -> bool) -> (Vec<Clip>, Vec<Pousado>) {
+    let tira = |c: &Clip| c.por_cima.is_some() && quais(c);
+    let mut usados: HashSet<String> = clips.iter().filter(|c| !tira(c)).map(|c| c.id.clone()).collect();
+    // Com cada plano de quem fala, enquanto estiver todo tapado, vai o nome do que o tapa: o dele pode já ser de outro.
+    let mut v: Vec<(Clip, Option<String>)> = Vec::with_capacity(clips.len());
     let mut tirados: Vec<Pousado> = Vec::new();
-    // O que se tirou mesmo antes: a base do nome dele e o instante do ficheiro em que a imagem ia.
-    let mut antes: Option<(String, i64)> = None;
+    // O instante do ficheiro em que ia a imagem do que se tirou mesmo antes.
+    let mut imagem: Option<i64> = None;
     // Uma metade que se juntou à outra deixa de ter nome: quem o apontava passa a apontar para a que ficou.
     let mut outro_nome: HashMap<String, String> = HashMap::new();
-    for c in clips {
+    for (i, c) in clips.iter().enumerate() {
         let mut c = c.clone();
         if let Some(x) = &mut c.por_cima {
             if let Some(n) = outro_nome.get(&x.plano) {
                 x.plano = n.clone();
             }
         }
-        let tira = c.por_cima.is_some() && quais(&c);
-        let Some(x) = c.por_cima.take_if(|_| tira) else {
-            match (v.last_mut(), &antes) {
-                (Some(u), Some((b, _))) if u.segue_se(&c) && (c.id == u.id || c.id == depois(b)) => {
-                    if c.id == u.id {
-                        u.cor = c.cor;
-                    } else {
-                        outro_nome.insert(c.id, u.id.clone());
-                    }
+        let tira_se = tira(&c);
+        let Some(x) = c.por_cima.take_if(|_| tira_se) else {
+            match v.last_mut().filter(|(u, _)| imagem.is_some() && u.segue_se(&c) && (c.id == u.id || e_resto(&c.id))) {
+                Some((u, tapado @ Some(_))) => (*u, *tapado) = (Clip { entrada_ms: u.entrada_ms, ..c }, None),
+                Some((u, None)) if junta(u, &c) => {
                     u.saida_ms = c.saida_ms;
+                    outro_nome.insert(c.id.clone(), u.id.clone());
+                    if let Some(x) = tirados.last_mut() {
+                        x.resto = Some(c.id);
+                    }
                 }
-                _ => v.push(c),
+                _ => v.push((c, None)),
             }
-            antes = None;
+            imagem = None;
             continue;
         };
         let fim = x.inicio_ms + c.duracao_ms();
-        match tirados.last_mut().filter(|u| antes.as_ref().is_some_and(|a| a.1 == x.inicio_ms) && u.pedido.de.bruto_id == x.bruto_id && u.pedido.bruto_id == c.bruto_id) {
-            Some(u) => {
-                u.ids.push(c.id.clone());
-                (u.pedido.fim_ms, u.pedido.de.fim_ms) = (c.saida_ms, fim);
+        let lado = Lado { id: c.id.clone(), cor: c.cor, de: (c.entrada_ms, c.saida_ms) };
+        match tirados.last_mut().map(|u| (&mut u.pedido, &mut u.lados)).filter(|(u, _)| imagem == Some(x.inicio_ms) && u.de.bruto_id == x.bruto_id && u.bruto_id == c.bruto_id && u.fim_ms <= c.entrada_ms) {
+            Some((u, lados)) => {
+                lados.push(lado);
+                (u.fim_ms, u.de.fim_ms) = (c.saida_ms, fim);
             }
-            None => tirados.push(Pousado {
-                ids: vec![c.id.clone()],
-                cor: c.cor,
-                pedido: PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: c.entrada_ms, fim_ms: c.saida_ms, de: TrechoDoBruto { bruto_id: x.bruto_id, inicio_ms: x.inicio_ms, fim_ms: fim } },
-            }),
+            None => {
+                if let Some(u) = tirados.last_mut().filter(|_| imagem.is_some() && e_resto(&x.plano)) {
+                    u.resto = Some(x.plano.clone());
+                }
+                let de = TrechoDoBruto { bruto_id: x.bruto_id, inicio_ms: x.inicio_ms, fim_ms: fim };
+                tirados.push(Pousado { pedido: PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: c.entrada_ms, fim_ms: c.saida_ms, de, ..Default::default() }, lados: vec![lado], resto: None, folgas: None });
+            }
         }
-        antes = Some((base(&c.id).to_string(), fim));
-        let livre = !x.plano.is_empty() && !v.iter().any(|y| y.id == x.plano);
-        let cara = Clip { id: if livre { x.plano.clone() } else { c.id.clone() }, cor: x.cor, ..c };
+        imagem = Some(fim);
+        // O plano dele também se vê, e não é logo a seguir: alguém o dividiu, e isto continua o pedaço a que está encostado.
+        let dividido = usados.contains(&x.plano) && clips[i + 1..].iter().find(|y| !tira(y)).is_none_or(|y| y.id != x.plano);
+        let cara = Clip { id: x.plano, cor: x.cor, ..c };
         match v.last_mut() {
-            Some(u) if u.id == x.plano && u.segue_se(&cara) => u.saida_ms = cara.saida_ms,
-            _ => v.push(cara),
+            Some((u, _)) if u.segue_se(&cara) && (u.id == cara.id || dividido || e_resto(&cara.id)) => u.saida_ms = cara.saida_ms,
+            _ => v.push((cara, Some(clips[i].id.clone()))),
         }
     }
+    let nomear = |(mut c, tapado): (Clip, Option<String>)| {
+        if let Some(de_cima) = tapado.filter(|_| c.id.is_empty() || usados.contains(&c.id)) {
+            c.id = livre(|n| depois(base(&de_cima), n), &usados);
+        }
+        usados.insert(c.id.clone());
+        c
+    };
+    let mut v: Vec<Clip> = v.into_iter().map(nomear).collect();
     encostar(&mut v);
+    // Pela ordem em que se voltam a pôr: o que já lá está também é um corte para o seguinte.
+    let mut postos = v.clone();
+    for i in 0..tirados.len() {
+        tirados[i].folgas = onde(&postos, &tirados[i].pedido).map(|x| folgas(&x.1, x.2));
+        postos = por(&postos, i, &tirados).map_or(postos, |x| x.0);
+    }
     (v, tirados)
 }
 
@@ -115,8 +168,13 @@ pub fn levantar(clips: &[Clip], quais: impl Fn(&Clip) -> bool) -> (Vec<Clip>, Ve
 /// à frente na conversa.
 fn corrida(clips: &[Clip], x: &PedidoPorCima) -> Range<usize> {
     let serve = |c: &Clip| c.bruto_id == x.bruto_id && c.por_cima.is_none();
-    let tem = |c: &Clip| serve(c) && em_comum((x.inicio_ms, x.fim_ms), (c.entrada_ms, c.saida_ms)) > 0;
-    let Some(de) = (0..clips.len()).filter(|&i| tem(&clips[i])).min_by_key(|&i| clips[i].entrada_ms) else { return 0..0 };
+    let comum = |c: &Clip| em_comum((x.inicio_ms, x.fim_ms), (c.entrada_ms, c.saida_ms));
+    // Uma fala esticada à mão pode dizer-se duas vezes: conta a que tem mais dele.
+    let melhor = (0..clips.len()).filter(|&i| serve(&clips[i]) && comum(&clips[i]) > 0).min_by_key(|&i| match clips[i].entrada_ms.max(x.inicio_ms) {
+        de if de == x.inicio_ms => (de, -comum(&clips[i])),
+        de => (de, 0),
+    });
+    let Some(de) = melhor else { return 0..0 };
     let mut ate = de + 1;
     while clips.get(ate).is_some_and(|c| serve(c) && c.entrada_ms >= clips[ate - 1].saida_ms && c.entrada_ms < x.fim_ms) {
         ate += 1;
@@ -147,34 +205,51 @@ fn no_som(c: &Clip, (i, f): (i64, i64), t: i64) -> i64 {
         c.entrada_ms + ((t - i) as f64 * c.velocidade).round() as i64
     }
 }
+/// A corrida, os cortes dela e as pontas do pedido, na linha do tempo.
+fn onde(clips: &[Clip], x: &PedidoPorCima) -> Option<(Range<usize>, Vec<i64>, (i64, i64))> {
+    let quais = corrida(clips, x);
+    let cortes = cortes(clips, &quais);
+    let ponta = |i: usize, t: i64| na_linha(&clips[i], cortes[i - quais.start], t);
+    let pontas = (ponta(quais.clone().next()?, x.inicio_ms), ponta(quais.end - 1, x.fim_ms));
+    Some((quais, cortes, pontas))
+}
+/// Do corte de antes até à ponta em que entra, e da ponta em que sai até ao corte seguinte.
+fn folgas(cortes: &[i64], (s, e): (i64, i64)) -> (i64, i64) {
+    (cortes.iter().filter(|c| **c <= s).map(|c| s - c).min().unwrap_or(0), cortes.iter().filter(|c| **c >= e).map(|c| c - e).min().unwrap_or(0))
+}
 
 /// As pontas, sem deixar a cara a aparecer um instante entre este plano e um corte, nem uma lasca dele do outro lado. `None` = não cabe.
-fn assentar(cortes: &[i64], (s, e): (i64, i64), folga: i64, (minimo, maximo): (i64, i64)) -> Option<(i64, i64)> {
-    let s = match (cortes.iter().rev().find(|c| **c <= s && s - **c < folga), cortes.iter().find(|c| **c > s && **c - s < LASCA_MS)) {
-        (Some(c), _) | (None, Some(c)) => *c,
-        _ => s,
-    };
-    let e = e.min(s + maximo);
-    let e = match (cortes.iter().find(|c| **c >= e && **c - e < folga), cortes.iter().rev().find(|c| **c < e && e - **c < LASCA_MS)) {
-        (Some(c), _) if c - s <= maximo => *c,
-        (Some(c), _) => c - folga,
-        (None, Some(c)) => *c,
-        _ => e,
+/// `encosta`: que pontas se podem mexer.
+fn assentar(cortes: &[i64], (s, e): (i64, i64), encosta: (bool, bool), (minimo, maximo): (i64, i64)) -> Option<(i64, i64)> {
+    let antes = |t: i64, folga: i64| cortes.iter().rev().find(|c| **c <= t && t - **c < folga).copied();
+    let depois = |t: i64, folga: i64| cortes.iter().find(|c| **c >= t && **c - t < folga).copied();
+    let s = Some(s).filter(|_| encosta.0).and_then(|s| antes(s, AO_PE_DO_CORTE_MS).or(depois(s, LASCA_MS))).unwrap_or(s);
+    // Dois milissegundos são arredondamentos de um plano em câmara lenta.
+    let sobra = e - s > maximo + 2;
+    let e = if sobra { s + maximo } else { e };
+    let e = match depois(e, AO_PE_DO_CORTE_MS) {
+        _ if !encosta.1 && !sobra => e,
+        Some(c) if c - s <= maximo => c,
+        Some(c) => antes(c - AO_PE_DO_CORTE_MS, LASCA_MS).unwrap_or(c - AO_PE_DO_CORTE_MS),
+        None => antes(e, LASCA_MS).unwrap_or(e),
     };
     (e - s >= minimo).then_some((s, e))
 }
 
-/// Põe um plano por cima. Nada muda no que se ouve; onde atravessa um corte, o segundo lado continua a imagem do primeiro.
-fn por(clips: &[Clip], x: &Pousado) -> Option<(Vec<Clip>, Vec<String>)> {
-    let quais = corrida(clips, &x.pedido);
-    if quais.is_empty() {
-        return None;
-    }
-    let cortes = cortes(clips, &quais);
-    let ponta = |k: usize, t: i64| na_linha(&clips[quais.start + k], cortes[k], t);
-    let pontas = (ponta(0, x.pedido.inicio_ms), ponta(quais.len() - 1, x.pedido.fim_ms));
-    let (s, e) = assentar(&cortes, pontas, MINIMO_MS, (MINIMO_MS, x.pedido.de.fim_ms - x.pedido.de.inicio_ms))?;
-    let da_casa = base(&x.ids[0]).to_string();
+/// Põe um plano por cima. Nada muda no que se ouve; onde atravessa um corte, o segundo lado continua a imagem do primeiro. `n`: qual deles;
+/// os nomes dos outros não se usam, que ainda se hão-de pôr.
+fn por(clips: &[Clip], n: usize, todos: &[Pousado]) -> Option<(Vec<Clip>, Vec<String>)> {
+    let x = &todos[n];
+    let (quais, cortes, pontas) = onde(clips, &x.pedido)?;
+    let agora = folgas(&cortes, pontas);
+    let encosta = (x.folgas.is_none_or(|a| a.0 != agora.0), x.folgas.is_none_or(|a| a.1 != agora.1));
+    // Um que alguém encurtou na linha do tempo pode ser mais curto do que os que a IA põe.
+    let minimo = x.folgas.map_or(MINIMO_MS, |_| MINIMO_MS.min(x.pedido.fim_ms - x.pedido.inicio_ms));
+    let (s, e) = assentar(&cortes, pontas, encosta, (minimo, x.pedido.de.fim_ms - x.pedido.de.inicio_ms))?;
+    let da_casa = base(&x.lados[0].id).to_string();
+    let mut postos: HashSet<String> = clips.iter().map(|c| c.id.clone()).collect();
+    let mut usados = postos.clone();
+    usados.extend(todos.iter().flat_map(|x| x.lados.iter().map(|l| &l.id).chain(&x.resto)).cloned());
     let (mut v, mut ids, mut imagem) = (clips[..quais.start].to_vec(), Vec::new(), x.pedido.de.inicio_ms);
     for (k, c) in clips[quais.clone()].iter().enumerate() {
         let (i, f) = (s.max(cortes[k]), e.min(cortes[k + 1]));
@@ -186,15 +261,24 @@ fn por(clips: &[Clip], x: &Pousado) -> Option<(Vec<Clip>, Vec<String>)> {
         if a > c.entrada_ms {
             v.push(c.com_trecho(c.entrada_ms, a));
         }
-        let id = x.ids.get(ids.len()).cloned().unwrap_or_else(|| nome(&da_casa, ids.len()));
-        let por_cima = PorCima { bruto_id: x.pedido.de.bruto_id.clone(), inicio_ms: imagem, plano: c.id.clone(), cor: c.cor, continua: false };
-        let parte = Clip { id: id.clone(), cor: x.cor, por_cima: Some(por_cima), ..c.com_trecho(a, b) };
-        imagem += parte.duracao_ms();
-        ids.push(id);
-        v.push(parte);
+        // Onde a fala seguia de um lado para o outro, foi alguém que o dividiu: continua dividido.
+        let divisoes = x.lados.windows(2).filter(|l| l[0].de.1 == l[1].de.0).map(|l| l[1].de.0).filter(|t| a < *t && *t < b);
+        let pontos: Vec<i64> = [a].into_iter().chain(divisoes).chain([b]).collect();
+        for t in pontos.windows(2) {
+            // Cada um leva o nome e a cor do lado que mais tapava disto.
+            let lado = x.lados.iter().rev().max_by_key(|l| l.de.1.min(t[1]) - l.de.0.max(t[0]))?;
+            let id = Some(&lado.id).filter(|id| !postos.contains(*id)).cloned().unwrap_or_else(|| livre(|n| nome(&da_casa, n), &usados));
+            let por_cima = PorCima { bruto_id: x.pedido.de.bruto_id.clone(), inicio_ms: imagem, plano: c.id.clone(), cor: c.cor, continua: false };
+            let parte = Clip { id: id.clone(), cor: lado.cor, por_cima: Some(por_cima), ..c.com_trecho(t[0], t[1]) };
+            imagem += parte.duracao_ms();
+            postos.insert(id.clone());
+            usados.insert(id.clone());
+            ids.push(id);
+            v.push(parte);
+        }
         if b < c.saida_ms {
-            let id = if a > c.entrada_ms { depois(&da_casa) } else { c.id.clone() };
-            v.push(Clip { id, ..c.com_trecho(b, c.saida_ms) });
+            let resto = || x.resto.clone().filter(|id| !postos.contains(id)).unwrap_or_else(|| livre(|n| depois(&da_casa, n), &usados));
+            v.push(Clip { id: if a > c.entrada_ms { resto() } else { c.id.clone() }, ..c.com_trecho(b, c.saida_ms) });
         }
     }
     v.extend_from_slice(&clips[quais.end..]);
@@ -202,30 +286,44 @@ fn por(clips: &[Clip], x: &Pousado) -> Option<(Vec<Clip>, Vec<String>)> {
     Some((v, ids))
 }
 
-/// Volta a pôr o que se levantou. O que já não cabe (a fala por baixo saiu, ou ficou curta demais) não volta.
-pub fn pousar(clips: Vec<Clip>, quais: &[Pousado]) -> Vec<Clip> {
-    quais.iter().fold(clips, |v, x| por(&v, x).map_or(v, |r| r.0))
+/// Volta a pôr o que se levantou. O que já não cabe (a fala por baixo saiu, ou ficou curta demais) não volta. `antes`: a linha do tempo como
+/// estava, para cada pedaço de quem fala ficar com a cor que tinha: enquanto esteve inteiro, só tinha uma.
+pub fn pousar(clips: Vec<Clip>, quais: &[Pousado], antes: &[Clip]) -> Vec<Clip> {
+    let mut v = (0..quais.len()).fold(clips, |v, n| por(&v, n, quais).map_or(v, |r| r.0));
+    for c in v.iter_mut().filter(|c| c.por_cima.is_none()) {
+        let comum = |x: &Clip| if x.bruto_id == c.bruto_id && x.por_cima.is_none() { em_comum((x.entrada_ms, x.saida_ms), (c.entrada_ms, c.saida_ms)) } else { 0 };
+        if let Some(x) = antes.iter().filter(|x| comum(x) > 0).max_by_key(|x| (x.id == c.id, comum(x))) {
+            c.cor = x.cor;
+        }
+    }
+    v
 }
 
-/// Os que as escolhas feitas mandam pôr.
+/// Os que as escolhas feitas mandam pôr, com os nomes e as cores que têm na linha do tempo.
 fn das_escolhas(p: &Projecto) -> Vec<Pousado> {
-    let clips = clips_de(p);
-    // A cor que já lhe deram fica com ele.
-    let cor = |d: &Decisao| clips.iter().find(|c| e_da_escolha(d, c)).and_then(|c| c.cor);
-    p.ia.decisoes.iter().filter(|d| d.area == AREA && d.estado == "feita" && tem_bruto(p, d)).filter_map(|d| Some(Pousado { cor: cor(d), ..pousado(d)? })).collect()
+    let tirados = levantar(&clips_de(p), |_| true).1;
+    let feitas = p.ia.decisoes.iter().filter(|d| d.area == AREA && d.estado == "feita" && tem_bruto(p, d)).filter_map(pousado);
+    feitas
+        .map(|x| {
+            let dele: Vec<&Pousado> = tirados.iter().filter(|y| mesmo(&x.pedido, &y.pedido)).collect();
+            let Some(ultimo) = dele.last() else { return x };
+            Pousado { lados: dele.iter().flat_map(|y| y.lados.clone()).collect(), resto: ultimo.resto.clone(), ..x }
+        })
+        .collect()
 }
 fn tem_bruto(p: &Projecto, d: &Decisao) -> bool {
     d.por_cima.as_ref().is_some_and(|x| p.brutos.iter().any(|b| b.id == x.de.bruto_id))
 }
 fn pousado(d: &Decisao) -> Option<Pousado> {
-    Some(Pousado { ids: vec![nome(&d.id, 0)], cor: None, pedido: d.por_cima.clone()? })
+    let pedido = d.por_cima.clone()?;
+    Some(Pousado { lados: vec![Lado { id: nome(&d.id, 0), cor: pedido.cor, de: (pedido.inicio_ms, pedido.fim_ms) }], resto: None, folgas: None, pedido })
 }
 
 /// A linha do tempo montada do zero, com os planos por cima das escolhas feitas.
 pub fn montada(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
     let mut l = sugerir::montar_linha_do_tempo(p, a);
     if let Some(f) = l.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
-        f.clips = pousar(std::mem::take(&mut f.clips), &das_escolhas(p));
+        f.clips = pousar(std::mem::take(&mut f.clips), &das_escolhas(p), &clips_de(p));
     }
     l
 }
@@ -240,6 +338,13 @@ pub fn levantado(p: &Projecto) -> (Projecto, Vec<Pousado>) {
         }
         f.clips.sort_by_key(|c| c.posicao_ms);
         (f.clips, tirados) = levantar(&f.clips, |_| true);
+    }
+    // Sem nada feito à mão partem sempre do que a escolha pediu: das pontas da última vez, andavam um bocado a cada decisão.
+    if !p.linha_do_tempo.editada_a_mao {
+        let escolhas = das_escolhas(p);
+        tirados.retain(|x| !escolhas.iter().any(|y| mesmo(&y.pedido, &x.pedido)));
+        tirados.extend(escolhas);
+        return (q, tirados);
     }
     for x in &mut tirados {
         let dele = p.ia.decisoes.iter().filter_map(|d| d.por_cima.as_ref()).find(|y| mesmo(y, &x.pedido));
@@ -258,7 +363,7 @@ fn mesma_imagem(a: &TrechoDoBruto, b: &TrechoDoBruto) -> bool {
 fn do_clip(c: &Clip) -> Option<PedidoPorCima> {
     let x = c.por_cima.as_ref()?;
     let de = TrechoDoBruto { bruto_id: x.bruto_id.clone(), inicio_ms: x.inicio_ms, fim_ms: x.inicio_ms + c.duracao_ms() };
-    Some(PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: c.entrada_ms, fim_ms: c.saida_ms, de })
+    Some(PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: c.entrada_ms, fim_ms: c.saida_ms, de, ..Default::default() })
 }
 fn e_da_escolha(d: &Decisao, c: &Clip) -> bool {
     d.area == AREA && d.por_cima.as_ref().zip(do_clip(c)).is_some_and(|(a, b)| mesmo(a, &b))
@@ -356,7 +461,7 @@ pub fn confirmar(p: &Projecto, clips: &[Clip], pedidos: &[PedidoPorCima], r: &Po
             Err("não havia fala que chegasse por baixo dele")
         } else {
             let maximo = maximo.min(imagem).min(cabe - tapado).min(ate - s);
-            assentar(cortes, (s, s + maximo), AO_PE_DO_CORTE_MS, (minimo, maximo)).filter(|x| porque(x.0).is_none()).ok_or("não cabia ali sem a cara aparecer só um instante")
+            assentar(cortes, (s, s + maximo), (true, true), (minimo, maximo)).filter(|x| porque(x.0).is_none()).ok_or("não cabia ali sem a cara aparecer só um instante")
         };
         feito[*i] = r.map(|(s, e)| {
             ocupado.push((s, e));
@@ -413,7 +518,7 @@ pub fn escolher(p: &Projecto, v: &[Pedaco], m: &Montagem, ordem: &[usize], livre
             if ja_decidido(p, &de) {
                 return Err("já o tinhas tirado de lá");
             }
-            Ok(PedidoPorCima { bruto_id: v[f].bruto_id.clone(), inicio_ms, fim_ms: inicio_ms + de.fim_ms - de.inicio_ms, de })
+            Ok(PedidoPorCima { bruto_id: v[f].bruto_id.clone(), inicio_ms, fim_ms: inicio_ms + de.fim_ms - de.inicio_ms, de, ..Default::default() })
         };
         match pedido() {
             Ok(x) => pedidos.push((i, x)),
@@ -511,7 +616,7 @@ pub fn aplicar(p: &Projecto) -> Postos {
         }
         let posto = resposta.next().unwrap_or(Err("")).and_then(|x| {
             d.por_cima = Some(x);
-            pousado(d).and_then(|x| por(&clips, &x)).ok_or("não cabia ali")
+            pousado(d).and_then(|x| por(&clips, 0, &[x])).ok_or("não cabia ali")
         });
         match posto {
             Ok((v, ids)) => {
@@ -531,15 +636,57 @@ pub fn aplicar(p: &Projecto) -> Postos {
     r
 }
 
+/// Dois pedaços da mesma fala vêem-se da mesma maneira: juntá-los não tira a nenhum o que o Davi lhe deu. O que se mede, e o que a câmara
+/// faz sozinha, não conta; os tempos também não, que se contam do princípio de cada um.
+fn mesmo_aspecto(p: &Projecto, a: &Clip, b: &Clip) -> bool {
+    let de = |c: &Clip| {
+        let mut x = p.imagem.clips.iter().find(|x| x.clip_id == c.id).cloned().unwrap_or_default();
+        (x.clip_id, x.produto, x.seguir) = Default::default();
+        x.movimento = x.movimento.filter(|m| m.por == "davi").map(|m| Movimento { inicio_ms: 0, fim_ms: 0, ..m });
+        x.estabilizar = x.estabilizar.filter(|e| e.por == "davi").map(|e| Estabilizacao { ligada: e.ligada, forca: e.forca, ..Default::default() });
+        x.camadas.iter_mut().flat_map(|k| &mut k.chaves).for_each(|k| k.tempo_ms = 0);
+        x.luz.iter_mut().flat_map(|k| &mut k.chaves).for_each(|k| k.tempo_ms = 0);
+        (c.cor.unwrap_or_default(), x)
+    };
+    de(a) == de(b)
+}
+
+/// O trecho que este corte tirou é o que se vê nesta escolha. Numa aula com várias câmaras, a imagem dela é de outro ficheiro.
+pub fn mostra(p: &Projecto, s: &Sugestao, d: &Decisao) -> bool {
+    let c = Clip { id: String::new(), bruto_id: s.bruto_id.clone(), entrada_ms: s.inicio_ms, saida_ms: s.fim_ms, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None };
+    let c = crate::camaras::imagem(p, &c);
+    d.por_cima.as_ref().is_some_and(|x| mesma_imagem(&x.de, &TrechoDoBruto { bruto_id: c.bruto_id, inicio_ms: c.entrada_ms, fim_ms: c.saida_ms }))
+}
+
+/// Numa linha do tempo mexida à mão: tira os das escolhas que se desfizeram com o corte que os guardava, e volta a pôr os que voltaram com ele
+/// (`decididas`: os cortes que mudaram agora). As escolhas já vêm mudadas de `comOsDeCima` (`src/ecras/ia/decisoes.ts`).
+pub fn pelas_escolhas(p: &Projecto, clips: Vec<Clip>, decididas: &[&Sugestao]) -> Vec<Clip> {
+    let de = |estado: &str| p.ia.decisoes.iter().filter(|d| d.area == AREA && d.estado == estado).collect::<Vec<_>>();
+    let (feitas, desfeitas) = (de("feita"), de("desfeita"));
+    let sai = |c: &Clip| desfeitas.iter().any(|d| e_da_escolha(d, c)) && !feitas.iter().any(|d| e_da_escolha(d, c));
+    let v = if clips.iter().any(sai) { levantar_e_juntar(&clips, sai, |a, b| mesmo_aspecto(p, a, b)).0 } else { clips };
+    let volta = |d: &&&Decisao| decididas.iter().any(|s| s.estado == EstadoSugestao::Aceite && s.motivo == montar::GUARDADO && mostra(p, s, d));
+    feitas.iter().filter(volta).fold(v, |v, d| {
+        if v.iter().any(|c| e_da_escolha(d, c)) {
+            return v;
+        }
+        pousado(d).and_then(|x| por(&v, 0, &[x])).map_or(v, |r| r.0)
+    })
+}
+
 /// Desfaz uma escolha destas, ou volta a pô-la. Quem fala volta a ver-se inteiro, e nada mais muda.
 pub fn desfazer(p: &Projecto, id: &str) -> Postos {
     let mut r = Postos { clips: clips_de(p), decisoes: p.ia.decisoes.clone(), postos: 0, avisos: vec![] };
     let Some(d) = r.decisoes.iter_mut().find(|d| d.id == id && d.area == AREA) else { return r };
     if d.estado == "feita" {
-        r.clips = levantar(&r.clips, |c| e_da_escolha(d, c)).0;
-        d.estado = "desfeita".into();
-    } else if let Some((clips, ids)) = pousado(d).and_then(|x| por(&r.clips, &x)) {
+        let (clips, tirados) = levantar_e_juntar(&r.clips, |c| e_da_escolha(d, c), |a, b| mesmo_aspecto(p, a, b));
+        if let Some((x, posto)) = d.por_cima.as_mut().zip(tirados.first()) {
+            x.cor = posto.lados[0].cor;
+        }
+        (r.clips, d.estado) = (clips, "desfeita".into());
+    } else if let Some((clips, ids)) = pousado(d).and_then(|x| por(&r.clips, 0, &[x])) {
         (r.clips, d.clip_ids, d.estado, r.postos) = (clips, ids, "feita".into(), 1);
+        d.por_cima.iter_mut().for_each(|x| x.saiu_com_o_corte = false);
     } else {
         r.avisos.push("Já não há fala onde este plano ia.".into());
     }
@@ -561,7 +708,7 @@ pub fn tirar(p: &Projecto, clip_id: &str) -> Postos {
         let ate = (i + 1..clips.len()).take_while(|&k| segue(&clips[k - 1], &clips[k])).last().unwrap_or(i);
         dele = clips[de..=ate].iter().map(|c| c.id.as_str()).collect();
     }
-    Postos { clips: levantar(&clips, |c| dele.contains(&c.id.as_str())).0, decisoes: p.ia.decisoes.clone(), postos: 0, avisos: vec![] }
+    Postos { clips: levantar_e_juntar(&clips, |c| dele.contains(&c.id.as_str()), |a, b| mesmo_aspecto(p, a, b)).0, decisoes: p.ia.decisoes.clone(), postos: 0, avisos: vec![] }
 }
 
 #[tauri::command]

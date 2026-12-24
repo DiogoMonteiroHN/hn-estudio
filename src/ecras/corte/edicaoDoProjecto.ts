@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { corteAcertar, corteMontar } from "./api";
 import { andarNoHistorico, clipsDeVideo, comClips, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
 import { alterarProjecto, type Clip, type Projecto } from "./projecto";
+import { comOsDeCima } from "../ia/decisoes";
 import { camaraAteAoFim, comORecorteInteiro } from "../ia/publicidade";
 import { ePublicidade } from "../imagem/acabamento";
 import { ritmoAcabar, ritmoEncaixar, ritmoEntrada, type Encaixe } from "../ritmo/api"; // ritmo
@@ -27,7 +28,7 @@ function naFila<T>(id: string, f: () => Promise<T>): Promise<T> {
 
 const OUTRA_PECA = "O ficheiro do projecto já é de outra peça; esta mudança não ficou gravada.";
 /** Se isto mudar enquanto se faz a conta, a conta refaz-se. */
-const baseDe = (p: Projecto) => JSON.stringify([p.linha_do_tempo, p.ritmo, p.imagem]);
+const baseDe = (p: Projecto) => JSON.stringify([p.linha_do_tempo, p.ritmo, p.imagem, p.sons]);
 const aceites = (p: Projecto) => new Set(p.corte.sugestoes.filter((s) => s.estado === "aceite").map((s) => s.id));
 
 export function comEncaixe(p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto {
@@ -54,7 +55,7 @@ const ondeBate = (p: Projecto) => JSON.stringify(clipsDeVideo(p).slice(-1).map((
 const seMudou = async (antes: Projecto, p: Projecto): Promise<Projecto> => (ondeBate(antes) === ondeBate(p) ? p : comAMusicaNoSitio(p));
 
 /** A linha do tempo com estes clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
-type Montado = Pick<Projecto, "linha_do_tempo" | "ritmo" | "imagem">;
+type Montado = Pick<Projecto, "linha_do_tempo" | "ritmo" | "imagem" | "sons">;
 async function montado(antes: Projecto, p: Projecto, clips: Clip[]): Promise<Montado> {
   const editada = p.linha_do_tempo.editada_a_mao;
   const q = comClips(editada ? p : comORecorteInteiro(p), clips, editada);
@@ -63,7 +64,7 @@ async function montado(antes: Projecto, p: Projecto, clips: Clip[]): Promise<Mon
   const feito = q.ritmo.encaixar || cor || imagem ? await ritmoAcabar(q) : { ...q, ritmo: { ...q.ritmo, acertos: [] } };
   return comAMusicaNoSitio(camaraAteAoFim(feito));
 }
-const comMontado = (p: Projecto, { linha_do_tempo, ritmo, imagem }: Montado): Projecto => ({ ...p, linha_do_tempo, ritmo, imagem });
+const comMontado = (p: Projecto, { linha_do_tempo, ritmo, imagem, sons }: Montado): Projecto => ({ ...p, linha_do_tempo, ritmo, imagem, sons });
 
 export interface Edicao {
   /** Muda o projecto já; entra no desfazer com este nome. */
@@ -124,7 +125,7 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
 
   const mudarCorte: Edicao["mudarCorte"] = (nome, f) =>
     naFila(id, async () => {
-      const r = await aplicar(f);
+      const r = await aplicar((p) => comOsDeCima(p, f(p)));
       const [a, d] = [aceites(r.antes), aceites(r.depois)];
       const mudadas = r.depois.corte.sugestoes.filter((s) => a.has(s.id) !== d.has(s.id)).map((s) => s.id);
       const novos = r.depois.corte.transcricoes

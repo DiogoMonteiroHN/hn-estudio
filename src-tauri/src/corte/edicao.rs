@@ -5,7 +5,7 @@
 //! novo entra no fim.
 
 use super::sugerir::{self, Afinacao};
-use crate::ia::por_cima;
+use crate::ia::{montar::GUARDADO, por_cima};
 use crate::projecto::{Clip, EstadoSugestao, Projecto, Sugestao, TipoFaixa, TipoSugestao};
 
 fn clips_de_video(p: &Projecto) -> Vec<Clip> {
@@ -61,6 +61,13 @@ fn repor(clips: &mut Vec<Clip>, s: &Sugestao) -> bool {
         c.entrada_ms = s.inicio_ms;
         return true;
     }
+    // Um plano inteiro que só se via por cima de quem fala vai para a seguir ao que lhe vinha antes no ficheiro; sem nenhum, para o fim.
+    if s.motivo == GUARDADO && !clips.iter().any(|c| c.bruto_id == s.bruto_id && c.entrada_ms < s.fim_ms && c.saida_ms > s.inicio_ms) {
+        let onde = clips.iter().rposition(|c| c.bruto_id == s.bruto_id && c.saida_ms <= s.inicio_ms).map_or(clips.len(), |i| i + 1);
+        let novo = Clip { id: crate::projecto::novo_id(), bruto_id: s.bruto_id.clone(), entrada_ms: s.inicio_ms, saida_ms: s.fim_ms, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None };
+        clips.insert(onde, novo);
+        return true;
+    }
     false
 }
 
@@ -71,10 +78,13 @@ pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao)
         let montada = por_cima::montada(p, a);
         return (montada.faixas.into_iter().find(|f| f.tipo == TipoFaixa::Video).map(|f| f.clips).unwrap_or_default(), vec![]);
     }
-    // Corta-se na fala de quem fala; o que está por cima dela volta a pôr-se no fim.
-    let (mut clips, tirados) = por_cima::levantar(&clips_de_video(p), |_| true);
+    let decididas: Vec<&Sugestao> = p.corte.sugestoes.iter().filter(|s| mudadas.contains(&s.id) && !novos.contains(&s.bruto_id)).collect();
+    // Corta-se na fala; o que está por cima dela, nesse sítio, volta a pôr-se no fim. O resto fica como o Davi o deixou.
+    let antes = clips_de_video(p);
+    let trechos: Vec<_> = decididas.iter().map(|s| (s.bruto_id.as_str(), s.inicio_ms, s.fim_ms)).collect();
+    let (mut clips, tirados) = por_cima::levantar_em(&antes, &trechos, a.plano_minimo_ms);
     let mut avisos = Vec::new();
-    for s in p.corte.sugestoes.iter().filter(|s| mudadas.contains(&s.id) && !novos.contains(&s.bruto_id)) {
+    for s in &decididas {
         if s.estado == EstadoSugestao::Aceite {
             clips = tirar(clips, s, a);
         } else if !repor(&mut clips, s) {
@@ -90,7 +100,7 @@ pub fn acertar(p: &Projecto, mudadas: &[String], novos: &[String], a: &Afinacao)
     so_novos.linha_do_tempo = sugerir::montar_linha_do_tempo(&so_novos, a);
     clips.extend(clips_de_video(&so_novos));
     encostar(&mut clips);
-    (por_cima::pousar(clips, &tirados), avisos)
+    (por_cima::pelas_escolhas(p, por_cima::pousar(clips, &tirados, &antes), &decididas), avisos)
 }
 
 #[cfg(test)]

@@ -1,19 +1,23 @@
 // Um plano por cima de quem fala: ouve-se um ficheiro e vê-se outro. O que o põe é `ia/por_cima.rs`; aqui está o que o ecrã faz com ele.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ditas } from "../src/ecras/aula/aula.ts";
 import { comoSeVe, corDoPlano, imagemDoPlano, imagensSeguidas } from "../src/ecras/camaras/camaras.ts";
 import { aparar, clipsDeVideo, dividir, duracaoDoClip, encostar } from "../src/ecras/corte/edicao.ts";
 import type { Clip, Estabilizacao, Projecto } from "../src/ecras/corte/projecto.ts";
 import { continuaDe, imagemEm, type Pedaco } from "../src/ecras/corte/visorTempo.ts";
 import { ondeCai, ondeToca } from "../src/ecras/envato/entrar.ts";
 import { verificacaoFinal } from "../src/ecras/ia/conferirPlanos.ts";
+import { comOsDeCima, trocar } from "../src/ecras/ia/decisoes.ts";
+import { faltaDizer } from "../src/ecras/ia/objectivos.ts";
 import { comPostos } from "../src/ecras/ia/passagens.ts";
 import { comCamaraLenta } from "../src/ecras/ia/publicidade.ts";
 import { edicaoDoVideo, mudados } from "../src/ecras/ia/visto.ts";
-import { estaFirme, imagemDoClip } from "../src/ecras/imagem/doClip.ts";
-import { comMedidos, porMedir } from "../src/ecras/imagem/firme.ts";
+import { comImagem, estaFirme, imagemDoClip } from "../src/ecras/imagem/doClip.ts";
+import { cobreOPlano, comMedidaNova, comMedidos, cresceram, porMedir } from "../src/ecras/imagem/firme.ts";
 import { ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 import { oQueLeva } from "../src/ecras/montar/pronto.ts";
+import { semBruto } from "../src/ecras/montar/semBruto.ts";
 
 const clip = (id: string, bruto_id: string, entrada_ms: number, saida_ms: number, mais: Partial<Clip> = {}): Clip => ({ id, bruto_id, entrada_ms, saida_ms, posicao_ms: 0, velocidade: 1, ...mais });
 const cor = { exposicao: 0.2, contraste: 1, temperatura: 0, tinta: 0, saturacao: 1 };
@@ -117,7 +121,99 @@ test("a IA volta a ver o que passou a estar por cima, e o que se confirma no fim
   assert.deepEqual(v.filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]), [["Lê-se «Marca Inventada»", 4000]]);
 });
 
+test("a palavra a meio da ponta dele não se parte: ouve-se inteira, e onde se ouvia", () => {
+  const palavras = [{ texto: "o", inicio_ms: 2500, fim_ms: 2700 }, { texto: "preço", inicio_ms: 2800, fim_ms: 3400 }, { texto: "certo", inicio_ms: 5700, fim_ms: 6200 }];
+  const com = (clips: Clip[]) => projecto(clips, { corte: { transcricoes: [{ bruto_id: "cara", palavras }], sugestoes: [] }, legendas: { blocos: [], textos: [] } });
+  const [inteiro, partido] = [com([clip("a", "cara", 0, 9000)]), com([clip("a", "cara", 0, 3100), clip("x-p0", "cara", 3100, 6000, { por_cima: { bruto_id: "mesa", inicio_ms: 0, plano: "a" } }), clip("x-d", "cara", 6000, 9000)])];
+  assert.deepEqual(ditas(partido), ditas(inteiro));
+  assert.deepEqual(faltaDizer(partido, { precisa: [{ nome: "o preço", padrao: "preco" }] }), []);
+});
+
 test("o que o vídeo leva conta-o uma vez", () => {
   assert.deepEqual(oQueLeva(projecto(tapado)), ["1 plano por cima de quem fala", "1 plano com a cor acertada"]);
   assert.deepEqual(oQueLeva(projecto(inteiro)), ["1 plano com a cor acertada"]);
+});
+
+// ── Tirar o que está por cima, e voltar a pô-lo ──
+
+type Postos = Parameters<typeof comPostos>[1];
+const escolha = (estado: string) => ({ id: "x", area: "por_cima", titulo: "", estado, trancada: false, clip_ids: ["x-p0"], sugestao_ids: [], ordem: [], por_cima: { bruto_id: "cara", inicio_ms: 3000, fim_ms: 6000, de: { bruto_id: "mesa", inicio_ms: 0, fim_ms: 3000 } } });
+const postos = (clips: Clip[], estado: string) => ({ clips: encostar(clips), decisoes: [escolha(estado)], postos: 0, avisos: [] }) as unknown as Postos;
+/** A fala do princípio ao fim, e com a mesa por cima do meio dela (os nomes são os de `ia/por_cima.rs`). */
+const inteira = [clip("a", "cara", 0, 9000)];
+const aoMeio = [clip("a", "cara", 0, 3000), clip("x-p0", "cara", 3000, 6000, { por_cima: { bruto_id: "mesa", inicio_ms: 0, plano: "a" } }), clip("x-d", "cara", 6000, 9000)];
+const aproxima = (quanto: number, fim_ms: number) => ({ tipo: "aproximar", quanto, inicio_ms: 0, fim_ms, por: "davi" }) as unknown as NonNullable<Projecto["imagem"]["clips"][number]["movimento"]>;
+const medida = (bruto_id: string, de: number, ate: number, mais: Partial<Estabilizacao> = {}): Estabilizacao => ({ ligada: true, forca: 35, bruto_id, pontos: Array.from({ length: (ate - de) / 40 + 1 }, (_, i) => [de + i * 40, 0, 0, 0]), tremor: 0.2, qualidade: "boa", por: "ia", ...mais });
+const comEfeitos = (p: Projecto, m: Record<string, [number, Estabilizacao]>) =>
+  Object.entries(m).reduce((q, [id, [quanto, estabilizar]]) => comImagem(q, id, (i) => ({ ...i, movimento: aproxima(quanto, 3000), estabilizar })), p);
+
+test("tirar e voltar a pôr devolve a cada pedaço os efeitos que tinha", () => {
+  const p = comEfeitos(projecto(aoMeio, { ia: { planos: [], decisoes: [escolha("feita")] } }), { a: [1.3, medida("cara", 0, 3000)], "x-p0": [1.2, medida("mesa", 0, 3000)], "x-d": [1.1, medida("cara", 6000, 9000)] });
+  const efeitos = (q: Projecto) => ["a", "x-p0", "x-d"].map((id) => imagemDoClip(q, id));
+  const sem = comPostos(p, postos(inteira, "desfeita"));
+  assert.equal(imagemDoClip(sem, "a")?.movimento?.quanto, 1.3);
+  assert.deepEqual(efeitos(comPostos(sem, postos(aoMeio, "feita"))), efeitos(p));
+  // Montou-se outra vez e a escolha já não existe: não ficam lá para sempre.
+  assert.deepEqual(comPostos(sem, { ...postos(inteira, ""), decisoes: [] }).imagem.clips.map((x) => x.clip_id), ["a"]);
+});
+
+test("um som posto na fala a seguir continua a tocar no mesmo sítio quando ela volta a ser uma só", () => {
+  const [antes, depois] = [{ clip_id: "a", no_bruto_ms: 1000 }, { clip_id: "x-d", no_bruto_ms: 8000 }];
+  const p = projecto(aoMeio, { sons: [antes, depois], ia: { planos: [], decisoes: [escolha("feita")] } });
+  assert.deepEqual(ondeCai(p, 8000, null, 500), depois);
+  const sem = comPostos(p, postos(inteira, "desfeita"));
+  assert.deepEqual(sem.sons, [antes, { clip_id: "a", no_bruto_ms: 8000 }]);
+  assert.deepEqual(sem.sons.map((s) => ondeToca(sem, s)), [1000, 8000]);
+  // Apagado o plano do som, ele sai com o plano, ainda que o mesmo instante se veja noutro.
+  const dois = projecto([...inteira, clip("b", "cara", 7000, 9000)], { sons: [{ clip_id: "b", no_bruto_ms: 8000 }] });
+  const um = comPostos(dois, { ...postos(inteira, ""), decisoes: [] });
+  assert.equal(ondeToca(um, um.sons[0]), null);
+});
+
+test("sem o bruto que se via por cima, a cara volta com o nome e os efeitos dela", () => {
+  const p = comEfeitos(projecto(aoMeio, { ia: { planos: [], decisoes: [escolha("feita")] } }), { a: [1.1, medida("cara", 0, 3000)], "x-p0": [1.4, medida("mesa", 0, 3000)] });
+  const q = semBruto(p, "mesa");
+  const [a, meio, fim] = clipsDeVideo(q);
+  assert.deepEqual([a, meio, fim].map((c) => [c.bruto_id, c.entrada_ms, c.saida_ms, c.por_cima ?? null]), [["cara", 0, 3000, null], ["cara", 3000, 6000, null], ["cara", 6000, 9000, null]]);
+  assert.ok(meio.id !== "x-p0" && meio.id !== "a", meio.id);
+  assert.deepEqual([a, meio].map((c) => [imagemDoClip(q, c.id)?.movimento?.quanto, imagemDoClip(q, c.id)?.estabilizar?.bruto_id]), [[1.1, "cara"], [1.1, "cara"]]);
+  assert.deepEqual([q.ia.decisoes, q.brutos.map((b) => b.id), imagemDoClip(q, "x-p0")], [[], ["cara"], null]);
+  // Toda tapada: volta com o nome dela.
+  const toda = semBruto(projecto([{ ...aoMeio[1], entrada_ms: 0 }]), "mesa");
+  assert.deepEqual(clipsDeVideo(toda).map((c) => c.id), ["a"]);
+});
+
+test("ao crescer, a fala mede-se outra vez, e o que o Davi escolheu fica", () => {
+  const antes = comEfeitos(projecto(aoMeio, { ia: { planos: [], decisoes: [escolha("feita")] } }), { a: [1, medida("cara", 0, 3000, { por: "davi", forca: 75 })] });
+  assert.deepEqual(cresceram(antes, antes), []);
+  const p = comPostos(antes, postos(inteira, "desfeita"));
+  const [x, ...mais] = cresceram(antes, p);
+  assert.deepEqual([x.clip_id, x.visto.entrada_ms, x.visto.saida_ms, mais.length], ["a", 0, 9000, 0]);
+  const nova = medida("cara", 0, 9000, { ligada: false, forca: 0, por: "", tremor: 0.05 });
+  const de = (q: Projecto) => imagemDoClip(q, "a")!.estabilizar!;
+  const q = comMedidaNova(p, x.clip_id, x.e, nova);
+  assert.deepEqual([de(q).ligada, de(q).forca, de(q).por, cobreOPlano(de(q), clipsDeVideo(q)[0])], [true, 75, "davi", true]);
+  // O que a IA tinha escolhido escolhe-se pelo que treme agora.
+  assert.equal(de(comMedidaNova(p, "a", { ...x.e, por: "ia" }, nova)).ligada, false);
+  assert.deepEqual([de(comMedidaNova(p, "a", { ...x.e, por: "ia" }, { ...nova, tremor: 0.5 }))].map((e) => [e.ligada, e.forca]), [[true, 75]]);
+  // Desligada pelo Davi, não se mede; à vista da IA e a não tremer, mede-se: o resto pode tremer.
+  const com = (e: Partial<Estabilizacao>) => cresceram(antes, comImagem(p, "a", (i) => ({ ...i, estabilizar: { ...i.estabilizar!, ...e } }))).length;
+  assert.deepEqual([com({ ligada: false }), com({ ligada: false, por: "ia" })], [0, 1]);
+});
+
+test("«Desfazer: Guardei 1 plano» tira-o também de cima, e volta com ele", () => {
+  const corte = { id: "s", bruto_id: "mesa", inicio_ms: 0, fim_ms: 3500, tipo: "plano", motivo: "vai por cima de quem fala", texto: "", estado: "aceite" };
+  const guardei = { ...escolha("feita"), id: "g", area: "corte", clip_ids: [], sugestao_ids: ["s"], por_cima: undefined };
+  const outra = { ...escolha("feita"), id: "y", por_cima: { ...escolha("").por_cima, de: { bruto_id: "mesa", inicio_ms: 5000, fim_ms: 7000 } } };
+  const clips = aoMeio.map((c) => (c.id === "x-p0" ? { ...c, cor } : c));
+  const p = projecto(clips, { corte: { transcricoes: [], sugestoes: [corte] }, ia: { planos: [], decisoes: [guardei, escolha("feita"), outra] } });
+  const muda = (q: Projecto) => comOsDeCima(q, trocar(q, "g"));
+  const estados = (q: Projecto) => q.ia.decisoes.map((d) => d.estado);
+  const sem = muda(p);
+  assert.deepEqual([estados(sem), sem.ia.decisoes[1].por_cima!.cor], [["desfeita", "desfeita", "feita"], cor]);
+  assert.deepEqual(estados(muda(sem)), ["feita", "feita", "feita"]);
+  // O que ele já tinha tirado de cima não volta com o corte.
+  const tirado = { ...p, ia: { ...p.ia, decisoes: p.ia.decisoes.map((d) => (d.id === "x" ? { ...d, estado: "desfeita" } : d)) } };
+  assert.deepEqual(estados(muda(muda(tirado))), ["feita", "desfeita", "feita"]);
+  assert.equal(comOsDeCima(p, p), p);
 });

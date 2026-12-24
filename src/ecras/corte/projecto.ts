@@ -274,6 +274,10 @@ export interface PedidoPorCima {
   inicio_ms: number;
   fim_ms: number;
   de: { bruto_id: string; inicio_ms: number; fim_ms: number };
+  /** Só numa escolha desfeita: a cor que o plano tinha, para voltar com ela. */
+  cor?: AjusteDeCor | null;
+  /** Desfez-se com o corte que guardava o plano, e é com ele que volta. */
+  saiu_com_o_corte?: boolean;
 }
 
 /** Espelho de `PlanoQueAbre` em `projecto/ia.rs`: um recorte apertado de um plano, antes de todos os outros. */
