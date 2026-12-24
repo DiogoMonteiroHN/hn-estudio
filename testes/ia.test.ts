@@ -269,7 +269,7 @@ test("a verificação final aponta o sítio no vídeo e nunca dá a cor por cert
   const clip = (bruto_id: string, entrada_ms: number, saida_ms: number, posicao_ms: number) => ({ id: bruto_id + entrada_ms, bruto_id, entrada_ms, saida_ms, posicao_ms, velocidade: 1 });
   const p = {
     linha_do_tempo: { faixas: [{ tipo: "video", clips: [clip("a", 10_000, 12_000, 0), clip("a", 0, 3000, 2000), clip("c", 0, 1000, 5000)] }] },
-    corte: { sugestoes: [], transcricoes: [{ bruto_id: "a", motor: "ElevenLabs Scribe v1", palavras: [{ texto: "flor", inicio_ms: 2800, fim_ms: 3200 }, { texto: "fim", inicio_ms: 12_020, fim_ms: 12_300 }] }] },
+    corte: { sugestoes: [], transcricoes: [{ bruto_id: "a", motor: "ElevenLabs Scribe v1", silencios_ms: [[9000, 10_200]], palavras: [{ texto: "flor", inicio_ms: 2800, fim_ms: 3200 }, { texto: "eu", inicio_ms: 9700, fim_ms: 10_400 }, { texto: "fim", inicio_ms: 12_020, fim_ms: 12_300 }] }] },
     ia: { decisoes: [], planos: [plano("Pétala", "a", { inicio_ms: 0, fim_ms: 5000, desfocado: [{ inicio_ms: 1000, fim_ms: 2000 }, { inicio_ms: 4000, fim_ms: 5000 }] }), plano("Mão", "a", { inicio_ms: 9000, fim_ms: 13_000, marcas_de_outros: ["Gelish"] })] },
   } as unknown as Projecto;
   const maus = verificacaoFinal(p, ficha("tecnica")).filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]);

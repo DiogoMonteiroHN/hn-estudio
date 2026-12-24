@@ -136,14 +136,17 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
     if (preto) v.push({ ok: false, texto: "Há imagem preta no vídeo", aos_ms: noVideo(preto.c, preto.i) });
   }
 
-  // Só com os tempos do Scribe: os do whisper não chegam para isto. 60 ms é a folga de uma consoante.
-  const fiaveis = new Map(p.corte.transcricoes.filter((t) => t.motor.startsWith("ElevenLabs Scribe") && t.palavras.length > 0).map((t) => [t.bruto_id, t.palavras]));
+  // Só com os tempos do Scribe: os do whisper não chegam para isto. 60 ms é a folga de uma consoante. Num silêncio não há palavra nenhuma,
+  // diga o Scribe o que disser: a primeira a seguir a uma pausa comprida traz às vezes 0,3 s dela.
+  const fiaveis = new Map(p.corte.transcricoes.filter((t) => t.motor.startsWith("ElevenLabs Scribe") && t.palavras.length > 0).map((t) => [t.bruto_id, t]));
   if (clips.some((c) => fiaveis.has(c.bruto_id))) {
     conferir(
       clips.flatMap((c) =>
         [c.entrada_ms, c.saida_ms].flatMap((ms) => {
           if (clips.some((x) => (ms === c.saida_ms ? soTapa(c, x) : soTapa(x, c)))) return [];
-          const w = fiaveis.get(c.bruto_id)?.find((x) => ms > x.inicio_ms + 60 && ms < x.fim_ms - 60);
+          const t = fiaveis.get(c.bruto_id);
+          if (t?.silencios_ms?.some(([i, f]) => ms >= i && ms <= f)) return [];
+          const w = t?.palavras.find((x) => ms > x.inicio_ms + 60 && ms < x.fim_ms - 60);
           return w ? [{ ok: false, texto: `Um corte apanha a palavra «${w.texto}» a meio`, aos_ms: noVideo(c, ms) }] : [];
         }),
       ),
