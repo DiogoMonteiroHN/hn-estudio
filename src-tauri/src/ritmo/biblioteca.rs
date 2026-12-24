@@ -134,6 +134,7 @@ pub fn contagem(lista: &Path, caminho: &Path) -> Result<Contagem, String> {
         let _t = disco::trancar();
         disco::ler::<Vec<Item>>(lista)?.into_iter().find(|x| x.id == id && Some((x.tamanho, x.modificado_s)) == agora).and_then(|x| x.contagem)
     };
+    let guardada = guardada.filter(|c| c.versao >= super::VERSAO_DA_CONTAGEM);
     if let Some(c) = guardada {
         return Ok(c);
     }

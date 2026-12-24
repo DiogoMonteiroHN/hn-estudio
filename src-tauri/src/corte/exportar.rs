@@ -697,7 +697,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         }
     };
     // Ambiente entre planos e sons das transições (ritmo::desenho), do tamanho do vídeo.
-    let desenho = desenho::para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, cancelar)?;
+    let desenho = desenho::para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, ficheiro_da_musica.as_deref(), cancelar)?;
     let do_desenho: Vec<&PathBuf> = desenho.ambiente.iter().chain(&desenho.sons).collect();
     // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
     let ambiente = |primeira: usize| desenho.ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
@@ -734,6 +734,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let medir = |entrada: Option<&Path>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
     let com_musica = match musica_da_peca {
         Some(m) => {
+            // Num vídeo de publicidade a música acaba no logótipo, e não com o cartão.
+            let acaba = crate::ritmo::momentos::acaba(p);
             let medir_camara = |antes: &str| {
                 medir(None, &grafo_som(&format!("{}{antes}loudnorm=print_format=json", ambiente(na_medicao))))
             };
@@ -747,9 +749,9 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
                     Some(v) => musica::SomDaCamara::Voz(v),
                     None => musica::SomDaCamara::SemFala(medir_camara("")?),
                 },
-                musica: medir(ficheiro_da_musica.as_deref(), &musica::grafo_da_medida(m, duracao_ms))?,
+                musica: medir(ficheiro_da_musica.as_deref(), &musica::grafo_da_medida(m, acaba.map_or(duracao_ms, |a| a.1)))?,
             };
-            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms)
+            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms, acaba)
         }
         None => String::new(),
     };

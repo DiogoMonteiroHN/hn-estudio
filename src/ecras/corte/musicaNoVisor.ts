@@ -3,6 +3,7 @@
 // O relógio é o do visor (`t`); a música segue-o e só salta quando se afasta dele.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { chaveDosMomentos } from "../ritmo/momentos";
 import type { Musica, Projecto } from "./projecto";
 
 export interface MusicaNoVisor {
@@ -11,6 +12,8 @@ export interface MusicaNoVisor {
   /** trechos com fala na linha do tempo, [início, fim] em ms */
   fala: [number, number][];
   baixar_db: number;
+  /** De quando a quando (ms) desce para acabar no logótipo, num vídeo de publicidade. Quem o decide é ritmo/momentos.rs. */
+  acaba?: [number, number] | null;
 }
 
 /** A descida e a subida à volta da fala, parecidas com as do compressor do exportar. */
@@ -33,8 +36,8 @@ const RELOGIO_PARADO_MS = 250;
 
 export const deDb = (db: number) => 10 ** (db / 20);
 
-/** Quanto do trecho da música toca, em ms: até ao fim da linha do tempo ou do ficheiro. */
-const quantoToca = (m: Musica, total: number) => Math.min(total, m.duracao_ms - m.inicio_no_ficheiro_ms);
+/** Quanto do trecho da música toca, em ms: até ao fim da linha do tempo ou do ficheiro, ou até ao logótipo. */
+const quantoToca = (m: Musica, total: number, acaba: MusicaNoVisor["acaba"]) => Math.min(total, m.duracao_ms - m.inicio_no_ficheiro_ms, acaba?.[1] ?? Infinity);
 
 /** Põe um <audio> a tocar no instante `alvo` (s) do ficheiro, atrás do relógio do visor. Devolve como parar de esperar. */
 export function seguirOVisor(a: HTMLAudioElement, alvo: number): () => void {
@@ -73,11 +76,11 @@ export function haFala(fala: [number, number][], t: number): number {
 }
 
 /** Volume do <audio> (0 a 1) em `t` ms da linha do tempo; 0 fora do que a música toca. */
-export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" | "baixar_db">, t: number, total: number): number {
-  const toca = quantoToca(m, total);
+export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" | "baixar_db" | "acaba">, t: number, total: number): number {
+  const toca = quantoToca(m, total, v.acaba);
   if (t < 0 || t >= toca) return 0;
   const entrada = Math.min(m.entrada_ms, toca / 2);
-  const saida = Math.min(m.saida_ms, toca / 2);
+  const saida = Math.min(v.acaba ? toca - v.acaba[0] : m.saida_ms, toca / 2);
   const suave = Math.min(1, entrada > 0 ? t / entrada : 1, saida > 0 ? (toca - t) / saida : 1);
   return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * haFala(v.fala, t))));
 }
@@ -98,7 +101,7 @@ export function useMusicaNoVisor(o: {
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
   const { voz_db } = projecto.som;
-  const pista = JSON.stringify(projecto.som.musica);
+  const pista = JSON.stringify([projecto.som.musica, chaveDosMomentos(projecto)]);
   const musica = linha_do_tempo.faixas.find((f) => f.tipo === "audio" && !f.mudo && f.musica)?.musica ?? null;
   const comClips = linha_do_tempo.faixas.some((f) => f.tipo === "video" && !f.mudo && f.clips.length > 0);
   const audio = useRef<HTMLAudioElement>(null);
@@ -142,7 +145,7 @@ export function useMusicaNoVisor(o: {
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
-    if (!aTocar || !ligada || !musica || !dados || t >= quantoToca(musica, total)) {
+    if (!aTocar || !ligada || !musica || !dados || t >= quantoToca(musica, total, dados.acaba)) {
       a.pause();
       return;
     }

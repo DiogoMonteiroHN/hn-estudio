@@ -1,14 +1,13 @@
 // Ritmo · A música da peça e os cortes: conta as batidas quando se escolhe uma música, leva os cortes até elas e
 // mostra-as por baixo da linha do tempo. As contas estão em ritmo.ts e, no Rust, em src-tauri/src/ritmo/.
-import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Botao, Cartao, Interruptor } from "../base/componentes";
 import { clipsDeVideo } from "../corte/edicao";
 import { alterarProjecto, type Projecto, type Ritmo } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
-import { porMusica } from "../corte/Musica";
-import { bibliotecaLer, receitasLer, ritmoContar } from "./api";
-import { propostaPara } from "./objectivos";
+import { ePublicidade } from "../imagem/acabamento";
+import { entrarComAMusica, guardarContagem } from "./contar";
 import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA } from "./ritmo";
 import "./ritmo.css";
 
@@ -19,8 +18,6 @@ interface Estado {
   /** Porque é que alguns cortes não foram para a batida. */
   ficaram: string[];
 }
-/** O volume com que uma música entra (modelo.rs): só se muda se ninguém lhe mexeu. */
-const VOLUME_DE_ORIGEM = -10;
 const PARADO: Estado = { aContar: null, erro: null, ficaram: [] };
 const estados = new Map<string, Estado>();
 const ouvintes = new Set<() => void>();
@@ -34,7 +31,7 @@ const ouvir = (f: () => void) => {
 };
 const useEstado = (id: string) => useSyncExternalStore(ouvir, () => estados.get(id) ?? PARADO);
 
-const SEM_BATIDAS: Pick<Ritmo, "ficheiro" | "bpm" | "batidas_ms" | "fortes_ms"> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [] };
+const SEM_BATIDAS: Partial<Ritmo> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [], compassos: [], pausas_ms: [], entradas: [], inicio_por: null };
 
 /**
  * Não mostra nada. Vive na coluna da IA, que está sempre montada (a linha do tempo esconde-se com a escolha da música
@@ -49,40 +46,27 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
   const { erro } = useEstado(id);
   const falhou = erro?.caminho === caminho;
   const aoAbrir = useRef({ caminho, cortado: clipsDeVideo(projecto).length > 0 });
-  const { encaixar } = edicao;
+  const { encaixar, transformar } = edicao;
 
   useEffect(() => {
     if (!porContar || falhou || !caminho || estados.get(id)?.aContar === caminho) return;
     mudarEstado(id, { aContar: caminho, erro: null, ficaram: [] });
     const soContar = aoAbrir.current.caminho === caminho && aoAbrir.current.cortado;
-    ritmoContar(caminho)
-      .then(async ({ onda: _, ...c }) => {
-        // O que se sabe da origem dela; sem nada guardado, vale o que a receita trouxe.
-        const item = (await bibliotecaLer().catch(() => [])).find((x) => x.caminho === caminho);
-        // A contagem guarda-se à parte dos cortes: desfazer os cortes não a deita fora. Pelo ficheiro, porque entretanto
-        // pode ter-se saído do Montar. Se se escolheu outra música, esta contagem já não serve.
-        let ligar = false;
-        // A receita escolhida (ou, sem nenhuma, a deste objectivo) pode dizer que não se corta nas batidas, e a que volume fica.
-        const receitas = await receitasLer().catch(() => []);
-        const p = await alterarProjecto(ficheiro, id, (p) => {
-          if (musicaDe(p)?.caminho !== caminho) return p;
-          const primeira = p.ritmo.ficheiro === null;
-          const r = receitas.find((x) => x.id === (p.ritmo.receita_id ?? propostaPara(p)?.receita));
-          ligar = !soContar && (primeira ? r?.encaixar !== false : p.ritmo.encaixar);
-          const m = musicaDe(p);
-          if (!soContar && primeira && m && r?.volume_db != null && m.volume_db === VOLUME_DE_ORIGEM) p = porMusica(p, { ...m, volume_db: r.volume_db });
-          const de = { origem: item?.origem ?? p.ritmo.origem, licenca: item?.licenca ?? p.ritmo.licenca };
-          return { ...p, ritmo: { ...p.ritmo, ...c, ...de, ficheiro: caminho } };
-        });
-        if (!p || !ligar) return { ficaram: [] };
-        return encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } }));
+    guardarContagem(ficheiro, id, caminho, soContar)
+      .then(async (ligar) => {
+        if (!ligar) return { ficaram: [] };
+        const e = await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } }));
+        // Outra música num vídeo já acabado: volta a entrar com a gama.
+        const p = await alterarProjecto(ficheiro, id, (x) => x);
+        if (p?.som.momentos && ePublicidade(p)) await entrarComAMusica(ficheiro, id, { transformar }, false);
+        return e;
       })
       .then((e) => mudarEstado(id, { ficaram: e.ficaram }))
       .catch((e) => mudarEstado(id, { erro: { caminho, mensagem: String(e) } }))
       .finally(() => {
         if (estados.get(id)?.aContar === caminho) mudarEstado(id, { aContar: null });
       });
-  }, [id, ficheiro, caminho, porContar, falhou, encaixar]);
+  }, [id, ficheiro, caminho, porContar, falhou, encaixar, transformar]);
 
   // Tirou-se a música: os cortes voltam ao que eram.
   const semMusica = caminho === null && projecto.ritmo.ficheiro !== null;
@@ -138,8 +122,9 @@ const Tracos = memo(function Tracos({ batidas, total }: { batidas: ReturnType<ty
 });
 
 /** Separador Som: quem manda nos cortes, e acertar a contagem quando ela se engana. */
-export function CortesComAMusica({ projecto, edicao }: NoMontar) {
+export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
   const { ritmo } = projecto;
+  const [dito, setDito] = useState<string | null>(null);
   const { aContar, erro } = useEstado(projecto.id);
   const musica = musicaDe(projecto);
   if (!musica) return null;
@@ -157,6 +142,7 @@ export function CortesComAMusica({ projecto, edicao }: NoMontar) {
     void edicao
       .encaixar("Começar na batida", false, (p) => ({
         ...p,
+        ritmo: { ...p.ritmo, inicio_por: "davi" },
         linha_do_tempo: {
           ...p.linha_do_tempo,
           faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: ms } } : f)),
@@ -164,6 +150,10 @@ export function CortesComAMusica({ projecto, edicao }: NoMontar) {
       }))
       .then((e) => mudarEstado(projecto.id, { ficaram: e.ficaram }))
       .catch(() => undefined);
+  const comAGama = () =>
+    void entrarComAMusica(caminho, projecto.id, edicao, true)
+      .then(({ comeco: c, porque }) => setDito(c ? `A música entra com força ${c.cai_em === "gama" ? "quando aparece a gama" : "no logótipo"}, aos ${(c.ms / 1000).toFixed(1).replace(".", ",")} s.` : `A música ficou como estava: ${porque}.`))
+      .catch((e) => setDito(`Não ficou feito: ${String(e)}`));
 
   if (aContar === musica.caminho) {
     return <Cartao titulo="Cortes com a música"><p className="mut" role="status">A contar as batidas de «{musica.nome}»…</p></Cartao>;
@@ -205,8 +195,10 @@ export function CortesComAMusica({ projecto, edicao }: NoMontar) {
           <div className="corte-linha">
             {inicio !== forte && <Botao onClick={() => comecarNaForte(forte)}>Começar na primeira batida forte</Botao>}
             {inicio !== 0 && <Botao onClick={() => comecarNaForte(0)}>Tocar desde o início</Botao>}
+            {ePublicidade(projecto) && <Botao onClick={comAGama} title="Escolhe onde a música começa, para ela entrar com força no último plano">A gama entra com a música</Botao>}
           </div>
         )}
+        {dito && <p className="mut" role="status">{dito}</p>}
         <details className="corte-definicoes">
           <summary>A batida está enganada?</summary>
           <div className="corte-linha">

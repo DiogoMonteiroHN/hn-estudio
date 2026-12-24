@@ -1,10 +1,11 @@
 // Ritmo · Som, em Profissional: equalizador de 4 bandas, compressor, «s», eco e descida da música, por pista.
 // Os filtros são do ffmpeg (src-tauri/src/corte/som.rs) e o ficheiro tratado é o mesmo no visor e na exportação.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import { Regua } from "../corte/Musica";
 import type { Pista, Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
+import { useRascunho } from "./rascunho";
 import { BANDAS, ganhoEm, GANHO_MAXIMO, hzDe, neutra, PISTA_NEUTRA, xDe } from "./som";
 import "./ritmo.css";
 
@@ -13,8 +14,6 @@ const PISTAS: { id: Nome; nome: string }[] = [
   { id: "voz", nome: "Voz" },
   { id: "musica", nome: "Música" },
 ];
-/** Tratar o som leva segundos: só se pede quando a mão pára. */
-const ESPERA_MS = 500;
 
 const dbs = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${String(Math.abs(v)).replace(".", ",")} dB`;
 const pct = (v: number) => (v === 0 ? "desligado" : `${v}%`);
@@ -23,7 +22,7 @@ export function SomProfissional({ projecto, edicao, alterar }: NoMontar) {
   const [nome, setNome] = useState<Nome>("voz");
   const musica = projecto.linha_do_tempo.faixas.find((f) => f.musica)?.musica ?? null;
   const guardada = projecto.som[nome] ?? PISTA_NEUTRA;
-  const { pista, mudar } = useRascunho(nome, guardada, (n, p) => {
+  const { valor: pista, mudar } = useRascunho(nome, guardada, (n, p) => {
     void edicao.editar(`Som: ${n === "voz" ? "voz" : "música"}`, (x: Projecto) => ({ ...x, som: { ...x.som, [n]: p } })).catch(() => undefined);
   });
   const naBanda = (i: number, g: number) => mudar({ ...pista, eq: pista.eq.map((x, k) => (k === i ? g : x)) as Pista["eq"] });
@@ -77,39 +76,6 @@ export function SomProfissional({ projecto, edicao, alterar }: NoMontar) {
       </div>
     </Cartao>
   );
-}
-
-/** O que se está a mexer vê-se logo; ao projecto só vai quando a mão pára, ou ao sair daqui. */
-function useRascunho(nome: Nome, guardada: Pista, guardar: (n: Nome, p: Pista) => void) {
-  const [rascunho, setRascunho] = useState<{ nome: Nome; pista: Pista } | null>(null);
-  const porGuardar = useRef<{ nome: Nome; pista: Pista } | null>(null);
-  const gravar = useRef(guardar);
-  gravar.current = guardar;
-  const despejar = useRef(() => {
-    const x = porGuardar.current;
-    porGuardar.current = null;
-    if (x) gravar.current(x.nome, x.pista);
-  });
-  useEffect(() => {
-    if (!rascunho) return;
-    porGuardar.current = rascunho;
-    const t = setTimeout(() => despejar.current(), ESPERA_MS);
-    return () => clearTimeout(t);
-  }, [rascunho]);
-  // Mudou de pista ou desfez-se: vale o que está no projecto.
-  const chave = JSON.stringify(guardada);
-  useEffect(() => {
-    if (!porGuardar.current) setRascunho(null);
-  }, [chave]);
-  useEffect(() => {
-    const d = despejar.current;
-    return () => {
-      d();
-      setRascunho(null);
-    };
-  }, [nome]);
-  const pista = rascunho?.nome === nome ? rascunho.pista : guardada;
-  return { pista, mudar: (p: Pista) => setRascunho({ nome, pista: p }) };
 }
 
 const [L, A] = [300, 130];

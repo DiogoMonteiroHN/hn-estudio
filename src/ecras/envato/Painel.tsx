@@ -123,7 +123,7 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
         const antes = musicaDe(p);
         // Trocar de música mantém os volumes que o Davi já afinou.
         const q = porMusica(p, antes ? { ...antes, caminho: nova.caminho, nome: nova.nome, duracao_ms: nova.duracao_ms, inicio_no_ficheiro_ms: 0 } : nova);
-        return { ...q, ritmo: { ...q.ritmo, origem: "envato", ...d } };
+        return { ...q, ritmo: { ...q.ritmo, origem: "envato", inicio_por: null, ...d } };
       });
       return `«${nome}» é agora a música do vídeo. «Desfazer» volta à de antes.`;
     }

@@ -220,6 +220,12 @@ export interface Ritmo {
   bpm: number | null;
   batidas_ms: number[];
   fortes_ms: number[];
+  /** O volume (dB) de cada compasso, de quando a quando a música se cala, e onde entra com força (`ritmo/partes.rs`). */
+  compassos?: { ms: number; db: number }[];
+  pausas_ms?: [number, number][];
+  entradas?: { ms: number; forca: number }[];
+  /** Quem escolheu onde a música começa. Sem isto, um início que não seja o do ficheiro é do Davi. */
+  inicio_por?: "montagem" | "davi" | null;
   manda: QuemManda;
   /** Os cortes seguem as batidas (`ritmo/encaixe.rs`). */
   encaixar: boolean;
@@ -590,6 +596,20 @@ export interface Som {
   musica: Pista;
   /** O som da sala continua de um plano para o outro (ritmo/desenho.rs) */
   ambiente: boolean;
+  /** Os sons próprios de um vídeo de publicidade (ritmo/momentos.rs). Sem isto, ainda ninguém os pôs e não há nenhum. */
+  momentos?: Momentos | null;
+}
+
+type SomLigado = Transicao["som"];
+export interface Momentos {
+  /** a luz a acender, no princípio */
+  luz: SomLigado;
+  /** o último plano a entrar: a gama toda */
+  gama: SomLigado;
+  /** o logótipo, no cartão do fim */
+  logotipo: SomLigado;
+  /** a música acaba numa batida, no logótipo, em vez de descer devagar */
+  fecho_da_musica: boolean;
 }
 
 export interface Pista {

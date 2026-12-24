@@ -205,6 +205,30 @@ pub struct Som {
     /// O som da sala continua de um plano para o outro (`ritmo::desenho`). Ligado nos projectos novos.
     #[serde(default)]
     pub ambiente: bool,
+    /// Os sons próprios de um vídeo de publicidade. `null` = ainda ninguém os pôs, e não há nenhum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub momentos: Option<Momentos>,
+}
+
+/// O que soa num vídeo de publicidade além da música (`ritmo::momentos`). O sítio de cada um não se guarda: vem da linha do tempo.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Momentos {
+    /// A luz a acender, no princípio.
+    pub luz: super::imagem::SomDaTransicao,
+    /// O último plano a entrar: a gama toda.
+    pub gama: super::imagem::SomDaTransicao,
+    /// O logótipo, no cartão do fim.
+    pub logotipo: super::imagem::SomDaTransicao,
+    /// A música acaba numa batida, no logótipo, em vez de descer devagar.
+    pub fecho_da_musica: bool,
+}
+
+impl Default for Momentos {
+    fn default() -> Self {
+        let som = super::imagem::SomDaTransicao::default;
+        Momentos { luz: som(), gama: som(), logotipo: som(), fecho_da_musica: true }
+    }
 }
 
 /// Equalizador, compressor, «s» e eco de uma pista (separador Som, Profissional). Tudo a 0 = não muda.

@@ -1,7 +1,7 @@
 // Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
-// frases e o cartão da marca no fim. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as
-// transições se pagam, e com a luz de publicidade não as há: os cortes são secos e a câmara anda devagar (`publicidade.ts`).
-// O que falhar fica por fazer e diz-se: a montagem já está feita.
+// frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
+// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as transições se pagam, e com a luz de publicidade não as há: os
+// cortes são secos e a câmara anda devagar (`publicidade.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
@@ -13,7 +13,11 @@ import { fechoPorTocar } from "../motion/fecho";
 import { desenharEGuardar, logoDoFecho, porDesenhar, type DaMarca } from "../motion/Motion";
 import { comFrasesDaIa } from "../motion/pecas";
 import { desenharPecas } from "../motion/PecasEntrePartes";
+import { ritmoMomentos } from "../ritmo/api";
+import { entrarComAMusica, guardarContagem } from "../ritmo/contar";
+import { comMomentosNovos, QUAIS } from "../ritmo/momentos";
 import { propostaPara } from "../ritmo/objectivos";
+import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens } from "./api";
 import { fichaDe } from "./fichas";
@@ -38,7 +42,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const feito: string[] = [];
   const avisos: string[] = [];
   let custou = 0;
-  const { editar } = edicaoDe(caminho, id);
+  const { editar, encaixar, transformar } = edicaoDe(caminho, id);
   const deAgora = async () => {
     const p = await alterarProjecto(caminho, id, (x) => x);
     if (!p) throw new Error("o ficheiro já é de outra peça");
@@ -62,6 +66,13 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const agora = await deAgora();
   const publicidade = ePublicidade(agora);
   if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+  // Se a música ainda não se tinha contado, os cortes vão às batidas já: o resto põe-se em cima deles.
+  const musica = musicaDe(agora);
+  if (publicidade && musica && !contadas(agora)) {
+    await passo("A contar as batidas da música", "Não contei as batidas da música", async () => {
+      if (await guardarContagem(caminho, id, musica.caminho, false)) await encaixar("Cortes com a música", false, (q) => ({ ...q, ritmo: { ...q.ritmo, encaixar: true } }));
+    });
+  }
 
   if (a.parou?.()) return { feito, avisos, custou };
   a.dizer?.("A tirar o tremor dos planos");
@@ -129,6 +140,24 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       else if (falta) avisos.push(falta);
     });
   }
+  // Depois do cartão: é aí que se sabe quando entra o logótipo.
+  if (publicidade) {
+    if (musica) {
+      await passo("A pôr a gama a entrar com a música", "A música ficou a começar onde estava", async () => {
+        const { comeco } = await entrarComAMusica(caminho, id, { transformar }, false);
+        if (comeco) feito.push(comeco.cai_em === "gama" ? "A gama entra quando a música entra com força" : "O logótipo entra quando a música entra com força");
+      });
+    }
+    await passo("A pôr os sons próprios", "Os sons próprios ficaram por pôr", async () => {
+      await editar("Sons próprios e fecho da música", comMomentosNovos);
+      const p = await deAgora();
+      const onde = await ritmoMomentos(p);
+      const soam = QUAIS.filter((x) => p.som.momentos?.[x.id].ligado && onde[x.id].ms !== null).map((x) => x.lista);
+      if (soam.length > 0) feito.push(`Som próprio ${soam.join(", ").replace(/, ([^,]*)$/, " e $1")}`);
+      if (p.som.momentos?.fecho_da_musica && onde.fecho_da_musica.ms !== null) feito.push("A música acaba no logótipo");
+    });
+  }
+  if (ficha.acabamento === "publicidade" && !musicaDe(await deAgora())) avisos.push("O vídeo não tem música: escolhe uma em «Estilo e música»");
   return { feito, avisos, custou };
 }
 

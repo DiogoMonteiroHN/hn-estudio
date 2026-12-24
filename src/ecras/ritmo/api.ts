@@ -1,6 +1,6 @@
 // Ritmo · chamadas ao Rust (src-tauri/src/ritmo/).
 import { invoke } from "@tauri-apps/api/core";
-import type { Clip, EstiloLegendas, Musica, Projecto, QuemManda, Ritmo, Som, Traducao } from "../corte/projecto";
+import type { Clip, EstiloLegendas, Momentos, Musica, Projecto, QuemManda, Ritmo, Som, Traducao } from "../corte/projecto";
 
 export interface Contagem {
   ficheiro: string;
@@ -8,6 +8,10 @@ export interface Contagem {
   /** Vazio = não tem batida que se siga. */
   batidas_ms: number[];
   fortes_ms: number[];
+  compassos: NonNullable<Ritmo["compassos"]>;
+  pausas_ms: NonNullable<Ritmo["pausas_ms"]>;
+  entradas: NonNullable<Ritmo["entradas"]>;
+  versao: number;
   /** O desenho do som, 0 a 1. */
   onda: number[];
 }
@@ -52,6 +56,17 @@ export interface Encaixe {
 }
 /** Leva os cortes às batidas. Sem `aPedido`, uma linha do tempo editada à mão fica como está. */
 export const ritmoEncaixar = (projecto: Projecto, aPedido: boolean) => invoke<Encaixe>("ritmo_encaixar", { projecto, aPedido });
+/** Onde a música deve começar para entrar com força na gama ou no logótipo (`ritmo/entrada.rs`), com os cortes acertados a ela, ou porque fica como está. */
+export interface Comeco {
+  inicio_ms: number;
+  entrada_ms: number;
+  cai_em: "gama" | "logotipo";
+  ms: number;
+}
+export const ritmoEntrada = (projecto: Projecto, aPedido: boolean) => invoke<{ comeco: Comeco | null; encaixe: Encaixe | null; porque: string | null }>("ritmo_entrada", { projecto, aPedido });
+/** Quando soa cada som próprio de um vídeo de publicidade, ou porque não se ouve (`ritmo/momentos.rs`). */
+export type OndeSoa = Record<keyof Momentos, { ms: number | null; porque: string | null }>;
+export const ritmoMomentos = (projecto: Projecto) => invoke<OndeSoa>("ritmo_momentos", { projecto });
 /** A pasta onde o Davi descarrega (espelho de `ritmo/vigia.rs`). */
 export interface PastaVigiada {
   pasta: string | null;

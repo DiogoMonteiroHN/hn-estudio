@@ -122,6 +122,8 @@ pub fn run() {
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
             ritmo::encaixe::ritmo_acabar, // ritmo
+            ritmo::entrada::ritmo_entrada, // ritmo
+            ritmo::momentos::ritmo_momentos, // ritmo
             ritmo::biblioteca::biblioteca_ler, // ritmo
             ritmo::biblioteca::biblioteca_juntar, // ritmo
             ritmo::biblioteca::biblioteca_responder, // ritmo

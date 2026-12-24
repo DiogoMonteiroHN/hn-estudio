@@ -106,7 +106,7 @@ fn trecho(m: &Musica, duracao_ms: i64) -> (i64, i64) {
     (inicio, duracao_ms.min(m.duracao_ms - inicio).max(1))
 }
 
-/// Grafo que mede o volume do trecho da música (entrada 0), para o `loudnorm` escrever o JSON.
+/// Grafo que mede o volume do trecho da música (entrada 0), para o `loudnorm` escrever o JSON. `duracao_ms` = até onde ela toca.
 pub fn grafo_da_medida(m: &Musica, duracao_ms: i64) -> String {
     let (inicio, toca) = trecho(m, duracao_ms);
     format!("[0:a]atrim=start={}:end={},loudnorm=print_format=json[aout]", seg(inicio), seg(inicio + toca))
@@ -176,16 +176,22 @@ fn com_a_voz(m: &Musica, camara: SomDaCamara, voz_db: f64) -> Musica {
     Musica { volume_db: abaixo_da_voz(m.volume_db, voz_db), ..m.clone() }
 }
 
+/// O volume (dB) a dar a uma música medida em `lufs` para ficar como fica no vídeo: o de `mistura`, para quem precisa dela à parte.
+pub(crate) fn volume_na_peca(m: &Musica, lufs: Option<f64>, com_voz: bool, voz_db: f64) -> f64 {
+    ganho(lufs) + if com_voz { abaixo_da_voz(m.volume_db, voz_db) } else { 0.0 }
+}
+
 /// O que vai entre o som dos clips e o volume final: `[ac]` + isto + `loudnorm…`. `k` = entrada da música no ffmpeg.
-pub fn antes_do_volume(m: &Musica, medidas: Medidas, voz_db: f64, k: usize, duracao_ms: i64) -> String {
+/// `acaba` = de quando a quando a música desce para acabar antes do fim do vídeo (`ritmo::momentos::acaba`), em vez da saída suave dela.
+pub fn antes_do_volume(m: &Musica, medidas: Medidas, voz_db: f64, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>) -> String {
     let m = &com_a_voz(m, medidas.camara, voz_db);
-    format!("anull[voz];{};[com_musica]", mistura(m, medidas, k, duracao_ms, "voz", "com_musica"))
+    format!("anull[voz];{};[com_musica]", mistura(m, medidas, k, duracao_ms, acaba, "voz", "com_musica"))
 }
 
 /// Pedaço do grafo: junta a música (entrada `k` do ffmpeg) à voz `[voz]` e devolve `[saida]`, com a duração da voz.
 /// `duracao_ms` = duração da linha do tempo. O `loudnorm` do volume final vem a seguir a `[saida]`.
-fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, voz: &str, saida: &str) -> String {
-    let (inicio, toca) = trecho(m, duracao_ms);
+fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>, voz: &str, saida: &str) -> String {
+    let (inicio, toca) = trecho(m, acaba.map_or(duracao_ms, |a| a.1.min(duracao_ms)));
     let abaixo = m.volume_db.min(VOLUME_MAXIMO_DB);
     let (ganho_camara, ganho_musica) = match medidas.camara {
         SomDaCamara::Voz(v) => (ganho(Some(v)), ganho(medidas.musica) + abaixo),
@@ -194,7 +200,7 @@ fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, voz: &str, s
     };
     // Numa peça curta a entrada e a saída não se sobrepõem.
     let entrada = m.entrada_ms.clamp(0, toca / 2);
-    let saida_suave = m.saida_ms.clamp(0, toca / 2);
+    let saida_suave = acaba.map_or(m.saida_ms, |a| toca - a.0).clamp(0, toca / 2);
     let mut f = format!(
         "[{k}:a]atrim=start={}:end={},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume={:.2}dB",
         seg(inicio),
@@ -245,6 +251,8 @@ pub struct MusicaNoVisor {
     /// Trechos com fala na linha do tempo (ms), onde a música desce `baixar_db`. Vazio = peça sem fala.
     pub fala: Vec<(i64, i64)>,
     pub baixar_db: f64,
+    /// De quando a quando desce para acabar no logótipo (ms). `None` = acaba com o vídeo, com a saída suave dela.
+    pub acaba: Option<(i64, i64)>,
 }
 
 /// O ficheiro a tocar e a exportar: o do Davi ou, com o som profissional da música ligado, o tratado.
@@ -296,11 +304,12 @@ pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path
     Ok(final_)
 }
 
-/// Volume (LUFS) de um ficheiro da cache depois de um filtro. Fica em memória: pergunta-se a cada corte decidido.
-pub(super) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
+/// Volume (LUFS) de um ficheiro depois de um filtro. Fica em memória: pergunta-se a cada corte decidido.
+pub(crate) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
     use std::collections::HashMap;
     static MEDIDAS: std::sync::Mutex<Option<HashMap<String, Option<f64>>>> = std::sync::Mutex::new(None);
-    let chave = format!("{}|{grafo}", ficheiro.display());
+    let feito = std::fs::metadata(ficheiro).ok().map(|m| (m.len(), m.modified().ok()));
+    let chave = format!("{}|{feito:?}|{grafo}", ficheiro.display());
     let trancar = || MEDIDAS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(v) = trancar().get_or_insert_with(HashMap::new).get(&chave) {
         return *v;
@@ -371,7 +380,8 @@ pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>,
         return Ok(None);
     }
     let caminho = copia(pasta, m, &p.som.musica)?;
-    let volume = medir(&caminho, &grafo_da_medida(m, duracao_ms)).unwrap_or(REFERENCIA_LUFS);
+    let acaba = crate::ritmo::momentos::acaba(p);
+    let volume = medir(&caminho, &grafo_da_medida(m, acaba.map_or(duracao_ms, |a| a.1))).unwrap_or(REFERENCIA_LUFS);
     let fala = trechos_de_fala(&super::legendas::palavras_na_linha_do_tempo(p), duracao_ms);
     let voz = if fala.is_empty() { None } else { e_voz(voz_nas_copias(pasta, p)?) };
     Ok(Some(MusicaNoVisor {
@@ -383,6 +393,7 @@ pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>,
         },
         fala: if voz.is_some() { fala } else { vec![] },
         baixar_db: m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1),
+        acaba,
     }))
 }
 
@@ -429,7 +440,7 @@ mod testes {
         ffmpeg(&["-f", "lavfi", "-i", "sine=f=300:r=48000:d=10.65", "-ac", "2", voz.to_str().unwrap()]);
         for (duracao, camara) in [(30, SomDaCamara::Voz(-20.0)), (4, SomDaCamara::Voz(-20.0)), (30, SomDaCamara::SemFala(None))] {
             ffmpeg(&["-f", "lavfi", "-i", &format!("sine=f=5000:r=44100:d={duracao}"), mus.to_str().unwrap()]);
-            let g = antes_do_volume(&musica(&mus, duracao * 1000), Medidas { camara, musica: Some(-20.0) }, 0.0, 1, 10_650);
+            let g = antes_do_volume(&musica(&mus, duracao * 1000), Medidas { camara, musica: Some(-20.0) }, 0.0, 1, 10_650, None);
             let ambiente = crate::ritmo::desenho::juntar(0, "ambiente");
             let g = format!("[0:a]{ambiente}{g}volume=0dB,aresample=192000,alimiter=limit=0.8:level=false,aresample=48000[o]");
             ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[o]", "-c:a", "pcm_s16le", sai.to_str().unwrap()]);
@@ -468,7 +479,7 @@ mod testes {
     fn baixa_debaixo_da_voz_e_entra_e_sai_suave() {
         let (pasta, voz, mus) = sons("baixar");
         let out = pasta.join("mistura.wav");
-        let g = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, "0:a", "s");
+        let g = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, "0:a", "s");
         ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
         let (sozinha, com_voz, depois) = (musica_em(&out, 2.0, 3.8), musica_em(&out, 5.0, 7.8), musica_em(&out, 9.2, 9.9));
         let desceu = sozinha - com_voz;
@@ -485,7 +496,7 @@ mod testes {
     fn volume_final_a_menos_14_com_a_musica() {
         let (pasta, voz, mus) = sons("lufs");
         let out = pasta.join("final.wav");
-        let base = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, "0:a", "s");
+        let base = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, "0:a", "s");
         // As mesmas duas passagens do exportar.rs: medir e aplicar.
         let entradas = ["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex"];
         let g1 = format!("{base};[s]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[o]");
@@ -508,7 +519,7 @@ mod testes {
         let out = pasta.join("m.wav");
         let mut m = musica(&mus, 20_000);
         m.inicio_no_ficheiro_ms = 17_000; // só sobram 3 s de música para 12 s de vídeo
-        let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, "0:a", "s");
+        let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, None, "0:a", "s");
         ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
         assert!((ler(&out).unwrap().duracao_ms - 12_000).abs() < 60);
         assert!(musica_em(&out, 9.0, 11.0) < -70.0, "a música já acabou");

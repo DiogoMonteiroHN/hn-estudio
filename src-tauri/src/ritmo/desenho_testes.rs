@@ -63,7 +63,7 @@ fn a_faixa_tem_o_tamanho_do_video_e_o_som_no_sitio() {
         assert!(r.success());
     }
     let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
-    let f = para_exportar(&p, &exportar::clips_de_video(&p), 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), &AtomicBool::new(false)).unwrap();
+    let f = para_exportar(&p, &exportar::clips_de_video(&p), 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), None, &AtomicBool::new(false)).unwrap();
     assert!(f.sons.is_none());
     let s = ler_trecho(&f.ambiente.unwrap(), 0, 9000).unwrap();
     assert_eq!(s.len(), 4 * TAXA);
@@ -105,4 +105,36 @@ fn o_silencio_antes_do_corte_nunca_cala_quem_fala() {
     let mut p = com_transicao("aproximacao", &[]);
     p.corte.transcricoes.clear();
     assert!(silencios(&sons_de(&p)).is_empty());
+}
+
+/// Num vídeo de publicidade sem voz, o som de uma transição segue a música à volta dela. Nos outros vídeos sai como sempre saiu.
+#[test]
+fn sem_voz_o_som_da_transicao_acerta_se_pela_musica_so_na_publicidade() {
+    let d = std::env::temp_dir().join(format!("hn-desenho-{}", crate::projecto::novo_id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let f = d.join("m.wav");
+    let forca = |aqui: f64, longe: f64, publicidade: bool| {
+        // O corte é aos 2 s: a música está a `aqui` do 1.º ao 3.º segundo e a `longe` no resto.
+        let som = format!("aevalsrc='if(between(t,1,3),{aqui},{longe})*sin(2*PI*440*t)':s=48000:d=9");
+        let r = ferramentas::comando("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &som, "-ac", "2"]).arg(&f).status().unwrap();
+        assert!(r.success());
+        let mut p = com_transicao("movimento", &[]);
+        musica::definir(&mut p, Some(musica::ler(&f).unwrap()));
+        if publicidade {
+            p.imagem.acabamento = Some(crate::projecto::imagem::Acabamento { cena: 60.0, ..Default::default() });
+            p.som.momentos = Some(crate::projecto::Momentos::default());
+            for m in p.som.momentos.iter_mut().flat_map(|m| [&mut m.luz, &mut m.gama, &mut m.logotipo]) {
+                m.ligado = false;
+            }
+        }
+        let clips = exportar::clips_de_video(&p);
+        let fala = onde_se_fala(&p, &clips, 4000);
+        let plano = momentos::plano(&p, &clips, &fala, false);
+        let v = sons_por_cima(&p, &passagens(&p, &fala), &plano, Some(&f), &fala).unwrap();
+        20.0 * v.iter().map(|x| sons::mais_alto(&x.som)).fold(0f32, f32::max).log10()
+    };
+    let (alta, baixa) = (forca(0.3, 0.05, true), forca(0.05, 0.3, true));
+    assert!(alta > baixa + 8.0, "com a música alta no corte {alta}, com ela baixa {baixa}");
+    assert_eq!(forca(0.3, 0.05, false), forca(0.05, 0.3, false), "sem a luz de publicidade não olha para a música");
+    std::fs::remove_dir_all(d).unwrap();
 }

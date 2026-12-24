@@ -40,6 +40,7 @@ percorreu.
 | Escolher o plano na Cor | lista própria | linha do tempo (diz quais têm a cor ajustada) | e2e |
 | Limpar o ruído, realçar, volume da voz, aviso de sala ruidosa, som antes e depois | Áudio | Montar · Som | e2e |
 | Música: escolher, trocar, tirar, mudo, volumes, entrada e saída | Corte e Áudio | Montar · Som (entrada, saída e baixar em Profissional) | e2e |
+| Sons do vídeo: os das transições e, num vídeo de publicidade, a luz, a gama e o logótipo, com a música a acabar nele; e pô-la a entrar com a gama | novo | Montar · Som | testes, ensaio |
 | Título, nome em baixo, fecho com logo | Motion | Montar · Texto | e2e |
 | Capa: fotograma, propostas, modelos, destaque, logo, guia, grelha, guardar | Capa | Montar · Capa | e2e |
 | Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |

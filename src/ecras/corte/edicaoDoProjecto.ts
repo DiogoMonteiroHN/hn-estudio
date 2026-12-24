@@ -26,7 +26,7 @@ const OUTRA_PECA = "O ficheiro do projecto já é de outra peça; esta mudança 
 const baseDe = (p: Projecto) => JSON.stringify([p.linha_do_tempo, p.ritmo, p.imagem]);
 const aceites = (p: Projecto) => new Set(p.corte.sugestoes.filter((s) => s.estado === "aceite").map((s) => s.id));
 
-const comEncaixe = (p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto => ({
+export const comEncaixe = (p: Projecto, e: Pick<Encaixe, "clips" | "acertos">): Projecto => ({
   ...comClips(p, e.clips, p.linha_do_tempo.editada_a_mao),
   ritmo: { ...p.ritmo, acertos: e.acertos },
 });

@@ -13,6 +13,16 @@ pub struct Ritmo {
     pub batidas_ms: Vec<i64>,
     /// As batidas fortes (primeira de cada compasso); estão também em `batidas_ms`.
     pub fortes_ms: Vec<i64>,
+    /// O volume de cada compasso, onde a música se cala e onde entra com força (`ritmo::partes`). Também no ficheiro.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub compassos: Vec<Compasso>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pausas_ms: Vec<[i64; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entradas: Vec<Entrada>,
+    /// Quem escolheu onde a música começa: `montagem` ou `davi` (aí não se mexe). Sem isto, um início que não seja o do ficheiro é do Davi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inicio_por: Option<String>,
     pub manda: QuemManda,
     /// Os cortes seguem as batidas (`ritmo::encaixe`).
     pub encaixar: bool,
@@ -32,6 +42,22 @@ pub struct Ritmo {
     pub fontes: Vec<Fonte>,
     /// Outros vídeos a tirar deste projecto: inícios e línguas (`ritmo::versoes`).
     pub versoes: Versoes,
+}
+
+/// Um compasso da música: onde começa e o volume médio dele (dBFS).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Compasso {
+    pub ms: i64,
+    pub db: f32,
+}
+
+/// Onde a música entra com força, e quanto ela cresce aí (dB, já sem o que esta música cresce em qualquer compasso).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Entrada {
+    pub ms: i64,
+    pub forca: f32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

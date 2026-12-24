@@ -6,12 +6,16 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::corte::ferramentas;
+use crate::projecto::ritmo::{Compasso, Entrada};
 
 pub mod batidas;
 pub mod biblioteca;
 pub mod desenho;
 pub mod disco;
 pub mod encaixe;
+pub mod entrada;
+pub mod momentos;
+pub mod partes;
 pub mod receitas;
 pub mod sons;
 pub mod traduzir;
@@ -27,11 +31,22 @@ pub struct Contagem {
     pub batidas_ms: Vec<i64>,
     /// A primeira batida de cada compasso; estão também em `batidas_ms`.
     pub fortes_ms: Vec<i64>,
+    /// O volume de cada compasso, as pausas e as entradas (`partes`).
+    #[serde(default)]
+    pub compassos: Vec<Compasso>,
+    #[serde(default)]
+    pub pausas_ms: Vec<[i64; 2]>,
+    #[serde(default)]
+    pub entradas: Vec<Entrada>,
+    /// Com que versão desta conta se fez: uma guardada por uma versão antiga volta a contar-se.
+    #[serde(default)]
+    pub versao: u32,
     /// O desenho do som, do princípio ao fim (0 a 1), para o ecrã.
     #[serde(default)]
     pub onda: Vec<f32>,
 }
 
+pub const VERSAO_DA_CONTAGEM: u32 = 1;
 const TRACOS_DA_ONDA: usize = 110;
 
 fn onda(x: &[f32]) -> Vec<f32> {
@@ -63,8 +78,10 @@ fn amostras(caminho: &Path) -> Result<Vec<f32>, String> {
 pub fn contar(caminho: &Path) -> Result<Contagem, String> {
     let ms = |s: f64| (s * 1000.0).round() as i64;
     let x = amostras(caminho)?;
-    let c = Contagem { ficheiro: caminho.to_string_lossy().into_owned(), onda: onda(&x), ..Default::default() };
-    Ok(match batidas::contar(&x) {
+    let b = batidas::contar(&x);
+    let partes::Partes { compassos, pausas_ms, entradas } = partes::medir(&x, batidas::TAXA, b.as_ref());
+    let c = Contagem { ficheiro: caminho.to_string_lossy().into_owned(), onda: onda(&x), compassos, pausas_ms, entradas, versao: VERSAO_DA_CONTAGEM, ..Default::default() };
+    Ok(match b {
         Some(b) => Contagem {
             bpm: Some((b.bpm * 10.0).round() / 10.0),
             fortes_ms: b.fortes.iter().map(|i| ms(b.batidas[*i])).collect(),

@@ -1,9 +1,10 @@
-// Ritmo · O som dos cortes no visor: a sala que continua de um plano para o outro e os sons das transições. O Rust
+// Ritmo · O som dos cortes no visor: a sala que continua de um plano para o outro, os sons das transições e os da publicidade. O Rust
 // (ritmo/desenho.rs) faz um ficheiro do tamanho do vídeo, com as mesmas regras da exportação; aqui só se toca a par.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { seguirOVisor } from "../corte/musicaNoVisor";
 import type { Projecto } from "../corte/projecto";
+import { chaveDosMomentos } from "./momentos";
 
 interface Desenho {
   url: string;
@@ -29,7 +30,7 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; ligada: boolean; pron
   const [erro, setErro] = useState<string | null>(null);
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
-  const som = JSON.stringify([projecto.som, projecto.imagem.transicoes, projecto.sons]);
+  const som = JSON.stringify([projecto.som, projecto.imagem.transicoes, projecto.sons, chaveDosMomentos(projecto)]);
 
   const largar = useCallback(() => {
     audio.current?.pause();

@@ -242,6 +242,8 @@ const AREAS: Record<string, Area> = {
     ({ ritmo: r }) => r && { ficheiro: r.ficheiro, bpm: r.bpm, batidas_ms: r.batidas_ms, fortes_ms: r.fortes_ms },
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
   ),
+  /** Quem escolheu onde a música começa: vai com o início dela. */
+  inicio: area((p) => p.ritmo?.inicio_por ?? null, (p, inicio_por) => ({ ...p, ritmo: { ...p.ritmo, inicio_por } })),
   receita: area(
     ({ ritmo: r }) => r && { receita_id: r.receita_id, visual: r.visual, origem: r.origem, licenca: r.licenca, certificado: r.certificado, feito_com_ia: r.feito_com_ia },
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),

@@ -120,7 +120,8 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
         musica: m,
         manda: p.ritmo.manda,
         estilo: Some(p.legendas.estilo.clone()),
-        som: Some(p.som.clone()),
+        // Os sons próprios são deste vídeo: a receita não os leva.
+        som: Some(Som { momentos: None, ..p.som.clone() }),
         visual,
     })
 }
@@ -176,7 +177,7 @@ pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
         };
     }
     if let Some(s) = &r.som {
-        p.som = s.clone();
+        p.som = Som { momentos: p.som.momentos.take(), ..s.clone() };
     }
     let antes = std::mem::replace(&mut p.ritmo.visual, r.visual.clone());
     vestir(&mut p, &antes);

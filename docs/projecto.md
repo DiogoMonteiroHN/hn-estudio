@@ -136,6 +136,14 @@ bruto onde se sabe que não há palavras (`src-tauri/src/ritmo/desenho.rs`).
 Os sons das transições (`imagem.transicoes[].som`: `ligado`, `volume_db` de −24 a 6) escolhem-se pelo `codigo`, em `ritmo/sons.rs`: feitos por
 contas, no corte da janela que sai mesmo, 10 dB mais baixos onde alguém fala. Na `aproximacao` cala-se tudo 90 ms antes do corte, se ninguém falar aí.
 
+### `som.momentos` (frente ritmo)
+Os sons próprios de um vídeo com a luz de publicidade (`imagem.acabamento.cena` acima de 0); fora disso não contam. Não está no ficheiro = ainda
+ninguém os pôs, e um projecto antigo sai como saía. `luz` (a luz a acender, no princípio), `gama` (o corte para o último plano) e `logotipo` (o
+cartão do fim) têm `ligado` e `volume_db` (de −24 a 6; 0 = o certo para este vídeo), e `fecho_da_musica` diz se a música acaba numa batida, no
+logótipo, com silêncio até ao fim do cartão. **Os instantes não se guardam:** saem da linha do tempo, da música e do cartão, em
+`src-tauri/src/ritmo/momentos.rs`; onde alguém fala não há som nenhum. Sem voz, acertam-se pelo volume da música à volta. O visor recebe o mesmo
+ficheiro de sons e o mesmo fecho (`musica_no_visor`, campo `acaba`). As receitas não os levam.
+
 ### `ritmo` (frente ritmo)
 `ficheiro` (a música a que as batidas pertencem: se for outra, voltam a contar-se), `bpm`, `batidas_ms[]` e `fortes_ms[]`
 (tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por
@@ -152,6 +160,13 @@ As propostas por objectivo (receita, som, começos, ideias de texto e cuidados d
 As versões fazem-se na hora de exportar (`src-tauri/src/ritmo/versoes.rs`) e não ficam gravadas: a linha do tempo é sempre a do
 vídeo principal. Os cortes encaixam-se em `src-tauri/src/ritmo/encaixe.rs`: só andam pelo silêncio, os planos trancados não se
 tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que ficou na linha do tempo.
+
+`compassos[]` (`ms`, `db`: o volume de cada compasso), `pausas_ms[]` (`[início, fim]`: onde a música se cala) e `entradas[]` (`ms`, `forca`: onde ela
+entra com força) contam-se com as batidas (`src-tauri/src/ritmo/partes.rs`), em tempos do ficheiro da música. Num vídeo de publicidade servem para
+escolher `musica.inicio_no_ficheiro_ms`, para a entrada mais forte cair no primeiro instante da gama ou, se não der, no logótipo
+(`src-tauri/src/ritmo/entrada.rs`): anda a música, e cada corte só uns centésimos de segundo, para ficar em cima da batida dele.
+`inicio_por` diz quem escolheu o início: `montagem`, ou `davi`, e aí só se mexe a pedido; se não está no ficheiro, um início diferente de 0 é do Davi.
+Campos novos com `#[serde(default)]`: a versão do formato não sobe.
 
 `certificado` (o ficheiro do certificado da licença, neste computador) e `feito_com_ia` são da música; cada uma das `fontes[]` tem os seus.
 

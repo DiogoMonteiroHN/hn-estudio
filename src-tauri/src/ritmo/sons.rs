@@ -2,7 +2,7 @@
 //!
 //! Cada som é uma mistura de quatro ingredientes à volta do corte:
 //! - **ar**: ruído que passa por um filtro que sobe até ao corte e desce depois, e anda para o lado da transição;
-//! - **impacto**: um grave curto que começa no corte, sentido mais do que ouvido;
+//! - **impacto**: uma pancada grave que começa no corte: o fundo sente-se, e o corpo (120 a 300 Hz) ouve-se num telemóvel;
 //! - **subida**: cresce até ao corte e acaba nele;
 //! - **brilho**: um agudo leve a apagar-se depois do corte.
 //!
@@ -16,12 +16,13 @@ pub const TAXA: usize = 48_000;
 pub type Amostra = [f32; 2];
 
 /// O som de cada transição: mistura, agudeza e silêncio antes do corte. Discreto de propósito: sente-se mais do que se ouve.
+/// O impacto tem o corpo onde se ouve melhor: leva 1,5 dB a menos para uma transição continuar a soar ao mesmo volume.
 pub fn receita(codigo: Codigo) -> (Mistura, f32, i64) {
     let nada = Mistura::default();
     match codigo {
-        Codigo::Movimento => (Mistura { ar: Some(-22.0), impacto: Some(-25.0), ..nada }, 3.0, 0),
+        Codigo::Movimento => (Mistura { ar: Some(-22.0), impacto: Some(-26.5), ..nada }, 3.0, 0),
         Codigo::Foco => (Mistura { ar: Some(-31.0), ..nada }, 1.0, 0),
-        Codigo::Aproximacao => (Mistura { ar: Some(-27.0), subida: Some(-26.0), impacto: Some(-19.0), ..nada }, 3.0, 90),
+        Codigo::Aproximacao => (Mistura { ar: Some(-27.0), subida: Some(-26.0), impacto: Some(-20.5), ..nada }, 3.0, 90),
         Codigo::Luz => (Mistura { ar: Some(-32.0), brilho: Some(-33.0), ..nada }, 1.3, 0),
     }
 }
@@ -102,9 +103,14 @@ impl Banda {
     }
 }
 
+/// O volume dos 50 ms mais fortes, em amplitude.
+pub(super) fn mais_alto(som: &[Amostra]) -> f32 {
+    som.chunks(TAXA / 20).map(|c| c.iter().map(|s| s[0] * s[0] + s[1] * s[1]).sum::<f32>() / (2 * c.len()) as f32).fold(0f32, f32::max).sqrt()
+}
+
 /// Leva o momento mais forte (50 ms) ao nível pedido.
-fn ao_nivel(mut som: Vec<Amostra>, dbfs: f32) -> Vec<Amostra> {
-    let forte = som.chunks(TAXA / 20).map(|c| c.iter().map(|s| s[0] * s[0] + s[1] * s[1]).sum::<f32>() / (2 * c.len()) as f32).fold(0f32, f32::max).sqrt();
+pub(super) fn ao_nivel(mut som: Vec<Amostra>, dbfs: f32) -> Vec<Amostra> {
+    let forte = mais_alto(&som);
     if forte > 1e-9 {
         let g = db(dbfs) / forte;
         som.iter_mut().flatten().for_each(|x| *x *= g);
@@ -139,19 +145,90 @@ fn ar(antes: usize, depois: usize, lado: f32, agudeza: f32, semente: u32) -> Vec
         .collect()
 }
 
-fn impacto(semente: u32) -> Vec<Amostra> {
-    let (mut r, mut f, mut fase) = (Ruido(semente | 1), Banda::default(), 0f32);
+/// As vibrações de uma pele grande, como a de um tambor de cinema: frequência (Hz), força e depressa a que se apaga.
+const PELE: [(f32, f32, f32); 8] = [(141.0, 1.0, 9.0), (190.0, 0.85, 11.0), (204.0, 0.6, 12.0), (235.0, 0.6, 14.0), (259.0, 0.55, 16.0), (311.0, 0.45, 19.0), (360.0, 0.3, 23.0), (409.0, 0.22, 27.0)];
+
+/// Só com o grave, num telemóvel não se ouvia nada: acima de 250 Hz ficava 25 dB abaixo do som inteiro (medido a 24/12/2026), mesmo
+/// com o segundo harmónico dos 46 Hz. O corpo está agora entre 120 e 300 Hz, e um toque curto e agudo dá-lhe o princípio.
+pub(super) fn impacto(semente: u32) -> Vec<Amostra> {
+    let (mut r, mut pancada, mut agudo) = (Ruido(semente | 1), [Banda::default(), Banda::default()], Banda::default());
+    let mut fundo = 0f32;
+    // Cada pancada sai um pouco diferente, como as de uma mão.
+    let mut pele = PELE.map(|(hz, forca, apaga)| (hz * (1.0 + 0.015 * r.seguinte()), forca, apaga, 0f32));
     (0..TAXA / 2)
         .map(|i| {
             let t = i as f32 / TAXA as f32;
-            fase += TAU * (46.0 + 60.0 * (-t * 28.0).exp()) / TAXA as f32;
-            let entra = (t / 0.004).min(1.0);
-            let sai = ((0.5 - t) / 0.05).min(1.0);
-            // Um pouco do segundo harmónico: num telemóvel os 46 Hz não se ouvem.
-            let corpo = (fase.sin() + 0.35 * (2.0 * fase).sin() + 0.12 * (3.0 * fase).sin()) * (-t * 9.0).exp();
-            let toque = f.passa(r.seguinte(), 180.0, 0.7) * (-t * 45.0).exp() * 0.8;
-            let x = (corpo + toque) * entra * sai;
+            fundo += TAU * (48.0 + 34.0 * (-t * 30.0).exp()) / TAXA as f32;
+            let mut x = 0.9 * fundo.sin() * (-t * 8.0).exp();
+            for (hz, forca, apaga, fase) in &mut pele {
+                // A pele estica com a pancada e volta ao sítio.
+                *fase += TAU * *hz * (1.0 + 0.1 * (-t * 40.0).exp()) / TAXA as f32;
+                x += *forca * fase.sin() * (-t * *apaga).exp();
+            }
+            let sopro = r.seguinte();
+            // A pancada passa duas vezes no filtro: com uma só, sobrava um «chhh» atrás dela.
+            let bate = pancada.iter_mut().fold(sopro, |x, f| f.passa(x, 340.0, 0.7));
+            x += 4.2 * bate * (-t * 34.0).exp() + 1.2 * agudo.passa(sopro, 2600.0, 0.7) * (-t * 110.0).exp();
+            // Três milésimos a nascer: mais depressa do que isto é um clique.
+            let x = x * (t / 0.003).min(1.0) * ((0.5 - t) / 0.05).min(1.0);
             [x, x]
+        })
+        .collect()
+}
+
+/// A cauda de uma sala grande atrás de um som curto: oito ecos que se misturam uns nos outros e perdem primeiro os agudos. `dura` em
+/// amostras, a contar do princípio do som; acaba em silêncio. Vem sem o som de origem.
+pub(super) fn sala(seco: &[Amostra], dura: usize) -> Vec<Amostra> {
+    const ECOS: [usize; 8] = [1423, 1777, 2131, 2557, 2999, 3433, 3907, 4409];
+    const ESPALHAR: [usize; 4] = [155, 211, 337, 491];
+    // Ao fim de `dura` já desceu 60 dB por si; o resto fecha-se à mão.
+    let guarda = ECOS.map(|n| 0.001f32.powf(n as f32 / dura.max(1) as f32));
+    let mut linhas = ECOS.map(|n| vec![0f32; n]);
+    let mut macio = [0f32; 8];
+    let mut difusores: [[Vec<f32>; 4]; 2] = [0, 1].map(|l| ESPALHAR.map(|n| vec![0f32; n + 23 * l]));
+    // Sem os graves: uma cauda com eles enrola-se por baixo de tudo.
+    let mut fundo = [0f32; 2];
+    (0..dura)
+        .map(|i| {
+            let mut entra = seco.get(i).copied().unwrap_or([0.0; 2]);
+            for l in 0..2 {
+                fundo[l] += 0.018 * (entra[l] - fundo[l]);
+                entra[l] -= fundo[l];
+                for d in &mut difusores[l] {
+                    let k = i % d.len();
+                    let velho = d[k];
+                    d[k] = entra[l] + 0.6 * velho;
+                    entra[l] = velho - 0.6 * d[k];
+                }
+            }
+            let mut saem = [0f32; 8];
+            for (j, linha) in linhas.iter().enumerate() {
+                macio[j] += 0.42 * (linha[i % ECOS[j]] - macio[j]);
+                saem[j] = macio[j] * guarda[j];
+            }
+            let meio = saem.iter().sum::<f32>() / 4.0;
+            for (j, linha) in linhas.iter_mut().enumerate() {
+                linha[i % ECOS[j]] = saem[j] - meio + entra[j % 2];
+            }
+            let fecha = ((dura - i) as f32 / (dura as f32 * 0.35)).min(1.0);
+            let g = 0.5 - 0.5 * (PI * fecha).cos();
+            [(saem[0] - saem[2] + saem[4] - saem[6]) * g, (saem[1] - saem[3] + saem[5] - saem[7]) * g]
+        })
+        .collect()
+}
+
+/// A luz a acender: um sopro grave e quente que cresce até a luz estar toda e se apaga devagar. Não sobe de tom, para não ser uma passagem.
+pub(super) fn acender(antes: usize, depois: usize, semente: u32) -> Vec<Amostra> {
+    let (mut comum, mut e, mut d) = (Ruido(semente | 1), Ruido(semente.wrapping_mul(31) | 1), Ruido(semente.wrapping_mul(57) | 1));
+    // Duas vezes no filtro: com uma só ficava ar por cima, e parecia vento.
+    let (mut fe, mut fd) = ([Banda::default(), Banda::default()], [Banda::default(), Banda::default()]);
+    let passa = |v: &mut [Banda; 2], x: f32, hz: f32| v.iter_mut().fold(x, |x, f| f.passa(x, hz, 0.6));
+    (0..antes + depois)
+        .map(|i| {
+            let f = if i < antes { (PI / 2.0 * i as f32 / antes.max(1) as f32).sin().powi(2) } else { (PI / 2.0 * (i - antes) as f32 / depois.max(1) as f32).cos().powi(3) };
+            let hz = 240.0 + 380.0 * f;
+            let c = comum.seguinte();
+            [passa(&mut fe, 0.8 * c + 0.4 * e.seguinte(), hz) * f, passa(&mut fd, 0.8 * c + 0.4 * d.seguinte(), hz) * f]
         })
         .collect()
 }
@@ -188,12 +265,16 @@ fn brilho(depois: usize, semente: u32) -> Vec<Amostra> {
         .collect()
 }
 
+/// Cada instante tem o seu ruído: o mesmo som repetido nota-se.
+pub(super) fn semente(ms: i64) -> u32 {
+    (ms as u32).wrapping_mul(2_654_435_761) ^ 0x5EED
+}
+
 /// Os sons de uma transição, já no sítio.
 pub fn da_passagem(p: &Passagem) -> Vec<Pedaco> {
     let corte = amostras(p.corte_ms);
     let (antes, depois) = (amostras(p.antes_ms.clamp(60, 4000)) as usize, amostras(p.depois_ms.clamp(60, 4000)) as usize);
-    // Cada corte tem o seu ruído: o mesmo som repetido nota-se.
-    let semente = (p.corte_ms as u32).wrapping_mul(2_654_435_761) ^ 0x5EED;
+    let semente = semente(p.corte_ms);
     let m = p.mistura;
     let mut v = Vec::new();
     if let Some(n) = m.ar {
@@ -322,5 +403,62 @@ mod testes {
         debaixo_da_fala(&mut x, &[(2100, 5000)]);
         let g: Vec<f32> = x[0].som.iter().zip(&antes[0].som).filter(|(_, a)| a[0].abs() > 1e-4).map(|(b, a)| b[0] / a[0]).collect();
         assert!(g.windows(2).all(|w| (w[0] - w[1]).abs() < 0.02));
+    }
+
+    /// Só o que passa acima de `hz`: dois filtros seguidos de 12 dB por oitava.
+    fn acima_de(s: &[Amostra], hz: f64) -> Vec<Amostra> {
+        let w = std::f64::consts::TAU * hz / TAXA as f64;
+        let mut x: Vec<f64> = s.iter().map(|a| f64::from(a[0])).collect();
+        for q in [0.541, 1.307] {
+            let (alfa, c) = (w.sin() / (2.0 * q), w.cos());
+            let (b0, b1, a0, a1, a2) = ((1.0 + c) / 2.0, -(1.0 + c), 1.0 + alfa, -2.0 * c, 1.0 - alfa);
+            let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+            for v in &mut x {
+                let y = (b0 * *v + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2) / a0;
+                (x2, x1, y2, y1) = (x1, *v, y1, y);
+                *v = y;
+            }
+        }
+        x.into_iter().map(|v| [v as f32; 2]).collect()
+    }
+
+    #[test]
+    fn o_impacto_ouve_se_num_telemovel() {
+        for corte in [2000, 10_250, 12_550] {
+            let s = impacto(semente(corte));
+            let perde = |hz: f64| em_db(forca(&s, 0)) - em_db(forca(&acima_de(&s, hz), 0));
+            println!("acima de 120, 250 e 1000 Hz perde {:.1}, {:.1} e {:.1} dB", perde(120.0), perde(250.0), perde(1000.0));
+            // Eram 25 dB acima de 250 Hz, e 11 acima de 120: só havia fundo.
+            assert!(perde(250.0) < 13.0, "um telemóvel perde {:.1} dB", perde(250.0));
+            assert!(perde(120.0) < 5.0, "o corpo perde {:.1} dB", perde(120.0));
+            // Mas continua a ser grave: o toque agudo só lhe dá o princípio, e já se calou aos 60 ms.
+            assert!(perde(1000.0) > 15.0, "{:.1}", perde(1000.0));
+            let agudo = acima_de(&s, 1500.0);
+            assert!(forca(&agudo[..960], 0) > 10.0 * forca(&agudo[2880..4800], 0));
+            // Sem estalo: nasce em 3 ms, e o primeiro salto entre amostras é pequeno ao lado do pico.
+            let pico = s.iter().map(|x| x[0].abs()).fold(0f32, f32::max);
+            assert!(s[..10].iter().all(|x| x[0].abs() < 0.1 * pico) && s.last().unwrap()[0].abs() < 0.001 * pico);
+        }
+    }
+
+    #[test]
+    fn a_cauda_da_sala_desce_sempre_abre_para_os_lados_e_acaba_em_silencio() {
+        let s = sala(&impacto(7), TAXA * 2);
+        assert_eq!(s.len(), TAXA * 2);
+        let f: Vec<f32> = s.chunks(TAXA / 5).map(|c| em_db(forca(c, 0))).collect();
+        assert!(f[1..].windows(2).all(|w| w[1] < w[0] + 0.5), "{f:?}");
+        assert!(f[1] - f[5] > 15.0 && f[1] - f[5] < 45.0, "nem seca nem uma catedral: {f:?}");
+        assert!(s.last().unwrap().iter().all(|x| x.abs() < 1e-5));
+        // Os dois lados não são iguais: num som igual dos dois lados não há sala nenhuma.
+        let (l, r): (f32, f32) = (forca(&s, 0), s.iter().map(|x| (x[0] - x[1]).powi(2)).sum::<f32>() / s.len() as f32);
+        assert!(r.sqrt() > l * 0.7);
+    }
+
+    #[test]
+    fn a_luz_acende_com_o_ponto_alto_quando_esta_toda_acesa() {
+        let s = acender(amostras(700) as usize, amostras(1300) as usize, 9);
+        assert!((mais_forte(&s) as i64 - amostras(700)).abs() < amostras(200), "{}", mais_forte(&s));
+        assert!(s[0][0].abs() < 1e-4 && s.last().unwrap()[0].abs() < 1e-4);
+        assert!(forca(&acima_de(&s, 2000.0), 0) < 0.35 * forca(&s, 0), "é um calor, não um vento");
     }
 }

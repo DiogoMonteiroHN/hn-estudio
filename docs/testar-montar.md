@@ -30,6 +30,16 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 3. **Certo:** se a data, o local ou a forma de inscrição não se ouvirem nem se lerem, o editor avisa.
 4. Em «Mais propostas da IA», pede as versões e compara-as. **Certo:** diz o custo antes, e ficas com a que escolheres.
 
+## 2-A. Um vídeo de produto, com o som ligado (5 minutos)
+1. Outro projecto, com o nome de um produto no título. Escolhe uma música que tenha uma paragem ou uma parte em que entra com força, e carrega em
+   «Fazer o vídeo». **Certo:** no fim diz «A gama entra quando a música entra com força» e «A música acaba no logótipo».
+2. Ouve num telemóvel, sem auscultadores. **Certo:** a luz acende com um sopro baixinho, há uma pancada quando aparece a gama e outra, com cauda, no
+   logótipo; aí a música pára e o cartão acaba em silêncio. Nos outros cortes não há som nenhum. **Diz-me** se algum som parece barato ou alto demais.
+3. Separador Som, «Sons do vídeo»: desliga um e muda o volume de outro. **Certo:** ouve-se logo no visor, «Desfazer» repõe, e fazer o vídeo outra vez
+   não os liga.
+4. Em «Cortes com a música», carrega em «Tocar desde o início» e faz o vídeo outra vez. **Certo:** a música fica onde a puseste.
+5. Faz um sem música. **Certo:** avisa que o vídeo não tem música.
+
 ## 3. Se falhar a meio (3 minutos)
 1. Num projecto novo, carrega em «Fazer o vídeo» e desliga a internet quando estiver em «Ver os vídeos».
 2. **Certo:** diz o que falhou e o botão passa a «Continuar».
