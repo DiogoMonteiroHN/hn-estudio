@@ -573,7 +573,7 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
             passar_frases(q, clip, &entra);
         } else if passa {
             d.titulo = format!("Tirei um plano {causa}");
-            d.fez = "Não havia outro bom para o lugar dele, e o vídeo não fica curto. Vi-o depois do vídeo acabado.".into();
+            d.fez = format!("{}, e o vídeo não fica curto. Vi-o depois do vídeo acabado.", if repetido { "O outro mostra o mesmo" } else { "Não havia outro bom para o lugar dele" });
             tirar(q, &mut d, inteiro.0, inteiro.1);
         } else {
             return None;
@@ -658,8 +658,9 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
             continue;
         }
         let o_mesmo_passo = std::cmp::Reverse(if sem_molde { comuns } else { 0 });
-        // Primeiro o que não repete outro plano do vídeo (ou, num passo a passo, o que mais se parece com o que sai); depois, se parte do que sai estava boa, o resto dele, que já se sabe que serve aqui.
-        let vale = (repete && !sem_molde, o_mesmo_passo, doutro, proprio == nada_bom, melhor(&t).is_none(), dura - (f - i), std::cmp::Reverse(comuns), n);
+        // Primeiro o que não repete outro plano do vídeo (ou, num passo a passo, o que mais se parece com o que sai), e que caiba no formato; depois, se parte do que sai estava boa, o resto dele, que já se sabe que serve aqui.
+        let largo = x.cabe(q).is_some_and(|c| c < montar::CABE);
+        let vale = (repete && !sem_molde, o_mesmo_passo, largo, doutro, proprio == nada_bom, melhor(&t).is_none(), dura - (f - i), std::cmp::Reverse(comuns), n);
         v.push((vale, TrechoDoBruto { bruto_id: x.bruto_id, inicio_ms: i, fim_ms: f }));
     }
     v.into_iter().min_by(|a, b| a.0.cmp(&b.0)).map(|(vale, t)| (vale.0, t))

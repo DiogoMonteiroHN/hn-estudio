@@ -644,3 +644,18 @@ fn outro_bocado_do_mesmo_plano_nao_vai_para_o_lugar_do_que_se_repete() {
     assert_eq!(com_outro.iter().filter(|b| *b == "b3").count(), 2, "{com_outro:?}");
     assert!(q(monta(false)).is_none_or(|x| x.iter().filter(|b| *b == "b3").count() == 1));
 }
+
+#[test]
+fn para_o_lugar_de_um_plano_cortado_vai_primeiro_o_que_cabe_no_formato() {
+    let mut p = material(6);
+    for b in &mut p.brutos {
+        (b.media.largura, b.media.altura) = (Some(1920), Some(1080));
+    }
+    p.ia.planos[4].foco = Some([0.2, 0.2, 0.45, 0.7]);
+    p.ia.planos[5].foco = Some([0.35, 0.2, 0.3, 0.7]);
+    let q = montada(&p, &[1, 2, 3, 4], &[]);
+    let d = visto(&q, |k, n, o| if k == 2 { o.cortado = n.to_vec() });
+    assert_eq!((d.len(), d[0].tipo.as_str()), (1, "cortado"));
+    let ficou = brutos(&corrigida(&q, &d).0);
+    assert!(ficou.contains(&"b5".into()) && !ficou.contains(&"b4".into()), "{ficou:?}");
+}

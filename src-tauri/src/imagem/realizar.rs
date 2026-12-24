@@ -105,10 +105,21 @@ pub fn parte_vista(p: &Projecto, clip: &Clip) -> ParteVista {
 
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
 pub fn encher(p: &Projecto, clip: &Clip) -> ((f64, f64), f64) {
+    encher_com(p, &clip.bruto_id)
+}
+
+fn encher_com(p: &Projecto, bruto_id: &str) -> ((f64, f64), f64) {
     let (w, h) = (p.destino.largura as f64, p.destino.altura as f64);
-    let (bw, bh) = p.brutos.iter().find(|b| b.id == clip.bruto_id).and_then(|b| b.media.medidas()).map_or((w, h), |(l, a)| (l as f64, a as f64));
+    let (bw, bh) = p.brutos.iter().find(|b| b.id == bruto_id).and_then(|b| b.media.medidas()).map_or((w, h), |(l, a)| (l as f64, a as f64));
     let k = (w / bw).max(h / bh);
     ((bw * k, bh * k), k)
+}
+
+/// Que parte do que interessa neste plano cabe no quadro do vídeo, a encher (0 a 1). Um grupo filmado ao comprido não cabe num vídeo ao alto.
+pub fn quanto_cabe(p: &Projecto, x: &crate::projecto::ia::PlanoVisto) -> f64 {
+    let Some([_, _, l, a]) = x.foco.filter(|f| f[2] > 0.0 && f[3] > 0.0) else { return 1.0 };
+    let ((bw, bh), _) = encher_com(p, &x.bruto_id);
+    (p.destino.largura as f64 / (l * bw)).min(p.destino.altura as f64 / (a * bh)).min(1.0)
 }
 
 /// A caixa do assunto no quadro do vídeo (centro e metade das medidas, em píxeis), se a IA a viu neste plano.

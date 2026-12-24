@@ -203,7 +203,7 @@ pub(super) fn pedacos_em_texto(p: &Projecto, m: &Mesa, cursor: Option<&NoCursor>
             s.push_str("\nDe fora:\n");
             de_fora = true;
         }
-        s.push_str(&linha(i + 1, &x.pedaco, &p.brutos));
+        s.push_str(&linha(i + 1, &x.pedaco, p));
         if x.trancado {
             s.push_str(" | trancado");
         }

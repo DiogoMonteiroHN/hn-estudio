@@ -16,7 +16,7 @@ use super::objectivo::{self, Ficha};
 use super::por_cima;
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::{juntos, Capitulo, Decisao, PlanoVisto, TrechoDoBruto};
-use crate::projecto::{novo_id, Bruto, EstadoSugestao, Objectivo, Palavra, Projecto, Sugestao, TipoSugestao};
+use crate::projecto::{novo_id, EstadoSugestao, Objectivo, Palavra, Projecto, Sugestao, TipoSugestao};
 
 /// Frases mais curtas do que isto juntam-se à seguinte.
 const FRASE_CURTA_MS: i64 = 1500;
@@ -45,7 +45,14 @@ pub struct Pedaco {
     pub mau: bool,
 }
 
+/// Abaixo disto, vê-se que falta um bocado ao que interessa.
+pub(super) const CABE: f64 = 0.85;
+
 impl Pedaco {
+    /// Que parte do que interessa cabe no formato do vídeo, no plano dele em que se vê mais.
+    pub(super) fn cabe(&self, p: &Projecto) -> Option<f64> {
+        self.planos.iter().map(|x| crate::imagem::realizar::quanto_cabe(p, x)).max_by(f64::total_cmp)
+    }
     pub(super) fn dura(&self) -> i64 {
         self.fim_ms - self.inicio_ms
     }
@@ -375,7 +382,7 @@ se repete, se foge ao assunto ou se o vídeo não cabe na duração pedida.\n\
 - Pedaços sem fala: fica com os que mostram alguma coisa nova e encurta-os em `aparar` para o momento que interessa. Pedaços \
 com fala nunca se encurtam.\n\
 - Tu não vês as imagens; quem as viu deixou-te notas. «melhor imagem aos 2,4 s» conta-se a partir do início do pedaço: entre dois \
-pedaços que mostram o mesmo, fica com o que a tem, e ao encurtar deixa-a sempre dentro. Um pedaço «fraco» só entra se mais nenhum mostrar isso.\n\
+pedaços que mostram o mesmo, fica com o que a tem, e ao encurtar deixa-a sempre dentro. Um pedaço «fraco» só entra se mais nenhum mostrar isso, e um «largo demais para este formato» também: sai com as pessoas ou o produto cortados pelas bordas.\n\
 - Deixa de fora o que está desfocado, tremido, tapado ou repetido, a não ser que a fala dele faça falta.\n\
 - Nunca mostres a filmagem a ser preparada: mãos a pôr ou a enquadrar o produto, a câmara a focar, a mesa a ser arrumada. O que se diz \
 enquanto isso (combinar o plano, «já está a gravar?», conversa de quem filma) não é do vídeo e sai também.\n\
@@ -393,8 +400,8 @@ pub(super) fn seg(ms: i64) -> String {
     format!("{:.1} s", ms as f64 / 1000.0).replace('.', ",")
 }
 
-pub(super) fn linha(n: usize, x: &Pedaco, brutos: &[Bruto]) -> String {
-    let nome = brutos.iter().find(|b| b.id == x.bruto_id).map_or("?", |b| b.nome.as_str());
+pub(super) fn linha(n: usize, x: &Pedaco, p: &Projecto) -> String {
+    let nome = p.brutos.iter().find(|b| b.id == x.bruto_id).map_or("?", |b| b.nome.as_str());
     let ve = if x.planos.is_empty() {
         "por ver".to_string()
     } else {
@@ -412,6 +419,9 @@ pub(super) fn linha(n: usize, x: &Pedaco, brutos: &[Bruto]) -> String {
     }
     if x.planos.iter().any(|p| p.assunto_desfocado) {
         conta.push("o que interessa está desfocado".into());
+    }
+    if x.ouve.is_empty() {
+        conta.extend(x.cabe(p).filter(|c| *c < CABE).map(|c| format!("largo demais para este formato: só se vê {:.0}% do que interessa", c * 100.0)));
     }
     conta.extend(x.planos.iter().filter(|p| !p.duvida.is_empty()).map(|p| format!("dúvida: {}", p.duvida)));
     let conta = if conta.is_empty() { String::new() } else { format!(" | atenção: {}", conta.join("; ")) };
@@ -466,7 +476,7 @@ pub fn pedido(p: &Projecto, v: &[Pedaco], duracao_s: Option<(u32, u32)>) -> Stri
         crate::projecto::ritmo::QuemManda::Misto => "a voz, com música por baixo",
         crate::projecto::ritmo::QuemManda::Musica => "a música (planos curtos)",
     };
-    let linhas: Vec<String> = v.iter().enumerate().map(|(i, x)| linha(i + 1, x, &p.brutos)).collect();
+    let linhas: Vec<String> = v.iter().enumerate().map(|(i, x)| linha(i + 1, x, p)).collect();
     format!(
         "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}{}\n\nPedaços:\n{}{}",
         if p.peca.titulo.is_empty() { "sem título" } else { &p.peca.titulo },
@@ -903,7 +913,7 @@ pub fn duracao_ms(p: &Projecto, a: &Afinacao) -> i64 {
 #[cfg(test)]
 pub(super) mod testes {
     use super::*;
-    use crate::projecto::{novo, Media, Original, Trecho, Transcricao};
+    use crate::projecto::{novo, Bruto, Media, Original, Trecho, Transcricao};
 
     fn bruto(id: &str, dur: i64) -> Bruto {
         Bruto {
@@ -1178,6 +1188,21 @@ pub(super) mod testes {
         assert_eq!(ve(&p).0[..2], [(0, 2000, true), (2000, 6000, false)]);
         p.objectivo.codigo = "aula".into();
         assert_eq!(ve(&p).0[0], (0, 6000, false), "uma aula não se parte por isso");
+    }
+
+    /// Uma filmagem deitada com o que interessa de ponta a ponta sai cortada num vídeo ao alto.
+    #[test]
+    fn quem_monta_sabe_o_que_nao_cabe_no_formato() {
+        let mut p = exemplo();
+        (p.brutos[1].media.largura, p.brutos[1].media.altura) = (Some(1920), Some(1080));
+        let diz = |p: &Projecto| pedido(p, &pedacos(p, &a()), None).lines().filter(|l| l.contains("largo demais")).map(String::from).collect::<Vec<_>>();
+        p.ia.planos[3].foco = Some([0.35, 0.2, 0.3, 0.7]);
+        assert!(diz(&p).is_empty(), "cabe em 32% da largura");
+        p.ia.planos[3].foco = Some([0.2, 0.2, 0.45, 0.7]);
+        let v = diz(&p);
+        assert!(v.len() == 1 && v[0].contains("só se vê 70% do que interessa"), "{v:?}");
+        (p.destino.largura, p.destino.altura) = (1920, 1080);
+        assert!(diz(&p).is_empty(), "num vídeo deitado cabe");
     }
 
     #[test]
