@@ -211,6 +211,18 @@ test("a proposta nunca passa por cima do Davi nem de um vídeo já começado", (
   assert.equal(objectivoProposto(FICHAS, { ...montada(), peca: p.peca, objectivo: p.objectivo } as unknown as Projecto), null, "já há escolhas feitas");
 });
 
+test("o que a IA percebeu vale mais do que o título, a não ser que tenha dúvidas", () => {
+  const p = (titulo: string, percebido?: { objectivo: string; certeza: string }, por = "") =>
+    ({ ...montada(), peca: { titulo }, objectivo: { codigo: por && "humor", texto: "", por }, corte: { transcricoes: [], sugestoes: [] }, ia: { planos: [], decisoes: [], percebido } }) as unknown as Projecto;
+  const de = (...x: Parameters<typeof p>) => objectivoProposto(FICHAS, p(...x))?.codigo ?? null;
+  assert.equal(de("Kit novo de cores", { objectivo: "evento", certeza: "media" }), "evento");
+  assert.equal(de("Kit novo de cores", { objectivo: "evento", certeza: "baixa" }), "produto", "com dúvidas, vale o título");
+  assert.equal(de("story 2", { objectivo: "evento", certeza: "baixa" }), "evento", "mais vale isto do que nada");
+  assert.equal(de("Kit novo de cores", { objectivo: "outro", certeza: "alta" }), "produto");
+  assert.equal(de("story 2", { objectivo: "nao_existe", certeza: "alta" }), null);
+  assert.equal(de("Kit novo de cores", { objectivo: "evento", certeza: "alta" }, "davi"), null, "o que o Davi escolheu não muda");
+});
+
 test("numa promoção, avisa do que não se ouve nem se lê, e só conta o que ficou no vídeo", () => {
   const palavras = "olá a formação é dia vinte de março na academia inscreve-te no link".split(" ").map((texto, i) => ({ texto, inicio_ms: i * 500, fim_ms: i * 500 + 400 }));
   const p = (saida_ms: number, motion = {}) =>

@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Critica, Decisao, Defeito, Ia, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
+import type { Bruto, Clip, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -38,6 +38,9 @@ export const iaVer = (projecto: Projecto, brutoId: string, rever = false) =>
 export const iaCancelar = () => invoke<void>("ia_cancelar");
 export const iaImagem = (bruto: Bruto, ms: number) => invoke<string | null>("ia_imagem", { bruto, ms });
 
+/** Para que é o vídeo e como foi filmado. PAGA-SE uma vez: com o mesmo material devolve o que o projecto já tem. */
+export const iaPerceber = (projecto: Projecto) => invoke<{ percebido: Percebido; custou: number }>("ia_perceber", { projecto });
+
 export interface Montado {
   sugestoes: Sugestao[];
   decisoes: Decisao[];
@@ -56,6 +59,8 @@ export interface Montado {
 export const iaRelerCusto = (projecto: Projecto) => invoke<{ quantos: number; custo: number }>("ia_reler_custo", { projecto });
 export interface CustoTotal {
   ouvir: number;
+  /** A vista de olhos a tudo, para perceber para que é o vídeo. */
+  perceber: number;
   ler: number;
   ver: number;
   montar: number;

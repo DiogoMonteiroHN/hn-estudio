@@ -86,7 +86,7 @@ export const modelosEstado = () => invoke<EstadoModelo[]>("modelos_estado");
 export const modeloDescarregar = (modelo: NomeModelo) => invoke<void>("modelo_descarregar", { modelo });
 export type Motor = "scribe" | "whisper";
 /** `novos`: brutos sem transcrição · `claude`: só o Claude, onde ainda não leu · `de_novo`: todos outra vez. */
-export type ModoAnalise = "novos" | "claude" | "reler" | "de_novo";
+export type ModoAnalise = "novos" | "ouvir" | "claude" | "reler" | "de_novo";
 export const corteAnalisar = (projecto: Projecto, motor: Motor, modelo: NomeModelo, modo: ModoAnalise = "novos") =>
   invoke<Analise>("corte_analisar", { projecto, motor, modelo, modo });
 

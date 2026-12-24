@@ -126,8 +126,9 @@ function useReceberAnalise({ projecto: { id }, edicao: { mudarCorte } }: Pick<No
   return useCallback((r: Analise) => receber(id, mudarCorte, r), [mudarCorte, id]);
 }
 
-/** Ouve os brutos que faltam sem ecrã nenhum aberto (montar em lote). Devolve os que não se conseguiram ouvir. */
-export async function ouvirOQueFalta(projecto: Projecto, mudarCorte: Edicao["mudarCorte"], modo: "novos" | "reler" = "novos"): Promise<[string, string][]> {
+/** Ouve os brutos que faltam sem ecrã nenhum aberto (montar em lote). Devolve os que não se conseguiram ouvir. `ouvir` deixa a leitura da IA para
+ * depois, com `claude`: ela lê com as regras do objectivo. */
+export async function ouvirOQueFalta(projecto: Projecto, mudarCorte: Edicao["mudarCorte"], modo: Exclude<ModoAnalise, "de_novo"> = "novos"): Promise<[string, string][]> {
   const { id } = projecto;
   if (analises.get(id)?.aAnalisar) throw new Error("esta peça já está a ser analisada");
   mudarAnalise(id, { ...SEM_ANALISE, aAnalisar: true });

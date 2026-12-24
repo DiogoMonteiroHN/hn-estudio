@@ -157,6 +157,7 @@ pub fn run() {
             ia::comandos::ia_conferir,
             ia::comandos::ia_ver,
             ia::comandos::ia_cancelar,
+            ia::comandos::ia_perceber,
             ia::comandos::ia_montar_custo,
             ia::comandos::ia_reler_custo,
             ia::comandos::ia_custo_total,

@@ -5,7 +5,7 @@ import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { calados, porConfirmar } from "../camaras/camaras";
 import { procurarAula } from "../camaras/procura";
-import { iaEstado } from "./api";
+import { iaEstado, iaPerceber } from "./api";
 import { acabarOVideo } from "./acabarOVideo";
 import { montarProjecto } from "./EscolhasDaIa";
 import { FICHAS, fichaDe } from "./fichas";
@@ -51,7 +51,7 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
     return x;
   };
   const { mudarCorte } = edicaoDe(caminho, id);
-  /** O objectivo, se ainda ninguém o escolheu: pelo título ou, depois de vistos os brutos, pelo que lá está. */
+  /** O objectivo, se ainda ninguém o escolheu: pelo título, pelo que a IA percebeu ou pelo que se viu nos brutos. */
   const propor = async () => {
     const o = objectivoProposto(FICHAS, p);
     if (o) p = (await alterarProjecto(caminho, id, (x) => ({ ...x, objectivo: o }))) ?? p;
@@ -65,7 +65,8 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   const soImagem = calados(p);
   if (p.brutos.some((b) => !soImagem.has(b.id) && !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
     a.passo("a_ouvir");
-    const erros = await ouvirOQueFalta(p, mudarCorte);
+    // Com a IA, só se ouve: ela lê o texto com as regras do objectivo, que ainda não se sabe qual é.
+    const erros = await ouvirOQueFalta(p, mudarCorte, comIa ? "ouvir" : "novos");
     p = await deAgora();
     if (p.corte.transcricoes.length === 0) throw new Error(erros[0]?.[1] ?? "não se ouviu nenhum vídeo");
     if (tudo && erros.length > 0) throw new FicouPorFazer(erros.map(([nome, e]) => `${nome}: ${e}`).join(" "));
@@ -74,6 +75,23 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   seParou();
   if (comIa) {
     a.passo("a_ver");
+    a.dizer?.("A perceber para que é o vídeo e como foi filmado");
+    try {
+      const { percebido, custou: c } = await iaPerceber(p);
+      if (c) a.custou((custou += c));
+      p = (await alterarProjecto(caminho, id, (x) => ({ ...x, ia: { ...x.ia, percebido } }))) ?? p;
+      await propor();
+    } catch (e) {
+      notas.push(`A IA não percebeu para que é o vídeo (${String(e).replace(/\.$/, "")}): vê se o objectivo está certo`);
+    }
+    seParou();
+    if (p.corte.transcricoes.some((t) => t.claude === null && t.palavras.length > 0)) {
+      a.dizer?.("A ler o que se diz");
+      notas.push(...(await ouvirOQueFalta(p, mudarCorte, "claude")).map(([nome, e]) => `${nome}: a IA não leu o texto (${e.replace(/\.$/, "")})`));
+      p = await deAgora();
+    }
+    seParou();
+    a.dizer?.("");
     const v = await verTudo(p, caminho, dito, rever);
     if (v.custou) a.custou((custou += v.custou));
     if (v.confirmar !== null) {

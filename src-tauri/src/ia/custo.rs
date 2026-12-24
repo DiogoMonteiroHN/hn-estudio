@@ -63,6 +63,14 @@ pub fn estimar_acabado(imagens: usize, planos: usize, por_imagem: u64) -> f64 {
     (entrada as f64 * e + saida as f64 * s) / 1e6
 }
 
+/// Estimativa da vista de olhos a todos os brutos (`perceber`), com o que se ouve neles. ⚠️ Por acertar com a primeira paga.
+pub fn estimar_perceber(imagens: usize, por_imagem: u64, ficheiros: usize) -> f64 {
+    let (e, s) = precos(crate::corte::claude::MODELO);
+    let entrada = 3200 + imagens as u64 * por_imagem + ficheiros as u64 * 120;
+    let saida = PENSAR_POR_PEDIDO + 250 + ficheiros as u64 * 25;
+    (entrada as f64 * e + saida as f64 * s) / 1e6
+}
+
 /// Estimativa de ler o texto de um bruto (repetições, ortografia e legendas), por partes se for comprido. Acertada com o primeiro
 /// pedido a sério: 74 s de fala, 3739 de entrada, 1525 de saída, 0,045 $.
 pub fn estimar_leitura(palavras: usize) -> f64 {

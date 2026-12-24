@@ -59,13 +59,16 @@ export const porComecar = (p: Projecto) =>
   !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => d.area === "corte") && !p.corte.sugestoes.some((s) => s.estado !== "pendente");
 
 /**
- * O objectivo a pôr no projecto, ou `null` se fica como está. O que o Davi escolheu nunca muda; o título vale mais do que as imagens, a não
- * ser que só diga «gel» e nas imagens haja sobretudo frascos.
+ * O objectivo a pôr no projecto, ou `null` se fica como está. O que o Davi escolheu nunca muda. Depois vale o que a IA percebeu (viu tudo, ouviu
+ * e leu o que se vai publicar), a não ser que tenha dúvidas e o título o diga. Sem ela, o título vale mais do que as imagens, a não ser que só
+ * diga «gel» e nas imagens haja sobretudo frascos.
  */
 export function objectivoProposto(fichas: Ficha[], p: Projecto): Objectivo | null {
   if (p.objectivo.por === "davi" || !porComecar(p)) return null;
   const pelasImagens = proporPeloQueSeVe(p.ia.planos);
-  const codigo = proporPeloTitulo(fichas, p.peca.titulo, pelasImagens === "produto" ? TAMBEM_SAO_PRODUTOS : []) ?? pelasImagens;
+  const semIa = proporPeloTitulo(fichas, p.peca.titulo, pelasImagens === "produto" ? TAMBEM_SAO_PRODUTOS : []) ?? pelasImagens;
+  const x = p.ia.percebido;
+  const codigo = x && fichas.some((f) => f.codigo === x.objectivo) && !(semIa && (x.certeza === "baixa" || x.objectivo === "outro")) ? x.objectivo : semIa;
   return codigo && codigo !== p.objectivo.codigo ? { codigo, texto: "", por: "ia" } : null;
 }
 

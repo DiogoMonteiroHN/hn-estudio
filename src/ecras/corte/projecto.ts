@@ -102,6 +102,8 @@ export interface TrechoDoBruto {
 
 /** O que a IA viu e decidiu (espelho de `projecto/ia.rs`). */
 export interface Ia {
+  /** Para que é o vídeo e como foi filmado, percebido antes de tudo (`ia/perceber.rs`). Não vem quando ainda não se perguntou. */
+  percebido?: Percebido | null;
   planos: PlanoVisto[];
   decisoes: Decisao[];
   /** Onde começa cada assunto, nas aulas. Tempos no bruto. */
@@ -120,6 +122,24 @@ export interface Ia {
   propostas_base?: string;
   /** A que está na linha do tempo; vazio = nenhuma. */
   em_uso?: string;
+}
+
+export interface Percebido {
+  base: string;
+  /** O código de uma ficha. */
+  objectivo: string;
+  certeza: "alta" | "media" | "baixa";
+  /** Para o Davi ler. */
+  porque: string;
+  /** O que se escrevia por cima dos primeiros segundos; vazio se não havia de onde o tirar. */
+  titulo: string;
+  /** `como`: `para_a_camara`, `conversa`, `sala`, `ecra`, `maos`, `produto`, `ambiente` ou `ja_montado`. */
+  brutos: { bruto_id: string; como: string; na_mao: boolean }[];
+  /** Só quando o nome se ouviu ou está escrito no Hub. */
+  pessoas: { bruto_id: string; nome: string; funcao: string }[];
+  /** O que faltou filmar; vazio = nada. */
+  falta: string;
+  publicacao: string;
 }
 
 /** O vídeo acabado, visto pela IA antes de se dizer «pronto». Se ainda vale, diz `juizo` em `ia/visto.ts`. */

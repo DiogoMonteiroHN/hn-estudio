@@ -15,6 +15,8 @@ use crate::projecto::{Objectivo, Projecto, Transcricao};
 pub struct Ficha {
     pub codigo: String,
     pub nome: String,
+    /// Quando um vídeo é deste objectivo e não de outro parecido (`perceber.rs`).
+    pub quando: String,
     /// O que procurar nas imagens e o que deve ficar enquadrado.
     pub ver: String,
     pub foco: String,

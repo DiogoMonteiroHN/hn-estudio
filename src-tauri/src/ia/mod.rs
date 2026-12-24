@@ -18,6 +18,7 @@ pub mod objectivo;
 pub mod ordem;
 pub mod passagens;
 pub mod pedir;
+pub mod perceber;
 pub mod planos;
 pub mod procurar;
 pub mod propostas;

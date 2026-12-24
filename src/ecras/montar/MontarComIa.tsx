@@ -28,7 +28,7 @@ const PASSOS: { id: PassoDaMontagem; nome: string }[] = [
 ];
 /** Nos objectivos em que a IA vê o vídeo no fim, o último passo é esse (`ia/verECorrigir.ts`). */
 const passosDe = (codigo: string) => (fichaDe(codigo).ver_no_fim ? PASSOS.map((x) => (x.id === "a_acabar" ? { ...x, nome: "Acabar, ver o vídeo inteiro e corrigir" } : x)) : PASSOS);
-const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_for_produto">, string][] = [["ouvir", "Ouvir"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
+const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_for_produto">, string][] = [["ouvir", "Ouvir"], ["perceber", "Perceber para que é o vídeo"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
 
 export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;

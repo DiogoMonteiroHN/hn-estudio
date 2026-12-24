@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, planos, propostas, publicidade, ver};
+use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -400,6 +400,56 @@ pub async fn ia_ver(app: tauri::AppHandle, projecto: Projecto, bruto_id: String,
     Ok(ResultadoDeVer { estado: estado(&projecto, &b, Some(&g)), custou: gasto.dolares, aviso })
 }
 
+// ───────────────────────── Perceber para que é o vídeo ─────────────────────────
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDePerceber {
+    pub percebido: crate::projecto::ia::Percebido,
+    /// Zero se já se sabia.
+    pub custou: f64,
+}
+
+/// Para que é o vídeo e como foi filmado, por uma vista de olhos a todos os brutos. PAGA-SE uma vez: com o mesmo material e os mesmos textos
+/// devolve o que o projecto já tem.
+#[tauri::command]
+pub async fn ia_perceber(app: tauri::AppHandle, projecto: Projecto) -> Result<ResultadoDePerceber, String> {
+    let _eu = Ocupado::novo(&format!("perceber {}", projecto.id)).map_err(|_| "a IA já está a olhar para estes vídeos".to_string())?;
+    // O que se escreveu no Hub ajuda, mas não é preciso.
+    let escrito = match &projecto.peca.id_hub {
+        Some(id) => crate::hub::fila::escrito_na_peca(&app.state::<crate::hub::ClienteDoHub>(), id).await.unwrap_or_default(),
+        None => Default::default(),
+    };
+    if let Some(x) = projecto.ia.percebido.clone().filter(|x| x.base == perceber::base(&projecto, &escrito)) {
+        return Ok(ResultadoDePerceber { percebido: x, custou: 0.0 });
+    }
+    let mostrar = perceber::a_mostrar(&projecto);
+    if mostrar.is_empty() {
+        return Err("não há vídeos com imagem para ver".into());
+    }
+    ligacao::cliente(&app, Operacao::Ver).await?; // sem IA, nem vale a pena preparar a imagem
+    let cache = copias::pasta(&app)?;
+    let tarefa: Vec<(Bruto, Vec<i64>)> = mostrar.iter().map(|(b, m)| ((*b).clone(), m.clone())).collect();
+    let (para_avisar, id) = (app.clone(), projecto.id.clone());
+    let fotos = tauri::async_runtime::spawn_blocking(move || {
+        let anda = |f| avisar(&para_avisar, &id, "A preparar a imagem neste computador", f);
+        let mut tirar_de = Vec::new();
+        for (k, (b, momentos)) in tarefa.iter().enumerate() {
+            let copia = PathBuf::from(copias::fazer(&cache, b, &|f| anda((k as f64 + f) / tarefa.len() as f64))?.caminho);
+            let (l, a) = medir::medidas_do_video(&copia)?;
+            tirar_de.extend(momentos.iter().map(|&ms| (copia.clone(), ms, medidas_com_lado(perceber::LADO, l, a))));
+        }
+        let _vez = pesado::vez("Fotogramas para a IA", "", pesado::Peso::Urgente, None);
+        em_quatro(&tirar_de, |(v, ms, m)| tirar(v, *ms, *m))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    avisar(&app, &projecto.id, "A IA está a perceber para que é o vídeo", 0.9);
+    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
+    let (r, gasto) = perceber::perguntar(&cliente, &projecto, &escrito, &mostrar, &fotos).await?;
+    let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
+    Ok(ResultadoDePerceber { percebido: perceber::aplicar(&projecto, &escrito, &mostrar, &r), custou: gasto.dolares })
+}
+
 // ───────────────────────── Montar ─────────────────────────
 
 #[derive(Debug, Serialize)]
@@ -467,6 +517,8 @@ fn custo_de_acabar(pedacos: usize) -> f64 {
 #[derive(Debug, Default, Serialize)]
 pub struct CustoTotal {
     pub ouvir: f64,
+    /// A vista de olhos a tudo, para perceber para que é o vídeo.
+    pub perceber: f64,
     pub ler: f64,
     pub ver: f64,
     /// Com o que se paga até ao vídeo acabado, a não ser `ver_no_fim`.
@@ -488,7 +540,8 @@ pub struct CustoTotal {
 pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result<CustoTotal, String> {
     let pasta = pasta(&app)?;
     let mut c = tauri::async_runtime::spawn_blocking(move || {
-        let mut c = CustoTotal::default();
+        // Se o que está escrito no Hub mudou, paga-se outra vez, e aqui não se sabe: são cêntimos.
+        let mut c = CustoTotal { perceber: if projecto.ia.percebido.is_none() { perceber::custo(&projecto) } else { 0.0 }, ..Default::default() };
         let compacta = objectivo::do_projecto(&projecto).por_partes;
         // Todas as câmaras se vêem, mas só uma se ouve.
         let calados = crate::camaras::calados(&projecto);
@@ -528,7 +581,7 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
             produto.objectivo.codigo = "produto".into();
             c.se_for_produto = custo_de_ver_no_fim(&produto);
         }
-        c.total = c.ouvir + c.ler + c.ver + c.montar + c.ver_no_fim;
+        c.total = c.ouvir + c.perceber + c.ler + c.ver + c.montar + c.ver_no_fim;
         c
     })
     .await

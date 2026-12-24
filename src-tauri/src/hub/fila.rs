@@ -358,6 +358,60 @@ fn lista_de_ids(ids: &[String]) -> String {
         .join(",")
 }
 
+/// O que se escreveu sobre a peça no Hub e diz para que é o vídeo.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EscritoNoHub {
+    pub pedido: String,
+    /// O que se vai publicar com ele, sem repetidos (a mesma peça sai em várias contas).
+    pub publicacoes: Vec<String>,
+}
+
+/// A linha que o Hub escreve sozinho no pedido não diz nada do vídeo; a seguir a ela pode vir o que uma pessoa escreveu.
+fn sem_a_linha_automatica(t: &str) -> String {
+    let resto = if t.trim_start().starts_with("Criado automaticamente") { t.trim_start().split_once('\n').map_or("", |x| x.1) } else { t };
+    resto.trim().to_string()
+}
+
+pub async fn escrito_na_peca(hub: &ClienteDoHub, id: &str) -> Result<EscritoNoHub, String> {
+    #[derive(Deserialize)]
+    struct Pedido {
+        description: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Conteudo {
+        id: String,
+        roteiro: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Texto {
+        legenda: Option<String>,
+    }
+    let id = lista_de_ids(&[id.to_string()]);
+    if id.is_empty() {
+        return Ok(EscritoNoHub::default());
+    }
+    let (q_pedido, q_conteudos) = (
+        format!("marketing_creatives?select=description&id=eq.{id}"),
+        format!("linha_editorial_conteudos?select=id,roteiro&criativo_id=eq.{id}&arquivado_em=is.null"),
+    );
+    let (pedido, conteudos) = tokio::try_join!(hub.ler_tabela::<Vec<Pedido>>(&q_pedido), hub.ler_tabela::<Vec<Conteudo>>(&q_conteudos))?;
+    let ids = lista_de_ids(&conteudos.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
+    let textos = if ids.is_empty() {
+        vec![]
+    } else {
+        hub.ler_tabela::<Vec<Texto>>(&format!("linha_editorial_publicacoes?select=legenda&conteudo_id=in.({ids})")).await.unwrap_or_default()
+    };
+    let limpo = |t: Option<String>| t.map(|t| sem_a_linha_automatica(&t)).filter(|t| !t.is_empty());
+    let mut publicacoes: Vec<String> = Vec::new();
+    for t in textos.into_iter().filter_map(|t| limpo(t.legenda)) {
+        if !publicacoes.contains(&t) {
+            publicacoes.push(t);
+        }
+    }
+    let pedido: Vec<String> = pedido.into_iter().filter_map(|p| limpo(p.description)).chain(conteudos.into_iter().filter_map(|c| limpo(c.roteiro))).collect();
+    Ok(EscritoNoHub { pedido: pedido.join("\n"), publicacoes })
+}
+
 pub async fn cronometros_abertos(hub: &ClienteDoHub, utilizador: &str) -> Result<Vec<CronometroAberto>, String> {
     hub.ler_tabela(&format!(
         "marketing_creative_time_entries?select=id,creative_id,started_at&user_id=eq.{utilizador}&ended_at=is.null"
@@ -439,6 +493,13 @@ mod testes {
             contas: Some(vec!["hn_pt".into()]),
             lancamento: None,
         }
+    }
+
+    #[test]
+    fn a_linha_que_o_hub_escreve_sozinho_nao_conta() {
+        assert_eq!(sem_a_linha_automatica("Criado automaticamente a partir da publicacao planeada para 28/12/2026."), "");
+        assert_eq!(sem_a_linha_automatica("Criado automaticamente a partir da publicacao planeada para 28/12/2026.\n\nMostrar os três tons."), "Mostrar os três tons.");
+        assert_eq!(sem_a_linha_automatica(" Formação dias 12 e 13. "), "Formação dias 12 e 13.");
     }
 
     #[test]

@@ -76,6 +76,7 @@ export function ObjectivoDoVideo({ projecto, edicao, alterar }: NoMontar) {
     }
   };
   const montado = projecto.ia.decisoes.some((d) => d.area === "corte" && d.estado === "feita" && !d.pedido);
+  const percebido = projecto.ia.percebido;
   return (
     <section className="cartao ia-objectivo" aria-label="Para que é este vídeo">
       <h2>Para que é este vídeo</h2>
@@ -96,9 +97,16 @@ export function ObjectivoDoVideo({ projecto, edicao, alterar }: NoMontar) {
         />
       )}
       <span className="mut pequeno">
-        {o.por === "ia" ? "Proposto pelo editor. Se não for isto, muda aqui." : o.codigo === "" ? "Diz à IA o que procurar, o que cortar e o que conferir." : ""}
-        {o.por === "davi" && montado && !projecto.linha_do_tempo.editada_a_mao ? "O vídeo já montado fica como está. Para o refazer com este objectivo, carrega em «Montar outra vez»." : ""}
+        {o.por === "ia" && percebido?.objectivo === o.codigo
+          ? `${percebido.porque} Se não for isto, muda aqui.`
+          : o.por === "ia"
+            ? "Proposto pelo editor. Se não for isto, muda aqui."
+            : o.codigo === ""
+              ? "O editor percebe sozinho quando fizer o vídeo. Se já sabes, escolhe aqui."
+              : ""}
+        {o.por === "davi" && montado && !projecto.linha_do_tempo.editada_a_mao ? "O vídeo já montado fica como está. Para o refazer com este objectivo, manda fazer outra vez." : ""}
       </span>
+      {montado && percebido?.falta && <span className="pequeno">Faltou filmar: {percebido.falta}</span>}
       {reler !== null && reler.quantos > 0 && temIa && (
         <div className="corte-pilha-curta">
           <span className="pequeno">A IA leu o que se diz a pensar noutro objectivo: as repetições que propôs podem não servir. Ler outra vez custa cerca de {dolares(reler.custo)}.</span>

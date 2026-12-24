@@ -143,6 +143,8 @@ pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
 use super::{audio, bocados, chaves, claude, exportar, guardadas, modelos, pesado, scribe, sugerir, whisper};
 use std::future::Future;
 
+use futures_util::stream::{self, StreamExt};
+
 use crate::hub::ia::Operacao;
 use crate::ia::{ligacao, objectivo};
 
@@ -214,6 +216,8 @@ pub enum Modo {
     /// Só os brutos ainda sem transcrição.
     #[default]
     Novos,
+    /// Só ouvir o que falta: o Claude lê depois (`Claude`), quando já se sabe para que é o vídeo.
+    Ouvir,
     /// Só o Claude, sobre as transcrições que ele ainda não leu. Não repete o Scribe (que custa).
     Claude,
     /// O Claude outra vez, nas transcrições que leu para outro objectivo.
@@ -271,7 +275,13 @@ fn guardar_ou_avisar(pasta: &std::path::Path, projecto_id: &str, nome: &str, t: 
 trait Motores {
     fn ouvir(&self, b: &Bruto, i: usize, n: usize) -> impl Future<Output = Result<Transcricao, String>> + Send;
     fn ler(&self, nome: &str, t: &mut Transcricao, i: usize, n: usize) -> impl Future<Output = Result<(), String>> + Send;
+    fn ao_mesmo_tempo(&self) -> usize {
+        1
+    }
 }
+
+/// Quase todo o tempo é à espera da resposta: três brutos de cada vez demoram pouco mais do que um.
+const PEDIDOS_AO_MESMO_TEMPO: usize = 3;
 
 /// Transcreve o que falta com `ouvir` e passa cada texto por `ler` (o Claude), guardando cada passo no disco logo que
 /// chega. O que já estava guardado de uma análise interrompida não volta ao motor (a não ser em «Analisar de novo»).
@@ -289,24 +299,40 @@ async fn transcrever_os_que_faltam(
     // De várias câmaras da mesma aula só se ouve uma: as outras dizem o mesmo e pagavam-se outra vez.
     let calados = crate::camaras::calados(p);
     let por_fazer: Vec<_> = p.brutos.iter().filter(|b| !calados.contains(&b.id) && (modo == Modo::DeNovo || !ja_tem(p, &b.id))).cloned().collect();
-    for (i, b) in por_fazer.iter().enumerate() {
-        match motores.ouvir(b, i, por_fazer.len()).await {
-            Ok(mut t) => {
-                if !t.palavras.is_empty() {
-                    guardar_ou_avisar(pasta, &p.id, &b.nome, &t, &mut avisos);
-                    if let Err(e) = motores.ler(&b.nome, &mut t, i, por_fazer.len()).await {
-                        avisos.push(format!("{}: {e}", b.nome));
+    let (id, n) = (p.id.clone(), por_fazer.len());
+    let mut feitos = stream::iter(por_fazer.into_iter().enumerate())
+        .map(|(i, b)| {
+            let id = &id;
+            async move {
+                let mut avisos = Vec::new();
+                let r = match motores.ouvir(&b, i, n).await {
+                    Ok(mut t) => {
+                        if !t.palavras.is_empty() {
+                            guardar_ou_avisar(pasta, id, &b.nome, &t, &mut avisos);
+                            if let Err(e) = motores.ler(&b.nome, &mut t, i, n).await {
+                                avisos.push(format!("{}: {e}", b.nome));
+                            }
+                            if t.claude.is_some() {
+                                guardar_ou_avisar(pasta, id, &b.nome, &t, &mut avisos);
+                            }
+                        }
+                        Ok(t)
                     }
-                    if t.claude.is_some() {
-                        guardar_ou_avisar(pasta, &p.id, &b.nome, &t, &mut avisos);
-                    }
-                }
-                guardadas::por(p, t);
+                    Err(e) => Err(e),
+                };
+                (b, r, avisos)
             }
+        })
+        .buffered(motores.ao_mesmo_tempo());
+    while let Some((b, r, mais)) = feitos.next().await {
+        avisos.extend(mais);
+        match r {
+            Ok(t) => guardadas::por(p, t),
             Err(e) if ja_tem(p, &b.id) => erros.push((b.nome.clone(), format!("{e} — ficou a análise anterior"))),
             Err(e) => erros.push((b.nome.clone(), e)),
         }
     }
+    drop(feitos);
     (erros, avisos)
 }
 
@@ -339,6 +365,10 @@ impl Motores for MotoresDoEditor {
         pedir_ao_claude(&self.app, nome, t, &self.objectivo, |k, de| {
             avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", k + 1), Some((i as f64 + 0.5 + 0.5 * k as f64 / de as f64) / n as f64));
         }).await
+    }
+    /// Neste computador, um de cada vez já ocupa o processador todo.
+    fn ao_mesmo_tempo(&self) -> usize {
+        if self.motor == Motor::Scribe { PEDIDOS_AO_MESMO_TEMPO } else { 1 }
     }
 }
 
@@ -451,13 +481,32 @@ pub async fn corte_analisar(
                 (t.claude.is_none() && !t.palavras.is_empty()) || (modo == Modo::Reler && objectivo::lido_para_outro(&p, t))
             })
             .collect();
-        for (feitos, &i) in por_ler.iter().enumerate() {
-            let o = p.objectivo.clone();
-            let t = &mut p.corte.transcricoes[i];
-            let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
-            avisar(&app, "claude", format!("O Claude a ler o texto de {nome}"), Some(feitos as f64 / por_ler.len() as f64));
-            match pedir_ao_claude(&app, &nome, t, &o, |k, de| avisar(&app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", k + 1), Some((feitos as f64 + k as f64 / de as f64) / por_ler.len() as f64))).await {
-                Ok(()) => guardar_ou_avisar(&pasta, &p.id, &nome, t, &mut avisos),
+        let (o, n) = (&p.objectivo, por_ler.len());
+        let lidos: Vec<_> = stream::iter(por_ler.into_iter().enumerate())
+            .map(|(k, i)| {
+                let (mut t, app, pasta, id) = (p.corte.transcricoes[i].clone(), &app, &pasta, &p.id);
+                let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
+                async move {
+                    avisar(app, "claude", format!("O Claude a ler o texto de {nome}"), Some(k as f64 / n as f64));
+                    let r = pedir_ao_claude(app, &nome, &mut t, o, |x, de| {
+                        avisar(app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", x + 1), Some((k as f64 + x as f64 / de as f64) / n as f64))
+                    })
+                    .await;
+                    // Guarda-se logo: se o editor se fechar a meio, o que já se pagou não se perde.
+                    let mut avisos = Vec::new();
+                    if r.is_ok() {
+                        guardar_ou_avisar(pasta, id, &nome, &t, &mut avisos);
+                    }
+                    (i, nome, r.map(|()| t), avisos)
+                }
+            })
+            .buffered(PEDIDOS_AO_MESMO_TEMPO)
+            .collect()
+            .await;
+        for (i, nome, r, mais) in lidos {
+            avisos.extend(mais);
+            match r {
+                Ok(t) => p.corte.transcricoes[i] = t,
                 Err(e) => erros.push((nome, e)),
             }
         }
@@ -476,7 +525,7 @@ pub async fn corte_analisar(
     if let Some(porque) = &sem_claude {
         avisos.push(format!("{porque} Sem a IA, as frases repetidas vêm das regras automáticas e não há correcção de ortografia."));
     }
-    let motores = MotoresDoEditor { objectivo: p.objectivo.clone(), app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none(), modelo, caminho_modelo };
+    let motores = MotoresDoEditor { objectivo: p.objectivo.clone(), app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none() && modo != Modo::Ouvir, modelo, caminho_modelo };
     let (erros, mais) = transcrever_os_que_faltam(&mut p, modo, &pasta, &motores).await;
     avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
@@ -829,6 +878,37 @@ mod testes {
         let mut p = no_disco;
         assert_eq!(analisar(&mut p, Modo::Novos, &pasta, None), (vec!["b2".to_string()], vec!["b2".to_string()]));
         assert_eq!(p.corte.transcricoes.len(), 3);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Espera, como quem espera pela rede: o primeiro bruto é o que demora mais, e o segundo falha.
+    struct DevagarAosTres(AtomicUsize, AtomicUsize);
+    impl Motores for DevagarAosTres {
+        async fn ouvir(&self, b: &Bruto, i: usize, _: usize) -> Result<Transcricao, String> {
+            self.1.fetch_max(self.0.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            tokio::time::sleep(std::time::Duration::from_millis(if i == 0 { 60 } else { 5 })).await;
+            self.0.fetch_sub(1, Ordering::SeqCst);
+            if i == 1 { Err("sem rede".into()) } else { Ok(ouvida(&b.id, "olá")) }
+        }
+        async fn ler(&self, _: &str, t: &mut Transcricao, _: usize, _: usize) -> Result<(), String> {
+            com_claude(t);
+            Ok(())
+        }
+        fn ao_mesmo_tempo(&self) -> usize {
+            3
+        }
+    }
+
+    #[test]
+    fn ouvem_se_tres_ao_mesmo_tempo_e_o_que_falha_nao_leva_os_outros() {
+        let pasta = pasta_nova("tres");
+        let mut p = projecto_com_brutos(6);
+        let m = DevagarAosTres(AtomicUsize::new(0), AtomicUsize::new(0));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (erros, avisos) = rt.block_on(transcrever_os_que_faltam(&mut p, Modo::Novos, &pasta, &m));
+        assert_eq!(m.1.load(Ordering::SeqCst), 3);
+        assert_eq!((erros, avisos), (vec![("C0001.MP4".to_string(), "sem rede".to_string())], vec![]));
+        assert_eq!(p.corte.transcricoes.iter().map(|t| (t.bruto_id.as_str(), t.claude.is_some())).collect::<Vec<_>>(), ["b0", "b2", "b3", "b4", "b5"].map(|x| (x, true)));
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

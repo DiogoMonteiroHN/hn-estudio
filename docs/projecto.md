@@ -183,6 +183,11 @@ A lista é aberta: um código que o editor não conhece trata-se como `outro`. A
 objectivo) estão **só** em `src-tauri/src/ia/objectivos.json`, lido pelo motor e pelo ecrã. Projecto antigo = por definir, com o corte de sempre.
 
 ### `ia` (frente «olhos»)
+`percebido` (null ou): para que é o vídeo e como foi filmado, de uma vista de olhos a tudo antes de ver em pormenor (`ia/perceber.rs`; paga-se uma vez). `base` (de que
+material se percebeu: se mudar, pergunta-se outra vez), `objectivo` (um código), `certeza` (`alta`, `media`, `baixa`), `porque` (dito ao Davi), `titulo` (o que se escreve nos
+primeiros segundos; vazio = não havia de onde o tirar), `brutos[]` (`bruto_id`, `como`: `para_a_camara`, `conversa`, `sala`, `ecra`, `maos`, `produto`, `ambiente`, `ja_montado`;
+`na_mao`), `pessoas[]` (`bruto_id`, `nome`, `funcao`: só se o nome se ouviu ou está escrito no Hub), `falta` (o que faltou filmar) e `publicacao` (o texto que se vai publicar).
+
 `planos[]`: o que se viu em cada bruto. `id`, `bruto_id`, `inicio_ms`/`fim_ms` (no bruto), `descricao`, `etiquetas[]` (minúsculas,
 sem acentos), `papel` (`fala`, `processo`, `resultado`, `produto`, `demonstracao`, `quadro`, `reaccao`, `publico`, `espaco`, `ambiente`, `grafismo` ou `descartar`), `foco` (`[x, y, largura,
 altura]` de 0 a 1, ou null), `marcas_de_outros[]`, `duvida` (o que a IA não conseguiu ver; vazio = nada).

@@ -75,7 +75,7 @@ function Agora(montar: NoMontar) {
   }
   return (
     <>
-      <Titulo titulo={passo === "responder" ? titulo : "Está tudo a postos"} texto={passo === "responder" ? texto : "Confirma para que é o vídeo, escolhe a música, se levar, e carrega no botão."} />
+      <Titulo titulo={passo === "responder" ? titulo : "Está tudo a postos"} texto={passo === "responder" ? texto : "Escolhe a música, se levar, e carrega no botão."} />
       <MesmaAula {...montar} />
       <details className="um-clique-brutos">
         <summary>{p.brutos.length === 1 ? "1 vídeo importado" : `${p.brutos.length} vídeos importados`}, {duracao(p.brutos.reduce((s, b) => s + b.media.duracao_ms, 0))}. Juntar ou tirar</summary>
@@ -128,6 +128,7 @@ function Pronto(montar: NoMontar) {
         <h2>Queres mudar alguma coisa?</h2>
         <PedirMudancas {...montar} />
       </section>
+      <ObjectivoDoVideo {...montar} />
       <FazerOutraVez {...montar} />
     </>
   );

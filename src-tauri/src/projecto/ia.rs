@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Ia {
+    /// Para que é o vídeo e como foi filmado cada bruto, percebido antes de tudo (`ia/perceber.rs`). Sem isto, só há o título e os planos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub percebido: Option<Percebido>,
     pub planos: Vec<PlanoVisto>,
     pub decisoes: Vec<Decisao>,
     /// Onde começa cada assunto, nas aulas. Tempos no bruto.
@@ -26,6 +29,45 @@ pub struct Ia {
     pub propostas_base: String,
     /// A que está na linha do tempo; vazio = nenhuma.
     pub em_uso: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Percebido {
+    /// De que material e de que textos se percebeu: se mudarem, já não serve.
+    pub base: String,
+    /// O código de uma ficha (`ia/objectivos.json`).
+    pub objectivo: String,
+    /// `alta`, `media` ou `baixa`.
+    pub certeza: String,
+    /// Porquê, numa frase, para o Davi ler.
+    pub porque: String,
+    /// O que se escrevia por cima dos primeiros segundos; vazio se não havia de onde o tirar.
+    pub titulo: String,
+    pub brutos: Vec<ComoFoiFilmado>,
+    pub pessoas: Vec<QuemFala>,
+    /// O que faltou filmar, numa frase; vazio = nada.
+    pub falta: String,
+    /// O texto que se vai publicar com o vídeo, como estava no Hub.
+    pub publicacao: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ComoFoiFilmado {
+    pub bruto_id: String,
+    /// `para_a_camara`, `conversa`, `sala`, `ecra`, `maos`, `produto`, `ambiente` ou `ja_montado`.
+    pub como: String,
+    pub na_mao: bool,
+}
+
+/// Quem fala num bruto. Só quando o nome se ouviu ou está escrito no Hub.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct QuemFala {
+    pub bruto_id: String,
+    pub nome: String,
+    pub funcao: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

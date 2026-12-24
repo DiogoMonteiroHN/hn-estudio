@@ -2,6 +2,7 @@
  {
   "codigo": "tecnica",
   "nome": "Técnica passo a passo",
+  "quando": "mostra como se faz, para quem vê aprender ou repetir; mãos a trabalhar, passo a passo, com ou sem voz.",
   "pistas": [
    "passo a passo",
    "tutorial",
@@ -93,6 +94,7 @@
  {
   "codigo": "produto",
   "nome": "Produto ou colecção",
+  "quando": "dá a conhecer ou vende um produto ou uma colecção, mesmo que alguém o mostre ou o aplique.",
   "pistas": [
    "produto",
    "coleccao",
@@ -205,6 +207,7 @@
  {
   "codigo": "falar",
   "nome": "Pessoa a falar",
+  "quando": "uma pessoa fala para quem vê (uma dica, uma opinião, uma novidade, um episódio) e é o que ela diz que interessa, sem vender uma coisa em concreto nem dar uma aula.",
   "pistas": [
    "dica",
    "dicas",
@@ -284,6 +287,7 @@
  {
   "codigo": "aula",
   "nome": "Aula ou curso",
+  "quando": "uma aula, ou parte dela, gravada para quem quer aprender a sério: comprida, com explicação seguida, quadro, ecrã ou alunos.",
   "pistas": [
    "aula",
    "curso",
@@ -364,6 +368,7 @@
  {
   "codigo": "promocao",
   "nome": "Promoção de formação",
+  "quando": "chama gente para uma formação, um curso, uma masterclass ou um evento que ainda vai acontecer: datas, inscrições, vagas.",
   "pistas": [
    "formacao",
    "formacoes",
@@ -459,6 +464,7 @@
  {
   "codigo": "evento",
   "nome": "Evento e bastidores",
+  "quando": "mostra o que se viveu num evento, numa festa, numa visita ou nos bastidores: vale o ambiente.",
   "pistas": [
    "evento",
    "bastidores",
@@ -546,6 +552,7 @@
  {
   "codigo": "testemunho",
   "nome": "Testemunho",
+  "quando": "uma aluna ou uma cliente conta a sua experiência.",
   "pistas": [
    "testemunho",
    "testemunhos",
@@ -618,6 +625,7 @@
  {
   "codigo": "humor",
   "nome": "Humor e tendência",
+  "quando": "é para rir, ou segue uma moda das redes: uma partida, um desafio, uma cena representada.",
   "pistas": [
    "humor",
    "tendencia",
@@ -702,6 +710,7 @@
  {
   "codigo": "aviso",
   "nome": "Aviso ou institucional",
+  "quando": "dá uma informação da casa: horário, encerramento, mudança, votos de boas-festas ou uma mensagem da empresa.",
   "pistas": [
    "aviso",
    "comunicado",
@@ -770,6 +779,7 @@
  {
   "codigo": "outro",
   "nome": "Outro",
+  "quando": "só se nenhum dos outros serve.",
   "pistas": [],
   "papeis": [
    "processo",
