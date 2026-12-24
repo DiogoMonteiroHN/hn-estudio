@@ -1,8 +1,9 @@
 // Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, a parte que se vê de cada plano, os planos firmes, a cor igual, as
 // transições e os movimentos, os cortes a meio da fala, as frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e
-// a música a entrar com a gama. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
-// abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o
-// pedem (`verECorrigir.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
+// a música a entrar com a gama. Cada coisa é um passo do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as
+// transições, que com a luz de publicidade não há (o vídeo abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`),
+// e a IA a ver o vídeo no fim, nos objectivos que o pedem (`verECorrigir.ts`). O que falhar fica por fazer e diz-se: a montagem já está
+// feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
