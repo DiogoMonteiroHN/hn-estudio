@@ -12,6 +12,9 @@
 //! do produto vem atrás; a luz é a do plano do meio. Se o branco for creme em todos, fica creme: a mesma cor em todos já está igual.
 //! O branco mede-se na maior mancha clara e lisa. **Medido a 24/12/2026:** os pontos com menos cor da imagem, sem mais nada, eram os
 //! contornos do logótipo e o aro, e diziam branca uma tampa verde-menta. Depois de acertar mede-se outra vez, e o que ainda se nota diz-se.
+//!
+//! Pela pele também só se corrige um bocado, porque ninguém disse que é a mesma pessoa; e num plano de fundo branco a luz não desce: para
+//! ficar com a pele de um plano escuro, um macro de unhas em fundo branco perdia 0,8 stops e o branco saía cinzento (ensaio de 24/12/2026).
 
 use std::path::{Path, PathBuf};
 
@@ -50,6 +53,8 @@ const BRANCO_LIMPO: f64 = 0.85;
 /// A tinta é a mais prudente: a tampa branca de um frasco cor-de-rosa apanha-lhe a cor, e tirá-la toda esverdeava o resto.
 const LIMITES_DO_BRANCO: [f64; 3] = [0.35, 50.0, 30.0];
 const NEM_SE_NOTA: [f64; 3] = [0.07, 6.0, 8.0];
+/// O fundo é branco se for esta parte da imagem. Aqui um branco estoirado também conta.
+const FUNDO_BRANCO: f64 = 0.15;
 /// Mas verde não vem de um frasco cor-de-rosa: numa tampa grande, esse tira-se quase todo.
 const VERDE_NUMA_TAMPA: f64 = 60.0;
 /// Depois de acertado, a partir daqui a diferença ainda se vê de um plano para o outro: temperatura e tinta.
@@ -305,8 +310,35 @@ pub fn igualar_sozinho(brutos: &[Bruto], planos: &[PlanoAIgualar], limpo: bool, 
     let vistos = a_quatro(planos, |p| do_bruto(brutos, p, &onde)).into_iter().collect::<Result<Vec<_>, _>>()?;
     let medidos: Vec<_> = planos.iter().zip(&vistos).map(|(p, (v, m))| (branco(v, *m), pele(v, *m, p.fora))).collect();
     let mut acertos = decidir_sozinho(planos, &medidos, limpo);
+    for (a, (v, _)) in acertos.iter_mut().zip(&vistos) {
+        if let Some(fundo) = fundo_branco(v) {
+            sem_o_sujar(a, fundo);
+        }
+    }
     ver_se_ainda_se_nota(planos, &vistos, &mut acertos);
     Ok(acertos)
+}
+
+/// A cor do fundo, em luz linear, se for branco.
+fn fundo_branco(imagens: &[u8]) -> Option<[f64; 3]> {
+    let brancos: Vec<[f64; 3]> = imagens
+        .chunks_exact(3)
+        .map(|p| [p[0], p[1], p[2]].map(|x| f64::from(x) / 255.0))
+        .filter(|c| c[0].max(c[1]).max(c[2]) >= BRANCO_CLARO && sem_cor(*c) <= QUASE_SEM_COR)
+        .collect();
+    (brancos.len() as f64 >= FUNDO_BRANCO * (imagens.len() / 3) as f64).then(|| cor_do_meio(&brancos))
+}
+
+/// Um fundo branco não escurece para ficar com a luz dos outros, nem passa de frio a quente (ou ao contrário): pára no branco.
+fn sem_o_sujar(a: &mut Acerto, fundo: [f64; 3]) {
+    let Some(c) = &mut a.cor else { return };
+    let ate_ao_branco = falta(fundo, [1.0; 3])[0].round();
+    c.exposicao = c.exposicao.max(0.0);
+    c.temperatura = c.temperatura.clamp(ate_ao_branco.min(0.0), ate_ao_branco.max(0.0));
+    a.muda = [c.exposicao, c.temperatura];
+    if *c == AjusteDeCor::default() {
+        (a.cor, a.estado) = (None, "igual");
+    }
 }
 
 /// Mede outra vez, já com os ajustes: o que passou do limite, ou não se corrige com temperatura e tinta, diz-se a quem edita.
@@ -368,7 +400,21 @@ fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<Branco>, Option<
     }
     let peles: Vec<([f64; 3], AjusteDeCor)> = juntos().filter_map(|(p, m)| Some((m.1?, ajuste(p)))).collect();
     let Some(certa) = do_meio(&peles, |(c, a)| como_se_ve(*c, a)[0]) else { return planos.iter().map(|p| sem(p, "sem_pele")).collect() };
-    juntos().map(|(p, m)| if p.cor.is_some() { sem(p, "igual") } else { acertar(certa, p, m.1) }).collect()
+    juntos()
+        .map(|(p, m)| {
+            if p.cor.is_some() {
+                return sem(p, "igual");
+            }
+            let mut a = acertar(certa, p, m.1);
+            if let Some(c) = &mut a.cor {
+                let [luz, temperatura, _] = LIMITES_DO_BRANCO;
+                c.exposicao = c.exposicao.clamp(certa.1.exposicao - luz, certa.1.exposicao + luz);
+                c.temperatura = c.temperatura.clamp(certa.1.temperatura - temperatura, certa.1.temperatura + temperatura);
+                a.muda = [c.exposicao, c.temperatura];
+            }
+            a
+        })
+        .collect()
 }
 
 /// Nada se aplica aqui: o ecrã mostra e o Davi decide.
@@ -537,6 +583,36 @@ mod testes {
         let mut v = decidir_sozinho(&dele, &medidos, false);
         ver_se_ainda_se_nota(&dele, &rosa, &mut v);
         assert!(!v[1].nota_se);
+    }
+
+    #[test]
+    fn um_fundo_branco_nao_fica_cinzento_para_igualar_a_pele() {
+        // Uma mão num fundo branco frio, a 235–250; e as outras, mais escuras e quentes, sem ele.
+        let mao = |ganho: f64, fundo: [f64; 3]| -> Vec<u8> {
+            (0..80 * 100)
+                .flat_map(|k| {
+                    let c = if (20..50).contains(&(k % 80)) { [0.5 * ganho, 0.32 * ganho, 0.22 * ganho] } else { fundo };
+                    std::array::from_fn::<u8, 3, _>(|i| (cor::oetf_709(c[i]) * 255.0).round() as u8)
+                })
+                .collect()
+        };
+        let (claro, escuro) = (mao(1.0, [0.85, 0.87, 0.95]), mao(0.62, [0.10, 0.11, 0.12]));
+        let fundo = fundo_branco(&claro).unwrap();
+        assert_eq!(fundo_branco(&escuro), None);
+        let planos: Vec<_> = (0..3).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
+        let medidos: Vec<_> = [&claro, &escuro, &escuro].map(|v| (None, de(v))).to_vec();
+        let v = decidir_sozinho(&planos, &medidos, false);
+        assert_eq!(v[0].muda[0], -0.35, "sozinho, só até onde se confia: {:?}", v[0]);
+        let com = |exposicao: f64, temperatura: f64| {
+            let mut a = Acerto { cor: Some(AjusteDeCor { exposicao, temperatura, ..Default::default() }), muda: [exposicao, temperatura], ..v[0].clone() };
+            sem_o_sujar(&mut a, fundo);
+            (a.estado, a.muda)
+        };
+        assert_eq!(com(-0.35, 0.0), ("igual", [0.0; 2]));
+        assert_eq!(com(0.2, 5.0), ("acertar", [0.2, 5.0]));
+        assert_eq!(com(-0.35, -20.0), ("igual", [0.0; 2]), "já é frio: não fica mais");
+        let (_, [luz, temperatura]) = com(-0.35, 50.0);
+        assert!(luz == 0.0 && (1.0..45.0).contains(&temperatura) && falta(std::array::from_fn(|k| fundo[k] * cor::ganhos(&AjusteDeCor { temperatura, ..Default::default() })[k]), [1.0; 3])[0].abs() < 1.0, "aquece só até ser branco: {temperatura}");
     }
 
     #[test]
