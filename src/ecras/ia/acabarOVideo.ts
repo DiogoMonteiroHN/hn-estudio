@@ -188,7 +188,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} nomes de passos à espera que os confirmes, em «Texto»: só os vi, ninguém os disse`);
     });
   }
-  if (ficha.frases) {
+  // Com alguém a falar já há legendas; só um vídeo de produto leva as duas coisas.
+  if (ficha.frases && (inicio.objectivo.codigo === "produto" || !alguemExplica(agora))) {
     await passo("A escrever as frases", "As frases ficaram por pôr", async () => {
       let n = 0;
       await editar("Pôr as frases", (q) => {

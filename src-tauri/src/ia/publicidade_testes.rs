@@ -7,9 +7,12 @@ use crate::projecto::{novo, Bruto, EstadoSugestao, Media, Original, Sugestao, Ti
 
 /// Oito ficheiros sem fala, um plano de 10 s cada, com a melhor imagem aos 6 s.
 fn material(codigo: &str) -> (Projecto, Vec<Pedaco>) {
+    material_de(codigo, 8)
+}
+fn material_de(codigo: &str, quantos: usize) -> (Projecto, Vec<Pedaco>) {
     let mut p = novo("Colecção nova", None);
     p.objectivo.codigo = codigo.into();
-    for k in 0..8 {
+    for k in 0..quantos {
         let id = format!("b{k}");
         p.brutos.push(Bruto {
             id: id.clone(), nome: format!("C{k:04}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None },
@@ -20,7 +23,7 @@ fn material(codigo: &str) -> (Projecto, Vec<Pedaco>) {
     }
     let p = sem_o_que_a_ia_pode_refazer(&p, &Afinacao::default());
     let v = pedacos(&p, &Afinacao::default());
-    assert_eq!(v.len(), 8);
+    assert_eq!(v.len(), quantos);
     (p, v)
 }
 fn cena(pedacos: &[u32], distancia: &str) -> Cena {
@@ -54,11 +57,11 @@ fn um_plano_por_cenario_do_pormenor_a_gama_em_doze_a_dezasseis_segundos() {
 }
 
 #[test]
-fn sem_a_ia_cada_ficheiro_e_um_cenario_e_nao_passam_de_sete() {
-    let (p, v) = material("produto");
+fn sem_a_ia_cada_ficheiro_e_um_cenario_e_nao_passam_de_oito() {
+    let (p, v) = material_de("produto", 9);
     let mut m = montar::sem_ia(&v);
     acertar(&p, &v, &mut m, &BTreeSet::new());
-    assert_eq!((m.ordem.len(), m.ordem[0], *m.ordem.last().unwrap()), (7, 1, 8));
+    assert_eq!((m.ordem.len(), m.ordem[0], *m.ordem.last().unwrap()), (8, 1, 9));
     assert!((12_000..=16_000).contains(&dura(&v, &m).iter().sum::<i64>()));
     // Dois pedaços do mesmo plano, sem a IA dizer que são cenários diferentes, são o mesmo.
     let mut dois = v.clone();
@@ -117,7 +120,7 @@ fn o_que_se_viu_nas_imagens_vale_mais_do_que_as_descricoes() {
     assert_eq!(frases.iter().map(|f| (f.titulo.as_str(), f.lido.as_str())).collect::<Vec<_>>(), [("Linha Rosa · Gel Cristal", "Linha Rosa · Gel Cristal")]);
     let melhor = g[0].planos[0].1[2];
     let (a, b) = montar::o_que_fica(&v, &m, 0);
-    assert!(a <= melhor && melhor < b && b - a == 3000, "à volta da melhor imagem que se viu, e não da que estava escrita: {a} {melhor} {b}");
+    assert!(a <= melhor && melhor < b && b - a == 2000, "à volta da melhor imagem que se viu, e não da que estava escrita: {a} {melhor} {b}");
 }
 
 /// Na prova de 24/12/2026 acabava em quatro frascos fechados, com um cortado pela borda, e havia outro plano com as quatro cores abertas.
@@ -185,21 +188,21 @@ fn depois_de_se_ver_quem_fala_conta_isso_e_nao_quanto_se_falou() {
 
 #[test]
 fn o_que_ele_repos_nao_tira_outro() {
-    let (mut p, v) = material("produto");
+    let (mut p, v) = material_de("produto", 9);
     let mut m = montar::sem_ia(&v);
     acertar(&p, &v, &mut m, &BTreeSet::new());
-    let saiu = (1..=8).find(|n| !m.ordem.contains(n)).unwrap() as usize - 1;
+    let saiu = (1..=9).find(|n| !m.ordem.contains(n)).unwrap() as usize - 1;
     let x = &v[saiu];
     p.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Plano, bruto_id: x.bruto_id.clone(), inicio_ms: x.inicio_ms, fim_ms: x.fim_ms, motivo: String::new(), estado: EstadoSugestao::Recusada });
     assert!(montar::reposto(&p, x));
     let mut m = montar::sem_ia(&v);
     acertar(&p, &v, &mut m, &BTreeSet::new());
-    assert_eq!(m.ordem.len(), 8, "ficam os oito, como ele os deixou");
+    assert_eq!(m.ordem.len(), 9, "ficam os nove, como ele os deixou");
     // E dois do mesmo cenário, se um deles foi reposto.
     let n = saiu as u32 + 1;
-    let mut m = Montagem { ordem: vec![1, n, 8], cenas: vec![cena(&[1, n], "inteiro"), cena(&[8], "gama")], ..Default::default() };
+    let mut m = Montagem { ordem: vec![1, n, 9], cenas: vec![cena(&[1, n], "inteiro"), cena(&[9], "gama")], ..Default::default() };
     acertar(&p, &v, &mut m, &BTreeSet::new());
-    assert_eq!(m.ordem, [1, n, 8]);
+    assert_eq!(m.ordem, [1, n, 9]);
 }
 
 #[test]
@@ -222,7 +225,7 @@ fn sem_vista_de_perto_vai_buscar_mais_ao_que_ha() {
     let m = Montagem { ordem: vec![1, 2, 3, 4], aparar: (1..=4).map(|n| Aparo { pedaco: n, de: 5.0, ate: 7.0 }).collect(), ..Default::default() };
     let mut a = m.clone();
     assert_eq!(acertar(&p, &v, &mut a, &BTreeSet::new()), None);
-    assert_eq!(dura(&v, &a), [3000; 4]);
+    assert_eq!(dura(&v, &a), [3000, 2000, 2000, 3000]);
     assert!(montar::escolhidos(&v, &a).iter().all(|&i| { let (de, ate) = montar::o_que_fica(&v, &a, i); de < 6000 && 6000 < ate }));
     // O que se viu de perto tem o tamanho do que está bem filmado, e não se alarga.
     let mut b = Montagem { melhor_visto: (1..=4).map(|n| (n, 6000)).collect(), ..m };
@@ -262,8 +265,8 @@ fn os_planos_tem_duracoes_diferentes_e_o_ultimo_fica_mais_tempo() {
     assert!(oito.iter().sum::<i64>() / 8 >= 1500);
     // Onde há uma frase, é esse que segura; as outras têm tempo de se ler.
     let mut com_frases = ha(7);
-    com_frases[1].frase = true;
-    com_frases[4].frase = true;
+    com_frases[1].ler_ms = ler_ms("Só uma camada");
+    com_frases[4].ler_ms = ler_ms("Linha Rosa · Gel Cristal");
     let sete = dura_cada(&com_frases, r);
     assert!(sete[4] == *sete.iter().max().unwrap() && sete[1] > sete[2] && sete[2] == sete[3], "{sete:?}");
     for n in 3..=8 {
@@ -278,5 +281,5 @@ fn os_planos_tem_duracoes_diferentes_e_o_ultimo_fica_mais_tempo() {
     curto[4].ms = 900;
     curto[5].fixo = true;
     let d = dura_cada(&curto, r);
-    assert!(d[4] == 900 && d.iter().filter(|x| **x > 2000).count() == 1, "{d:?}");
+    assert!(d[4] == 900 && d[5] == d[1] && d[7] == 2 * d[1], "{d:?}");
 }

@@ -71,15 +71,22 @@ function ouviuSe(p: Projecto, bruto_id: string, i: number, f: number, nome: stri
   return nomes.length > 0 && nomes.every((w) => ditas.has(w));
 }
 
+/** Está escrito assim, palavra por palavra, no que se vai publicar com o vídeo: a data de uma linha com o local de outra não serve. */
+function estaEscrito(p: Projecto, texto: string): boolean {
+  const escrito = palavras(p.ia?.percebido?.publicacao ?? "");
+  const partes = texto.split("·").map(palavras);
+  return partes.every((b) => b.length > 0 && escrito.some((_, i) => b.every((w, j) => escrito[i + j] === w)));
+}
+
 /** Num anúncio diz-se pouco, e nunca duas vezes a mesma coisa. */
 const FRASES_DE_ANUNCIO = 3;
 
 export interface PropostaDePeca extends Sitio {
-  /** De onde vem o nome: ouviu-se, está no título da peça, a IA leu-o no rótulo, ou é só o que ela viu na imagem. */
-  de: "fala" | "titulo" | "rotulo" | "imagem";
+  /** De onde vem o nome: ouviu-se, está no título da peça ou no texto a publicar, a IA leu-o no rótulo, ou é só o que ela viu na imagem. */
+  de: "fala" | "titulo" | "publicacao" | "rotulo" | "imagem";
 }
 
-/** As frases de um vídeo de produto: uma por ideia, e só onde há lugar ao lado do produto. */
+/** As frases: uma por ideia, e só onde há lugar ao lado do que interessa. */
 function proporFrases(p: Projecto): PropostaDePeca[] {
   const [ja, a] = [pecasNoVideo(p), p.motion.abertura];
   const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
@@ -103,7 +110,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
         const visto = new Set(palavras(`${f.lido ?? ""} ${vistoEm(p, clip)?.descricao ?? ""}`));
         return anuncio && !comNumero && !PROMESSA.test(simples(texto)) && /[A-ZÀ-Þ]/.test(texto) && ditas.length > 0 && ditas.every((w) => visto.has(w));
       };
-      const de = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, clip.saida_ms, texto) ? "fala" : noTitulo ? "titulo" : noRotulo() ? "rotulo" : "imagem";
+      const de = ouviuSe(p, clip.bruto_id, s.no_bruto_ms - 3000, clip.saida_ms, texto) ? "fala" : noTitulo ? "titulo" : estaEscrito(p, texto) ? "publicacao" : noRotulo() ? "rotulo" : "imagem";
       // Um número, um nome ou uma promessa que ninguém escreveu nem disse, não se propõe.
       if (de === "imagem" && afirma(texto)) continue;
       const lugar = lugarDaFrase(p, { ...s, duracao_ms: DURA.frase });
@@ -117,7 +124,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
   });
 }
 
-/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, num de produto. */
+/** O que se propõe: os capítulos, se os houver; senão os passos, num vídeo de técnica, ou as frases, nos outros. */
 export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
   const ja = pecasNoVideo(p);
@@ -154,13 +161,14 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
 
 /**
  * As frases do vídeo como a IA as propõe agora, no lugar das que ela tinha posto. As que o Davi escreveu ou mudou ficam, e não se
- * põe outra por cima delas. Só frases: um capítulo ou um passo com o nome errado ensina mal, e continua a pedir confirmação.
+ * põe outra por cima delas. Só frases: um capítulo ou um passo com o nome errado ensina mal, e continua a pedir confirmação. Fora de um vídeo de
+ * produto, uma que só venha do que a IA viu também não: descreve a imagem, e isso já lá está.
  */
 export function comFrasesDaIa(p: Projecto, novoId: () => string): Projecto {
   const pecas = p.motion.pecas ?? [];
   const minhas = pecas.filter((x) => !(x.tipo === "frase" && x.por === "ia"));
   const base = minhas.length === pecas.length ? p : comPecas(p, minhas);
-  const novas = proporPecas(base).filter((x) => x.tipo === "frase");
+  const novas = proporPecas(base).filter((x) => x.tipo === "frase" && (p.objectivo?.codigo === "produto" || x.de !== "imagem"));
   return novas.length === 0 ? base : comPecas(base, [...minhas, ...novas.map(({ de: _, ...s }) => novaPeca(s, "ia", novoId()))]);
 }
 

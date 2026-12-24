@@ -395,6 +395,7 @@
   "fala_com_pergunta": false,
   "sem_limite": false,
   "capitulos": false,
+  "frases": true,
   "cor_igual": true,
   "ver_no_fim": true,
   "acaba_com_marca": true,
@@ -402,7 +403,7 @@
   "margem_ms": 100,
   "ver": "Interessa o que mostra a formação: quem ensina, os alunos a trabalhar, o espaço, os resultados, e qualquer data, morada ou contacto que se leia na imagem.",
   "foco": "quem fala, ou as mãos de quem aprende; se há texto com datas ou contactos, esse texto",
-  "montar": "É a promoção de uma formação. Quem vê tem de ficar a saber o que é, para quem, quando, onde e como se inscreve. Os pedaços em que se diz a data, o local ou a forma de inscrição ficam sempre. Abre com o que se ganha em ir. Acaba com a forma de inscrição. Não digas nem dês a entender datas, preços ou locais que não se ouvem nem se leem.",
+  "montar": "É a promoção de uma formação. Quem vê tem de ficar a saber o que é, para quem, quando, onde e como se inscreve. Os pedaços em que se diz a data, o local ou a forma de inscrição ficam sempre. Abre com o que se ganha em ir. Acaba com a forma de inscrição. Não digas nem dês a entender datas, preços ou locais que não se ouvem nem se leem. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe três a cinco, cada uma no seu pedaço e pela ordem por que se leem (o que é, para quem, quando, onde, como se inscreve), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
   "corte": "Datas, locais, preços e contactos nunca saem, mesmo repetidos no fim.",
   "conferir": [
    "A data, o local e a forma de inscrição leem-se no ecrã, e estão certos?"
@@ -499,13 +500,14 @@
   "fala_com_pergunta": false,
   "sem_limite": false,
   "capitulos": false,
+  "frases": true,
   "ver_no_fim": true,
   "acaba_com_marca": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
   "ver": "Interessa o ambiente: que momento é, se é geral ou pormenor, quantas pessoas, o que estão a fazer, e a energia do plano (parado, movimento, riso, aplauso).",
   "foco": "as pessoas ou o pormenor que dá vida ao plano",
-  "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: alterna geral, pessoas e pormenores, sem dois planos parecidos seguidos. Não precisa de fala; se a houver, usa só frases curtas que se percebam sozinhas. Planos sem fala: 1 a 2,5 segundos. Abre com o plano que mais mostra onde se está e acaba num momento de pessoas.",
+  "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: mistura geral, pessoas e pormenores, sem mais de três seguidos à mesma distância nem dois parecidos seguidos. Não precisa de fala; se a houver, usa só frases curtas que se percebam sozinhas. Planos sem fala: 1 a 2,5 segundos. Abre com o plano que mais mostra onde se está e acaba num momento de pessoas. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe uma a três, cada uma no seu pedaço e pela ordem por que se leem (o que é, onde, quando), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
   "corte": "",
   "conferir": [
    "Quem aparece de perto deu autorização?"
@@ -742,13 +744,14 @@
   "fala_com_pergunta": false,
   "sem_limite": false,
   "capitulos": false,
+  "frases": true,
   "cor_igual": true,
   "ver_no_fim": true,
   "pausa_minima_ms": 250,
   "margem_ms": 100,
   "ver": "Interessa a informação: quem a dá, e as datas, horas, moradas ou contactos que se leem na imagem.",
   "foco": "a cara de quem fala ou o texto com a informação",
-  "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte.",
+  "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe duas a quatro, cada uma no seu pedaço e pela ordem por que se leem (o que muda, para quem, quando, o que fazer), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
   "corte": "Datas, horas, moradas e contactos nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "As datas, as horas e os contactos estão certos?"

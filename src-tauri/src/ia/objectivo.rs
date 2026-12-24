@@ -34,7 +34,8 @@ pub struct Ficha {
     /// A duração do destino não manda.
     pub sem_limite: bool,
     pub capitulos: bool,
-    /// Uma frase curta por ideia, por cima do vídeo e longe do produto. Só se propõem (`ecras/motion/pecas.ts`).
+    /// Uma frase curta por ideia, por cima do vídeo e longe do que interessa. O clique só as põe se se provar de onde vêm (`ecras/motion/pecas.ts`)
+    /// e, fora de um vídeo de produto, se ninguém falar.
     #[serde(default)]
     pub frases: bool,
     /// Material comprido: a fala lê-se numa forma compacta, com as legendas feitas por regras, e monta-se por partes (`aula.rs`).
@@ -55,6 +56,9 @@ pub struct Ficha {
     /// Sem ninguém a explicar, monta-se como um anúncio (`publicidade.rs`).
     #[serde(default)]
     pub publicidade: Option<super::publicidade::Publicidade>,
+    /// Os tempos dos planos quando ninguém fala; sem isto, são os que a IA escolher.
+    #[serde(default)]
+    pub sem_voz: Option<super::publicidade::Publicidade>,
     /// Depois de acabado, a IA vê o vídeo tal como sai, e só então se diz que está pronto (`acabado.rs`). Paga-se.
     #[serde(default)]
     pub ver_no_fim: bool,

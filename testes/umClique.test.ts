@@ -56,6 +56,17 @@ test("o acabamento de cada ficha existe", () => {
   for (const f of fichas) if (f.acabamento) assert.ok(ACABAMENTOS.some((a) => a.id === f.acabamento), f.codigo);
 });
 
+test("numa promoção em que ninguém fala, escreve-se o que está no texto a publicar, tal como lá está", () => {
+  const publicacao = "Curso de Gel de Raiz. Dia 12 de Janeiro, no Porto. Em Lisboa, dia 20. Inscreve-te no link da bio.";
+  const frases = (...titulos: string[]) => {
+    const ia = { planos: [], decisoes: [], percebido: { publicacao, brutos: [], pessoas: [], titulo: "" }, frases: titulos.map((titulo, k) => ({ bruto_id: "b", inicio_ms: [500, 10_500, 20_500][k], titulo })) };
+    let n = 0;
+    return (comFrasesDaIa(projecto({ ia, objectivo: { codigo: "promocao", texto: "", por: "" } }), () => `f${n++}`).motion.pecas ?? []).map((x) => x.texto);
+  };
+  assert.deepEqual(frases("Curso de gel de raiz", "12 de janeiro · Porto", "Inscreve-te no link"), ["Curso de gel de raiz", "12 de janeiro · Porto", "Inscreve-te no link"]);
+  assert.deepEqual(frases("20 de janeiro", "Mãos a pintar", "Vagas limitadas a 8"), [], "a data de um com o mês do outro, o que só se vê, e o que ninguém escreveu");
+});
+
 test("a vista simples diz o que o vídeo leva, contado do projecto", () => {
   assert.deepEqual(oQueLeva(projecto()), ["1 plano com a cor acertada"]);
   const p = projecto({ motion: { abertura: parado, nome: parado, fecho: { ...parado, ligado: true } }, imagem: { clips: [], transicoes: [{ clip_id: "2" }, { clip_id: "3" }, { clip_id: "já saiu" }] } });

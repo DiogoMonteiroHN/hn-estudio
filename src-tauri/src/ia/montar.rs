@@ -921,6 +921,13 @@ pub(super) mod testes {
         let t = pedido(&p, &v, Some((7, 60)));
         assert!(t.contains("1 | 2,4 s | a.MP4 0:00 | vê-se: (fala) Fala para a câmara | ouve-se: «hoje vamos"), "{t}");
         assert!(t.contains("entre 7 e 60 segundos") && t.contains("5,5 s desfocados"));
+        // Quem monta também sabe o que se vai publicar e como foi filmado cada ficheiro; os iguais dizem-se juntos.
+        assert!(!t.contains("Como foi filmado") && !t.contains("O que se vai publicar"));
+        let mut q = p.clone();
+        let filmado = |id: &str, como: &str| crate::projecto::ia::ComoFoiFilmado { bruto_id: id.into(), como: como.into(), na_mao: false };
+        q.ia.percebido = Some(crate::projecto::ia::Percebido { publicacao: "Aprende a fazer flores".into(), brutos: vec![filmado("a", "maos"), filmado("b", "maos"), filmado("c", "ja_saiu")], ..Default::default() });
+        let t = pedido(&q, &v, None);
+        assert!(t.contains("O que se vai publicar com o vídeo: «Aprende a fazer flores»\nComo foi filmado: mãos a trabalhar (a.MP4, b.MP4)\n"), "{t}");
     }
 
     pub(in crate::ia) fn resposta(v: &[Pedaco]) -> Montagem {
