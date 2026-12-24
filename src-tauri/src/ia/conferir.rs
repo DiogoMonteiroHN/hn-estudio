@@ -156,15 +156,17 @@ pub fn grupos(p: &Projecto, v: &[Pedaco], m: &Montagem) -> Vec<Grupo> {
         nas_imagens += ms.len();
         r.last_mut().unwrap().planos.push((i, ms));
     }
+    // Quem montou já disse porque deixou cada um de fora: o que não é deste vídeo não volta, e o que repete outro só em último lugar.
+    let saiu = |i: usize, porque: &str| m.fora.iter().any(|f| f.saiu == porque && f.pedacos.contains(&(i as u32 + 1)));
     let livres: Vec<usize> = (0..v.len())
         .filter(|&i| !usados.contains(&i) && v[i].ouve.is_empty() && v[i].pausa.is_none() && !v[i].nao_presta() && !v[i].planos.is_empty() && com_imagem(&v[i]))
-        .filter(|&i| v[i].dura() >= PLANO_MINIMO_MS)
+        .filter(|&i| v[i].dura() >= PLANO_MINIMO_MS && !saiu(i, "nao_serve"))
         .collect();
     for g in &mut r {
         // As que têm uma imagem escolhida e, dessas, as filmadas mais ao pé do que podem substituir.
         let longe = |i: usize| g.planos.iter().filter(|(j, _)| v[*j].ouve.is_empty()).map(|(j, _)| i.abs_diff(*j)).min().unwrap_or(usize::MAX);
         let mut l = livres.clone();
-        l.sort_by_key(|&i| (v[i].melhores().is_empty(), longe(i)));
+        l.sort_by_key(|&i| (saiu(i, "repete"), v[i].melhores().is_empty(), longe(i)));
         l.truncate(RESERVAS);
         l.sort_unstable();
         g.reservas = l.into_iter().map(|i| (i, v[i].melhores().first().copied().unwrap_or((v[i].inicio_ms + v[i].fim_ms) / 2))).collect();

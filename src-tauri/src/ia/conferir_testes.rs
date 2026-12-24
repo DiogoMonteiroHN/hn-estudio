@@ -42,6 +42,13 @@ fn mostra_os_escolhidos_quase_segundo_a_segundo_e_as_reservas() {
     assert_eq!(g[0].planos.iter().map(|(i, ms)| (*i, ms.len())).collect::<Vec<_>>(), [(b, 7), (0, 1), (1, 1)], "o plano inteiro, e uma imagem por frase");
     assert_eq!(g[0].reservas, [(reserva, 16_000)], "a melhor imagem da que presta; a tremida não é reserva");
 
+    // O que quem montou disse que não é deste vídeo não se oferece para o lugar de outro.
+    let com_fora = |saiu: &str| {
+        let fora = vec![montar::Fora { pedacos: vec![reserva as u32 + 1], titulo: "Tirei a flor".into(), porque: "É de outro dia".into(), saiu: saiu.into() }];
+        grupos(&p, &v, &Montagem { fora, ..escolha(&v) })[0].reservas.len()
+    };
+    assert_eq!([com_fora("a_mais"), com_fora("repete"), com_fora("nao_serve")], [1, 1, 0]);
+
     // Os números das imagens correm pelos planos e acabam nas reservas.
     let fotos: Vec<Fotograma> = g[0].imagens().iter().map(|&(_, ms)| Fotograma { ms, largura: 644, altura: 362, jpeg: vec![1] }).collect();
     let t = serde_json::to_string(&conteudo(&v, &g[0], &fotos)).unwrap();

@@ -261,15 +261,15 @@ void main() {
     s /= k;
   } else if (codigo == 2) {
     float quanto = q < c ? passo(0., 1., q / c) : passo(0., 1., (1. - q) / (1. - c)), raio = .09 * destino.x * quanto;
-    float nivel = raio < 3. ? 0. : raio < 8. ? 1. : raio < 24. ? 2. : 3., m = passo(c - .07, c + .07, q);
+    float nivel = raio < 3. ? 0. : raio < 8. ? 1. : raio < 24. ? 2. : raio < 110. ? 3. : 4., m = passo(c - .07, c + .07, q), n = floor(clamp(2. * raio, 64., 192.));
     vec2 r = destino / 2. + (p - destino / 2.) / (1. + .05 * quanto);
-    for (float i = 0.; i < 64.; i++) {
-      float d = raio * sqrt((i + .5) / 64.), t = i * 2.3999632;
+    for (float i = 0.; i < n; i++) {
+      float d = raio * sqrt((i + .5) / n), t = i * 2.3999632;
       vec2 o = r + d * vec2(cos(t), sin(t));
       if (m < 1.) { vec3 z = ler(planoA, o, nivel); s += z * z * (1. - m); }
       if (m > 0.) { vec3 z = ler(planoB, o, nivel); s += z * z * m; }
     }
-    s = sqrt(s / 64.);
+    s = sqrt(s / n);
   } else {
     vec2 d = vec2(cos(radians(direcao)), sin(radians(direcao))), u = p - destino / 2.;
     float comprido = dot(abs(d), destino), meio = q < c ? passo(0., 1., .5 * q / c) : 1. - passo(0., 1., .5 * (1. - q) / (1. - c));

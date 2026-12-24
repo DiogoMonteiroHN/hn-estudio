@@ -40,7 +40,8 @@ const ILUMINA: f32 = 1.6;
 const TOM_DA_LUZ: [f32; 3] = [0.86, 0.7, 1.0];
 const FAIXA: f32 = 0.42;
 const TROCA_NA_LUZ: f32 = 0.34;
-const BOLHAS: usize = 64;
+/// Quantos pontos do disco se lêem: com poucos num disco grande, cada contorno repetia-se em anéis (24/12/2026).
+const BOLHAS: (f32, f32) = (64.0, 192.0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -400,12 +401,13 @@ pub fn juntar(fica: &mut [u8], outro: &[u8], l: usize, a: usize, j: &Janela, n: 
         Codigo::Foco => {
             let quanto = if q < c { suave(0.0, 1.0, q / c) } else { suave(0.0, 1.0, (1.0 - q) / (1.0 - c)) };
             let raio = RAIO * fl * quanto;
-            let nivel = if raio < 3.0 { 0 } else if raio < 8.0 { 1 } else if raio < 24.0 { 2 } else { 3 };
+            let nivel = if raio < 3.0 { 0 } else if raio < 8.0 { 1 } else if raio < 24.0 { 2 } else if raio < 110.0 { 3 } else { 4 };
+            let bolhas = (2.0 * raio).clamp(BOLHAS.0, BOLHAS.1).floor();
             let mistura = suave(c - TROCA_NO_FOCO, c + TROCA_NO_FOCO, q);
             let cresce = 1.0 / (1.0 + RESPIRA * quanto);
-            let passos: Vec<_> = (0..BOLHAS)
+            let passos: Vec<_> = (0..bolhas as usize)
                 .map(|i| {
-                    let (dx, dy) = bolha(i, raio);
+                    let (dx, dy) = bolha(i, bolhas, raio);
                     [Sitio { escala: cresce, x: fl / 2.0 * (1.0 - cresce) + dx, y: fa / 2.0 * (1.0 - cresce) + dy }; 2]
                 })
                 .collect();
@@ -455,9 +457,9 @@ fn eixo(graus: f64) -> (f32, f32) {
     }
 }
 
-/// O ponto `i` do disco do desfoque (espiral de Fermat: enche o círculo por igual).
-fn bolha(i: usize, raio: f32) -> (f32, f32) {
-    let r = raio * ((i as f32 + 0.5) / BOLHAS as f32).sqrt();
+/// O ponto `i`, de `n`, do disco do desfoque (espiral de Fermat: enche o círculo por igual).
+fn bolha(i: usize, n: f32, raio: f32) -> (f32, f32) {
+    let r = raio * ((i as f32 + 0.5) / n).sqrt();
     let t = i as f32 * 2.399_963_2;
     (r * t.cos(), r * t.sin())
 }
@@ -531,6 +533,23 @@ mod testes {
             assert!((medias[0] - 60.0).abs() < 4.0 && (medias[23] - 180.0).abs() < 4.0, "{codigo:?}: {medias:.0?}");
             // A aproximação é um corte seco escondido pela velocidade; as outras não saltam.
             assert!(codigo == Codigo::Aproximacao || medias.windows(2).all(|p| (p[1] - p[0]).abs() < 70.0), "{codigo:?}: {medias:.0?}");
+        }
+    }
+
+    /// Desfocar é apagar: um risco claro abre numa mancha lisa, e não em várias cópias dele ao lado umas das outras.
+    #[test]
+    fn o_desfoque_nao_deixa_aneis() {
+        let (l, a) = (1080usize, 96usize);
+        let risco: Vec<u8> = (0..3).flat_map(|_| (0..l * a).map(|k| if (520..560).contains(&(k % l)) { 230u8 } else { 30 })).collect();
+        let j = Janela { clip_id: "c".into(), sai_id: "a".into(), codigo: Codigo::Foco, inicio_ms: 0.0, corte_ms: 0.0, fim_ms: 0.0, inicio: 0, corte: 14, fim: 28, direcao: 0.0, centro: [0.5, 0.5], aceleracao: 4.0 };
+        for n in [6, 9, 11, 13] {
+            let mut fica = risco.clone();
+            juntar(&mut fica, &risco, l, a, &j, n);
+            let linha: Vec<f32> = fica[(a / 2) * l..][..l].iter().map(|v| f32::from(*v)).collect();
+            // Do meio para fora só desce: uma cópia do risco voltava a subir.
+            let sobe = |v: Vec<f32>| v.iter().scan(f32::MAX, |menor, x| { *menor = menor.min(*x); Some(x - *menor) }).fold(0.0, f32::max);
+            let pior = sobe(linha[540..].to_vec()).max(sobe(linha[..540].iter().rev().copied().collect()));
+            assert!(pior <= 3.0, "{n}: volta a subir {pior}");
         }
     }
 
