@@ -529,8 +529,8 @@ pub struct CustoTotal {
     /// Fora do total: ver outra vez os brutos vistos antes das regras de agora, e quantos são. Só se faz se se pedir.
     pub rever: f64,
     pub por_rever: usize,
-    /// Fora do total: o que custa ver no fim se, depois de vistos os brutos, se perceber que é um vídeo de produto (`objectivos.ts`).
-    pub se_for_produto: f64,
+    /// Fora do total: o que custa ver no fim se, depois de se perceber para que é o vídeo, for um dos que se vêem (`objectivos.json`).
+    pub se_vir_no_fim: f64,
     /// O que ainda se pode gastar hoje, de todos; `null` se não se sabe.
     pub resta_hoje: Option<f64>,
 }
@@ -577,9 +577,9 @@ pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result
         };
         c.ver_no_fim = custo_de_ver_no_fim(&projecto);
         if c.ver_no_fim == 0.0 && c.ver > 0.0 && projecto.objectivo.por != "davi" {
-            let mut produto = projecto;
-            produto.objectivo.codigo = "produto".into();
-            c.se_for_produto = custo_de_ver_no_fim(&produto);
+            let mut outro = projecto;
+            outro.objectivo.codigo = "tecnica".into();
+            c.se_vir_no_fim = custo_de_ver_no_fim(&outro);
         }
         c.total = c.ouvir + c.perceber + c.ler + c.ver + c.montar + c.ver_no_fim;
         c
@@ -1251,10 +1251,11 @@ mod testes {
         assert!(fim > 0.0 && fim < 0.15);
         let com = custo_de_montar(&p);
         assert!(com > fim);
-        p.objectivo.codigo = "tecnica".into();
+        p.objectivo.codigo = "aula".into();
         assert_eq!(custo_de_ver_no_fim(&p), 0.0);
+        // Uma aula tem horas de mais para se ver assim; e sem se saber para que é o vídeo, não há o que perguntar.
         let uma = |c: &str| objectivo::ficha(c).ver_no_fim;
-        assert!(uma("produto") && !["tecnica", "aula", "falar", "testemunho", "humor", "evento", "promocao", "aviso", ""].into_iter().any(uma));
+        assert!(["produto", "tecnica", "falar", "testemunho", "humor", "evento", "promocao", "aviso"].into_iter().all(uma) && !uma("aula") && !uma(""));
     }
 
     /// A prova com um vídeo a sério, fora do git: `HN_VIDEO=<ficheiro> HN_SAIDA=<pasta> cargo test --lib prova_ver -- --ignored

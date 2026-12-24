@@ -17,6 +17,9 @@ const DE_PE = 1.5;
 /** No 9:16, abaixo do topo das redes, dentro do 4:5 e por cima do terço do meio, onde estão o rosto e a unha. */
 export const topoDasPecas = (q: Quadro) => (q.a > q.l * DE_PE ? 310 : q.a * 0.1);
 
+/** O título de abertura: abaixo do topo das redes e dentro do 4:5. */
+export const topoDoTitulo = (q: Quadro) => (q.a > q.l * DE_PE ? 300 : q.a * 0.08);
+
 /** Até onde se pode escrever em baixo: no 9:16 o quinto de baixo é das redes. */
 const fundoLivre = (q: Quadro, legendas: number) => Math.min(q.a * (q.a > q.l * DE_PE ? 0.8 : 0.92), q.a - legendas) - 30;
 
@@ -66,6 +69,21 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
   const firme = estaFirme(i) ? 1.04 + (0.16 * i!.estabilizar!.forca) / 100 : 1;
   const fora = r.map((n, k) => (k < 2 ? Math.min : Math.max)(n, 0.5 + (n - 0.5) * firme));
   return fora.map((n) => Math.round(Math.max(0, Math.min(1, n)) * 100) / 100) as Ocupado;
+}
+
+/** O que se vê no primeiro plano enquanto se lê o título: a cara de quem fala, a unha. `null` = a IA não o viu, ou não há título. */
+export function tapadoPeloTitulo(p: Projecto): Ocupado | null {
+  const { ligado, inicio_ms, duracao_ms } = p.motion.abertura;
+  const c = clipsDeVideo(p).find((x) => inicio_ms < x.posicao_ms + duracaoDoClip(x));
+  return ligado && c ? ondeEstaOProduto(p, { bruto_id: c.bruto_id, no_bruto_ms: Math.round(c.entrada_ms + Math.max(0, inicio_ms - c.posicao_ms) * c.velocidade), duracao_ms }) : null;
+}
+
+/** A que altura vai o título: em cima ou, se aí tapa o que interessa e por baixo há lugar, logo a seguir a isso. */
+export function alturaDoTitulo(q: Quadro, altura: number, ocupado: Ocupado, legendas: number): number {
+  const folga = 28;
+  const topo = topoDoTitulo(q);
+  const porBaixo = ocupado[3] * q.a + folga;
+  return topo + altura + folga > ocupado[1] * q.a && porBaixo > topo && porBaixo + altura <= fundoLivre(q, legendas) ? porBaixo : topo;
 }
 
 export interface Sitio {

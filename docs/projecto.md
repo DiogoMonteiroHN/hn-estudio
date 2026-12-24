@@ -256,18 +256,19 @@ acrescenta** a sua duração ao fim do vídeo, com a última imagem parada por b
 `src-tauri/src/motion/mod.rs` e em `src/ecras/motion/tempos.ts`, e têm de ser iguais. Campo novo com `serde(default)`: a
 versão do formato não sobe.
 
-`pecas[]` (não vem quando não há): aberturas de capítulo, nomes de passo e frases. Cada uma tem `id`, `tipo` (`capitulo`, `passo` ou `frase`), `bruto_id`,
+`pecas[]` (não vem quando não há): aberturas de capítulo, nomes de passo e frases. Cada uma tem `id`, `tipo` (`capitulo`, `passo`, `frase` ou `nome`), `bruto_id`,
 `no_bruto_ms` (onde a parte começa, no bruto), `por` e os campos de um elemento, sem usar `inicio_ms` nem `texto_2`. Presas ao bruto, seguem o plano
 quando se remonta ou se troca a ordem. O número conta-se pela ordem no vídeo e uma sozinha não o leva. A que ficar num trecho cortado não se vê. Cada
 uma acaba antes de a seguinte começar (`pecas` em `motion/mod.rs`, `ondeFicamAsPecas` em `tempos.ts`: as mesmas contas). Uma `frase` não leva
 número, sai com o plano em que está, e desenha-se onde a IA viu que o produto não está (`ecras/motion/sitio.ts`): o sítio faz parte de `desenho`,
-por isso mudar o movimento da câmara ou o plano desenha-a de novo.
+por isso mudar o movimento da câmara ou o plano desenha-a de novo. Um `nome` (`texto` é a pessoa, `texto_2` o que ela faz) é em baixo, não encurta nem
+é encurtado pelas outras, e sai quando o vídeo passa a outro ficheiro.
 
 `marca` (não vem enquanto ninguém a pôs nem tirou): o logótipo pequeno em branco, em baixo à esquerda, do princípio ao fim. Usa `ligado`, `logo_id`,
 `imagem` e `desenho` de um elemento, e `por`: `ia` enquanto segue o objectivo (`marca_fixa` na ficha: hoje só a técnica), `davi` assim que ele a liga, a
 desliga ou lhe escolhe o logótipo. Liga-se sozinha já com a imagem feita, e só se a peça tiver marca no Hub; um vídeo exportado e igual ao projecto não
 muda. Serve o primeiro logótipo sem fundo (`medirLogo`); se nenhum servir, o nome da marca em letra. Fica por cima do que as redes tapam e, se houver
-fala, por cima das legendas. Sai enquanto se lê o `nome`, e o cartão do fecho tapa-a.
+fala, por cima das legendas. Sai enquanto se lê o `nome` ou uma peça `nome`, e o cartão do fecho tapa-a.
 
 ### `imagem.clips[]` (cor avançada, acabamento e efeitos; `docs/motor-da-imagem.md`)
 `clip_id` diz de que clip é; sem entrada, o clip não tem nada disto. Aplica-se depois do `cor` do clip. Um clip dividido ou

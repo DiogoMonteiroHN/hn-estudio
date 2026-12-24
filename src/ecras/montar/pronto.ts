@@ -11,14 +11,17 @@ export function oQueLeva(p: Projecto): string[] {
   const clips = clipsDeVideo(p);
   const imagens = clips.map((c) => imagemDoClip(p, c.id));
   const musica = p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica)?.musica;
-  const { fecho, marca, pecas } = p.motion;
+  const { abertura, fecho, marca, nome, pecas } = p.motion;
   const daPeca = (tipo: string) => (pecas ?? []).filter((x) => x.tipo === tipo).length;
   return [
     musica && `Música «${musica.nome.replace(/\.[^.]+$/, "")}»`,
+    p.som.realcar ? (p.som.limpar === "nao" ? "Voz realçada" : "Voz limpa e realçada") : p.som.limpar !== "nao" && "Voz limpa",
     n(imagens.filter(estaFirme).length, "plano estabilizado", "planos estabilizados"),
     n(clips.filter((c) => c.cor).length, "plano com a cor acertada", "planos com a cor acertada"),
     n((p.imagem.transicoes ?? []).filter((t) => clips.some((c) => c.id === t.clip_id)).length, "transição", "transições"),
     n(imagens.filter((i) => temMovimento(i) && !estaFixa(i)).length, "movimento de câmara", "movimentos de câmara"),
+    abertura.ligado && "Título de abertura",
+    n(daPeca("nome") + (nome.ligado ? 1 : 0), "nome de quem fala", "nomes de quem fala"),
     n(daPeca("capitulo"), "capítulo", "capítulos"),
     n(daPeca("passo"), "passo com nome", "passos com nome"),
     n(daPeca("frase"), "frase", "frases"),
@@ -36,7 +39,7 @@ export const estaPronto = (p: Projecto, passo: Passo): boolean =>
 export function oQueDiz(p: Projecto, j: Juizo | null): { titulo: string; texto: string } {
   if (clipsDeVideo(p).length === 0) return { titulo: "O vídeo ficou sem planos", texto: "Abre «Editar» para pores planos, ou faz outra vez." };
   if (j?.estado === "mau") return { titulo: j.titulo, texto: `${tamanho(p)}. Vê cada momento e decide tu: mudar, ou deixar como está.` };
-  const ver = (p.motion.pecas ?? []).length > 0 ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim";
+  const ver = (p.motion.pecas ?? []).length > 0 || p.motion.abertura.ligado ? "Vê-o até ao fim e lê o que está escrito" : "Vê-o até ao fim";
   return { titulo: j?.titulo ?? "O vídeo está pronto", texto: `${j?.porque ? `${j.porque}. ` : ""}${tamanho(p)}. ${ver} antes de o exportares.` };
 }
 

@@ -8,7 +8,7 @@ import { propostaPara } from "./objectivos";
 import { contadas, musicaDe } from "./ritmo";
 
 /** O volume com que uma música entra (modelo.rs): só se muda se ninguém lhe mexeu. */
-const VOLUME_DE_ORIGEM = -10;
+export const VOLUME_DE_ORIGEM = -10;
 
 /**
  * Conta as batidas de `caminho` e guarda-as no projecto. Devolve se os cortes devem ir até elas. Pelo ficheiro do projecto, porque

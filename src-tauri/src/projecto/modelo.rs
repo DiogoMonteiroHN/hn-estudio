@@ -123,14 +123,14 @@ pub struct MarcaPequena {
 #[serde(default)]
 pub struct PecaDoMotion {
     pub id: String,
-    /// `capitulo`, `passo` ou `frase`. Um tipo que esta versão não conhece guarda-se e não se vê.
+    /// `capitulo`, `passo`, `frase` ou `nome`. Um tipo que esta versão não conhece guarda-se e não se vê.
     pub tipo: String,
     pub bruto_id: String,
     /// O instante do bruto onde a parte começa.
     pub no_bruto_ms: i64,
     /// `ia` (aceite como se propôs) ou `davi`.
     pub por: String,
-    /// `texto` é o título ou o nome do passo; `texto_2`, o número. `inicio_ms` não se usa.
+    /// `texto` é o título ou o nome do passo ou da pessoa; `texto_2`, o número ou o que a pessoa faz. `inicio_ms` não se usa.
     #[serde(flatten)]
     pub elemento: ElementoMotion,
 }

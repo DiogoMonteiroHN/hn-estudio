@@ -1,6 +1,6 @@
 // Ritmo · contas do ecrã sobre as batidas, sem React nem Tauri (testes/ritmo.test.ts). Contar as batidas e encaixar os
 // cortes faz-se no Rust (src-tauri/src/ritmo/).
-import { clipsDeVideo, duracaoDoClip } from "../corte/edicao";
+import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Musica, Projecto, Ritmo, Traducao } from "../corte/projecto";
 
 /** Um corte a menos disto de uma batida está na batida (meia imagem a 30 por segundo; igual em ritmo/encaixe.rs). */

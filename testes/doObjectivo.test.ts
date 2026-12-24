@@ -1,0 +1,128 @@
+// O que o clique escolhe sozinho pelo objectivo e pela maneira como foi filmado (node --test): npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import type { Projecto } from "../src/ecras/corte/projecto";
+import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, haVoz, musicaParaMontar, receitaParaMontar, type MusicaGuardada } from "../src/ecras/ia/doObjectivo.ts";
+import { camadasDoMotion, aparencia, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
+import { alturaDoTitulo } from "../src/ecras/motion/sitio.ts";
+
+const parado = { ligado: false, texto: "", texto_2: "", inicio_ms: 0, duracao_ms: 2500, cor: null, logo_id: null, imagem: null, desenho: null };
+const clip = (id: string, bruto_id: string, e: number, s: number, posicao_ms: number) => ({ id, bruto_id, entrada_ms: e, saida_ms: s, posicao_ms, velocidade: 1 });
+/** Uma palavra por cada meio segundo, de `de` a `ate`. */
+const fala = (bruto_id: string, de: number, ate: number, texto = "então") => ({ bruto_id, palavras: Array.from({ length: Math.floor((ate - de) / 500) }, (_, k) => ({ texto, inicio_ms: de + k * 500, fim_ms: de + k * 500 + 400 })) });
+
+interface Peca { codigo?: string; clips?: ReturnType<typeof clip>[]; falas?: ReturnType<typeof fala>[]; percebido?: object | null; ritmo?: object; motion?: object; som?: object; imagem?: object; musica?: object | null; ia?: object }
+const projecto = ({ codigo = "falar", clips = [clip("1", "a", 0, 8000, 0), clip("2", "a", 9000, 14_000, 8000)], falas = [fala("a", 0, 14_000)], percebido = null, ritmo = {}, motion = {}, som = {}, imagem = {}, musica = null, ia = {} }: Peca = {}) => ({
+  peca: { titulo: "" }, destino: { largura: 1080, altura: 1920, fps: 25 }, objectivo: { codigo, texto: "", por: "ia" },
+  brutos: ["a", "b", "c"].map((id) => ({ id, media: { duracao_ms: 20_000 } })),
+  linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips }, ...(musica ? [{ id: "m1", tipo: "audio", clips: [], musica }] : [])] },
+  corte: { transcricoes: falas, sugestoes: [] },
+  ia: { planos: [], decisoes: [], capitulos: [], percebido, ...ia },
+  ritmo: { ficheiro: null, receita_id: null, manda: "misto", encaixar: false, visual: { cor: null, imagem: null }, ...ritmo },
+  som: { limpar: "nao", realcar: false, ...som }, imagem: { clips: [], ...imagem }, legendas: { textos: [], blocos: [], estilo: { margem_fundo_pct: 22, tamanho_px: 60 } },
+  motion: { abertura: parado, nome: parado, fecho: parado, ...motion },
+}) as unknown as Projecto;
+const filmado = (como: Record<string, string>, mais: object = {}) => ({ titulo: "", pessoas: [], brutos: Object.entries(como).map(([bruto_id, c]) => ({ bruto_id, como: c, na_mao: false })), ...mais });
+let n = 0;
+const novoId = () => `n${++n}`;
+
+test("há voz quando alguém fala para quem vê, e não quando quem filma diz duas coisas", () => {
+  assert.equal(haVoz(projecto()), true);
+  assert.equal(haVoz(projecto({ falas: [fala("a", 0, 3000)] })), false, "seis palavras não são uma explicação");
+  // Doze palavras em vinte segundos de mãos a trabalhar: quem fala está atrás da câmara. Numa pessoa virada para a câmara, contam.
+  const pouco = [{ bruto_id: "a", palavras: fala("a", 0, 6000).palavras.map((w) => ({ ...w, fim_ms: w.inicio_ms + 200 })) }];
+  assert.equal(haVoz(projecto({ falas: pouco, percebido: filmado({ a: "maos" }) })), false);
+  assert.equal(haVoz(projecto({ falas: pouco, percebido: filmado({ a: "para_a_camara" }) })), true);
+});
+
+test("a receita é a do objectivo, e muda se ninguém fala; o que já se escolheu fica", () => {
+  const mudo = (codigo: string) => receitaParaMontar(projecto({ codigo, falas: [] }));
+  const dito = (codigo: string) => receitaParaMontar(projecto({ codigo }));
+  assert.deepEqual(["tecnica", "falar", "aula", "evento", "humor", "outro", ""].map(dito), ["casa-passo-a-passo", "casa-a-voz-primeiro", "casa-aula", "casa-passo-a-passo", "casa-passo-a-passo", "casa-a-voz-primeiro", "casa-a-voz-primeiro"]);
+  assert.deepEqual(["tecnica", "promocao", "aula", "evento", "outro"].map(mudo), ["casa-so-o-resultado", "casa-ao-ritmo", "casa-aula", "casa-ao-ritmo", "casa-ao-ritmo"]);
+  assert.deepEqual([mudo("produto"), dito("produto")], [null, null], "um anúncio tem regras suas");
+  assert.equal(receitaParaMontar(projecto({ ritmo: { receita_id: "casa-ao-ritmo" } })), null);
+  assert.equal(receitaParaMontar(projecto({ ritmo: { manda: "musica" } })), null);
+  // As que se escolhem aqui existem mesmo no motor.
+  const daCasa = readFileSync(new URL("../src-tauri/src/ritmo/receitas.rs", import.meta.url), "utf8");
+  for (const x of ["tecnica", "falar", "aula", "promocao", "evento", "testemunho", "humor", "aviso", "outro"].flatMap((c) => [mudo(c), dito(c)])) assert.ok(x && daCasa.includes(`"${x}"`), `${x}`);
+});
+
+test("sem ninguém a falar vai buscar uma música, só com a licença escrita", () => {
+  const m = (caminho: string, mais: Partial<MusicaGuardada> = {}): MusicaGuardada => ({ caminho, tipo: "musica", duracao_ms: 90_000, licenca: "Envato", por_perguntar: false, existe: true, entrou_em: "2026-12-01", contagem: null, ...mais });
+  const p = projecto({ codigo: "evento", falas: [] });
+  const todas = [m("sem-licenca", { licenca: null, entrou_em: "2026-12-20" }), m("por-perguntar", { por_perguntar: true }), m("apagada", { existe: false }), m("curta", { duracao_ms: 9000 }), m("video", { tipo: "video" }), m("velha"), m("nova", { entrou_em: "2026-12-10" })];
+  assert.equal(musicaParaMontar(p, todas)?.caminho, "nova");
+  assert.equal(musicaParaMontar(p, [...todas, m("contada", { contagem: {} })])?.caminho, "contada", "já se sabem as batidas");
+  assert.equal(musicaParaMontar(p, todas.slice(0, 5)), null);
+  assert.equal(musicaParaMontar(projecto({ codigo: "evento" }), todas), null, "com voz, a música é escolha do Davi");
+  assert.equal(musicaParaMontar(projecto({ codigo: "evento", falas: [], musica: { caminho: "dele" } }), todas), null);
+  assert.equal(musicaParaMontar(projecto({ codigo: "aula", falas: [] }), todas), null);
+});
+
+test("a voz limpa-se em qualquer objectivo em que alguém explica, e só se ninguém mexeu no som", () => {
+  const som = (p: Projecto) => [p.som.limpar, p.som.realcar];
+  assert.deepEqual(som(comVozLimpa(projecto({ codigo: "tecnica" }), false)), ["pouco", true]);
+  assert.deepEqual(som(comVozLimpa(projecto({ codigo: "falar" }), true)), ["muito", true]);
+  assert.deepEqual(som(comVozLimpa(projecto({ codigo: "humor" }), true)), ["pouco", true], "o riso à volta faz parte");
+  const p = projecto({ som: { limpar: "pouco" } });
+  assert.equal(comVozLimpa(p, true), p);
+  const mudo = projecto({ falas: [] });
+  assert.equal(comVozLimpa(mudo, false), mudo);
+  assert.deepEqual(brutosComVoz(projecto({ falas: [fala("a", 0, 9000), fala("b", 0, 9000)] })), ["a"], "só os que ficaram no vídeo");
+});
+
+test("o título vem do que se percebeu, onde faz falta e onde ainda não há nenhum", () => {
+  const percebido = filmado({}, { titulo: "O erro que *estraga* o gel" });
+  const a = comTitulo(projecto({ percebido })).motion.abertura;
+  assert.deepEqual([a.ligado, a.texto, a.inicio_ms, a.duracao_ms, a.imagem], [true, "O erro que *estraga* o gel", 0, 2500, null]);
+  const comprido = comTitulo(projecto({ percebido: filmado({}, { titulo: "x".repeat(46) }) })).motion.abertura;
+  assert.ok(comprido.duracao_ms > 3000 && comprido.duracao_ms <= 4000, `${comprido.duracao_ms}`);
+  const igual = (x: Peca) => { const p = projecto({ percebido, ...x }); assert.equal(comTitulo(p), p); };
+  igual({ codigo: "aula" });
+  igual({ codigo: "testemunho" });
+  igual({ codigo: "produto", imagem: { acabamento: { grao: 8, halo: 40, profundidade: 40, cena: 100 } } });
+  igual({ percebido: filmado({}) });
+  igual({ motion: { abertura: { ...parado, texto: "O do Davi" } } });
+  igual({ motion: { abertura: { ...parado, desenho: "x" } } }); // já o tirou uma vez
+  igual({ clips: [clip("1", "a", 0, 4000, 0)] }); // o título não é o vídeo todo
+});
+
+test("o nome de quem fala entra depois do título, uma vez cada pessoa, e sai com ela", () => {
+  const percebido = filmado({}, { pessoas: [{ bruto_id: "a", nome: "Marta Pinto", funcao: "Formadora" }, { bruto_id: "b", nome: "Rui Sá", funcao: "" }, { bruto_id: "c", nome: "Fora do vídeo", funcao: "" }] });
+  const clips = [clip("1", "a", 1000, 4000, 0), clip("2", "a", 5000, 9000, 3000), clip("3", "b", 0, 1500, 7000), clip("4", "a", 9000, 12_000, 8500), clip("5", "b", 2000, 7000, 11_500)];
+  const p = projecto({ clips, falas: [fala("a", 0, 14_000), fala("b", 0, 8000)], percebido, motion: { abertura: { ...parado, ligado: true, texto: "Título" } } });
+  const q = comNomes(p, novoId);
+  const onde = ondeFicamAsPecas(q, 16_500).map((x) => [x.peca.texto, x.peca.texto_2, x.inicio_ms, x.fim_ms]);
+  // O corte entre dois planos da mesma pessoa não lhe tira o nome; no segundo e meio em que o Rui aparece primeiro, não dava para o ler.
+  assert.deepEqual(onde, [["Marta Pinto", "Formadora", 2500, 6000], ["Rui Sá", "", 11_900, 15_400]]);
+  assert.deepEqual(comNomes(q, novoId).motion.pecas?.length, 2, "outra vez, não os repete");
+  assert.equal(comNomes(projecto({ codigo: "humor", clips, percebido }), novoId).motion.pecas, undefined);
+  assert.equal(comNomes(projecto({ clips, percebido, motion: { nome: { ...parado, ligado: true, texto: "O do Davi" } } }), novoId).motion.pecas, undefined);
+  // Enquanto se lê o nome, a marca pequena sai do canto.
+  const comImagem = { ...q, motion: { ...q.motion, pecas: q.motion.pecas!.map((x) => ({ ...x, imagem: "n.png" })), marca: { ...parado, ligado: true, imagem: "m.png", por: "ia" } } } as unknown as Projecto;
+  const marca = camadasDoMotion(comImagem, 16_500)[0];
+  assert.deepEqual([marca.fixa, marca.salta], [true, [[2500, 6000], [11_900, 15_400]]]);
+  assert.deepEqual([1000, 3000, 7000, 12_000].map((t) => aparencia(marca, t) !== null), [true, false, true, false]);
+});
+
+test("os capítulos de uma aula põem-se; os passos, só se todos se ouviram", () => {
+  const ia = { capitulos: [{ bruto_id: "a", inicio_ms: 0, titulo: "Preparar a unha" }, { bruto_id: "a", inicio_ms: 9000, titulo: "Aplicar" }] };
+  const aula = comPartes(projecto({ codigo: "aula", ia }), novoId);
+  assert.deepEqual([aula.postas, aula.porConfirmar, aula.projecto.motion.pecas?.map((x) => [x.tipo, x.texto, x.por])], ["capitulo", 0, [["capitulo", "Preparar a unha", "ia"], ["capitulo", "Aplicar", "ia"]]]);
+  assert.equal(comPartes(aula.projecto, novoId).projecto.motion.pecas?.length, 2, "outra vez, não os repete");
+  const plano = (id: string, i: number, f: number, descricao: string) => ({ id, bruto_id: "a", inicio_ms: i, fim_ms: f, descricao, papel: "processo", etiquetas: [], desfocado: [], marcas_de_outros: [] });
+  const planos = [plano("p1", 0, 8000, "Limar"), plano("p2", 9000, 14_000, "Pintar")];
+  const visto = comPartes(projecto({ codigo: "tecnica", ia: { planos } }), novoId);
+  assert.deepEqual([visto.postas, visto.porConfirmar, visto.projecto.motion.pecas], [null, 2, undefined]);
+  const ouvido = comPartes(projecto({ codigo: "tecnica", ia: { planos }, falas: [{ bruto_id: "a", palavras: [...fala("a", 0, 8000, "limar").palavras, ...fala("a", 9000, 14_000, "pintar").palavras] }] }), novoId);
+  assert.deepEqual([ouvido.postas, ouvido.porConfirmar, ouvido.projecto.motion.pecas?.length], ["passo", 0, 2]);
+});
+
+test("o título sai de cima da cara, se houver lugar por baixo dela", () => {
+  const q = { l: 1080, a: 1920 };
+  assert.equal(alturaDoTitulo(q, 260, [0.3, 0.4, 0.7, 0.6], 480), 300, "por cima há lugar");
+  assert.equal(alturaDoTitulo(q, 260, [0.3, 0.18, 0.7, 0.45], 480), 0.45 * 1920 + 28);
+  assert.equal(alturaDoTitulo(q, 260, [0, 0.05, 1, 0.95], 480), 300, "não há onde: fica em cima, como sempre");
+});

@@ -97,6 +97,13 @@ fn so_guarda_o_que_bate_certo_com_o_que_se_mandou() {
     assert!(x.titulo.is_empty() && x.pessoas.is_empty(), "{x:?}");
     r.titulo = "Um título que não cabe de maneira nenhuma em duas linhas curtas".into();
     assert!(aplicar(&p, &h, &m, &r).titulo.is_empty());
+    // Uma palavra marcada fica; asteriscos soltos saem; e uma promessa só entra se alguém a fez.
+    let com = |t: &str| aplicar(&p, &h, &m, &Resposta { titulo: t.into(), ..resposta() }).titulo;
+    assert_eq!((com("Os 12 *tons* da época"), com("Os 12 *tons da época"), com("Os *12* *tons*")), ("Os 12 *tons* da época".into(), "Os 12 tons da época".into(), "Os 12 tons".into()));
+    assert_eq!((com("O gel que *dura* mais"), com("Tons *sem* lascar"), com("A *melhor* cor")), (String::new(), String::new(), String::new()));
+    let mut q = p.clone();
+    q.peca.titulo = "O gel que dura".into();
+    assert_eq!(aplicar(&q, &h, &a_mostrar(&q), &Resposta { titulo: "O gel que *dura* mais".into(), ..resposta() }).titulo, "O gel que *dura* mais");
 }
 
 #[test]

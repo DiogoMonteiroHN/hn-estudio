@@ -11,7 +11,7 @@ import { alterarProjecto, type Projecto } from "../corte/projecto";
 import { imagemDoPlano } from "../camaras/camaras";
 import { acabamentoAoMontar, comAcertosNosLivres, ePublicidade, planoAIgualar, type Acerto } from "../imagem/acabamento";
 import { fechoPorTocar } from "../motion/fecho";
-import { desenharEGuardar, logoDoFecho, porDesenhar, type DaMarca } from "../motion/Motion";
+import { desenharEGuardar, guardarElemento, logoDoFecho, porDesenhar, type DaMarca } from "../motion/Motion";
 import { comFrasesDaIa } from "../motion/pecas";
 import { desenharPecas } from "../motion/PecasEntrePartes";
 import { ritmoMomentos } from "../ritmo/api";
@@ -21,7 +21,9 @@ import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens } from "./api";
+import { brutosComVoz, comNomes, comPartes, comTitulo, comVozLimpa, quantasSeVeem, vozPorLimpar } from "./doObjectivo";
 import { fichaDe } from "./fichas";
+import { faltaDizer } from "./objectivos";
 import { comEscolhas } from "./passagens";
 import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
 import { verOAcabado } from "./verOAcabado";
@@ -96,7 +98,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   }
   // Se a música ainda não se tinha contado, os cortes vão às batidas já: o resto põe-se em cima deles.
   const musica = musicaDe(agora);
-  if (publicidade && musica && !contadas(agora)) {
+  if (musica && !contadas(agora)) {
     await passo("A contar as batidas da música", "Não contei as batidas da música", async () => {
       if (await guardarContagem(caminho, id, musica.caminho, false)) await encaixar("Cortes com a música", false, (q) => ({ ...q, ritmo: { ...q.ritmo, encaixar: true } }));
     });
@@ -151,6 +153,41 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       else if (r.transicoes + r.movimentos > 0) feito.push([r.transicoes && plural(r.transicoes, "transição", "transições"), r.movimentos && plural(r.movimentos, "movimento", "movimentos")].filter(Boolean).join(" e "));
     });
   }
+  if (a.primeira && vozPorLimpar(agora)) {
+    await passo("A limpar a voz", "A voz ficou como foi gravada", async () => {
+      const p = await deAgora();
+      const quais = brutosComVoz(p);
+      const ruidosa = await invoke<boolean>("som_sala_ruidosa", { brutos: p.brutos.filter((b) => quais.includes(b.id)) }).catch(() => false);
+      await editar("Limpar e realçar a voz", (q) => comVozLimpa(q, ruidosa));
+      feito.push(ruidosa ? "Limpei o ruído da sala e realcei a voz" : "Realcei a voz");
+    });
+  }
+  if (a.comIa && !publicidade) {
+    await passo("A escrever o título e os nomes", "O título e os nomes ficaram por pôr", async () => {
+      let porConfirmar = 0;
+      let postas: "capitulo" | "passo" | null = null;
+      let titulo = false;
+      await editar("Título, nomes e partes", (q) => {
+        const x = a.outraVez ? q : comTitulo(q);
+        titulo = x !== q;
+        const partes = comPartes(comNomes(x, () => crypto.randomUUID()), () => crypto.randomUUID());
+        porConfirmar = partes.porConfirmar;
+        postas = partes.postas as typeof postas;
+        return partes.projecto;
+      });
+      const p = await deAgora();
+      const m = await daMarca(p);
+      // Já: ligado por desenhar, não deixava exportar.
+      const chave = porDesenhar("abertura", p.motion.abertura, p, m);
+      if (chave) await guardarElemento("abertura", p.motion.abertura, chave, p, m, caminho);
+      await desenharPecas(p, m, caminho);
+      if (titulo) feito.push(`O título «${p.motion.abertura.texto.replaceAll("*", "")}»`);
+      const nomes = quantasSeVeem(p, "nome");
+      if (nomes > 0) feito.push(nomes === 1 ? "O nome de quem fala" : "Os nomes de quem fala");
+      if (postas) feito.push(postas === "capitulo" ? plural(quantasSeVeem(p, "capitulo"), "capítulo", "capítulos") : plural(quantasSeVeem(p, "passo"), "passo com nome", "passos com nome"));
+      if (porConfirmar > 0) avisos.push(`Há ${porConfirmar} nomes de passos à espera que os confirmes, em «Texto»: só os vi, ninguém os disse`);
+    });
+  }
   if (ficha.frases) {
     await passo("A escrever as frases", "As frases ficaram por pôr", async () => {
       let n = 0;
@@ -189,7 +226,12 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       if (p.som.momentos?.fecho_da_musica && onde.fecho_da_musica.ms !== null) feito.push("A música acaba no logótipo");
     });
   }
-  if (ficha.acabamento === "publicidade" && !musicaDe(await deAgora())) avisos.push("O vídeo não tem música: escolhe uma em «Estilo e música»");
+  if (!a.outraVez) {
+    const p = await deAgora();
+    if (!musicaDe(p) && !alguemExplica(p)) avisos.push("O vídeo não tem música: escolhe uma em «Estilo e música»");
+    const falta = faltaDizer(p, ficha);
+    if (falta.length > 0) avisos.push(`Não se ouve nem se lê ${falta.join(", ").replace(/, ([^,]*)$/, " nem $1")}: escreve-o no título ou no cartão do fim`);
+  }
   // O último passo de todos: o que se acrescentar ao clique entra antes, para a IA o ver.
   if (ficha.ver_no_fim && !a.outraVez) {
     const fim = await verOAcabado(a, () => acabarOVideo({ ...a, primeira: false, outraVez: true })).catch((e) => ({ feito: [], avisos: [`A IA não viu o vídeo acabado: ${String(e)}`], custou: 0 }));

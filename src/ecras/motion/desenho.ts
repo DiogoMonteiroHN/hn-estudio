@@ -4,7 +4,7 @@ import { letra, marca } from "../../tema/tokens";
 import { caixaRedonda, desenharTitulo, encaixar, type Fonte } from "../capa/desenho";
 import { letraSobre } from "../capa/marca";
 import type { Rect } from "../base/zonaSegura";
-import { arrumarAnuncio, arrumarFrase, emLinhas, ESPACO, LINHA, MARCA, sitioDaMarca, topoDasPecas, type Ocupado, type Quadro } from "./sitio";
+import { alturaDoTitulo, arrumarAnuncio, arrumarFrase, emLinhas, ESPACO, LINHA, MARCA, sitioDaMarca, topoDasPecas, topoDoTitulo, type Ocupado, type Quadro } from "./sitio";
 
 export type Elemento = "abertura" | "nome" | "fecho" | "capitulo" | "passo" | "frase" | "marca";
 
@@ -20,7 +20,7 @@ export interface OpcoesDoElemento {
   legendas: number;
   /** Para a palavra «Capítulo». */
   lingua?: string;
-  /** Onde está o produto, para a frase não o tapar. */
+  /** Onde está o produto ou a cara, para a frase e o título não os taparem. */
   ocupado?: Ocupado | null;
   /** O vídeo tem a luz de publicidade: a frase e o cartão do fim têm outro desenho, e o logótipo do cartão já vem em branco. */
   anuncio?: boolean;
@@ -49,14 +49,19 @@ export function desenharElemento(canvas: HTMLCanvasElement, qual: Elemento, o: O
   ctx.scale(u, u);
   const q = { l: o.largura / u, a: o.altura / u };
   const r =
-    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "frase" ? (o.anuncio ? fraseDeAnuncio : frase)(ctx, q, o, o.legendas / u) : qual === "marca" ? marcaPequena(ctx, q, o, o.legendas / u) : qual === "abertura" ? abertura(ctx, q, o) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : (o.anuncio ? fechoDeAnuncio : fecho)(ctx, q, o);
+    qual === "capitulo" ? capitulo(ctx, q, o) : qual === "passo" ? passo(ctx, q, o) : qual === "frase" ? (o.anuncio ? fraseDeAnuncio : frase)(ctx, q, o, o.legendas / u) : qual === "marca" ? marcaPequena(ctx, q, o, o.legendas / u) : qual === "abertura" ? abertura(ctx, q, o, o.legendas / u) : qual === "nome" ? nome(ctx, q, o, o.legendas / u) : (o.anuncio ? fechoDeAnuncio : fecho)(ctx, q, o);
   return r && { x: r.x * u, y: r.y * u, largura: r.largura * u, altura: r.altura * u };
 }
 
-function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento): Rect | null {
+function abertura(ctx: CanvasRenderingContext2D, q: Quadro, o: OpcoesDoElemento, legendas: number): Rect | null {
   // No 9:16, abaixo do topo das redes e dentro do 4:5; por cima do terço do meio, onde estão o rosto e a unha.
-  const topo = q.a > q.l * 1.5 ? 300 : q.a * 0.08;
-  return desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, topo, q.l, 3);
+  const topo = topoDoTitulo(q);
+  const escrever = (y: number) => desenharTitulo(ctx, { titulo: o.texto, semFundoTitulo: false, corDestaque: o.cor }, null, y, q.l, 3);
+  const r = escrever(topo);
+  const y = r && o.ocupado ? alturaDoTitulo(q, r.altura, o.ocupado, legendas) : topo;
+  if (y === topo) return r;
+  ctx.clearRect(0, 0, q.l, q.a);
+  return escrever(y);
 }
 
 /** Parte o texto em linhas à letra que estiver posta. */

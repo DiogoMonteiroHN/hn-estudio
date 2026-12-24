@@ -1049,7 +1049,7 @@ impl VideoEmBlocos<'_> {
             .iter()
             .filter(|c| if c.fecho { self.e_o_ultimo(n) } else { aqui(c.inicio_ms, c.fim_ms) })
             // O que a marca pequena salta noutro bloco não muda este.
-            .map(|c| motion::Camada { salta: c.salta.filter(|s| aqui(s.0, s.1)), ..c.clone() })
+            .map(|c| motion::Camada { salta: c.salta.iter().copied().filter(|s| aqui(s.0, s.1)).collect(), ..c.clone() })
             .collect()
     }
 

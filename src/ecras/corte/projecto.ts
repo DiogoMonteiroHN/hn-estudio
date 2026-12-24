@@ -622,7 +622,7 @@ export interface MarcaPequena extends ElementoMotion {
 /** Espelho de `PecaDoMotion` em `projecto/modelo.rs`: presa ao bruto, não à linha do tempo. `inicio_ms` não se usa. */
 export interface PecaDoMotion extends ElementoMotion {
   id: string;
-  tipo: "capitulo" | "passo" | "frase";
+  tipo: "capitulo" | "passo" | "frase" | "nome";
   bruto_id: string;
   no_bruto_ms: number;
   por: string;

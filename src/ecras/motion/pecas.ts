@@ -11,7 +11,7 @@ import { clipDaPeca, lugarDaFrase } from "./sitio.ts";
 import { ondeFicamAsPecas } from "./tempos.ts";
 
 export type TipoDePeca = PecaDoMotion["tipo"];
-const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600, frase: 3000 };
+const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 2600, frase: 3000, nome: 3500 };
 /** Entre dois nomes de passo, pelo menos isto: mais juntos, só se lia texto. */
 const ENTRE_PASSOS_MS = 2500;
 const MAXIMO_DE_PASSOS = 6;
@@ -39,6 +39,9 @@ export function numeros(p: Projecto): Map<string, string> {
     return dele.length > 1 ? dele.map((x, i): [string, string] => [x.peca.id, String(i + 1)]) : [];
   }));
 }
+
+/** O que vai por baixo do texto: o número da parte ou, num nome, o que a pessoa faz. */
+export const segundaLinha = (x: PecaDoMotion, nums: Map<string, string>): string => (x.tipo === "nome" ? x.texto_2 : (nums.get(x.id) ?? ""));
 
 /** O instante do bruto debaixo do cursor, para prender uma peça ali. */
 export const sitioEm = (clip: Clip, t: number, tipo: TipoDePeca, texto: string): Sitio => ({

@@ -1,6 +1,6 @@
 // O que o ritmo propõe para o objectivo do vídeo (o mesmo ficheiro que o motor lê: ritmo/objectivos.json). São propostas:
 // nada muda sem o Davi carregar, e sem objectivo definido (projectos antigos) não há nenhuma.
-import dados from "../../../src-tauri/src/ritmo/objectivos.json";
+import dados from "../../../src-tauri/src/ritmo/objectivos.json" with { type: "json" };
 import type { Clip, Limpeza, Projecto } from "../corte/projecto";
 
 export interface Proposta {
@@ -9,6 +9,9 @@ export interface Proposta {
   som: { limpar: Limpeza; realcar: boolean } | null;
   /** Papéis (o que a IA viu) que dão um bom começo, do melhor para o pior. */
   abre_com: string[];
+  /** A montagem escreve por cima dos primeiros segundos, e o nome de quem fala (ia/doObjectivo.ts). */
+  titulo: boolean;
+  nome: boolean;
   titulos: string[];
   fecho: string;
 }

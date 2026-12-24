@@ -42,17 +42,16 @@ const TROCADOS: usize = 2;
 const PLANOS_SEM_REGRA: usize = 12;
 
 const SISTEMA: &str = "És a última pessoa a ver um vídeo antes de ele ser publicado, no HN Estúdio, o editor de vídeo de uma marca de unhas em Portugal. \
-O vídeo já está acabado, com a cor, a luz, a câmara e as frases. Recebes imagens dele tal como sai, plano a plano e pela ordem do vídeo, numeradas e com o \
+O vídeo já está acabado, com a cor, a luz, a câmara e o que se escreve por cima. Recebes imagens dele tal como sai, plano a plano e pela ordem do vídeo, numeradas e com o \
 momento de cada uma. Procuras defeitos que façam o vídeo parecer amador a quem o vê num telemóvel.\n\
 \n\
 Para cada plano, diz os números das imagens DELE em que se vê cada coisa (listas vazias se não se vê):\n\
-- `maos`: mãos ou braços a pôr, a virar, a abrir, a ajeitar ou a segurar o produto para a câmara; a entrar, a sair ou à espera; ou a tapar o que interessa. \
-Mãos a aplicar o produto numa unha, uma mão quieta a mostrar as unhas acabadas, e as de quem fala para a câmara a explicar, não são defeito.\n\
+- `maos`: {MAOS}\n\
 - `desfocado`: o que interessa está desfocado. Um fundo desfocado por trás de um produto nítido é de propósito.\n\
 - `a_tremer`: a imagem está arrastada ou borrada por a câmara ter mexido.\n\
-- `frase_mal`: uma frase escrita por cima do vídeo tapa o produto, sai da imagem ou não se consegue ler. O que está escrito no próprio produto não conta.\n\
-- `cortado`: o produto principal sai pela borda da imagem e parece um erro de enquadramento. Num plano muito de perto (a textura, o rótulo, um pormenor) é \
-de propósito, e não conta; os produtos do fundo também não.\n\
+- `frase_mal`: o que se escreveu por cima (título, nome, frase) tapa uma cara ou o que interessa, sai da imagem ou não se consegue ler. As legendas em baixo e o \
+que está escrito nas coisas filmadas não contam.\n\
+- `cortado`: {CORTADO}\n\
 - `corte_errado`: a imagem é de outro plano: mostra outro sítio ou outra coisa, sem nada a ver com as outras imagens deste.\n\
 - `repete`: o número de outro plano que mostra o mesmo (os mesmos produtos, no mesmo sítio, com a mesma luz), a ponto de quem vê dizer que já viu aquilo; 0 se \
 nenhum. A gama toda junta não repete os planos de cada produto.\n\
@@ -137,7 +136,8 @@ pub fn planos(p: &Projecto, so: &[String]) -> Result<Vec<NoVideo>, String> {
             .map(|c| {
                 let (de, ate) = (inicio_ms, inicio_ms + c.duracao_ms());
                 inicio_ms = ate;
-                let frases = escrito.iter().filter(|(_, i, f)| *i < ate && *f > de).map(|(x, _, _)| x.elemento.texto.replace('*', "")).collect();
+                let titulo = Some(&p.motion.abertura).filter(|t| t.ligado && t.inicio_ms < ate && t.inicio_ms + t.duracao_ms > de).map(|t| &t.texto);
+                let frases = titulo.into_iter().chain(escrito.iter().filter(|(_, i, f)| *i < ate && *f > de).map(|(x, _, _)| &x.elemento.texto)).map(|t| t.replace('*', "")).collect();
                 let imagens = momentos(ate - de, if responde(c) { cada } else { 1 }).into_iter().map(|t| de + t).collect();
                 NoVideo { tempo: tempo::do_plano(p, c), clip: c.clone(), inicio_ms: de, imagens, frases, responde: responde(c), abre: abre(c) }
             })
@@ -215,9 +215,20 @@ fn conteudo(planos: &[NoVideo], fotos: &[Fotograma]) -> Vec<BetaContentBlockPara
     c
 }
 
+/// Num anúncio, uma mão a ajeitar o frasco estraga o plano; numa técnica ou num evento, mãos a trabalhar são o que se veio ver.
+const MAOS_NO_ANUNCIO: &str = "mãos ou braços a pôr, a virar, a abrir, a ajeitar ou a segurar o produto para a câmara; a entrar, a sair ou à espera; ou a tapar o que \
+interessa. Mãos a aplicar o produto numa unha, uma mão quieta a mostrar as unhas acabadas, e as de quem fala para a câmara a explicar, não são defeito.";
+const MAOS: &str = "mãos ou braços de quem filma, ou de quem ainda está a preparar a cena, a entrar, a sair ou a tapar o que interessa. Mãos a trabalhar, a mostrar ou a \
+gesticular, e as de quem está a ser filmado, não são defeito.";
+const CORTADO_NO_ANUNCIO: &str = "o produto principal sai pela borda da imagem e parece um erro de enquadramento. Num plano muito de perto (a textura, o rótulo, um \
+pormenor) é de propósito, e não conta; os produtos do fundo também não.";
+const CORTADO: &str = "o que interessa sai pela borda da imagem e parece um erro de enquadramento: a cara de quem fala, as unhas em que se trabalha, o que se está a \
+mostrar ou o que está escrito no quadro. O cimo da cabeça cortado num plano de perto, e pessoas de passagem, não contam.";
+
 fn instrucoes(o: &Objectivo) -> String {
     let f = objectivo::ficha(&o.codigo);
-    objectivo::instrucoes(SISTEMA, o, &format!("{} O que interessa ver é {}.", f.ver, f.foco))
+    let (maos, cortado) = if f.publicidade.is_some() { (MAOS_NO_ANUNCIO, CORTADO_NO_ANUNCIO) } else { (MAOS, CORTADO) };
+    objectivo::instrucoes(&SISTEMA.replace("{MAOS}", maos).replace("{CORTADO}", cortado), o, &format!("{} O que interessa ver é {}.", f.ver, f.foco))
 }
 
 /// Mostra o vídeo. O gasto volta sempre que houve resposta.
@@ -292,10 +303,10 @@ fn por_dizer(tipo: &str) -> &'static str {
         "maos" => "Vêem-se mãos",
         "desfocado" => "Está desfocado",
         "a_tremer" => "Está a tremer",
-        "cortado" => "O produto está cortado",
+        "cortado" => "Está cortado pela borda da imagem",
         "plano_errado" => "Aparece uma imagem de outro plano",
         "repetido" => "Mostra o mesmo que outro plano",
-        _ => "A frase tapa o produto ou não se lê",
+        _ => "O que se escreveu tapa a imagem ou não se lê",
     }
 }
 
@@ -480,7 +491,7 @@ fn por_causa(tipo: &str) -> &'static str {
         "maos" => "em que se viam mãos",
         "desfocado" => "desfocado",
         "a_tremer" => "a tremer",
-        "cortado" => "com o produto cortado",
+        "cortado" => "cortado pela borda da imagem",
         "plano_errado" => "com uma imagem de outro",
         _ => "que repetia outro",
     }

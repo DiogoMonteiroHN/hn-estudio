@@ -1,6 +1,6 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
-import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
+import type { Clip, ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 
@@ -21,7 +21,7 @@ export interface Camada {
   escuro?: boolean;
   /** A marca pequena: parada, e só não se vê em `salta`. */
   fixa?: boolean;
-  salta?: [number, number] | null;
+  salta?: [number, number][];
 }
 
 export const fechoMs = (p: Projecto) => (p.motion?.fecho.ligado ? Math.max(0, p.motion.fecho.duracao_ms) : 0);
@@ -29,28 +29,39 @@ export const fechoMs = (p: Projecto) => (p.motion?.fecho.ligado ? Math.max(0, p.
 /** Até quanto o corte pode ter tirado ao princípio de uma parte (`CORTADO_MS`, em `motion/mod.rs`). */
 const CORTADO_MS = 1500;
 
-/** Onde fica cada peça no vídeo montado, por ordem. A de um trecho que saiu não vem; cada uma acaba antes da seguinte. */
+/**
+ * Onde fica cada peça no vídeo montado, por ordem. A de um trecho que saiu não vem; cada uma acaba antes da seguinte (o nome de quem
+ * fala é em baixo, e só acaba por causa de outro nome).
+ */
 export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMotion; inicio_ms: number; fim_ms: number }[] {
   const clips = p.linha_do_tempo.faixas.find((f) => f.tipo === "video" && !f.mudo)?.clips ?? [];
   const abre = clipQueAbre(p);
-  const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo" || x.tipo === "frase")).flatMap((peca) => {
+  const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo" || x.tipo === "frase" || x.tipo === "nome")).flatMap((peca) => {
     let pos = 0;
     const dela = clips.filter((c) => c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS);
     // O recorte que abre o vídeo repete um bocado de um dos planos: a peça é do plano.
     const serve = dela.some((c) => c.id !== abre) ? dela.filter((c) => c.id !== abre) : dela;
-    for (const c of [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms)) {
+    const ordem = [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms);
+    const dura = (c: Clip) => Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+    for (const [k, c] of ordem.entries()) {
       if (serve.includes(c)) {
         const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
-        // Uma frase fala do plano em que está: sai com ele.
-        const ate = peca.tipo === "frase" ? Math.min(clipsMs, pos + Math.round((c.saida_ms - c.entrada_ms) / c.velocidade)) : clipsMs;
+        // Uma frase fala do plano em que está: sai com ele. O nome é de quem se vê: sai quando o vídeo passa a outro ficheiro.
+        const outro = ordem.findIndex((y, i) => i > k && y.bruto_id !== c.bruto_id);
+        const seguidos = peca.tipo === "frase" ? [c] : ordem.slice(k, outro < 0 ? undefined : outro);
+        const ate = peca.tipo === "frase" || peca.tipo === "nome" ? Math.min(clipsMs, pos + seguidos.reduce((t, y) => t + dura(y), 0)) : clipsMs;
         return [{ peca, inicio_ms, fim_ms: Math.min(ate, inicio_ms + peca.duracao_ms) }];
       }
-      pos += Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+      pos += dura(c);
     }
     return [];
   });
   v.sort((a, b) => a.inicio_ms - b.inicio_ms);
-  return v.map((x, i) => (v[i + 1] ? { ...x, fim_ms: Math.min(x.fim_ms, v[i + 1].inicio_ms) } : x));
+  const emBaixo = (x: (typeof v)[number]) => x.peca.tipo === "nome";
+  return v.map((x, i) => {
+    const seguinte = v.slice(i + 1).find((y) => emBaixo(y) === emBaixo(x));
+    return seguinte ? { ...x, fim_ms: Math.min(x.fim_ms, seguinte.inicio_ms) } : x;
+  });
 }
 
 export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
@@ -62,12 +73,13 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
     return e.ligado && e.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: e.imagem, inicio_ms, fim_ms, fecho: false }] : [];
   };
   const doNome = doVideo(nome);
+  const postas = ondeFicamAsPecas(p, clipsMs).filter((x) => x.peca.imagem && x.fim_ms - x.inicio_ms >= MINIMO_MS);
+  const nomes = [...doNome, ...postas.filter((x) => x.peca.tipo === "nome")];
   // Por baixo de tudo: o nome de quem fala fica no mesmo canto, e o cartão do fecho tapa-a.
   const fixa: Camada[] = marca?.ligado && marca.imagem
-    ? [{ imagem: marca.imagem, inicio_ms: 0, fim_ms: Infinity, fecho: false, fixa: true, salta: doNome[0] ? [doNome[0].inicio_ms, doNome[0].fim_ms] : null }]
+    ? [{ imagem: marca.imagem, inicio_ms: 0, fim_ms: Infinity, fecho: false, fixa: true, salta: nomes.map((x): [number, number] => [x.inicio_ms, x.fim_ms]) }]
     : [];
-  const pecas = ondeFicamAsPecas(p, clipsMs).flatMap(({ peca, inicio_ms, fim_ms }) =>
-    peca.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: peca.imagem, inicio_ms, fim_ms, fecho: false }] : []);
+  const pecas = postas.map(({ peca, inicio_ms, fim_ms }) => ({ imagem: peca.imagem!, inicio_ms, fim_ms, fecho: false }));
   const noFim = fechoMs(p) > 0 && fecho.imagem
     ? [{ imagem: fecho.imagem, inicio_ms: clipsMs, fim_ms: clipsMs + fechoMs(p), fecho: true, escuro: ePublicidade(p) }]
     : [];
@@ -77,7 +89,7 @@ export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
 /** Opacidade e subida (em % da altura) neste instante; `null` = não se vê. */
 export function aparencia(c: Camada, t: number): { opacidade: number; subida: number } | null {
   if (t < c.inicio_ms || t > c.fim_ms) return null;
-  if (c.fixa) return c.salta && t >= c.salta[0] && t <= c.salta[1] ? null : { opacidade: 1, subida: 0 };
+  if (c.fixa) return c.salta?.some(([de, ate]) => t >= de && t <= ate) ? null : { opacidade: 1, subida: 0 };
   const entrada = Math.min(1, (t - c.inicio_ms) / (c.escuro ? Math.min(ENTRADA_ESCURA_MS, ((c.fim_ms - c.inicio_ms) * 2) / 5) : TRANSICAO_MS));
   const saida = c.fecho ? 1 : Math.min(1, (c.fim_ms - t) / TRANSICAO_MS);
   return { opacidade: Math.min(entrada, saida), subida: c.fecho ? 0 : 100 * SUBIDA * (1 - entrada) ** 3 };

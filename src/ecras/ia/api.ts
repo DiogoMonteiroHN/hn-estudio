@@ -70,8 +70,8 @@ export interface CustoTotal {
   /** Fora do total: ver outra vez os que se viram antes das regras de agora, e quantos são. */
   rever: number;
   por_rever: number;
-  /** Fora do total: o que custa ver no fim se, vistos os brutos, for um vídeo de produto. */
-  se_for_produto: number;
+  /** Fora do total: o que custa ver no fim se, depois de percebido, não for uma aula. */
+  se_vir_no_fim: number;
   /** O que ainda se pode gastar hoje, de todos; `null` se não se sabe. */
   resta_hoje: number | null;
 }

@@ -381,6 +381,40 @@ pub(super) fn linha(n: usize, x: &Pedaco, brutos: &[Bruto]) -> String {
     format!("{n} | {} | {nome} {} | vê-se: {ve}{melhor} | ouve-se: {ouve}{conta}", seg(x.dura()), sugerir::relogio(x.inicio_ms))
 }
 
+/// O que se percebeu antes de ver em pormenor (`perceber.rs`): o que se vai publicar com o vídeo e como se filmou cada ficheiro.
+fn percebido(p: &Projecto) -> String {
+    let Some(x) = &p.ia.percebido else { return String::new() };
+    let mut t = String::new();
+    if !x.publicacao.is_empty() {
+        t.push_str(&format!("\nO que se vai publicar com o vídeo: «{}»", curto(&x.publicacao, 600)));
+    }
+    let como = |c: &str| match c {
+        "para_a_camara" => "alguém a falar para quem vê",
+        "conversa" => "uma conversa ou entrevista",
+        "sala" => "alguém a ensinar numa sala",
+        "ecra" => "o ecrã de um computador",
+        "maos" => "mãos a trabalhar",
+        "produto" => "o produto",
+        "ambiente" => "o ambiente",
+        "ja_montado" => "um vídeo já montado: entra seguido, pela ordem dele, ou fica de fora",
+        _ => "",
+    };
+    // Por grupos: numa peça com trinta ficheiros, uma linha por cada um dizia trinta vezes o mesmo.
+    let mut grupos: Vec<(&str, Vec<&str>)> = Vec::new();
+    for b in &x.brutos {
+        let Some(nome) = p.brutos.iter().find(|y| y.id == b.bruto_id).map(|y| y.nome.as_str()) else { continue };
+        match grupos.iter_mut().find(|g| g.0 == como(&b.como)) {
+            Some(g) => g.1.push(nome),
+            None if !como(&b.como).is_empty() => grupos.push((como(&b.como), vec![nome])),
+            None => {}
+        }
+    }
+    if !grupos.is_empty() {
+        t.push_str(&format!("\nComo foi filmado: {}", grupos.iter().map(|(c, n)| format!("{c} ({})", n.join(", "))).collect::<Vec<_>>().join("; ")));
+    }
+    t
+}
+
 /// O que a IA lê: a peça, a duração pedida e os pedaços.
 pub fn pedido(p: &Projecto, v: &[Pedaco], duracao_s: Option<(u32, u32)>) -> String {
     let dura = match duracao_s {
@@ -394,9 +428,10 @@ pub fn pedido(p: &Projecto, v: &[Pedaco], duracao_s: Option<(u32, u32)>) -> Stri
     };
     let linhas: Vec<String> = v.iter().enumerate().map(|(i, x)| linha(i + 1, x, &p.brutos)).collect();
     format!(
-        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}\n\nPedaços:\n{}",
+        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}{}\n\nPedaços:\n{}",
         if p.peca.titulo.is_empty() { "sem título" } else { &p.peca.titulo },
         p.destino.nome,
+        percebido(p),
         linhas.join("\n")
     )
 }

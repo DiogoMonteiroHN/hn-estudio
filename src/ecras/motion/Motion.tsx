@@ -13,7 +13,7 @@ import { ePublicidade } from "../imagem/acabamento";
 import { desenharElemento, type Elemento } from "./desenho";
 import { serveNoCartao } from "./fecho";
 import { logoEmBranco } from "./marcaPequena";
-import { alturaDasLegendas, legendasDoVideo, ocupadoEmBaixo, ondeEstaOProduto } from "./sitio";
+import { alturaDasLegendas, legendasDoVideo, ocupadoEmBaixo, ondeEstaOProduto, tapadoPeloTitulo } from "./sitio";
 import { MINIMO_MS, TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
@@ -54,6 +54,8 @@ function chaves(qual: Elemento, e: ElementoMotion, p: Projecto, m: DaMarca) {
     1, e.texto.trim(), e.texto_2.trim(), e.cor, qual === "fecho" ? e.logo_id : null, p.destino.largura, p.destino.altura,
     qual === "nome" || qual === "frase" ? [l.margem_fundo_pct, l.tamanho_px] : null,
     ...(qual === "frase" ? [ondeEstaOProduto(p, e as PecaDoMotion), ...(embaixo === alturaDasLegendas(p) ? [] : [embaixo])] : []),
+    // Só quando há de que o título se desviar: os que já estavam desenhados ficam como estavam.
+    ...(qual === "abertura" && tapadoPeloTitulo(p) ? [tapadoPeloTitulo(p)] : []),
     // O número muda quando o desenho muda: as frases já postas desenham-se outra vez.
     ...(deAnuncio(qual, p) ? [qual === "frase" ? "anuncio 2" : "anuncio"] : []),
   ]);
@@ -153,7 +155,7 @@ export async function desenharEGuardar(qual: Elemento, e: ElementoMotion, p: Pro
   const canvas = document.createElement("canvas");
   const rect = desenharElemento(canvas, qual, {
     largura, altura, texto: e.texto, texto2: e.texto_2, cor: e.cor ?? m.cor, logo, lingua, anuncio,
-    ocupado: qual === "frase" ? ondeEstaOProduto(p, e as PecaDoMotion) : null,
+    ocupado: qual === "frase" ? ondeEstaOProduto(p, e as PecaDoMotion) : qual === "abertura" ? tapadoPeloTitulo(p) : null,
     legendas: qual === "marca" ? legendasDoVideo(p) : qual === "frase" ? ocupadoEmBaixo(p) : alturaDasLegendas(p),
   });
   const png = await new Promise<Blob>((ok, falha) =>
@@ -173,7 +175,7 @@ export function useDaMarca(projecto: Projecto): DaMarca {
 }
 
 /** Desenha um elemento e guarda-o. Se entretanto lhe mudaram o texto, a cor ou o logo, este desenho não se aproveita. */
-async function guardarElemento(qual: DeSempre, e: ElementoMotion, chave: string, p: Projecto, m: DaMarca, caminho: string): Promise<Rect | null> {
+export async function guardarElemento(qual: DeSempre, e: ElementoMotion, chave: string, p: Projecto, m: DaMarca, caminho: string): Promise<Rect | null> {
   const { imagem, rect } = await desenharEGuardar(qual, e, p, m, caminho);
   // Pelo ficheiro: se entretanto se saiu do ecrã, fica gravado à mesma.
   await alterarProjecto(caminho, p.id, (q) => {

@@ -158,7 +158,7 @@ test("um pedido que chega tarde não passa por cima do que se mudou", () => {
 
 // ── Objectivos ──
 import { readFileSync } from "node:fs";
-import { capitulosNoVideo, faltaDizer, objectivoProposto, podeSerDeProduto, proporPeloQueSeVe, proporPeloTitulo, type Ficha } from "../src/ecras/ia/objectivos.ts";
+import { capitulosNoVideo, faltaDizer, objectivoProposto, proporPeloQueSeVe, proporPeloTitulo, type Ficha } from "../src/ecras/ia/objectivos.ts";
 
 const FICHAS = JSON.parse(readFileSync(new URL("../src-tauri/src/ia/objectivos.json", import.meta.url), "utf8")) as Ficha[];
 const ficha = (c: string) => FICHAS.find((f) => f.codigo === c)!;
@@ -199,8 +199,6 @@ test("«Gel Cristal» com frascos nas imagens é um produto, e não uma técnica
   assert.equal(de(p("Gel Cristal")), "tecnica", "por ver, só há o título");
   assert.equal(de(p("Tutorial: Gel Cristal", ["produto", 40])), "tecnica", "o título diz mesmo que é uma técnica");
   assert.equal(de(p("Aula de gel", ["produto", 40])), "aula");
-  // O custo a mais de um vídeo de produto só se avisa onde ele ainda o pode ser.
-  assert.deepEqual([p("Gel Cristal"), p(""), p("Aula de gel"), { ...p("Gel"), objectivo: { codigo: "tecnica", texto: "", por: "davi" } } as Projecto].map((x) => podeSerDeProduto(FICHAS, x)), [true, true, false, false]);
 });
 
 test("a proposta nunca passa por cima do Davi nem de um vídeo já começado", () => {
@@ -276,6 +274,7 @@ test("a verificação final aponta o sítio no vídeo e nunca dá a cor por cert
   } as unknown as Projecto;
   const maus = verificacaoFinal(p, ficha("tecnica")).filter((x) => !x.ok).map((x) => [x.texto, x.aos_ms]);
   assert.deepEqual(maus, [
+    ["Ninguém viu o vídeo acabado", undefined],
     ["A IA não viu 1 dos vídeos usados: confirma tu o foco e as marcas", undefined],
     ["«Pétala»: 1,0 s desfocados ou tremidos", 3000],
     ["Lê-se «Gelish»", 0],

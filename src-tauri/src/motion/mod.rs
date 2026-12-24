@@ -40,7 +40,7 @@ pub struct Camada {
     /// A marca pequena: do princípio ao fim, parada e sem entrada nem saída.
     pub fixa: bool,
     /// Quando é que a marca pequena não se vê.
-    pub salta: Option<(i64, i64)>,
+    pub salta: Vec<(i64, i64)>,
 }
 
 impl Camada {
@@ -59,14 +59,15 @@ pub fn fecho_ms(p: &Projecto) -> i64 {
 }
 
 /// Onde fica cada peça no vídeo montado: início e fim, por ordem. A que está num trecho que saiu não vem, e cada uma acaba antes
-/// de começar a seguinte: estão as duas no mesmo sítio do ecrã. As mesmas contas de `ondeFicamAsPecas`, em `tempos.ts`.
+/// de começar a seguinte: estão as duas no mesmo sítio do ecrã (o nome de quem fala é em baixo, e só acaba por causa de outro nome).
+/// As mesmas contas de `ondeFicamAsPecas`, em `tempos.ts`.
 pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64)> {
     let clips = crate::corte::exportar::clips_de_video(p);
     let mut v: Vec<_> = p
         .motion
         .pecas
         .iter()
-        .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo" | "frase"))
+        .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo" | "frase" | "nome"))
         .filter_map(|x| {
             // O recorte que abre o vídeo repete um bocado de um dos planos: a frase é do plano. Um corte pode ter comido o princípio da parte.
             let abre = p.ia.abre().map(|a| a.clip_id.as_str());
@@ -76,13 +77,21 @@ pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let inicio = pos + ((x.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
             // Uma frase fala do plano em que está: sai com ele.
-            let ate = if x.tipo == "frase" { clips_ms.min(pos + c.duracao_ms()) } else { clips_ms };
+            let ate = match x.tipo.as_str() {
+                "frase" => clips_ms.min(pos + c.duracao_ms()),
+                // O nome é de quem se vê: sai quando o vídeo passa a outro ficheiro.
+                "nome" => clips_ms.min(pos + clips[k..].iter().take_while(|y| y.bruto_id == c.bruto_id).map(|y| y.duracao_ms()).sum::<i64>()),
+                _ => clips_ms,
+            };
             Some((x, inicio, (inicio + x.elemento.duracao_ms).min(ate)))
         })
         .collect();
     v.sort_by_key(|x| x.1);
-    for i in 1..v.len() {
-        v[i - 1].2 = v[i - 1].2.min(v[i].1);
+    for i in 0..v.len() {
+        let em_baixo = v[i].0.tipo == "nome";
+        if let Some(k) = (i + 1..v.len()).find(|&k| (v[k].0.tipo == "nome") == em_baixo) {
+            v[i].2 = v[i].2.min(v[k].1);
+        }
     }
     v
 }
@@ -96,12 +105,14 @@ pub fn camadas(p: &Projecto, clips_ms: i64) -> Vec<Camada> {
     };
     let nome = do_video(&p.motion.nome);
     let marca = p.motion.marca.as_ref().map(|m| &m.elemento).filter(|e| e.ligado && clips_ms > 0).and_then(|e| e.imagem.as_ref());
+    let pecas: Vec<_> = pecas(p, clips_ms).into_iter().filter(|(_, inicio, fim)| fim - inicio >= MINIMO_MS).collect();
     // O nome de quem fala fica no mesmo canto. O fim não é o do vídeo: mudar a duração refazia todos os blocos da exportação.
-    let salta = nome.as_ref().map(|n| (n.inicio_ms, n.fim_ms));
+    let postos = pecas.iter().filter(|(x, _, _)| x.tipo == "nome" && x.elemento.imagem.is_some()).map(|(_, inicio, fim)| (*inicio, *fim));
+    let salta = nome.iter().map(|n| (n.inicio_ms, n.fim_ms)).chain(postos).collect();
     let marca = marca.map(|i| Camada { imagem: i.into(), fim_ms: i64::MAX, fixa: true, salta, ..Default::default() });
     let mut v: Vec<Camada> = [marca, do_video(&p.motion.abertura), nome].into_iter().flatten().collect();
-    for (x, inicio, fim) in pecas(p, clips_ms) {
-        if let (true, Some(i)) = (fim - inicio >= MINIMO_MS, &x.elemento.imagem) {
+    for (x, inicio, fim) in pecas {
+        if let Some(i) = &x.elemento.imagem {
             v.push(Camada { imagem: i.into(), inicio_ms: inicio, fim_ms: fim, ..Default::default() });
         }
     }
@@ -146,6 +157,7 @@ pub fn problemas(p: &Projecto, clips_ms: i64) -> Vec<String> {
         let que = match x.tipo.as_str() {
             "capitulo" => "A abertura do capítulo",
             "frase" => "A frase",
+            "nome" => "O nome de quem fala",
             _ => "O nome do passo",
         };
         let nome = format!("{que} «{}»", x.elemento.texto.trim());
@@ -187,7 +199,8 @@ pub fn filtros(camadas: &[Camada], primeira: usize, altura: u32, fps: f64, image
     let t = seg(TRANSICAO_MS);
     let sobrepor = |g: &mut Vec<String>, actual: &mut String, i: usize, x: &Camada| {
         if x.fixa {
-            let quando = x.salta.map(|(a, b)| format!(":enable='not(between(t,{},{}))'", seg(a), seg(b))).unwrap_or_default();
+            let quando: Vec<String> = x.salta.iter().map(|(a, b)| format!("between(t,{},{})", seg(*a), seg(*b))).collect();
+            let quando = if quando.is_empty() { String::new() } else { format!(":enable='not({})'", quando.join("+")) };
             g.push(format!("[{}:v]format=rgba,scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuva420p[m{i}]", primeira + i));
             g.push(format!("[{actual}][m{i}]overlay=x=0:y=0{quando}:eof_action=repeat[s{i}]"));
             *actual = format!("s{i}");
@@ -327,6 +340,18 @@ mod testes {
         let abre = crate::projecto::ia::PlanoQueAbre { clip_id: "r".into(), ..Default::default() };
         p.ia.decisoes = vec![crate::projecto::ia::Decisao { estado: "feita".into(), abre: Some(abre), ..Default::default() }];
         assert_eq!(em(&p, 7700), vec![(6700, 7700)]);
+        // O nome é em baixo: não encurta a frase nem o passo, e sai quando se deixa de ver quem fala.
+        p.ia.decisoes.clear();
+        let outro = crate::projecto::Clip { bruto_id: "c".into(), posicao_ms: 3000, ..clip("o", 0, 3000) };
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0, 1500), crate::projecto::Clip { posicao_ms: 1500, ..clip("d", 5000, 6500) }, outro];
+        p.motion.pecas = vec![peca("f", "frase", 200), peca("n", "nome", 800)];
+        assert_eq!(em(&p, 6000), vec![(200, 1500), (800, 3000)]);
+        // A marca pequena apaga-se enquanto se lê cada nome.
+        p.motion.pecas.push(PecaDoMotion { bruto_id: "c".into(), ..peca("m", "nome", 500) });
+        p.motion.marca = Some(crate::projecto::MarcaPequena { por: "ia".into(), elemento: elemento(0, 0) });
+        let c = camadas(&p, 6000);
+        assert_eq!(c[0].salta, vec![(800, 3000), (3500, 6000)]);
+        assert!(filtros(&c, 0, 1920, 30.0, 0, 0, None).iter().any(|f| f.contains("enable='not(between(t,0.800,3.000)+between(t,3.500,6.000))'")));
         // Num ficheiro de antes disto não há peças, e sem elas nada se escreve.
         p.motion.pecas.clear();
         assert!(!serde_json::to_string(&p.motion).unwrap().contains("pecas"));
@@ -339,14 +364,14 @@ mod testes {
         p.motion.marca = Some(crate::projecto::MarcaPequena { por: "ia".into(), elemento: elemento(0, 0) });
         p.motion.fecho = elemento(0, 2000);
         let c = camadas(&p, 6000);
-        assert_eq!((c.len(), c[0].fixa, c[0].salta, c[1].fecho), (2, true, None, true));
+        assert_eq!((c.len(), c[0].fixa, c[0].salta.len(), c[1].fecho), (2, true, 0, true));
         assert_eq!(camadas(&p, 9000)[0], c[0], "mudar a duração não a muda: os blocos já feitos servem");
         let g = filtros(&c, 2, 1920, 30.0, 60, 0, Some("ass=x"));
         assert!(g.iter().any(|f| f == "[vf][m0]overlay=x=0:y=0:eof_action=repeat[s0]") && g.iter().any(|f| f == "[s0]ass=x[vl]"), "{g:?}");
         // O nome de quem fala fica no mesmo canto.
         p.motion.nome = elemento(1000, 2500);
         let c = camadas(&p, 6000);
-        assert_eq!((c[0].salta, c[1].inicio_ms), (Some((1000, 3500)), 1000));
+        assert_eq!((c[0].salta.clone(), c[1].inicio_ms), (vec![(1000, 3500)], 1000));
         assert!(filtros(&c, 0, 1920, 30.0, 0, 0, None).iter().any(|f| f.contains("enable='not(between(t,1.000,3.500))'")));
         assert!(problemas(&p, 6000).iter().any(|x| x.starts_with("A marca pequena não está pronta")));
         p.motion.marca.as_mut().unwrap().elemento.ligado = false;

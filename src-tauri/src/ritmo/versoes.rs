@@ -100,9 +100,13 @@ fn textos_do_motion(p: &mut Projecto) -> Vec<(String, &mut crate::projecto::Elem
         .into_iter()
         .filter(|x| x.2)
         .map(|(qual, e, _)| (qual.to_string(), e))
-        // Os capítulos e os passos, cada um pelo seu `id`.
-        .chain(m.pecas.iter_mut().filter(|x| x.elemento.ligado).map(|x| (format!("peca-{}", x.id), &mut x.elemento)))
+        // Os capítulos, os passos e os nomes, cada um pelo seu `id`.
+        .chain(m.pecas.iter_mut().filter(|x| x.elemento.ligado).map(|x| (format!("{}-{}", if x.tipo == "nome" { "nome" } else { "peca" }, x.id), &mut x.elemento)))
         .collect()
+}
+
+fn nome_de_pessoa(qual: &str, campo: &str) -> bool {
+    qual.starts_with("nome") && campo == "texto"
 }
 
 /// O que é preciso traduzir para este projecto e para todos os inícios dele, por ordem e sem repetir.
@@ -110,7 +114,7 @@ pub fn a_traduzir(p: &Projecto) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = Vec::new();
     for (qual, e) in textos_do_motion(&mut p.clone()) {
         let campos = [("texto", &e.texto), ("texto_2", &e.texto_2)];
-        for (campo, texto) in campos.into_iter().filter(|(c, t)| !t.trim().is_empty() && (qual.as_str(), *c) != ("nome", "texto")) {
+        for (campo, texto) in campos.into_iter().filter(|(c, t)| !t.trim().is_empty() && !nome_de_pessoa(&qual, c)) {
             v.push((format!("motion|{qual}|{campo}"), texto.trim().to_string()));
         }
     }
@@ -155,7 +159,7 @@ pub fn com_lingua(p: &Projecto, lingua: &str) -> Result<Projecto, String> {
         .collect();
     for (qual, e) in textos_do_motion(&mut q) {
         for (campo, texto) in [("texto", &mut e.texto), ("texto_2", &mut e.texto_2)] {
-            if texto.trim().is_empty() || (qual.as_str(), campo) == ("nome", "texto") {
+            if texto.trim().is_empty() || nome_de_pessoa(&qual, campo) {
                 continue;
             }
             match frase(t, &format!("motion|{qual}|{campo}"), texto.trim()) {

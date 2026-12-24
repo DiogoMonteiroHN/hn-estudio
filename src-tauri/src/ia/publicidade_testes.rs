@@ -43,7 +43,7 @@ fn um_plano_por_cenario_do_pormenor_a_gama_em_doze_a_dezasseis_segundos() {
     assert_eq!(acertar(&p, &v, &mut m, &BTreeSet::new()), None);
     assert_eq!(m.ordem, [3, 1, 2, 4, 5, 6], "abre no pormenor, acaba na gama, e o 7 mostrava o mesmo que o 2");
     let d = dura(&v, &m);
-    assert!(d.iter().all(|x| (1600..=3000).contains(x)) && (12_000..=16_000).contains(&d.iter().sum::<i64>()), "{d:?}");
+    assert!(d.iter().all(|x| (1200..=3000).contains(x)) && (12_000..=16_000).contains(&d.iter().sum::<i64>()), "{d:?}");
     assert!(montar::escolhidos(&v, &m).iter().all(|&i| { let (a, b) = montar::o_que_fica(&v, &m, i); a < 6000 && 6000 < b }), "à volta da melhor imagem");
     assert_eq!(m.frases.len(), 1, "a frase do plano que saiu foi com ele");
     assert_eq!((m.fora[0].titulo.as_str(), m.fora[0].pedacos.as_slice()), ("Fiquei com um plano de cada cenário", &[7][..]));
@@ -251,19 +251,32 @@ fn a_reserva_que_entra_continua_a_ser_do_cenario_dela() {
     assert!(m.ordem.contains(&2) != m.ordem.contains(&7) && m.ordem.len() == 3, "{:?}", m.ordem);
 }
 
-/// Medido a 24/12/2026 em 88 vídeos de marcas: planos à volta de 1,9 s, e a gama é o mais comprido. Não se esticam planos para encher.
+/// Medido a 24/12/2026 em 50 anúncios: planos à volta de 1,1 s no meio, um que pára o vídeo, e o último com o dobro. Todos iguais, cansa.
 #[test]
-fn os_planos_sao_curtos_e_a_gama_do_fim_fica_mais_tempo() {
+fn os_planos_tem_duracoes_diferentes_e_o_ultimo_fica_mais_tempo() {
     let r = objectivo::ficha("produto").publicidade.as_ref().unwrap();
-    let sete = dura_cada(&[10_000; 7], true, r);
-    assert!(sete[..6].iter().all(|x| (1600..=1700).contains(x)) && sete[6] == sete[0] * 3 / 2, "{sete:?}");
-    let cinco = dura_cada(&[10_000; 5], true, r);
-    assert!(cinco[..4].iter().all(|x| (2000..=2300).contains(x)) && cinco[4] == 3000, "{cinco:?}");
-    // Com o recorte que abre por cima, continua a caber.
-    for n in 4..=7 {
-        let t: i64 = dura_cada(&vec![10_000; n], true, r).iter().sum();
-        assert!((11_900..=13_000).contains(&t) && t + crate::imagem::textura::DURA_MS <= r.total_ms.1, "{n} planos: {t}");
+    let ha = |n: usize| vec![Ha { ms: 10_000, ..Default::default() }; n];
+    let oito = dura_cada(&ha(8), r);
+    assert_eq!(oito, [1800, 1200, 1200, 1200, 2900, 1200, 1200, 2400], "o quinto pára o vídeo");
+    // Em média não descem de segundo e meio: abaixo disso deixa de se perceber o que se vê.
+    assert!(oito.iter().sum::<i64>() / 8 >= 1500);
+    // Onde há uma frase, é esse que segura; as outras têm tempo de se ler.
+    let mut com_frases = ha(7);
+    com_frases[1].frase = true;
+    com_frases[4].frase = true;
+    let sete = dura_cada(&com_frases, r);
+    assert!(sete[4] == *sete.iter().max().unwrap() && sete[1] > sete[2] && sete[2] == sete[3], "{sete:?}");
+    for n in 3..=8 {
+        let d = dura_cada(&ha(n), r);
+        let t: i64 = d.iter().sum();
+        assert!(t <= 13_200 && t >= [8000, 10_000, 11_900][(n - 3).min(2)] && t + crate::imagem::textura::DURA_MS <= r.total_ms.1, "{n} planos: {t}");
+        assert!(d.iter().all(|x| (1200..=3000).contains(x)) && d[n - 1] >= d[1], "{d:?}");
     }
-    // Sem a gama no fim são todos iguais; e de um plano curto não se inventa mais do que há.
-    assert_eq!(dura_cada(&[10_000, 10_000, 1000, 10_000, 10_000, 10_000, 10_000], false, r), [1850, 1850, 1000, 1850, 1850, 1850, 1850]);
+    assert_eq!(dura_cada(&ha(4), r), [3000, 2000, 2000, 3000], "com quatro, dez segundos, e não quatro planos esticados");
+    // De um plano curto não se inventa mais do que há, e um que o Davi repôs não é o que se estica.
+    let mut curto = ha(8);
+    curto[4].ms = 900;
+    curto[5].fixo = true;
+    let d = dura_cada(&curto, r);
+    assert!(d[4] == 900 && d.iter().filter(|x| **x > 2000).count() == 1, "{d:?}");
 }

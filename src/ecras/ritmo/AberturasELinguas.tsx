@@ -9,7 +9,7 @@ import { corteExportar, corteExportarCancelar, duracao, EXPORTACAO_CANCELADA, te
 import { clipsDeVideo } from "../corte/edicao";
 import { alterarProjecto, type Projecto, type Traducao } from "../corte/projecto";
 import { nomeDeFicheiro } from "../entregar/entrega";
-import { mudarPeca, numeros } from "../motion/pecas";
+import { mudarPeca, numeros, segundaLinha } from "../motion/pecas";
 import type { Elemento } from "../motion/desenho";
 import { desenharEGuardar, useDaMarca, type DaMarca } from "../motion/Motion";
 import { versoesPlanear, versoesProjecto, versoesTraduzir, type Versao } from "./api";
@@ -44,12 +44,12 @@ async function preparar(p: Projecto, caminho: string, v: Versao, m: DaMarca): Pr
     const { imagem } = await desenharEGuardar(qual, e, q, m, caminho);
     q = { ...q, motion: { ...q.motion, [qual]: { ...e, imagem, desenho: `versão ${v.lingua}` } } };
   }
-  // Os capítulos e os passos: o número conta-se nesta versão, que pode ter outro início.
+  // Os capítulos e os passos: o número conta-se nesta versão, que pode ter outro início. Um nome já traz o que a pessoa faz.
   const nums = numeros(q);
   const deAntes = numeros(p);
   for (const x of q.motion.pecas ?? []) {
-    const texto_2 = nums.get(x.id) ?? "";
-    if (!x.ligado || (x.desenho !== null && texto_2 === (deAntes.get(x.id) ?? ""))) continue;
+    const texto_2 = segundaLinha(x, nums);
+    if (!x.ligado || (x.desenho !== null && (x.tipo === "nome" || texto_2 === (deAntes.get(x.id) ?? "")))) continue;
     const { imagem } = await desenharEGuardar(x.tipo, { ...x, texto_2 }, q, m, caminho, v.lingua);
     q = mudarPeca(q, x.id, { imagem, desenho: `versão ${v.lingua}` });
   }

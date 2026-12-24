@@ -72,10 +72,6 @@ export function objectivoProposto(fichas: Ficha[], p: Projecto): Objectivo | nul
   return codigo && codigo !== p.objectivo.codigo ? { codigo, texto: "", por: "ia" } : null;
 }
 
-/** Só depois de vistos os brutos se fica a saber se este vídeo é de um produto: o que isso custa a mais diz-se antes. */
-export const podeSerDeProduto = (fichas: Ficha[], p: Projecto): boolean =>
-  p.objectivo.por !== "davi" && porComecar(p) && proporPeloTitulo(fichas, p.peca.titulo, TAMBEM_SAO_PRODUTOS) === null;
-
 const clips = (p: Projecto) => p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips);
 
 /** O que o objectivo obriga a dizer e não se ouve nem se lê no vídeo montado. Procura palavras: pode falhar, por isso só avisa. */
@@ -85,7 +81,7 @@ export function faltaDizer(p: Projecto, ficha: Pick<Ficha, "precisa">): string[]
   const dito = p.corte.transcricoes.flatMap((t) =>
     t.palavras.filter((w) => v.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms >= c.entrada_ms - 60 && w.fim_ms <= c.saida_ms + 60)).map((w) => w.texto),
   );
-  const escrito = [p.motion?.abertura, p.motion?.nome, p.motion?.fecho].flatMap((m) => (m?.ligado ? [m.texto, m.texto_2] : []));
+  const escrito = [p.motion?.abertura, p.motion?.nome, p.motion?.fecho, ...(p.motion?.pecas ?? [])].flatMap((m) => (m?.ligado ? [m.texto, m.texto_2] : []));
   const tudo = normal([...dito, ...escrito].join(" "));
   return ficha.precisa.filter((x) => !new RegExp(x.padrao).test(tudo)).map((x) => x.nome);
 }

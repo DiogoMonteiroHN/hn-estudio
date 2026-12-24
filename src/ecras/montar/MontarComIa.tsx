@@ -8,9 +8,8 @@ import { useEsperaPelaAula } from "../camaras/procura";
 import { lerMotor } from "../corte/PrimeiroCorte";
 import { iaCustoTotal, type CustoTotal } from "../ia/api";
 import { useDisponivel } from "../ia/disponivel";
-import { FICHAS, fichaDe } from "../ia/fichas";
+import { fichaDe } from "../ia/fichas";
 import { useLote } from "../ia/lote";
-import { podeSerDeProduto } from "../ia/objectivos";
 import type { PassoDaMontagem } from "../ia/montarPeca";
 import { dolares } from "../ia/planos";
 import type { NoMontar } from "./contexto";
@@ -28,7 +27,7 @@ const PASSOS: { id: PassoDaMontagem; nome: string }[] = [
 ];
 /** Nos objectivos em que a IA vê o vídeo no fim, o último passo é esse (`ia/verECorrigir.ts`). */
 const passosDe = (codigo: string) => (fichaDe(codigo).ver_no_fim ? PASSOS.map((x) => (x.id === "a_acabar" ? { ...x, nome: "Acabar, ver o vídeo inteiro e corrigir" } : x)) : PASSOS);
-const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_for_produto">, string][] = [["ouvir", "Ouvir"], ["perceber", "Perceber para que é o vídeo"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
+const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_vir_no_fim">, string][] = [["ouvir", "Ouvir"], ["perceber", "Perceber para que é o vídeo"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
 
 export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;
@@ -106,7 +105,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
           <span className="mut pequeno">
             {m.erro ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo(), fichaDe(projecto.objectivo.codigo).ver_no_fim)} min.`}
           </span>
-          {c.se_for_produto > 0 && podeSerDeProduto(FICHAS, projecto) && <span className="mut pequeno">Se for um vídeo de produto, a IA vê-o também no fim: mais cerca de {dolares(c.se_for_produto)}.</span>}
+          {c.se_vir_no_fim > 0 && projecto.objectivo.codigo !== "aula" && <span className="mut pequeno">Se não for uma aula, a IA vê-o também depois de acabado: mais cerca de {dolares(c.se_vir_no_fim)}.</span>}
           {conta !== null && conta.por_rever > 0 && (
             <label className="montar-rever pequeno">
               <input type="checkbox" checked={rever} onChange={(e) => setRever(e.target.checked)} />

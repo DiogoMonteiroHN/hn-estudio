@@ -39,6 +39,7 @@ test("a câmara anda devagar em todos os planos, à volta do produto; o que algu
   assert.deepEqual(m(q, "2"), golpe);
   assert.deepEqual([m(q, "1")!.tipo, m(q, "1")!.fim_ms, m(q, "1")!.foco.map((x) => +x.toFixed(3)), m(q, "3")!.tipo, m(q, "3")!.foco], ["aproximar", 2300, [0.4, 0.5], "recuar", [0.5, 0.5]]);
   assert.deepEqual(comCamaraLenta(q), q, "outra vez, dá o mesmo");
+  assert.deepEqual(["1", "3"].map((id) => m(q, id)!.curva![3]), [0.67, 1], "no último a câmara pára; nos outros não");
   assert.ok(m(q, "1")!.quanto <= 1.1, "acima disto o motor pára-a nos planos muito de perto (DEVAGAR, em realizar.rs)");
 });
 

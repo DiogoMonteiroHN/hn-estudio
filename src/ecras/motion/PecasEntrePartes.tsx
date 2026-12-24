@@ -8,14 +8,14 @@ import { cursorDoVisor, moverCursorDoVisor } from "../corte/visorEventos";
 import { Foto } from "../ia/VerBrutos";
 import type { NoMontar } from "../montar/contexto";
 import { desenharEGuardar, porDesenhar, useDaMarca, type DaMarca } from "./Motion";
-import { comDetalhe, comPecas, detalhesPara, mudarPeca, novaPeca, numeros, pecasNoVideo, proporPecas, sitioEm, tirarPeca, type TipoDePeca } from "./pecas";
+import { comDetalhe, comPecas, detalhesPara, mudarPeca, novaPeca, numeros, pecasNoVideo, proporPecas, segundaLinha, sitioEm, tirarPeca, type TipoDePeca } from "./pecas";
 import { lugarDaFrase } from "./sitio";
 import { TRANSICAO_MS } from "./tempos";
 import "./motion.css";
 
-const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo", frase: "Frase" };
-const POR_ESCREVER: Record<TipoDePeca, string> = { capitulo: "Título do capítulo", passo: "Nome do passo", frase: "Uma ideia" };
-const VARIOS: Record<TipoDePeca, string> = { capitulo: "os capítulos", passo: "os passos", frase: "as frases" };
+const NOME: Record<TipoDePeca, string> = { capitulo: "Capítulo", passo: "Passo", frase: "Frase", nome: "Nome" };
+const POR_ESCREVER: Record<TipoDePeca, string> = { capitulo: "Título do capítulo", passo: "Nome do passo", frase: "Uma ideia", nome: "Quem fala" };
+const VARIOS: Record<TipoDePeca, string> = { capitulo: "os capítulos", passo: "os passos", frase: "as frases", nome: "os nomes" };
 const DE_ONDE = { fala: "Ouve-se", titulo: "Está no título da peça", rotulo: "Lido no rótulo", imagem: "Só visto pela IA" };
 const SEM_LUGAR = { livre: null, tapa: "O produto enche este plano e a frase fica por cima dele. Encurta-a ou passa-a para outro plano.", por_ver: "A IA não viu onde está o produto neste plano: confirma no visor que a frase não o tapa." };
 const erros = new Map<string, string>();
@@ -26,7 +26,7 @@ async function guardarPeca(p: Projecto, x: PecaDoMotion, chave: string, m: DaMar
   const { imagem } = await desenharEGuardar(x.tipo, x, p, m, caminho);
   await alterarProjecto(caminho, p.id, (q) => {
     const y = q.motion.pecas?.find((z) => z.id === x.id);
-    return y && y.texto === x.texto && y.cor === x.cor ? mudarPeca(q, y.id, { imagem, desenho: chave }) : q;
+    return y && y.texto === x.texto && y.cor === x.cor && (x.tipo !== "nome" || y.texto_2 === x.texto_2) ? mudarPeca(q, y.id, { imagem, desenho: chave }) : q;
   });
 }
 
@@ -34,7 +34,7 @@ async function guardarPeca(p: Projecto, x: PecaDoMotion, chave: string, m: DaMar
 export async function desenharPecas(p: Projecto, m: DaMarca, caminho: string): Promise<void> {
   const nums = numeros(p);
   for (const y of p.motion.pecas ?? []) {
-    const x = { ...y, texto_2: nums.get(y.id) ?? "" };
+    const x = { ...y, texto_2: segundaLinha(y, nums) };
     const chave = porDesenhar(x.tipo, x, p, m);
     if (chave) await guardarPeca(p, x, chave, m, caminho);
   }
@@ -44,7 +44,7 @@ export async function desenharPecas(p: Projecto, m: DaMarca, caminho: string): P
 export function DesenharPecas({ projecto, caminho }: NoMontar) {
   const m = useDaMarca(projecto);
   const nums = useMemo(() => numeros(projecto), [projecto.motion.pecas, projecto.linha_do_tempo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const comNumero = (x: PecaDoMotion) => ({ ...x, texto_2: nums.get(x.id) ?? "" });
+  const comNumero = (x: PecaDoMotion) => ({ ...x, texto_2: segundaLinha(x, nums) });
   const falta = (projecto.motion.pecas ?? []).map((x) => ({ x, chave: porDesenhar(x.tipo, comNumero(x), projecto, m) })).find((q) => q.chave && erros.get(q.x.id) !== q.chave);
   const agora = useRef({ projecto, falta, m });
   agora.current = { projecto, falta, m };
@@ -137,6 +137,7 @@ export function PecasPostas({ projecto, editar }: { projecto: Projecto; editar: 
         <div key={x.id} className="motion-peca">
           <span className="mut pequeno">{NOME[x.tipo]} {nums.get(x.id) ?? ""} · aos {segundos(inicio_ms)}</span>
           <Texto valor={x.texto} nome={`${NOME[x.tipo]} aos ${segundos(inicio_ms)}`} mudar={(texto) => void editar(`Mudar ${NOME[x.tipo].toLowerCase()}`, (p) => mudarPeca(p, x.id, { texto, por: "davi", desenho: null }))} />
+          {x.tipo === "nome" && <Texto valor={x.texto_2} nome={`O que faz, aos ${segundos(inicio_ms)}`} vazio mudar={(texto_2) => void editar("Mudar nome", (p) => mudarPeca(p, x.id, { texto_2, por: "davi", desenho: null }))} />}
           <Botao onClick={() => moverCursorDoVisor(inicio_ms + TRANSICAO_MS + 200)}>Ver</Botao>
           <Botao variante="fantasma" onClick={() => void editar(`Tirar ${NOME[x.tipo].toLowerCase()}`, (p) => tirarPeca(p, x.id))}>Tirar</Botao>
           {x.tipo === "frase" && <AvisoDoLugar aviso={SEM_LUGAR[lugarDaFrase(projecto, x)]} />}
@@ -148,13 +149,13 @@ export function PecasPostas({ projecto, editar }: { projecto: Projecto; editar: 
 
 const AvisoDoLugar = ({ aviso }: { aviso: string | null }) => aviso && <p className="corte-aviso motion-aviso">{aviso}</p>;
 
-/** Guarda ao sair do campo ou com Enter: uma mudança só no «Desfazer», e não uma por letra. Vazio não se guarda. */
-function Texto({ valor, nome, mudar }: { valor: string; nome: string; mudar: (t: string) => void }) {
+/** Guarda ao sair do campo ou com Enter: uma mudança só no «Desfazer», e não uma por letra. Vazio não se guarda, a não ser que se diga que pode. */
+function Texto({ valor, nome, vazio, mudar }: { valor: string; nome: string; vazio?: boolean; mudar: (t: string) => void }) {
   const [escrito, setEscrito] = useState(valor);
   useEffect(() => setEscrito(valor), [valor]);
   const aplicar = () => {
     const t = escrito.trim();
-    if (!t) setEscrito(valor);
+    if (!t && !vazio) setEscrito(valor);
     else if (t !== valor) mudar(t);
   };
   return <input className="motion-campo" aria-label={nome} value={escrito} maxLength={60} onChange={(e) => setEscrito(e.target.value)} onBlur={aplicar} onKeyDown={(e) => e.key === "Enter" && aplicar()} />;

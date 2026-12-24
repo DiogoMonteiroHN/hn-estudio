@@ -173,8 +173,8 @@ Do vídeo todo:\n\
 - `porque`: uma frase curta, em português de Portugal, a dizer porquê, com o que viste ou ouviste («Mostra os doze tons da colecção, sem ninguém a \
 falar»). É para quem edita ler: não fales de ficheiros por número.\n\
 - `titulo`: o que se escrevia por cima dos primeiros segundos para quem passa parar, até 42 letras, na língua do vídeo. Diz o que se ganha em ver ou o que é, \
-com palavras que se ouviram ou que estão escritas no que recebeste. Nunca uma promessa, um preço, uma data ou um nome de produto que não estejam lá. Vazio \
-se não há de onde o tirar.\n\
+com palavras que se ouviram ou que estão escritas no que recebeste. Nunca uma promessa, um preço, uma data ou um nome de produto que não estejam lá. Escreve \
+entre asteriscos a palavra que conta mais («O erro que *estraga* o gel»). Vazio se não há de onde o tirar.\n\
 - `pessoas`: quem fala, só quando o nome se ouviu («sou a…», «estou aqui com…») ou está escrito no que recebeste e é claro que é essa pessoa; `funcao` \
 do mesmo modo. Escreve o nome tal como está. Nunca digas quem é alguém pela cara. Vazio na dúvida.\n\
 - `falta`: o que faltou filmar para este vídeo ficar bom, numa frase curta e concreta («Falta um plano da colecção toda junta»); vazio se há o que é preciso.\n\
@@ -300,14 +300,33 @@ fn numeros(t: &str) -> Vec<String> {
     t.split(|c: char| !c.is_ascii_digit()).filter(|x| !x.is_empty()).map(String::from).collect()
 }
 
-/// O que se guarda. O título com um número que não se ouviu nem se leu não entra, nem o nome de quem não se ouviu nem se leu.
+/// Uma duração, um resultado garantido ou uma qualidade do produto: só se escreve o que alguém disse. A mesma ideia de `PROMESSA`, em
+/// `src/ecras/motion/pecas.ts`. Os que acabam em `-` são começos de palavra.
+const PROMESSAS: &str = "dura duram durar duradouro duradoura duracao garant- melhor melhores perfeito perfeita perfeitos perfeitas nunca sempre dor lascar estragar danificar quimic- segur- saudave- cura curar \
+    seca secagem secar catalisa- minuto minutos segundo segundos semana semanas dia dias hora horas resistente inquebra- hipoalergenic- vegan- profissional gratis gratuit- desconto oferta";
+
+fn promete(palavra: &str) -> bool {
+    PROMESSAS.split_whitespace().any(|x| x.strip_suffix('-').map_or(x == palavra, |c| palavra.starts_with(c)))
+}
+
+/// O título, com uma palavra marcada ou nenhuma: asteriscos soltos liam-se no vídeo.
+fn marcado(t: &str) -> String {
+    match t.split('*').collect::<Vec<_>>()[..] {
+        [_] => t.into(),
+        [_, m, _] if !m.trim().is_empty() && m.trim() == m => t.into(),
+        _ => t.replace('*', ""),
+    }
+}
+
+/// O que se guarda. O título com um número ou uma promessa que não se ouviu nem se leu não entra, nem o nome de quem não se ouviu nem se leu.
 pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r: &Resposta) -> Percebido {
     let dito = p.corte.transcricoes.iter().flat_map(|t| &t.palavras).map(|w| w.texto.trim()).collect::<Vec<_>>().join(" ");
     let recebido = format!("{} {} {} {dito}", p.peca.titulo, h.pedido, h.publicacoes.join(" "));
     let ha = numeros(&recebido);
     let limpo = |t: &str| super::ver::etiqueta(t);
     let recebido = format!(" {} ", limpo(&recebido));
-    let titulo = escrito(&r.titulo, 48);
+    let titulo = marcado(&escrito(&r.titulo, 50));
+    let prometido = limpo(&titulo.replace('*', "")).split(' ').any(|w| promete(w) && !recebido.contains(&format!(" {w} ")));
     let mut brutos: Vec<ComoFoiFilmado> = Vec::new();
     for f in &r.ficheiros {
         let Some((b, _)) = (f.ficheiro as usize).checked_sub(1).and_then(|i| mostrar.get(i)) else { continue };
@@ -328,7 +347,7 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
         objectivo: r.objectivo.nome().into(),
         certeza: r.certeza.nome().into(),
         porque: curto(r.porque.trim(), 220),
-        titulo: if numeros(&titulo).iter().all(|n| ha.contains(n)) { titulo } else { String::new() },
+        titulo: if !prometido && numeros(&titulo).iter().all(|n| ha.contains(n)) { titulo } else { String::new() },
         brutos,
         pessoas,
         falta: curto(r.falta.trim(), 160),

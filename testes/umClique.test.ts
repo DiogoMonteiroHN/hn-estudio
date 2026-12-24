@@ -15,7 +15,7 @@ const projecto = (mais: object = {}) => ({
   brutos: [{ id: "b", media: { duracao_ms: 90_000 } }], objectivo: { codigo: "produto", texto: "", por: "" }, destino: { largura: 1080, altura: 1920, fps: 25 },
   linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips: [clip("1", 0, 4000, 0), clip("2", 10_000, 14_000, 4000, { cor }), clip("3", 20_000, 24_000, 8000)] }] },
   ia: { planos: [], decisoes: [], frases: [{ bruto_id: "b", inicio_ms: 500, titulo: "Rosa que se vê" }, { bruto_id: "b", inicio_ms: 20_500, titulo: "Uma só camada" }] },
-  corte: { transcricoes: [], sugestoes: [] }, motion: { abertura: parado, nome: parado, fecho: parado }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [], textos: [] }, ...mais,
+  corte: { transcricoes: [], sugestoes: [] }, motion: { abertura: parado, nome: parado, fecho: parado }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [], textos: [] }, som: { limpar: "nao", realcar: false }, ...mais,
 }) as unknown as P;
 
 test("as frases da IA entram sozinhas; as do Davi ficam, e montar outra vez não as repete", () => {
@@ -61,6 +61,9 @@ test("a vista simples diz o que o vídeo leva, contado do projecto", () => {
   const p = projecto({ motion: { abertura: parado, nome: parado, fecho: { ...parado, ligado: true } }, imagem: { clips: [], transicoes: [{ clip_id: "2" }, { clip_id: "3" }, { clip_id: "já saiu" }] } });
   assert.deepEqual(oQueLeva(p), ["1 plano com a cor acertada", "2 transições", "Cartão da marca no fim"]);
   assert.equal(tamanho(p), "3 planos, 15 segundos", "conta o cartão do fim");
+  const nomes = [{ tipo: "nome" }, { tipo: "capitulo" }];
+  const f = projecto({ som: { limpar: "pouco", realcar: true }, motion: { abertura: { ...parado, ligado: true }, nome: parado, fecho: parado, pecas: nomes } });
+  assert.deepEqual(oQueLeva(f), ["Voz limpa e realçada", "1 plano com a cor acertada", "Título de abertura", "1 nome de quem fala", "1 capítulo"]);
 });
 
 test("só está pronto com montagem e sem nada por decidir", () => {

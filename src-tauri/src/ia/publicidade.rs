@@ -93,16 +93,54 @@ fn melhor(v: &[Pedaco], m: &Montagem, i: usize, (de, ate): (i64, i64)) -> i64 {
     m.melhor_visto.get(&(i as u32 + 1)).copied().filter(serve).or_else(|| v[i].melhores().into_iter().find(serve)).unwrap_or((de + ate) / 2)
 }
 
-/// Quanto dura cada plano, sabendo o que há de cada um: o menos que faz o vídeo chegar ao mínimo. Planos curtos prendem mais, e um vídeo não
-/// se enche a esticá-los; o recorte com que ele pode abrir (`imagem/textura.rs`) ainda vem por cima. A gama do fim fica mais tempo do que os
-/// outros, para se verem as cores todas.
-fn dura_cada(ha: &[i64], acaba_na_gama: bool, r: &Publicidade) -> Vec<i64> {
-    let com = |t: i64| -> Vec<i64> {
-        let deste = |k: usize| if acaba_na_gama && k + 1 == ha.len() { (t * 3 / 2).min(r.plano_ms.1) } else { t };
-        ha.iter().enumerate().map(|(k, h)| deste(k).min(*h)).collect()
+/// O que se quer saber de um plano para lhe dar o tempo: quanto há dele, se leva uma frase, e se a duração já não se pode mudar.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ha {
+    ms: i64,
+    frase: bool,
+    fixo: bool,
+}
+
+/// Quantas vezes o plano curto do meio dura cada um. Medido a 24/12/2026 em 50 anúncios (35 com 8 planos ou mais): o que os distingue não é a
+/// velocidade, é o contraste. O primeiro segura, os do meio passam depressa, um deles pára o vídeo pouco depois do meio, e o último dura o dobro.
+const PRIMEIRO: f64 = 1.5;
+const O_QUE_SEGURA: f64 = 2.4;
+const ULTIMO: f64 = 2.0;
+/// Uma frase de duas palavras precisa de se ler.
+const COM_FRASE: f64 = 1.5;
+/// Com poucos cenários o vídeo fica mais curto: esticar todos por igual é o que o faz parecer parado.
+const NO_MEIO_ATE_MS: i64 = 2000;
+/// Com menos planos do que isto, um comprido no meio encostava ao primeiro ou ao último, e deixava de se notar.
+const PARA_SEGURAR: usize = 5;
+
+/// O plano que pára o vídeo: entre os do meio, passada a primeira metade, o que leva a frase e tem mais por onde ficar.
+fn o_que_segura(ha: &[Ha], r: &Publicidade) -> Option<usize> {
+    let n = ha.len();
+    if n < PARA_SEGURAR {
+        return None;
+    }
+    let livre = |k: &usize| !ha[*k].fixo && ha[*k].ms >= r.plano_ms.1 * 4 / 5;
+    (n / 2..n - 2).filter(livre).max_by_key(|&k| (ha[k].frase, ha[k].ms.min(r.plano_ms.1), std::cmp::Reverse(k)))
+}
+
+/// Quanto dura cada plano: o menos que faz o vídeo chegar ao mínimo, repartido pelo molde de cima. Um vídeo não se enche a esticar planos; o
+/// recorte com que ele pode abrir (`imagem/textura.rs`) ainda vem por cima.
+fn dura_cada(ha: &[Ha], r: &Publicidade) -> Vec<i64> {
+    let n = ha.len();
+    let segura = o_que_segura(ha, r);
+    let vezes = |k: usize| -> f64 {
+        match k {
+            _ if n < 3 => 1.0,
+            0 => PRIMEIRO,
+            _ if k + 1 == n => ULTIMO,
+            _ if Some(k) == segura => O_QUE_SEGURA,
+            _ if ha[k].frase => COM_FRASE,
+            _ => 1.0,
+        }
     };
+    let com = |t: i64| -> Vec<i64> { ha.iter().enumerate().map(|(k, h)| ((t as f64 * vezes(k) / PASSO_MS as f64).round() as i64 * PASSO_MS).min(r.plano_ms.1).min(h.ms)).collect() };
     let mut t = r.plano_ms.0;
-    while t < r.plano_ms.1 && com(t).iter().sum::<i64>() < r.total_ms.0 {
+    while t < NO_MEIO_ATE_MS && com(t).iter().sum::<i64>() < r.total_ms.0 {
         t += PASSO_MS;
     }
     com(t)
@@ -157,7 +195,6 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
         a_mais.push(ordem.remove(k));
     }
     let mudou = mexe && ordem.iter().ne(antes.iter().filter(|i| ordem.contains(i)));
-    let acaba_na_gama = ordem.last().is_some_and(|&i| gama(i) || (cores(i) > 1 && !perto(i)));
     let mut ha: Vec<i64> = ordem.iter().map(|&i| ha(i)).collect();
     if !aprendido.contains(aprender::APARAR) {
         // Quem montou encurtou sem ver. Se por isso o vídeo não chega ao mínimo, vai-se buscar mais ao que não se viu de perto.
@@ -171,7 +208,8 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
                 }
             }
         }
-        let cada = dura_cada(&ha, acaba_na_gama, r);
+        let de_cada: Vec<Ha> = ordem.iter().zip(&ha).map(|(&i, &ms)| Ha { ms, frase: m.frases.iter().any(|f| f.pedaco == i as u32 + 1), fixo: fixo(i) }).collect();
+        let cada = dura_cada(&de_cada, r);
         for ((&i, &h), &cada) in ordem.iter().zip(&ha).zip(&cada) {
             if h > cada && !fixo(i) && v[i].ouve.is_empty() {
                 let dentro = montar::o_que_fica(v, m, i);

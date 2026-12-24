@@ -110,10 +110,20 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
 - **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
+## O que o clique escolhe pelo objectivo e pela maneira como foi filmado
+`ecras/ia/doObjectivo.ts` (só contas) e, a pô-las, `prepararMontagem.ts` (antes da primeira montagem) e `acabarOVideo.ts` (depois).
+- **O que mais conta é se alguém fala para quem vê** (`haVoz`: 10 palavras num ficheiro em que a pessoa está virada para a câmara, ou um quarto do ficheiro falado). Com
+  voz, corta-se pelas frases; sem ela, pela música. A receita é a do objectivo (`ritmo/objectivos.json`), e muda se uma técnica, uma promoção ou um aviso não têm voz, ou se
+  um evento a tem. Um anúncio não leva receita: tem regras suas.
+- **Sem voz e sem música escolhida**, vai buscar a última da biblioteca com a licença escrita, e diz qual foi. Sem licença, ou por perguntar de onde veio, nunca.
+- **A voz** limpa-se e realça-se se ninguém mexeu no som; **o título** vem do que a IA percebeu (só com o que se disse ou escreveu; `titulo` nas propostas) e desvia-se da cara;
+  **o nome de quem fala** entra na primeira vez que a pessoa fala; **os capítulos** de uma aula põem-se, e **os passos** de uma técnica só se todos se ouviram.
+
 ## A IA vê o vídeo acabado
-Nos objectivos com `ver_no_fim` na ficha (hoje só o produto), é o último passo do clique: `ecras/ia/verECorrigir.ts` e `ia/acabado.rs`.
+Nos objectivos com `ver_no_fim` na ficha (todos menos a aula, que tem horas de mais, e o vídeo por definir), é o último passo do clique: `ecras/ia/verECorrigir.ts` e `ia/acabado.rs`.
 - **Vê o que sai:** exporta-se o vídeo às escondidas (o mesmo caminho do espectador crítico) e mostram-se três imagens de cada plano, tiradas do ficheiro, com
-  perguntas fechadas: mãos, desfocado, a tremer, cenário repetido, frase tapada ou ilegível, produto cortado, imagem de outro plano.
+  perguntas fechadas: mãos, desfocado, a tremer, cenário repetido, o que se escreveu a tapar ou ilegível, cortado pela borda, imagem de outro plano. O que
+  conta como defeito muda com o objectivo: num anúncio uma mão a ajeitar o frasco estraga o plano; numa técnica, mãos a trabalhar são o que se veio ver (`MAOS`).
 - **Imagens soltas:** um corte uma ou duas imagens ao lado não se apanha com três imagens por plano. Medem-se os saltos no ficheiro (`soltas`) e mostra-se à IA a imagem
   suspeita. No ensaio de 24/12/2026 (6 planos, 15,6 s) apanhou as duas imagens de outro plano que lá estavam, aos 4,1 s, e mais nada.
 - **Corrige sozinha** (`corrigir`) só o que tem correcção certa, por esta ordem: tirar a frase; encurtar para fora do trecho mau, se sobrarem 1,2 s; trocar pela melhor

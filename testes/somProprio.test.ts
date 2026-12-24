@@ -127,7 +127,8 @@ test("um vídeo de produto sem música avisa; com ela em mudo, não", async () =
 test("um vídeo sem a luz de publicidade fica como estava", async () => {
   const { p, avisos } = await clique(projecto({ objectivo: { codigo: "falar", texto: "", por: "davi" }, imagem: { clips: [], transicoes: [] } }, false));
   assert.ok(!p.som.momentos && !pedidos.some((c) => c.startsWith("ritmo_")), pedidos.join(" "));
-  assert.ok(!avisos.some((a: string) => a.includes("música")), avisos.join(" | "));
+  // Ninguém fala e não há música: isso diz-se em qualquer objectivo, e mais nada sobre ela.
+  assert.deepEqual(avisos.filter((a: string) => a.includes("música")), ["O vídeo não tem música: escolhe uma em «Estilo e música»"]);
   assert.equal(x.comMomentosNovos(p), p);
 });
 

@@ -12,6 +12,7 @@ import { FICHAS, fichaDe } from "./fichas";
 import { PARADO } from "./fila";
 import { objectivoProposto } from "./objectivos";
 import { dolares } from "./planos";
+import { prepararMontagem } from "./prepararMontagem";
 import { verTudo } from "./VerBrutos";
 import { juizo, type Juizo } from "./visto";
 
@@ -106,6 +107,15 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   seParou();
   a.passo("a_montar");
   const primeira = !p.ia.decisoes.some((d) => d.area === "corte");
+  const feito: string[] = [];
+  if (primeira) {
+    const x = await prepararMontagem(p, caminho, a.dizer);
+    p = x.projecto;
+    feito.push(...x.feito);
+    notas.push(...x.avisos);
+    a.dizer?.("");
+    seParou();
+  }
   const m = await montarProjecto(p, mudarCorte, comIa);
   a.custou((custou += m.custou));
   a.passo("a_acabar");
@@ -115,5 +125,5 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   p = await deAgora();
   const perguntas = p.ia.decisoes.filter((d) => d.estado === "pergunta").length;
   if (perguntas > 0) notas.unshift(perguntas === 1 ? "Tem 1 pergunta para ti" : `Tem ${perguntas} perguntas para ti`);
-  return { notas: [...notas, ...m.avisos], feito: fim.feito, custou, visto: juizo(p, fichaDe(p.objectivo.codigo)) };
+  return { notas: [...notas, ...m.avisos], feito: [...feito, ...fim.feito], custou, visto: juizo(p, fichaDe(p.objectivo.codigo)) };
 }
