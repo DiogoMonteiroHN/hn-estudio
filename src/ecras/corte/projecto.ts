@@ -212,6 +212,16 @@ export interface Decisao {
   velocidade?: { clip_id: string; velocidade: Velocidade };
   /** Área `falta`: o que a IA punha entre dois planos; `estado` é `proposta` até o Davi decidir. */
   falta?: { clip_id: string; que: string; trecho: { bruto_id: string; inicio_ms: number; fim_ms: number } | null; texto: string };
+  /** Área `corte`: o pormenor que abre o vídeo (`imagem/textura.rs`). Vale enquanto `estado` for `feita`. */
+  abre?: PlanoQueAbre;
+}
+
+/** Espelho de `PlanoQueAbre` em `projecto/ia.rs`: um recorte apertado de um plano, antes de todos os outros. */
+export interface PlanoQueAbre {
+  clip_id: string;
+  trecho: { bruto_id: string; inicio_ms: number; fim_ms: number };
+  movimento: Movimento;
+  produto: [number, number, number, number] | null;
 }
 
 /** Batidas da música e quem manda nos cortes (espelho de `projecto/ritmo.rs`). Tempos no ficheiro da música. */
@@ -360,15 +370,15 @@ export interface Velocidade {
 
 /** Espelho de `Movimento` em `projecto/imagem.rs`. Tempos no clip. */
 export interface Movimento {
-  /** `aproximar`, `golpe`, `recuar`, `acompanhar` ou `fixar` (quieta, com o `foco` posto em `alvo`). */
+  /** `aproximar`, `golpe`, `recuar`, `acompanhar`, `fixar` (quieta, com o `foco` posto em `alvo`) ou `abrir` (um recorte apertado que recua devagar). */
   tipo: string;
   inicio_ms: number;
   fim_ms: number;
-  /** Tamanho com a câmara mais perto (1,05 a 1,6); o que se usa é limitado ao que o bruto dá. */
+  /** Tamanho com a câmara mais perto (1,05 a 1,6; em `abrir`, até 3,5); o que se usa é limitado ao que o bruto dá. */
   quanto: number;
   /** De 0 a 1 no fotograma do bruto. */
   foco: [number, number];
-  /** Só em `fixar`: onde fica o `foco`, de 0 a 1 no quadro do vídeo. */
+  /** Só em `fixar` e `abrir`: onde fica o `foco`, de 0 a 1 no quadro do vídeo. */
   alvo?: [number, number];
   curva: [number, number, number, number] | null;
   desfoque: boolean;

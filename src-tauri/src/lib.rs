@@ -104,6 +104,7 @@ pub fn run() {
             imagem::imagem_direcao, // imagem
             imagem::imagem_reflexo, // imagem
             imagem::imagem_produto, // imagem
+            imagem::imagem_abertura, // imagem
             imagem::imagem_limite, // imagem
             imagem::imagem_limite_do_tempo, // imagem
             imagem::imagem_tempos, // imagem

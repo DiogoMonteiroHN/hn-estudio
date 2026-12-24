@@ -66,8 +66,17 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 
 ## A luz de publicidade
 - **O que é** (`acabamento.cena`, 0 a 100; `imagem/cena.rs` e `FORMA` em `motor.ts`, as mesmas contas): o produto com a luz toda, o que está à
-  volta a cair para escuro, uma faixa de luz larga que atravessa o plano, e a luz a acender nos primeiros 0,7 s do vídeo.
-- **A cor do produto não muda:** dentro da oval os três canais multiplicam-se pelo mesmo número. Cá fora, o fundo fica mais vivo e mais frio ao cair.
+  volta a cair para escuro, uma faixa de luz larga que atravessa o plano, e a luz a acender no princípio: a primeira imagem já se vê com metade
+  da luz e em 0,35 s está toda. Nas redes é ela que faz parar.
+- **A cor do produto não muda:** dentro da oval os três canais multiplicam-se pelo mesmo número. Cá fora, o fundo fica mais vivo e mais frio ao cair,
+  menos no que está na caixa do produto e quase não tem cor (uma tampa branca, um rótulo): esse só escurece.
+- **Abre na textura** (`imagem/textura.rs`, `imagem_abertura`): procura nos planos escolhidos o material (o que está dentro de um aro claro, ou uma zona toda ela
+  textura), mede a nitidez **dentro** dele, e abre com 1,5 s de um recorte apertado, com o material a 60 a 70 % da largura e a câmara a recuar 1,07 vezes. Um bruto
+  de 1080 recorta-se até 2,3 vezes; um com mais píxeis, até 3,5. O plano inteiro continua no sítio dele e, se der, noutro instante. Se já houver um
+  pormenor filmado nítido, é esse que passa para a frente; se nada servir, ou o vídeo já estiver no tamanho máximo, não se força. É uma escolha do
+  corte (`ia.decisoes[].abre`): vê-se porquê, desfaz-se e tranca-se.
+- **A câmara não corta frascos** (`comCamaraLenta`): com o produto a menos de 7 % de uma borda, recua e acaba no quadro inteiro, e o lado apertado não anda;
+  o último plano recua sempre; os outros alternam. O último é o que mostra mais cores com tudo inteiro (`ia/publicidade.rs`, com o que a IA viu de perto).
 - **Onde está o produto** mede-se na imagem (`imagem_produto`), em cada montagem, e guarda-se em `imagem.clips[].produto`. Sem medida, a luz fica ao meio.
 - **O que muda no vídeo todo** quando ela está ligada (`ePublicidade`): a câmara anda devagar em todos os planos e os cortes são secos, sem pedir
   transições à IA (`ecras/ia/publicidade.ts`); as frases vão ao meio, em maiúsculas espaçadas, só na faixa vazia por cima ou por baixo do produto;
@@ -89,10 +98,11 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **Muda o verniz desses planos,** porque muda a cor toda: o ecrã pede para comparar com o frasco.
 - **Demora:** 4 s para quatro planos.
 - **Sozinha, no vídeo de um clique** (`igualar::imagem_igualar_sozinho`, com `cor_igual` na ficha): compara pela pele e, sem pele, pelo branco das tampas
-  e dos rótulos. Só corre nos objectivos em que a cor dos planos tem de ser a mesma. Num vídeo com a luz de publicidade, brancos todos cinzentos sobem até `BRANCO_LIMPO`, no máximo 0,35 stops; nos outros ficam como foram filmados.
+  e dos rótulos: a maior mancha clara e lisa, e só sem nenhuma os pontos com menos cor, que são contornos. Numa tampa grande tira-se o verde quase todo (a tinta até 60; de resto,
+  30), e depois de acertar volta-se a medir: se ainda se notar (`nota_se`), diz-se. Só corre nos objectivos em que a cor dos planos tem de ser a mesma. Num vídeo com a luz de publicidade, brancos todos cinzentos sobem até `BRANCO_LIMPO`, no máximo 0,35 stops; nos outros ficam como foram filmados.
 
 ## O vídeo sai acabado
-- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, tira o tremor e escolhe o trecho mais firme, acerta o
+- **Depois de montar** (`ecras/ia/acabarOVideo.ts`), e sem mais cliques: põe o acabamento da ficha, procura a textura para abrir (só com a luz de publicidade), tira o tremor e escolhe o trecho mais firme, acerta o
   enquadramento, iguala a cor, pede as transições à IA (ou, com a luz de publicidade, põe a câmara a andar), põe as frases e o cartão da marca. Cada passo que falhar salta-se e diz-se; o resto segue.
 - **Nada passa por cima do Davi:** só se mexe no que ninguém escolheu, e cada coisa é um passo do «Desfazer».
 
@@ -139,6 +149,7 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
   base do zoom: legendas, títulos e zona segura ficam por cima e não mexem.
 - **Até onde vai** (`realizar::limite`): 1,15 vezes os píxeis que o bruto tem por cada um do vídeo, nunca mais de 1,6, e nunca até cortar a
   caixa que a IA viu. Um 1080 num vídeo 1080 dá 1,15; um 4K em pé dá 1,6. Com menos de 1,05 a câmara fica parada, e o ecrã diz porquê.
+- **Só da montagem:** `fixar` (quieta, no mesmo sítio dos outros passos) e `abrir` (o recorte com que um vídeo de publicidade começa, que vai além destes limites).
 - **Nitidez:** na exportação, estes planos lêem-se com os píxeis a mais do bruto (`ler_grandes`) e só depois se enquadram. O visor usa a
   cópia leve: o enquadramento é o mesmo, a nitidez do vídeo é maior.
 - **Rasto:** média de até 16 posições durante meio fotograma (obturador a 180°), só quando os cantos andam mais de 2 píxeis.

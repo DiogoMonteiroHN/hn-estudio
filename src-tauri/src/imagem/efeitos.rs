@@ -311,6 +311,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
         batidas: crate::ritmo::encaixe::batidas_na_linha(p).iter().map(|b| b.0 as f64).collect(),
     };
     let produto = cena.no_video(imagem.produto.unwrap_or(cena::NO_MEIO));
+    let perto = camara.as_ref().map_or(1.0, Camara::perto);
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let quadro_ms = 1000.0 / fps;
     let dura = clip.duracao_ms() as f64;
@@ -349,7 +350,7 @@ pub fn do_clip(p: &Projecto, clip: &Clip, imagem: &ImagemDoClip, inicio_ms: i64,
                 let (unha, escala, roda) = zoom.map_or((unha, 1.0, 0.0), |z| (z.para_o_video(&cena, unha), z.escala, z.seno.atan2(z.cosseno)));
                 luz::no_quadro(l, luz::visivel(s, cena.no_bruto(t)), t, (w, h), unha, escala, roda)
             });
-            q.cena = (imagem.cena > 0.0).then(|| cena::no_quadro(imagem.cena, produto, q.base, (t / dura, inicio_ms as f64 + t), (w, h)));
+            q.cena = (imagem.cena > 0.0).then(|| cena::no_quadro(imagem.cena, produto, q.base, (t / dura, inicio_ms as f64 + t), (w, h), perto));
             for &(n, c) in ligadas.iter().filter(|(_, c)| c.tipo != "zoom" && i >= 0 && t < dura + quadro_ms) {
                 desenhar(&cena, n, c, t, quadro_ms, &|t| com(estavel.as_ref().map(|e| Zoom::do_estavel(e.escala, e.entre(cena.no_bruto(t)))), zooms(t)), folhas, &mut q.desenhos);
             }

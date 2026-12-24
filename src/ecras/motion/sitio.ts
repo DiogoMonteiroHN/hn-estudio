@@ -1,6 +1,7 @@
 // Onde se escreve uma frase para não tapar o produto. Só contas; o desenho é de `desenho.ts`.
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, PecaDoMotion, Projecto } from "../corte/projecto";
+import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 import { estaFirme, imagemDoClip } from "../imagem/doClip.ts";
 import { medidasDoBruto } from "../imagem/medidas.ts";
@@ -25,8 +26,10 @@ export const MARCA: Quadro = { l: 230, a: 96 };
 export const sitioDaMarca = (q: Quadro, bloco: Quadro, legendas: number) => ({ x: q.l * 0.09, y: fundoLivre(q, legendas) - bloco.a });
 
 /** O clip em que a peça cai. */
-export const clipDaPeca = (p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined =>
-  clipsDeVideo(p).find((c) => c.bruto_id === x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - 1500);
+export function clipDaPeca(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined {
+  const v = clipsDeVideo(p).filter((c) => c.bruto_id === x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - 1500);
+  return v.find((c) => c.id !== clipQueAbre(p)) ?? v[0];
+}
 
 /** O que o produto ocupa enquanto a frase se lê, com o que a câmara se aproxima. `null` = a IA não o viu. */
 export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms">): Ocupado | null {
@@ -54,8 +57,8 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
     const [mx, my] = [0.5 + ((cx + l / 2 - 0.5) * bw * s) / w, 0.5 + ((cy + a / 2 - 0.5) * bh * s) / h];
     const [ml, ma] = [(l * bw * s * q) / w / 2, (a * bh * s * q) / h / 2];
     const em = (x: number, y: number): Ocupado => [x - ml, y - ma, x + ml, y + ma];
-    // Uma aproximação cresce à volta do produto; «fixar» põe-no no sítio dele; «acompanhar» leva-o de onde está para o meio.
-    if (m?.tipo === "fixar") return [em(posto(mx, m.alvo?.[0] ?? mx), posto(my, m.alvo?.[1] ?? my))];
+    // Uma aproximação cresce à volta do produto; «fixar» e «abrir» põem-no no sítio dele; «acompanhar» leva-o de onde está para o meio.
+    if (m?.tipo === "fixar" || m?.tipo === "abrir") return [em(posto(mx, m.alvo?.[0] ?? mx), posto(my, m.alvo?.[1] ?? my))];
     return m?.tipo === "acompanhar" ? [em(mx, my), em(posto(mx, 0.5), posto(my, 0.5))] : [em(mx, my)];
   });
   const r: Ocupado = [Math.min(...v.map((c) => c[0])), Math.min(...v.map((c) => c[1])), Math.max(...v.map((c) => c[2])), Math.max(...v.map((c) => c[3]))];

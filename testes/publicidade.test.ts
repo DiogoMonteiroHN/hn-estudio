@@ -1,7 +1,9 @@
 // O vídeo com a luz de publicidade: o acabamento ao montar, a câmara devagar, as frases de anúncio e o cartão escuro.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alguemExplica, comCamaraLenta, comProdutos, semAsDaIa, semCamaraLenta } from "../src/ecras/ia/publicidade.ts";
+import { comClips } from "../src/ecras/corte/edicao.ts";
+import { escolhasDoTrecho, trocar } from "../src/ecras/ia/decisoes.ts";
+import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta } from "../src/ecras/ia/publicidade.ts";
 import { acabamentoAoMontar, ACABAMENTOS, ePublicidade } from "../src/ecras/imagem/acabamento.ts";
 import { noBruto } from "../src/ecras/imagem/camadas.ts";
 import { comImagem, vazia } from "../src/ecras/imagem/doClip.ts";
@@ -9,7 +11,7 @@ import { comCamaraParada } from "../src/ecras/imagem/movimento.ts";
 import { tirarFundoLiso } from "../src/ecras/motion/marcaPequena.ts";
 import { proporPecas } from "../src/ecras/motion/pecas.ts";
 import { arrumarAnuncio, ondeEstaOProduto } from "../src/ecras/motion/sitio.ts";
-import { apagado, aparencia, camadasDoMotion } from "../src/ecras/motion/tempos.ts";
+import { apagado, aparencia, camadasDoMotion, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 
 type P = Parameters<typeof comCamaraLenta>[0];
 const de = (id: string) => ({ ...ACABAMENTOS.find((a) => a.id === id)!.valores });
@@ -35,9 +37,74 @@ test("a câmara anda devagar em todos os planos, à volta do produto; o que algu
   const m = (q: P, id: string) => q.imagem.clips.find((x) => x.clip_id === id)?.movimento;
   const q = comCamaraLenta(p);
   assert.deepEqual(m(q, "2"), golpe);
-  assert.deepEqual([m(q, "1")!.tipo, m(q, "1")!.fim_ms, m(q, "1")!.foco.map((x) => +x.toFixed(3)), m(q, "3")!.tipo, m(q, "3")!.foco], ["aproximar", 2300, [0.4, 0.5], "aproximar", [0.5, 0.5]]);
+  assert.deepEqual([m(q, "1")!.tipo, m(q, "1")!.fim_ms, m(q, "1")!.foco.map((x) => +x.toFixed(3)), m(q, "3")!.tipo, m(q, "3")!.foco], ["aproximar", 2300, [0.4, 0.5], "recuar", [0.5, 0.5]]);
   assert.deepEqual(comCamaraLenta(q), q, "outra vez, dá o mesmo");
   assert.ok(m(q, "1")!.quanto <= 1.1, "acima disto o motor pára-a nos planos muito de perto (DEVAGAR, em realizar.rs)");
+});
+
+/** O tipo e o ponto que não anda, em três planos com o produto nestes sítios. */
+const camaras = (caixas: ([number, number, number, number] | null)[], mais: object = {}) => {
+  const p = projecto(mais);
+  return comCamaraLenta(comProdutos(p, [{ id: "1" }, { id: "2" }, { id: "3" }], caixas)).imagem.clips.map(({ movimento: m }) => [m!.tipo, ...m!.foco.map((x) => +x.toFixed(3))]);
+};
+
+test("a câmara não corta frascos: encostado a uma borda recua, e o lado apertado não anda", () => {
+  const livre: [number, number, number, number] = [0.2, 0.2, 0.6, 0.5];
+  // Livre alterna; a gama, no fim, recua sempre.
+  assert.deepEqual(camaras([livre, livre, livre]), [["aproximar", 0.5, 0.45], ["recuar", 0.5, 0.45], ["recuar", 0.5, 0.45]]);
+  // Encostado à esquerda; quase a tocar à direita; de lado a lado e a tocar em cima.
+  assert.deepEqual(camaras([[0, 0.2, 0.6, 0.5], [0.3, 0.2, 0.66, 0.5], [0, 0, 1, 0.6]]), [["recuar", 0, 0.45], ["recuar", 1, 0.45], ["recuar", 0.5, 0]]);
+  // Com 1,07 a recuar para o lado livre, o que lá está continua no quadro.
+  const [, foco] = camaras([[0.02, 0.2, 0.9, 0.5], livre, livre])[0] as [string, number];
+  assert.ok(foco === 0 && 0.92 * 1.07 <= 1);
+  // Um bruto deitado num vídeo em pé: a borda que conta é a do vídeo, a 0,342 do bruto.
+  const deitado = { brutos: [{ id: "b", media: { duracao_ms: 90_000, largura: 3840, altura: 2160 } }] };
+  assert.deepEqual(camaras([[0.35, 0.3, 0.2, 0.4], [0.45, 0.3, 0.1, 0.4], null], deitado), [["recuar", 0.342, 0.5], ["aproximar", 0.5, 0.5], ["recuar", 0.5, 0.5]]);
+});
+
+const abrir = { clip_id: "abre", trecho: { bruto_id: "b", inicio_ms: 10_400, fim_ms: 11_900 }, movimento: { tipo: "abrir", inicio_ms: 0, fim_ms: 1500, quanto: 2.2, foco: [0.4, 0.5] as [number, number], alvo: [0.5, 0.45] as [number, number], curva: null, desfoque: false, porque: "", por: "montagem" }, produto: [0.3, 0.4, 0.2, 0.2] as [number, number, number, number] };
+const decisao = { id: "abre-1", area: "corte", titulo: "Abre na textura", viu: "", ouviu: "", fez: "", estado: "feita", trancada: false, sugestao_ids: [], clip_ids: ["abre"], ordem: [], abre: abrir } as unknown as NonNullable<Parameters<typeof comAbertura>[1]>;
+/** Como a deixa a linha do tempo do Rust: o recorte à frente, e os outros planos como estavam. */
+const montada = (p: P) => comClips(p, [clip("abre", 10_400, 11_900, 0), clip("1", 0, 2300, 1500), clip("2", 10_000, 12_300, 3800), clip("3", 20_000, 22_300, 6100)] as never, false);
+const semAbrir = (p: P) => comClips(p, [clip("1", 0, 2300, 0), clip("2", 10_000, 12_300, 2300), clip("3", 20_000, 22_300, 4600)] as never, false);
+const imagem = (p: P, id: string) => p.imagem.clips.find((x) => x.clip_id === id);
+
+test("o recorte que abre leva a câmara e a luz dele, com o visual do plano de onde sai, e a câmara dos outros não lhe toca", () => {
+  const p = projecto({}, { clips: [{ ...vazia("2"), nitidez: 30, produto: [0, 0, 1, 1] }] });
+  const q = comCamaraLenta(montada(comAbertura(p, decisao)));
+  assert.equal(clipQueAbre(q), "abre");
+  assert.deepEqual([imagem(q, "abre")!.movimento, imagem(q, "abre")!.produto, imagem(q, "abre")!.nitidez], [abrir.movimento, abrir.produto, 30]);
+  assert.deepEqual(["1", "2", "3"].map((id) => imagem(q, id)!.movimento!.tipo), ["aproximar", "recuar", "recuar"]);
+  assert.deepEqual(imagem(semCamaraLenta(q), "abre")!.movimento, abrir.movimento, "o recorte não é um andar da câmara: tira-se pela escolha dele");
+  // Montar outra vez troca-o, e não os acumula.
+  const outra = comAbertura(q, { ...decisao, id: "abre-2" });
+  assert.deepEqual(outra.ia.decisoes.map((d) => d.id), ["abre-2"]);
+  assert.deepEqual(comAbertura(q, null).ia.decisoes, [], "se já não há onde abrir, não fica o antigo");
+});
+
+test("desfazer o recorte tira-o e voltar a pô-lo traz a mesma câmara; desfeito, trancado ou mexido à mão, não se lhe toca", () => {
+  const q = montada(comAbertura(projecto(), decisao));
+  const sem = semAbrir(trocar(q, "abre-1"));
+  assert.deepEqual([clipQueAbre(sem), imagem(sem, "abre")], [null, undefined]);
+  assert.ok(!podeAbrirNaTextura(sem) && comAbertura(sem, { ...decisao, id: "abre-2" }) === sem, "quem o desfez não o quer outra vez");
+  assert.deepEqual(imagem(montada(trocar(sem, "abre-1")), "abre")!.movimento, abrir.movimento);
+  assert.ok(podeAbrirNaTextura(q));
+  const comEla = (mais: object) => ({ ...q, ia: { ...q.ia, decisoes: [{ ...decisao, ...mais }] } });
+  assert.ok(!podeAbrirNaTextura(comEla({ trancada: true })));
+  assert.ok(!podeAbrirNaTextura({ ...q, linha_do_tempo: { ...q.linha_do_tempo, editada_a_mao: true } }));
+  assert.ok(!podeAbrirNaTextura(comImagem(q, "abre", comCamaraParada)));
+  // No ecrã, a escolha aparece no recorte, e não no plano de onde ele sai.
+  const de = (id: string) => escolhasDoTrecho(q, q.linha_do_tempo.faixas[0].clips.find((c) => c.id === id)!).map((d) => d.id);
+  assert.deepEqual([de("abre"), de("2")], [["abre-1"], []]);
+});
+
+test("a frase vai para o plano, e não para o recorte que repete um bocado dele", () => {
+  const f = { bruto_id: "b", inicio_ms: 10_500, titulo: "Prisma Luz · Espelho", lido: "Prisma Luz · Espelho" };
+  const p = comProdutos(montada(comAbertura(projecto({ ia: { planos: [], decisoes: [], frases: [f] } }), decisao)), [{ id: "1" }, { id: "2" }, { id: "3" }], [null, [0.05, 0.34, 0.9, 0.46], null]);
+  const [x] = proporPecas(p);
+  assert.equal(x.no_bruto_ms, 10_500);
+  const peca = { ...parado, id: "f", tipo: "frase", por: "ia", ligado: true, bruto_id: "b", no_bruto_ms: x.no_bruto_ms, texto: x.texto, duracao_ms: 3000 };
+  assert.deepEqual(ondeFicamAsPecas({ ...p, motion: { ...p.motion, pecas: [peca] } } as unknown as P, 8400).map((y) => y.inicio_ms), [4300], "aos 500 ms do plano, que começa aos 3800");
 });
 
 test("saem as transições e os movimentos da IA, menos os trancados e os do Davi", () => {

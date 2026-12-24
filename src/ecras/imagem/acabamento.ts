@@ -52,6 +52,8 @@ export interface Acerto {
   cor: AjusteDeCor | null;
   /** Stops e temperatura. */
   muda: [number, number];
+  /** Mesmo depois disto, o branco deste plano ainda se vê de outra cor. */
+  nota_se?: boolean;
 }
 
 /** O que se mede deste plano, como se VÊ. O sítio do verniz ou do produto não conta. */

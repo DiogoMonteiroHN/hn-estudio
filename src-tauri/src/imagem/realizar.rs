@@ -1,5 +1,7 @@
 //! Movimento de câmara dentro de um plano: aproximar devagar, um golpe numa palavra, recuar, acompanhar o assunto; ou quieta, com o
-//! assunto posto num sítio certo (`fixar`), para vários planos terem o mesmo enquadramento (`ia/enquadrar.rs`). Aqui diz-se, em cada instante, quanto se aproxima e para onde; quem desenha é a mesma base do zoom (`efeitos.rs`).
+//! assunto posto num sítio certo (`fixar`), para vários planos terem o mesmo enquadramento (`ia/enquadrar.rs`); ou um recorte apertado que
+//! recua devagar (`abrir`), só para o vídeo abrir na textura (`textura.rs`). Aqui diz-se, em cada instante, quanto se aproxima e para onde;
+//! quem desenha é a mesma base do zoom (`efeitos.rs`).
 //!
 //! Os planos chegam aqui como se vêem (`camaras::imagens`): com várias câmaras, já a apontar para o ficheiro da imagem.
 //!
@@ -20,6 +22,11 @@ const MINIMO: f64 = 1.05;
 /// Um andar tão pequeno, à volta do próprio assunto, não o corta de forma que se note: num plano muito de perto, que já o corta, a câmara
 /// ficava parada e era logo esse o que mais parecia uma fotografia.
 const DEVAGAR: f64 = 1.1;
+/// Um recorte para abrir o vídeo é outro enquadramento, dura segundo e meio e está sempre a andar: aguenta mais ampliação do que um plano
+/// inteiro. Quanto se amplia, no máximo, cada píxel do bruto; quanto se recorta, por muito que ele tenha; e quanto recua.
+const MOLE_AO_ABRIR: f64 = 2.3;
+pub const MAXIMO_AO_ABRIR: f64 = 3.5;
+pub const RECUA_AO_ABRIR: f64 = 1.07;
 /// Folga entre o assunto e a borda do quadro.
 const FOLGA: f64 = 0.96;
 /// Arranque e paragem longos, com o meio a andar sempre igual.
@@ -43,6 +50,12 @@ pub struct Limite {
 pub fn dos_pixeis(p: &Projecto, clip: &Clip) -> f64 {
     let (_, k) = encher(p, clip);
     (MOLE / k / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala)).min(MAXIMO)
+}
+
+/// Até onde se recorta este plano para abrir o vídeo com ele.
+pub fn ao_abrir(p: &Projecto, clip: &Clip) -> f64 {
+    let (_, k) = encher(p, clip);
+    (MOLE_AO_ABRIR / k / super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala)).clamp(1.0, MAXIMO_AO_ABRIR)
 }
 
 /// O bruto no quadro do vídeo: medidas dele depois de encher, e quanto se ampliou.
@@ -102,6 +115,9 @@ pub fn tamanho(p: &Projecto, clip: &Clip, m: &Movimento) -> f64 {
         // Parado, um pouco também conta. Se corta o assunto, vê-o quem escolhe o sítio (`ia/enquadrar.rs`).
         return m.quanto.clamp(1.0, dos_pixeis(p, clip).max(1.0));
     }
+    if m.tipo == "abrir" {
+        return m.quanto.clamp(1.0, ao_abrir(p, clip));
+    }
     let devagar = m.por == "montagem" && m.quanto <= DEVAGAR && matches!(m.tipo.as_str(), "aproximar" | "recuar");
     let q = m.quanto.clamp(1.0, if devagar { dos_pixeis(p, clip).max(1.0) } else { limite(p, clip).maximo });
     if q < MINIMO || !matches!(m.tipo.as_str(), "aproximar" | "golpe" | "recuar" | "acompanhar") { 1.0 } else { q }
@@ -137,6 +153,8 @@ pub struct Camara<'a> {
     caminho: Vec<(f64, f64, f64)>,
     /// Só em `fixar`: o desvio, sempre o mesmo.
     fixo: Option<(f64, f64)>,
+    /// Só em `abrir`: para onde vai o foco, e o que a estabilização já ampliou.
+    abre: Option<((f64, f64), f64)>,
 }
 
 impl<'a> Camara<'a> {
@@ -156,11 +174,16 @@ impl<'a> Camara<'a> {
         // O centro do assunto que a IA viu vale mais do que um ponto solto: é à volta dele que se sabe que nada se corta.
         let foco = no_quadro(p, clip, m.foco);
         let medidas = (p.destino.largura as f64, p.destino.altura as f64);
-        let fixo = (m.tipo == "fixar").then(|| {
-            let firme = super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
-            fixado(foco, m.alvo.map_or(foco, |[x, y]| (x * medidas.0, y * medidas.1)), quanto, firme, medidas)
-        });
-        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), caminho, fixo })
+        let firme = super::estabilizar::do_plano(p, clip).map_or(1.0, |e| e.escala);
+        let alvo = |sem: (f64, f64)| m.alvo.map_or(sem, |[x, y]| (x * medidas.0, y * medidas.1));
+        let fixo = (m.tipo == "fixar").then(|| fixado(foco, alvo(foco), quanto, firme, medidas));
+        let abre = (m.tipo == "abrir").then(|| (alvo((medidas.0 / 2.0, medidas.1 / 2.0)), firme));
+        Some(Camara { m, quanto, medidas, foco: (foco.0.clamp(0.0, medidas.0), foco.1.clamp(0.0, medidas.1)), caminho, fixo, abre })
+    }
+
+    /// Quantas vezes o plano está recortado do princípio ao fim. 1 = vê-se inteiro em algum momento.
+    pub fn perto(&self) -> f64 {
+        if self.abre.is_some() { (self.quanto / RECUA_AO_ABRIR).max(1.0) } else { 1.0 }
     }
 
     /// Escala e desvio (píxeis, a contar do centro) no instante `t` do clip.
@@ -171,6 +194,10 @@ impl<'a> Camara<'a> {
         let (a, z) = (self.m.inicio_ms as f64, (self.m.fim_ms as f64).max(self.m.inicio_ms as f64 + 80.0));
         let curva = self.m.curva.unwrap_or(if self.m.tipo == "golpe" { GOLPE } else { SUAVE });
         let q = bezier(curva, ((t - a) / (z - a)).clamp(0.0, 1.0));
+        if let Some((alvo, firme)) = self.abre {
+            let escala = (self.quanto * RECUA_AO_ABRIR.powf(-q)).max(1.0);
+            return (escala, fixado(self.foco, alvo, escala, firme, self.medidas));
+        }
         // Pela razão e não pela diferença: a aproximação parece andar sempre à mesma velocidade.
         let escala = self.quanto.powf(if self.m.tipo == "recuar" { 1.0 - q } else { q });
         let (mw, mh) = (self.medidas.0 / 2.0, self.medidas.1 / 2.0);
@@ -295,6 +322,34 @@ mod testes {
         let (p, c) = projecto(1080, 1920, None);
         assert_eq!(tamanho(&p, &c, &com(1.4, [0.4, 0.5], None)), 1.15);
         assert!(Camara::nova(&p, &c, &com(1.0, [0.4, 0.5], Some([0.5, 0.5])), None).is_none());
+    }
+
+    #[test]
+    fn abrir_recorta_ate_onde_o_bruto_da_e_recua_devagar_sem_mostrar_bordas() {
+        let com = |quanto, foco| Movimento { tipo: "abrir".into(), quanto, foco, alvo: Some([0.5, 0.45]), inicio_ms: 0, fim_ms: 4000, curva: Some([0.33, 0.33, 0.67, 0.67]), ..Default::default() };
+        let de = |l, a, quanto| { let (p, c) = projecto(l, a, None); tamanho(&p, &c, &com(quanto, [0.5, 0.5])) };
+        assert_eq!([de(1080, 1920, 9.0), de(2160, 3840, 9.0), de(2160, 3840, 2.0), de(720, 1280, 2.0)].map(|x| (x * 100.0).round() / 100.0), [2.3, 3.5, 2.0, 1.53]);
+        for foco in [[0.4, 0.55], [0.02, 0.97]] {
+            let (p, c) = projecto(1080, 1920, None);
+            let m = com(2.2, foco);
+            let cam = Camara::nova(&p, &c, &m, None).unwrap();
+            let mut antes = cam.em(0.0);
+            assert!((antes.0 - 2.2).abs() < 1e-9 && (cam.em(4000.0).0 - 2.2 / RECUA_AO_ABRIR).abs() < 1e-9 && (cam.perto() - 2.2 / RECUA_AO_ABRIR).abs() < 1e-9);
+            for t in (40..=4000).step_by(40) {
+                let (e, (dx, dy)) = cam.em(t as f64);
+                assert!(e < antes.0 && dx.abs() <= (e - 1.0) * 540.0 + 1e-6 && dy.abs() <= (e - 1.0) * 960.0 + 1e-6, "{foco:?} {t}: {e} {dx} {dy}");
+                if foco[0] > 0.1 {
+                    let onde = (540.0 + (0.4 * 1080.0 - 540.0) * e + dx, 960.0 + (0.55 * 1920.0 - 960.0) * e + dy);
+                    assert!((onde.0 - 540.0).abs() < 0.01 && (onde.1 - 864.0).abs() < 0.01, "o material não sai do sítio: {onde:?}");
+                }
+                antes = (e, (dx, dy));
+            }
+        }
+        let (p, c) = projecto(1080, 1920, None);
+        assert_eq!(Camara::nova(&p, &c, &mov("aproximar", 1.1), None).unwrap().perto(), 1.0, "os outros vêem o plano inteiro");
+        // O que se lê do projecto também só deixa passar tanto neste.
+        let lido = |tipo: &str| crate::projecto::ImagemDoClip { movimento: Some(mov(tipo, 9.0)), ..Default::default() }.limitada().movimento.unwrap().quanto;
+        assert_eq!([lido("abrir"), lido("aproximar")], [MAXIMO_AO_ABRIR, 1.6]);
     }
 
     #[test]

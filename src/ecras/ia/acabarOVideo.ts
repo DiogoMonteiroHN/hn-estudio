@@ -1,7 +1,8 @@
 // Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
 // frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
-// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as transições se pagam, e com a luz de publicidade não as há: os
-// cortes são secos e a câmara anda devagar (`publicidade.ts`). O que falhar fica por fazer e diz-se: a montagem já está feita.
+// do «Desfazer», e nada passa por cima do que o Davi escolheu. Só as transições se pagam, e com a luz de publicidade não as há: o vídeo
+// abre na textura, os cortes são secos e a câmara anda devagar (`publicidade.ts`). O que falhar fica por fazer e diz-se: a montagem já
+// está feita.
 import { invoke } from "@tauri-apps/api/core";
 import { coresDeDestaque, lerMarca } from "../capa/marca";
 import { clipsDeVideo } from "../corte/edicao";
@@ -22,7 +23,7 @@ import { acabarOsPlanos } from "./acabarOsPlanos";
 import { iaPassagens } from "./api";
 import { fichaDe } from "./fichas";
 import { comEscolhas } from "./passagens";
-import { alguemExplica, comCamaraLenta, comProdutos, semAsDaIa, semCamaraLenta } from "./publicidade";
+import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
 
 export interface Acabar {
   id: string;
@@ -42,7 +43,7 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const feito: string[] = [];
   const avisos: string[] = [];
   let custou = 0;
-  const { editar, encaixar, transformar } = edicaoDe(caminho, id);
+  const { editar, mudarCorte, encaixar, transformar } = edicaoDe(caminho, id);
   const deAgora = async () => {
     const p = await alterarProjecto(caminho, id, (x) => x);
     if (!p) throw new Error("o ficheiro já é de outra peça");
@@ -66,6 +67,24 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const agora = await deAgora();
   const publicidade = ePublicidade(agora);
   if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
+  // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
+  if (publicidade) {
+    await passo("A procurar a textura para abrir o vídeo", "O vídeo abre com o primeiro plano, sem o pormenor da textura", async () => {
+      const p = await deAgora();
+      if (!podeAbrirNaTextura(p)) return;
+      const { decisao, falta } = await invoke<Abertura>("imagem_abertura", { projecto: p });
+      if (falta) avisos.push(falta);
+      if (!decisao && !temAbertura(p)) return;
+      const corte = (q: Projecto) => JSON.stringify([q.linha_do_tempo, q.corte.sugestoes, q.ia.decisoes]);
+      let serviu = true;
+      await mudarCorte("Abrir na textura", (q) => {
+        serviu = corte(q) === corte(p);
+        return serviu ? comAbertura(q, decisao) : q;
+      });
+      if (!serviu) avisos.push("Mudaste o vídeo enquanto se procurava a textura para abrir, e ficou o que fizeste");
+      else if (decisao) feito.push("Abri o vídeo na textura do produto");
+    });
+  }
   // Se a música ainda não se tinha contado, os cortes vão às batidas já: o resto põe-se em cima deles.
   const musica = musicaDe(agora);
   if (publicidade && musica && !contadas(agora)) {
@@ -82,14 +101,16 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
 
   if (ficha.cor_igual) {
     await passo("A pôr a cor igual em todos os planos", "A cor ficou como foi filmada", async () => {
-      const n = await igualarCores(await deAgora(), editar);
+      const { n, notam } = await igualarCores(await deAgora(), editar);
       if (n > 0) feito.push(n === 1 ? "Acertei a cor de 1 plano pela dos outros" : `Acertei a cor de ${n} planos, para ficarem iguais`);
+      if (notam > 0) avisos.push(`O branco da embalagem ainda se vê de outra cor em ${notam === 1 ? "1 plano" : `${notam} planos`}: vê-o no separador Cor`);
     });
   }
   if (publicidade) {
     await passo("A pôr a luz e a câmara em cada plano", "A luz ficou ao meio da imagem, sem procurar o produto", async () => {
       const p = await deAgora();
-      const clips = clipsDeVideo(p);
+      // O recorte que abre o vídeo já traz o sítio da luz e a câmara dele.
+      const clips = clipsDeVideo(p).filter((c) => c.id !== clipQueAbre(p));
       const planos = clips.flatMap((c) => {
         const x = imagemDoPlano(p, c);
         const bruto = p.brutos.find((b) => b.id === x.bruto_id);
@@ -166,15 +187,15 @@ const FECHO_ESCURO_MS = 3000;
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-/** Compara os planos entre si e acerta os que ainda não têm cor escolhida. Devolve quantos mudou. */
-async function igualarCores(p: Projecto, editar: ReturnType<typeof edicaoDe>["editar"]): Promise<number> {
+/** Compara os planos entre si e acerta os que ainda não têm cor escolhida. Devolve quantos mudou, e em quantos ainda se nota. */
+async function igualarCores(p: Projecto, editar: ReturnType<typeof edicaoDe>["editar"]): Promise<{ n: number; notam: number }> {
   const planos = clipsDeVideo(p).map((c) => planoAIgualar(p, c));
-  if (planos.length < 2) return 0;
+  if (planos.length < 2) return { n: 0, notam: 0 };
   const brutos = p.brutos.filter((b) => planos.some((x) => x.bruto_id === b.id));
   const acertos = await invoke<Acerto[]>("imagem_igualar_sozinho", { brutos, planos, limpo: ePublicidade(p) });
   const n = acertos.filter((x) => x.cor).length;
   if (n > 0) await editar("Pôr a cor igual em todos os planos", (q) => comAcertosNosLivres(q, acertos));
-  return n;
+  return { n, notam: acertos.filter((x) => x.nota_se).length };
 }
 
 async function daMarca(p: Projecto): Promise<DaMarca> {

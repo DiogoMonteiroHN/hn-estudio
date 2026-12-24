@@ -224,7 +224,7 @@ function Escolha(props: { d: Decisao; projecto: Projecto; editada: boolean; faze
   const { d, projecto, fazer } = props;
   const desfeita = d.estado === "desfeita";
   // A ordem só se troca numa linha do tempo que a IA ainda monta.
-  const parada = props.editada && d.ordem.length > 0;
+  const parada = props.editada && (d.ordem.length > 0 || Boolean(d.abre));
   return (
     <li className="ia-plano">
       <details className={"ia-escolha" + (desfeita ? " desfeita" : "")}>
@@ -253,7 +253,7 @@ function Escolha(props: { d: Decisao; projecto: Projecto; editada: boolean; faze
 /** Mostra no visor o trecho de que a escolha fala; com vários, cada clique passa ao seguinte. */
 function VerDecisao({ d, projecto }: { d: Decisao; projecto: Projecto }) {
   const vez = useRef(0);
-  const trechos = d.ordem.length > 0 ? d.ordem.slice(0, 1) : projecto.corte.sugestoes.filter((s) => d.sugestao_ids.includes(s.id));
+  const trechos = d.abre ? [d.abre.trecho] : d.ordem.length > 0 ? d.ordem.slice(0, 1) : projecto.corte.sugestoes.filter((s) => d.sugestao_ids.includes(s.id));
   if (trechos.length === 0) return null;
   return (
     <Botao

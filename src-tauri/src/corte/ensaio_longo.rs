@@ -151,8 +151,8 @@ fn exportar_com_cortes() {
     std::fs::remove_dir_all(pasta).unwrap();
 }
 
-/// Um projecto a sério, sem abrir o programa. `HN_PECA`: o ficheiro dele. Com `HN_MEDIR`, escreve aí onde está o produto em cada plano e a
-/// cor que os iguala; com `HN_GUARDAR`, exporta para aí.
+/// Um projecto a sério, sem abrir o programa. `HN_PECA`: o ficheiro dele. Com `HN_MEDIR`, escreve aí onde está o produto em cada plano, a
+/// cor que os iguala, como há de abrir e os planos que a montagem dá; com `HN_GUARDAR`, exporta para aí.
 #[test]
 #[ignore = "precisa de um projecto (HN_PECA)"]
 fn exportar_uma_peca() {
@@ -163,7 +163,9 @@ fn exportar_uma_peca() {
         let produtos: Vec<_> = clips.iter().map(|c| crate::imagem::cena::produto(Path::new(&bruto(&c.bruto_id).original.caminho), c.entrada_ms, c.saida_ms, true).unwrap()).collect();
         let planos: Vec<crate::imagem::igualar::PlanoAIgualar> = clips.iter().map(|c| serde_json::from_value(serde_json::json!({ "clip_id": c.id, "bruto_id": c.bruto_id, "de_ms": c.entrada_ms, "ate_ms": c.saida_ms, "cor": null, "fora": null })).unwrap()).collect();
         let cores = crate::imagem::igualar::igualar_sozinho(&p.brutos, &planos, true, |b| Ok(b.original.caminho.clone().into())).unwrap();
-        std::fs::write(f, serde_json::to_vec(&serde_json::json!({ "produtos": produtos, "cores": cores })).unwrap()).unwrap();
+        let abertura = crate::imagem::textura::abrir(&p, |id| Ok(bruto(id).original.caminho.clone().into())).unwrap();
+        let (montados, _) = super::edicao::acertar(&p, &[], &[], &crate::ia::objectivo::afinacao(&p));
+        std::fs::write(f, serde_json::to_vec(&serde_json::json!({ "produtos": produtos, "cores": cores, "abertura": abertura, "clips": montados })).unwrap()).unwrap();
     }
     if let Ok(f) = std::env::var("HN_GUARDAR") {
         let tmp = std::env::temp_dir().join(format!("hn-peca-{}", projecto::novo_id()));

@@ -443,18 +443,27 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         }
     }
     let mut clips = crate::ia::ordem::ordenar(clips, p.ia.ordem());
+    // O pormenor que abre o vídeo não conta para mais nada: não é um dos planos escolhidos, e o de onde sai fica com o que era dele.
+    let abre = p.ia.abre().filter(|x| !clips.is_empty() && com_texto.contains(x.trecho.bruto_id.as_str()));
     let v1 = ltd.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video).unwrap();
     // A cor que se deu a um trecho fica com ele: cada clip novo herda a do antigo com que mais coincide. E o nome (id)
     // também: é por ele que se sabe que planos estão trancados, têm efeitos ou foram acertados com a música.
     let mut dados = std::collections::HashSet::new();
     for c in &mut clips {
         let em_comum = |x: &&Clip| x.saida_ms.min(c.saida_ms) - x.entrada_ms.max(c.entrada_ms);
-        let antigo = v1.clips.iter().filter(|x| x.bruto_id == c.bruto_id && em_comum(x) > 0).max_by_key(em_comum);
+        let antigo = v1.clips.iter().filter(|x| x.bruto_id == c.bruto_id && em_comum(x) > 0 && p.ia.abertura(&x.id).is_none()).max_by_key(em_comum);
         c.cor = antigo.and_then(|x| x.cor);
         c.camara = antigo.and_then(|x| x.camara.clone());
         if let Some(id) = antigo.map(|x| &x.id).filter(|id| dados.insert((*id).clone())) {
             c.id = id.clone();
         }
+    }
+    if let Some(x) = abre {
+        let t = &x.trecho;
+        let cor = v1.clips.iter().find(|c| c.id == x.clip_id).or_else(|| clips.iter().find(|c| c.bruto_id == t.bruto_id && c.entrada_ms < t.fim_ms && c.saida_ms > t.inicio_ms)).and_then(|c| c.cor);
+        let saida_ms = p.brutos.iter().find(|b| b.id == t.bruto_id).map_or(t.fim_ms, |b| t.fim_ms.min(b.media.duracao_ms));
+        clips.iter_mut().for_each(|c| c.posicao_ms += saida_ms - t.inicio_ms);
+        clips.insert(0, Clip { id: x.clip_id.clone(), bruto_id: t.bruto_id.clone(), entrada_ms: t.inicio_ms, saida_ms, posicao_ms: 0, velocidade: 1.0, cor, camara: None });
     }
     v1.clips = clips;
     ltd

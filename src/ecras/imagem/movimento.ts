@@ -14,7 +14,10 @@ export const MOVIMENTOS: { id: TipoDeMovimento; nome: string; frase: string; qua
 ];
 /** O enquadramento igual não se escolhe plano a plano: nasce na montagem (`ia/enquadrar.rs`), e aqui só se tira ou se troca. */
 export const FIXAR = { id: "fixar", nome: "Igual aos outros", frase: "A unha no mesmo sítio dos outros passos" };
-export const nomeDoMovimento = (tipo: string) => [...MOVIMENTOS, FIXAR].find((x) => x.id === tipo)?.nome ?? tipo;
+/** O recorte com que um vídeo de publicidade abre (`imagem/textura.rs`): também só nasce na montagem. */
+export const ABRIR = { id: "abrir", nome: "Muito de perto", frase: "Abre na textura e recua devagar" };
+export const DA_MONTAGEM = [FIXAR, ABRIR];
+export const nomeDoMovimento = (tipo: string) => [...MOVIMENTOS, ...DA_MONTAGEM].find((x) => x.id === tipo)?.nome ?? tipo;
 
 /** Espelho de `Limite` em `imagem/realizar.rs`. */
 export interface Limite {

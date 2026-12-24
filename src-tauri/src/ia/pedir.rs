@@ -74,6 +74,8 @@ pub struct Item {
     pub corte: Option<String>,
     pub trancado: bool,
     pub a_mao: bool,
+    /// O recorte que abre o vídeo (`imagem/textura.rs`): repete um bocado de um plano, por isso tira-se pela escolha que o fez, e não por um corte.
+    pub abre: bool,
 }
 
 /// O que há para mexer: os clips como se vêem e os cortes que se podem repor.
@@ -86,7 +88,8 @@ impl Mesa {
     /// O clip que é (quase) o que o Davi tem à frente.
     fn clip_de(&self, c: &NoCursor) -> Option<usize> {
         let comum = |i: usize| em_comum((self.clips[i].entrada_ms, self.clips[i].saida_ms), (c.entrada_ms, c.saida_ms));
-        (0..self.clips.len()).filter(|&i| self.clips[i].bruto_id == c.bruto_id && comum(i) > 0).max_by_key(|&i| comum(i))
+        // Conta também o que o clip tem a mais: o recorte que abre o vídeo está dentro de outro plano.
+        (0..self.clips.len()).filter(|&i| self.clips[i].bruto_id == c.bruto_id && comum(i) > 0).max_by_key(|&i| 2 * comum(i) - (self.clips[i].saida_ms - self.clips[i].entrada_ms))
     }
 }
 
@@ -105,6 +108,15 @@ fn clips_de(p: &Projecto) -> Vec<Clip> {
     v
 }
 
+/// Uns a seguir aos outros, sem buracos.
+fn seguidos(clips: &mut [Clip]) {
+    let mut posicao = 0;
+    for c in clips {
+        c.posicao_ms = posicao;
+        posicao += c.duracao_ms();
+    }
+}
+
 pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     let automatica = clips_de(&Projecto { linha_do_tempo: sugerir::montar_linha_do_tempo(p, a), ..p.clone() });
     // Sem mexidas à mão trabalha-se na montagem antes de a música lhe acertar as pontas: um corte pelas pontas acertadas
@@ -118,16 +130,20 @@ pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     };
     let mut itens = Vec::new();
     for (n, c) in clips.iter().enumerate() {
+        if let Some(d) = p.ia.abertura(&c.id) {
+            itens.push(Item { pedaco: super::montar::pedaco(p, &c.bruto_id, c.entrada_ms, c.saida_ms), clip: Some(n), corte: None, trancado: d.trancada, a_mao: false, abre: true });
+            continue;
+        }
         let a_mao = !automatica.iter().any(|x| (&x.bruto_id, x.entrada_ms, x.saida_ms) == (&c.bruto_id, c.entrada_ms, c.saida_ms));
         for pedaco in super::montar::partir(p, &c.bruto_id, c.entrada_ms, c.saida_ms, a) {
-            itens.push(Item { trancado: guardado(&pedaco), pedaco, clip: Some(n), corte: None, a_mao });
+            itens.push(Item { trancado: guardado(&pedaco), pedaco, clip: Some(n), corte: None, a_mao, abre: false });
         }
     }
     // Do que saiu, só o que tem alguma coisa: planos, takes e silêncios em que se vê trabalho.
     for s in p.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Aceite) {
         let x = super::montar::pedaco(p, &s.bruto_id, s.inicio_ms, s.fim_ms);
         if s.tipo != TipoSugestao::Pausa || (x.fim_ms - x.inicio_ms >= 2000 && !x.planos.is_empty()) {
-            itens.push(Item { pedaco: x, clip: None, corte: Some(s.id.clone()), trancado: trancados.contains(&s.id), a_mao: false });
+            itens.push(Item { pedaco: x, clip: None, corte: Some(s.id.clone()), trancado: trancados.contains(&s.id), a_mao: false, abre: false });
         }
     }
     Mesa { clips, itens }
@@ -184,6 +200,9 @@ pub(super) fn pedacos_em_texto(p: &Projecto, m: &Mesa, cursor: Option<&NoCursor>
         }
         if x.a_mao {
             s.push_str(" | mexido à mão");
+        }
+        if x.abre {
+            s.push_str(" | recorte muito de perto de outro plano, só para abrir: ou fica ou se tira");
         }
         if x.clip.is_some() && x.clip == no_cursor {
             s.push_str(" | é o plano que ele tem à frente");
@@ -246,7 +265,9 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
     let mut aparos: Vec<Pedaco> = Vec::new();
     let mut voltam: Vec<String> = Vec::new();
     let mut ordem: Vec<usize> = (0..n).filter(|&i| m.itens[i].clip.is_some()).collect();
-    let dentro = ordem.len();
+    // O recorte que abre não é um plano a mais: sem os planos, não há vídeo.
+    let sao_planos = |v: &mut dyn Iterator<Item = &usize>| v.filter(|&&i| !m.itens[i].abre).count();
+    let dentro = sao_planos(&mut ordem.iter());
     let mut cor: Vec<(Vec<usize>, Tipo, f64)> = Vec::new();
 
     for a in &r.accoes {
@@ -262,7 +283,7 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
                 trancados += pedidos.len() - livres.len();
                 for i in livres {
                     let x = &m.itens[i].pedaco;
-                    if m.itens[i].clip.is_none() || !x.ouve.is_empty() || !a.de.is_finite() || !a.ate.is_finite() {
+                    if m.itens[i].clip.is_none() || m.itens[i].abre || !x.ouve.is_empty() || !a.de.is_finite() || !a.ate.is_finite() {
                         continue;
                     }
                     let ms = |s: f64| x.inicio_ms + ((s.clamp(0.0, 86_400.0) * 1000.0) as i64).min(x.fim_ms - x.inicio_ms);
@@ -278,7 +299,7 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
                 voltam.extend(livres.iter().filter_map(|&i| m.itens[i].corte.clone()));
             }
             Tipo::Mover => {
-                let leva: Vec<usize> = pedidos.iter().copied().filter(|i| ordem.contains(i)).collect();
+                let leva: Vec<usize> = pedidos.iter().copied().filter(|&i| ordem.contains(&i) && !m.itens[i].abre).collect();
                 let alvo = indice(&a.antes_de).filter(|i| !leva.contains(i));
                 if leva.is_empty() || (a.antes_de != 0 && alvo.is_none()) {
                     continue;
@@ -333,10 +354,25 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
         pedido: true,
         ..Default::default()
     };
-    let tudo = fora.len() >= dentro && voltam.is_empty();
+    let tudo = sao_planos(&mut fora.iter()) >= dentro && voltam.is_empty();
     if tudo {
         fora.clear();
     }
+    // Um corte no trecho dela tirava-o também do plano inteiro.
+    if fora.iter().any(|&i| m.itens[i].abre) {
+        fora.retain(|&i| !m.itens[i].abre);
+        for x in q.ia.decisoes.iter_mut().filter(|x| x.abre.is_some() && x.estado == "feita") {
+            x.estado = "desfeita".into();
+        }
+        if p.linha_do_tempo.editada_a_mao {
+            if let Some(f) = q.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
+                f.clips.retain(|c| p.ia.abertura(&c.id).is_none());
+                seguidos(&mut f.clips);
+            }
+        }
+        mudou = true;
+    }
+    ordem.retain(|&i| !m.itens[i].abre);
     for i in &fora {
         d.sugestao_ids.push(novo_corte(&mut q.corte.sugestoes, &m.itens[*i].pedaco, "pediste para sair", EstadoSugestao::Aceite));
     }
@@ -348,7 +384,8 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
         for x in &mut q.ia.decisoes {
             x.sugestao_ids.retain(|id| !voltam.contains(id));
         }
-        q.ia.decisoes.retain(|x| !x.sugestao_ids.is_empty() || !x.ordem.is_empty());
+        // Só as que eram cortes: uma transição, um movimento ou a abertura não têm cortes nenhuns e não se perdem.
+        q.ia.decisoes.retain(|x| !x.sugestao_ids.is_empty() || !x.ordem.is_empty() || x.area != "corte" || x.abre.is_some());
         q.corte.sugestoes.iter_mut().filter(|s| voltam.contains(&s.id)).for_each(|s| s.estado = EstadoSugestao::Recusada);
         d.sugestao_ids.extend(voltam);
     }
@@ -356,7 +393,10 @@ pub fn aplicar(p: &Projecto, m: &Mesa, r: &Resposta, pedido: &str) -> Mudado {
         let trechos: Vec<_> = ordem.iter().map(|&i| m.itens[i].pedaco.trecho()).collect();
         if p.linha_do_tempo.editada_a_mao {
             if let Some(f) = q.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {
-                f.clips = ordem::ordenar(clips_de(&Projecto { linha_do_tempo: crate::projecto::LinhaDoTempo { faixas: vec![f.clone()], editada_a_mao: true }, ..p.clone() }), &trechos);
+                let agora = clips_de(&Projecto { linha_do_tempo: crate::projecto::LinhaDoTempo { faixas: vec![f.clone()], editada_a_mao: true }, ..p.clone() });
+                let (abre, resto): (Vec<Clip>, Vec<Clip>) = agora.into_iter().partition(|c| p.ia.abertura(&c.id).is_some());
+                f.clips = [abre, ordem::ordenar(resto, &trechos)].concat();
+                seguidos(&mut f.clips);
             }
             mudou = true;
         } else {
@@ -511,6 +551,42 @@ pub(super) mod testes {
         let q = faz(&e, vec![ac(Tipo::Tirar, &[1])]).projecto.unwrap();
         let ids = q.ia.decisoes.last().unwrap().sugestao_ids.clone();
         assert!(clips_de(&assentar(q, &ids)).iter().all(|c| c.bruto_id != "b"));
+    }
+
+    /// O recorte que abre o vídeo está dentro de outro plano: um corte no sítio dele tirava os dois.
+    #[test]
+    fn o_recorte_que_abre_tira_se_sem_levar_o_plano_de_onde_sai() {
+        let p = pronto();
+        let mut c = p.clone();
+        let abre = crate::projecto::ia::PlanoQueAbre { clip_id: "abre".into(), trecho: crate::projecto::ia::TrechoDoBruto { bruto_id: "b".into(), inicio_ms: 1500, fim_ms: 3000 }, ..Default::default() };
+        c.ia.decisoes.push(Decisao { id: "abre-1".into(), area: "corte".into(), estado: "feita".into(), abre: Some(abre), ..Default::default() });
+        let c = assentar(c, &[]);
+        assert_eq!(montado(&c)[..2], [("b".to_string(), 1500, 3000), ("b".to_string(), 1000, 4000)]);
+        let em = |entrada_ms, saida_ms| NoCursor { bruto_id: "b".into(), entrada_ms, saida_ms };
+        let vistos = |p: &Projecto| clips_de(p).into_iter().map(|c| (c.bruto_id, c.entrada_ms, c.saida_ms)).collect::<Vec<_>>();
+        for a_mao in [false, true] {
+            let mut c = c.clone();
+            c.linha_do_tempo.editada_a_mao = a_mao;
+            // A música pode ter acertado a ponta do recorte, e continua a ser ele.
+            let q = tirar_o_da_frente(&c, &a(), &em(1500, 3040), "tira este plano").projecto.unwrap();
+            assert_eq!(q.ia.decisoes.last().unwrap().estado, "desfeita");
+            assert_eq!(vistos(&assentar(q, &[])), vistos(&p), "à mão: {a_mao}");
+            // O plano inteiro tira-se como dantes, e o recorte fica.
+            let r = tirar_o_da_frente(&c, &a(), &em(1000, 4000), "tira este plano").projecto.unwrap();
+            assert!(r.ia.abre().is_some() && !r.ia.decisoes.last().unwrap().sugestao_ids.is_empty());
+            // Mudar a ordem dos planos não o tira do princípio, nem o plano dele vai atrás.
+            let q = assentar(faz(&c, vec![ac(Tipo::Mover, &[1, 2])]).projecto.unwrap(), &[]);
+            let v = vistos(&q);
+            assert_eq!((&v[0], v.last().unwrap(), v.len()), (&("b".to_string(), 1500, 3000), &("b".to_string(), 1000, 4000), vistos(&c).len()), "à mão: {a_mao}");
+        }
+        // Repor um plano não o faz desaparecer das escolhas, nem às que não são cortes.
+        let mut c = c.clone();
+        c.ia.decisoes.push(Decisao { id: "m".into(), area: "movimento".into(), estado: "feita".into(), ..Default::default() });
+        let i = mesa(&c, &a()).itens.iter().position(|x| x.corte.is_some()).unwrap() as u32 + 1;
+        let q = faz(&c, vec![ac(Tipo::Repor, &[i])]).projecto.unwrap();
+        assert!(q.ia.abre().is_some() && q.ia.decisoes.iter().any(|d| d.id == "m"));
+        let todos: Vec<u32> = (2..=mesa(&c, &a()).itens.len() as u32).collect();
+        assert!(faz(&c, vec![ac(Tipo::Tirar, &todos)]).projecto.is_none(), "sem planos não há vídeo, por muito que haja recorte");
     }
 
     #[test]

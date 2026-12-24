@@ -1,4 +1,5 @@
 // As escolhas da IA: desfazer, trancar, responder, e juntar uma montagem nova ao projecto. Só funções puras.
+import { comPlanoQueAbre } from "./publicidade.ts";
 import type { Decisao, Ia, PlanoVisto, Projecto, Sugestao, TrechoDoBruto } from "../corte/projecto";
 
 type Estado = Sugestao["estado"];
@@ -15,8 +16,10 @@ const comDecisao = (p: Projecto, id: string, mudar: (d: Decisao) => Decisao): Ia
 export function trocar(p: Projecto, id: string): Projecto {
   const d = p.ia.decisoes.find((x) => x.id === id);
   if (!d || (d.estado !== "feita" && d.estado !== "desfeita")) return p;
+  // Ao desfazer, o recorte saiu do vídeo com a câmara dele: ao voltar, traz a que a escolha guardou.
+  const q = d.abre && d.estado === "desfeita" ? comPlanoQueAbre(p, d.abre) : p;
   return {
-    ...p,
+    ...q,
     corte: comEstado(p, d.sugestao_ids, (s) => (s.estado === "aceite" ? "recusada" : "aceite")),
     ia: comDecisao(p, id, (x) => ({ ...x, estado: x.estado === "feita" ? "desfeita" : "feita", trancada: false })),
   };
@@ -103,10 +106,10 @@ export function pedidoSimples(texto: string): "tirar" | "desfazer" | null {
 }
 
 /** As escolhas que mexem neste pedaço de um bruto (para o «Por isso» do plano). */
-export function escolhasDoTrecho(p: Projecto, x: { bruto_id: string; entrada_ms: number; saida_ms: number }): Decisao[] {
+export function escolhasDoTrecho(p: Projecto, x: { id?: string; bruto_id: string; entrada_ms: number; saida_ms: number }): Decisao[] {
   const toca = (t: { bruto_id: string; inicio_ms: number; fim_ms: number }) =>
     t.bruto_id === x.bruto_id && t.inicio_ms <= x.saida_ms && t.fim_ms >= x.entrada_ms;
   return p.ia.decisoes.filter(
-    (d) => d.estado === "feita" && (p.corte.sugestoes.some((s) => d.sugestao_ids.includes(s.id) && toca(s)) || (d.ordem.length > 0 && toca(d.ordem[0]))),
+    (d) => d.estado === "feita" && (p.corte.sugestoes.some((s) => d.sugestao_ids.includes(s.id) && toca(s)) || (d.ordem.length > 0 && toca(d.ordem[0])) || (d.abre && d.abre.clip_id === x.id)),
   );
 }

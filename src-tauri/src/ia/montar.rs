@@ -266,6 +266,12 @@ pub struct Montagem {
     /// Das falas vistas de perto, se são para quem vê o vídeo (`true`) ou conversa de quem filma. Também não vem de quem monta.
     #[serde(skip)]
     pub vozes: std::collections::HashMap<u32, bool>,
+    /// Quantas cores diferentes do material se vêem em cada pedaço visto de perto. Também não vem de quem monta.
+    #[serde(skip)]
+    pub cores: std::collections::HashMap<u32, u32>,
+    /// Os vistos de perto em que um produto sai do quadro sem ser de propósito. Também não vem de quem monta.
+    #[serde(skip)]
+    pub cortados: std::collections::HashSet<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]

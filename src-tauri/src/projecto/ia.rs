@@ -186,6 +186,22 @@ pub struct Decisao {
     /// Área `falta`: o que a IA punha entre dois planos. Só se faz se o Davi quiser (`estado` = `proposta` até lá).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub falta: Option<Falta>,
+    /// Área `corte`: um pormenor que abre o vídeo, à parte dos planos escolhidos. Vale enquanto `estado` for `feita`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abre: Option<PlanoQueAbre>,
+}
+
+/// Um recorte apertado de um plano, antes de todos os outros (`imagem/textura.rs`). O plano de onde sai continua no sítio dele. Guarda-se
+/// aqui, e não só na linha do tempo, porque ela se monta de novo a cada mudança.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PlanoQueAbre {
+    /// O nome do clip, sempre o mesmo: é por ele que guarda a cor e a câmara.
+    pub clip_id: String,
+    pub trecho: TrechoDoBruto,
+    pub movimento: super::imagem::Movimento,
+    /// Onde está o material (x, y, largura, altura, 0 a 1 no fotograma): é para lá que vai a luz.
+    pub produto: Option<[f64; 4]>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -228,5 +244,13 @@ impl Ia {
     /// A ordem escolhida para os planos, se houver uma em vigor.
     pub fn ordem(&self) -> &[TrechoDoBruto] {
         self.decisoes.iter().rev().find(|d| d.estado == "feita" && !d.ordem.is_empty()).map(|d| d.ordem.as_slice()).unwrap_or_default()
+    }
+    /// O pormenor que abre o vídeo, se houver um em vigor.
+    pub fn abre(&self) -> Option<&PlanoQueAbre> {
+        self.decisoes.iter().rev().filter(|d| d.estado == "feita").find_map(|d| d.abre.as_ref())
+    }
+    /// A escolha que fez deste clip a abertura, em vigor ou não.
+    pub fn abertura(&self, clip_id: &str) -> Option<&Decisao> {
+        self.decisoes.iter().find(|d| d.abre.as_ref().is_some_and(|x| x.clip_id == clip_id))
     }
 }

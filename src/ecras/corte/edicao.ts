@@ -42,10 +42,15 @@ export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Proj
 function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[]): Imagem | undefined {
   if (!imagem?.clips.length) return imagem;
   const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
+  // O recorte que abre o vídeo mostra o mesmo que o plano de onde sai: entre os dois, é o que estava neste sítio.
+  const ali = (a: Clip, c: Clip) => c.posicao_ms >= a.posicao_ms && c.posicao_ms < a.posicao_ms + duracaoDoClip(a);
   const novas = depois
-    .filter((c) => !antes.some((a) => a.id === c.id))
+    .filter((c) => !antes.some((a) => a.id === c.id) && !imagem.clips.some((x) => x.clip_id === c.id))
     .flatMap((c) => {
-      const pai = antes.reduce<Clip | null>((m, a) => (comuns(a, c) > Math.max(0, m ? comuns(m, c) : 0) ? a : m), null);
+      const pai = antes.reduce<Clip | null>((m, a) => {
+        const [dele, melhor] = [comuns(a, c), m ? comuns(m, c) : 0];
+        return dele > Math.max(0, melhor) || (m && dele === melhor && ali(a, c) && !ali(m, c)) ? a : m;
+      }, null);
       const dele = pai && imagem.clips.find((x) => x.clip_id === pai.id);
       if (!pai || !dele) return [];
       const passou = Math.round((c.entrada_ms - pai.entrada_ms) / c.velocidade);

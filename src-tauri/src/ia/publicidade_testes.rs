@@ -120,6 +120,38 @@ fn o_que_se_viu_nas_imagens_vale_mais_do_que_as_descricoes() {
     assert!(a <= melhor && melhor < b && b - a == 3000, "à volta da melhor imagem que se viu, e não da que estava escrita: {a} {melhor} {b}");
 }
 
+/// Na prova de 24/12/2026 acabava em quatro frascos fechados, com um cortado pela borda, e havia outro plano com as quatro cores abertas.
+#[test]
+fn acaba_no_plano_que_mostra_mais_cores_com_tudo_inteiro() {
+    let (p, v) = material("produto");
+    let ordem = |cores: [u32; 4], cortados: [bool; 4]| {
+        let m = Montagem { ordem: vec![1, 2, 3, 4], ..Default::default() };
+        let g = super::super::conferir::grupos(&p, &v, &m);
+        let mut primeira = 1;
+        let planos = g[0].planos.iter().map(|(i, ms)| {
+            let boas: Vec<u32> = (primeira..primeira + ms.len() as u32).collect();
+            primeira += ms.len() as u32;
+            super::super::conferir::Olhado { plano: *i as u32 + 1, melhor: boas[2], boas, cenario: *i as u32 + 1, distancia: ["pormenor", "inteiro", "gama", "inteiro"][*i].into(), cores: cores[*i], cortado: cortados[*i], ..Default::default() }
+        });
+        let r = super::super::conferir::Resposta { planos: planos.collect() };
+        let mut m = super::super::conferir::aplicar(&v, &m, &g, &[Some(r)], true).unwrap();
+        acertar(&p, &v, &mut m, &BTreeSet::new());
+        m.ordem
+    };
+    assert_eq!(ordem([4, 4, 0, 1], [true, false, false, false]), [1, 3, 4, 2], "quatro cores abertas dizem mais do que as embalagens; o pormenor continua a abrir");
+    assert_eq!(ordem([1, 4, 1, 2], [false, true, false, false]), [1, 2, 3, 4], "com um frasco cortado não serve para acabar: fica o que tem duas inteiras");
+    assert_eq!(ordem([0; 4], [false; 4]), [1, 2, 4, 3], "sem se saber, acaba na gama como antes");
+}
+
+/// Entre dois planos do mesmo cenário, igualmente bem filmados, fica o que não corta nenhum frasco.
+#[test]
+fn no_mesmo_cenario_fica_o_plano_sem_cortes() {
+    let (p, v) = material("produto");
+    let mut m = Montagem { ordem: vec![1, 2, 3], cenas: vec![cena(&[1, 2], "inteiro"), cena(&[3], "gama")], cortados: [1].into(), ..Default::default() };
+    acertar(&p, &v, &mut m, &BTreeSet::new());
+    assert_eq!(m.ordem, [2, 3]);
+}
+
 /// Uma proposta de várias câmaras a que se respondeu «não são» não deixa os planos por ver.
 #[test]
 fn uma_proposta_recusada_nao_desliga_a_vista_de_perto() {

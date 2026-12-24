@@ -1,6 +1,7 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
 import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
+import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 
 export const TRANSICAO_MS = 400;
@@ -31,10 +32,14 @@ const CORTADO_MS = 1500;
 /** Onde fica cada peça no vídeo montado, por ordem. A de um trecho que saiu não vem; cada uma acaba antes da seguinte. */
 export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMotion; inicio_ms: number; fim_ms: number }[] {
   const clips = p.linha_do_tempo.faixas.find((f) => f.tipo === "video" && !f.mudo)?.clips ?? [];
+  const abre = clipQueAbre(p);
   const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo" || x.tipo === "frase")).flatMap((peca) => {
     let pos = 0;
+    const dela = clips.filter((c) => c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS);
+    // O recorte que abre o vídeo repete um bocado de um dos planos: a peça é do plano.
+    const serve = dela.some((c) => c.id !== abre) ? dela.filter((c) => c.id !== abre) : dela;
     for (const c of [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms)) {
-      if (c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS) {
+      if (serve.includes(c)) {
         const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
         // Uma frase fala do plano em que está: sai com ele.
         const ate = peca.tipo === "frase" ? Math.min(clipsMs, pos + Math.round((c.saida_ms - c.entrada_ms) / c.velocidade)) : clipsMs;

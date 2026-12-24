@@ -9,7 +9,7 @@ import { moverCursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { caixaNoBruto } from "./camadas";
 import { imagemDoClip } from "./doClip";
-import { comCamaraParada, comMovimento, daParaMexer, FIXAR, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
+import { comCamaraParada, comMovimento, daParaMexer, DA_MONTAGEM, fraseDoLimite, MOVIMENTOS, naPalavra, nomeDoMovimento, novoMovimento, proporMovimento, type Limite, type TipoDeMovimento } from "./movimento";
 import { Cursor, Escolher, Seccao, useImagemDoClip, useTempoNoClip, planoVisto } from "./pecas";
 import { SeguirOAssunto, useSeguir } from "./Seguir";
 import { ApontarNoVisor } from "./SobreOVisor";
@@ -77,7 +77,7 @@ function Escolhas({ m, clip, x }: { m: NoMontar; clip: Clip; x: Estado }) {
       {(da || actual) && (
         <div className="im-visuais" role="group" aria-label="Movimento de câmara">
           <button type="button" aria-pressed={!actual} onClick={() => x.escolher(null)}><b>Parada</b><span>A imagem como foi filmada</span></button>
-          {actual?.tipo === FIXAR.id && <button type="button" aria-pressed><b>{FIXAR.nome}</b><span>{FIXAR.frase}</span></button>}
+          {DA_MONTAGEM.filter((q) => q.id === actual?.tipo).map((q) => <button key={q.id} type="button" aria-pressed><b>{q.nome}</b><span>{q.frase}</span></button>)}
           {MOVIMENTOS.map((q) => (
             <button key={q.id} type="button" aria-pressed={actual?.tipo === q.id} disabled={!da || s.estado.tipo === "a_seguir"} onClick={() => x.escolher(q.id)}><b>{q.nome}</b><span>{q.frase}</span></button>
           ))}
@@ -133,7 +133,7 @@ function Profissional({ m, clip }: { m: NoMontar; clip: Clip }) {
   return (
     <Seccao nome="Movimento de câmara" aberta>
       <Escolhas m={m} clip={clip} x={x} />
-      {a && a.tipo !== FIXAR.id && x.limite && daParaMexer(x.limite) && (
+      {a && !DA_MONTAGEM.some((q) => q.id === a.tipo) && x.limite && daParaMexer(x.limite) && (
         <>
           <Cursor id="im-mo-quanto" nome="Tamanho" valor={Math.round(Math.min(a.quanto, x.limite.maximo) * 100)} min={105} max={Math.max(106, Math.round(x.limite.maximo * 100))} unidade="%" neutro={105} aoVer={(v) => ver({ quanto: v / 100 })} aoLargar={(v) => mudar("tamanho", { quanto: v / 100 })} />
           <Cursor id="im-mo-inicio" nome="Começa aos" valor={a.inicio_ms} min={0} max={Math.max(50, dura - 100)} passo={50} unidade=" ms" aoVer={(v) => ver(comecar(v))} aoLargar={(v) => mudar("quando começa", comecar(v))} />

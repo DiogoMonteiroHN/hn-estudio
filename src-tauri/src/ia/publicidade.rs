@@ -93,9 +93,10 @@ fn melhor(v: &[Pedaco], m: &Montagem, i: usize, (de, ate): (i64, i64)) -> i64 {
     m.melhor_visto.get(&(i as u32 + 1)).copied().filter(serve).or_else(|| v[i].melhores().into_iter().find(serve)).unwrap_or((de + ate) / 2)
 }
 
-/// Quanto dura cada plano para o vídeo chegar ao meio da faixa, sabendo o que há de cada um.
+/// Quanto dura cada plano para o vídeo chegar ao meio da faixa, sabendo o que há de cada um. Deixa lugar ao recorte com que o vídeo pode
+/// abrir, que só se escolhe depois (`imagem/textura.rs`).
 fn dura_cada(ha: &[i64], r: &Publicidade) -> i64 {
-    let quer = (r.total_ms.0 + r.total_ms.1) / 2;
+    let quer = (r.total_ms.0 + r.total_ms.1 - crate::imagem::textura::DURA_MS) / 2;
     let mut t = r.plano_ms.0;
     while t < r.plano_ms.1 && ha.iter().map(|h| t.min(*h)).sum::<i64>() < quer {
         t += PASSO_MS;
@@ -116,8 +117,9 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
     }
     let ha = |i: usize| { let (de, ate) = montar::o_que_fica(v, m, i); ate - de };
     let cenario = cenarios(v, m, &fica);
-    // De cada cenário, o que tem a melhor imagem e mais por onde cortar; entre iguais, o que a IA pôs primeiro.
-    let vale = |i: usize| (fixo(i), m.melhor_visto.contains_key(&(i as u32 + 1)) || !v[i].melhores().is_empty(), ha(i).min(r.plano_ms.1));
+    let inteiro = |i: usize| !m.cortados.contains(&(i as u32 + 1));
+    // De cada cenário, o que tem a melhor imagem, sem frascos cortados pela borda e com mais por onde cortar; entre iguais, o que a IA pôs primeiro.
+    let vale = |i: usize| (fixo(i), m.melhor_visto.contains_key(&(i as u32 + 1)) || !v[i].melhores().is_empty(), ha(i) >= r.plano_ms.0, inteiro(i), ha(i).min(r.plano_ms.1));
     let mut ordem: Vec<usize> = Vec::new();
     let mut repetidos: Vec<usize> = Vec::new();
     for (k, &i) in fica.iter().enumerate() {
@@ -130,8 +132,11 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
     let mexe = !aprendido.contains(aprender::ORDEM);
     let antes = ordem.clone();
     if mexe {
-        // Acaba na gama toda e abre no pormenor. Sem um destes, fica como a IA o pôs.
-        if let Some(k) = ordem.iter().rposition(|&i| gama(i)) {
+        // Acaba na gama toda e abre no pormenor. Sem um destes, fica como a IA o pôs. A gama é o plano que mostra mais cores com tudo inteiro:
+        // quatro frascos abertos dizem mais do que quatro tampas.
+        let cores = |i: usize| m.cores.get(&(i as u32 + 1)).copied().unwrap_or(0);
+        let fim = (0..ordem.len()).filter(|&k| gama(ordem[k]) || (cores(ordem[k]) > 1 && !perto(ordem[k])));
+        if let Some(k) = fim.max_by_key(|&k| (inteiro(ordem[k]), cores(ordem[k]), gama(ordem[k]), k)) {
             let i = ordem.remove(k);
             ordem.push(i);
         }

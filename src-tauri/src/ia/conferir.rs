@@ -54,6 +54,10 @@ gravar?») e não para quem vê o vídeo. Na dúvida, falso.\n\
 - `cenario`: 1, 2, 3… O mesmo número em todos os planos que mostram a mesma coisa no mesmo sítio, ainda que de outro ângulo ou um pouco mais perto: \
 quem vê o vídeo diria que já viu aquilo. Outro fundo, outra arrumação ou outros produtos é outro número.\n\
 - `distancia`: `pormenor` se se vê muito perto (a textura, o rótulo, um bocado do que interessa), `gama` se é a colecção toda junta, `inteiro` no resto.\n\
+- `cores`: quantas cores diferentes do material se vêem ao mesmo tempo (o gel, o verniz ou o pó em si, nos frascos abertos, nas amostras ou \
+nas unhas; as embalagens não contam); 0 se não se vê material nenhum.\n\
+- `cortado`: verdadeiro se um produto sai do quadro por um dos lados sem ser de propósito (um frasco ou um rótulo a meio, na borda). Muito de \
+perto, num pormenor, é de propósito: falso. Na dúvida, falso.\n\
 - `rotulo`: o nome que se lê no produto, tal e qual está escrito e sem mais nada, só se o lês mesmo numa das imagens boas. Se houver o nome da linha \
 e o do produto, os dois, separados por « · » («Linha Rosa · Gel Cristal»). Sem quantidades, promessas nem frases. Vazio se não se lê, se só se \
 lê um bocado, ou se há dúvida numa letra que seja.\n\
@@ -81,6 +85,12 @@ pub struct Olhado {
     /// `pormenor`, `inteiro` ou `gama`.
     #[serde(default)]
     pub distancia: String,
+    /// Quantas cores diferentes do material estão à vista.
+    #[serde(default)]
+    pub cores: u32,
+    /// Um produto sai do quadro, sem ser de propósito.
+    #[serde(default)]
+    pub cortado: bool,
     /// O nome escrito no produto, se se lê.
     #[serde(default)]
     pub rotulo: String,
@@ -311,6 +321,12 @@ pub fn aplicar(v: &[Pedaco], m: &Montagem, grupos: &[Grupo], respostas: &[Option
             let boa: Vec<bool> = imagens.clone().map(|k| o.boas.contains(&k)).collect();
             let melhor = imagens.clone().position(|k| k == o.melhor).filter(|&k| boa[k]).map(|k| ms[k]);
             m.melhor_visto.extend(melhor.map(|t| (n, t)));
+            if o.cores > 0 {
+                m.cores.insert(n, o.cores);
+            }
+            if o.cortado && !o.distancia.trim().eq_ignore_ascii_case("pormenor") {
+                m.cortados.insert(n);
+            }
             m.rotulos.extend(Some(o.rotulo.trim()).filter(|t| largo && !t.is_empty()).map(|t| (n, montar::curto(t, 40))));
             let pedido = if largo { (x.inicio_ms, x.fim_ms) } else { montar::o_que_fica(v, &m, *i) };
             if let Some(t) = trecho_bom(&bem_filmado(x, ms, &boa), melhor, pedido) {

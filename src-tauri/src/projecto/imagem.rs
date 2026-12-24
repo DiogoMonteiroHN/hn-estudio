@@ -212,15 +212,16 @@ impl Default for Velocidade {
 #[serde(default)]
 pub struct Movimento {
     /// `aproximar`, `golpe` (depressa, numa palavra), `recuar`, `acompanhar` (segue o caminho em `seguir`) ou `fixar` (quieta, com o
-    /// `foco` posto em `alvo`: o mesmo enquadramento de passo para passo).
+    /// `foco` posto em `alvo`: o mesmo enquadramento de passo para passo) ou `abrir` (um recorte apertado que recua devagar, com o `foco` em
+    /// `alvo`: só no plano que abre um vídeo de publicidade).
     pub tipo: String,
     pub inicio_ms: i64,
     pub fim_ms: i64,
-    /// Tamanho com a câmara mais perto (1,05 a 1,6). O que se usa é limitado ao que o bruto dá.
+    /// Tamanho com a câmara mais perto (1,05 a 1,6; em `abrir`, até 3,5). O que se usa é limitado ao que o bruto dá.
     pub quanto: f64,
     /// O que fica no mesmo sítio enquanto se aproxima, de 0 a 1 no fotograma do bruto.
     pub foco: [f64; 2],
-    /// Só em `fixar`: onde fica o `foco`, de 0 a 1 no quadro do vídeo.
+    /// Só em `fixar` e `abrir`: onde fica o `foco`, de 0 a 1 no quadro do vídeo.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alvo: Option<[f64; 2]>,
     /// Cubic-bezier; `null` = a do tipo.
@@ -482,7 +483,8 @@ impl ImagemDoClip {
             limitar_chaves(&mut l.chaves);
         }
         if let Some(m) = &mut self.movimento {
-            m.quanto = dentro(m.quanto, 1.0, 1.6).max(1.0);
+            let maximo = if m.tipo == "abrir" { crate::imagem::realizar::MAXIMO_AO_ABRIR } else { 1.6 };
+            m.quanto = dentro(m.quanto, 1.0, maximo).max(1.0);
             let no_quadro = |v: [f64; 2]| v.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 });
             m.foco = no_quadro(m.foco);
             m.alvo = m.alvo.map(no_quadro);

@@ -3,7 +3,8 @@
 //!
 //! **A cor do produto não muda.** Dentro da oval os três canais multiplicam-se pelo mesmo número, e nenhum queima antes dos outros (as
 //! contas de `luz.rs`). Só cá fora, a cair, a cor que lá está fica mais viva e um pouco mais fria: um fundo rosa claro cai para bordeaux
-//! e não para castanho.
+//! e não para castanho. Na caixa do produto, o que é quase branco (a tampa, o bordo do frasco) só escurece: avivado, uma tampa com um nada
+//! de verde ficava verde-menta.
 //!
 //! O produto é o que `produto` encontra: o que não é da cor do fundo, ou tem desenho. Vale para um frasco, para seis e para um pormenor.
 //!
@@ -22,6 +23,9 @@ const VIVO: f32 = 0.70;
 const FRIO: f32 = 0.28;
 /// Entre estas saturações é que um fundo passa a ter cor que se aviva: um cinzento fica cinzento, e o ruído dele não ganha manchas.
 const TEM_COR: (f32, f32) = (0.03, 0.12);
+/// Na caixa do produto, só mais acima: até aqui é o branco da embalagem com a cor da luz. E onde a caixa acaba, em partes dela.
+const TEM_COR_NELE: (f32, f32) = (0.10, 0.22);
+const BORDA_DELE: (f32, f32) = (1.0, 1.3);
 /// A faixa: quanto soma no meio dela, quanto falta fora, a largura (em larguras do vídeo) e quanto se inclina.
 const FAIXA: f32 = 0.30;
 const SEM_FAIXA: f32 = 0.06;
@@ -36,35 +40,51 @@ const RAIOS: [(f64, f64); 2] = [(0.40, 0.62), (0.26, 0.47)];
 pub struct CenaNoQuadro {
     /// Do píxel do vídeo para a oval: o centro é (0, 0) e o contorno está à distância 1.
     pub m: Plana,
+    /// Meia largura e meia altura da caixa do produto, em raios da oval.
+    pub caixa: [f32; 2],
     /// 0 a 1.
     pub forca: f32,
     /// Por onde vai a faixa, em larguras do vídeo.
     pub onde: f32,
-    /// Quanto já acendeu: no princípio do vídeo a luz sobe do preto.
+    /// Quanto já acendeu, no princípio do vídeo.
     pub acesa: f32,
 }
 
 /// Onde se supõe o produto quando não se mediu.
 pub const NO_MEIO: [f64; 4] = [0.2, 0.25, 0.6, 0.5];
-/// Quanto demora a luz a acender no princípio do vídeo.
-const ACENDE_MS: f64 = 700.0;
+/// Com que luz abre o vídeo, e quanto demora a acender toda. Nas redes a primeira imagem é a que faz parar: tem de se perceber logo.
+const JA_ACESA: f64 = 0.5;
+const ACENDE_MS: f64 = 350.0;
 
 /// `centro` e `meias` do produto, em píxeis do quadro sem câmara; `base` leva do vídeo para esse quadro. `quando`: em que
-/// parte do plano (0 a 1) e em que instante do vídeo, em ms.
-pub fn no_quadro(forca: f64, (centro, meias): ((f64, f64), (f64, f64)), base: Option<Plana>, (u, ms): (f64, f64), (w, h): (f64, f64)) -> CenaNoQuadro {
-    let rx = (meias.0 * FOLGA).clamp(RAIOS[0].0 * w, RAIOS[0].1 * w);
-    let ry = (meias.1 * FOLGA).clamp(RAIOS[1].0 * h, RAIOS[1].1 * h);
+/// parte do plano (0 a 1) e em que instante do vídeo, em ms. `perto`: quantas vezes se recortou o plano (`textura.rs`); a oval mede-se no
+/// que se vê, e não no plano inteiro.
+pub fn no_quadro(forca: f64, (centro, meias): ((f64, f64), (f64, f64)), base: Option<Plana>, (u, ms): (f64, f64), (w, h): (f64, f64), perto: f64) -> CenaNoQuadro {
+    let raio = |meia: f64, (min, max): (f64, f64), lado: f64| (meia * FOLGA).clamp(min * lado / perto, max * lado / perto);
+    let (rx, ry) = (raio(meias.0, RAIOS[0], w), raio(meias.1, RAIOS[1], h));
     let b = base.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]).map(f64::from);
     let m = [b[0] / rx, b[1] / rx, (b[2] - centro.0) / rx, b[3] / ry, b[4] / ry, (b[5] - centro.1) / ry].map(|v| v as f32);
     // Entra de um lado e sai do outro, com folga: nunca se vê nascer nem morrer.
     let (de, ate) = (-0.46, 1.0 + 0.35 * h / w + 0.3);
     let forca = (forca / 100.0).clamp(0.0, 1.0);
     let q = (ms / ACENDE_MS).clamp(0.0, 1.0);
-    CenaNoQuadro { m, forca: forca as f32, onde: (de + (ate - de) * u.clamp(-0.1, 1.1)) as f32, acesa: (1.0 - forca * (1.0 - q * q * (3.0 - 2.0 * q))) as f32 }
+    CenaNoQuadro {
+        m,
+        caixa: [(meias.0 / rx).max(1e-3) as f32, (meias.1 / ry).max(1e-3) as f32],
+        forca: forca as f32,
+        onde: (de + (ate - de) * u.clamp(-0.1, 1.1)) as f32,
+        acesa: (1.0 - forca * (1.0 - JA_ACESA) * (1.0 - q * q * (3.0 - 2.0 * q))) as f32,
+    }
 }
 
-/// Um ponto, de 0 a 1. `dentro` é 1 no produto; `faixa`, quanto apanha dela.
-fn ponto(c: [f32; 3], dentro: f32, faixa: f32, forca: f32) -> [f32; 3] {
+/// De 0 a 1 entre `a` e `b`, a arrancar e a parar devagar.
+fn sobe((a, b): (f32, f32), x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Um ponto, de 0 a 1. `dentro` é 1 na oval, e `nele` na caixa do produto; `faixa`, quanto apanha dela.
+fn ponto(c: [f32; 3], dentro: f32, nele: f32, faixa: f32, forca: f32) -> [f32; 3] {
     let maior = c[0].max(c[1]).max(c[2]);
     if maior <= 0.0 {
         return c;
@@ -72,11 +92,11 @@ fn ponto(c: [f32; 3], dentro: f32, faixa: f32, forca: f32) -> [f32; 3] {
     let fora = (1.0 - dentro) * forca;
     let luz = 1.0 - ESCURO * fora;
     let s = 1.0 - c[0].min(c[1]).min(c[2]) / maior;
-    let t = ((s - TEM_COR.0) / (TEM_COR.1 - TEM_COR.0)).clamp(0.0, 1.0);
-    let viva = s + (s.max(VIVO) - s) * t * t * (3.0 - 2.0 * t);
+    let (solta, no_produto) = (sobe(TEM_COR, s), sobe(TEM_COR_NELE, s));
+    let viva = s + (s.max(VIVO) - s) * (solta + (no_produto - solta) * nele);
     let mais = 1.0 + (viva / s.max(1e-3) - 1.0) * fora;
     let mut c = c.map(|v| maior - (maior - v) * mais);
-    c[2] += (maior - c[2]) * FRIO * fora;
+    c[2] += (maior - c[2]) * FRIO * fora * (1.0 + (no_produto - 1.0) * nele);
     let c = c.map(|v| v * luz);
     let g = (FAIXA * faixa - SEM_FAIXA) * forca;
     let maior = maior * luz;
@@ -94,9 +114,9 @@ pub fn aplicar(imagem: &mut [u8], l: usize, a: usize, z: &CenaNoQuadro) {
         for x in 0..l {
             let px = x as f32 + 0.5;
             let (u, v) = (z.m[0] * px + z.m[1] * py + z.m[2], z.m[3] * px + z.m[4] * py + z.m[5]);
-            let q = (((u * u + v * v).sqrt() - CAI.0) / (CAI.1 - CAI.0)).clamp(0.0, 1.0);
+            let nele = 1.0 - sobe(BORDA_DELE, (u.abs() / z.caixa[0]).max(v.abs() / z.caixa[1]));
             let longe = ((px + INCLINADA * py) / l as f32 - z.onde) / LARGURA_DA_FAIXA;
-            let c = ponto([r[x], g[x], b[x]].map(|v| v as f32 / 255.0), 1.0 - q * q * (3.0 - 2.0 * q), (-longe * longe).exp(), z.forca);
+            let c = ponto([r[x], g[x], b[x]].map(|v| v as f32 / 255.0), 1.0 - sobe(CAI, (u * u + v * v).sqrt()), nele, (-longe * longe).exp(), z.forca);
             [r[x], g[x], b[x]] = c.map(|v| (v * z.acesa * 255.0 + 0.5) as u8);
         }
     }
@@ -110,6 +130,12 @@ const PEQUENA: (usize, usize) = (90, 160);
 const BORDA: (usize, usize) = (4, 14);
 /// Que parte do que se encontrou pode ficar fora da caixa, de cada lado: um reflexo perdido não a estica.
 const PERDIDO: f32 = 0.03;
+/// Mas um produto cortado pela borda deita fora exactamente o que o mostra, e a caixa ficava a parecer inteira. Por isso a borda vê-se à
+/// parte: nestes pontos encostados a ela, há produto seguido em pelo menos esta parte do lado. Só conta com a caixa já perto: uma dobra do
+/// papel no topo não é o produto.
+const ENCOSTADO: usize = 2;
+const TOCA: f32 = 0.05;
+const JA_PERTO: f64 = 0.15;
 
 /// Verde-vermelho e azul-amarelo, sem a luz: o fundo é o mesmo à sombra e ao sol.
 fn cor(c: &[u8]) -> [f32; 2] {
@@ -119,7 +145,8 @@ fn cor(c: &[u8]) -> [f32; 2] {
     [500.0 * (x - y), 200.0 * (y - z)].map(|v| v as f32)
 }
 
-/// A caixa do que não é fundo num fotograma RGB pequeno: x e y do canto, largura e altura, de 0 a 1. `None` se não se distingue nada.
+/// A caixa do que não é fundo num fotograma RGB pequeno: x e y do canto, largura e altura, de 0 a 1. Um lado em que o produto toca ou quase
+/// toca na borda fica mesmo em 0 ou em 1: é por aí que a câmara sabe que não o pode cortar mais (`publicidade.ts`). `None` se não se distingue nada.
 fn caixa(rgb: &[u8], (l, a): (usize, usize)) -> Option<[f64; 4]> {
     let cores: Vec<[f32; 2]> = rgb.chunks_exact(3).map(cor).collect();
     let na_borda = |k: usize| { let (x, y) = (k % l, k / l); x < BORDA.0 || x >= l - BORDA.0 || y < BORDA.1 || y >= a - BORDA.1 };
@@ -147,11 +174,11 @@ fn caixa(rgb: &[u8], (l, a): (usize, usize)) -> Option<[f64; 4]> {
         let m = s / n;
         if m < 0.18 { 0.0 } else { m }
     };
+    let ha: Vec<f32> = (0..l * a).map(junto).collect();
     let (mut nas_colunas, mut nas_linhas) = (vec![0.0f32; l], vec![0.0f32; a]);
     for k in 0..l * a {
-        let q = junto(k);
-        nas_colunas[k % l] += q;
-        nas_linhas[k / l] += q;
+        nas_colunas[k % l] += ha[k];
+        nas_linhas[k / l] += ha[k];
     }
     let total: f32 = nas_linhas.iter().sum();
     if total < 0.02 * (l * a) as f32 {
@@ -162,6 +189,19 @@ fn caixa(rgb: &[u8], (l, a): (usize, usize)) -> Option<[f64; 4]> {
         (ate(&mut v.iter()) as f64 / v.len() as f64, 1.0 - ate(&mut v.iter().rev()) as f64 / v.len() as f64)
     };
     let ((x0, x1), (y0, y1)) = (entre(&nas_colunas), entre(&nas_linhas));
+    // `em(ao longo do lado, para dentro)`.
+    let toca = |lado: usize, em: &dyn Fn(usize, usize) -> usize| {
+        let (mut seguidos, mut mais) = (0usize, 0usize);
+        for i in 0..lado {
+            seguidos = if (0..ENCOSTADO).any(|d| ha[em(i, d)] > 0.35) { seguidos + 1 } else { 0 };
+            mais = mais.max(seguidos);
+        }
+        mais as f32 >= TOCA * lado as f32
+    };
+    let x0 = if x0 < JA_PERTO && toca(a, &|i, d| i * l + d) { 0.0 } else { x0 };
+    let x1 = if x1 > 1.0 - JA_PERTO && toca(a, &|i, d| i * l + l - 1 - d) { 1.0 } else { x1 };
+    let y0 = if y0 < JA_PERTO && toca(l, &|i, d| d * l + i) { 0.0 } else { y0 };
+    let y1 = if y1 > 1.0 - JA_PERTO && toca(l, &|i, d| (a - 1 - d) * l + i) { 1.0 } else { y1 };
     Some([x0, y0, x1 - x0, y1 - y0])
 }
 
@@ -196,7 +236,7 @@ mod testes {
     use super::*;
 
     fn quadro(forca: f64, u: f64) -> CenaNoQuadro {
-        no_quadro(forca, ((540.0, 960.0), (400.0, 500.0)), None, (u, 5000.0), (1080.0, 1920.0))
+        no_quadro(forca, ((540.0, 960.0), (400.0, 500.0)), None, (u, 5000.0), (1080.0, 1920.0), 1.0)
     }
 
     /// O tom é a proporção entre os canais: dentro da oval fica igual, com a faixa em cima ou longe.
@@ -204,7 +244,7 @@ mod testes {
     fn no_produto_a_cor_e_a_mesma_e_nada_queima() {
         for c in [[0.9, 0.05, 0.3], [0.98, 0.7, 0.75], [0.3, 0.02, 0.1], [0.2, 0.5, 0.9], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]] {
             for faixa in [0.0, 0.4, 1.0] {
-                let s = ponto(c, 1.0, faixa, 1.0);
+                let s = ponto(c, 1.0, 1.0, faixa, 1.0);
                 let (m, n) = (c.iter().fold(0f32, |a, &b| a.max(b)), s.iter().fold(0f32, |a, &b| a.max(b)));
                 assert!(n <= 1.0 + 1e-6, "{s:?} queimou");
                 assert!(c.iter().zip(s).all(|(a, b)| m == 0.0 || (a / m - b / n).abs() < 1e-5), "{c:?} → {s:?}");
@@ -216,12 +256,41 @@ mod testes {
     #[test]
     fn a_volta_cai_para_escuro_no_tom_que_la_esta() {
         // Um fundo rosa claro cai para bordeaux: muito mais escuro, mais vivo e com o azul acima do verde.
-        let c = ponto([0.88, 0.70, 0.72], 0.0, 0.0, 1.0);
+        let c = ponto([0.88, 0.70, 0.72], 0.0, 0.0, 0.0, 1.0);
         assert!(c[0] < 0.29 && c[1] / c[0] < 0.40 && c[2] > c[1] * 1.2, "{c:?}");
         // Um fundo cinzento não ganha cor que se note, e a zero nada muda.
-        let c = ponto([0.6; 3], 0.0, 0.0, 1.0);
+        let c = ponto([0.6; 3], 0.0, 0.0, 0.0, 1.0);
         assert!(c[0] == c[1] && c[2] == c[0], "{c:?}");
-        assert_eq!(ponto([0.88, 0.70, 0.72], 0.0, 1.0, 0.0), [0.88, 0.70, 0.72]);
+        assert_eq!(ponto([0.88, 0.70, 0.72], 0.0, 0.0, 1.0, 0.0), [0.88, 0.70, 0.72]);
+    }
+
+    /// Na prova de 24/12/2026 a tampa branca, com um nada de verde da luz, saía verde-menta fora da oval.
+    #[test]
+    fn a_tampa_fora_da_oval_escurece_mas_nao_ganha_cor() {
+        let tampa = [0.725, 0.78, 0.773];
+        let viva = |c: [f32; 3]| { let m = c.iter().fold(0f32, |a, &b| a.max(b)); 1.0 - c.iter().fold(1f32, |a, &b| a.min(b)) / m };
+        let nele = ponto(tampa, 0.3, 1.0, 0.0, 1.0);
+        assert!(viva(nele) <= viva(tampa) + 1e-4 && nele[1] < tampa[1] * 0.6, "{nele:?}");
+        assert!(viva(ponto(tampa, 0.3, 0.0, 0.0, 1.0)) > viva(tampa) * 3.0, "fora da caixa continua como era");
+        // O fundo rosa entre os frascos continua a cair para bordeaux: sem isto ficavam cantos cinzentos.
+        let c = ponto([0.88, 0.70, 0.72], 0.0, 1.0, 0.0, 1.0);
+        assert!(c[1] / c[0] < 0.45, "{c:?}");
+    }
+
+    /// 97 vídeos de marcas medidos a 24/12/2026: só um abre em preto.
+    #[test]
+    fn a_primeira_imagem_ja_se_ve_e_acende_depressa() {
+        let em = |ms: f64| no_quadro(100.0, ((540.0, 960.0), (400.0, 500.0)), None, (0.0, ms), (1080.0, 1920.0), 1.0).acesa;
+        assert!((em(0.0) - 0.5).abs() < 1e-6 && em(150.0) > 0.6 && em(400.0) == 1.0, "{} {} {}", em(0.0), em(150.0), em(400.0));
+    }
+
+    /// Num recorte de 2,2 vezes, as medidas mínimas da oval no plano inteiro cobriam o quadro todo e não caía luz nenhuma.
+    #[test]
+    fn num_recorte_a_luz_continua_a_cair() {
+        let base = |k: f32| Some([1.0 / k, 0.0, 540.0 * (1.0 - 1.0 / k), 0.0, 1.0 / k, 960.0 * (1.0 - 1.0 / k)]);
+        let z = no_quadro(100.0, ((540.0, 960.0), (180.0, 180.0)), base(2.2), (0.5, 5000.0), (1080.0, 1920.0), 2.2);
+        let raio = |x: f32, y: f32| (z.m[0] * x + z.m[2]).hypot(z.m[4] * y + z.m[5]);
+        assert!(raio(540.0, 960.0) < 1e-3 && raio(540.0, 0.0) > CAI.1, "{}", raio(540.0, 0.0));
     }
 
     #[test]
@@ -229,13 +298,13 @@ mod testes {
         let (l, a) = (108, 192);
         let em = |u: f64, x: usize| {
             let mut f = vec![140u8; l * a * 3];
-            aplicar(&mut f, l, a, &no_quadro(100.0, ((54.0, 96.0), (40.0, 50.0)), None, (u, 5000.0), (108.0, 192.0)));
+            aplicar(&mut f, l, a, &no_quadro(100.0, ((54.0, 96.0), (40.0, 50.0)), None, (u, 5000.0), (108.0, 192.0), 1.0));
             f[96 * l + x]
         };
         assert!(em(0.4, 30) > em(0.4, 78) && em(0.65, 78) > em(0.65, 30), "vai da esquerda para a direita");
         // Com a câmara a 2×, o meio da oval continua no produto, e a oval tem o dobro do tamanho.
         let parada = quadro(100.0, 0.5);
-        let perto = no_quadro(100.0, ((540.0, 960.0), (400.0, 500.0)), Some([0.5, 0.0, 270.0, 0.0, 0.5, 480.0]), (0.5, 5000.0), (1080.0, 1920.0));
+        let perto = no_quadro(100.0, ((540.0, 960.0), (400.0, 500.0)), Some([0.5, 0.0, 270.0, 0.0, 0.5, 480.0]), (0.5, 5000.0), (1080.0, 1920.0), 1.0);
         let onde = |z: &CenaNoQuadro, x: f32, y: f32| (z.m[0] * x + z.m[2], z.m[4] * y + z.m[5]);
         assert!(onde(&perto, 540.0, 960.0).0.abs() < 1e-4 && onde(&perto, 540.0, 960.0).1.abs() < 1e-4);
         assert!((perto.m[0] * 2.0 - parada.m[0]).abs() < 1e-6);
@@ -260,5 +329,18 @@ mod testes {
             assert!((v - certo).abs() < 0.05, "{c:?}");
         }
         assert_eq!(caixa(&cena(false), PEQUENA), None);
+    }
+
+    /// Dois frascos: o da direita sai do quadro, e a parte dele que se vê cabia toda no que se deitava fora.
+    #[test]
+    fn ve_que_o_produto_toca_na_borda() {
+        let (l, a) = PEQUENA;
+        let cena = |com: &dyn Fn(usize, usize) -> bool| -> Vec<u8> { (0..l * a).flat_map(|k| if com(k % l, k / l) { [236, 238, 240] } else { [232, 180, 190] }).collect() };
+        let meio = |x: usize, y: usize| (15..60).contains(&x) && (50..110).contains(&y);
+        let c = caixa(&cena(&|x, y| meio(x, y) || (x >= 87 && (90..104).contains(&y)) || (x >= 60 && (100..104).contains(&y))), PEQUENA).unwrap();
+        assert!(c[0] > 0.1 && (c[0] + c[2] - 1.0).abs() < 1e-9 && c[1] > 0.2 && c[1] + c[3] < 0.8, "{c:?}");
+        // Uma dobra do papel no topo, longe do produto, não é o produto a tocar em cima.
+        let c = caixa(&cena(&|x, y| meio(x, y) || (y < 2 && x > 70)), PEQUENA).unwrap();
+        assert!(c[1] > 0.2 && c[0] > 0.1, "{c:?}");
     }
 }

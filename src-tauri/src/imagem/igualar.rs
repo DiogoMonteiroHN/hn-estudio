@@ -10,6 +10,8 @@
 //! **Sozinho** (`igualar_sozinho`, quando a IA acaba o vídeo) ninguém diz que plano está certo. Num vídeo de produto quase nunca há
 //! pele: compara-se o **branco** da embalagem (a tampa, o bordo do frasco). A cor certa é a do plano em que ele se vê mais branco, e a
 //! do produto vem atrás; a luz é a do plano do meio. Se o branco for creme em todos, fica creme: a mesma cor em todos já está igual.
+//! O branco mede-se na maior mancha clara e lisa. **Medido a 24/12/2026:** os pontos com menos cor da imagem, sem mais nada, eram os
+//! contornos do logótipo e o aro, e diziam branca uma tampa verde-menta. Depois de acertar mede-se outra vez, e o que ainda se nota diz-se.
 
 use std::path::{Path, PathBuf};
 
@@ -33,6 +35,13 @@ const JA_IGUAL: [f64; 2] = [0.15, 22.0];
 /// vivo ainda é rosa, e «corrigi-lo» punha o vídeo cinzento.
 const BRANCO_MINIMO: f64 = 0.02;
 const QUASE_SEM_COR: f64 = 0.11;
+/// Um ponto liso não difere dos vizinhos mais do que isto em nenhum canal: fora disso é um contorno, que mistura duas cores.
+const LISO: f64 = 0.06;
+/// Que parte da imagem tem de ser a mancha para ser a tampa; a partir de quanto se confia mesmo na cor dela; e acima de quanto já é o fundo,
+/// que só serve se não houver mais nenhuma.
+const TAMPA: f64 = 0.01;
+const TAMPA_GRANDE: f64 = 0.03;
+const JA_E_FUNDO: f64 = 0.35;
 /// Abaixo disto (0 a 1, como se vê) é cinzento ou sombra: diz a cor da luz, mas não quanta há.
 const BRANCO_CLARO: f64 = 0.72;
 /// O branco de um vídeo acabado não é cinzento: num anúncio, se nenhum plano chega aqui, sobem todos na direcção disto.
@@ -41,6 +50,10 @@ const BRANCO_LIMPO: f64 = 0.85;
 /// A tinta é a mais prudente: a tampa branca de um frasco cor-de-rosa apanha-lhe a cor, e tirá-la toda esverdeava o resto.
 const LIMITES_DO_BRANCO: [f64; 3] = [0.35, 50.0, 30.0];
 const NEM_SE_NOTA: [f64; 3] = [0.07, 6.0, 8.0];
+/// Mas verde não vem de um frasco cor-de-rosa: numa tampa grande, esse tira-se quase todo.
+const VERDE_NUMA_TAMPA: f64 = 60.0;
+/// Depois de acertado, a partir daqui a diferença ainda se vê de um plano para o outro: temperatura e tinta.
+const AINDA_SE_NOTA: [f64; 2] = [18.0, 24.0];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PlanoAIgualar {
@@ -62,6 +75,15 @@ pub struct Acerto {
     pub cor: Option<AjusteDeCor>,
     /// Quanto muda em relação ao que se vê agora: stops e temperatura.
     pub muda: [f64; 2],
+    /// Só em `igualar_sozinho`: mesmo depois disto, o branco deste plano ainda se vê de outra cor.
+    pub nota_se: bool,
+}
+
+/// O branco que se vê num plano, em luz linear. `grande`: medido numa tampa que se vê bem, e não em contornos.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Branco {
+    cor: [f64; 3],
+    grande: bool,
 }
 
 /// Tom de pele, da mais clara à mais escura: do laranja ao rosado, nem cinzento nem vivo.
@@ -103,18 +125,58 @@ fn pele(imagens: &[u8], (l, a): (usize, usize), fora: Option<[f64; 4]>) -> Optio
     Some([meio(&|c| c[0] / c[1]) * verde, verde, verde / meio(&|c| c[1] / c[2])])
 }
 
-/// A cor do branco (luz linear) em fotogramas RGB de 8 bits, ou `None` se não há nada branco à vista.
-fn branco(imagens: &[u8]) -> Option<[f64; 3]> {
-    let quantos = (imagens.len() as f64 / 3.0 * BRANCO_MINIMO) as usize;
-    let mut v: Vec<(f64, [f64; 3])> = imagens
-        .chunks_exact(3)
-        .map(|p| [p[0], p[1], p[2]].map(|x| f64::from(x) / 255.0))
-        .filter_map(|c| {
-            let (maior, menor) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
-            // Um brilho estoirado é branco seja qual for a luz.
-            (0.45..0.965).contains(&maior).then(|| ((maior - menor) / maior, c))
-        })
-        .collect();
+fn sem_cor(c: [f64; 3]) -> f64 {
+    let (maior, menor) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+    (maior - menor) / maior.max(1e-3)
+}
+
+/// Nem sombra, nem um brilho estoirado, que é branco seja qual for a luz.
+fn com_luz(c: [f64; 3]) -> bool {
+    (0.45..0.965).contains(&c[0].max(c[1]).max(c[2]))
+}
+
+/// O valor do meio de cada canal, em luz linear.
+fn cor_do_meio(v: &[[f64; 3]]) -> [f64; 3] {
+    std::array::from_fn(|k| {
+        let mut x: Vec<f64> = v.iter().map(|c| c[k]).collect();
+        let meio = x.len() / 2;
+        cor::linear_709(*x.select_nth_unstable_by(meio, f64::total_cmp).1)
+    })
+}
+
+/// A cor do branco em fotogramas RGB de 8 bits, com estas medidas cada um, ou `None` se não há nada branco à vista.
+fn branco(imagens: &[u8], (l, a): (usize, usize)) -> Option<Branco> {
+    let v: Vec<[f64; 3]> = imagens.chunks_exact(3).map(|p| [p[0], p[1], p[2]].map(|x| f64::from(x) / 255.0)).collect();
+    let (mut da_tampa, mut parte) = (Vec::new(), 0.0);
+    for f in v.chunks_exact(l * a) {
+        let liso = |k: usize| {
+            let (x, y) = (k % l, k / l);
+            let perto = (y.saturating_sub(1)..=(y + 1).min(a - 1)).flat_map(|y| (x.saturating_sub(1)..=(x + 1).min(l - 1)).map(move |x| y * l + x));
+            let (mut menor, mut maior) = ([f64::MAX; 3], [f64::MIN; 3]);
+            for q in perto {
+                (0..3).for_each(|i| (menor[i], maior[i]) = (menor[i].min(f[q][i]), maior[i].max(f[q][i])));
+            }
+            (0..3).all(|i| maior[i] - menor[i] < LISO)
+        };
+        // Com folga na cor: uma mancha não se parte por ser mais viva numa ponta. O que conta é a cor do meio dela.
+        let mascara: Vec<bool> = (0..f.len()).map(|k| com_luz(f[k]) && sem_cor(f[k]) < 2.0 * QUASE_SEM_COR && liso(k)).collect();
+        let mut brancas: Vec<Vec<[f64; 3]>> = super::textura::manchas_de(&mascara, l)
+            .into_iter()
+            .map(|(_, pontos)| pontos.into_iter().map(|k| f[k]).collect::<Vec<_>>())
+            .filter(|m| m.len() as f64 >= TAMPA * f.len() as f64 && sem_cor(cor_do_meio(m).map(cor::oetf_709)) <= QUASE_SEM_COR)
+            .collect();
+        brancas.sort_by_key(|m| (m.len() as f64 > JA_E_FUNDO * f.len() as f64, std::cmp::Reverse(m.len())));
+        if let Some(m) = brancas.into_iter().next() {
+            parte += m.len() as f64 / v.len() as f64;
+            da_tampa.extend(m);
+        }
+    }
+    if !da_tampa.is_empty() {
+        return Some(Branco { cor: cor_do_meio(&da_tampa), grande: parte >= TAMPA_GRANDE });
+    }
+    // Sem tampa à vista, o que houver com menos cor: um bordo, umas letras.
+    let quantos = (v.len() as f64 * BRANCO_MINIMO) as usize;
+    let mut v: Vec<(f64, [f64; 3])> = v.into_iter().filter(|c| com_luz(*c)).map(|c| (sem_cor(c), c)).collect();
     if quantos < 40 || v.len() <= quantos {
         return None;
     }
@@ -122,10 +184,7 @@ fn branco(imagens: &[u8]) -> Option<[f64; 3]> {
     if ultimo > QUASE_SEM_COR {
         return None;
     }
-    Some(std::array::from_fn(|k| {
-        let mut x: Vec<f64> = v[..quantos].iter().map(|(_, c)| c[k]).collect();
-        cor::linear_709(*x.select_nth_unstable_by(quantos / 2, f64::total_cmp).1)
-    }))
+    Some(Branco { cor: cor_do_meio(&v[..quantos].iter().map(|x| x.1).collect::<Vec<_>>()), grande: false })
 }
 
 /// Uns fotogramas do plano, em RGB pequeno, uns a seguir aos outros; e as medidas de cada um.
@@ -162,7 +221,7 @@ fn como_se_ve(pele: [f64; 3], a: &AjusteDeCor) -> [f64; 2] {
 }
 
 fn acertar(certa: ([f64; 3], AjusteDeCor), p: &PlanoAIgualar, esta: Option<[f64; 3]>) -> Acerto {
-    let sem = |estado, muda| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda };
+    let sem = |estado, muda| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda, nota_se: false };
     let Some(esta) = esta else { return sem("sem_pele", [0.0; 2]) };
     let tem = p.cor.map(AjusteDeCor::limitado).unwrap_or_default();
     let alvo = como_se_ve(certa.0, &certa.1);
@@ -225,47 +284,80 @@ fn luma(c: [f64; 3]) -> f64 {
     c.iter().zip(LUMA).map(|(c, l)| c * l).sum()
 }
 
-/// Os ajustes que põem este branco como o `certo`, com a luz de `alvo` (stops); cada um só até onde se confia.
-fn pelo_branco(esta: [f64; 3], certo: [f64; 3], alvo: Option<f64>) -> [f64; 3] {
-    let cabe = |v: f64, k: usize| if v.abs() < NEM_SE_NOTA[k] { 0.0 } else { v.clamp(-LIMITES_DO_BRANCO[k], LIMITES_DO_BRANCO[k]) };
+/// Quanto falta a esta cor para ser a `certa`, em temperatura e tinta.
+fn falta(esta: [f64; 3], certa: [f64; 3]) -> [f64; 2] {
     let azul = |c: [f64; 3]| (c[2] / c[0]).log2() / 2.0;
     let verde = |c: [f64; 3]| (c[1] / (c[0] * c[2]).sqrt()).log2();
-    let temperatura = cabe((azul(esta) - azul(certo)) / cor::TEMPERATURA_STOPS * 100.0, 1).round();
-    let tinta = cabe((verde(esta) - verde(certo)) / cor::TINTA_STOPS * 100.0, 2).round();
-    let luz = alvo.map_or(0.0, |a| cabe(a - luma(esta).log2(), 0));
-    [(luz * 100.0).round() / 100.0, temperatura, tinta]
+    [(azul(esta) - azul(certa)) / cor::TEMPERATURA_STOPS * 100.0, (verde(esta) - verde(certa)) / cor::TINTA_STOPS * 100.0]
+}
+
+/// Os ajustes que põem este branco como o `certo`, com a luz de `alvo` (stops); cada um só até onde se confia.
+fn pelo_branco(esta: Branco, certo: [f64; 3], alvo: Option<f64>) -> [f64; 3] {
+    let cabe = |v: f64, k: usize| if v.abs() < NEM_SE_NOTA[k] { 0.0 } else { v.clamp(-LIMITES_DO_BRANCO[k], if k == 2 && esta.grande { VERDE_NUMA_TAMPA } else { LIMITES_DO_BRANCO[k] }) };
+    let [temperatura, tinta] = falta(esta.cor, certo);
+    let luz = alvo.map_or(0.0, |a| cabe(a - luma(esta.cor).log2(), 0));
+    [(luz * 100.0).round() / 100.0, cabe(temperatura, 1).round(), cabe(tinta, 2).round()]
 }
 
 /// Ninguém disse que plano está certo. Compara-se o que houver em mais planos, o branco ou a pele. Só muda os que ainda não têm cor
 /// escolhida; os outros contam para a média, como se vêem.
 pub fn igualar_sozinho(brutos: &[Bruto], planos: &[PlanoAIgualar], limpo: bool, onde: impl Fn(&Bruto) -> Result<PathBuf, String> + Sync) -> Result<Vec<Acerto>, String> {
-    let medidos = a_quatro(planos, |p| do_bruto(brutos, p, &onde).map(|(v, m)| (branco(&v), pele(&v, m, p.fora)))).into_iter().collect::<Result<Vec<_>, _>>()?;
-    Ok(decidir_sozinho(planos, &medidos, limpo))
+    let vistos = a_quatro(planos, |p| do_bruto(brutos, p, &onde)).into_iter().collect::<Result<Vec<_>, _>>()?;
+    let medidos: Vec<_> = planos.iter().zip(&vistos).map(|(p, (v, m))| (branco(v, *m), pele(v, *m, p.fora))).collect();
+    let mut acertos = decidir_sozinho(planos, &medidos, limpo);
+    ver_se_ainda_se_nota(planos, &vistos, &mut acertos);
+    Ok(acertos)
 }
 
-fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<[f64; 3]>, Option<[f64; 3]>)], limpo: bool) -> Vec<Acerto> {
+/// Mede outra vez, já com os ajustes: o que passou do limite, ou não se corrige com temperatura e tinta, diz-se a quem edita.
+fn ver_se_ainda_se_nota(planos: &[PlanoAIgualar], vistos: &[(Vec<u8>, (usize, usize))], acertos: &mut [Acerto]) {
+    let depois: Vec<Option<Branco>> = planos
+        .iter()
+        .zip(vistos)
+        .zip(acertos.iter())
+        .map(|((p, (v, m)), a)| {
+            let ajuste = a.cor.or(p.cor).map(AjusteDeCor::limitado).unwrap_or_default();
+            let curva: Vec<[f64; 3]> = (0..256).map(|v| cor::curva_do_ajuste(&ajuste, v as f64 / 255.0)).collect();
+            let v: Vec<u8> = v.iter().enumerate().map(|(k, x)| (curva[*x as usize][k % 3] * 255.0).round() as u8).collect();
+            branco(&v, *m).filter(|b| b.grande)
+        })
+        .collect();
+    let Some(certo) = o_mais_branco(depois.iter().flatten().map(|b| b.cor)) else { return };
+    for ((p, a), b) in planos.iter().zip(acertos).zip(&depois) {
+        // Num plano a que ele escolheu a cor, a cor é a dele.
+        a.nota_se = p.cor.is_none() && b.is_some_and(|b| falta(b.cor, certo).iter().zip(AINDA_SE_NOTA).any(|(f, max)| f.abs() > max));
+    }
+}
+
+/// O que tem menos cor.
+fn o_mais_branco(v: impl Iterator<Item = [f64; 3]>) -> Option<[f64; 3]> {
+    v.min_by(|a, b| sem_cor(*a).total_cmp(&sem_cor(*b)))
+}
+
+fn decidir_sozinho(planos: &[PlanoAIgualar], medidos: &[(Option<Branco>, Option<[f64; 3]>)], limpo: bool) -> Vec<Acerto> {
     let ajuste = |p: &PlanoAIgualar| p.cor.map(AjusteDeCor::limitado).unwrap_or_default();
-    let sem = |p: &PlanoAIgualar, estado| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda: [0.0; 2] };
+    let sem = |p: &PlanoAIgualar, estado| Acerto { clip_id: p.clip_id.clone(), estado, cor: None, muda: [0.0; 2], nota_se: false };
     let (com_branco, com_pele) = (medidos.iter().filter(|m| m.0.is_some()).count(), medidos.iter().filter(|m| m.1.is_some()).count());
     let juntos = || planos.iter().zip(medidos);
     if com_branco >= com_pele {
-        let como_se_ve = |(p, m): (&PlanoAIgualar, &(Option<[f64; 3]>, _))| {
+        let como_se_ve = |(p, m): (&PlanoAIgualar, &(Option<Branco>, _))| {
             let g = cor::ganhos(&ajuste(p));
-            m.0.map(|c| std::array::from_fn::<f64, 3, _>(|k| c[k] * g[k]))
+            m.0.map(|b| Branco { cor: std::array::from_fn(|k| b.cor[k] * g[k]), ..b })
         };
-        let brancos: Vec<[f64; 3]> = juntos().filter_map(como_se_ve).collect();
-        let cor_dele = |c: &[f64; 3]| c.iter().copied().fold(f64::MIN, f64::max) / c.iter().copied().fold(f64::MAX, f64::min);
-        let Some(certo) = brancos.iter().copied().min_by(|a, b| cor_dele(a).total_cmp(&cor_dele(b))) else {
+        let brancos: Vec<Branco> = juntos().filter_map(como_se_ve).collect();
+        // Um contorno é sempre pouco vivo: só diz qual é o branco certo se não houver uma tampa que o diga.
+        let ha_tampa = brancos.iter().any(|b| b.grande);
+        let Some(certo) = o_mais_branco(brancos.iter().filter(|b| b.grande || !ha_tampa).map(|b| b.cor)) else {
             return planos.iter().map(|p| sem(p, "sem_pele")).collect();
         };
-        let luzes: Vec<f64> = brancos.iter().map(|c| luma(*c)).filter(|l| *l > cor::linear_709(BRANCO_CLARO)).map(f64::log2).collect();
+        let luzes: Vec<f64> = brancos.iter().map(|b| luma(b.cor)).filter(|l| *l > cor::linear_709(BRANCO_CLARO)).map(f64::log2).collect();
         let alvo = do_meio(&luzes, |l| *l).map(|l| if limpo { l.max(cor::linear_709(BRANCO_LIMPO).log2()) } else { l });
         return juntos()
             .map(|(p, m)| match m.0 {
                 None => sem(p, "sem_pele"),
                 Some(_) if p.cor.is_some() => sem(p, "igual"),
-                Some(c) => {
-                    let [exposicao, temperatura, tinta] = pelo_branco(c, certo, alvo.filter(|_| luma(c) > cor::linear_709(BRANCO_CLARO)));
+                Some(b) => {
+                    let [exposicao, temperatura, tinta] = pelo_branco(b, certo, alvo.filter(|_| luma(b.cor) > cor::linear_709(BRANCO_CLARO)));
                     if [exposicao, temperatura, tinta] == [0.0; 3] {
                         return sem(p, "igual");
                     }
@@ -369,11 +461,11 @@ mod testes {
     fn num_produto_acerta_se_pelo_branco_e_a_cor_vem_atras() {
         let luzes = [[1.0; 3], [0.99, 0.96, 1.03], [0.86, 0.83, 0.88], [1.06, 1.0, 0.94]];
         let planos: Vec<_> = (0..4).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
-        let medidos: Vec<_> = luzes.iter().map(|g| (branco(&tampa(*g, true)), None)).collect();
+        let medidos: Vec<_> = luzes.iter().map(|g| (branco(&tampa(*g, true), (80, 100)), None)).collect();
         let v = decidir_sozinho(&planos, &medidos, false);
         let vistas: Vec<[f64; 3]> = v.iter().zip(&medidos).map(|(a, m)| {
             let g = cor::ganhos(&a.cor.unwrap_or_default());
-            std::array::from_fn(|k| m.0.unwrap()[k] * g[k])
+            std::array::from_fn(|k| m.0.unwrap().cor[k] * g[k])
         }).collect();
         for c in &vistas {
             assert!((c[0] / c[2]).log2().abs() < 0.05 && (c[1] / c[0]).log2().abs() < 0.05, "o branco não ficou neutro: {vistas:?}");
@@ -383,7 +475,7 @@ mod testes {
         let escolhido = PlanoAIgualar { cor: Some(AjusteDeCor { exposicao: 0.1, ..Default::default() }), ..planos[1].clone() };
         assert_eq!(decidir_sozinho(&[planos[0].clone(), escolhido], &medidos[..2], false)[1].cor, None);
         // Um branco que é creme em todos os planos já está igual: não se torna branco à força.
-        let creme = (branco(&tampa([1.03, 1.0, 0.95], true)), None);
+        let creme = (branco(&tampa([1.03, 1.0, 0.95], true), (80, 100)), None);
         assert!(decidir_sozinho(&planos[..2], &[creme, creme], false).iter().all(|a| a.estado == "igual"));
     }
 
@@ -391,7 +483,8 @@ mod testes {
     #[test]
     fn brancos_cinzentos_sobem_e_os_claros_ficam() {
         let planos: Vec<_> = (0..2).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
-        let com = |v: f64, limpo| decidir_sozinho(&planos, &[(Some([cor::linear_709(v); 3]), None), (Some([cor::linear_709(v); 3]), None)], limpo).iter().map(|a| a.muda[0]).collect::<Vec<_>>();
+        let de = |v: f64| (Some(Branco { cor: [cor::linear_709(v); 3], grande: true }), None);
+        let com = |v: f64, limpo| decidir_sozinho(&planos, &[de(v), de(v)], limpo).iter().map(|a| a.muda[0]).collect::<Vec<_>>();
         let muda = |v: f64| com(v, true);
         assert!(muda(0.77).iter().all(|m| (0.25..=0.35).contains(m)), "{:?}", muda(0.77));
         assert_eq!(muda(0.9), [0.0; 2]);
@@ -399,10 +492,57 @@ mod testes {
         assert_eq!(com(0.77, false), [0.0; 2], "só num anúncio: noutro vídeo, iguais entre si já estão bem");
     }
 
+    /// Uma tampa com um logótipo cinzento por cima e um aro, num fundo rosa: `cor` é a da tampa, como se vê.
+    fn tampa_com_letras(cor_dela: [u8; 3]) -> Vec<u8> {
+        (0..80 * 100)
+            .flat_map(|k| {
+                let (x, y) = (k % 80, k / 80);
+                if (10..60).contains(&x) && (10..60).contains(&y) {
+                    // As letras têm riscos sem cor nenhuma, e são uma boa parte da tampa.
+                    if (30..42).contains(&y) && x % 3 == 0 { [170; 3] } else { cor_dela }
+                } else { [226, 172, 184] }
+            })
+            .collect()
+    }
+
+    /// Na prova de 24/12/2026 a tampa era verde-menta num plano e branca no seguinte: mediam-se as letras, que são cinzentas em todos.
+    #[test]
+    fn a_tampa_mede_se_na_mancha_lisa_e_o_verde_tira_se_todo() {
+        let m = (80, 100);
+        let vistos = [(tampa_com_letras([199, 200, 201]), m), (tampa_com_letras([185, 199, 197]), m)];
+        let b = branco(&vistos[1].0, m).unwrap();
+        assert!(b.grande && (cor::oetf_709(b.cor[0]) * 255.0 - 185.0).abs() < 1.5, "{b:?}");
+        let planos: Vec<_> = (0..2).map(|k| PlanoAIgualar { clip_id: k.to_string(), ..plano(None) }).collect();
+        let medidos: Vec<_> = vistos.iter().map(|(v, m)| (branco(v, *m), None)).collect();
+        let mut v = decidir_sozinho(&planos, &medidos, false);
+        assert_eq!(v[0].estado, "igual");
+        assert!(v[1].cor.unwrap().tinta > 40.0, "{:?}", v[1]);
+        ver_se_ainda_se_nota(&planos, &vistos, &mut v);
+        assert!(!v[0].nota_se && !v[1].nota_se, "{v:?}");
+        // Um gel rosa vivo continua do mesmo tom, a menos de 3 graus.
+        let gel = [232.0, 96.0, 172.0f64].map(|x| x / 255.0);
+        let depois: [f64; 3] = std::array::from_fn(|k| cor::curva_do_ajuste(&v[1].cor.unwrap(), gel[k])[k]);
+        // Vermelho é o maior: o tom conta-se do azul para trás.
+        let tom_de = |c: [f64; 3]| 360.0 - 60.0 * (c[2] - c[1]) / (c[0] - c[1]);
+        assert!((tom_de(gel) - tom_de(depois)).abs() < 3.0, "{} {}", tom_de(gel), tom_de(depois));
+        // Rosa não se tira todo: é o do próprio frasco.
+        let rosa = [(tampa_com_letras([199, 200, 201]), m), (tampa_com_letras([213, 195, 203]), m)];
+        let medidos: Vec<_> = rosa.iter().map(|(v, m)| (branco(v, *m), None)).collect();
+        let mut v = decidir_sozinho(&planos, &medidos, false);
+        assert_eq!(v[1].cor.unwrap().tinta, -30.0);
+        ver_se_ainda_se_nota(&planos, &rosa, &mut v);
+        assert!(v[1].nota_se && !v[0].nota_se, "o que não se corrigiu todo diz-se: {v:?}");
+        // E num plano a que alguém escolheu a cor, não se diz nada.
+        let dele = [planos[0].clone(), PlanoAIgualar { cor: Some(AjusteDeCor::default()), ..planos[1].clone() }];
+        let mut v = decidir_sozinho(&dele, &medidos, false);
+        ver_se_ainda_se_nota(&dele, &rosa, &mut v);
+        assert!(!v[1].nota_se);
+    }
+
     #[test]
     fn um_fundo_rosa_claro_nao_passa_por_branco() {
-        assert_eq!(branco(&tampa([1.0; 3], false)), None);
-        assert!(branco(&tampa([1.0; 3], true)).is_some());
+        assert_eq!(branco(&tampa([1.0; 3], false), (80, 100)), None);
+        assert!(branco(&tampa([1.0; 3], true), (80, 100)).is_some());
         assert_eq!(decidir_sozinho(&[plano(None)], &[(None, None)], false)[0].estado, "sem_pele");
     }
 

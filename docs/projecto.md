@@ -212,6 +212,8 @@ escolher), `fala_fora[]` (o que se diz e não ficou), e as `sugestoes`, `decisoe
 - `sugestao_ids` são os cortes da escolha em `corte.sugestoes`. Desfazer troca-os: o que saiu volta e o que se guardou sai. Numa
   `pergunta` estão pendentes, e por isso não se exporta sem resposta.
 - `ordem` só existe na escolha «Mudei a ordem»: trechos dos brutos (`bruto_id`, `inicio_ms`, `fim_ms`) pela ordem em que ficam.
+- `abre` só existe na escolha que abre o vídeo na textura (`imagem/textura.rs`): `clip_id`, `trecho`, `movimento` (`tipo: "abrir"`) e `produto` de um clip a mais, que
+  a linha do tempo põe antes de todos enquanto a escolha estiver `feita`. O `id` começa por `abre-`, também quando só passou um pormenor já filmado para a frente (`ordem`).
 - `pedido`: nasceu de um pedido por palavras (`ia/pedir.rs`). Nasce trancada; só outro pedido, ou o «Desfazer», lhe mexe.
 - `habito`: que género de escolha é (`ordem`, `aparar`, `silencio`, `pausas`, `marca:<nome>`), para aprender com o que o Davi lhe
   muda. Vazio = não conta. O que se aprende fica em `aprendido.json`, na pasta de dados do editor, e nunca sai do computador.
@@ -284,10 +286,10 @@ montado outra vez herda a entrada do antigo (`edicao.ts`).
   `chaves[]` com `tempo_ms` (no clip), `onde` (a distância nítida, 0 a 1; null = na pessoa) e `curva`; ligado, `desfocar` não conta. As máscaras **não** vão no projecto: ficam na cache
   deste computador e refazem-se a partir do bruto, também antes de exportar.
 
-- `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, ou `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo), `inicio_ms` e `fim_ms` no
-  clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
+- `movimento` (null = câmara parada; `imagem/realizar.rs`): `tipo` (`aproximar`, `golpe`, `recuar`, `acompanhar`, `fixar`: quieta, com o `foco` posto em `alvo`, de 0 a 1 no quadro do vídeo; ou `abrir`: um recorte apertado, com o `foco` em `alvo`, que recua devagar), `inicio_ms` e `fim_ms` no
+  clip, `quanto` (tamanho com a câmara mais perto, 1,05 a 1,6; em `abrir`, até 3,5), `foco` ([x, y] de 0 a 1 no fotograma do bruto que se vê), `curva`
   (cubic-bezier; null = a do tipo), `desfoque` (rasto do movimento), `porque` (dito ao Davi) e `por` (`ia`, `davi` ou `montagem`: a câmara lenta da publicidade, que se refaz em cada montagem). Só `tipo`,
-  tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta. A excepção é a da `montagem`, até 1,1.
+  tempos, `quanto` e `foco` são precisos. O que se usa é limitado por `realizar::limite`: os píxeis do bruto e o que a IA viu, que nunca se corta. As excepções são a da `montagem`, até 1,1, e a de `abrir`.
 - `parada` (omitido se falso): alguém quis a câmara parada neste plano, e nenhuma montagem a volta a pôr a andar.
 
 - `velocidade` (null = sempre igual; `imagem/tempo.rs`): `inicio_ms` e `fim_ms` do trecho no clip, `quanto` (vezes a velocidade do clip, 0,4 a 3),

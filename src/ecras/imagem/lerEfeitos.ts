@@ -46,7 +46,7 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
     const luz: LuzNoQuadro | null = comLuz ? { m, forca, escurecer, suavidade, cor: [r, g, b], unha: [ux, uy], visivel } : null;
     const comCena = v[k++] === 1;
     const oval = plana();
-    const [quantaCena, onde, acesa] = v.subarray(k, (k += 3));
+    const [meiaLargura, meiaAltura, quantaCena, onde, acesa] = v.subarray(k, (k += 5));
     const separacao: CamadasNoQuadro | null = v[k++] === 1 ? lerCamadas() : null;
     const desenhos = Array.from({ length: v[k++] }, (): Desenho => {
       const [folha, opacidade, mistura, nivel, amostras, camada] = v.subarray(k, (k += 6));
@@ -54,7 +54,7 @@ export function lerQuadros(bytes: ArrayBuffer): QuadrosDoClip {
       const [em, inverter, suavizar] = v.subarray(k, (k += 3));
       return { folha: folhas[folha], opacidade, mistura, nivel, amostras, camada, de, ate, mascara: em < 0 ? null : { camada: em, inverter: inverter === 1, suavizar } };
     });
-    return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, cena: comCena ? { m: oval, forca: quantaCena, onde, acesa } : null, separacao, desenhos };
+    return { base: tem ? base : null, rasto: posicoes > 0 ? { de: antesDoRasto, posicoes } : null, luz, cena: comCena ? { m: oval, caixa: [meiaLargura, meiaAltura], forca: quantaCena, onde, acesa } : null, separacao, desenhos };
   });
   if (k !== v.length) throw new Error("lista de efeitos incompleta");
   return { folhas, quadros, antes, estavel, corrigido };

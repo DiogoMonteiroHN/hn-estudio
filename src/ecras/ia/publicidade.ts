@@ -1,8 +1,10 @@
-// O que um vídeo com a luz de publicidade leva a mais: a câmara a andar devagar em todos os planos, e cortes secos na batida. Só
-// funções puras; quem as chama é acabarOVideo.ts.
+// O que um vídeo com a luz de publicidade leva a mais: um recorte da textura a abrir, a câmara a andar devagar em todos os planos, e cortes
+// secos na batida. Só funções puras; quem as chama é acabarOVideo.ts.
+import { imagemDoPlano } from "../camaras/camaras.ts";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
-import type { Clip, Decisao, Projecto } from "../corte/projecto";
-import { comImagem, imagemDoClip } from "../imagem/doClip.ts";
+import type { Clip, Decisao, PlanoQueAbre, Projecto } from "../corte/projecto";
+import { comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
+import { medidasDoBruto } from "../imagem/medidas.ts";
 
 /** Quanto se aproxima ou recua num plano. Até 1,1 o motor deixa-o andar mesmo que o produto já esteja cortado (`imagem/realizar.rs`). */
 const DEVAGAR = 1.07;
@@ -16,6 +18,43 @@ export const alguemExplica = (p: Projecto): boolean => {
   const ditas = p.corte.transcricoes.flatMap((t) => t.palavras.filter((w) => clips.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)));
   return ditas.length >= VOZ_PALAVRAS;
 };
+
+// ── Abrir na textura (quem a procura e diz porquê é `imagem/textura.rs`) ──
+
+/** Espelho de `Abertura`. */
+export interface Abertura {
+  decisao: Decisao | null;
+  /** O que falta para se poder fazer; vazio = nada a dizer. */
+  falta: string;
+}
+/** Pelo nome (`DAQUI`): pode ser um recorte, ou só um pormenor já filmado que passou para a frente. */
+const eAbertura = (d: Decisao) => d.id.startsWith("abre-");
+export const temAbertura = (p: Projecto): boolean => p.ia.decisoes.some(eAbertura);
+/** O clip que é o recorte com que o vídeo abre, se o tem (`Ia::abre`, em `projecto/ia.rs`). */
+export const clipQueAbre = (p: Projecto): string | null => p.ia?.decisoes.filter((d) => d.estado === "feita" && d.abre).pop()?.abre?.clip_id ?? null;
+/** Desfeita, trancada, com outra câmara, ou com os planos trocados à mão, a abertura é de quem edita. */
+export function podeAbrirNaTextura(p: Projecto): boolean {
+  const abre = clipQueAbre(p);
+  const i = abre ? imagemDoClip(p, abre) : null;
+  return !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => eAbertura(d) && (d.trancada || d.estado !== "feita")) && !(i && i.movimento?.por !== "montagem");
+}
+
+/** A câmara do recorte e o sítio da luz; o resto do visual é o do plano de onde sai. */
+export function comPlanoQueAbre(p: Projecto, a: PlanoQueAbre): Projecto {
+  const comum = (c: Clip) => (c.bruto_id === a.trecho.bruto_id ? Math.min(c.saida_ms, a.trecho.fim_ms) - Math.max(c.entrada_ms, a.trecho.inicio_ms) : 0);
+  const pai = clipsDeVideo(p).filter((c) => c.id !== a.clip_id && comum(c) > 0).sort((x, y) => comum(y) - comum(x))[0];
+  const { rodas, curvas, uma_cor, nitidez, cantos, grao } = (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
+  return comImagem(p, a.clip_id, (i) => ({ ...i, rodas, curvas, uma_cor, nitidez, cantos, grao, movimento: a.movimento, produto: a.produto }));
+}
+
+/** Com esta abertura em vez da que a montagem lá tivesse posto. A linha do tempo monta-se a seguir (`mudarCorte`). */
+export function comAbertura(p: Projecto, d: Decisao | null): Projecto {
+  if (!podeAbrirNaTextura(p)) return p;
+  const q: Projecto = { ...p, ia: { ...p.ia, decisoes: [...p.ia.decisoes.filter((x) => !eAbertura(x)), ...(d ? [d] : [])] } };
+  return d?.abre ? comPlanoQueAbre(q, d.abre) : q;
+}
+
+// ── A luz e a câmara ──
 
 /** Onde está o produto em cada plano, medido na imagem. Mede-se em cada montagem: o trecho pode ser outro. */
 export const comProdutos = (p: Projecto, clips: Pick<Clip, "id">[], caixas: ([number, number, number, number] | null)[]): Projecto =>
@@ -38,22 +77,41 @@ export function semAsDaIa(p: Projecto): Projecto {
 
 /** Sem a câmara lenta de uma montagem de publicidade, quando o vídeo já não o é. */
 export const semCamaraLenta = (p: Projecto): Projecto =>
-  p.imagem.clips.filter((x) => x.movimento?.por === "montagem").reduce((q, x) => comImagem(q, x.clip_id, (i) => ({ ...i, movimento: null })), p);
+  p.imagem.clips.filter((x) => x.movimento?.por === "montagem" && x.clip_id !== clipQueAbre(p)).reduce((q, x) => comImagem(q, x.clip_id, (i) => ({ ...i, movimento: null })), p);
+
+/** A menos disto da borda do quadro (parte dele), o produto toca-lhe ou quase. Tanto como o que a câmara anda (`DEVAGAR`): o que sobra do lado livre chega. */
+const APERTADO = 0.07;
+
+/** Num eixo, onde está o produto (0 a 1 no bruto) e que parte do bruto se vê. Que lados estão apertados, e que ponto não anda. */
+function noEixo(de: number, tamanho: number, visto: number): { apertado: boolean; foco: number } {
+  const [inicio, fim] = [0.5 - visto / 2, 0.5 + visto / 2];
+  const [antes, depois] = [de - inicio < APERTADO * visto, fim - (de + tamanho) < APERTADO * visto];
+  // Com um lado apertado, esse fica quieto e anda o outro; com os dois, reparte-se.
+  const foco = antes && depois ? 0.5 : antes ? inicio : depois ? fim : de + tamanho / 2;
+  return { apertado: antes || depois, foco: Math.max(inicio, Math.min(fim, foco)) };
+}
 
 /**
- * A câmara a andar devagar em cada plano, à volta do produto: ora se aproxima, ora recua, e no último aproxima-se. Um movimento escolhido fica,
- * e um plano que alguém quis parado também. */
+ * A câmara a andar devagar em cada plano, à volta do produto. Se ele toca numa borda recua, e acaba com o quadro inteiro à vista; o último
+ * plano, que é a gama, também. Os outros alternam. Um movimento escolhido fica, e um plano que alguém quis parado também. */
 export function comCamaraLenta(p: Projecto): Projecto {
-  const clips = clipsDeVideo(p);
+  const abre = clipQueAbre(p);
+  const clips = clipsDeVideo(p).filter((c) => c.id !== abre);
   const decididos = new Set(p.ia.decisoes.filter((d) => d.trancada || d.estado === "desfeita").flatMap((d) => (d.movimento ? [d.movimento.clip_id] : [])));
+  let antes = "recuar"; // o recorte que abre o vídeo também recua
   return clips.reduce((q, c, k) => {
     const i = imagemDoClip(q, c.id);
     if ((i?.movimento && i.movimento.por !== "montagem") || i?.parada || decididos.has(c.id)) return q;
-    const foco: [number, number] = i?.produto ? [i.produto[0] + i.produto[2] / 2, i.produto[1] + i.produto[3] / 2] : [0.5, 0.5];
-    const tipo = (clips.length - 1 - k) % 2 === 0 ? "aproximar" : "recuar";
+    const [w, h] = [p.destino.largura, p.destino.altura];
+    const [bw, bh] = medidasDoBruto(p, imagemDoPlano(p, c).bruto_id);
+    const s = Math.max(w / bw, h / bh);
+    const [x, y, l, a] = i?.produto ?? [0.5, 0.5, 0, 0];
+    const [dx, dy] = [noEixo(x, l, w / (bw * s)), noEixo(y, a, h / (bh * s))];
+    const tipo = k === clips.length - 1 || dx.apertado || dy.apertado || antes === "aproximar" ? "recuar" : "aproximar";
+    antes = tipo;
     return comImagem(q, c.id, (i) => ({
       ...i,
-      movimento: { tipo, inicio_ms: 0, fim_ms: duracaoDoClip(c), quanto: DEVAGAR, foco, curva: SEMPRE_IGUAL, desfoque: false, porque: "A câmara anda devagar, como num anúncio.", por: "montagem" },
+      movimento: { tipo, inicio_ms: 0, fim_ms: duracaoDoClip(c), quanto: DEVAGAR, foco: [dx.foco, dy.foco], curva: SEMPRE_IGUAL, desfoque: false, porque: "A câmara anda devagar, como num anúncio.", por: "montagem" },
     }));
   }, p);
 }

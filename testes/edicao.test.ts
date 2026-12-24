@@ -127,6 +127,10 @@ test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", 
   // Montado outra vez, com ids novos: herda quem mostra o mesmo trecho; outro bruto não herda nada.
   const m = e.comClips(p, linha(clip("x", 200, 3000), { ...clip("y", 0, 900), bruto_id: "b" }), false);
   assert.deepEqual(m.imagem.clips, [efeitos("x", 1300)]);
+  // Dois clips a mostrar o mesmo (o recorte que abre um anúncio e o plano de onde sai): dividido, cada bocado fica com o do clip onde estava.
+  const dois = { ...projecto(linha(clip("r", 1000, 2500), clip("p", 0, 4000))), imagem: { clips: [efeitos("r"), { ...efeitos("p"), nitidez: 20 }] } } as unknown as Projecto;
+  const nitidez = (ms: number) => e.comClips(dois, e.dividir(e.clipsDeVideo(dois), ms, () => "n")!, true).imagem.clips.find((x) => x.clip_id === "n")?.nitidez;
+  assert.deepEqual([nitidez(700), nitidez(1500 + 1700)], [10, 20]);
   // Mudar só a imagem entra no desfazer.
   assert.equal(e.iguais(e.fatiaDe(p), e.fatiaDe({ ...p, imagem: { clips: [] } })), false);
 });
