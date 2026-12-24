@@ -450,7 +450,7 @@ mod testes {
         let perto = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 6);
         let (rosa, cinza, verde) = ([0xE6, 0x0F, 0x7D], [0x80; 3], [0, 255, 0]);
         for (i, y, esperada, oque) in [
-            (0, 400, cinza, "a abertura entra devagar"), (30, 400, rosa, "abertura à vista"), (30, 1300, cinza, "ainda sem nome"),
+            (0, 400, rosa, "a abertura já está inteira na primeira imagem, que fica de capa"), (30, 400, rosa, "abertura à vista"), (30, 1300, cinza, "ainda sem nome"),
             (50, 400, cinza, "a abertura saiu"), (90, 1300, rosa, "nome à vista"), (90, 800, cinza, "o resto fica livre"),
             (130, 800, verde, "fecho"), (149, 400, verde, "a última imagem ainda é o fecho"),
             (0, 1800, rosa, "a marca pequena está desde a primeira imagem"), (55, 1800, rosa, "e continua"), (90, 1800, cinza, "menos com o nome"),
@@ -458,8 +458,8 @@ mod testes {
         ] {
             assert!(perto(cor(i, y), esperada), "{oque}: imagem {i}, altura {y}: {:?}", cor(i, y));
         }
-        // A meio da entrada: entre o cinzento e o rosa.
-        let meio = cor(6, 420)[1];
+        // O nome entra devagar: a meio da entrada está entre o cinzento e o rosa.
+        let meio = cor(66, 1320)[1];
         assert!((0x25..0x70).contains(&meio), "a entrada não é suave: {meio}");
         std::fs::remove_dir_all(pasta).unwrap();
     }
