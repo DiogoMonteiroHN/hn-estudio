@@ -186,3 +186,12 @@ export function relogio(ms: number): string {
   const dois = (n: number) => String(n).padStart(2, "0");
   return `${Math.floor(c / 6000)}:${dois(Math.floor(c / 100) % 60)},${dois(c % 100)}`;
 }
+
+/** Mais do que isto entre ler o vídeo e acertar o som não é demora a desenhar: é o visor parado. */
+const DEMORA_MAXIMA_MS = 200;
+
+/**
+ * Onde vai o vídeo agora, sabendo que ia em `t` quando se leu (`lidoEm`, no mesmo relógio que `agora`). O som acerta-se depois de o ecrã se
+ * desenhar, e nesse tempo os dois andaram: sem contar com ele, a música parecia adiantada e ficava sempre atrasada, mais num computador lento.
+ */
+export const instanteAgora = (t: number, lidoEm: number, agora: number): number => t + Math.min(DEMORA_MAXIMA_MS, Math.max(0, agora - lidoEm));

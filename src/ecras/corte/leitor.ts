@@ -2,7 +2,7 @@
 // Há dois <video>: um toca e o outro já está parado na entrada do pedaço seguinte, para a passagem não se notar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Mestre } from "../camaras/somDaAula"; // várias câmaras
-import { andamentoAoTocar, duracaoDoPedaco, duracaoTotal, fimNoBruto, imagemEm, inicios, noPedacoEm, ondeEsta, type Pedaco } from "./visorTempo";
+import { andamentoAoTocar, duracaoDoPedaco, duracaoTotal, fimNoBruto, imagemEm, inicios, instanteAgora, noPedacoEm, ondeEsta, type Pedaco } from "./visorTempo";
 
 interface Estado {
   url: string | null;
@@ -37,6 +37,7 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
   const activoRef = useRef<0 | 1>(0);
   const indiceRef = useRef(0);
   const tRef = useRef(0);
+  const lidoEm = useRef(0);
   const tocarRef = useRef(false);
   const [activo, setActivo] = useState<0 | 1>(0);
   const [t, setT] = useState(0);
@@ -70,8 +71,11 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
 
   const porTempo = (ms: number) => {
     tRef.current = ms;
+    lidoEm.current = performance.now();
     setT(ms);
   };
+  /** O instante a tocar neste momento, e não o do último desenho: é por ele que a música e os outros sons se acertam. */
+  const agora = useCallback(() => (tocarRef.current ? instanteAgora(tRef.current, lidoEm.current, performance.now()) : tRef.current), []);
   const porATocar = (v: boolean) => {
     tocarRef.current = v;
     setATocar(v);
@@ -403,5 +407,5 @@ export function useLeitor(pedacos: Pedaco[], urlDe: (brutoId: string) => string 
     },
   });
 
-  return { t, total, activo, aTocar, aEsperar, erro, indice: indiceAgora, inicios: ini, propsDoVideo, irPara, tocar, parar, preparar, largar };
+  return { t, total, activo, aTocar, aEsperar, erro, indice: indiceAgora, inicios: ini, propsDoVideo, irPara, tocar, parar, preparar, largar, agora };
 }

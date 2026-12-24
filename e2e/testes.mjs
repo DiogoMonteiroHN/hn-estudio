@@ -1424,7 +1424,7 @@ async function testarRitmo(browser, passo, foto, pastaExportar) {
   await passo("ritmo: a música toca certa com o vídeo", async () => {
     await esperarTexto(browser, "Volume da música aproximado", 60_000, "a música não ficou pronta para o visor");
     const m = await musicaContraOVideo(browser);
-    console.log(`[ritmo] desvio da música no visor: mediana ${m.meio} ms, pior ${m.pior} ms (${m.imagens} imagens, ${m.porSegundo} por segundo)`);
+    console.log(`[ritmo] desvio da música no visor: mediana ${m.meio} ms (${m.comSinal < 0 ? "atrás" : "à frente"}), pior ${m.pior} ms (${m.imagens} imagens, ${m.porSegundo} por segundo)`);
     if (m.paradas > 0) throw new Error(`o vídeo tocava e a música não, em ${m.paradas} de ${m.imagens} imagens`);
     if (m.paragens > 3) throw new Error(`a música parou e recomeçou ${m.paragens} vezes com o vídeo a tocar`);
     if (!(m.meio <= 60)) throw new Error(`a música anda a ${m.meio} ms do vídeo`);
@@ -1690,12 +1690,13 @@ async function musicaContraOVideo(browser) {
     const c = clips[x.pedaco];
     if (!c || x.video < c.entrada_ms - 45 || x.video > c.saida_ms + 45) return [];
     const t = c.posicao_ms + (x.video - c.entrada_ms) / c.velocidade;
-    return t > 1000 ? [{ ...x, t, desvio: Math.abs(x.musica - t) }] : [];
+    return t > 1000 ? [{ ...x, t, anda: x.musica - t, desvio: Math.abs(x.musica - t) }] : [];
   });
   if (v.length < 5 || v.at(-1).t - v[0].t < 3000) throw new Error(`não se viu o vídeo a tocar com a música: ${v.length} imagens de ${log.length}, ${clips.length} planos`);
   const desvios = v.map((x) => x.desvio).sort((x, y) => x - y);
+  const andam = v.map((x) => x.anda).sort((x, y) => x - y);
   return {
-    imagens: v.length, porSegundo: Math.round((1000 * (v.length - 1)) / (v.at(-1).agora - v[0].agora)), paradas: v.filter((x) => x.parada).length, paragens,
+    imagens: v.length, porSegundo: Math.round((1000 * (v.length - 1)) / (v.at(-1).agora - v[0].agora)), paradas: v.filter((x) => x.parada).length, paragens, comSinal: Math.round(andam[andam.length >> 1]),
     meio: Math.round(desvios[desvios.length >> 1]), pior: Math.round(desvios.at(-1)), longe: desvios.filter((d) => d > 350).length, volume: Math.max(...v.map((x) => x.volume)),
   };
 }

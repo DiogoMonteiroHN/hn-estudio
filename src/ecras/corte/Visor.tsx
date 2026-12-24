@@ -117,10 +117,10 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   // Sem imagem para mostrar aqui (cópia por acabar), o som também espera.
   useEffect(() => aula.acompanhar(t, aTocar && varias && ve), [aula.acompanhar, t, aTocar, varias, ve, somDaAula, urlDe]);
   const blocos = useLegendas(projecto);
-  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, total, aTocar, ligada: !trecho, prontas, volume: resto }); // F2
-  const propsDosSons = useTocarSons(sons.tocador, t, aTocar, !trecho);
+  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, agora: leitor.agora, total, aTocar, ligada: !trecho, prontas, volume: resto }); // F2
+  const propsDosSons = useTocarSons(sons.tocador, t, leitor.agora, aTocar, !trecho);
   useTocarOQueSeExperimenta(aOuvir.x, aOuvir.x?.musica ? musica.pronta : sons.pronta, leitor);
-  useTocarDesenho(desenho.tocador, t, aTocar); // ritmo
+  useTocarDesenho(desenho.tocador, t, leitor.agora, aTocar); // ritmo
 
   // As miniaturas da linha do tempo tiram-se das mesmas cópias.
   useEffect(() => {

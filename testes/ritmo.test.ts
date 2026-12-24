@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { instanteAgora } from "../src/ecras/corte/visorTempo.ts";
 
 const pasta = mkdtempSync(join(tmpdir(), "hn-ritmo-"));
 let r: any;
@@ -148,6 +149,24 @@ test("a música que arranca 0,1 s atrasada está no sítio ao fim de um segundo,
     assert.ok(Math.abs(falta) <= (Math.abs(inicio) > 0.15 ? 0.06 : 0.03) && falta * inicio >= 0, `de ${inicio} s ficou a ${falta}`);
   }
   assert.equal(m.velocidadeDaMusica(0.01), 1);
+});
+
+test("a música acerta com o vídeo mesmo quando o ecrã demora a desenhar", () => {
+  /** Ao fim de 4 s: o vídeo e a música andam sempre, e o acerto só corre `demora` ms depois de se ler o vídeo. */
+  const ficaA = (demora: number, conta: boolean) => {
+    let [video, musica, ritmo] = [0, -100, 1];
+    const passa = (ms: number) => { video += ms; musica += ms * ritmo; };
+    for (let i = 0; i < 100; i++) {
+      const lido = video;
+      passa(demora);
+      ritmo = m.velocidadeDaMusica(((conta ? instanteAgora(lido, 0, demora) : lido) - musica) / 1000);
+      passa(40 - demora);
+    }
+    return Math.round(musica - video);
+  };
+  for (const demora of [0, 15, 35]) assert.ok(Math.abs(ficaA(demora, true)) <= 20, `com ${demora} ms ficou a ${ficaA(demora, true)}`);
+  assert.ok(ficaA(35, false) < -45, "sem contar com a demora ficava atrás");
+  assert.deepEqual([instanteAgora(1000, 50, 90), instanteAgora(1000, 90, 50), instanteAgora(1000, 0, 9000)], [1040, 1000, 1200]);
 });
 
 test("objectivo: por definir não propõe nada; com objectivo, os planos bons para abrir vêm à frente", () => {

@@ -88,6 +88,8 @@ export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" |
 export function useMusicaNoVisor(o: {
   projecto: Projecto;
   t: number;
+  /** O instante a tocar neste momento: `t` é o do último desenho. */
+  agora: () => number;
   total: number;
   aTocar: boolean;
   /** Falso ao ver o trecho de uma sugestão: aí não há música. */
@@ -97,7 +99,7 @@ export function useMusicaNoVisor(o: {
   /** Quanto baixa debaixo de uma voz solta (0 a 1). */
   volume?: (t: number) => number;
 }) {
-  const { projecto, t, total, aTocar, ligada, prontas, volume } = o;
+  const { projecto, t, agora, total, aTocar, ligada, prontas, volume } = o;
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
   const { voz_db } = projecto.som;
@@ -150,8 +152,8 @@ export function useMusicaNoVisor(o: {
       return;
     }
     a.volume = volumeEm(musica, dados, t, total) * (volume?.(t) ?? 1);
-    return seguirOVisor(a, (musica.inicio_no_ficheiro_ms + t) / 1000);
-  }, [t, total, aTocar, ligada, musica, dados, url]);
+    return seguirOVisor(a, (musica.inicio_no_ficheiro_ms + agora()) / 1000);
+  }, [t, agora, total, aTocar, ligada, musica, dados, url]);
 
   const props = {
     ref: audio,

@@ -69,7 +69,7 @@ export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas
 }
 
 /** Acompanha o relógio do visor. À parte, porque o leitor precisa primeiro de saber quanto baixa debaixo de uma voz. */
-export function useTocarSons({ audio, url, ganho }: ReturnType<typeof useSonsNoVisor>["tocador"], t: number, aTocar: boolean, ligada: boolean) {
+export function useTocarSons({ audio, url, ganho }: ReturnType<typeof useSonsNoVisor>["tocador"], t: number, agora: () => number, aTocar: boolean, ligada: boolean) {
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
@@ -78,7 +78,7 @@ export function useTocarSons({ audio, url, ganho }: ReturnType<typeof useSonsNoV
       return;
     }
     a.volume = ganho;
-    return seguirOVisor(a, t / 1000);
-  }, [audio, url, ganho, t, aTocar, ligada]);
+    return seguirOVisor(a, agora() / 1000);
+  }, [audio, url, ganho, t, agora, aTocar, ligada]);
   return { ref: audio, src: url, preload: "auto" as const, className: "visor-sons" };
 }

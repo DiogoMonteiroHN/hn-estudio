@@ -70,7 +70,7 @@ export function useDesenhoNoVisor(o: { projecto: Projecto; ligada: boolean; pron
   return { props, nota: erro ? `O som dos cortes não se ouve no visor: ${erro}.` : null, largar, resto, tocador: { audio, url, ligada } };
 }
 
-export function useTocarDesenho({ audio, url, ligada }: ReturnType<typeof useDesenhoNoVisor>["tocador"], t: number, aTocar: boolean) {
+export function useTocarDesenho({ audio, url, ligada }: ReturnType<typeof useDesenhoNoVisor>["tocador"], t: number, agora: () => number, aTocar: boolean) {
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
@@ -78,6 +78,6 @@ export function useTocarDesenho({ audio, url, ligada }: ReturnType<typeof useDes
       a.pause();
       return;
     }
-    return seguirOVisor(a, t / 1000);
-  }, [audio, t, aTocar, ligada, url]);
+    return seguirOVisor(a, agora() / 1000);
+  }, [audio, t, agora, aTocar, ligada, url]);
 }
