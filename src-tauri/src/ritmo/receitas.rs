@@ -143,6 +143,10 @@ fn vestir(p: &mut Projecto, antes: &Visual) {
         if ids.contains(&c.id) && (c.cor_a_aplicar().is_none() || c.cor == antes.cor) {
             c.cor = novo.cor;
         }
+        // A cor de quem fala por baixo, que volta com ele.
+        if let Some(x) = c.por_cima.as_mut().filter(|x| x.cor.is_none() || x.cor == antes.cor) {
+            x.cor = novo.cor;
+        }
     }
     for id in ids {
         let actual = imagem_do_clip(p, &id);
@@ -246,7 +250,7 @@ mod testes {
     use crate::projecto::{novo, Limpeza};
 
     fn clip(id: &str, ms: i64, cor: Option<AjusteDeCor>) -> Clip {
-        Clip { id: id.into(), bruto_id: "a".into(), entrada_ms: 0, saida_ms: ms, posicao_ms: 0, velocidade: 1.0, cor, camara: None }
+        Clip { id: id.into(), bruto_id: "a".into(), entrada_ms: 0, saida_ms: ms, posicao_ms: 0, velocidade: 1.0, cor, camara: None, por_cima: None }
     }
     fn quente(t: f64) -> Option<AjusteDeCor> {
         Some(AjusteDeCor { temperatura: t, ..Default::default() })

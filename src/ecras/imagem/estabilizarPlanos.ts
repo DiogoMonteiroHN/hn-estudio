@@ -1,12 +1,12 @@
 // Imagem · O trabalho de estabilizar, fora do ecrã: continua ao mudar de plano, de separador ou de peça.
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { imagemDoPlano } from "../camaras/camaras";
+import { imagemDoPlano, imagensSeguidas } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import type { Clip, Estabilizacao, Projecto } from "../corte/projecto";
-import { cobreOPlano, comMedidos, comNivel, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
-import { comImagem, imagemDoClip } from "./doClip";
+import { cobreOPlano, comMedida, comMedidos, comNivel, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
+import { imagemDoClip } from "./doClip";
 
 export interface AEstabilizar {
   /** O plano que se está a medir; `null` = parado. */
@@ -50,7 +50,7 @@ const existeEm = (p: Projecto) => (id: string, bruto: string) => {
 /** Um plano. Só se mede se ainda não se mediu, ou se o plano cresceu para fora do que se mediu. */
 export async function estabilizarPlano(p: Projecto, caminho: string, clip: Clip, nivel: Nivel | null): Promise<void> {
   if (ler(p.id).clip_id) return;
-  const visto = imagemDoPlano(p, clip);
+  const visto = imagensSeguidas(p).find((x) => x.clips.some((c) => c.id === clip.id))?.visto ?? imagemDoPlano(p, clip);
   const nome = nivel ? "Estabilizar o plano" : "Tirar a estabilização";
   try {
     let e = medidaDe(imagemDoClip(p, clip.id), visto);
@@ -60,7 +60,7 @@ export async function estabilizarPlano(p: Projecto, caminho: string, clip: Clip,
     }
     if (!e) return;
     const certa = e;
-    await edicaoDe(caminho, p.id).editar(nome, (q) => (existeEm(q)(clip.id, certa.bruto_id) ? comImagem(q, clip.id, comNivel(certa, nivel, "davi")) : q));
+    await edicaoDe(caminho, p.id).editar(nome, (q) => (existeEm(q)(clip.id, certa.bruto_id) ? comMedida(q, clip.id, comNivel(certa, nivel, "davi")) : q));
     mudar(p.id, NADA);
   } catch (x) {
     mudar(p.id, { ...NADA, nota: `Não consegui estabilizar: ${String(x)}`, nota_de: clip.id });
@@ -73,15 +73,15 @@ export function pararDeEstabilizar(id: string) {
 
 /** Mede os planos todos e estabiliza os que tremem. Devolve quantos estabilizou agora, quantos tremem sem se conseguir tratar, e quantos não se mediram: desses não se sabe. */
 export async function estabilizarTodos(p: Projecto, caminho: string, por: "ia" | "davi", parou: () => boolean = () => false): Promise<{ firmes: number; aTremer: number; porMedir: number }> {
-  if (ler(p.id).clip_id) return { firmes: 0, aTremer: 0, porMedir: porMedir(p, clipsDeVideo(p).map((clip) => ({ clip, visto: imagemDoPlano(p, clip) }))).length };
-  const lista = porMedir(p, clipsDeVideo(p).map((clip) => ({ clip, visto: imagemDoPlano(p, clip) })));
+  if (ler(p.id).clip_id) return { firmes: 0, aTremer: 0, porMedir: porMedir(p, imagensSeguidas(p)).length };
+  const lista = porMedir(p, imagensSeguidas(p));
   if (lista.length === 0) {
     mudar(p.id, { ...NADA, nota: "Os planos já estavam todos vistos. Os de mais de um minuto escolhem-se um a um." });
     return { firmes: 0, aTremer: 0, porMedir: 0 };
   }
   const medidos: { clip_id: string; e: Estabilizacao }[] = [];
   let falhas = 0;
-  for (const [k, { clip, visto }] of lista.entries()) {
+  for (const [k, { clips: [clip], visto }] of lista.entries()) {
     if (ler(p.id).aParar || parou()) break;
     mudar(p.id, { clip_id: clip.id, feitos: k, total: lista.length, nota: null, nota_de: null });
     try {

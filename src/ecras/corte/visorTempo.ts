@@ -13,7 +13,13 @@ export interface Pedaco {
   clip_id?: string;
   /** Quando muda de velocidade a meio: o caminho, feito em `imagem/tempo.rs`. */
   tempo?: Tempo;
+  /** A imagem é a do pedaço de antes a andar: um plano por cima de quem fala que atravessa um corte. */
+  continua?: boolean;
 }
+
+/** Marca os que continuam a imagem do de antes, como `imagens_de` em `camaras/mod.rs`. `ps`: os que se vêem. */
+export const continuaDe = (ps: Pedaco[], porCima: (p: Pedaco) => boolean): Pedaco[] =>
+  ps.map((p, i) => (i > 0 && porCima(p) && porCima(ps[i - 1]) && ps[i - 1].bruto_id === p.bruto_id && ps[i - 1].saida_ms === p.entrada_ms ? { ...p, continua: true } : p));
 
 /** Espelho de `Tempo` em `imagem/tempo.rs`: [instante no plano, instante que se mostra], ligados por rectas. */
 export type Tempo = [number, number][];
@@ -162,7 +168,8 @@ export const numeroDaImagem = (t: number, fps: number) => Math.floor((t * fps) /
 
 /**
  * O que o vídeo final mostra na imagem do instante `t`: a mesma regra da exportação (`contas`, em `corte/exportar.rs`). Um
- * plano começa na imagem mais próxima do início dele, e do bruto vê-se o último fotograma que já passou.
+ * plano começa na imagem mais próxima do início dele, e do bruto vê-se o último fotograma que já passou. A primeira imagem nunca é de
+ * antes da entrada, a não ser que o plano continue a do de antes (`no_bruto`).
  */
 export function imagemEm(ps: Pedaco[], t: number, fps: number): { indice: number; no_bruto_ms: number } | null {
   if (ps.length === 0) return null;
@@ -171,7 +178,8 @@ export function imagemEm(ps: Pedaco[], t: number, fps: number): { indice: number
   let indice = 0;
   while (indice + 1 < ps.length && Math.round((comecos[indice + 1] * fps) / 1000) <= n) indice++;
   const p = ps[indice];
-  return { indice, no_bruto_ms: Math.min(fimNoBruto(p) - 1, noBrutoEm(p, Math.max(0, (n * 1000) / fps - comecos[indice]))) + FOLGA_DO_INSTANTE_MS };
+  const ms = (n * 1000) / fps - comecos[indice];
+  return { indice, no_bruto_ms: Math.min(fimNoBruto(p) - 1, noBrutoEm(p, p.continua ? ms : Math.max(0, ms))) + FOLGA_DO_INSTANTE_MS };
 }
 
 /** Uma imagem do vídeo final para a frente ou para trás: o que se vê muda sempre como lá vai sair. */

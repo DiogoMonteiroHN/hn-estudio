@@ -231,7 +231,7 @@ export interface PlanoVisto {
 
 export interface Decisao {
   id: string;
-  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `enquadramento`, `velocidade` ou `falta`. */
+  /** `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`, `enquadramento`, `velocidade`, `por_cima` ou `falta`. */
   area: string;
   titulo: string;
   viu: string;
@@ -264,6 +264,16 @@ export interface Decisao {
   falta?: { clip_id: string; que: string; trecho: { bruto_id: string; inicio_ms: number; fim_ms: number } | null; texto: string };
   /** Área `corte`: o pormenor que abre o vídeo (`imagem/textura.rs`). Vale enquanto `estado` for `feita`. */
   abre?: PlanoQueAbre;
+  /** Área `por_cima`: o que se mostra enquanto se fala. Os tempos de fora são os do bruto do som. */
+  por_cima?: PedidoPorCima;
+}
+
+/** Espelho de `PedidoPorCima` em `projecto/ia.rs`. */
+export interface PedidoPorCima {
+  bruto_id: string;
+  inicio_ms: number;
+  fim_ms: number;
+  de: { bruto_id: string; inicio_ms: number; fim_ms: number };
 }
 
 /** Espelho de `PlanoQueAbre` em `projecto/ia.rs`: um recorte apertado de um plano, antes de todos os outros. */
@@ -780,6 +790,18 @@ export interface Clip {
   cor?: AjusteDeCor | null;
   /** Que câmara se vê, numa aula com várias; sem isto, a que dá o som. Lê-se com `imagemDoPlano` (ecras/camaras). */
   camara?: string | null;
+  /** O que se vê por cima de quem fala (o som continua a ser o de `bruto_id`). Ganha à câmara. Lê-se com `imagemDoPlano`. */
+  por_cima?: PorCima | null;
+}
+
+/** Espelho de `PorCima` em `projecto/modelo.rs`. */
+export interface PorCima {
+  bruto_id: string;
+  /** Onde começa neste ficheiro; anda sempre à velocidade normal. */
+  inicio_ms: number;
+  /** O plano de quem fala que está por baixo, e a cor dele: voltam os dois quando se tira. */
+  plano?: string;
+  cor?: AjusteDeCor | null;
 }
 
 /** Ajuste simples de cor, por cima do Rec.709 (contas em corDoClip.ts e corte/cor.rs, iguais). */

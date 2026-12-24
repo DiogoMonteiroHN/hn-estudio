@@ -227,7 +227,7 @@ fn acertar_o_corte(q: &mut Projecto) {
     let regras = crate::ia::objectivo::afinacao(q);
     q.corte.sugestoes = sugerir::sugerir(q, &regras);
     if !q.linha_do_tempo.editada_a_mao {
-        q.linha_do_tempo = sugerir::montar_linha_do_tempo(q, &regras);
+        q.linha_do_tempo = crate::ia::por_cima::montada(q, &regras);
     }
 }
 

@@ -565,7 +565,7 @@ pub fn corte_sugerir(projecto: Projecto) -> Vec<Sugestao> {
 /// Linha do tempo com as sugestões aceites.
 #[tauri::command]
 pub fn corte_montar(projecto: Projecto) -> LinhaDoTempo {
-    sugerir::montar_linha_do_tempo(&projecto, &objectivo::afinacao(&projecto))
+    crate::ia::por_cima::montada(&projecto, &objectivo::afinacao(&projecto))
 }
 
 #[derive(Serialize)]

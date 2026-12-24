@@ -115,6 +115,10 @@ test("avisa da licença por escrever e da imagem feita com IA, só do que está 
   assert.equal(r.avisosDasFontes(q).length, 2);
   q.linha_do_tempo.faixas[1].mudo = true;
   assert.equal(r.avisosDasFontes(q).length, 1);
+  // O «Outro» passa a ver-se por cima, sem se ouvir: também pede licença e rótulo.
+  q.linha_do_tempo.faixas[0].clips[0].por_cima = { bruto_id: "b", inicio_ms: 0 };
+  assert.match(r.avisosDasFontes(q)[0], /«Outro» não tem licença escrita/);
+  assert.match(r.avisosDasFontes(q)[1], /\(«Neve», «Outro»\)/);
 });
 
 test("uma origem que já não se escolhe continua à vista no ficheiro que a tem, e só nele", () => {

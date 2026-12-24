@@ -52,6 +52,9 @@ pub struct Ficha {
     pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
+    /// Quanto do trabalho se mostra por cima de quem fala (`por_cima.rs`); sem isto, nada.
+    #[serde(default)]
+    pub por_cima: Option<PorCimaDaFicha>,
     /// Sem ninguém a explicar, monta-se como um anúncio (`publicidade.rs`).
     #[serde(default)]
     pub publicidade: Option<super::publicidade::Publicidade>,
@@ -70,6 +73,16 @@ pub struct Versao {
     /// É a que se monta como um anúncio (`publicidade`). As outras têm a intenção delas.
     #[serde(default)]
     pub anuncio: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PorCimaDaFicha {
+    /// A duração mínima e a máxima de cada plano.
+    pub dura_ms: [i64; 2],
+    /// Que parte da fala pode ficar tapada, no máximo (0 a 1).
+    pub parte: f64,
+    /// Quanto tempo se vê a cara entre dois.
+    pub cara_ms: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]

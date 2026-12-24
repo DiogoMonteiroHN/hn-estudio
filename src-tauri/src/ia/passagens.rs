@@ -115,7 +115,7 @@ pub fn material(p: &Projecto, a: &Afinacao) -> Material {
     let p = &limpo(p);
     let clips = clips_de_video(p);
     let ficha = objectivo::do_projecto(p);
-    let vistos: Vec<Clip> = clips.iter().map(|c| crate::camaras::imagem(p, c)).collect();
+    let vistos = crate::camaras::imagens_de(p, &clips);
     // Onde caberia uma transição, segundo quem a desenha: põe-se uma em todos os cortes e vê-se quais saem.
     let mut q = p.clone();
     q.imagem.transicoes = clips.iter().skip(1).map(|c| Transicao { clip_id: c.id.clone(), codigo: "foco".into(), duracao_ms: 600, ..Default::default() }).collect();
@@ -128,6 +128,10 @@ pub fn material(p: &Projecto, a: &Afinacao) -> Material {
         aos_ms += entra.duracao_ms();
         // O som continua: é uma troca de câmara, ou um plano partido. Aí é sempre corte seco.
         if sai.bruto_id == entra.bruto_id && (entra.entrada_ms - sai.saida_ms).abs() < FOLGA_MS {
+            continue;
+        }
+        // Um plano por cima de quem fala entra e sai em corte seco, e não se põe outro no meio dele.
+        if sai.por_cima.is_some() || entra.por_cima.is_some() {
             continue;
         }
         if a_meio(p, &sai.bruto_id, sai.saida_ms, a) || a_meio(p, &entra.bruto_id, entra.entrada_ms, a) {

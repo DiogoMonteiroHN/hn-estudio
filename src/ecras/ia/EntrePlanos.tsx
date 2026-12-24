@@ -1,4 +1,5 @@
-// «O que a IA fez»: que câmara se vê, onde há uma transição e o que falta entre dois planos. Só a pedido, com o custo antes.
+// «O que a IA fez»: que câmara se vê, o que se vê por cima de quem fala, onde há uma transição e o que falta entre dois planos. O que se
+// paga é só a pedido, com o custo antes.
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { Botao } from "../base/componentes";
@@ -12,10 +13,10 @@ import { pedirAmbiente, useEnvatoAVista } from "../envato/pedido"; // Envato
 import { nomeDaPassagem } from "../imagem/transicoes"; // imagem
 import type { NoMontar } from "../montar/contexto";
 import { enquadrar } from "./acabarOsPlanos";
-import { iaCamaras, iaCamarasCusto, iaCamarasDesfazer, iaPassagens, iaPassagensCusto, type ProgressoDaIa } from "./api";
+import { iaCamaras, iaCamarasCusto, iaCamarasDesfazer, iaPassagens, iaPassagensCusto, iaPorCima, iaPorCimaDesfazer, type Postos, type ProgressoDaIa } from "./api";
 import { trancar } from "./decisoes";
 import { useDisponivel } from "./disponivel";
-import { antesDe, clipDaEscolha, comEscolhas, comoEsta, porAcertar, porFalta, semFalta, trocarEnquadramento, trocarNoPlano, trocarPassagem } from "./passagens";
+import { antesDe, clipDaEscolha, comEscolhas, comoEsta, comPostos, porAcertar, porFalta, semFalta, trocarEnquadramento, trocarNoPlano, trocarPassagem } from "./passagens";
 import { fichaDe } from "./fichas";
 import { dolares } from "./planos";
 import "./ia.css";
@@ -171,6 +172,56 @@ export function CamarasDaIa(m: NoMontar) {
         </details>
       )}
       <Pedir x={x} nome="Escolher as câmaras com a IA" outraVez={escolhas.length > 0} espera="A IA está a escolher as câmaras. Demora menos de um minuto." />
+      {erro && <p className="corte-aviso" role="alert">{erro}</p>}
+    </section>
+  );
+}
+
+/** Onde calha no vídeo a fala por cima da qual este plano vai; `undefined` se saiu. */
+function ondeEntra(p: Projecto, d: Decisao): number | undefined {
+  const x = d.por_cima;
+  const c = x && (clipsDeVideo(p).find((k) => d.clip_ids.includes(k.id)) ?? clipsDeVideo(p).find((k) => k.bruto_id === x.bruto_id && k.entrada_ms < x.fim_ms && k.saida_ms > x.inicio_ms));
+  return c && c.posicao_ms + Math.max(0, x.inicio_ms - c.entrada_ms) / c.velocidade;
+}
+
+export function PorCimaDaIa(m: NoMontar) {
+  const { projecto, edicao } = m;
+  const [erro, setErro] = useState<string | null>(null);
+  const escolhas = projecto.ia.decisoes.filter((d) => d.area === "por_cima" && ondeEntra(projecto, d) !== undefined).sort((a, b) => ondeEntra(projecto, a)! - ondeEntra(projecto, b)!);
+  if (escolhas.length === 0) return null;
+  const porPor = escolhas.some((d) => d.estado === "proposta");
+  const fazer = async (nome: string, f: (p: Projecto) => Promise<Postos>) => {
+    setErro(null);
+    let avisos: string[] = [];
+    try {
+      await edicao.transformar(nome, async (p) => {
+        const x = await f(p);
+        avisos = x.avisos;
+        return comPostos(p, x);
+      });
+      if (avisos.length > 0) setErro(avisos.join(" "));
+    } catch (e) {
+      setErro(`Não ficou feito: ${String(e)}`);
+    }
+  };
+  return (
+    <section className="cartao corte-pilha" aria-label="Os planos por cima de quem fala">
+      <div className="corte-pilha-curta">
+        <h2>Por cima de quem fala</h2>
+        <span className="mut pequeno">Ouve-se a pessoa e vê-se aquilo de que ela fala. O som não muda.</span>
+      </div>
+      <ul className="ia-planos">
+        {escolhas.map((d) => {
+          const [fora, feita] = [d.estado === "desfeita", d.estado === "feita"];
+          return (
+            <Linha key={d.id} d={d} titulo={`${d.titulo}, aos ${duracao(ondeEntra(projecto, d)!)}`} fora={fora} marca={fora ? "Desfeito" : !feita ? "Por pôr" : d.trancada ? "Trancado" : undefined} aos_ms={ondeEntra(projecto, d)}>
+              {(fora || feita) && <Botao onClick={() => void fazer(fora ? `Voltar a: ${d.titulo}` : `Desfazer: ${d.titulo}`, (p) => iaPorCimaDesfazer(p, d.id))}>{fora ? "Voltar a pôr" : "Desfazer"}</Botao>}
+              {feita && <Trancar d={d} m={m} />}
+            </Linha>
+          );
+        })}
+      </ul>
+      {porPor && <div className="corte-linha"><Botao onClick={() => void fazer("Pôr planos por cima de quem fala", iaPorCima)}>Pôr os que faltam</Botao></div>}
       {erro && <p className="corte-aviso" role="alert">{erro}</p>}
     </section>
   );

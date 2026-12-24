@@ -10,7 +10,7 @@ const clip = (id: string, dura = 2000) => ({ id, bruto_id: "b", entrada_ms: 1000
 const e = (tremor: number, mais: Partial<Estabilizacao> = {}): Estabilizacao => ({
   ligada: false, forca: 0, bruto_id: "b", pontos: Array.from({ length: 61 }, (_, i) => [1000 + i * 33.33, 0, 0, 0]), tremor, qualidade: "boa", por: "", ...mais,
 });
-const vazio = { imagem: { clips: [] } } as unknown as Projecto;
+const vazio = { imagem: { clips: [] }, linha_do_tempo: { faixas: [] } } as unknown as Projecto;
 
 test("só se liga sozinho no que treme, e o que o Davi escolheu fica", () => {
   const existe = (id: string) => id !== "saiu";
@@ -24,7 +24,7 @@ test("só se liga sozinho no que treme, e o que o Davi escolheu fica", () => {
   // O caminho medido guarda-se mesmo desligado: escolher depois é na hora.
   assert.ok(medidaDe(de("quieto"), clip("quieto")));
   const q = comImagem(p, "treme", comNivel(e(0.6), null, "davi"));
-  const faltam = (x: Projecto, ...c: Clip[]) => porMedir(x, c.map((k) => ({ clip: k, visto: k }))).map((k) => k.clip.id);
+  const faltam = (x: Projecto, ...c: Clip[]) => porMedir(x, c.map((k) => ({ clips: [k], visto: k }))).map((k) => k.clips[0].id);
   assert.deepEqual(faltam(q, clip("treme", 9000), clip("quieto"), clip("novo"), clip("aula", 120_000)), ["novo"]);
   assert.deepEqual(faltam(q, clip("liso")), ["liso"], "o que não se percebeu mede-se outra vez");
   assert.equal(estaFirme(imagemDoClip(q, "treme")), false);

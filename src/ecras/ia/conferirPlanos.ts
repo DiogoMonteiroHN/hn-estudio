@@ -1,6 +1,8 @@
 // Conferir antes de desmontar (Filmar) e verificação final (Entregar). Só funções puras, sem IA nem custo.
 import type { Clip, Projecto } from "../corte/projecto";
+import { oQueSeVe } from "../camaras/camaras.ts";
 import type { ListaDePlanos } from "../claquete/tipos";
+import { soTapa } from "../corte/edicao.ts";
 import type { EstadoDoBruto } from "./api";
 import { faltaDizer, type Ficha } from "./objectivos.ts";
 import { jaSePergunta, juizo } from "./visto.ts";
@@ -75,6 +77,7 @@ const seg = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 /** O que há a confirmar no vídeo montado. O que já se confirma no «Verificar» (duração, zonas tapadas) não se repete aqui. */
 export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "precisa" | "ver_no_fim">): Ponto[] {
   const clips: Clip[] = p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").flatMap((f) => f.clips);
+  const seVe = clips.map((c) => oQueSeVe(p, c));
   if (clips.length === 0) return [];
   const v: Ponto[] = [];
   /** Os problemas ou, se não houver nenhum, a frase que diz que está bem. */
@@ -92,13 +95,13 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
   );
 
   const vistos = new Set(p.ia.planos.map((x) => x.bruto_id));
-  const porVer = new Set(clips.map((c) => c.bruto_id).filter((id) => !vistos.has(id))).size;
+  const porVer = new Set(seVe.map((c) => c.bruto_id).filter((id) => !vistos.has(id))).size;
   if (porVer > 0) {
     v.push({ ok: false, texto: `A IA não viu ${porVer === 1 ? "1 dos vídeos usados" : `${porVer} dos vídeos usados`}: confirma tu o foco e as marcas` });
   }
 
   // Cada plano visto que aparece no vídeo, só com a parte que se vê.
-  const usados = clips.flatMap((c) =>
+  const usados = seVe.flatMap((c) =>
     p.ia.planos
       .filter((x) => x.bruto_id === c.bruto_id)
       .map((x) => ({ x, c, i: Math.max(x.inicio_ms, c.entrada_ms), f: Math.min(x.fim_ms, c.saida_ms) }))
@@ -139,6 +142,7 @@ export function verificacaoFinal(p: Projecto, ficha: Pick<Ficha, "conferir" | "p
     conferir(
       clips.flatMap((c) =>
         [c.entrada_ms, c.saida_ms].flatMap((ms) => {
+          if (clips.some((x) => (ms === c.saida_ms ? soTapa(c, x) : soTapa(x, c)))) return [];
           const w = fiaveis.get(c.bruto_id)?.find((x) => ms > x.inicio_ms + 60 && ms < x.fim_ms - 60);
           return w ? [{ ok: false, texto: `Um corte apanha a palavra «${w.texto}» a meio`, aos_ms: noVideo(c, ms) }] : [];
         }),

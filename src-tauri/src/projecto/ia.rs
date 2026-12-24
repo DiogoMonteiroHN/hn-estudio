@@ -226,7 +226,7 @@ pub fn juntos(mut v: Vec<(i64, i64)>, folga: i64) -> Vec<(i64, i64)> {
 pub struct Decisao {
     pub id: String,
     /// Quem a aplica: `corte`, `ritmo`, `cor`, `luz`, `som`, `efeito`, `texto`, `capa`, `camara`, `passagem`, `movimento`,
-    /// `enquadramento`, `velocidade` ou `falta`.
+    /// `enquadramento`, `velocidade`, `por_cima` ou `falta`.
     pub area: String,
     pub titulo: String,
     pub viu: String,
@@ -269,6 +269,20 @@ pub struct Decisao {
     /// Área `corte`: um pormenor que abre o vídeo, à parte dos planos escolhidos. Vale enquanto `estado` for `feita`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abre: Option<PlanoQueAbre>,
+    /// Área `por_cima`: o que se mostra enquanto se fala. Fica à espera (`proposta`) até os cortes estarem no sítio (`ia/por_cima.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub por_cima: Option<PedidoPorCima>,
+}
+
+/// Um plano por cima de quem fala. Os tempos são os do bruto do SOM: a linha do tempo monta-se de novo a cada mudança.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PedidoPorCima {
+    pub bruto_id: String,
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    /// O que se vê, até onde é bom: nunca se mostra mais do que isto.
+    pub de: TrechoDoBruto,
 }
 
 /// Um recorte apertado de um plano, antes de todos os outros (`imagem/textura.rs`). O plano de onde sai continua no sítio dele. Guarda-se

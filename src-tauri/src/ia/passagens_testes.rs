@@ -32,7 +32,7 @@ fn video(objectivo: &str, clips: &[(&str, i64, i64)]) -> Projecto {
         .enumerate()
         .map(|(n, &(b, e, s))| {
             pos += s - e;
-            Clip { id: n.to_string(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: pos - (s - e), velocidade: 1.0, cor: None, camara: None }
+            Clip { id: n.to_string(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: pos - (s - e), velocidade: 1.0, cor: None, camara: None, por_cima: None }
         })
         .collect();
     match p.linha_do_tempo.faixas.iter_mut().find(|f| f.tipo == TipoFaixa::Video) {

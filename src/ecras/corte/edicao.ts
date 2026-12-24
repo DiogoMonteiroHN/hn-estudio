@@ -6,7 +6,17 @@ import type { Clip, Imagem, LinhaDoTempo, Musica, Projecto, Sugestao } from "./p
 /** Um pedaço nunca fica mais curto do que isto (ms). */
 export const PEDACO_MINIMO_MS = 200;
 
-export const duracaoDoClip = (c: Clip) => Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+export const duracaoDoClip = (c: Pick<Clip, "entrada_ms" | "saida_ms" | "velocidade">) => Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+
+/** O mesmo plano com outro trecho do som. O que está por cima anda com ele, como em `Clip::com_trecho` (`projecto/modelo.rs`). */
+export function comTrecho(c: Clip, entrada_ms: number, saida_ms: number): Clip {
+  const x = c.por_cima;
+  const inicio_ms = x ? Math.max(0, x.inicio_ms + Math.round((entrada_ms - c.entrada_ms) / c.velocidade)) : 0;
+  return { ...c, entrada_ms, saida_ms, ...(x && { por_cima: { ...x, inicio_ms } }) };
+}
+
+/** Entre estes dois não há corte no que se ouve: só entra, ou sai, um plano por cima de quem fala (`Clip::so_tapa`, em `modelo.rs`). */
+export const soTapa = (a: Clip, b: Clip) => Boolean(a.por_cima || b.por_cima) && a.bruto_id === b.bruto_id && a.saida_ms === b.entrada_ms;
 
 /** Os clips de «Vídeo 1», pela ordem em que se vêem. */
 export function clipsDeVideo(p: Projecto): Clip[] {
@@ -39,8 +49,11 @@ export function comClips(p: Projecto, clips: Clip[], editadaAMao: boolean): Proj
  * A cor avançada e os efeitos (`imagem`) guardam-se por clip. Um clip com id novo (dividido, ou montado outra vez) fica
  * com os do clip antigo que mostrava mais do mesmo trecho; os keyframes acertam-se ao início novo.
  */
-function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[]): Imagem | undefined {
+function herdarImagem(imagem: Imagem | undefined, eram: Clip[], sao: Clip[]): Imagem | undefined {
   if (!imagem?.clips.length) return imagem;
+  // Os efeitos são do que se vê: num plano por cima de quem fala, do outro ficheiro.
+  const visto = (c: Clip): Clip => (c.por_cima ? { ...c, bruto_id: c.por_cima.bruto_id, entrada_ms: c.por_cima.inicio_ms, saida_ms: c.por_cima.inicio_ms + duracaoDoClip(c), velocidade: 1 } : c);
+  const [antes, depois] = [eram.map(visto), sao.map(visto)];
   const comuns = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? Math.min(a.saida_ms, b.saida_ms) - Math.max(a.entrada_ms, b.entrada_ms) : 0);
   // O recorte que abre o vídeo mostra o mesmo que o plano de onde sai: entre os dois, é o que estava neste sítio.
   const ali = (a: Clip, c: Clip) => c.posicao_ms >= a.posicao_ms && c.posicao_ms < a.posicao_ms + duracaoDoClip(a);
@@ -65,7 +78,8 @@ function herdarImagem(imagem: Imagem | undefined, antes: Clip[], depois: Clip[])
       return [{ ...dele, clip_id: c.id, ...(dele.velocidade && { velocidade }), camadas: acertar(dele.camadas), luz: acertar(dele.luz ?? []), ...(dele.movimento && { movimento: { ...dele.movimento, inicio_ms: dele.movimento.inicio_ms - passou, fim_ms: dele.movimento.fim_ms - passou } }),
         ...(dele.separacao?.foco && { separacao: { ...dele.separacao, foco: { ...dele.separacao.foco, chaves: dele.separacao.foco.chaves.map((k) => ({ ...k, tempo_ms: k.tempo_ms - passou })) } } }) }];
     });
-  const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id)), ...novas];
+  // Os de quem ficou todo tapado esperam por ele.
+  const clips = [...imagem.clips.filter((x) => depois.some((c) => c.id === x.clip_id || c.por_cima?.plano === x.clip_id)), ...novas];
   return novas.length === 0 && clips.length === imagem.clips.length ? imagem : { ...imagem, clips };
 }
 
@@ -83,20 +97,22 @@ export function dividir(clips: Clip[], ms: number, novoId: () => string): Clip[]
   if (!c) return null;
   const corte = noBruto(c, ms);
   if (corte - c.entrada_ms < PEDACO_MINIMO_MS || c.saida_ms - corte < PEDACO_MINIMO_MS) return null;
-  return encostar(clips.flatMap((x) => (x === c ? [{ ...c, saida_ms: corte }, { ...c, id: novoId(), entrada_ms: corte }] : [x])));
+  return encostar(clips.flatMap((x) => (x === c ? [comTrecho(c, c.entrada_ms, corte), { ...comTrecho(c, corte, c.saida_ms), id: novoId() }] : [x])));
 }
 
 export const apagar = (clips: Clip[], id: string): Clip[] => encostar(clips.filter((c) => c.id !== id));
 
-/** Muda a entrada e/ou a saída (tempos do bruto), sem sair do bruto nem encolher demais. */
-export function aparar(clips: Clip[], id: string, para: { entrada_ms?: number; saida_ms?: number }, duracaoDoBruto: number): Clip[] {
+/** Muda a entrada e/ou a saída (tempos do bruto), sem sair do bruto nem encolher demais. `deCima`: quanto dura o ficheiro que está por cima. */
+export function aparar(clips: Clip[], id: string, para: { entrada_ms?: number; saida_ms?: number }, duracaoDoBruto: number, deCima = Infinity): Clip[] {
   const entre = (x: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, x)));
   return encostar(
     clips.map((c) => {
       if (c.id !== id) return c;
-      const entrada_ms = para.entrada_ms === undefined ? c.entrada_ms : entre(para.entrada_ms, 0, c.saida_ms - PEDACO_MINIMO_MS);
-      const saida_ms = para.saida_ms === undefined ? c.saida_ms : entre(para.saida_ms, entrada_ms + PEDACO_MINIMO_MS, duracaoDoBruto);
-      return { ...c, entrada_ms, saida_ms };
+      const x = c.por_cima;
+      const [primeira, ultima] = x ? [c.entrada_ms - x.inicio_ms * c.velocidade, c.entrada_ms + (deCima - x.inicio_ms) * c.velocidade] : [0, duracaoDoBruto];
+      const entrada_ms = para.entrada_ms === undefined ? c.entrada_ms : entre(para.entrada_ms, Math.max(0, primeira), c.saida_ms - PEDACO_MINIMO_MS);
+      const saida_ms = para.saida_ms === undefined ? c.saida_ms : entre(para.saida_ms, entrada_ms + PEDACO_MINIMO_MS, Math.min(duracaoDoBruto, ultima));
+      return comTrecho(c, entrada_ms, saida_ms);
     }),
   );
 }
@@ -108,7 +124,7 @@ export function apararNoCursor(clips: Clip[], ms: number, lado: "entrada" | "sai
   const ponto = noBruto(c, ms);
   const fica = lado === "entrada" ? c.saida_ms - ponto : ponto - c.entrada_ms;
   if (fica < PEDACO_MINIMO_MS || (lado === "entrada" && ponto === c.entrada_ms)) return null;
-  return encostar(clips.map((x) => (x === c ? { ...c, [lado === "entrada" ? "entrada_ms" : "saida_ms"]: ponto } : x)));
+  return encostar(clips.map((x) => (x === c ? (lado === "entrada" ? comTrecho(c, ponto, c.saida_ms) : comTrecho(c, c.entrada_ms, ponto)) : x)));
 }
 
 /** Leva o clip para a posição `indice` (contada já sem ele). */

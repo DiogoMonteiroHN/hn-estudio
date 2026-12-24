@@ -62,7 +62,7 @@ fn aula(d: &Path, planos: &[(i64, i64, Option<&str>)]) -> Projecto {
         .enumerate()
         .map(|(i, (e, s, c))| {
             posicao += s - e;
-            Clip { id: format!("c{i}"), bruto_id: "cara".into(), entrada_ms: *e, saida_ms: *s, posicao_ms: posicao - (s - e), velocidade: 1.0, cor: None, camara: c.map(String::from) }
+            Clip { id: format!("c{i}"), bruto_id: "cara".into(), entrada_ms: *e, saida_ms: *s, posicao_ms: posicao - (s - e), velocidade: 1.0, cor: None, camara: c.map(String::from), por_cima: None }
         })
         .collect();
     p

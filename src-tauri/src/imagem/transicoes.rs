@@ -92,11 +92,6 @@ fn fps_de(p: &Projecto) -> f64 {
     if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 }
 }
 
-/// Os planos da linha do tempo, cada um a apontar para o ficheiro da câmara que se vê: é dela que sobra imagem.
-fn planos(p: &Projecto) -> Vec<Clip> {
-    crate::corte::exportar::clips_de_video(p).iter().map(|c| crate::camaras::imagem(p, c)).collect()
-}
-
 /// Até onde se pode usar o bruto antes da entrada e depois da saída de um clip, em ms do bruto: não se sai do plano que a
 /// IA viu (do outro lado está outra cena, ou a câmara a ser pousada) nem do ficheiro.
 pub(super) fn margens(p: &Projecto, c: &Clip) -> (f64, f64) {
@@ -109,13 +104,16 @@ pub(super) fn margens(p: &Projecto, c: &Clip) -> (f64, f64) {
 
 /// As transições que saem, por ordem. Uma que não caiba (ou cujo clip já não existe, ou passou a ser o primeiro) não vem.
 pub fn janelas(p: &Projecto) -> Vec<Janela> {
-    let clips = planos(p);
+    // Cada um a apontar para o ficheiro que se vê: é dele que sobra imagem.
+    let clips = crate::camaras::imagens(p);
     let fps = fps_de(p);
     let imagens = crate::corte::exportar::imagens_por_clip(&clips, fps);
     let mut v = Vec::new();
     let mut corte = 0;
     for (i, c) in clips.iter().enumerate() {
-        let t = p.imagem.transicoes.iter().find(|t| t.clip_id == c.id).filter(|_| i > 0);
+        // Um plano por cima de quem fala entra e sai em corte seco. A passagem fica guardada, para quando ele sair.
+        let seco = |c: &Clip| c.por_cima.is_some();
+        let t = p.imagem.transicoes.iter().find(|t| t.clip_id == c.id).filter(|_| i > 0 && !seco(c) && !seco(&clips[i - 1]));
         if let Some((t, codigo)) = t.and_then(|t| Some((t, Codigo::de(&t.codigo)?))) {
             let sai = &clips[i - 1];
             let vel = |c: &Clip| if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
@@ -150,7 +148,7 @@ pub fn janelas(p: &Projecto) -> Vec<Janela> {
 /// O que se lê a mais nas imagens `quais` do vídeo, pela ordem em que faz falta, e quantos fotogramas de cada: antes do
 /// corte, o plano que entra; depois, o que sai.
 pub(crate) fn sobras(p: &Projecto, janelas: &[Janela], quais: Range<usize>) -> Vec<(Clip, Conta)> {
-    let clips = planos(p);
+    let clips = crate::camaras::imagens(p);
     let fps = fps_de(p);
     let mut sai = vec![];
     for j in janelas {
@@ -475,7 +473,7 @@ mod testes {
             id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
             comprimido: None, media: Media { duracao_ms: 10_040, ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
-        let clip = |id: &str, posicao_ms| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms, velocidade: 1.0, cor: None, camara: None };
+        let clip = |id: &str, posicao_ms| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0), clip("c", saida - entrada)];
         p.imagem.transicoes = vec![Transicao { clip_id: "c".into(), codigo: "movimento".into(), ..Default::default() }];
         p

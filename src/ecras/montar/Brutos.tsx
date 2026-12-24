@@ -217,8 +217,10 @@ export function semBruto(p: Projecto, id: string): Projecto {
     },
     linha_do_tempo: {
       ...p.linha_do_tempo,
-      faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => c.bruto_id !== id) })),
+      // Onde ele estava por cima de quem fala, volta a ver-se a pessoa.
+      faixas: p.linha_do_tempo.faixas.map((f) => ({ ...f, clips: f.clips.filter((c) => c.bruto_id !== id).map((c) => (c.por_cima?.bruto_id === id ? { ...c, cor: c.por_cima.cor ?? null, por_cima: null } : c)) })),
     },
+    ia: { ...p.ia, decisoes: p.ia.decisoes.filter((d) => d.por_cima?.de.bruto_id !== id) },
     // As legendas são da linha do tempo decidida; sem os clips dele ficariam com frases que já não estão lá.
     legendas: tinhaClips ? { ...p.legendas, blocos: [] } : p.legendas,
   };

@@ -7,7 +7,7 @@ use crate::projecto::{novo, Clip};
 fn projecto(planos: &[i64], entradas: &[(i64, f32)]) -> Projecto {
     let mut p = novo("x", None);
     p.linha_do_tempo.faixas[0].clips = planos.iter().enumerate()
-        .map(|(i, d)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 0, saida_ms: *d, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }).collect();
+        .map(|(i, d)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 0, saida_ms: *d, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }).collect();
     p.imagem.acabamento = Some(Acabamento { cena: 60.0, ..Default::default() });
     p.motion.fecho.ligado = true;
     p.motion.fecho.duracao_ms = 3000;
@@ -50,7 +50,7 @@ fn os_cortes_que_estao_nas_batidas_continuam_nelas() {
     p.ritmo.batidas_ms = (0..80).map(|i| i * 487 + [0, 3, -2, 1][i as usize % 4]).collect();
     let b = p.ritmo.batidas_ms.clone();
     p.linha_do_tempo.faixas[0].clips = [0, 5, 9, 14, 19].windows(2).enumerate()
-        .map(|(i, w)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 0, saida_ms: b[w[1]] - b[w[0]], posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }).collect();
+        .map(|(i, w)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 0, saida_ms: b[w[1]] - b[w[0]], posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }).collect();
     p.ritmo.entradas = vec![Entrada { ms: b[30], forca: 12.0 }];
     let c = escolher(&p, false).unwrap();
     assert!((c.ms - b[14]).abs() <= 17, "{c:?}");

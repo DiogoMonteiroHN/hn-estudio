@@ -45,6 +45,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
   const clips = clipsDeVideo(projecto);
   const indice = Object.fromEntries(projecto.brutos.map((b, i) => [b.id, i]));
   const brutoDe = (c: Clip) => projecto.brutos[indice[c.bruto_id]];
+  const nomeDe = (id: string) => projecto.brutos[indice[id]]?.nome ?? "?";
   const total = Math.max(1, clips.reduce((t, c) => t + duracaoDoClip(c), 0));
   const longo = total >= LONGO_MS;
   const [grau, setGrau, graus] = longo ? [zoomLongo, setZoomLongo, JANELAS_MS.length] : [zoomCurto, setZoomCurto, ZOOMS.length];
@@ -57,7 +58,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
   // Várias câmaras: que câmara se vê em cada plano. Com uma só, nada disto existe.
   const variasCamaras = useMemo(() => temCamaras(projecto), [projecto]);
   const camaraDe = (c: Clip) => {
-    const v = variasCamaras ? camaraQueSeVe(projecto, c) : null;
+    const v = variasCamaras && !c.por_cima ? camaraQueSeVe(projecto, c) : null;
     return v && { nome: v.nome, numero: vistas(projecto, c).findIndex((x) => x.camara === v.camara) + 1 };
   };
 
@@ -136,7 +137,8 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
     const b = c && p.brutos.find((x) => x.id === c.bruto_id);
     if (!c || !b || a.tipo === "mover") return v;
     const ms = a.dx * a.msPorPx * c.velocidade;
-    return aparar(v, c.id, a.tipo === "entrada" ? { entrada_ms: c.entrada_ms + ms } : { saida_ms: c.saida_ms + ms }, b.media.duracao_ms);
+    const deCima = c.por_cima && p.brutos.find((x) => x.id === c.por_cima!.bruto_id)?.media.duracao_ms;
+    return aparar(v, c.id, a.tipo === "entrada" ? { entrada_ms: c.entrada_ms + ms } : { saida_ms: c.saida_ms + ms }, b.media.duracao_ms, deCima ?? undefined);
   };
   const msDe = (x: number) => {
     const r = pista.current?.getBoundingClientRect();
@@ -224,7 +226,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
               role="button"
               tabIndex={0}
               aria-pressed={c.id === seleccionado}
-              aria-label={`Pedaço ${i + 1}: ${brutoDe(c)?.nome ?? "?"}, ${decimos(c.entrada_ms)} a ${decimos(c.saida_ms)}${camara ? `, câmara ${camara.numero}: ${camara.nome}` : ""}`}
+              aria-label={`Pedaço ${i + 1}: ${brutoDe(c)?.nome ?? "?"}, ${decimos(c.entrada_ms)} a ${decimos(c.saida_ms)}${camara ? `, câmara ${camara.numero}: ${camara.nome}` : ""}${c.por_cima ? `, por cima: ${nomeDe(c.por_cima.bruto_id)}` : ""}`}
               data-cor={eNeutra(c.cor) ? undefined : "ajustada"}
               className={"corte-pedaco" + (c.id === seleccionado ? " escolhido" : "") + (c.id === aMover?.id ? " a-mover" : "")}
               style={{
@@ -232,7 +234,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
                 width: pct(duracaoDoClip(c)),
                 transform: c.id === aMover?.id ? `translateX(${aMover.dx}px)` : undefined,
               }}
-              title={`${brutoDe(c)?.nome ?? "?"} · ${decimos(c.entrada_ms)}–${decimos(c.saida_ms)}${camara ? ` · Câmara ${camara.numero}: ${camara.nome}` : ""}`}
+              title={`${brutoDe(c)?.nome ?? "?"} · ${decimos(c.entrada_ms)}–${decimos(c.saida_ms)}${camara ? ` · Câmara ${camara.numero}: ${camara.nome}` : ""}${c.por_cima ? ` · Por cima: ${nomeDe(c.por_cima.bruto_id)}` : ""}`}
               onFocus={() => setSeleccionado(c.id)}
               onPointerDown={(e) => comecar(e, c, "mover")}
               onPointerMove={arrastar}
@@ -241,6 +243,7 @@ export function LinhaDoTempo({ projecto, edicao, profissional }: { projecto: Pro
             >
               <Miniaturas url={copias[imagem.bruto_id]} entrada_ms={imagem.entrada_ms} saida_ms={imagem.saida_ms} />
               {camara && <span className="camara-numero" data-camara={camara.numero}>{camara.numero}</span>}
+              {c.por_cima && <span className="camara-numero por-cima">por cima</span>}
               {(["entrada", "saida"] as const).map((lado) => (
                 <span
                   key={lado}

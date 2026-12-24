@@ -95,7 +95,7 @@ fn ao_confirmar_a_aula_deixa_de_aparecer_duas_vezes() {
 #[test]
 fn numa_linha_do_tempo_editada_cada_plano_fica_com_a_camara_dele() {
     let (mut p, g) = montado();
-    let c = |id: &str, b: &str, e, s, pos| Clip { id: id.into(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None };
+    let c = |id: &str, b: &str, e, s, pos| Clip { id: id.into(), bruto_id: b.into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None, por_cima: None };
     p.linha_do_tempo.editada_a_mao = true;
     // O terceiro repete o que o primeiro já mostra.
     p.linha_do_tempo.faixas[0].clips = vec![c("1", "cara", 8_000, 14_000, 0), c("2", "maos", 15_000, 21_000, 6_000), c("3", "maos", 3_200, 8_800, 12_000)];

@@ -1,4 +1,4 @@
-// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos firmes, a cor igual, as transições e os movimentos, as
+// Do vídeo montado ao vídeo acabado, no mesmo clique: o acabamento, os planos por cima de quem fala, os firmes, a cor igual, as transições e os movimentos, as
 // frases, o cartão da marca no fim e, num vídeo de publicidade, os sons próprios e a música a entrar com a gama. Cada coisa é um passo
 // do «Desfazer», e nada passa por cima do que o Davi escolheu. Só se pagam as transições, que com a luz de publicidade não há (o vídeo
 // abre na textura, os cortes são secos e a câmara anda devagar, `publicidade.ts`), e a IA a ver o vídeo no fim, nos objectivos que o
@@ -20,9 +20,9 @@ import { comMomentosNovos, QUAIS } from "../ritmo/momentos";
 import { propostaPara } from "../ritmo/objectivos";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { acabarOsPlanos } from "./acabarOsPlanos";
-import { iaPassagens } from "./api";
+import { iaPassagens, iaPorCima } from "./api";
 import { fichaDe } from "./fichas";
-import { comEscolhas } from "./passagens";
+import { comEscolhas, comPostos } from "./passagens";
 import { alguemExplica, clipQueAbre, comAbertura, comCamaraLenta, comProdutos, podeAbrirNaTextura, semAsDaIa, semCamaraLenta, temAbertura, type Abertura } from "./publicidade";
 import { verOAcabado } from "./verOAcabado";
 
@@ -102,6 +102,21 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
     });
   }
 
+  // Com os cortes já nas batidas, que é quando se sabe onde a fala acaba; e antes de se medirem os planos que se vêem.
+  if ((await deAgora()).ia.decisoes.some((d) => d.area === "por_cima" && d.estado === "proposta")) {
+    await passo("A pôr planos por cima de quem fala", "Os planos por cima de quem fala ficaram por pôr", async () => {
+      let postos = 0;
+      let faltas: string[] = [];
+      await transformar("Pôr planos por cima de quem fala", async (q) => {
+        const x = await iaPorCima(q);
+        [postos, faltas] = [x.postos, x.avisos];
+        return comPostos(q, x);
+      });
+      if (postos > 0) feito.push(`Pus ${plural(postos, "plano", "planos")} por cima de quem fala`);
+      avisos.push(...faltas);
+    });
+  }
+
   if (a.parou?.()) return { feito, avisos, custou };
   a.dizer?.("A tirar o tremor dos planos");
   const planos = await acabarOsPlanos(id, caminho, a.parou);
@@ -120,8 +135,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   if (publicidade) {
     await passo("A pôr a luz e a câmara em cada plano", "A luz ficou ao meio da imagem, sem procurar o produto", async () => {
       const p = await deAgora();
-      // O recorte que abre o vídeo já traz o sítio da luz e a câmara dele.
-      const clips = clipsDeVideo(p).filter((c) => c.id !== clipQueAbre(p));
+      // O recorte que abre o vídeo já traz o sítio da luz e a câmara dele; e um plano por cima fica com a luz ao meio, igual nos lados todos.
+      const clips = clipsDeVideo(p).filter((c) => c.id !== clipQueAbre(p) && !c.por_cima);
       const planos = clips.flatMap((c) => {
         const x = imagemDoPlano(p, c);
         const bruto = p.brutos.find((b) => b.id === x.bruto_id);

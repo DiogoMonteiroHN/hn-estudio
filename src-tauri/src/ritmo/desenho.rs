@@ -54,7 +54,8 @@ pub fn caudas(p: &Projecto, clips: &[Clip]) -> Vec<Cauda> {
     if !p.som.ambiente {
         return vec![];
     }
-    let mut clips = clips.to_vec();
+    // O que está por cima de quem fala não parte o som dele.
+    let mut clips = crate::ia::por_cima::levantar(clips, |_| true).0;
     encostar(&mut clips);
     let bruto = |c: &Clip| p.brutos.iter().find(|b| b.id == c.bruto_id).filter(|b| b.media.audio.is_some() && (c.velocidade - 1.0).abs() < 1e-6);
     let mut v = Vec::new();

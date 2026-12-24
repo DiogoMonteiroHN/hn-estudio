@@ -1,4 +1,5 @@
 // O que o vídeo montado já leva, lido do projecto: vale o mesmo acabado de montar, no dia seguinte ou depois de se mexer à mão.
+import { imagensSeguidas } from "../camaras/camaras.ts";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Projecto } from "../corte/projecto";
 import type { Juizo } from "../ia/visto";
@@ -9,14 +10,17 @@ const n = (quantos: number, um: string, varios: string) => (quantos === 0 ? null
 
 export function oQueLeva(p: Projecto): string[] {
   const clips = clipsDeVideo(p);
-  const imagens = clips.map((c) => imagemDoClip(p, c.id));
+  // Um plano por cima que atravessa um corte da fala são dois clips, mas vê-se e conta-se um.
+  const planos = imagensSeguidas(p);
+  const imagens = planos.map((x) => imagemDoClip(p, x.clips[0].id));
   const musica = p.linha_do_tempo.faixas.find((f) => f.tipo === "audio" && f.musica)?.musica;
   const { fecho, marca, pecas } = p.motion;
   const daPeca = (tipo: string) => (pecas ?? []).filter((x) => x.tipo === tipo).length;
   return [
     musica && `Música «${musica.nome.replace(/\.[^.]+$/, "")}»`,
+    n(planos.filter((x) => x.visto.por_cima).length, "plano por cima de quem fala", "planos por cima de quem fala"),
     n(imagens.filter(estaFirme).length, "plano estabilizado", "planos estabilizados"),
-    n(clips.filter((c) => c.cor).length, "plano com a cor acertada", "planos com a cor acertada"),
+    n(planos.filter((x) => x.clips[0].cor).length, "plano com a cor acertada", "planos com a cor acertada"),
     n((p.imagem.transicoes ?? []).filter((t) => clips.some((c) => c.id === t.clip_id)).length, "transição", "transições"),
     n(imagens.filter((i) => temMovimento(i) && !estaFixa(i)).length, "movimento de câmara", "movimentos de câmara"),
     n(daPeca("capitulo"), "capítulo", "capítulos"),

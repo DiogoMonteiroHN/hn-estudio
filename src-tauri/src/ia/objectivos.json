@@ -60,6 +60,14 @@
   "mesmo_enquadramento": true,
   "marca_fixa": true,
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [
     "foco",
@@ -174,6 +182,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [
     "foco",
@@ -259,6 +275,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [
     "foco"
@@ -339,6 +363,14 @@
    }
   ],
   "por_partes": true,
+  "por_cima": {
+   "dura_ms": [
+    3000,
+    10000
+   ],
+   "parte": 0.4,
+   "cara_ms": 4000
+  },
   "passagens": {
    "quais": [
     "foco"
@@ -431,6 +463,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [
     "movimento",
@@ -520,6 +560,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.7,
+   "cara_ms": 1000
+  },
   "passagens": {
    "quais": [
     "movimento",
@@ -598,6 +646,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    2000,
+    4000
+   ],
+   "parte": 0.25,
+   "cara_ms": 3000
+  },
   "passagens": {
    "quais": [
     "foco"
@@ -754,6 +810,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [],
    "por_minuto": 0,
@@ -820,6 +884,14 @@
    }
   ],
   "por_partes": false,
+  "por_cima": {
+   "dura_ms": [
+    1500,
+    4000
+   ],
+   "parte": 0.5,
+   "cara_ms": 2000
+  },
   "passagens": {
    "quais": [
     "foco",

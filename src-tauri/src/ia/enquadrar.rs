@@ -99,11 +99,13 @@ pub fn escolher(p: &Projecto) -> Enquadramento {
 
     let (w, h) = (f64::from(p.destino.largura), f64::from(p.destino.altura));
     let mut grupos: Vec<(Grupo, Vec<realizar::Caixa>)> = Vec::new();
+    // Os lados de um plano por cima que atravessa um corte da fala vêem-se como um só, e levam o mesmo acerto.
+    let vistos = crate::camaras::inteiros(crate::camaras::imagens_de(p, &clips));
     for (i, c) in clips.iter().enumerate() {
         if recusados.iter().any(|r| r.clip_id == c.id) || movimento(&c.id).is_some_and(|m| !e_meu(m)) {
             continue;
         }
-        let visto = crate::camaras::imagem(p, c);
+        let visto = &vistos[i];
         let planos: Vec<_> = p
             .ia
             .planos
@@ -116,10 +118,10 @@ pub fn escolher(p: &Projecto) -> Enquadramento {
         if !matches!(x.papel.as_str(), "processo" | "resultado" | "demonstracao") || x.assunto_desfocado || !x.duvida.is_empty() {
             continue;
         }
-        let firme = estabilizar::do_plano(p, &visto).map_or(1.0, |e| e.escala);
-        let ((cx, cy), (ml, ma)) = realizar::caixa(p, &visto, foco);
+        let firme = estabilizar::do_plano(p, visto).map_or(1.0, |e| e.escala);
+        let ((cx, cy), (ml, ma)) = realizar::caixa(p, visto, foco);
         let caixa = ((w / 2.0 + (cx - w / 2.0) * firme, h / 2.0 + (cy - h / 2.0) * firme), (ml * firme, ma * firme));
-        let maximo = realizar::dos_pixeis(p, &visto).max(1.0);
+        let maximo = realizar::dos_pixeis(p, visto).max(1.0);
         let novo = Grupo { clips: vec![i], centro: caixa.0, meia: caixa.1, maximo };
         let igual = |g: &Grupo| (g.centro.0 - novo.centro.0).hypot(g.centro.1 - novo.centro.1) <= PERTO * w && razao(g.tamanho(), novo.tamanho()) <= TAMANHO && razao(g.forma(), novo.forma()) <= FORMA;
         match grupos.iter_mut().find(|(g, _)| igual(g)) {
@@ -157,9 +159,9 @@ pub fn escolher(p: &Projecto) -> Enquadramento {
         let g = &grupos[k];
         // O mesmo acerto para o grupo todo: cada plano leva o centro do grupo, no fotograma do bruto dele.
         for &i in &g.clips {
-            let visto = crate::camaras::imagem(p, &clips[i]);
-            let firme = estabilizar::do_plano(p, &visto).map_or(1.0, |e| e.escala);
-            let ((lw, lh), _) = realizar::encher(p, &visto);
+            let visto = &vistos[i];
+            let firme = estabilizar::do_plano(p, visto).map_or(1.0, |e| e.escala);
+            let ((lw, lh), _) = realizar::encher(p, visto);
             let foco = [0.5 + (g.centro.0 - w / 2.0) / firme / lw, 0.5 + (g.centro.1 - h / 2.0) / firme / lh];
             let movimento = Movimento {
                 tipo: "fixar".into(), inicio_ms: 0, fim_ms: clips[i].duracao_ms(), quanto: certo(q), foco: foco.map(certo), alvo: Some([certo(alvo.0 / w), certo(alvo.1 / h)]),

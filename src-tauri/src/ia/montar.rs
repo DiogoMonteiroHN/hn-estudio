@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::aprender;
 use super::custo::Gasto;
 use super::objectivo::{self, Ficha};
+use super::por_cima;
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::{juntos, Capitulo, Decisao, PlanoVisto, TrechoDoBruto};
 use crate::projecto::{novo_id, Bruto, EstadoSugestao, Objectivo, Palavra, Projecto, Sugestao, TipoSugestao};
@@ -90,7 +91,7 @@ fn da_ia(d: &Decisao) -> bool {
 pub fn sem_o_que_a_ia_pode_refazer(p: &Projecto, a: &Afinacao) -> Projecto {
     let mut q = p.clone();
     let soltas: HashSet<String> = q.ia.decisoes.iter().filter(|d| da_ia(d)).flat_map(|d| d.sugestao_ids.clone()).collect();
-    q.ia.decisoes.retain(|d| !da_ia(d));
+    q.ia.decisoes.retain(|d| !da_ia(d) && !por_cima::da_ia(d));
     q.corte.sugestoes.retain(|s| !(s.tipo == TipoSugestao::Plano && soltas.contains(&s.id)));
     for s in q.corte.sugestoes.iter_mut().filter(|s| soltas.contains(&s.id)) {
         s.estado = EstadoSugestao::Pendente;
@@ -133,7 +134,7 @@ fn ha_melhor(p: &Projecto) -> bool {
 
 /// O que não se aproveita entre dois momentos sem fala: ainda a preparar a filmagem, desfocado, ou fraco se há melhor. O que sobra pelo
 /// meio e não chega a um plano conta também. Numa aula só sai a preparação: um desfoque a meio de uma demonstração não a parte.
-fn maus(p: &Projecto, bruto_id: &str, i: i64, f: i64) -> Vec<(i64, i64)> {
+pub(super) fn maus(p: &Projecto, bruto_id: &str, i: i64, f: i64) -> Vec<(i64, i64)> {
     let aula = objectivo::do_projecto(p).sem_limite;
     let ha_melhor = !aula && ha_melhor(p);
     let dentro = planos_de(p, bruto_id)
@@ -257,6 +258,9 @@ pub struct Montagem {
     /// Só quando o objectivo as pede: os pedaços sem fala, juntos pelo cenário. Senão, vazio.
     #[serde(default)]
     pub cenas: Vec<Cena>,
+    /// Só quando se pedem: pedaços sem fala que se vêem por cima de quem fala. Senão, vazio.
+    #[serde(default)]
+    pub por_cima: Vec<PorCimaPedido>,
     /// O melhor momento de cada pedaço visto de perto (`conferir`), em tempo do bruto. Não vem de quem monta.
     #[serde(skip)]
     pub melhor_visto: std::collections::HashMap<u32, i64>,
@@ -280,6 +284,16 @@ pub struct Cena {
     pub pedacos: Vec<u32>,
     /// `pormenor` (muito perto: a textura, o rótulo, um bocado do produto), `inteiro` (um produto ou poucos) ou `gama` (a colecção toda junta).
     pub distancia: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PorCimaPedido {
+    /// O pedaço sem fala que se vê.
+    pub pedaco: u32,
+    /// O pedaço com fala que se ouve.
+    pub fala: u32,
+    /// As 2 a 5 palavras seguidas dessa fala em que ele entra, copiadas tal como lá estão.
+    pub desde: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -394,10 +408,11 @@ pub fn pedido(p: &Projecto, v: &[Pedaco], duracao_s: Option<(u32, u32)>) -> Stri
     };
     let linhas: Vec<String> = v.iter().enumerate().map(|(i, x)| linha(i + 1, x, &p.brutos)).collect();
     format!(
-        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}\n\nPedaços:\n{}",
+        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}\n\nPedaços:\n{}{}",
         if p.peca.titulo.is_empty() { "sem título" } else { &p.peca.titulo },
         p.destino.nome,
-        linhas.join("\n")
+        linhas.join("\n"),
+        por_cima::o_que_se_pede(p, v)
     )
 }
 
@@ -555,6 +570,10 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
             ordem.insert(onde, i);
         }
     }
+    // O que vai por cima de quem fala não se vê também sozinho. O que não serve para isso fica onde a IA o tinha, se o tinha.
+    let respondido = |x: &Pedaco| p.corte.sugestoes.iter().any(|s| s.tipo == TipoSugestao::Plano && s.estado != EstadoSugestao::Pendente && mesmo(s, x));
+    let (postos, recusados) = por_cima::escolher(p, v, m, &ordem, |i| !segura(i), |i| respondido(&v[i]));
+    ordem.retain(|i| !postos.iter().any(|x| x.0 == *i));
     let mut sugestoes = p.corte.sugestoes.clone();
     let mut feitas: Vec<Decisao> = Vec::new();
     let mut perguntas: Vec<Decisao> = Vec::new();
@@ -576,6 +595,15 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
     // O que fica de fora, pelos motivos da IA; o que ela não explicou junta-se no fim.
     let mut fora: Vec<usize> = (0..n).filter(|i| !ordem.contains(i)).collect();
     let mut grupos: Vec<(String, String, Vec<usize>)> = Vec::new();
+    if !postos.is_empty() {
+        let dele: Vec<usize> = postos.iter().map(|x| x.0).collect();
+        fora.retain(|i| !dele.contains(i));
+        let x: Vec<&Pedaco> = dele.iter().map(|&i| &v[i]).collect();
+        let titulo = format!("Guardei {} para mostrar por cima de quem fala", quantos(x.len(), "plano", "planos"));
+        let mut d = decisao(titulo, viu(&x), String::new(), "Não se vêem sozinhos: a voz continua por baixo deles.".into());
+        d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, "vai por cima de quem fala", EstadoSugestao::Aceite)).collect();
+        feitas.push(d);
+    }
     let maus: Vec<usize> = fora.iter().copied().filter(|&i| v[i].nao_presta()).collect();
     fora.retain(|i| !maus.contains(i));
     // Um silêncio que fica pode ter partes más pelo meio: saem só elas.
@@ -598,6 +626,16 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         let mut d = decisao(titulo.into(), viu(&x), String::new(), format!("Saíram {}. {porque}", seg(dura)));
         d.sugestao_ids = x.iter().map(|x| novo_corte(&mut sugestoes, x, &d.titulo, EstadoSugestao::Aceite)).collect();
         feitas.push(d);
+    }
+    for (i, porque) in recusados {
+        if fora.contains(&i) {
+            fora.retain(|x| *x != i);
+            let porque = format!("Ia por cima de quem fala, mas {porque}.");
+            match grupos.iter_mut().find(|g| g.1 == porque) {
+                Some(g) => g.2.push(i),
+                None => grupos.push(("Deixei planos de fora".into(), porque, vec![i])),
+            }
+        }
     }
     for g in &m.fora {
         let dele: Vec<usize> = g.pedacos.iter().filter_map(indice).filter(|i| fora.contains(i)).collect();
@@ -694,7 +732,6 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
     }
 
     // Marcas de outros que se leem no que ficou: pergunta-se uma vez por marca.
-    let respondido = |x: &Pedaco| p.corte.sugestoes.iter().any(|s| s.tipo == TipoSugestao::Plano && s.estado != EstadoSugestao::Pendente && mesmo(s, x));
     let mut marcas: Vec<(String, Vec<usize>)> = Vec::new();
     for &i in ordem.iter().filter(|&&i| !respondido(&v[i])) {
         for marca in v[i].planos.iter().flat_map(|x| &x.marcas_de_outros) {
@@ -761,6 +798,10 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         .collect();
     let mut decisoes = perguntas;
     decisoes.extend(feitas);
+    decisoes.extend(postos.into_iter().map(|(i, x)| {
+        let dito = super::ver::ouve(Some(palavras_de(p, &x.bruto_id)), x.inicio_ms, x.fim_ms);
+        por_cima::proposta(x, viu(&[&v[i]]), dito)
+    }));
     decisoes.extend(p.ia.decisoes.iter().cloned()); // as do Davi, como estavam
     Ok(Montado { sugestoes, decisoes, avisos, capitulos, frases })
 }

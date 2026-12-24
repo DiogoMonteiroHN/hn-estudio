@@ -2,6 +2,7 @@
 // são de `imagem/estabilizar.rs`.
 import type { Clip, Estabilizacao, ImagemDoClip, Projecto } from "../corte/projecto";
 import type { Plana, Quadro } from "./motor";
+import { imagensSeguidas } from "../camaras/camaras.ts";
 import { comImagem, imagemDoClip } from "./doClip.ts";
 
 export type Nivel = "suave" | "forte";
@@ -36,19 +37,22 @@ export const comNivel = (e: Estabilizacao, nivel: Nivel | null, por: "ia" | "dav
   estabilizar: { ...e, ligada: nivel !== null, forca: NIVEIS.find((n) => n.id === nivel)?.forca ?? e.forca, por },
 });
 
-/** Os planos que falta medir. O que o Davi já escolheu, ligado ou desligado, fica como está. */
-export const porMedir = (p: Projecto, clips: { clip: Clip; visto: Clip }[]) =>
-  clips.filter(({ clip, visto }) => {
-    const i = imagemDoClip(p, clip.id);
-    if (i?.estabilizar?.por === "davi" && medidaDe(i, visto)) return false;
-    const e = medidaDe(i, visto);
+/** Os planos que falta medir (`imagensSeguidas`). O que o Davi já escolheu, ligado ou desligado, fica como está. */
+export const porMedir = (p: Projecto, planos: { clips: Clip[]; visto: Clip }[]) =>
+  planos.filter(({ clips, visto }) => {
+    const medidas = clips.map((c) => medidaDe(imagemDoClip(p, c.id), visto));
+    if (medidas.some((e) => e?.por === "davi")) return false;
     // Os que ficaram «fraca» medem-se outra vez: até 23/12/2026 também contavam os segundos em que se pegava na câmara.
-    return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !(e && e.qualidade === "boa" && cobreOPlano(e, visto));
+    return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !medidas.every((e) => e && e.qualidade === "boa" && cobreOPlano(e, visto));
   });
+
+/** A mesma medida em todos os lados do plano deste clip. */
+export const comMedida = (p: Projecto, clipId: string, f: (i: ImagemDoClip) => ImagemDoClip): Projecto =>
+  (imagensSeguidas(p).find((x) => x.clips.some((c) => c.id === clipId))?.clips ?? [{ id: clipId }]).reduce<Projecto>((q, c) => comImagem(q, c.id, f), p);
 
 /** Guarda o que se mediu; fica ligado só nos que tremem. Os que entretanto saíram ou mudaram de bruto não contam. */
 export const comMedidos = (p: Projecto, medidos: { clip_id: string; e: Estabilizacao }[], existe: (id: string, bruto: string) => boolean, por: "ia" | "davi"): Projecto =>
-  medidos.filter((x) => existe(x.clip_id, x.e.bruto_id)).reduce((q, x) => comImagem(q, x.clip_id, comNivel(x.e, nivelPara(x.e), por)), p);
+  medidos.filter((x) => existe(x.clip_id, x.e.bruto_id)).reduce((q, x) => comMedida(q, x.clip_id, comNivel(x.e, nivelPara(x.e), por)), p);
 
 // ── A tocar no visor ──
 

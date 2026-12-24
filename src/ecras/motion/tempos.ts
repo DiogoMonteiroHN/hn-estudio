@@ -1,6 +1,7 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
 import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
+import { duracaoDoClip, soTapa } from "../corte/edicao.ts";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 
@@ -35,17 +36,20 @@ export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMo
   const abre = clipQueAbre(p);
   const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo" || x.tipo === "frase")).flatMap((peca) => {
     let pos = 0;
+    const todos = [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms);
     const dela = clips.filter((c) => c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS);
     // O recorte que abre o vídeo repete um bocado de um dos planos: a peça é do plano.
     const serve = dela.some((c) => c.id !== abre) ? dela.filter((c) => c.id !== abre) : dela;
-    for (const c of [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms)) {
+    for (const [k, c] of todos.entries()) {
       if (serve.includes(c)) {
         const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
-        // Uma frase fala do plano em que está: sai com ele.
-        const ate = peca.tipo === "frase" ? Math.min(clipsMs, pos + Math.round((c.saida_ms - c.entrada_ms) / c.velocidade)) : clipsMs;
+        // Uma frase fala do plano em que está: sai com ele. Um plano por cima só lhe tapa a imagem.
+        let ate = pos + duracaoDoClip(c);
+        for (let i = k + 1; i < todos.length && soTapa(todos[i - 1], todos[i]); i++) ate += duracaoDoClip(todos[i]);
+        ate = peca.tipo === "frase" ? Math.min(clipsMs, ate) : clipsMs;
         return [{ peca, inicio_ms, fim_ms: Math.min(ate, inicio_ms + peca.duracao_ms) }];
       }
-      pos += Math.round((c.saida_ms - c.entrada_ms) / c.velocidade);
+      pos += duracaoDoClip(c);
     }
     return [];
   });

@@ -356,7 +356,9 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
             v.push(novo(x, "frase", x.imagens[frase[0]], trecho_mau(x, &frase), &a_dizer()));
         }
         // Dos dois que se repetem, sai o que não tem parte boa; sem isso, o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
-        if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len() && !x.abre && !planos[j].abre) {
+        // Os dois lados de um plano por cima que atravessa um corte da fala não se repetem: é o mesmo, a andar.
+        let e_o_mesmo = |y: &NoVideo| x.clip.por_cima.as_ref().zip(y.clip.por_cima.as_ref()).is_some_and(|(a, b)| a.bruto_id == b.bruto_id);
+        if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len() && !x.abre && !planos[j].abre && !e_o_mesmo(&planos[j])) {
             let (a, b) = (k.min(outro), k.max(outro));
             let mau = [a, b].into_iter().filter(|&j| estragado(j)).collect::<Vec<_>>();
             let sai = match mau[..] {
@@ -472,7 +474,7 @@ fn do_davi(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, x: &Clip) -> b
         let a_mao = i.rodas.is_some() || i.uma_cor.is_some() || i.curvas.iter().any(|c| !c.is_empty()) || !i.camadas.is_empty() || i.separacao.is_some();
         i.parada || dele(i.movimento.as_ref().map(|m| &m.por)) || dele(i.velocidade.as_ref().map(|m| &m.por)) || dele(i.estabilizar.as_ref().map(|m| &m.por)) || (a_mao && q.ritmo.visual.imagem.is_none())
     });
-    na_mesa || trancado || na_imagem || x.camara.is_some()
+    na_mesa || trancado || na_imagem || x.camara.is_some() || x.por_cima.is_some()
 }
 
 fn por_causa(tipo: &str) -> &'static str {
@@ -585,6 +587,8 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
         }
         let mut fora: Vec<(i64, i64)> = x.planos.iter().flat_map(|y| y.a_evitar()).collect();
         fora.extend(doutros.iter().filter(|t| t.bruto_id == x.bruto_id).map(|t| (t.inicio_ms, t.fim_ms)));
+        // O que já se vê por cima de quem fala não volta a entrar como plano.
+        fora.extend(q.ia.decisoes.iter().filter(|d| d.estado == "feita").filter_map(|d| d.por_cima.as_ref()).filter(|c| c.de.bruto_id == x.bruto_id).map(|c| (c.de.inicio_ms, c.de.fim_ms)));
         if proprio {
             fora.extend(if nada_bom { vec![inteiro] } else { maus.to_vec() });
         }

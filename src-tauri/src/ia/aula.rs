@@ -10,7 +10,7 @@ use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, Beta
 use serde::{Deserialize, Serialize};
 
 use super::custo::Gasto;
-use super::montar::{seg, Aparo, CapituloPedido, Fora, Montagem, Pedaco, Pergunta};
+use super::montar::{seg, Aparo, CapituloPedido, Fora, Montagem, Pedaco, Pergunta, PorCimaPedido};
 use super::objectivo;
 use crate::corte::bocados::Guarda;
 use crate::corte::sugerir::relogio;
@@ -28,6 +28,9 @@ pub struct Parte {
     pub aparar: Vec<Aparo>,
     pub perguntas: Vec<Pergunta>,
     pub capitulos: Vec<CapituloPedido>,
+    /// Só quando se pedem: pedaços sem fala que se vêem por cima de quem fala. Senão, vazio.
+    #[serde(default)]
+    pub por_cima: Vec<PorCimaPedido>,
     /// O que se ensinou até ao fim desta parte e o que ficou a meio, em duas ou três frases, para quem montar a seguinte.
     pub resumo: String,
 }
@@ -92,6 +95,7 @@ pub fn texto(p: &Projecto, v: &[Pedaco], (de, ate): (usize, usize), resumo: &str
         let marca = if i < de { "antes: " } else if i >= ate { "depois: " } else { "" };
         s.push_str(&format!("\n{marca}{}", linha(i + 1, &v[i], (i > inicio).then(|| &v[i - 1]), &p.brutos)));
     }
+    s.push_str(&super::por_cima::o_que_se_pede(p, &v[de..ate]));
     s
 }
 
@@ -114,6 +118,7 @@ fn juntar(m: &mut Montagem, v: &[Pedaco], (de, ate): (usize, usize), r: &Parte) 
     m.aparar.extend(r.aparar.iter().filter(|a| dela(&a.pedaco)).cloned());
     m.perguntas.extend(r.perguntas.iter().take(2).filter(|q| q.pedacos.iter().all(dela)).cloned());
     m.capitulos.extend(r.capitulos.iter().filter(|c| dela(&c.pedaco)).cloned());
+    m.por_cima.extend(r.por_cima.iter().filter(|x| dela(&x.pedaco) && dela(&x.fala)).cloned());
 }
 
 async fn pedir(cliente: &anthropic::Client, o: &Objectivo, texto: String) -> Result<Paga, String> {

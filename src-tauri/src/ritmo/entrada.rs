@@ -118,11 +118,12 @@ pub fn acertar(p: &Projecto, c: &Comeco) -> Option<Encaixe> {
     }
     let mut q = p.clone();
     musica::definir(&mut q, Some(crate::projecto::Musica { inicio_no_ficheiro_ms: c.inicio_ms, ..m }));
-    let antes = exportar::clips_de_video(p);
+    let quem_fala = |v: &[crate::projecto::Clip]| crate::ia::por_cima::levantar(v, |_| true).0;
+    let antes = quem_fala(&exportar::clips_de_video(p));
     let fins = |v: &[crate::projecto::Clip]| v.iter().scan(0, |t, c| { *t += c.duracao_ms(); Some(*t) }).collect::<Vec<i64>>();
     let a = fins(&antes);
     let e = encaixar_ao_pe(&q, false, Some(&a));
-    let d = fins(&e.clips);
+    let d = fins(&quem_fala(&e.clips));
     (a != d && a.len() == d.len() && a.iter().zip(&d).all(|(a, d)| (a - d).abs() <= ACERTO_MAXIMO_MS)).then_some(e)
 }
 

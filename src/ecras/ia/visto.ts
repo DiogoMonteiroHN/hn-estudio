@@ -1,6 +1,6 @@
 // O vídeo acabado está visto? Está bom? Só se diz «pronto» quando a IA o viu como está agora e não há nada por decidir. Só funções puras: quem
 // o mostra à IA e corrige é `verECorrigir.ts`, e o que ela procura está em `src-tauri/src/ia/acabado.rs`.
-import { imagemDoPlano } from "../camaras/camaras.ts";
+import { imagensSeguidas, oQueSeVe } from "../camaras/camaras.ts";
 import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Clip, Defeito, ElementoMotion, Projecto, Visto } from "../corte/projecto";
 import { imagemDoClip } from "../imagem/doClip.ts";
@@ -48,6 +48,7 @@ export function edicaoDoVideo(p: Projecto): string {
         c.bruto_id, c.camara, c.entrada_ms, c.saida_ms, c.velocidade, c.cor,
         i && { ...i, estabilizar: i.estabilizar?.ligada ? i.estabilizar.forca : null, camadas: i.camadas.filter((x) => x.ligada) },
         (p.imagem.transicoes ?? []).find((t) => t.clip_id === c.id),
+        ...(c.por_cima ? [[c.por_cima.bruto_id, c.por_cima.inicio_ms]] : []),
       ];
     }),
     p.imagem.acabamento,
@@ -156,12 +157,11 @@ export const deAntes = (p: Projecto, clips: string[] | null): Defeito[] =>
 /** O que o computador já sabe e a IA não vê em imagens paradas: planos a tremer, por medir, ou chumbados antes de montar. */
 export function doComputador(p: Projecto, daIa: Defeito[], novoId: () => string): Defeito[] {
   const daImagem = (c: Clip) => daIa.some((d) => d.clip_id === c.id && d.tipo !== "frase");
-  const clips = clipsDeVideo(p);
   const malFilmados = (p.ia.visto?.defeitos ?? []).flatMap((d) => {
     const c = d.tipo === "mal_filmado" ? clipDoTrecho(p, d) : undefined;
     return c && !daImagem(c) ? [{ ...d, clip_id: c.id, aos_ms: ondeSeVe(p, d) ?? 0 }] : [];
   });
-  const tremem = porMedir(p, clips.map((clip) => ({ clip, visto: imagemDoPlano(p, clip) }))).flatMap(({ clip, visto }): Defeito[] => {
+  const tremem = porMedir(p, imagensSeguidas(p)).flatMap(({ clips: [clip], visto }): Defeito[] => {
     const e = medidaDe(imagemDoClip(p, clip.id), visto);
     const medido = e !== null && cobreOPlano(e, visto);
     if (daImagem(clip) || (medido && !tremeSemRemedio(e))) return [];
@@ -195,13 +195,14 @@ export function comoAntes(p: Projecto, novos: Defeito[]): { defeitos: Defeito[];
 export function mudados(antes: Projecto, depois: Projecto): string[] {
   /** Menos do que isto a mais numa ponta é a música a acertar o corte. */
   const FOLGA_MS = 150;
-  const velhos = clipsDeVideo(antes);
+  const velhos = clipsDeVideo(antes).map((c) => oQueSeVe(antes, c));
   // O recorte que abre mostra outra coisa do que o plano de onde sai: só se compara com ele próprio.
   const abre = [clipQueAbre(antes), clipQueAbre(depois)];
   const comparam = (a: Clip, b: Clip) => a.id === b.id || !(abre.includes(a.id) || abre.includes(b.id));
   const comum = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id && comparam(a, b) ? emComum([a.entrada_ms, a.saida_ms], [b.entrada_ms, b.saida_ms]) : 0);
   return clipsDeVideo(depois)
-    .filter((c) => {
+    .filter((k) => {
+      const c = oQueSeVe(depois, k);
       const era = velhos.filter((x) => comum(x, c) > 0).sort((a, b) => comum(b, c) - comum(a, c))[0];
       if (!era || c.saida_ms - c.entrada_ms - comum(era, c) >= FOLGA_MS) return true;
       const lia = escritas(antes, era).map((x) => x.texto);

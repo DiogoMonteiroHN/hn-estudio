@@ -8,6 +8,7 @@
 .camara:disabled { cursor: default; opacity: .55; }
 .camara-nome { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-top: 2px; }
 .camara-numero { flex: none; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 4px; background: #17171c; color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+.camara-numero.por-cima { font-weight: 600; white-space: nowrap; }
 .camara-numero[data-camara="2"] { background: #1d4fd7; }
 .camara-numero[data-camara="3"] { background: #0b6e4f; }
 .camara-numero[data-camara="4"] { background: #8a4b00; }

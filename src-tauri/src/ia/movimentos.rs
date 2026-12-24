@@ -54,9 +54,13 @@ pub fn planos(p: &Projecto, clips: &[Clip], vistos: &[Clip]) -> Vec<Plano> {
     let quais = &objectivo::do_projecto(p).movimentos.quais;
     let mut aos_ms = 0;
     let mut v = Vec::new();
-    for (c, visto) in clips.iter().zip(vistos) {
+    for (k, (c, visto)) in clips.iter().zip(vistos).enumerate() {
         let (inicio, dura_ms) = (aos_ms, c.duracao_ms());
         aos_ms += dura_ms;
+        // A imagem continua no plano do lado (por cima de um corte da fala): a mexer-se só num deles, saltava.
+        if visto.continua() || vistos.get(k + 1).is_some_and(Clip::continua) {
+            continue;
+        }
         let meio = |x: &PlanoVisto| x.inicio_ms.max(visto.entrada_ms) < x.fim_ms.min(visto.saida_ms);
         // Um plano que mostra duas coisas não tem um só sítio para onde ir.
         let ve: Vec<&PlanoVisto> = p.ia.planos.iter().filter(|x| x.bruto_id == visto.bruto_id && !x.papel.is_empty() && meio(x)).collect();

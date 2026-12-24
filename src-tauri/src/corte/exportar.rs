@@ -107,7 +107,7 @@ pub(crate) struct Conta {
     pub imagens: usize,
     /// O instante da primeira imagem, em ms a contar do princípio do plano (até meia imagem para cada lado).
     pub desvio_ms: f64,
-    /// Continua o que vinha de trás (um plano partido em blocos): pode mostrar um fotograma de antes da entrada.
+    /// Continua o que vinha de trás (um plano partido em blocos, ou por cima de um corte da fala): pode mostrar um fotograma de antes da entrada.
     pub emenda: bool,
     /// O plano muda de velocidade a meio.
     pub tempo: Option<imagem::tempo::Tempo>,
@@ -125,11 +125,12 @@ pub(crate) fn a_partir_de(c: &Clip, no_bruto: f64, saida_ms: i64, imagens: usize
 /// e uma folga certa dava empates.
 pub(crate) const FOLGA_DO_INSTANTE_MS: f64 = 0.5;
 
-/// O instante do bruto que se vê na imagem `i` de um plano (negativa = antes dele, numa passagem).
+/// O instante do bruto que se vê na imagem `i` de um plano (negativa = antes dele, numa passagem). A primeira nunca é de antes da
+/// entrada, que podia ser outra cena; a não ser que o plano continue a imagem do de antes.
 pub(crate) fn no_bruto(c: &Clip, tempo: Option<&imagem::tempo::Tempo>, i: i64, desvio_ms: f64, fps: f64) -> f64 {
     let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
     let t = i as f64 / fps * 1000.0 + desvio_ms;
-    let t = if i == 0 { t.max(0.0) } else { t };
+    let t = if i == 0 && !c.continua() { t.max(0.0) } else { t };
     c.entrada_ms as f64 + tempo.map_or(t, |x| x.mostra(t)) * vel
 }
 
@@ -140,7 +141,7 @@ pub(crate) fn contas(p: &Projecto, clips: &[Clip], fps: f64) -> Vec<Conta> {
         .iter()
         .zip(imagens_por_clip(clips, fps))
         .map(|(c, imagens)| {
-            let conta = Conta { imagens, desvio_ms: imagem as f64 / fps * 1000.0 - ms as f64, emenda: false, tempo: imagem::tempo::do_plano(p, c) };
+            let conta = Conta { imagens, desvio_ms: imagem as f64 / fps * 1000.0 - ms as f64, emenda: c.continua(), tempo: imagem::tempo::do_plano(p, c) };
             (ms, imagem) = (ms + c.duracao_ms(), imagem + imagens);
             conta
         })
@@ -246,7 +247,7 @@ pub fn grafo(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: 
 fn grafo_com(p: &Projecto, clips: &[Clip], entradas: &[String], entrada_do_som: &dyn Fn(&str) -> Option<usize>, video: Video, com_legendas: bool, camadas: &[motion::Camada], fecho_ms: i64, audio_final: &str) -> String {
     let d = &p.destino;
     let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
-    let vistos: Vec<Clip> = clips.iter().map(|c| camaras::imagem(p, c)).collect();
+    let vistos = camaras::imagens_de(p, clips);
     let onde = |i: usize| (entradas.iter().position(|e| *e == vistos[i].bruto_id).unwrap(), 0);
     let mut g = match video {
         Video::Nao => Vec::new(),
@@ -911,14 +912,15 @@ fn ler_grandes(p: &Projecto, clips: &[Clip], fps: f64, quais: std::ops::Range<us
         let (de, ate) = (r.start.max(quais.start), r.end.min(quais.end));
         if de < ate {
             let c = &clips[k];
-            // Um plano com a velocidade mudada nunca se parte em blocos (`tempo::limite`).
-            if contas[k].tempo.is_some() {
-                partes.push((c.clone(), contas[k].clone()));
-                intervalos.push(de..ate);
-                continue;
-            }
-            let ms = |n: usize| c.entrada_ms as f64 + ((n - r.start) as f64 / fps * 1000.0 + contas[k].desvio_ms).max(0.0) * c.velocidade;
-            partes.push(a_partir_de(c, ms(de), if ate == r.end { c.saida_ms } else { ms(ate).ceil() as i64 }, ate - de));
+            let ms = |n: usize| no_bruto(c, None, (n - r.start) as i64, contas[k].desvio_ms, fps);
+            let saida_ms = if ate == r.end { c.saida_ms } else { ms(ate).ceil() as i64 };
+            // Do princípio do plano, com a conta dele: a primeira imagem prende-se à entrada, mas as outras não andam atrás dela. Um plano com a
+            // velocidade mudada nunca se parte em blocos (`tempo::limite`), por isso é sempre aqui que se lê.
+            partes.push(if de == r.start {
+                (Clip { saida_ms, ..c.clone() }, Conta { imagens: ate - de, ..contas[k].clone() })
+            } else {
+                a_partir_de(c, ms(de), saida_ms, ate - de)
+            });
             intervalos.push(de..ate);
         }
     }
@@ -1097,7 +1099,7 @@ impl VideoEmBlocos<'_> {
             let comeca: i64 = self.clips[..x.de].iter().map(Clip::duracao_ms).sum();
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let desvio_ms = imagem as f64 / fps * 1000.0 - comeca as f64 - (x.clip.entrada_ms - c.entrada_ms) as f64 / vel;
-            let conta = Conta { imagens: x.imagens, desvio_ms, emenda: x.desde > 0, tempo: imagem::tempo::do_plano(self.p, c) };
+            let conta = Conta { imagens: x.imagens, desvio_ms, emenda: x.desde > 0 || c.continua(), tempo: imagem::tempo::do_plano(self.p, c) };
             imagem += x.imagens;
             conta
         }).collect();
@@ -1193,7 +1195,7 @@ mod testes {
             comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
-        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None });
+        p.linha_do_tempo.faixas[0].clips.push(Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None });
         let v = verificar(&p);
         assert!(v.iter().any(|m| m.starts_with("Não encontro o bruto C0009.MP4") && m.contains("liga o disco DAVI")), "{v:?}");
         assert!(v.iter().any(|m| m.contains("cor está «por saber»")), "{v:?}");
@@ -1246,7 +1248,7 @@ mod testes {
             // Um deles volta atrás no bruto e outro vai mais depressa.
             let ent = if i == 9 { 1_000 } else { i * 2_100 + 13 };
             let velocidade = if i == 4 { 1.5 } else { 1.0 };
-            let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + 377 + (i * 37) % 211, posicao_ms: pos, velocidade, cor: None, camara: None };
+            let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + 377 + (i * 37) % 211, posicao_ms: pos, velocidade, cor: None, camara: None, por_cima: None };
             pos += c.duracao_ms();
             clips.push(c);
         }
@@ -1342,7 +1344,7 @@ mod testes {
             b.original.caminho = f.to_string_lossy().into();
             (b.media.duracao_ms, b.media.largura, b.media.altura, b.media.audio) = (4000, Some(360), Some(640), None);
             p.brutos.push(b);
-            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 213, saida_ms: 3790, posicao_ms: 0, velocidade, cor: None, camara: None }];
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 213, saida_ms: 3790, posicao_ms: 0, velocidade, cor: None, camara: None, por_cima: None }];
             let mut medido = |ligada: bool| {
                 p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), estabilizar: Some(crate::projecto::Estabilizacao { ligada, forca: 75.0, bruto_id: "b".into(), ..e.clone() }), ..Default::default() }];
                 let saida = pasta.join("saida.mp4");
@@ -1375,7 +1377,7 @@ mod testes {
             p.brutos.push(b);
             let mut pos = 0;
             p.linha_do_tempo.faixas[0].clips = [(0, 417, 1.0), (1013, 1590, 1.0), (3000, 4133, 1.5), (2217, 2801, 0.5), (5000, 5760, 1.0), (507, 2911, 1.0), (4013, 6113, 1.0)].iter().enumerate().map(|(i, &(e, s, velocidade))| {
-                let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade, cor: None, camara: None };
+                let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade, cor: None, camara: None, por_cima: None };
                 pos += c.duracao_ms();
                 c
             }).collect();
@@ -1429,7 +1431,7 @@ mod testes {
         for i in 0..40 {
             let ent = i * 1000 + 13;
             let dur = 377 + (i * 37) % 211;
-            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None });
+            clips.push(Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: ent, saida_ms: ent + dur, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None, por_cima: None });
             pos += dur;
         }
         p.linha_do_tempo.faixas[0].clips = clips;
@@ -1454,7 +1456,7 @@ mod testes {
         b.media.cor.curva = Some("s-log3".into());
         let mut p = novo("matriz", None);
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         // LUT que transforma tudo em vermelho puro, no sítio da LUT da exportação.
         let mut lut = String::from("LUT_3D_SIZE 2\n");
         for _ in 0..8 { lut.push_str("1.0 0.0 0.0\n"); }
@@ -1474,7 +1476,7 @@ mod testes {
     fn projecto_curto(pasta: &std::path::Path) -> Option<Projecto> {
         let mut p = novo("curto", None);
         p.brutos.push(bruto_de_teste(pasta, 30, 1)?);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 900, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         Some(p)
     }
 
@@ -1551,7 +1553,7 @@ mod testes {
         (b.media.largura, b.media.altura) = (Some(l as u32), Some(a as u32));
         (b.media.fps_num, b.media.fps_den) = (Some(30), Some(1));
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         Some((p, rgb))
     }
 
@@ -1627,21 +1629,143 @@ mod testes {
         ]
     }
 
-    /// O fotograma 3 tal como a exportação o faz antes de o comprimir (RGB).
-    fn como_exporta(p: &Projecto, pasta: &std::path::Path) -> Vec<u8> {
-        let clips = clips_de_video(p);
+    /// O fotograma `n` do vídeo tal como a exportação o faz antes de o comprimir (RGB).
+    fn como_exporta(p: &Projecto, pasta: &std::path::Path, n: usize) -> Vec<u8> {
+        let clips = camaras::imagens(p);
         for t in clips.iter().filter_map(|c| cor_do_clip(p, c)) {
             t.gravar(pasta).unwrap();
         }
-        let o = Command::new("ffmpeg").current_dir(pasta).args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex"])
-            .arg(format!("{};[vc]trim=start_frame=3:end_frame=4[um]", grafo_do_video(p, &clips, &contas(p, &clips, 30.0), &|_| (0, 0), true, 0).join(";")))
+        let onde = |i: usize| (p.brutos.iter().position(|b| b.id == clips[i].bruto_id).unwrap(), 0);
+        let o = Command::new("ffmpeg").current_dir(pasta).args(["-v", "error"]).args(p.brutos.iter().flat_map(|b| ["-i", &b.original.caminho])).arg("-filter_complex")
+            .arg(format!("{};[vc]trim=start_frame={n}:end_frame={}[um]", grafo_do_video(p, &clips, &contas(p, &clips, 30.0), &onde, true, 0).join(";"), n + 1))
             .args(["-map", "[um]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gbrp", "-"]).output().unwrap();
         let mut f = o.stdout;
         assert_eq!(f.len(), 270 * 480 * 3, "{}", String::from_utf8_lossy(&o.stderr));
-        let (trechos, folhas) = imagem::trechos(p, &clips, &[15]);
-        imagem::motor::Motor::novo(270, 480, trechos, folhas).tratar(3, &mut f, &mut Default::default());
+        let (trechos, folhas) = imagem::trechos(p, &clips, &imagens_por_clip(&clips, 30.0));
+        imagem::motor::Motor::novo(270, 480, trechos, folhas).tratar(n, &mut f, &mut Default::default());
         let n = 270 * 480;
         (0..n).flat_map(|k| [f[2 * n + k], f[k], f[n + k]]).collect()
+    }
+
+    /// Quem fala é a carta a deslizar, a 30 imagens por segundo; por cima vê-se outro ficheiro, a 25, com a cor, a nitidez e a
+    /// estabilização iguais dos dois lados do corte.
+    fn com_por_cima(pasta: &std::path::Path, da_carta: &Projecto) -> Projecto {
+        let faz = |nome: &str, args: &[&str]| {
+            let f = pasta.join(nome);
+            assert!(Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).args(["-c:v", "ffv1"]).arg(&f).status().unwrap().success());
+            f.to_string_lossy().to_string()
+        };
+        let carta = pasta.join("carta.mkv");
+        let cara = faz("cara.mkv", &["-i", carta.to_str().unwrap(), "-vf", "tpad=stop_mode=clone:stop=60,scroll=vertical=0.004,format=gbrp"]);
+        let mesa = faz("mesa.mkv", &["-f", "lavfi", "-i", "testsrc2=size=270x480:rate=25:d=2,format=gbrp"]);
+        let mut p = da_carta.clone();
+        p.brutos = [("cara", cara, 30, 3000), ("mesa", mesa, 25, 2000)].map(|(id, caminho, fps, duracao_ms)| {
+            let mut b = da_carta.brutos[0].clone();
+            (b.id, b.nome, b.original.caminho) = (id.into(), id.into(), caminho);
+            (b.media.fps_num, b.media.fps_den, b.media.duracao_ms) = (Some(fps), Some(1), duracao_ms);
+            b
+        }).to_vec();
+        let cor = Some(AjusteDeCor { exposicao: 0.2, temperatura: 15.0, ..Default::default() });
+        p.linha_do_tempo.faixas[0].clips = tapado(417, cor);
+        let pontos = (0..60).map(|i| [i as f64 * 40.0, 0.004 * (i as f64 * 1.9).sin(), 0.003 * (i as f64 * 2.3).cos(), 0.2 * (i as f64 * 1.3).sin()]).collect();
+        let estabilizar = Some(crate::projecto::Estabilizacao { ligada: true, forca: 75.0, bruto_id: "mesa".into(), pontos, qualidade: "boa".into(), ..Default::default() });
+        p.imagem.clips = ["d-p0", "d-p1"].map(|id| crate::projecto::ImagemDoClip { clip_id: id.into(), estabilizar: estabilizar.clone(), nitidez: 20.0, cantos: 30.0, ..Default::default() }).to_vec();
+        p
+    }
+
+    /// Fala, a «mesa» por cima de `entra` ms até ao fim da primeira frase e no princípio da segunda, e outra vez a cara.
+    fn tapado(entra: i64, cor: Option<AjusteDeCor>) -> Vec<Clip> {
+        let clip = |id: &str, entrada_ms, saida_ms, desde: Option<i64>| Clip {
+            id: id.into(), bruto_id: "cara".into(), entrada_ms, saida_ms, posicao_ms: 0, velocidade: 1.0, cor: cor.filter(|_| desde.is_some()), camara: None,
+            por_cima: desde.map(|inicio_ms| crate::projecto::PorCima { bruto_id: "mesa".into(), inicio_ms, ..Default::default() }),
+        };
+        let mut v = vec![clip("a", 0, entra, None), clip("d-p0", entra, entra + 592, Some(212)), clip("d-p1", 1500, 2298, Some(804)), clip("b", 2298, 2891, None)];
+        let mut posicao = 0;
+        for c in &mut v {
+            c.posicao_ms = posicao;
+            posicao += c.duracao_ms();
+        }
+        v
+    }
+
+    /// O mesmo caso, com os mesmos números, em `testes/porCima.test.ts`: ao atravessar o corte a imagem não salta nem se repete.
+    #[test]
+    fn por_cima_de_um_corte_a_imagem_continua() {
+        let mut p = novo("por cima", None);
+        for id in ["cara", "mesa"] {
+            p.brutos.push(Bruto { id: id.into(), nome: id.into(), original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None }, comprimido: None, media: Media { duracao_ms: 60_000, ..Default::default() }, claquete: None, ruido_da_sala: None });
+        }
+        p.linha_do_tempo.faixas[0].clips = tapado(417, None);
+        let clips = camaras::imagens(&p);
+        assert_eq!(clips.iter().map(Clip::continua).collect::<Vec<_>>(), [false, false, true, false]);
+        for fps in [24.0, 25.0, 30.0, 50.0] {
+            let contas = contas(&p, &clips, fps);
+            let vistos: Vec<f64> = (1..3).flat_map(|k| (0..contas[k].imagens as i64).map(move |i| (k, i))).map(|(k, i)| no_bruto(&clips[k], None, i, contas[k].desvio_ms, fps)).collect();
+            assert!(vistos[1..].windows(2).all(|v| (v[1] - v[0] - 1000.0 / fps).abs() < 1e-6), "{fps}: {vistos:?}");
+        }
+        let contas = contas(&p, &clips, 25.0);
+        let n: usize = contas[..2].iter().map(|c| c.imagens).sum();
+        let em = |i: i64| ((no_bruto(&clips[2], None, i - n as i64, contas[2].desvio_ms, 25.0) + FOLGA_DO_INSTANTE_MS) * 10.0).round() / 10.0;
+        assert_eq!([em(25), em(26)], [795.5, 835.5]);
+    }
+
+    /// O ficheiro que sai, lido fotograma a fotograma: cada ficheiro traz o número da imagem escrito em barras. O plano de cima entra e sai
+    /// onde se pediu, ao atravessar o corte não salta nem repete, quem fala volta no sítio, e o som é o mesmo sem ele.
+    #[test]
+    fn por_cima_de_quem_fala_o_som_nao_muda() {
+        let pasta = std::env::temp_dir().join(format!("hn-por-cima-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(base) = bruto_de_teste(&pasta, 25, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        for (n, d) in [(25u32, 1u32), (30000, 1001)] {
+            let mut p = novo("por cima", None);
+            (p.destino.largura, p.destino.altura) = (320, 180);
+            // Dez barras, uma por bit; quem fala começa a contar em 512. O de cima é maior do que o vídeo e tem outro som, que não se ouve.
+            for (id, soma, lado, som) in [("cara", 512, 32, "aevalsrc='0.2*sin(2*PI*(200+150*t)*t)':s=48000"), ("mesa", 0, 64, "sine=f=2000:r=48000")] {
+                let f = pasta.join(format!("{id}.mp4"));
+                let fonte = format!("nullsrc=s={}x{}:r={n}/{d}:d=4,format=gray,geq=lum='if(bitand(N+{soma},pow(2,floor(X/{lado}))),235,16)',format=yuv420p", lado * 10, lado * 45 / 8);
+                assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &fonte, "-f", "lavfi", "-i", som, "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-t", "4"]).arg(&f).status().unwrap().success());
+                let mut b = base.clone();
+                (b.id, b.nome, b.original.caminho) = (id.into(), id.into(), f.to_string_lossy().into());
+                (b.media.duracao_ms, b.media.fps_num, b.media.fps_den, b.media.largura, b.media.altura) = (4000, Some(n), Some(d), Some(lado * 10), Some(lado * 45 / 8));
+                p.brutos.push(b);
+            }
+            let fazer = |p: &Projecto, partes: Option<Vec<Bloco>>| {
+                let saida = pasta.join("saida.mp4");
+                exportar_assim(p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, partes).unwrap();
+                let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida).args(["-f", "rawvideo", "-pix_fmt", "gray", "-"]).output().unwrap().stdout;
+                let vistos: Vec<i64> = o.chunks(320 * 180).map(|q| (0..10).map(|k| i64::from(q[90 * 320 + k * 32 + 16] > 125) << k).sum()).collect();
+                (vistos, super::super::som::testes::pcm(&saida))
+            };
+            let clips = tapado(417, None);
+            for fps in [25.0, 30.0] {
+                p.destino.fps = fps;
+                let imagem = |x: serde_json::Value| ["d-p0", "d-p1"].map(|id| { let mut x = x.clone(); x["clip_id"] = id.into(); serde_json::from_value(x).unwrap() }).to_vec();
+                let perto = serde_json::json!({ "movimento": { "tipo": "fixar", "inicio_ms": 0, "fim_ms": 300, "quanto": 1.04, "foco": [0.5, 0.5], "alvo": [0.5, 0.5] } });
+                for (nome, visual, partes) in [
+                    ("num ffmpeg só", vec![], None),
+                    ("pelo motor", imagem(serde_json::json!({ "cantos": 20.0 })), None),
+                    ("de mais perto", imagem(perto), None),
+                    ("em blocos", imagem(serde_json::json!({ "cantos": 20.0 })), Some(blocos::dividir_sempre(&clips, fps))),
+                ] {
+                    p.imagem.clips = visual;
+                    p.linha_do_tempo.faixas[0].clips = clips.iter().map(|c| Clip { por_cima: None, ..c.clone() }).collect();
+                    let (_, som) = fazer(&p, partes.clone());
+                    p.linha_do_tempo.faixas[0].clips = clips.clone();
+                    let (vistos, agora) = fazer(&p, partes);
+                    // O que se devia ver em cada instante, contado à mão: a cara, a mesa sem parar de 417 a 1807, e a cara onde ela já vai.
+                    let certo = |i: usize| {
+                        let t = i as f64 / fps * 1000.0;
+                        let comeca = |ms: i64| (ms as f64 / 1000.0 * fps).round() as usize;
+                        let em = |ms: f64| ((ms + FOLGA_DO_INSTANTE_MS) / 1000.0 * n as f64 / d as f64).floor() as i64;
+                        if i < comeca(417) { 512 + em(t) } else if i < comeca(1807) { em(212.0 + (t - 417.0).max(0.0)) } else { 512 + em(2298.0 + (t - 1807.0).max(0.0)) }
+                    };
+                    let devia: Vec<i64> = (0..(2.4 * fps) as usize).map(certo).collect();
+                    assert_eq!(vistos, devia, "{n}/{d} → {fps} ({nome})");
+                    assert!(agora.len() == som.len() && agora.iter().zip(&som).all(|(a, b)| (a - b).abs() < 1e-3), "{n}/{d} → {fps} ({nome}): o som mudou");
+                }
+            }
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
     }
 
     /// Escreve a carta, as tabelas que o visor recebe e o que a exportação faz com elas, para o
@@ -1657,8 +1781,19 @@ mod testes {
             std::fs::write(pasta.join(format!("{nome}.tabelas")), imagem::tabelas::para_o_visor(cor, Some(i.clone()), false)).unwrap();
             p.linha_do_tempo.faixas[0].clips[0].cor = cor;
             p.imagem.clips = vec![i];
-            std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta)).unwrap();
+            std::fs::write(pasta.join(format!("{nome}.rgb")), como_exporta(&p, &pasta, 3)).unwrap();
             std::fs::write(pasta.join(format!("{nome}.quadros")), imagem::quadros_para_o_visor(&p, "c")).unwrap();
+        }
+        // Um plano por cima de quem fala, que atravessa um corte da fala: o visor diz que ficheiro e que fotograma se vêem, e têm de ser estes.
+        let q = com_por_cima(&pasta, &p);
+        std::fs::write(pasta.join("por-cima.json"), serde_json::to_vec(&q).unwrap()).unwrap();
+        for c in camaras::imagens(&q) {
+            std::fs::write(pasta.join(format!("por-cima-{}.tabelas", c.id)), imagem::tabelas::para_o_visor(c.cor, imagem::do_clip(&q, &c), false)).unwrap();
+            std::fs::write(pasta.join(format!("por-cima-{}.quadros", c.id)), imagem::quadros_para_o_visor(&q, &c.id)).unwrap();
+        }
+        // O último e o primeiro de cada plano, e um a meio.
+        for n in [12, 13, 29, 30, 40, 53, 54] {
+            std::fs::write(pasta.join(format!("por-cima-{n}.rgb")), como_exporta(&q, &pasta, n)).unwrap();
         }
         // As transições: da carta para a mesma ao contrário e com os canais trocados, em quatro instantes de cada.
         std::fs::write(pasta.join("neutro.tabelas"), imagem::tabelas::para_o_visor(None, None, false)).unwrap();
@@ -1693,14 +1828,14 @@ mod testes {
         std::fs::create_dir_all(&pasta).unwrap();
         let Some((mut p, _)) = carta(&pasta) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
         // Dois clips com contas que não dão imagens certas, e só o segundo com acabamento.
-        let clip = |id: &str, posicao: i64, dura: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: posicao, velocidade: 1.0, cor: None, camara: None };
+        let clip = |id: &str, posicao: i64, dura: i64| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: posicao, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("a", 0, 417), clip("c", 417, 511)];
         let cor = casos().pop().unwrap().2;
         let referencia = {
             let mut q = p.clone();
             q.linha_do_tempo.faixas[0].clips.remove(0);
             q.imagem.clips = vec![crate::projecto::ImagemDoClip { grao: 0.0, ..cor.clone() }];
-            como_exporta(&q, &pasta)
+            como_exporta(&q, &pasta, 3)
         };
         p.imagem.clips = vec![crate::projecto::ImagemDoClip { grao: 0.0, ..cor }];
         let saida = pasta.join("final.mp4");
@@ -1731,7 +1866,7 @@ mod testes {
         let mut p = novo("cancelar", None);
         (p.destino.largura, p.destino.altura) = (270, 480);
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), cantos: 50.0, ..Default::default() }];
         let saida = pasta.join("final.mp4");
         let cancelar = AtomicBool::new(false);
@@ -1818,7 +1953,7 @@ mod testes {
         let mut p = novo("cancelar", None);
         let Some(b) = bruto_de_teste(&pasta, 30, 60) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
         p.brutos.push(b);
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 60_000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         let saida = pasta.join("final.mp4");
         std::fs::write(&saida, b"versao anterior").unwrap();
         let cancelar = AtomicBool::new(false);
@@ -1879,7 +2014,7 @@ mod testes {
             b.media.bits = Some(8);
             let mut p = novo("gama", None);
             p.brutos.push(b);
-            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+            p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
             let g = grafo(&p, &clips_de_video(&p), &["b".into()], &|_| Some(0), true, false, &[], 0, "anull");
             let o = Command::new("ffmpeg").current_dir(&pasta)
                 .args(["-v", "error", "-i", &p.brutos[0].original.caminho, "-filter_complex", &g, "-map", "[vout]", "-frames:v", "1",
@@ -1976,8 +2111,8 @@ mod testes {
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None, silencios_ms: vec![], claude: None,
             palavras: vec![Palavra { texto: "olá".into(), inicio_ms: 200, fim_ms: 600, confianca: None }] });
         p.linha_do_tempo.faixas[0].clips = vec![
-            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None },
-            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0, cor: None, camara: None },
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 2000, saida_ms: 3000, posicao_ms: 1000, velocidade: 1.0, cor: None, camara: None, por_cima: None },
         ];
         let saida = pasta.join("final.mp4");
         // Render a partir do ficheiro do projecto, como faria um computador de render.

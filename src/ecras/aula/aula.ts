@@ -1,5 +1,5 @@
 // Vídeos longos (aulas): o que se diz no vídeo montado, por secções, e cortar pelo texto. Só funções puras.
-import { clipEm, clipsDeVideo, comClips, duracaoDoClip, encostar, PEDACO_MINIMO_MS } from "../corte/edicao.ts";
+import { clipEm, clipsDeVideo, comClips, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS } from "../corte/edicao.ts";
 import type { Clip, Projecto } from "../corte/projecto";
 import { ondeFicamOsCapitulos } from "../ia/objectivos.ts";
 
@@ -120,8 +120,8 @@ export function cortarFala(p: Projecto, de: Dita, ate: Dita, novoId: () => strin
   const novos = v.flatMap((c, i): Clip[] => {
     if (i < a || i > b) return [c];
     const partes: Clip[] = [];
-    if (i === a && inicio - c.entrada_ms >= PEDACO_MINIMO_MS) partes.push({ ...c, saida_ms: Math.min(c.saida_ms, inicio) });
-    if (i === b && c.saida_ms - fim >= PEDACO_MINIMO_MS) partes.push({ ...c, id: partes.length ? novoId() : c.id, entrada_ms: Math.max(c.entrada_ms, fim) });
+    if (i === a && inicio - c.entrada_ms >= PEDACO_MINIMO_MS) partes.push(comTrecho(c, c.entrada_ms, Math.min(c.saida_ms, inicio)));
+    if (i === b && c.saida_ms - fim >= PEDACO_MINIMO_MS) partes.push({ ...comTrecho(c, Math.max(c.entrada_ms, fim), c.saida_ms), id: partes.length ? novoId() : c.id });
     return partes;
   });
   return comClips(p, encostar(novos), true);

@@ -16,7 +16,7 @@ fn projecto() -> Projecto {
         p.corte.transcricoes.push(Transcricao { bruto_id: format!("b{i}"), ..Default::default() });
     }
     p.linha_do_tempo.faixas[0].clips = [2000, 3000, 3000, 2000].iter().enumerate()
-        .map(|(i, d)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 1000, saida_ms: 1000 + d, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }).collect();
+        .map(|(i, d)| Clip { id: format!("c{i}"), bruto_id: format!("b{i}"), entrada_ms: 1000, saida_ms: 1000 + d, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }).collect();
     p.imagem.acabamento = Some(Acabamento { cena: 60.0, ..Default::default() });
     p.motion.fecho.ligado = true;
     p.motion.fecho.duracao_ms = 3000;

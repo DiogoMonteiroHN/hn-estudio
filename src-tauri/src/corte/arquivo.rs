@@ -543,7 +543,7 @@ mod testes {
             p.brutos.push(gerar(&pasta, taxa, "s-log3"));
             p.destino.fps = 25.0;
             (p.destino.largura, p.destino.altura) = (404, 720);
-            let clip = |id: &str, i, f, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: i, saida_ms: f, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None };
+            let clip = |id: &str, i, f, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: i, saida_ms: f, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None, por_cima: None };
             p.linha_do_tempo.faixas[0].clips = vec![clip("1", 240, 960, 0), clip("2", 1517, 2483, 720)];
             let nao = AtomicBool::new(false);
             let exporta = |p: &Projecto, n: &str| {
@@ -636,7 +636,7 @@ mod testes {
         p.brutos.push(gerar(&pasta, "25", "rec709"));
         assert!(fazer_todas(&pasta, &p, &AtomicBool::new(false), &|_, _, _, _| {}).unwrap_err().contains("vazia"));
         p.linha_do_tempo.faixas[0].clips =
-            vec![Clip { id: "1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None }];
+            vec![Clip { id: "1".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 1000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         let copias = pasta.join("copias");
         assert!(fazer_todas(&copias, &p, &AtomicBool::new(true), &|_, _, _, _| {}).unwrap_err().contains("canceladas"));
         assert_eq!(std::fs::read_dir(&copias).unwrap().count(), 0, "ficou um ficheiro a meio");

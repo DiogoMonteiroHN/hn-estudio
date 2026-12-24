@@ -24,7 +24,7 @@ pub struct LimiteDoTempo {
     /// Até onde se pode abrandar e acelerar (1 = não dá).
     pub minimo: f64,
     pub maximo: f64,
-    /// Porque não se pode mexer, ou porque não se pode abrandar: `fala`, `por_ouvir`, `camaras`, `duracao`, `imagens` ou vazio.
+    /// Porque não se pode mexer, ou porque não se pode abrandar: `fala`, `por_ouvir`, `camaras`, `por_cima`, `duracao`, `imagens` ou vazio.
     pub porque: &'static str,
     /// Imagens por segundo do bruto; 0 = não se sabe.
     pub imagens: f64,
@@ -35,6 +35,9 @@ pub fn limite(p: &Projecto, clip: &Clip) -> LimiteDoTempo {
     let b = p.brutos.iter().find(|b| b.id == clip.bruto_id);
     let imagens = b.and_then(|b| Some(b.media.fps_num.filter(|n| *n > 0)? as f64 / b.media.fps_den.filter(|d| *d > 0)? as f64)).unwrap_or(0.0);
     let nao = |porque| LimiteDoTempo { minimo: 1.0, maximo: 1.0, porque, imagens };
+    if clip.por_cima.is_some() {
+        return nao("por_cima");
+    }
     if p.gravacoes.iter().any(|g| g.camaras.iter().flat_map(|c| &c.ficheiros).any(|f| f.bruto_id == clip.bruto_id)) {
         return nao("camaras");
     }

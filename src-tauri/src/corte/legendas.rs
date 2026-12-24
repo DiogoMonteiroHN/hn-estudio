@@ -335,8 +335,8 @@ mod testes {
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), feita_em: String::new(), lingua: None,
             palavras: vec![w("um", 1000, 1400), w("cortado", 3000, 3500), w("dois", 6000, 6400)], silencios_ms: vec![], claude: None });
         p.linha_do_tempo.faixas[0].clips = vec![
-            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None },
-            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 5500, saida_ms: 7000, posicao_ms: 1500, velocidade: 1.0, cor: None, camara: None },
+            Clip { id: "c1".into(), bruto_id: "b".into(), entrada_ms: 500, saida_ms: 2000, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None },
+            Clip { id: "c2".into(), bruto_id: "b".into(), entrada_ms: 5500, saida_ms: 7000, posicao_ms: 1500, velocidade: 1.0, cor: None, camara: None, por_cima: None },
         ];
         let v = palavras_na_linha_do_tempo(&p);
         assert_eq!(v.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), vec!["um", "dois"]);
@@ -348,7 +348,7 @@ mod testes {
         let mut p = novo("x", None);
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(),
             palavras: vec![w("o", 1000, 1200), w("jel", 1200, 1500), w("hum", 1500, 1700), w("seca", 1700, 2000)], ..Default::default() });
-        let clip = |id: &str, e, s, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None };
+        let clip = |id: &str, e, s, pos| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: e, saida_ms: s, posicao_ms: pos, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip("c", 1000, 2000, 0)];
         let ditas = palavras_na_linha_do_tempo(&p);
         let corrigir = |i, ouvido: &str, texto: &str| crate::projecto::TextoCorrigido { bruto_id: "b".into(), inicio_ms: i, ouvido: ouvido.into(), texto: texto.into() };
@@ -370,7 +370,7 @@ mod testes {
     fn um_buraco_nas_posicoes_nao_atrasa_as_legendas() {
         let mut p = novo("x", None);
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), palavras: vec![w("olá", 500, 900)], ..Default::default() });
-        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 5000, posicao_ms: 4000, velocidade: 1.0, cor: None, camara: None }];
+        p.linha_do_tempo.faixas[0].clips = vec![Clip { id: "c".into(), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 5000, posicao_ms: 4000, velocidade: 1.0, cor: None, camara: None, por_cima: None }];
         assert_eq!(palavras_na_linha_do_tempo(&p)[0].inicio_ms, 500);
     }
 
