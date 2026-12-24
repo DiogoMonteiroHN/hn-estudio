@@ -406,3 +406,58 @@ fn ver_uma_peca() {
         println!("{}", serde_json::to_string(c).unwrap());
     }
 }
+
+/// O recorte que abre o vídeo está por cima de um bocado do segundo plano.
+fn com_abertura(p: &Projecto) -> Projecto {
+    let mut q = p.clone();
+    let c = clips_de_video(p)[1].clone();
+    let abre = crate::projecto::ia::PlanoQueAbre {
+        clip_id: "abre".into(),
+        trecho: TrechoDoBruto { bruto_id: c.bruto_id, inicio_ms: c.entrada_ms, fim_ms: c.entrada_ms + 1500 },
+        movimento: crate::projecto::Movimento { tipo: "abrir".into(), por: "montagem".into(), ..Default::default() },
+        ..Default::default()
+    };
+    q.ia.decisoes.push(Decisao { id: "abre-1".into(), area: "corte".into(), estado: "feita".into(), abre: Some(abre), ..Default::default() });
+    assentar(q, &[])
+}
+
+#[test]
+fn o_recorte_que_abre_nao_esta_cortado_nem_se_repete_e_se_esta_mal_sai() {
+    let sem = montada(&material(8), &[1, 2, 3, 4, 5, 6], &[]);
+    let p = com_abertura(&sem);
+    assert_eq!((clips_de_video(&p)[0].id.as_str(), clips_de_video(&p).len()), ("abre", 7));
+    let v = planos(&p, &[]).unwrap();
+    assert!(v[0].abre && !v[1..].iter().any(|x| x.abre));
+    let d = visto(&p, |k, n, o| match k {
+        0 => (o.cortado, o.repete) = (n.to_vec(), 3),
+        2 => o.repete = 1,
+        _ => (),
+    });
+    assert!(d.is_empty(), "é de propósito: {d:?}");
+    // Desfocado, sai: o vídeo fica como era, e o plano de onde saiu não perde nada.
+    let desfocado = |k: usize, n: &[u32], o: &mut Olhado| if k == 0 { o.desfocado = n.to_vec() };
+    let d = visto(&p, desfocado);
+    let (q, r) = corrigida(&p, &d);
+    let como = |p: &Projecto| clips_de_video(p).into_iter().map(|c| (c.bruto_id, c.entrada_ms, c.saida_ms)).collect::<Vec<_>>();
+    assert_eq!(como(&q), como(&sem));
+    assert_eq!((r.feito.as_slice(), r.defeitos[0].estado.as_str()), (&["Tirei o recorte que abria o vídeo, desfocado".to_string()][..], "corrigido"));
+    assert_eq!(q.ia.decisoes.iter().find(|x| x.id == "abre-1").unwrap().estado, "desfeita", "pode voltar a pôr-se");
+    // Trancado, ou com outra câmara, é do Davi: só se diz.
+    let mut dele = p.clone();
+    dele.ia.decisoes.iter_mut().find(|x| x.id == "abre-1").unwrap().trancada = true;
+    assert!(corrigir(&dele, &visto(&dele, desfocado), &a()).projecto.is_none());
+}
+
+/// O recorte está dentro do segundo plano: ao trocar um plano, não conta como se fosse mais um.
+#[test]
+fn com_o_recorte_a_abrir_um_plano_mau_troca_se_da_mesma_maneira() {
+    let sem = montada(&material(8), &[1, 2, 3, 4, 5, 6], &[]);
+    let p = com_abertura(&sem);
+    for k in 0..6 {
+        let (q, _) = corrigida(&sem, &visto(&sem, tudo_com_maos(k)));
+        let (c, _) = corrigida(&p, &visto(&p, tudo_com_maos(k + 1)));
+        assert_eq!(clips_de_video(&c)[0].id, "abre", "a abertura fica no princípio");
+        assert_eq!(brutos(&c)[1..], brutos(&q)[..], "plano {k}");
+        assert!(c.ia.ordem().iter().filter(|t| t.fim_ms - t.inicio_ms == 1500).count() == 0, "o recorte não entra na ordem dos planos");
+    }
+}

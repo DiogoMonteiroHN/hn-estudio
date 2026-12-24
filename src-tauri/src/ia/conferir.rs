@@ -45,7 +45,8 @@ enquadramento; o que interessa cortado, longe, tremido ou desfocado.\n\
   São boas: mãos a fazer o trabalho que o vídeo mostra (aplicar, pintar, limar, secar, abrir para usar), e o produto ou o resultado mostrado de \
 propósito, já quieto e nítido.\n\
   Compara as imagens seguidas: é por elas que se percebe se um gesto é trabalho ou preparação. Na dúvida, a imagem não é boa: há mais por onde escolher.\n\
-- `melhor`: o número da melhor dessas, ou 0 se nenhuma é boa.\n\
+- `melhor`: o número da melhor dessas, ou 0 se nenhuma é boa. Entre duas igualmente nítidas, a do momento em que alguma coisa acontece: o gel a \
+cair, o pincel a passar, o brilho a correr. É à volta dela que se corta.\n\
 - `troca`: só quando nenhuma é boa: o número da reserva que faz o mesmo papel no vídeo e está bem filmada, ou 0 se nenhuma faz.\n\
 - `conversa`: verdadeiro só num plano com fala em que o que se ouve é apenas de quem está a filmar (a combinar o plano, a dar indicações, «já está a \
 gravar?») e não para quem vê o vídeo. Na dúvida, falso.\n\

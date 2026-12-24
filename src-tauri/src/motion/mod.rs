@@ -19,8 +19,8 @@ use crate::projecto::{ElementoMotion, PecaDoMotion, Projecto};
 /// Quanto demora a entrada e a saída.
 pub const TRANSICAO_MS: i64 = 400;
 /// O cartão escuro da publicidade: quanto demora a tapar a última imagem, e a apagar-se tudo no fim.
-const ENTRADA_ESCURA_MS: i64 = 900;
-const APAGAR_MS: i64 = 500;
+const ENTRADA_ESCURA_MS: i64 = 700;
+const APAGAR_MS: i64 = 350;
 /// Quanto sobe ao entrar, num quadro de 1920 de altura.
 const SUBIDA_PX: f64 = 40.0;
 /// Menos do que isto no ecrã não se lê.
@@ -295,11 +295,11 @@ mod testes {
         p.imagem.acabamento = Some(crate::projecto::imagem::Acabamento { cena: 100.0, ..Default::default() });
         let c = camadas(&p, 6000);
         let g = filtros(&c, 2, 1920, 30.0, 90, 0, None);
-        assert!(g.iter().any(|f| f.contains("fade=t=in:st=0:d=0.900:alpha=1,scale")), "{g:?}");
-        assert_eq!(g.last().unwrap(), "[s0]fade=t=out:st=8.500:d=0.500[vout]");
+        assert!(g.iter().any(|f| f.contains("fade=t=in:st=0:d=0.700:alpha=1,scale")), "{g:?}");
+        assert_eq!(g.last().unwrap(), "[s0]fade=t=out:st=8.650:d=0.350[vout]");
         let mut e = std::process::Command::new("ffmpeg");
         entradas(&mut e, &c, 30.0);
-        assert!(e.get_args().any(|a| a == "1.100"), "a imagem dura até acabar de entrar; depois repete-se a última");
+        assert!(e.get_args().any(|a| a == "0.900"), "a imagem dura até acabar de entrar; depois repete-se a última");
         // Num cartão de um segundo as duas coisas encolhem: o logótipo chega a ver-se inteiro.
         p.motion.fecho = elemento(0, 1000);
         assert_eq!((camadas(&p, 0)[0].entrada_ms(), camadas(&p, 0)[0].apagar_ms()), (400, 250));

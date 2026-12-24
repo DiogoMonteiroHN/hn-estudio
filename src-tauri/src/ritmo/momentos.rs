@@ -19,9 +19,9 @@ use crate::corte::{exportar, musica};
 use crate::motion;
 use crate::projecto::{Clip, Projecto};
 
-/// Quanto demora a luz a ficar toda acesa (`ACENDE_MS`, em `imagem/cena.rs`).
-const ACENDE_MS: i64 = 700;
-/// Uma batida até aqui, antes ou depois de o cartão começar a entrar, ainda é o logótipo a aparecer: ele demora 900 ms a ver-se todo.
+/// Quanto demora a luz a ficar toda acesa.
+const ACENDE_MS: i64 = crate::imagem::cena::ACENDE_MS as i64;
+/// Uma batida até aqui, antes ou depois de o cartão começar a entrar, ainda é o logótipo a aparecer: ele demora 700 ms a ver-se todo.
 const NO_LOGOTIPO: (i64, i64) = (-60, 600);
 /// Um cartão mais curto não dá para uma cauda.
 const CARTAO_MINIMO_MS: i64 = 800;

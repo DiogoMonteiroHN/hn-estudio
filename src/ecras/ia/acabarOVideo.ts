@@ -71,7 +71,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   const publicidade = ePublicidade(agora);
   if (!publicidade && semCamaraLenta(agora) !== agora) await editar("Tirar a câmara de publicidade", semCamaraLenta);
   // Antes do resto: é um plano a mais, e a estabilização, a cor, a luz e as batidas da música também são para ele.
-  if (publicidade) {
+  // Na segunda passagem fica a que lá está: a que a IA mandou tirar não volta.
+  if (publicidade && !a.outraVez) {
     await passo("A procurar a textura para abrir o vídeo", "O vídeo abre com o primeiro plano, sem o pormenor da textura", async () => {
       const p = await deAgora();
       if (!podeAbrirNaTextura(p)) return;
@@ -194,8 +195,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
   return { feito, avisos, custou };
 }
 
-/** Escurece devagar, lê-se e apaga-se. */
-const FECHO_ESCURO_MS = 3000;
+/** Escurece, lê-se e apaga-se: o logótipo vê-se inteiro 1,3 s. Mais do que isto e quem vê já passou ao vídeo seguinte. */
+const FECHO_ESCURO_MS = 2400;
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 

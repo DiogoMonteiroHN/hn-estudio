@@ -93,6 +93,8 @@ pub struct NoVideo {
     frases: Vec<String>,
     /// Falso = só está para se comparar: a IA já o viu, e ele não mudou.
     responde: bool,
+    /// O recorte que abre o vídeo (`imagem/textura.rs`): mostra de propósito, muito de perto, um bocado de outro plano.
+    abre: bool,
 }
 
 impl NoVideo {
@@ -126,6 +128,7 @@ pub fn planos(p: &Projecto, so: &[String]) -> Result<Vec<NoVideo>, String> {
     let total: i64 = clips.iter().map(Clip::duracao_ms).sum();
     let escrito = crate::motion::pecas(p, total);
     let responde = |c: &Clip| so.is_empty() || so.contains(&c.id);
+    let abre = |c: &Clip| p.ia.abre().is_some_and(|x| x.clip_id == c.id);
     // Menos imagens de cada, até caberem.
     for cada in (1..=3).rev() {
         let mut inicio_ms = 0;
@@ -136,7 +139,7 @@ pub fn planos(p: &Projecto, so: &[String]) -> Result<Vec<NoVideo>, String> {
                 inicio_ms = ate;
                 let frases = escrito.iter().filter(|(_, i, f)| *i < ate && *f > de).map(|(x, _, _)| x.elemento.texto.replace('*', "")).collect();
                 let imagens = momentos(ate - de, if responde(c) { cada } else { 1 }).into_iter().map(|t| de + t).collect();
-                NoVideo { tempo: tempo::do_plano(p, c), clip: c.clone(), inicio_ms: de, imagens, frases, responde: responde(c) }
+                NoVideo { tempo: tempo::do_plano(p, c), clip: c.clone(), inicio_ms: de, imagens, frases, responde: responde(c), abre: abre(c) }
             })
             .collect();
         if v.iter().map(|x| x.imagens.len()).sum::<usize>() <= IMAGENS_NO_MAXIMO {
@@ -201,7 +204,8 @@ fn conteudo(planos: &[NoVideo], fotos: &[Fotograma]) -> Vec<BetaContentBlockPara
     for (k, x) in planos.iter().enumerate() {
         let lido = if x.frases.is_empty() { String::new() } else { format!(" Por cima escreveu-se: «{}».", x.frases.join("», «")) };
         let por_ver = if x.responde { "por ver" } else { "já visto" };
-        c.push(BetaContentBlockParam::text(format!("Plano {} ({por_ver}, {}).{lido}", k + 1, seg(x.clip.duracao_ms()))));
+        let abre = if x.abre { " Abre o vídeo com um recorte muito de perto de outro plano, de propósito: não está cortado nem se repete." } else { "" };
+        c.push(BetaContentBlockParam::text(format!("Plano {} ({por_ver}, {}).{abre}{lido}", k + 1, seg(x.clip.duracao_ms()))));
         for _ in &x.imagens {
             let Some((n, f)) = fotos.next() else { break };
             c.push(BetaContentBlockParam::text(format!("Imagem {}, aos {} do vídeo:", n + 1, seg(f.ms))));
@@ -239,7 +243,7 @@ pub async fn olhar(cliente: &anthropic::Client, o: &Objectivo, planos: &[NoVideo
 pub fn custo(p: &Projecto, corrige: bool) -> f64 {
     let ficha = objectivo::do_projecto(p);
     let ha = planos(p, &[]).map(|v| (v.len(), imagens(&v).len()));
-    let (n, imgs) = ha.unwrap_or_else(|_| { let n = ficha.publicidade.as_ref().map_or(PLANOS_SEM_REGRA, |r| r.planos); (n, 3 * n) });
+    let (n, imgs) = ha.unwrap_or_else(|_| { let n = ficha.publicidade.as_ref().map_or(PLANOS_SEM_REGRA, |r| r.planos + 1); (n, 3 * n) }); // mais um: o recorte que abre
     let (l, a) = (p.destino.largura.max(1), p.destino.altura.max(1));
     let lado = f64::from(conferir::LADO) / f64::from(l.max(a));
     let por_imagem = custo::da_imagem((f64::from(l) * lado) as u32, (f64::from(a) * lado) as u32);
@@ -320,7 +324,8 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
             por_ver.push(x.clip.id.clone());
             continue;
         };
-        let ditas = [("maos", &o.maos), ("desfocado", &o.desfocado), ("a_tremer", &o.a_tremer), ("cortado", &o.cortado), ("plano_errado", &o.corte_errado), ("frase", &o.frase_mal)];
+        let cortado = if x.abre { &vec![] } else { &o.cortado };
+        let ditas = [("maos", &o.maos), ("desfocado", &o.desfocado), ("a_tremer", &o.a_tremer), ("cortado", cortado), ("plano_errado", &o.corte_errado), ("frase", &o.frase_mal)];
         // Diz que há um defeito numa imagem que não é deste plano: não se sabe do que fala.
         if ditas.iter().any(|(_, l)| !l.is_empty() && quais(l).is_empty()) {
             por_ver.push(x.clip.id.clone());
@@ -344,7 +349,7 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
             v.push(novo(x, "frase", x.imagens[frase[0]], trecho_mau(x, &frase), &a_dizer()));
         }
         // Dos dois que se repetem, sai o segundo; mas o que fecha o vídeo só sai se o outro for o que o abre.
-        if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len()) {
+        if let Some(outro) = (o.repete as usize).checked_sub(1).filter(|&j| j != k && j < planos.len() && !x.abre && !planos[j].abre) {
             let (a, b) = (k.min(outro), k.max(outro));
             let sai = if planos[b].responde && !(b + 1 == planos.len() && a > 0 && planos[a].responde) { b } else { a };
             if !repetidos.contains(&sai) {
@@ -446,10 +451,20 @@ fn por_causa(tipo: &str) -> &'static str {
 
 fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], a: &Afinacao) -> Option<String> {
     let causa = por_causa(&defeitos.first()?.tipo);
+    if let Some(d) = q.ia.abertura(&clip.id) {
+        // Não há reserva para o recorte que abre: sai, e o vídeo abre com o primeiro plano. «Voltar a pôr» trá-lo de volta.
+        let id = d.id.clone();
+        let do_davi = d.trancada || q.imagem.clips.iter().find(|i| i.clip_id == clip.id).is_some_and(|i| i.parada || i.movimento.as_ref().is_some_and(|m| m.por != "montagem"));
+        q.ia.decisoes.iter_mut().filter(|d| d.id == id && !do_davi).for_each(|d| d.estado = "desfeita".into());
+        return (!do_davi).then(|| format!("Tirei o recorte que abria o vídeo, {causa}"));
+    }
     let repetido = defeitos.iter().any(|d| d.tipo == "repetido");
     let maus: Vec<(i64, i64)> = defeitos.iter().filter(|d| d.tipo != "repetido").map(|d| (d.trecho.inicio_ms, d.trecho.fim_ms)).collect();
     // O clip como se vê pode ter as pontas acertadas pela música: mexe-se no da montagem.
-    let mesa = pedir::mesa(q, a);
+    // Sem o recorte que abre: está por cima de um bocado de outro plano, e contava como se esse trecho já estivesse em uso.
+    let mut sem_abertura = q.clone();
+    sem_abertura.ia.decisoes.retain(|d| d.abre.is_none());
+    let mesa = pedir::mesa(&sem_abertura, a);
     let comum = |c: &Clip| if c.bruto_id == clip.bruto_id { em_comum((c.entrada_ms, c.saida_ms), (clip.entrada_ms, clip.saida_ms)) } else { 0 };
     let k = (0..mesa.clips.len()).filter(|&k| comum(&mesa.clips[k]) > 0).max_by_key(|&k| comum(&mesa.clips[k]))?;
     let solto = montar::sem_o_que_a_ia_pode_refazer(q, a);
@@ -584,7 +599,7 @@ fn abrir(q: &mut Projecto, t: &TrechoDoBruto, d: &mut Decisao) {
             d.sugestao_ids.push(novo_corte(&mut q.corte.sugestoes, &resto, &d.titulo, EstadoSugestao::Aceite));
         }
     }
-    q.ia.decisoes.retain(|x| !x.sugestao_ids.is_empty() || !x.ordem.is_empty() || x.area != "corte" || x.trancada);
+    q.ia.decisoes.retain(|x| !x.sugestao_ids.is_empty() || !x.ordem.is_empty() || x.area != "corte" || x.trancada || x.abre.is_some());
 }
 
 /// A frase do plano que saiu passa para o que entrou, se for uma ideia geral. O nome de um produto só, se também se lê nele.

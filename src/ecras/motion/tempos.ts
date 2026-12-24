@@ -9,8 +9,8 @@ export const TRANSICAO_MS = 400;
 const SUBIDA = 40 / 1920;
 export const MINIMO_MS = 2 * TRANSICAO_MS;
 /** O cartão escuro da publicidade: quanto demora a tapar a última imagem, e a apagar-se tudo no fim. */
-const ENTRADA_ESCURA_MS = 900;
-const APAGAR_MS = 500;
+const ENTRADA_ESCURA_MS = 700;
+const APAGAR_MS = 350;
 
 export interface Camada {
   imagem: string;

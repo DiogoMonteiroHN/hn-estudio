@@ -250,3 +250,20 @@ fn a_reserva_que_entra_continua_a_ser_do_cenario_dela() {
     acertar(&p, &v, &mut m, &BTreeSet::new());
     assert!(m.ordem.contains(&2) != m.ordem.contains(&7) && m.ordem.len() == 3, "{:?}", m.ordem);
 }
+
+/// Medido a 24/12/2026 em 88 vídeos de marcas: planos à volta de 1,9 s, e a gama é o mais comprido. Não se esticam planos para encher.
+#[test]
+fn os_planos_sao_curtos_e_a_gama_do_fim_fica_mais_tempo() {
+    let r = objectivo::ficha("produto").publicidade.as_ref().unwrap();
+    let sete = dura_cada(&[10_000; 7], true, r);
+    assert!(sete[..6].iter().all(|x| (1600..=1700).contains(x)) && sete[6] == sete[0] * 3 / 2, "{sete:?}");
+    let cinco = dura_cada(&[10_000; 5], true, r);
+    assert!(cinco[..4].iter().all(|x| (2000..=2300).contains(x)) && cinco[4] == 3000, "{cinco:?}");
+    // Com o recorte que abre por cima, continua a caber.
+    for n in 4..=7 {
+        let t: i64 = dura_cada(&vec![10_000; n], true, r).iter().sum();
+        assert!((11_900..=13_000).contains(&t) && t + crate::imagem::textura::DURA_MS <= r.total_ms.1, "{n} planos: {t}");
+    }
+    // Sem a gama no fim são todos iguais; e de um plano curto não se inventa mais do que há.
+    assert_eq!(dura_cada(&[10_000, 10_000, 1000, 10_000, 10_000, 10_000, 10_000], false, r), [1850, 1850, 1000, 1850, 1850, 1850, 1850]);
+}

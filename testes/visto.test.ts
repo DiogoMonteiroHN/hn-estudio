@@ -249,3 +249,27 @@ test("as correcções só entram no vídeo que a IA viu", () => {
   assert.equal(comCorreccoes(montado(["b1", "b0"]), p, novo), null);
   assert.ok(comCorreccoes({ ...p, som: { x: 1 } } as unknown as P, p, novo), "a música pode ter mudado");
 });
+
+test("o recorte que abre o vídeo e o plano de onde sai não trocam os defeitos", () => {
+  // O recorte mostra 1,5 s do b1, por cima do mesmo trecho do plano inteiro.
+  const abre = { id: "abre-1", estado: "feita", sugestao_ids: [], ordem: [], clip_ids: ["c-abre"], abre: { clip_id: "c-abre" } };
+  const com = (clips: string[], decisoes: object[]) => {
+    const p = montado(clips);
+    const video = p.linha_do_tempo.faixas[0];
+    const recorte = { ...clip("b1", 0), id: "c-abre", saida_ms: 2500 };
+    return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...video, clips: [recorte, ...video.clips.map((c) => ({ ...c, posicao_ms: c.posicao_ms + 1500 }))] }] }, ia: { ...p.ia, decisoes } } as unknown as P;
+  };
+  const p = com(["b0", "b1", "b2"], [abre]);
+  const visto = (...defeitos: Defeito[]) => ({ ...p, ia: { ...p.ia, visto: { estado: "mau", visto_em: "", porque: "", edicao: edicaoDoVideo(p), defeitos } } }) as P;
+  const doPlano = defeito("b1", "maos", { trecho: { bruto_id: "b1", inicio_ms: 1000, fim_ms: 2400 } });
+  const doRecorte = { ...doPlano, id: "r", clip_id: "c-abre", tipo: "desfocado" };
+  assert.deepEqual(porDecidir(visto(doPlano, doRecorte)).map((x) => [x.d.tipo, x.clip_id, x.aos_ms]), [["desfocado", "c-abre", 0], ["maos", "c-b1", 3500]]);
+  // Tirado o recorte, o defeito dele já não está no vídeo, nem passa para o plano inteiro.
+  const sem = { ...visto({ ...doRecorte, estado: "corrigido" }), linha_do_tempo: montado(["b0", "b1", "b2"]).linha_do_tempo, ia: { ...visto({ ...doRecorte, estado: "corrigido" }).ia, decisoes: [{ ...abre, estado: "desfeita" }] } } as P;
+  assert.deepEqual([porDecidir(sem).length, corrigidos(sem).length], [0, 1]);
+  // Um plano novo que caiba no recorte ainda não se viu: o que se viu foi só o pormenor.
+  const curto = com(["b0", "b2"], [abre]);
+  const depois = { ...curto, linha_do_tempo: { ...curto.linha_do_tempo, faixas: [{ ...curto.linha_do_tempo.faixas[0], clips: [...curto.linha_do_tempo.faixas[0].clips, { ...clip("b1", 3), id: "c-novo", saida_ms: 2400 }] }] } } as P;
+  assert.deepEqual(mudados(curto, depois), ["c-novo"]);
+  assert.deepEqual(mudados(p, p), []);
+});

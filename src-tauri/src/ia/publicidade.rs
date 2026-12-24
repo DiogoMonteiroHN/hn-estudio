@@ -93,15 +93,19 @@ fn melhor(v: &[Pedaco], m: &Montagem, i: usize, (de, ate): (i64, i64)) -> i64 {
     m.melhor_visto.get(&(i as u32 + 1)).copied().filter(serve).or_else(|| v[i].melhores().into_iter().find(serve)).unwrap_or((de + ate) / 2)
 }
 
-/// Quanto dura cada plano para o vídeo chegar ao meio da faixa, sabendo o que há de cada um. Deixa lugar ao recorte com que o vídeo pode
-/// abrir, que só se escolhe depois (`imagem/textura.rs`).
-fn dura_cada(ha: &[i64], r: &Publicidade) -> i64 {
-    let quer = (r.total_ms.0 + r.total_ms.1 - crate::imagem::textura::DURA_MS) / 2;
+/// Quanto dura cada plano, sabendo o que há de cada um: o menos que faz o vídeo chegar ao mínimo. Planos curtos prendem mais, e um vídeo não
+/// se enche a esticá-los; o recorte com que ele pode abrir (`imagem/textura.rs`) ainda vem por cima. A gama do fim fica mais tempo do que os
+/// outros, para se verem as cores todas.
+fn dura_cada(ha: &[i64], acaba_na_gama: bool, r: &Publicidade) -> Vec<i64> {
+    let com = |t: i64| -> Vec<i64> {
+        let deste = |k: usize| if acaba_na_gama && k + 1 == ha.len() { (t * 3 / 2).min(r.plano_ms.1) } else { t };
+        ha.iter().enumerate().map(|(k, h)| deste(k).min(*h)).collect()
+    };
     let mut t = r.plano_ms.0;
-    while t < r.plano_ms.1 && ha.iter().map(|h| t.min(*h)).sum::<i64>() < quer {
+    while t < r.plano_ms.1 && com(t).iter().sum::<i64>() < r.total_ms.0 {
         t += PASSO_MS;
     }
-    t
+    com(t)
 }
 
 /// Acerta a montagem à regra. O que o Davi já repôs fica sempre; o que se aprendeu com ele (a ordem, não encurtar) também manda.
@@ -129,12 +133,12 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
         if ganha == k || quis { ordem.push(i) } else { repetidos.push(i) }
     }
     let (perto, gama) = (|i: usize| a_distancia(m, i, "pormenor"), |i: usize| a_distancia(m, i, "gama"));
+    let cores = |i: usize| m.cores.get(&(i as u32 + 1)).copied().unwrap_or(0);
     let mexe = !aprendido.contains(aprender::ORDEM);
     let antes = ordem.clone();
     if mexe {
         // Acaba na gama toda e abre no pormenor. Sem um destes, fica como a IA o pôs. A gama é o plano que mostra mais cores com tudo inteiro:
         // quatro frascos abertos dizem mais do que quatro tampas.
-        let cores = |i: usize| m.cores.get(&(i as u32 + 1)).copied().unwrap_or(0);
         let fim = (0..ordem.len()).filter(|&k| gama(ordem[k]) || (cores(ordem[k]) > 1 && !perto(ordem[k])));
         if let Some(k) = fim.max_by_key(|&k| (inteiro(ordem[k]), cores(ordem[k]), gama(ordem[k]), k)) {
             let i = ordem.remove(k);
@@ -153,6 +157,7 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
         a_mais.push(ordem.remove(k));
     }
     let mudou = mexe && ordem.iter().ne(antes.iter().filter(|i| ordem.contains(i)));
+    let acaba_na_gama = ordem.last().is_some_and(|&i| gama(i) || (cores(i) > 1 && !perto(i)));
     let mut ha: Vec<i64> = ordem.iter().map(|&i| ha(i)).collect();
     if !aprendido.contains(aprender::APARAR) {
         // Quem montou encurtou sem ver. Se por isso o vídeo não chega ao mínimo, vai-se buscar mais ao que não se viu de perto.
@@ -166,8 +171,8 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
                 }
             }
         }
-        let cada = dura_cada(&ha, r);
-        for (&i, &h) in ordem.iter().zip(&ha) {
+        let cada = dura_cada(&ha, acaba_na_gama, r);
+        for ((&i, &h), &cada) in ordem.iter().zip(&ha).zip(&cada) {
             if h > cada && !fixo(i) && v[i].ouve.is_empty() {
                 let dentro = montar::o_que_fica(v, m, i);
                 let meio = melhor(v, m, i, dentro);

@@ -54,7 +54,7 @@ pub struct CenaNoQuadro {
 pub const NO_MEIO: [f64; 4] = [0.2, 0.25, 0.6, 0.5];
 /// Com que luz abre o vídeo, e quanto demora a acender toda. Nas redes a primeira imagem é a que faz parar: tem de se perceber logo.
 const JA_ACESA: f64 = 0.5;
-const ACENDE_MS: f64 = 350.0;
+pub const ACENDE_MS: f64 = 350.0;
 
 /// `centro` e `meias` do produto, em píxeis do quadro sem câmara; `base` leva do vídeo para esse quadro. `quando`: em que
 /// parte do plano (0 a 1) e em que instante do vídeo, em ms. `perto`: quantas vezes se recortou o plano (`textura.rs`); a oval mede-se no

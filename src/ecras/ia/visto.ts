@@ -7,6 +7,7 @@ import { imagemDoClip } from "../imagem/doClip.ts";
 import { cobreOPlano, medidaDe, porMedir, tremeSemRemedio } from "../imagem/firme.ts";
 import { clipDaPeca } from "../motion/sitio.ts";
 import type { Ficha } from "./objectivos";
+import { clipQueAbre } from "./publicidade.ts";
 
 // ── Que vídeo é este ──
 
@@ -59,10 +60,15 @@ export function edicaoDoVideo(p: Projecto): string {
 
 const emComum = (a: [number, number], b: [number, number]) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]));
 type DeUmBruto = { bruto_id: string; inicio_ms: number; fim_ms: number };
-/** O clip em que se vê a maior parte deste trecho; um trecho maior do que o clip conta se o enche a meio. */
-function clipDoTrecho(p: Projecto, t: DeUmBruto): Clip | undefined {
+/**
+ * O clip em que se vê a maior parte deste trecho; um trecho maior do que o clip conta se o enche a meio. O recorte que abre o vídeo está
+ * por cima de um bocado de outro plano: o que é dele é só dele, e o do plano não lhe toca.
+ */
+function clipDoTrecho(p: Projecto, { clip_id, trecho: t }: { clip_id: string; trecho: DeUmBruto }): Clip | undefined {
+  const aberturas = p.ia.decisoes.flatMap((d) => (d.abre ? [d.abre.clip_id] : []));
   const em = (c: Clip) => (c.bruto_id === t.bruto_id ? emComum([c.entrada_ms, c.saida_ms], [t.inicio_ms, t.fim_ms]) : 0);
   return clipsDeVideo(p)
+    .filter((c) => (aberturas.includes(c.id) || aberturas.includes(clip_id) ? c.id === clip_id : true))
     .filter((c) => em(c) > 0 && 2 * em(c) >= Math.min(t.fim_ms - t.inicio_ms, c.saida_ms - c.entrada_ms))
     .sort((a, b) => em(b) - em(a))[0];
 }
@@ -71,7 +77,7 @@ const escritas = (p: Projecto, c: Clip) => (p.motion.pecas ?? []).filter((x) => 
 
 /** Onde se vê este defeito no vídeo de agora, em ms; `null` = já lá não está. */
 export function ondeSeVe(p: Projecto, d: Defeito): number | null {
-  const c = clipDoTrecho(p, d.trecho);
+  const c = clipDoTrecho(p, d);
   if (!c) return null;
   if (d.tipo === "frase") {
     const pecas = escritas(p, c);
@@ -92,7 +98,7 @@ export interface PorDecidir {
 /** O que está mal e ainda ninguém decidiu. Uma correcção desfeita volta a contar. */
 export function porDecidir(p: Projecto): PorDecidir[] {
   const v = (p.ia.visto?.defeitos ?? []).filter((d) => d.estado !== "aceite").flatMap((d): PorDecidir[] => {
-    const clip = clipDoTrecho(p, d.trecho);
+    const clip = clipDoTrecho(p, d);
     const aos_ms = ondeSeVe(p, d);
     return clip && aos_ms !== null ? [{ d, clip_id: clip.id, aos_ms }] : [];
   });
@@ -130,7 +136,7 @@ export const corrigidos = (p: Projecto): Defeito[] => (p.ia.visto?.defeitos ?? [
 
 /** O Davi já respondeu pelo que se vê neste plano, ou ainda se lhe está a perguntar. */
 export const jaSePergunta = (p: Projecto, clip_id: string): boolean =>
-  (p.ia.visto?.defeitos ?? []).some((d) => d.tipo !== "frase" && ondeSeVe(p, d) !== null && clipDoTrecho(p, d.trecho)?.id === clip_id);
+  (p.ia.visto?.defeitos ?? []).some((d) => d.tipo !== "frase" && ondeSeVe(p, d) !== null && clipDoTrecho(p, d)?.id === clip_id);
 
 /** «Está bom assim»: quem tem a palavra final é o Davi. */
 export const aceitar = (p: Projecto, ids: string[]): Projecto =>
@@ -141,7 +147,7 @@ export function doComputador(p: Projecto, daIa: Defeito[], novoId: () => string)
   const daImagem = (c: Clip) => daIa.some((d) => d.clip_id === c.id && d.tipo !== "frase");
   const clips = clipsDeVideo(p);
   const deAntes = (p.ia.visto?.defeitos ?? []).flatMap((d) => {
-    const c = d.tipo === "mal_filmado" ? clipDoTrecho(p, d.trecho) : undefined;
+    const c = d.tipo === "mal_filmado" ? clipDoTrecho(p, d) : undefined;
     return c && !daImagem(c) ? [{ ...d, clip_id: c.id, aos_ms: ondeSeVe(p, d) ?? 0 }] : [];
   });
   const tremem = porMedir(p, clips.map((clip) => ({ clip, visto: imagemDoPlano(p, clip) }))).flatMap(({ clip, visto }): Defeito[] => {
@@ -163,7 +169,7 @@ export function doComputador(p: Projecto, daIa: Defeito[], novoId: () => string)
  */
 export function comoAntes(p: Projecto, novos: Defeito[]): { defeitos: Defeito[]; aCorrigir: Defeito[] } {
   const ditos = (p.ia.visto?.defeitos ?? []).filter((d) => d.estado === "aceite" || (d.estado === "corrigido" && ondeSeVe(p, d) !== null));
-  const mesmo = (a: Defeito, b: Defeito) => clipDoTrecho(p, a.trecho)?.id === b.clip_id && (a.tipo === "frase") === (b.tipo === "frase");
+  const mesmo = (a: Defeito, b: Defeito) => clipDoTrecho(p, a)?.id === b.clip_id && (a.tipo === "frase") === (b.tipo === "frase");
   const defeitos = novos.map((d) => (ditos.some((x) => x.estado === "aceite" && x.tipo === d.tipo && mesmo(x, d)) ? { ...d, estado: "aceite" } : d));
   // O que ele disse guarda-se, mesmo que desta vez a IA não repare: desfazer uma correcção é escolher aquele plano.
   const dele = ditos.flatMap((x): Defeito[] => {
@@ -179,7 +185,10 @@ export function mudados(antes: Projecto, depois: Projecto): string[] {
   /** Menos do que isto a mais numa ponta é a música a acertar o corte. */
   const FOLGA_MS = 150;
   const velhos = clipsDeVideo(antes);
-  const comum = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id ? emComum([a.entrada_ms, a.saida_ms], [b.entrada_ms, b.saida_ms]) : 0);
+  // O recorte que abre mostra outra coisa do que o plano de onde sai: só se compara com ele próprio.
+  const abre = [clipQueAbre(antes), clipQueAbre(depois)];
+  const comparam = (a: Clip, b: Clip) => a.id === b.id || !(abre.includes(a.id) || abre.includes(b.id));
+  const comum = (a: Clip, b: Clip) => (a.bruto_id === b.bruto_id && comparam(a, b) ? emComum([a.entrada_ms, a.saida_ms], [b.entrada_ms, b.saida_ms]) : 0);
   return clipsDeVideo(depois)
     .filter((c) => {
       const era = velhos.filter((x) => comum(x, c) > 0).sort((a, b) => comum(b, c) - comum(a, c))[0];

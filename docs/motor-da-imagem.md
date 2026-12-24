@@ -81,7 +81,7 @@ ocupada do que na tabela de cima). São mais 10 s por cada 6 s de vídeo.
 - **O que muda no vídeo todo** quando ela está ligada (`ePublicidade`): a câmara anda devagar em todos os planos e os cortes são secos, sem pedir
   transições à IA (`ecras/ia/publicidade.ts`); as frases vão ao meio, em maiúsculas espaçadas, só na faixa vazia por cima ou por baixo do produto;
   o cartão do fim é escuro, com o logótipo em branco, entra em 0,9 s e apaga-se em 0,5 s
-  (menos, num cartão com menos de 2,3 s, para o logótipo se chegar a ver inteiro).
+  (menos, num cartão com menos de 1,8 s, para o logótipo se chegar a ver inteiro).
 - **Uma câmara muito lenta** (até 1,1) anda mesmo quando o produto já enche o quadro (`DEVAGAR`, em `realizar.rs`): num pormenor ele já está cortado.
   Só a que a montagem põe; um plano que alguém quis parado (`parada`) não volta a andar.
 - **Montar outra vez** troca o «Discreto» que a montagem de antes punha sozinha. O que alguém escolheu (`acabamento.escolhido`) fica.

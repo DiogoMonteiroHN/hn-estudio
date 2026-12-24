@@ -153,8 +153,8 @@ test("num anúncio, o nome lido no rótulo serve e um inventado não; sem se sab
 test("o cartão escuro entra devagar e apaga-se; o branco continua como era", () => {
   const com = (acabamento: object) => camadasDoMotion(projecto({ motion: { abertura: parado, nome: parado, fecho: { ...parado, ligado: true, duracao_ms: 3000, imagem: "/f.png" } } }, { acabamento }), 6900)[0];
   const [escuro, branco] = [com(de("publicidade")), com(de("discreto"))];
-  assert.deepEqual([aparencia(escuro, 7350)!.opacidade, aparencia(branco, 7350)!.opacidade], [0.5, 1]);
-  assert.deepEqual([apagado(escuro, 9400), apagado(escuro, 9650), apagado(escuro, 9900), apagado(branco, 9900)], [0, 0.5, 1, 0]);
+  assert.deepEqual([aparencia(escuro, 7250)!.opacidade, aparencia(branco, 7350)!.opacidade], [0.5, 1]);
+  assert.deepEqual([apagado(escuro, 9550), apagado(escuro, 9725), apagado(escuro, 9900), apagado(branco, 9900)], [0, 0.5, 1, 0]);
 });
 
 test("um logótipo com fundo liso perde-o; uma fotografia não", () => {
@@ -201,7 +201,7 @@ test("uma frase comprida escrita à mão parte-se ou encolhe, e nunca sai do qua
 test("num cartão escuro curto o logótipo chega a ver-se inteiro antes de apagar", () => {
   const c = (fim_ms: number) => ({ imagem: "x", inicio_ms: 0, fim_ms, fecho: true, escuro: true });
   for (const fim of [800, 1000, 3000]) assert.ok(Array.from({ length: fim }, (_, t) => (aparencia(c(fim), t)?.opacidade ?? 0) * (1 - apagado(c(fim), t))).some((v) => v === 1), `${fim}`);
-  assert.deepEqual([aparencia(c(3000), 450)!.opacidade, apagado(c(3000), 2750)], [0.5, 0.5]);
+  assert.deepEqual([aparencia(c(3000), 350)!.opacidade, apagado(c(3000), 2825)], [0.5, 0.5]);
 });
 
 test("num bruto que se roda, o ponto escolhido no vídeo é o que o motor usa", () => {
