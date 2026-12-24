@@ -277,7 +277,7 @@ mod testes {
         assert!(c[1] / c[0] < 0.45, "{c:?}");
     }
 
-    /// 97 vídeos de marcas medidos a 24/12/2026: só um abre em preto.
+    /// 88 vídeos de produto de marcas medidos a 24/12/2026: só três abrem quase em preto.
     #[test]
     fn a_primeira_imagem_ja_se_ve_e_acende_depressa() {
         let em = |ms: f64| no_quadro(100.0, ((540.0, 960.0), (400.0, 500.0)), None, (0.0, ms), (1080.0, 1920.0), 1.0).acesa;
