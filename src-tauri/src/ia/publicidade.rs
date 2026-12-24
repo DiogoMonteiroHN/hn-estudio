@@ -248,7 +248,7 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
             let numeros = |x: &[usize]| x.iter().map(|&i| i as u32 + 1).collect::<Vec<u32>>();
             m.ordem = numeros(&ordem);
             m.frases.retain(|f| m.ordem.contains(&f.pedaco));
-            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: "Tirei planos que se repetiam".into(), porque: "Mostravam o mesmo que outro que ficou, ou eram mais do que cabem".into() });
+            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: "Tirei planos que se repetiam".into(), porque: "Mostravam o mesmo que outro que ficou, ou eram mais do que cabem".into(), serve: true });
         }
         // Com um ou dois planos, cada um fica mais tempo: antes um plano comprido do que um vídeo de três segundos.
         // O que o mais curto não tem, dá-o o outro.
@@ -327,7 +327,7 @@ pub fn acertar(p: &Projecto, v: &[Pedaco], m: &mut Montagem, aprendido: &BTreeSe
         (repetidos, "Fiquei com um plano de cada cenário", "Mostravam o mesmo, no mesmo sítio, e pareciam repetidos"),
     ] {
         if !saem.is_empty() {
-            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: titulo.into(), porque: porque.into() });
+            m.fora.insert(0, Fora { pedacos: numeros(&saem), titulo: titulo.into(), porque: porque.into(), serve: true });
         }
     }
     let total = quanto_dura(v, m, &ordem);

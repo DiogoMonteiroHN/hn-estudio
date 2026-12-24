@@ -556,23 +556,42 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
         if q.motion.pecas.iter().any(|x| x.por != "ia" && x.elemento.ligado && x.bruto_id == clip.bruto_id && (clip.entrada_ms - 1500..clip.saida_ms).contains(&x.no_bruto_ms)) {
             return None;
         }
-        let nova = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a)?;
-        let entra = montar::pedaco(q, &nova.bruto_id, nova.inicio_ms, nova.fim_ms);
-        d.titulo = format!("Troquei um plano {causa}");
-        d.fez = format!("No lugar dele ficou outro: {}. Vi-o depois do vídeo acabado.", viu(&entra).trim_end_matches('.'));
-        no_lugar(q, &mesa, k, &nova);
-        abrir(q, &nova, &mut d);
-        let fora = if nova.bruto_id == c.bruto_id { livre(inteiro, &[(nova.inicio_ms, nova.fim_ms)]) } else { vec![inteiro] };
-        for (i, f) in fora {
-            tirar(q, &mut d, i, f);
+        if let Some(nova) = reserva(q, &solto, &mesa, k, &maus, doutros, repetido, a) {
+            let entra = montar::pedaco(q, &nova.bruto_id, nova.inicio_ms, nova.fim_ms);
+            d.titulo = format!("Troquei um plano {causa}");
+            d.fez = format!("No lugar dele ficou outro: {}. Vi-o depois do vídeo acabado.", viu(&entra).trim_end_matches('.'));
+            no_lugar(q, &mesa, k, &nova);
+            abrir(q, &nova, &mut d);
+            let fora = if nova.bruto_id == c.bruto_id { livre(inteiro, &[(nova.inicio_ms, nova.fim_ms)]) } else { vec![inteiro] };
+            for (i, f) in fora {
+                tirar(q, &mut d, i, f);
+            }
+            passar_frases(q, clip, &entra);
+        } else if passa_sem_ele(q, &mesa, k, clip, repetido) {
+            d.titulo = format!("Tirei um plano {causa}");
+            d.fez = "Não havia outro bom para o lugar dele, e o vídeo não fica curto. Vi-o depois do vídeo acabado.".into();
+            tirar(q, &mut d, inteiro.0, inteiro.1);
+        } else {
+            return None;
         }
-        passar_frases(q, clip, &entra);
     }
     marcar_fraco(q, &c.bruto_id, &maus);
     let fez = d.titulo.clone();
     let onde = q.ia.decisoes.iter().take_while(|x| x.estado == "pergunta").count();
     q.ia.decisoes.insert(onde, d);
     Some(fez)
+}
+
+/// Sem outro para o lugar, um plano com defeito pode sair, se o vídeo chegar na mesma à duração do objectivo. Onde ninguém a marcou (uma técnica, uma
+/// aula), cada plano pode ser um passo: só sai o que se repete, e se ficarem cinco. O último, que fecha o vídeo, e o que leva uma frase por cima ficam.
+fn passa_sem_ele(q: &Projecto, mesa: &Mesa, k: usize, clip: &Clip, repetido: bool) -> bool {
+    let f = objectivo::do_projecto(q);
+    let resto: i64 = mesa.clips.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.saida_ms - c.entrada_ms).sum();
+    let chega = match f.publicidade.as_ref().or(f.sem_voz.as_ref()) {
+        Some(r) => resto >= r.total_ms.0,
+        None => repetido && mesa.clips.len() > 5,
+    };
+    chega && k + 1 < mesa.clips.len() && !q.ia.frases.iter().any(|x| da_frase(x, clip))
 }
 
 /// O papel do que se vê neste pedaço, pelo plano que mais o ocupa.
@@ -595,6 +614,8 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
     let usa = |bruto: &str, t: (i64, i64)| mesa.clips.iter().enumerate().any(|(j, x)| j != k && x.bruto_id == bruto && em_comum((x.entrada_ms, x.saida_ms), t) > 0);
     let etiquetas = |x: &Pedaco| -> Vec<String> { x.planos.iter().flat_map(|y| y.etiquetas.clone()).collect() };
     let dele = etiquetas(&sai);
+    let tirou: Vec<&String> = q.ia.decisoes.iter().filter(|d| d.sem_reserva && d.estado == "feita").flat_map(|d| &d.sugestao_ids).collect();
+    let nao_servem: Vec<&crate::projecto::Sugestao> = q.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Aceite && tirou.contains(&&s.id)).collect();
     let mut v = Vec::new();
     for (n, x) in montar::pedacos(solto, a).into_iter().enumerate() {
         let proprio = x.bruto_id == c.bruto_id && em_comum((x.inicio_ms, x.fim_ms), inteiro) > 0;
@@ -604,6 +625,8 @@ fn reserva(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, maus: &[(i64, 
         }
         let mut fora: Vec<(i64, i64)> = x.planos.iter().flat_map(|y| y.a_evitar()).collect();
         fora.extend(doutros.iter().filter(|t| t.bruto_id == x.bruto_id).map(|t| (t.inicio_ms, t.fim_ms)));
+        // Nem o que quem montou tirou por não ser deste vídeo: umas estrelinhas de passagem de ano entravam numa festa de verão.
+        fora.extend(nao_servem.iter().filter(|s| s.bruto_id == x.bruto_id).map(|s| (s.inicio_ms, s.fim_ms)));
         // O que já se vê por cima de quem fala não volta a entrar como plano.
         fora.extend(q.ia.decisoes.iter().filter(|d| d.estado == "feita").filter_map(|d| d.por_cima.as_ref()).filter(|c| c.de.bruto_id == x.bruto_id).map(|c| (c.de.inicio_ms, c.de.fim_ms)));
         if proprio {
@@ -726,7 +749,7 @@ pub fn menos_mau(v: &[Pedaco], m: &Montagem, grupos: &[Grupo], respostas: &[Opti
     let saem: Vec<u32> = std::mem::replace(&mut so.ordem, vec![n]).into_iter().filter(|k| *k != n).collect();
     so.frases.retain(|f| f.pedaco == n);
     if !saem.is_empty() {
-        so.fora.insert(0, montar::Fora { pedacos: saem, titulo: "Tirei planos que não serviam".into(), porque: "Vistos de perto, não estavam bem filmados".into() });
+        so.fora.insert(0, montar::Fora { pedacos: saem, titulo: "Tirei planos que não serviam".into(), porque: "Vistos de perto, não estavam bem filmados".into(), serve: false });
     }
     let o_que = curto(o.porque.trim().trim_end_matches('.'), 90);
     Some((so, MenosMau { trecho: v[i].trecho(), o_que }))

@@ -527,3 +527,57 @@ fn uma_ponta_ma_encurta_se_mesmo_num_par_que_se_repete() {
     let estado = |t: &str| r.defeitos.iter().find(|x| x.tipo == t).unwrap().estado.clone();
     assert_eq!((estado("desfocado"), estado("repetido")), ("corrigido".into(), String::new()), "{:?}", r.feito);
 }
+
+/// Aconteceu num ensaio, a 24/12/2026: numa festa de verão, o lugar de um «mais cinco» cortado foi para umas estrelinhas de passagem de ano que quem
+/// montou tinha tirado de propósito.
+#[test]
+fn o_que_nao_e_deste_video_nao_serve_de_reserva() {
+    let p = material(6);
+    let v = montar::pedacos(&p, &a());
+    let entra = |serve: bool| {
+        let fora = vec![montar::Fora { pedacos: vec![5, 6], titulo: "Tirei as estrelinhas à noite".into(), porque: "É outra festa".into(), serve }];
+        let m = Montagem { ordem: vec![1, 2, 3, 4], fora, ..Default::default() };
+        let q = assentar(com(&p, montar::aplicar(&p, &v, &m, true).unwrap()), &[]);
+        assert_eq!(q.ia.decisoes.iter().find(|d| d.titulo.starts_with("Tirei as estrelinhas")).unwrap().sem_reserva, !serve);
+        let r = corrigir(&q, &visto(&q, |k, _, o| if k == 2 { o.repete = 2 }), &a());
+        r.projecto.map(|x| brutos(&assentar(x, &[])))
+    };
+    let com_ela = entra(true).expect("havia reserva");
+    assert!(com_ela.iter().any(|b| b == "b4" || b == "b5"), "{com_ela:?}");
+    assert_eq!(entra(false).unwrap(), ["b0", "b1", "b3"], "sai o que se repete, e não entra o que não é deste vídeo");
+}
+
+#[test]
+fn sem_reserva_o_plano_sai_se_o_video_nao_ficar_curto() {
+    let nada_mais = |p: &mut Projecto| p.ia.planos.iter_mut().for_each(|x| x.fraco = vec![Trecho { inicio_ms: 0, fim_ms: 10_000 }]);
+    let montado = |codigo: &str, n: u32| {
+        let mut p = material(n as usize);
+        p.objectivo.codigo = codigo.into();
+        let v = montar::pedacos(&p, &a());
+        let aparar = (1..=n).map(|pedaco| montar::Aparo { pedaco, de: 5.0, ate: 7.0 }).collect();
+        let mut q = assentar(com(&p, montar::aplicar(&p, &v, &Montagem { ordem: (1..=n).collect(), aparar, ..Default::default() }, true).unwrap()), &[]);
+        nada_mais(&mut q);
+        q
+    };
+    // Um anúncio de 14 s fica com 12, que é o que pede; de 12 já não saía nenhum.
+    let p = montado("produto", 7);
+    let d = visto(&p, tudo_com_maos(2));
+    let (q, r) = corrigida(&p, &d);
+    assert_eq!((r.feito.as_slice(), r.defeitos[0].estado.as_str()), (&["Tirei um plano em que se viam mãos".to_string()][..], "corrigido"));
+    assert_eq!(brutos(&q), ["b0", "b1", "b3", "b4", "b5", "b6"]);
+    assert_eq!(brutos(&desfeita(&q, "Tirei um plano")), brutos(&p));
+    let curto = montado("produto", 6);
+    assert!(corrigir(&curto, &visto(&curto, tudo_com_maos(2)), &a()).projecto.is_none());
+    // O que fecha o vídeo fica, e o que leva uma frase por cima também.
+    assert!(corrigir(&p, &visto(&p, tudo_com_maos(6)), &a()).projecto.is_none());
+    let mut dito = p.clone();
+    dito.ia.frases.push(Capitulo { bruto_id: "b2".into(), inicio_ms: 5000, titulo: "Seca em 30 segundos".into(), ..Default::default() });
+    assert!(corrigir(&dito, &d, &a()).projecto.is_none());
+    // Numa técnica cada plano pode ser um passo: só sai o que se repete.
+    let p = montado("tecnica", 7);
+    assert!(corrigir(&p, &visto(&p, tudo_com_maos(2)), &a()).projecto.is_none());
+    let (q, _) = corrigida(&p, &visto(&p, |k, _, o| if k == 2 { o.repete = 2 }));
+    assert_eq!(brutos(&q).len(), 6);
+    let poucos = montado("tecnica", 5);
+    assert!(corrigir(&poucos, &visto(&poucos, |k, _, o| if k == 2 { o.repete = 2 }), &a()).projecto.is_none());
+}

@@ -353,7 +353,7 @@ pub fn aplicar(v: &[Pedaco], m: &Montagem, grupos: &[Grupo], respostas: &[Option
     }
     m.frases.retain(|f| !saem(&f.pedaco));
     if !conversas.is_empty() {
-        m.fora.insert(0, Fora { pedacos: conversas, titulo: "Tirei conversa de quem filmava".into(), porque: "Não é para quem vê o vídeo".into() });
+        m.fora.insert(0, Fora { pedacos: conversas, titulo: "Tirei conversa de quem filmava".into(), porque: "Não é para quem vê o vídeo".into(), serve: true });
     }
     if !fora.is_empty() {
         let mut porque: Vec<String> = Vec::new();
@@ -363,7 +363,7 @@ pub fn aplicar(v: &[Pedaco], m: &Montagem, grupos: &[Grupo], respostas: &[Option
             }
         }
         let porque = if porque.is_empty() { "Vistos de perto, não estavam bem filmados".into() } else { porque.join(". ") };
-        m.fora.insert(0, Fora { pedacos: fora.into_iter().map(|(n, _)| n).collect(), titulo: "Tirei planos que não serviam".into(), porque });
+        m.fora.insert(0, Fora { pedacos: fora.into_iter().map(|(n, _)| n).collect(), titulo: "Tirei planos que não serviam".into(), porque, serve: false });
     }
     Some(m)
 }

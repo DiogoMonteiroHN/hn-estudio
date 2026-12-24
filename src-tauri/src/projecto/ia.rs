@@ -242,6 +242,9 @@ pub struct Decisao {
     /// Os trechos que esta escolha tirou (aceites) ou guardou (recusadas), em `corte.sugestoes`. Desfazer troca-os. Numa
     /// `pergunta` estão pendentes: tiram-se se o Davi disser que sim.
     pub sugestao_ids: Vec<String>,
+    /// O que esta escolha tirou não vai para o lugar de um plano que saia: não é deste vídeo, ou está mal (`acabado.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sem_reserva: bool,
     /// Só na escolha da ordem: os trechos, pela ordem em que ficam. Vale enquanto `estado` for `feita`.
     pub ordem: Vec<TrechoDoBruto>,
     /// Nasceu de um pedido do Davi por palavras: nasce trancada, mas outro pedido pode mexer-lhe.

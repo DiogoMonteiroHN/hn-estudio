@@ -209,7 +209,7 @@ mod testes {
         (p, v)
     }
     fn fora(pedacos: &[u32]) -> Fora {
-        Fora { pedacos: pedacos.to_vec(), titulo: "Tirei".into(), porque: "x".into() }
+        Fora { pedacos: pedacos.to_vec(), titulo: "Tirei".into(), porque: "x".into(), serve: true }
     }
 
     #[test]

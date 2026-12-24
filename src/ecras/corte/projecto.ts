@@ -245,6 +245,8 @@ export interface Decisao {
   clip_ids: string[];
   /** Os trechos de `corte.sugestoes` que esta escolha tirou ou guardou; numa pergunta, os que se tiram se for sim. */
   sugestao_ids: string[];
+  /** O que esta escolha tirou não vai para o lugar de um plano que saia: não é deste vídeo, ou está mal. */
+  sem_reserva?: boolean;
   /** Só na escolha da ordem: os trechos dos brutos, pela ordem em que ficam. */
   ordem: { bruto_id: string; inicio_ms: number; fim_ms: number }[];
   /** Nasceu de um pedido por palavras. */
