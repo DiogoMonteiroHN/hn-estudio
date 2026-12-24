@@ -1677,7 +1677,7 @@ mod testes {
     fn tapado(entra: i64, cor: Option<AjusteDeCor>) -> Vec<Clip> {
         let clip = |id: &str, entrada_ms, saida_ms, desde: Option<i64>| Clip {
             id: id.into(), bruto_id: "cara".into(), entrada_ms, saida_ms, posicao_ms: 0, velocidade: 1.0, cor: cor.filter(|_| desde.is_some()), camara: None,
-            por_cima: desde.map(|inicio_ms| crate::projecto::PorCima { bruto_id: "mesa".into(), inicio_ms, ..Default::default() }),
+            por_cima: desde.map(|inicio_ms| crate::projecto::PorCima { bruto_id: "mesa".into(), inicio_ms, plano: if inicio_ms < 800 { "a" } else { "b" }.into(), ..Default::default() }),
         };
         let mut v = vec![clip("a", 0, entra, None), clip("d-p0", entra, entra + 592, Some(212)), clip("d-p1", 1500, 2298, Some(804)), clip("b", 2298, 2891, None)];
         let mut posicao = 0;
@@ -1741,17 +1741,20 @@ mod testes {
                 p.destino.fps = fps;
                 let imagem = |x: serde_json::Value| ["d-p0", "d-p1"].map(|id| { let mut x = x.clone(); x["clip_id"] = id.into(); serde_json::from_value(x).unwrap() }).to_vec();
                 let perto = serde_json::json!({ "movimento": { "tipo": "fixar", "inicio_ms": 0, "fim_ms": 300, "quanto": 1.04, "foco": [0.5, 0.5], "alvo": [0.5, 0.5] } });
-                for (nome, visual, partes) in [
-                    ("num ffmpeg só", vec![], None),
-                    ("pelo motor", imagem(serde_json::json!({ "cantos": 20.0 })), None),
-                    ("de mais perto", imagem(perto), None),
-                    ("em blocos", imagem(serde_json::json!({ "cantos": 20.0 })), Some(blocos::dividir_sempre(&clips, fps))),
+                for (nome, visual, em_blocos) in [
+                    ("num ffmpeg só", vec![], false),
+                    ("pelo motor", imagem(serde_json::json!({ "cantos": 20.0 })), false),
+                    ("de mais perto", imagem(perto), false),
+                    ("em blocos", imagem(serde_json::json!({ "cantos": 20.0 })), true),
                 ] {
                     p.imagem.clips = visual;
-                    p.linha_do_tempo.faixas[0].clips = clips.iter().map(|c| Clip { por_cima: None, ..c.clone() }).collect();
-                    let (_, som) = fazer(&p, partes.clone());
+                    // A fala inteira, como estava antes de se pôr o plano por cima.
+                    let so_a_fala = crate::ia::por_cima::levantar(&clips, |_| true).0;
+                    assert_eq!(so_a_fala.len(), 2);
+                    p.linha_do_tempo.faixas[0].clips = so_a_fala.clone();
+                    let (_, som) = fazer(&p, em_blocos.then(|| blocos::dividir_sempre(&so_a_fala, fps)));
                     p.linha_do_tempo.faixas[0].clips = clips.clone();
-                    let (vistos, agora) = fazer(&p, partes);
+                    let (vistos, agora) = fazer(&p, em_blocos.then(|| blocos::dividir_sempre(&clips, fps)));
                     // O que se devia ver em cada instante, contado à mão: a cara, a mesa sem parar de 417 a 1807, e a cara onde ela já vai.
                     let certo = |i: usize| {
                         let t = i as f64 / fps * 1000.0;
