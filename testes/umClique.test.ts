@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { estaPronto, oQueLeva, tamanho } from "../src/ecras/montar/pronto.ts";
 import { fechoPorTocar, serveNoCartao } from "../src/ecras/motion/fecho.ts";
 import { comFrasesDaIa } from "../src/ecras/motion/pecas.ts";
+import { partirTitulo } from "../src/ecras/capa/titulo.ts";
 import { ACABAMENTOS, comAcertosNosLivres } from "../src/ecras/imagem/acabamento.ts";
 
 type P = Parameters<typeof oQueLeva>[0];
@@ -87,4 +88,18 @@ test("a vista simples diz o que o vídeo leva, contado do projecto", () => {
 test("só está pronto com montagem e sem nada por decidir", () => {
   const cortado = projecto({ corte: { transcricoes: [], sugestoes: [{ id: "s", estado: "aceite" }] } });
   assert.deepEqual([estaPronto(projecto(), "ver"), estaPronto(cortado, "ver"), estaPronto(cortado, "decidir"), estaPronto(projecto(), "rever")], [false, true, false, true]);
+});
+
+test("o que o título já diz não se escreve outra vez a meio, e a mesma frase só entra uma vez", () => {
+  const abertura = { ...parado, ligado: true, texto: "Uma tarde inteira *juntos*, na praia", duracao_ms: 2600 };
+  const publicacao = "Uma tarde inteira juntos, na praia. Obrigada a todos.";
+  const ia = { planos: [], decisoes: [], percebido: { publicacao, brutos: [], pessoas: [], titulo: "" }, frases: [["Obrigada a todos", 500], ["Uma tarde inteira juntos na praia", 10_500], ["Obrigada a todos", 20_500]].map(([titulo, inicio_ms]) => ({ bruto_id: "b", inicio_ms, titulo })) };
+  const p = projecto({ ia, objectivo: { codigo: "evento", texto: "", por: "" }, motion: { abertura, nome: parado, fecho: parado } });
+  assert.deepEqual((comFrasesDaIa(p, () => "f").motion.pecas ?? []).map((x) => x.texto), ["Obrigada a todos"]);
+});
+
+test("a vírgula a seguir à palavra em destaque fica com ela, e não a abrir a linha seguinte", () => {
+  assert.deepEqual(partirTitulo("Uma tarde *juntos*, na praia").map((x) => [x.texto, x.destaque]), [["UMA", false], ["TARDE", false], ["JUNTOS,", true], ["NA", false], ["PRAIA", false]]);
+  assert.deepEqual(partirTitulo("O erro que *estraga* a unha").filter((x) => x.destaque).map((x) => x.texto), ["ESTRAGA"]);
+  assert.deepEqual(partirTitulo("*Curso novo* em Janeiro").map((x) => x.texto), ["CURSO", "NOVO", "EM", "JANEIRO"]);
 });

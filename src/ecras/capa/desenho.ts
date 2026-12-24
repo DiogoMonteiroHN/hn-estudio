@@ -3,6 +3,7 @@
 
 import { letra, marca } from "../../tema/tokens";
 import { letraSobre } from "./marca";
+import { partirTitulo, type Palavra } from "./titulo";
 
 export const LARGURA = 1080;
 export const ALTURA = 1920;
@@ -44,27 +45,6 @@ export interface OpcoesCapa {
   logo: Fonte | string;
   /** Cor da caixa por trás da palavra destacada (da marca). A letra escolhe-se pelo contraste. */
   corDestaque: string;
-}
-
-export interface Palavra {
-  texto: string;
-  destaque: boolean;
-}
-
-/** «O erro que *estraga* a unha» → palavras, com destaque nas que estão entre asteriscos. */
-export function partirTitulo(titulo: string): Palavra[] {
-  const palavras: Palavra[] = [];
-  let dentro = false;
-  for (const bocado of titulo.split(/(\*)/)) {
-    if (bocado === "*") {
-      dentro = !dentro;
-      continue;
-    }
-    for (const p of bocado.split(/\s+/)) {
-      if (p) palavras.push({ texto: p.toLocaleUpperCase("pt-PT"), destaque: dentro });
-    }
-  }
-  return palavras;
 }
 
 /** Quebra gulosa em linhas que cabem em `larguraMax`. Uma palavra sozinha maior que a linha fica numa linha. */

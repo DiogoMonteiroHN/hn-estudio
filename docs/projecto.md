@@ -81,7 +81,8 @@ um bruto novo entra no fim (`src-tauri/src/corte/edicao.rs`).
 A faixa `m1` «Música» (criada quando o Davi escolhe uma música) não tem clips: toca desde o início da linha do tempo
 até ao fim (ou até acabar o ficheiro). Campos: `caminho` (ficheiro no computador — o repositório nunca leva músicas),
 `nome`, `duracao_ms`, `inicio_no_ficheiro_ms` (0), `volume_db` (−10, em relação à voz; nunca acima de 0), `entrada_ms` (1000, entrada suave),
-`saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz).
+`saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz)
+e `subir_db` (8, quanto sobe onde ninguém fala durante 3 s ou mais; 0 = não sobe; nunca passa a voz, e numa aula não se faz).
 Campo novo com `#[serde(default)]`: a versão do formato não sobe. A mistura (`corte::musica`) baixa a música debaixo
 da voz e o volume final continua a −14 LUFS com a música incluída.
 

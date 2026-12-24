@@ -104,7 +104,10 @@ function estaEscrito(p: Projecto, texto: string): boolean {
 const fala = (p: Projecto, bruto_id: string, i: number, f: number): boolean =>
   (p.corte.transcricoes.find((t) => t.bruto_id === bruto_id)?.palavras ?? []).some((w) => w.inicio_ms < f && w.fim_ms > i);
 
-/** Num anúncio diz-se pouco, e nunca duas vezes a mesma coisa. */
+/** O título e uma frase que dizem o mesmo por palavras iguais: só se escreve uma vez. */
+const asMesmas = (t: string) => palavras(t).join(" ");
+
+/** Num anúncio diz-se pouco. */
 const FRASES_DE_ANUNCIO = 3;
 
 export interface PropostaDePeca extends Sitio {
@@ -119,7 +122,8 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
   const doTitulo = new Set(palavras(p.peca?.titulo ?? ""));
   let ultima = -Infinity;
   const anuncio = ePublicidade(p);
-  const ditasJa = new Set(ja.filter((x) => x.peca.tipo === "frase").map((x) => simples(x.peca.texto)));
+  const ditasJa = new Set(ja.filter((x) => x.peca.tipo === "frase").map((x) => asMesmas(x.peca.texto)));
+  const titulo = a.ligado && a.texto ? asMesmas(a.texto) : null;
   return (p.ia?.frases ?? []).flatMap((f): PropostaDePeca[] => {
     const clip = clipDaPeca(p, { bruto_id: f.bruto_id, no_bruto_ms: f.inicio_ms });
     if (!clip) return [];
@@ -130,7 +134,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
     if (fim - quando < FRASE_MINIMA_MS || Math.abs(quando - ultima) < FRASE_MINIMA_MS || ja.some((x) => x.inicio_ms < fim && x.fim_ms > quando)) return [];
     // Num anúncio, se a frase não se prova, serve o nome que se leu no produto.
     for (const texto of new Set([nomeCurto(f.titulo), ...(anuncio ? [nomeCurto(f.lido ?? "")] : [])])) {
-      if (!texto || (anuncio && (ditasJa.has(simples(texto)) || ditasJa.size >= FRASES_DE_ANUNCIO))) continue;
+      if (!texto || ditasJa.has(asMesmas(texto)) || asMesmas(texto) === titulo || (anuncio && ditasJa.size >= FRASES_DE_ANUNCIO)) continue;
       const s = sitioEm(clip, quando, "frase", texto);
       const [ditas, comNumero] = [palavras(texto), /\d/.test(texto)];
       const noTitulo = ditas.length > 0 && ditas.every((w) => doTitulo.has(w) || (!comNumero && w.length < 3));
@@ -145,7 +149,7 @@ function proporFrases(p: Projecto): PropostaDePeca[] {
       // Num anúncio, sem se saber onde está o produto também não se põe: ninguém a vai confirmar antes de ver o vídeo.
       if (lugar === "tapa" || (anuncio && lugar === "por_ver")) continue;
       ultima = quando;
-      ditasJa.add(simples(texto));
+      ditasJa.add(asMesmas(texto));
       return [{ ...s, de }];
     }
     return [];

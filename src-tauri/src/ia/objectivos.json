@@ -33,7 +33,7 @@
   "margem_ms": 100,
   "ver": "Interessa o trabalho das mãos: que passo é, em que unha ou mão, com que cor, produto e ferramenta, e se é o antes, o durante ou o resultado.",
   "foco": "a unha ou as unhas em que se trabalha",
-  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele. O resultado vê-se bem: acaba nele, 4 a 7 segundos em dois ou três planos (de perto, inteiro) se os houver, e, se houver outro pedaço claro do resultado, abre com esse, 2 a 3 segundos. O primeiro gesto vê-se nos primeiros 20 segundos: a conversa antes dele encurta-se ou sai. Se um produto ou uma ferramenta foi filmado sozinho, mostra-o 1 a 3 segundos mesmo antes do passo em que se usa. De cada passo fica o momento em que a unha muda; dos gestos repetidos (a mesma passagem em cada unha) chega um. Entre dois pedaços do mesmo passo, prefere os que têm a unha vista do mesmo lado e à mesma distância que nos outros passos. Planos sem fala: normalmente 1,5 a 4 segundos; só um gesto que se tem de ver inteiro passa disso. Alterna o plano que situa com o muito de perto: mais de 7 segundos seguidos à mesma distância cansa. Com voz a explicar, manda a explicação: o plano fica enquanto se fala dele.",
+  "montar": "É uma técnica mostrada passo a passo. Mantém os passos pela ordem em que foram feitos e não saltes nenhum que faça falta para repetir a técnica. Mostra o gesto quando se fala dele. O resultado vê-se bem: acaba nele, 4 a 7 segundos em dois ou três planos (de perto, inteiro) se os houver, e, se houver outro pedaço claro do resultado, abre com esse, 2 a 3 segundos. O primeiro gesto vê-se nos primeiros 20 segundos: a conversa antes dele encurta-se ou sai. Se um produto ou uma ferramenta foi filmado sozinho, mostra-o 1 a 3 segundos mesmo antes do passo em que se usa. De cada passo fica o momento em que a unha muda; dos gestos repetidos (a mesma passagem em cada unha) chega um. Entre dois pedaços do mesmo passo, prefere os que têm a unha vista do mesmo lado e à mesma distância que nos outros passos. Planos sem fala: normalmente 1,5 a 4 segundos; só um gesto que se tem de ver inteiro passa disso. Alterna o plano que situa com o muito de perto: mais de 10 segundos seguidos à mesma distância cansa. Com voz a explicar, manda a explicação: o plano fica enquanto se fala dele.",
   "corte": "Os avisos e as medidas (tempos de lâmpada, quantidades, número de camadas) nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "Os passos estão todos e pela ordem certa?",
@@ -481,7 +481,7 @@
    ],
    "por_minuto": 4,
    "no_maximo": 0,
-   "como": "Acelera a preparação e abranda o momento da revelação."
+   "como": "Acelera a preparação e abranda o momento da revelação, nas mãos ou no resultado, nunca numa cara."
   }
  },
  {
@@ -521,18 +521,18 @@
   "margem_ms": 100,
   "sem_voz": {
    "total_ms": [
-    15000,
+    10000,
     30000
    ],
    "plano_ms": [
-    1000,
+    800,
     3000
    ],
-   "planos": 24
+   "planos": 36
   },
   "ver": "Interessa o ambiente: que momento é, se é geral ou pormenor, quantas pessoas, o que estão a fazer, e a energia do plano (parado, movimento, riso, aplauso).",
   "foco": "as pessoas ou o pormenor que dá vida ao plano",
-  "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: mistura geral, pessoas e pormenores, sem mais de três seguidos à mesma distância nem dois parecidos seguidos. Não precisa de fala; se a houver, usa só frases curtas que se percebam sozinhas. Planos sem fala: 1 a 2,5 segundos. Abre com o plano que mais mostra onde se está e acaba num momento de pessoas. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe uma a três, cada uma no seu pedaço e pela ordem por que se leem (o que é, onde, quando), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, só em pedaços sem fala.",
+  "montar": "É um evento ou os bastidores. Vale a variedade e o ambiente: cada plano mostra outra pessoa, outro canto da sala ou outra coisa. O mesmo assunto entra no máximo duas vezes, afastadas, e evita passar mais de 10 segundos sem se ver gente. Com dez momentos diferentes faz-se um vídeo de dez segundos: não repitas para encher. Planos sem fala: cerca de 1 segundo, quase nenhum acima de 2,5. Abre no sítio (a entrada, a sala, a mesa posta; melhor ainda se lá se lê o nome do evento) e acaba em gente junta: um brinde, o grupo, a sala cheia. Nos bastidores, o trabalho vem antes do resultado: mãos primeiro, a peça acabada a seguir, e no fim o resultado em uso. Se alguém fala, usa só frases curtas que se percebam sozinhas: por hábito a primeira entra depois de três a seis planos sem fala (uma frase muito boa pode abrir), e entre frases ficam outros três ou mais. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe uma a três, cada uma no seu pedaço e pela ordem por que se leem (o que é, onde, quando), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, só em pedaços sem fala.",
   "corte": "",
   "conferir": [
    "Quem aparece de perto deu autorização?"
@@ -582,7 +582,7 @@
    ],
    "por_minuto": 4,
    "no_maximo": 0,
-   "como": "Abranda uma reacção; acelera uma sala a encher."
+   "como": "Abranda uma coisa a acontecer (o brinde, confetes, um pano a cair), nunca uma cara; acelera uma sala a encher."
   }
  },
  {
@@ -611,7 +611,7 @@
   "margem_ms": 200,
   "ver": "Interessa quem dá o testemunho: a expressão, para onde olha e se se emociona, e o que se mostra do que conta.",
   "foco": "a cara de quem fala, com os olhos",
-  "montar": "É o testemunho de uma pessoa. O que ela disse não pode mudar de sentido: nunca juntes metades de frases diferentes, não tires um «mas», um «não» ou uma condição, e mantém a ordem em que falou. Tira o menos possível. Se um pedaço com fala te parece a mais, põe-no em `fora` com o motivo: o editor pergunta ao Davi antes de o tirar. As hesitações e as pausas com emoção ficam. O cumprimento, a apresentação e a pergunta de quem entrevista, antes de a história começar, põe-nos em `fora`: o vídeo abre já no que a pessoa conta.",
+  "montar": "É o testemunho de uma pessoa. O que ela disse não pode mudar de sentido: nunca juntes metades de frases diferentes, não tires um «mas», um «não» ou uma condição, e mantém a ordem em que falou. Tira o menos possível. Se um pedaço com fala te parece a mais, põe-no em `fora` com o motivo: o editor pergunta ao Davi antes de o tirar. As hesitações e as pausas com emoção ficam. Um cumprimento solto e a pergunta de quem entrevista, antes de a história começar, põe-nos em `fora`: o vídeo abre já no que a pessoa conta. O nome dela pode abrir, se vier colado à história.",
   "corte": "É um testemunho: só é repetição quando a pessoa recomeça a mesma frase, palavra por palavra. Se mudou alguma coisa no que disse, não é.",
   "conferir": [
    "O que ficou diz o mesmo que a pessoa disse, no mesmo sentido?",
@@ -787,7 +787,7 @@
   },
   "ver": "Interessa a informação: quem a dá, e as datas, horas, moradas ou contactos que se leem na imagem.",
   "foco": "a cara de quem fala ou o texto com a informação",
-  "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem, sem cumprimentos antes; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe duas a quatro, cada uma no seu pedaço e pela ordem por que se leem (o que muda, para quem, quando, o que fazer), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, deixa `frases` vazio.",
+  "montar": "É um aviso. Tem de ser curto e ter a informação toda. Começa pelo que muda e para quem, sem cumprimentos antes; quando, onde e o que fazer ficam sempre. O que não é preciso para perceber o aviso sai. Não inventes nem completes informação que falte. Se ninguém fala, quem vê só fica a saber o que estiver escrito: em `frases` põe duas a quatro, cada uma no seu pedaço e pela ordem por que se leem (o que muda, para quem, quando, o que fazer), com duas a seis palavras, copiadas tal como estão no texto que se vai publicar, no título ou no que se lê na imagem. Uma data, uma hora, um preço ou um local que não esteja lá não se escreve. Se alguém fala, só o que muda e quando, e só em pedaços sem fala.",
   "corte": "Datas, horas, moradas e contactos nunca saem, a não ser que se repitam iguais.",
   "conferir": [
    "As datas, as horas e os contactos estão certos?"

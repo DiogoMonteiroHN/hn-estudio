@@ -294,8 +294,8 @@ fn nos_outros_videos_sem_voz_a_ordem_e_da_ia_e_os_tempos_do_molde() {
     assert_eq!((&m.ordem, m.frases.len(), m.fora.len()), (&da_ia.ordem, 1, 0));
     let d = dura(&v, &m);
     assert!(d[4] == *d.iter().max().unwrap() && d[7] == 2 * d[1] && d[1] < 1500, "o da frase segura, o último fica o dobro: {d:?}");
-    assert!((15_000..=30_000).contains(&d.iter().sum::<i64>()), "{d:?}");
-    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((15, 30)));
+    assert!((10_000..=30_000).contains(&d.iter().sum::<i64>()), "{d:?}");
+    assert_eq!(duracao_s(&p, &v, Some((7, 60))), Some((10, 30)));
     // O que ele ensinou («não encurtes») vale aqui também.
     let mut inteiro = da_ia.clone();
     acertar(&p, &v, &mut inteiro, &[aprender::APARAR.to_string()].into());

@@ -12,6 +12,9 @@ export interface MusicaNoVisor {
   /** trechos com fala na linha do tempo, [início, fim] em ms */
   fala: [number, number][];
   baixar_db: number;
+  /** Onde ninguém fala e a música sobe `subir_db`, [de, até] em ms com a subida e a descida lá dentro (`onde_sobe`, em corte/musica.rs). */
+  sobe: [number, number][];
+  subir_db: number;
   /** De quando a quando (ms) desce para acabar no logótipo, num vídeo de publicidade. Quem o decide é ritmo/momentos.rs. */
   acaba?: [number, number] | null;
 }
@@ -75,14 +78,21 @@ export function haFala(fala: [number, number][], t: number): number {
   return Math.max(0, x);
 }
 
+/** Os tempos de `corte/musica.rs`. */
+const SOBE_EM_MS = 600;
+const DESCE_EM_MS = 400;
+/** 1 com a música toda em cima, 0 onde se fala. */
+export const quantoSobe = (sobe: [number, number][], t: number): number =>
+  sobe.reduce((x, [i, f]) => Math.max(x, Math.min(1, (t - i) / SOBE_EM_MS, (f - t) / DESCE_EM_MS)), 0);
+
 /** Volume do <audio> (0 a 1) em `t` ms da linha do tempo; 0 fora do que a música toca. */
-export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" | "baixar_db" | "acaba">, t: number, total: number): number {
+export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" | "baixar_db" | "sobe" | "subir_db" | "acaba">, t: number, total: number): number {
   const toca = quantoToca(m, total, v.acaba);
   if (t < 0 || t >= toca) return 0;
   const entrada = Math.min(m.entrada_ms, toca / 2);
   const saida = Math.min(v.acaba ? toca - v.acaba[0] : m.saida_ms, toca / 2);
   const suave = Math.min(1, entrada > 0 ? t / entrada : 1, saida > 0 ? (toca - t) / saida : 1);
-  return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * haFala(v.fala, t))));
+  return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * haFala(v.fala, t) + v.subir_db * quantoSobe(v.sobe, t))));
 }
 
 export function useMusicaNoVisor(o: {

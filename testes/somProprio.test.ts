@@ -13,7 +13,7 @@ let x: any;
 before(async () => {
   const src = (f: string) => JSON.stringify(fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url)));
   const contents = `export * from ${src("ia/acabarOVideo.ts")}; export * from ${src("ritmo/momentos.ts")}; export * from ${src("ritmo/contar.ts")}; export { edicaoDe } from ${src("corte/edicaoDoProjecto.ts")};
-    export { volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/Musica.tsx")};`;
+    export { quantoSobe, volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/Musica.tsx")};`;
   await build({ stdin: { contents, resolveDir: fileURLToPath(new URL("..", import.meta.url)) }, bundle: true, format: "esm", platform: "node", jsx: "automatic", define: { "import.meta.env": "{}" }, outfile: join(pasta, "x.mjs"), banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' }, loader: { ".png": "dataurl", ".svg": "dataurl", ".woff2": "dataurl", ".wasm": "dataurl" }, logLevel: "error" });
   x = await import(pathToFileURL(join(pasta, "x.mjs")).href);
 });
@@ -160,8 +160,17 @@ test("outra música não herda quem escolheu o começo da anterior", () => {
   assert.equal(x.semOrigem(projecto({ ritmo: { ...ritmo, inicio_por: "davi" } })).ritmo.inicio_por, null);
 });
 
+test("onde ninguém fala durante uns segundos a música sobe devagar, e já está em baixo antes da palavra seguinte", () => {
+  // Os mesmos números do teste do motor (`sobe_onde_ninguem_fala`, em corte/musica.rs).
+  const sobe = [[-600, 3800], [8100, 12_400]] as [number, number][];
+  assert.deepEqual([0, 2000, 3600, 3800, 5000, 8100, 8400, 8700, 12_000].map((t) => x.quantoSobe(sobe, t)), [1, 1, 0.5, 0, 0, 0, 0.5, 1, 1]);
+  const v = { ganho_db: -18, fala: [[4000, 8000]], baixar_db: 12, sobe, subir_db: 8, acaba: null };
+  const db = (t: number, w: any = v) => Math.round(20 * Math.log10(x.volumeEm({ ...musica, entrada_ms: 0, saida_ms: 0 }, w, t, 12_000)));
+  assert.deepEqual([db(2000), db(6000), db(10_000), db(10_000, { ...v, subir_db: 0 })], [-10, -30, -10, -18]);
+});
+
 test("no visor a música acaba onde a exportação a acaba, e o som volta a pedir-se quando isso muda", () => {
-  const v = { ganho_db: 0, fala: [], baixar_db: 0, acaba: [10_120, 10_400] as [number, number] };
+  const v = { ganho_db: 0, fala: [], baixar_db: 0, sobe: [], subir_db: 0, acaba: [10_120, 10_400] as [number, number] };
   const em = (t: number, w: any = v) => Math.round(x.volumeEm(musica, w, t, 13_000) * 100) / 100;
   assert.deepEqual([em(10_000), em(10_119), em(10_260), em(10_400), em(12_000)], [1, 1, 0.5, 0, 0]);
   assert.deepEqual([em(11_000, { ...v, acaba: null }), em(12_250, { ...v, acaba: undefined })], [1, 0.5], "sem fecho, a saída suave de sempre");

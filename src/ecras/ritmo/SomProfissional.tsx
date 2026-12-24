@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import { Regua } from "../corte/Musica";
-import type { Pista, Projecto } from "../corte/projecto";
+import type { Musica, Pista, Projecto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
 import { useRascunho } from "./rascunho";
 import { BANDAS, ganhoEm, GANHO_MAXIMO, hzDe, neutra, PISTA_NEUTRA, xDe } from "./som";
@@ -25,6 +25,8 @@ export function SomProfissional({ projecto, edicao, alterar }: NoMontar) {
   const { valor: pista, mudar } = useRascunho(nome, guardada, (n, p) => {
     void edicao.editar(`Som: ${n === "voz" ? "voz" : "música"}`, (x: Projecto) => ({ ...x, som: { ...x.som, [n]: p } })).catch(() => undefined);
   });
+  const naMusica = (muda: Partial<Musica>) =>
+    alterar((p) => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...muda } } : f)) } }));
   const naBanda = (i: number, g: number) => mudar({ ...pista, eq: pista.eq.map((x, k) => (k === i ? g : x)) as Pista["eq"] });
 
   return (
@@ -60,12 +62,16 @@ export function SomProfissional({ projecto, edicao, alterar }: NoMontar) {
               max={20}
               passo={1}
               texto={(v) => `cerca de ${v} dB`}
-              onMudar={(baixar_db) =>
-                alterar((p) => ({
-                  ...p,
-                  linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, baixar_db } } : f)) },
-                }))
-              }
+              onMudar={(baixar_db) => naMusica({ baixar_db })}
+            />
+            <Regua
+              rotulo="Subir quando ninguém fala"
+              valor={musica.subir_db}
+              min={0}
+              max={12}
+              passo={1}
+              texto={(v) => (v === 0 ? "não sobe" : `até ${v} dB`)}
+              onMudar={(subir_db) => naMusica({ subir_db })}
             />
           </>
         )}

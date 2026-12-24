@@ -769,6 +769,8 @@ export interface Musica {
   saida_ms: number;
   /** quanto baixa debaixo da voz, dB aproximados (12) */
   baixar_db: number;
+  /** quanto sobe quando ninguém fala durante uns segundos, dB (8; 0 = não sobe) */
+  subir_db: number;
 }
 
 export interface Clip {

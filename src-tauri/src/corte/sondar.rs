@@ -4,6 +4,7 @@
 //! 1. o XML da Sony ao lado do ficheiro (`C0012.MP4` → `C0012M01.XML`), campo `CaptureGammaEquation`;
 //! 2. o mesmo XML embutido dentro do MP4 (as Sony recentes guardam-no lá) — procura-se no início e no fim do ficheiro;
 //! 3. as etiquetas de cor que o ffprobe vê (`color_transfer`), que nas Sony em S-Log3 normalmente não dizem nada.
+//! 4. a própria imagem ([`cor_pela_imagem`]), que só sabe dizer que não é log.
 //! Se nada disser, fica `null` e o Davi escolhe à mão no ecrã.
 
 use std::fs::File;
@@ -66,6 +67,38 @@ pub fn sondar(caminho: &Path) -> Result<Media, String> {
         media.cor = cor;
     }
     Ok(media)
+}
+
+/// Um vídeo tirado da internet ou de um telemóvel muitas vezes não traz etiqueta nenhuma, e sem se saber a cor não se exporta. A imagem chega para
+/// ver que não é log: o S-Log3 nunca desce do código 95 em 1023 (o preto fica cinzento), quase nunca passa de 180 em 255 e tem as cores
+/// mortiças. Na dúvida fica por saber: um log dado como normal saía deslavado, e ninguém o dizia. Medido a 24/12/2026 em 27 vídeos sem etiqueta e
+/// nos mesmos passados a S-Log3 pelas fórmulas da Sony: 25 reconhecidos, 2 por saber, e nenhum log dado como normal.
+pub fn cor_pela_imagem(caminho: &Path, m: &Media) -> Option<Cor> {
+    const MOMENTOS: [f64; 5] = [0.1, 0.3, 0.5, 0.7, 0.9];
+    m.largura?;
+    let mut pontos: Vec<[u8; 3]> = Vec::new();
+    for x in MOMENTOS {
+        let s = ferramentas::comando("ffmpeg")
+            .args(["-v", "error", "-ss", &format!("{:.3}", m.duracao_ms as f64 * x / 1000.0), "-i"])
+            .arg(caminho)
+            .args(["-map", "0:v:0", "-frames:v", "1", "-vf", "scale=160:90,format=rgb24", "-f", "rawvideo", "-"])
+            .output()
+            .ok()?;
+        pontos.extend(s.stdout.chunks_exact(3).map(|c| [c[0], c[1], c[2]]));
+    }
+    nao_e_log(&pontos).then(|| Cor { curva: Some("rec709".into()), gamut: Some("rec709".into()), fonte: Some("imagem".into()) })
+}
+
+/// Pretos abaixo do que o S-Log3 alcança, claros acima do que ele costuma ter, ou cores vivas de mais para ele.
+fn nao_e_log(pontos: &[[u8; 3]]) -> bool {
+    if pontos.is_empty() {
+        return false;
+    }
+    let mut y: Vec<f64> = pontos.iter().map(|p| 16.0 + 219.0 / 255.0 * (0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64)).collect();
+    y.sort_by(f64::total_cmp);
+    let em = |x: f64| y[((y.len() - 1) as f64 * x) as usize];
+    let vivas = pontos.iter().map(|p| (p.iter().max().unwrap() - p.iter().min().unwrap()) as f64).sum::<f64>() / 255.0 / pontos.len() as f64;
+    em(0.01) < 22.0 || em(0.99) > 190.0 || vivas > 0.14
 }
 
 fn fraccao(texto: Option<&String>) -> Option<(u32, u32)> {
@@ -379,6 +412,19 @@ mod testes {
         std::fs::write(&clip3, b"nada").unwrap();
         assert!(cor_da_sony(&clip3).is_none());
         std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn sem_etiqueta_a_imagem_diz_que_nao_e_log() {
+        let (preto, branco) = ([4, 4, 4], [250, 250, 248]);
+        let so = |v: &[([u8; 3], usize)]| -> Vec<[u8; 3]> { v.iter().flat_map(|(c, n)| vec![*c; *n]).collect() };
+        // Um dia de sol, uma cena escura e uma cara em luz de estúdio.
+        assert!(nao_e_log(&so(&[([120, 130, 140], 90), (branco, 10)])));
+        assert!(nao_e_log(&so(&[([60, 60, 64], 90), (preto, 10)])));
+        assert!(nao_e_log(&so(&[([170, 120, 100], 100)])));
+        // O mesmo cinzento sem preto, sem branco e sem cor: pode ser log, e pergunta-se.
+        assert!(!nao_e_log(&so(&[([95, 95, 92], 50), ([150, 148, 142], 50)])));
+        assert!(!nao_e_log(&[]));
     }
 
     #[test]

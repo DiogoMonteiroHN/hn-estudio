@@ -175,7 +175,8 @@ Do vídeo todo:\n\
 - `porque`: uma frase curta, em português de Portugal, a dizer porquê, com o que viste ou ouviste («Mostra os doze tons da colecção, sem ninguém a \
 falar»). É para quem edita ler: não fales de ficheiros por número.\n\
 - `titulo`: o que se escrevia por cima dos primeiros segundos para quem passa parar, até 42 letras, na língua do vídeo. Diz o que se ganha em ver ou o que é, \
-com palavras que se ouviram ou que estão escritas no que recebeste. Nunca uma promessa, um preço, uma data ou um nome de produto que não estejam lá. Escreve \
+com palavras que se ouviram ou que estão escritas no que recebeste. Nunca uma promessa, um preço, uma data ou um nome de produto que não estejam lá. Num evento é o nome dele, \
+tal como está escrito no que recebeste ou como se lê nas imagens; se não está em lado nenhum, diz só o que foi («Festa de verão») e põe em `falta` que falta o nome. Escreve \
 entre asteriscos a palavra que conta mais («O erro que *estraga* o gel»). Vazio se não há de onde o tirar.\n\
 - `pessoas`: quem fala, só quando o nome se ouviu («sou a…», «estou aqui com…») ou está escrito no que recebeste e é claro que é essa pessoa; `funcao` \
 do mesmo modo. Escreve o nome tal como está. Nunca digas quem é alguém pela cara. Vazio na dúvida.\n\

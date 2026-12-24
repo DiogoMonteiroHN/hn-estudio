@@ -22,7 +22,10 @@ pub fn importar_um(caminho: &Path) -> Result<Bruto, String> {
     if !meta.is_file() {
         return Err("não é um ficheiro".into());
     }
-    let media = sondar::sondar(caminho)?;
+    let mut media = sondar::sondar(caminho)?;
+    if media.cor.curva.is_none() {
+        media.cor = sondar::cor_pela_imagem(caminho, &media).unwrap_or(media.cor);
+    }
     // Só som também entra: um gravador à parte pode ser o microfone de uma aula (`camaras`).
     if media.largura.is_none() && media.audio.is_none() {
         return Err("o ficheiro não tem imagem nem som".into());

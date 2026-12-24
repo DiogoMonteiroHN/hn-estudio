@@ -201,7 +201,8 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       await desenharPecas(p, await daMarca(p), caminho);
     });
   }
-  if (ficha.acaba_com_marca) {
+  // Um aviso acaba com o cartão só se houver o que lá escrever: quando é e a quem se liga.
+  if (ficha.acaba_com_marca || oQueDizOFecho(await deAgora(), ficha)) {
     await passo("A pôr a marca no fim", "O cartão da marca ficou por pôr", async () => {
       const p = await deAgora();
       const falta = await porFecho(p, ficha, caminho, editar);

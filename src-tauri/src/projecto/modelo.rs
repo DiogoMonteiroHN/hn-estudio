@@ -508,6 +508,9 @@ pub struct Musica {
     /// Quanto a música baixa debaixo da voz (dB, aproximado: depende do volume da voz).
     #[serde(default = "musica_baixar_db")]
     pub baixar_db: f64,
+    /// Quanto sobe quando ninguém fala durante uns segundos (dB; 0 = não sobe). Nunca passa a voz.
+    #[serde(default = "musica_subir_db")]
+    pub subir_db: f64,
 }
 
 fn musica_volume_db() -> f64 {
@@ -518,6 +521,9 @@ fn musica_entrada_ms() -> i64 {
 }
 fn musica_saida_ms() -> i64 {
     2000
+}
+fn musica_subir_db() -> f64 {
+    8.0
 }
 fn musica_baixar_db() -> f64 {
     12.0

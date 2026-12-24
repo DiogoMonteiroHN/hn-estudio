@@ -809,8 +809,11 @@ async fn do_montado<T: Send + 'static>(app: &tauri::AppHandle, p: &Projecto, tir
     let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("espectador").join(crate::projecto::novo_id());
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
     let video = pasta.join("montado.mp4");
+    // Uma pergunta por responder («lê-se outra marca, tiro?») trava a entrega, e não a IA de ver o vídeo como está agora.
+    let mut como_esta = p.clone();
+    como_esta.corte.sugestoes.retain(|s| s.estado != crate::projecto::EstadoSugestao::Pendente);
     let feito = async {
-        crate::corte::comandos::corte_exportar(app.clone(), p.clone(), video.to_string_lossy().into_owned()).await?;
+        crate::corte::comandos::corte_exportar(app.clone(), como_esta, video.to_string_lossy().into_owned()).await?;
         tauri::async_runtime::spawn_blocking(move || tira(&video)).await.map_err(|e| e.to_string())?
     }
     .await;

@@ -260,6 +260,7 @@ function LinhaBruto(props: {
         m.cor.fonte === "xml-sony" ? "Lido do XML da Sony ao lado do ficheiro"
           : m.cor.fonte === "xml-sony-embutido" ? "Lido do XML da Sony dentro do ficheiro"
           : m.cor.fonte === "ffprobe" ? "Lido das etiquetas do ficheiro"
+          : m.cor.fonte === "imagem" ? "O ficheiro não diz; pela imagem, não é log"
           : m.cor.fonte === "manual" ? "Escolhido à mão" : "O ficheiro não diz: escolhe à mão"
       }>
         <select value={curva ?? ""} onChange={(e) => props.mudarCurva(b.id, e.target.value)} aria-label={`Curva de cor de ${b.nome}`}>

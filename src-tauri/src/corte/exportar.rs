@@ -408,6 +408,7 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
         v.push("Há planos só com som: nenhuma câmara estava a gravar aí. Tira-os da linha do tempo ou acerta as câmaras.".into());
     }
     let mut vistos = std::collections::HashSet::new();
+    let mut sem_cor: Vec<&str> = Vec::new();
     for c in clips.iter().chain(&imagens) {
         if !vistos.insert(c.bruto_id.clone()) {
             continue;
@@ -422,7 +423,7 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
                 match b.media.cor.curva.as_deref() {
                     _ if !imagens.iter().any(|c| c.bruto_id == b.id) => {} // só dá som
                     Some("s-log3" | "rec709" | "s-cinetone") => {}
-                    None => v.push(format!("{}: a cor está «por saber» — escolhe S-Log3 ou Rec.709 na lista dos brutos.", b.nome)),
+                    None => sem_cor.push(b.nome.as_str()),
                     Some(outra) => v.push(format!(
                         "{}: o editor ainda não converte {} para Rec.709, e o vídeo sairia com as cores erradas. Se a etiqueta \
                          estiver enganada, escolhe S-Log3 ou Rec.709 na lista dos brutos.",
@@ -432,6 +433,11 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
                 }
             }
         }
+    }
+    match sem_cor[..] {
+        [] => {}
+        [nome] => v.push(format!("{nome}: a cor está «por saber». Escolhe S-Log3 ou Rec.709 na lista dos brutos.")),
+        [nome, ..] => v.push(format!("{} brutos estão com a cor «por saber» ({nome} e outros). Escolhe S-Log3 ou Rec.709 na lista dos brutos.", sem_cor.len())),
     }
     if let Some(m) = musica::musica_do_projecto(p) {
         v.extend(musica::problemas(m));
@@ -750,7 +756,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
                 },
                 musica: medir(ficheiro_da_musica.as_deref(), &musica::grafo_da_medida(m, acaba.map_or(duracao_ms, |a| a.1)))?,
             };
-            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms, acaba)
+            let sobe = musica::onde_sobe(p, &musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms), duracao_ms);
+            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms, acaba, &sobe)
         }
         None => String::new(),
     };
