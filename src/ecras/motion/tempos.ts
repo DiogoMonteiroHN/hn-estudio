@@ -66,12 +66,35 @@ export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMo
   });
 }
 
+/** Se só lhe faltava isto para sair, o título sai com o plano: a desaparecer por cima do seguinte parecia esquecido (`RESTO_DO_TITULO_MS`, em `motion/mod.rs`). */
+const RESTO_DO_TITULO_MS = 600;
+const TITULO_LE_SE_MS = 1500;
+
+/** Onde acaba o título de abertura. As mesmas contas de `fim_do_titulo`, em `motion/mod.rs`. */
+export function fimDoTitulo(p: Projecto, inicio_ms: number, fim_ms: number): number {
+  const clips = [...(p.linha_do_tempo.faixas.find((f) => f.tipo === "video" && !f.mudo)?.clips ?? [])].sort((a, b) => a.posicao_ms - b.posicao_ms);
+  let t = 0;
+  for (const c of clips) {
+    t += duracaoDoClip(c);
+    if (t >= fim_ms) break;
+    if (t >= fim_ms - RESTO_DO_TITULO_MS && t - inicio_ms >= TITULO_LE_SE_MS) return t;
+  }
+  return fim_ms;
+}
+
+/** A partir de quando já não há título de abertura no ecrã. */
+export const semTituloDesde = (p: Projecto): number => {
+  const { ligado, inicio_ms, duracao_ms } = p.motion.abertura;
+  return ligado ? fimDoTitulo(p, inicio_ms, inicio_ms + duracao_ms) : 0;
+};
+
 export function camadasDoMotion(p: Projecto, clipsMs: number): Camada[] {
   if (!p.motion || clipsMs <= 0) return [];
   const { abertura, nome, fecho, marca } = p.motion;
   const doVideo = (e: ElementoMotion): Camada[] => {
     const inicio_ms = Math.max(0, e.inicio_ms);
-    const fim_ms = Math.min(clipsMs, inicio_ms + e.duracao_ms);
+    let fim_ms = Math.min(clipsMs, inicio_ms + e.duracao_ms);
+    if (e === abertura) fim_ms = fimDoTitulo(p, inicio_ms, fim_ms);
     return e.ligado && e.imagem && fim_ms - inicio_ms >= MINIMO_MS ? [{ imagem: e.imagem, inicio_ms, fim_ms, fecho: false }] : [];
   };
   const doNome = doVideo(nome);

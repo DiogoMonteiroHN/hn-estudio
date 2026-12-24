@@ -100,10 +100,32 @@ pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64
     v
 }
 
+/// Se só lhe faltava isto para sair, o título sai com o plano: a desaparecer por cima do seguinte parecia esquecido (24/12/2026).
+const RESTO_DO_TITULO_MS: i64 = 600;
+const TITULO_LE_SE_MS: i64 = 1500;
+
+/// Onde acaba o título de abertura. As mesmas contas de `fimDoTitulo`, em `tempos.ts`.
+fn fim_do_titulo(p: &Projecto, inicio: i64, fim: i64) -> i64 {
+    let mut t = 0;
+    for c in crate::corte::exportar::clips_de_video(p) {
+        t += c.duracao_ms();
+        if t >= fim {
+            break;
+        }
+        if t >= fim - RESTO_DO_TITULO_MS && t - inicio >= TITULO_LE_SE_MS {
+            return t;
+        }
+    }
+    fim
+}
+
 /// As camadas ligadas, por ordem. `clips_ms` é a duração da linha do tempo sem o fecho.
 pub fn camadas(p: &Projecto, clips_ms: i64) -> Vec<Camada> {
     let do_video = |e: &ElementoMotion| {
-        let (inicio, fim) = (e.inicio_ms.max(0), (e.inicio_ms.max(0) + e.duracao_ms).min(clips_ms));
+        let (inicio, mut fim) = (e.inicio_ms.max(0), (e.inicio_ms.max(0) + e.duracao_ms).min(clips_ms));
+        if std::ptr::eq(e, &p.motion.abertura) {
+            fim = fim_do_titulo(p, inicio, fim);
+        }
         let imagem = e.imagem.as_ref().filter(|_| e.ligado && fim - inicio >= MINIMO_MS)?;
         Some(Camada { imagem: imagem.into(), inicio_ms: inicio, fim_ms: fim, ..Default::default() })
     };
@@ -303,6 +325,19 @@ mod testes {
         let g = filtros(&c, 2, 1920, 30.0, 60, 0, Some("ass=x"));
         assert_eq!(g[0], "[vc]tpad=stop_mode=clone:stop=60,setpts=N/30/TB[vf]");
         assert!(g.iter().any(|f| f == "[s1]ass=x[vl]") && g.last().unwrap() == "[s2]null[vout]", "{g:?}");
+    }
+
+    /// Os mesmos números do teste «o título sai com o plano», em `testes/doObjectivo.test.ts`.
+    #[test]
+    fn o_titulo_sai_com_o_plano_se_so_lhe_faltava_um_bocadinho() {
+        let clip = |id: &str, dura: i64, pos: i64| serde_json::from_value(serde_json::json!({ "id": id, "bruto_id": "a", "entrada_ms": 0, "saida_ms": dura, "posicao_ms": pos, "velocidade": 1.0 })).unwrap();
+        let acaba = |planos: &[i64], inicio: i64| {
+            let mut p = crate::projecto::novo("x", None);
+            p.linha_do_tempo.faixas[0].clips = planos.iter().enumerate().map(|(k, d)| clip(&k.to_string(), *d, planos[..k].iter().sum())).collect();
+            p.motion.abertura = elemento(inicio, 2500);
+            camadas(&p, planos.iter().sum())[0].fim_ms
+        };
+        assert_eq!([acaba(&[2140, 850, 3000], 0), acaba(&[1800, 6000], 0), acaba(&[2600, 3000], 0), acaba(&[1000, 1000, 4000], 0), acaba(&[2300, 4000], 1000)], [2140, 2500, 2500, 2000, 3500]);
     }
 
     #[test]

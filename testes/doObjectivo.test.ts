@@ -128,6 +128,17 @@ test("os capítulos de uma aula põem-se; os passos, os que se ouviram ou se rec
   assert.deepEqual([mudo.postas, mudo.porConfirmar, mudo.projecto.motion.pecas?.map((x) => [x.texto, x.no_bruto_ms, x.duracao_ms])], ["passo", 1, [["Limar a unha", 0, 4000], ["Pintar a pétala", 6000, 2000]]]);
 });
 
+test("o título sai com o plano, se só lhe faltava um bocadinho", () => {
+  // Os mesmos números de `o_titulo_sai_com_o_plano_se_so_lhe_faltava_um_bocadinho`, em `motion/mod.rs`.
+  const acaba = (planos: number[], inicio_ms: number) => {
+    let t = 0;
+    const clips = planos.map((d, k) => clip(String(k), "a", 0, d, (t += d) - d));
+    const p = projecto({ clips, motion: { abertura: { ...parado, ligado: true, texto: "Título", imagem: "t.png", inicio_ms, duracao_ms: 2500 } } });
+    return camadasDoMotion(p, t)[0].fim_ms;
+  };
+  assert.deepEqual([acaba([2140, 850, 3000], 0), acaba([1800, 6000], 0), acaba([2600, 3000], 0), acaba([1000, 1000, 4000], 0), acaba([2300, 4000], 1000)], [2140, 2500, 2500, 2000, 3500]);
+});
+
 test("o título sai de cima da cara, se houver lugar por baixo dela", () => {
   const q = { l: 1080, a: 1920 };
   // Duas linhas, com qualquer letra.
@@ -227,7 +238,7 @@ test("um passo que o título não deixa ler não passa para cima do gesto seguin
   const planos = [passoVisto("p1", 0, 2000, "Lima a unha do polegar"), passoVisto("p2", 2000, 7000, "Pinta a unha de vermelho"), passoVisto("p3", 7000, 12_000, "Pinta a pétala branca")];
   const clips = [clip("1", "a", 0, 2000, 0), clip("2", "a", 2000, 7000, 2000), clip("3", "a", 7000, 12_000, 7000)];
   const { projecto: p } = comPartes(projecto({ codigo: "tecnica", falas: [], ia: { planos }, clips, motion: { abertura: { ...parado, ligado: true, texto: "Flor vermelha" } } }), novoId);
-  assert.deepEqual(p.motion.pecas?.map((x) => [x.texto, x.no_bruto_ms]), [["Pintar a unha", 2500], ["Pintar a pétala", 7000]]);
+  assert.deepEqual(p.motion.pecas?.map((x) => [x.texto, x.no_bruto_ms]), [["Pintar a unha", 2000], ["Pintar a pétala", 7000]], "o título sai com o plano dele");
 });
 
 test("se a data mudou no Hub, o título e o cartão que a montagem escreveu mudam com ela; os da pessoa ficam", () => {

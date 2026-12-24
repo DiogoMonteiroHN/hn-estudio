@@ -5,7 +5,7 @@ import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { ElementoMotion, PecaDoMotion, Percebido, Projecto } from "../corte/projecto";
 import { comPecas, novaPeca, pecasNoVideo, proporPecas } from "../motion/pecas.ts";
 import { vistoEm } from "../imagem/assunto.ts";
-import { MINIMO_MS } from "../motion/tempos.ts";
+import { MINIMO_MS, semTituloDesde } from "../motion/tempos.ts";
 import { propostaPara, somPorTocar } from "../ritmo/objectivos.ts";
 import { musicaDe } from "../ritmo/ritmo.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
@@ -115,8 +115,7 @@ export function comNomes(p: Projecto, novoId: () => string): Projecto {
   const minhas = pecas.filter((x) => !(x.tipo === "nome" && x.por === "ia"));
   const base = minhas.length === pecas.length ? p : comPecas(p, minhas);
   if (!propostaPara(p)?.nome || p.motion.nome.ligado || ePublicidade(p)) return base;
-  const { abertura } = p.motion;
-  const livreDe = abertura.ligado ? abertura.inicio_ms + abertura.duracao_ms : 0;
+  const livreDe = semTituloDesde(p);
   const clips = clipsDeVideo(p);
   const nomes = minhas.filter((x) => x.tipo === "nome");
   const ditos = new Set(nomes.map((x) => x.texto.trim().toLocaleLowerCase("pt-PT")));

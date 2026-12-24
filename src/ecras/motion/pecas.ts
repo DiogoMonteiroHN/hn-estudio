@@ -8,7 +8,7 @@ import { ePublicidade } from "../imagem/acabamento.ts";
 import { vistoEm } from "../imagem/assunto.ts";
 import { comImagem } from "../imagem/doClip.ts";
 import { clipDaPeca, lugarDaFrase } from "./sitio.ts";
-import { ondeFicamAsPecas } from "./tempos.ts";
+import { ondeFicamAsPecas, semTituloDesde } from "./tempos.ts";
 
 export type TipoDePeca = PecaDoMotion["tipo"];
 const DURA: Record<TipoDePeca, number> = { capitulo: 3000, passo: 4000, frase: 3000, nome: 3500 };
@@ -129,8 +129,9 @@ export interface PropostaDePeca extends Sitio {
 
 /** As frases: uma por ideia, e só onde há lugar ao lado do que interessa. */
 function proporFrases(p: Projecto): PropostaDePeca[] {
-  const [ja, a] = [pecasNoVideo(p), p.motion.abertura];
-  const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
+  const ja = pecasNoVideo(p);
+  const a = p.motion.abertura;
+  const livreDe = semTituloDesde(p);
   const doTitulo = new Set(palavras(p.peca?.titulo ?? ""));
   let ultima = -Infinity;
   const anuncio = ePublicidade(p);
@@ -173,8 +174,7 @@ export function proporPecas(p: Projecto): PropostaDePeca[] {
   const clips = clipsDeVideo(p);
   // O nome de quem fala é em baixo: não ocupa o lugar de nenhuma.
   const ja = pecasNoVideo(p).filter((x) => x.peca.tipo !== "nome");
-  const a = p.motion.abertura;
-  const livreDe = a.ligado ? a.inicio_ms + a.duracao_ms : 0;
+  const livreDe = semTituloDesde(p);
   const v: { s: PropostaDePeca; aos: number }[] = [];
   /** Prende-a ao instante `aos` do vídeo; por baixo do título de abertura, espera que ele saia. */
   const por = (tipo: TipoDePeca, texto: string, aos: number, gesto: string | null = null) => {
