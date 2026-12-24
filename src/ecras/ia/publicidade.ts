@@ -4,7 +4,7 @@ import { imagemDoPlano } from "../camaras/camaras.ts";
 import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
 import type { Clip, Decisao, PlanoQueAbre, Projecto } from "../corte/projecto";
 import { ePublicidade } from "../imagem/acabamento.ts";
-import { comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
+import { comACorDe, comImagem, imagemDoClip, vazia } from "../imagem/doClip.ts";
 import { parteVista, recorteDe } from "../imagem/medidas.ts";
 
 /** Quanto se aproxima ou recua num plano. Até 1,1 o motor deixa-o andar mesmo que o produto já esteja cortado (`imagem/realizar.rs`). */
@@ -33,11 +33,14 @@ const eAbertura = (d: Decisao) => d.id.startsWith("abre-");
 export const temAbertura = (p: Projecto): boolean => p.ia.decisoes.some(eAbertura);
 /** O clip que é o recorte com que o vídeo abre, se o tem (`Ia::abre`, em `projecto/ia.rs`). */
 export const clipQueAbre = (p: Projecto): string | null => p.ia?.decisoes.filter((d) => d.estado === "feita" && d.abre).pop()?.abre?.clip_id ?? null;
-/** Desfeita, trancada, com outra câmara, ou com os planos trocados à mão, a abertura é de quem edita. A que a IA tirou não: procura-se outra. */
+/**
+ * Desfeita, trancada, com outra câmara, com outra parte à vista, ou com os planos trocados à mão, a abertura é de quem edita (no Rust,
+ * `corrigir_plano`, em `ia/acabado.rs`). A que a IA tirou não: procura-se outra.
+ */
 export function podeAbrirNaTextura(p: Projecto): boolean {
   const abre = clipQueAbre(p);
   const i = abre ? imagemDoClip(p, abre) : null;
-  return !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => eAbertura(d) && (d.trancada || (d.estado !== "feita" && !d.abre?.tirou_a_ia))) && !(i && i.movimento?.por !== "montagem");
+  return !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.some((d) => eAbertura(d) && (d.trancada || (d.estado !== "feita" && !d.abre?.tirou_a_ia))) && !(i && (i.movimento?.por !== "montagem" || i.recorte?.por === "davi"));
 }
 
 const emComum = (c: Pick<Clip, "bruto_id" | "entrada_ms" | "saida_ms">, { trecho: t }: PlanoQueAbre) => (c.bruto_id === t.bruto_id ? Math.min(c.saida_ms, t.fim_ms) - Math.max(c.entrada_ms, t.inicio_ms) : 0);
@@ -46,10 +49,10 @@ const emComum = (c: Pick<Clip, "bruto_id" | "entrada_ms" | "saida_ms">, { trecho
 export function comPlanoQueAbre(p: Projecto, a: PlanoQueAbre): Projecto {
   const comum = (c: Clip) => emComum(c, a);
   const pai = clipsDeVideo(p).filter((c) => c.id !== a.clip_id && comum(c) > 0).sort((x, y) => comum(y) - comum(x))[0];
-  const { rodas, curvas, uma_cor, nitidez, cantos, grao } = imagemDoClip(p, a.clip_id) ?? (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
+  const visual = imagemDoClip(p, a.clip_id) ?? (pai && imagemDoClip(p, pai.id)) ?? vazia(a.clip_id);
   // A mesma parte do bruto que se vê no plano de onde sai: foi nela que se mediu a textura.
   const doPai = pai && recorteDe(imagemDoClip(p, pai.id), { bruto_id: a.trecho.bruto_id });
-  return comImagem(p, a.clip_id, (i) => ({ ...i, rodas, curvas, uma_cor, nitidez, cantos, grao, movimento: a.movimento, produto: a.produto, ...(doPai && { recorte: { ...doPai, por: "ia" } }) }));
+  return comImagem(p, a.clip_id, (i) => ({ ...comACorDe(i, visual), movimento: a.movimento, produto: a.produto, ...(doPai && { recorte: { ...doPai, por: "ia" } }) }));
 }
 
 /** Com esta abertura em vez da que a montagem lá tivesse posto. A linha do tempo monta-se a seguir (`mudarCorte`). */

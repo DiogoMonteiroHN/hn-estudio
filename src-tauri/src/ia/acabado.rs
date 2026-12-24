@@ -21,6 +21,7 @@ use crate::corte::exportar::clips_de_video;
 use crate::corte::sugerir::Afinacao;
 use crate::imagem::tempo::{self, Tempo};
 use crate::projecto::ia::{juntos, Capitulo, Decisao, Defeito, TrechoDoBruto};
+use crate::projecto::imagem::ImagemDoClip;
 use crate::projecto::{novo_id, Clip, EstadoSugestao, Objectivo, Projecto, Trecho};
 
 /// Com as imagens soltas, cabe nas 60 por pedido que o Hub aceita.
@@ -459,6 +460,12 @@ fn da_frase(f: &Capitulo, c: &Clip) -> bool {
     f.bruto_id == c.bruto_id && f.inicio_ms < c.saida_ms && f.inicio_ms >= c.entrada_ms - 1500
 }
 
+/// O Davi escolheu a câmara, a velocidade, a firmeza ou a parte que se vê deste plano.
+fn escolheu_na_imagem(i: &ImagemDoClip) -> bool {
+    let por = [i.movimento.as_ref().map(|x| &x.por), i.velocidade.as_ref().map(|x| &x.por), i.estabilizar.as_ref().map(|x| &x.por), i.recorte.as_ref().map(|x| &x.por)];
+    i.parada || por.into_iter().flatten().any(|p| p == "davi")
+}
+
 /// O Davi escolheu, trancou ou mexeu neste plano. `x` é o clip como se vê; `k`, o mesmo na mesa.
 fn do_davi(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, x: &Clip) -> bool {
     let c = &mesa.clips[k];
@@ -467,10 +474,9 @@ fn do_davi(q: &Projecto, solto: &Projecto, mesa: &Mesa, k: usize, x: &Clip) -> b
     let ponta = |s: &crate::projecto::Sugestao| s.bruto_id == c.bruto_id && s.inicio_ms <= c.saida_ms + 50 && s.fim_ms >= c.entrada_ms - 50;
     let trancado = q.ia.decisoes.iter().filter(|d| d.trancada).any(|d| d.clip_ids.contains(&x.id) || q.corte.sugestoes.iter().any(|s| d.sugestao_ids.contains(&s.id) && ponta(s)));
     let na_imagem = q.imagem.clips.iter().find(|i| i.clip_id == x.id).is_some_and(|i| {
-        let dele = |por: Option<&String>| por.is_some_and(|p| p == "davi");
         // O que nenhuma montagem põe sozinha, a não ser por uma receita.
         let a_mao = i.rodas.is_some() || i.uma_cor.is_some() || i.curvas.iter().any(|c| !c.is_empty()) || !i.camadas.is_empty() || i.separacao.is_some();
-        i.parada || dele(i.movimento.as_ref().map(|m| &m.por)) || dele(i.velocidade.as_ref().map(|m| &m.por)) || dele(i.estabilizar.as_ref().map(|m| &m.por)) || dele(i.recorte.as_ref().map(|m| &m.por)) || (a_mao && q.ritmo.visual.imagem.is_none())
+        escolheu_na_imagem(i) || (a_mao && q.ritmo.visual.imagem.is_none())
     });
     na_mesa || trancado || na_imagem || x.camara.is_some()
 }
@@ -491,7 +497,7 @@ fn corrigir_plano(q: &mut Projecto, clip: &Clip, defeitos: &[&Defeito], doutros:
     if let Some(d) = q.ia.abertura(&clip.id) {
         // Não há reserva para o recorte que abre: sai, e o vídeo abre com o primeiro plano. «Voltar a pôr» trá-lo de volta.
         let id = d.id.clone();
-        let do_davi = d.trancada || q.imagem.clips.iter().find(|i| i.clip_id == clip.id).is_some_and(|i| i.parada || i.movimento.as_ref().is_some_and(|m| m.por != "montagem"));
+        let do_davi = d.trancada || q.imagem.clips.iter().find(|i| i.clip_id == clip.id).is_some_and(|i| escolheu_na_imagem(i) || i.movimento.as_ref().is_some_and(|m| m.por != "montagem"));
         for d in q.ia.decisoes.iter_mut().filter(|d| d.id == id && !do_davi) {
             d.estado = "desfeita".into();
             d.abre.iter_mut().for_each(|x| x.tirou_a_ia = true);

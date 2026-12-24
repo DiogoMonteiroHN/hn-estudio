@@ -1069,6 +1069,8 @@ impl VideoEmBlocos<'_> {
             brutos.push((f.clone(), data(&f), &x.media.cor, x.media.bits));
         }
         let imagem: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::do_clip(self.p, c)).collect();
+        // A parte que se vê corta-se mesmo nos planos que não passam pelo motor, e esses não estão em `imagem`.
+        let partes: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::realizar::parte_vista(self.p, c).canto).collect();
         // O que a IA viu limita os movimentos de câmara.
         let limites: Vec<_> = b.pedacos.iter().map(|x| imagem::realizar::limite(self.p, &self.clips[x.de])).collect();
         // E a fala, a cena e o tamanho do bruto limitam a velocidade.
@@ -1082,7 +1084,7 @@ impl VideoEmBlocos<'_> {
         let pedacos: Vec<_> = b.pedacos.iter().map(|c| (&c.clip, c.desde, c.imagens)).collect();
         let tudo = serde_json::json!([
             "b2", self.cod, self.p.destino, pedacos, b.inicio_ms, b.primeira_imagem, self.imagens_do_fecho(n), brutos, imagem, ritmo,
-            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos, inteiros,
+            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos, inteiros, partes,
         ]);
         let t = tudo.to_string();
         Ok(format!("{:016x}{:08x}", super::copias::fnv1a(&t), t.len()))
@@ -1324,6 +1326,33 @@ mod testes {
         let depois = nomes(&q, &partes);
         assert_ne!(antes[0], depois[0]);
         assert_eq!(antes[1], depois[1]);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Um plano que só tem recorte não passa pelo motor. Mudá-lo a meio de uma exportação que se cancelou refaz o bloco dele, e só esse.
+    #[test]
+    fn mudar_a_parte_que_se_ve_refaz_o_bloco() {
+        let pasta = std::env::temp_dir().join(format!("hn-recorte-em-blocos-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let Some(b) = bruto_de_teste(&pasta, 25, 1) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+        let mut p = novo("recorte", None);
+        (p.destino.largura, p.destino.altura) = (180, 320); // o bruto é deitado
+        p.brutos.push(b);
+        let clips: Vec<Clip> = (0..25).map(|i| Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: i * 500, velocidade: 1.0, cor: None, camara: None }).collect();
+        p.linha_do_tempo.faixas[0].clips = clips.clone();
+        let partes = blocos::dividir(&clips, 30.0).unwrap();
+        let nomes = |no_c3: Option<(f64, &str)>| {
+            let mut q = p.clone();
+            q.imagem.clips.extend(no_c3.map(|(x, bruto_id)| imagem_do::ImagemDoClip {
+                clip_id: "c3".into(), recorte: Some(imagem_do::Recorte { centro: [x, 0.5], bruto_id: bruto_id.into(), por: "ia".into() }), ..Default::default()
+            }));
+            let v = VideoEmBlocos { p: &q, clips: &clips, passagens: vec![], partes: &partes, legendas: &[], camadas: &[], fecho_ms: 0, fps: 30.0, cod: "x", tmp: &pasta };
+            [0, 1].map(|n| v.chave(n).unwrap())
+        };
+        let (ao_meio, um, outro) = (nomes(None), nomes(Some((0.25, "b"))), nomes(Some((0.75, "b"))));
+        assert!(ao_meio[0] != um[0] && um[0] != outro[0] && outro[0] != ao_meio[0]);
+        assert!(ao_meio[1] == um[1] && um[1] == outro[1]);
+        assert_eq!(nomes(Some((0.25, "de-antes"))), ao_meio, "o recorte de outro bruto não conta");
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

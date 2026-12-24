@@ -7,6 +7,7 @@ import { avisosDoTremor, verificacaoFinal } from "../src/ecras/ia/conferirPlanos
 import { comCorreccoes, comMontagem } from "../src/ecras/ia/decisoes.ts";
 import { soVer, verECorrigir, type Maos } from "../src/ecras/ia/verECorrigir.ts";
 import { aceitar, corrigidos, edicaoDoVideo, juizo, mudados, porDecidir } from "../src/ecras/ia/visto.ts";
+import { vazia } from "../src/ecras/imagem/doClip.ts";
 import { oQueDiz } from "../src/ecras/montar/pronto.ts";
 
 const DE_PRODUTO = { ver_no_fim: true, conferir: [], precisa: [] };
@@ -252,6 +253,9 @@ test("as correcções só entram no vídeo que a IA viu", () => {
   const parou = (id: string) => ({ ...p, imagem: { ...p.imagem, clips: p.imagem.clips.map((x) => (x.clip_id === id ? { ...x, parada: true } : x)) } }) as P;
   assert.equal(comCorreccoes(parou("c-b1"), p, novo, ["c-b1"]), null);
   assert.ok(comCorreccoes(parou("c-b0"), p, novo, ["c-b1"]), "noutro plano, não atrapalha");
+  // E o mesmo se escolheu que parte dele se vê.
+  const comParte = (x: number, por: string) => ({ ...p, imagem: { ...p.imagem, clips: [{ ...vazia("c-b1"), recorte: { centro: [x, 0.5], bruto_id: "b1", por } }] } }) as P;
+  assert.equal(comCorreccoes(comParte(0.8, "davi"), comParte(0.3, "ia"), novo, ["c-b1"]), null);
 });
 
 test("o recorte que abre o vídeo e o plano de onde sai não trocam os defeitos", () => {

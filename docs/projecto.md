@@ -149,7 +149,8 @@ ficheiro de sons e o mesmo fecho (`musica_no_visor`, campo `acaba`). As receitas
 (tempos no **ficheiro** da música; na linha do tempo, tirar `musica.inicio_no_ficheiro_ms`), `manda` (`voz`, `misto` por
 omissão, `musica`), `encaixar` (falso: os cortes seguem as batidas), `acertos[]` (`clip_id`, `antes` e `depois` =
 [entrada, saída] no bruto: o que a música mudou, para se partir sempre dos cortes de origem), `receita_id`, `visual` (`cor` e `imagem` da
-receita, para os planos que se montarem depois de a escolher; `null` = nada), `origem` e `licenca` da
+receita, para os planos que se montarem depois de a escolher; `null` = nada; o que é só de cada plano, como o `recorte`, o `movimento` ou a
+estabilização, não conta aqui), `origem` e `licenca` da
 música (escritas pelo Davi), e `fontes[]` (`bruto_id`, `origem`, `licenca`, `feito_com_ia`): os brutos que não foram
 filmados. O Entregar avisa se faltar uma licença ou se houver no vídeo imagem feita com IA.
 As propostas por objectivo (receita, som, começos, ideias de texto e cuidados da tradução) estão em

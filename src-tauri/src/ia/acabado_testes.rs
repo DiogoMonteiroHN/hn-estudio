@@ -239,6 +239,7 @@ fn no_que_e_do_davi_nao_se_mexe() {
     };
     fica(&imagem(serde_json::json!({ "clip_id": c.id, "parada": true })));
     fica(&imagem(serde_json::json!({ "clip_id": c.id, "movimento": { "codigo": "aproximar", "por": "davi" } })));
+    fica(&imagem(serde_json::json!({ "clip_id": c.id, "recorte": { "centro": [0.8, 0.5], "bruto_id": c.bruto_id, "por": "davi" } })));
     // O que a IA pôs não o impede.
     assert!(corrigir(&imagem(serde_json::json!({ "clip_id": c.id, "movimento": { "codigo": "aproximar", "por": "ia" } })), &d, &a()).projecto.is_some());
     // Alguém fala neste plano: a voz ia com ele.
@@ -448,6 +449,14 @@ fn o_recorte_que_abre_nao_esta_cortado_nem_se_repete_e_se_esta_mal_sai() {
     let mut dele = p.clone();
     dele.ia.decisoes.iter_mut().find(|x| x.id == "abre-1").unwrap().trancada = true;
     assert!(corrigir(&dele, &visto(&dele, desfocado), &a()).projecto.is_none());
+    // E também se foi ele que escolheu que parte se vê; a que a montagem escolheu não a segura.
+    let com_parte = |por: &str| {
+        let mut q = p.clone();
+        q.imagem.clips.retain(|i| i.clip_id != "abre");
+        q.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": "abre", "recorte": { "centro": [0.8, 0.5], "bruto_id": clips_de_video(&p)[0].bruto_id, "por": por } })).unwrap());
+        corrigir(&q, &visto(&q, desfocado), &a()).projecto.is_some()
+    };
+    assert_eq!((com_parte("davi"), com_parte("ia")), (false, true));
 }
 
 /// O recorte está dentro do segundo plano: ao trocar um plano, não conta como se fosse mais um.

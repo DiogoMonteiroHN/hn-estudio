@@ -119,11 +119,11 @@ export function comPedido(p: Projecto, base: Projecto, novo: Projecto): Projecto
 
 /**
  * Junta o que se corrigiu nos planos `ids` do vídeo acabado, visto como estava em `base` (`src-tauri/src/ia/acabado.rs`). `null` se entretanto
- * mudou, ou se se mexeu num desses planos: a câmara, a velocidade e o resto que lá `do_davi` protege.
+ * mudou, ou se se mexeu num desses planos: a câmara, a parte que se vê e o resto que lá `do_davi` protege.
  */
 export function comCorreccoes(p: Projecto, base: Projecto, novo: Projecto, ids: string[]): Projecto | null {
   const chave = (x: Projecto) =>
-    JSON.stringify([x.imagem.clips.filter((i) => ids.includes(i.clip_id)).map((i) => [i.clip_id, i.parada, i.movimento, i.velocidade, i.estabilizar, i.rodas, i.curvas, i.uma_cor, i.camadas, i.separacao]), x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.ia.frases, x.linha_do_tempo, (x.motion.pecas ?? []).map((y) => [y.id, y.texto, y.por, y.ligado])]);
+    JSON.stringify([x.imagem.clips.filter((i) => ids.includes(i.clip_id)).map((i) => [i.clip_id, i.parada, i.movimento, i.velocidade, i.estabilizar, i.recorte, i.rodas, i.curvas, i.uma_cor, i.camadas, i.separacao]), x.brutos.map((b) => b.id), x.corte.sugestoes, x.ia.decisoes, x.ia.frases, x.linha_do_tempo, (x.motion.pecas ?? []).map((y) => [y.id, y.texto, y.por, y.ligado])]);
   if (chave(p) !== chave(base)) return null;
   const ficam = new Set((novo.motion.pecas ?? []).map((x) => x.id));
   return {
