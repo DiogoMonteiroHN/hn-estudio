@@ -147,6 +147,9 @@ pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     }
     // Do que saiu, só o que tem alguma coisa: planos, takes e silêncios em que se vê trabalho.
     for s in p.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Aceite) {
+        if s.tipo == TipoSugestao::Hesitacao {
+            continue;
+        }
         let x = super::montar::pedaco(p, &s.bruto_id, s.inicio_ms, s.fim_ms);
         if s.tipo != TipoSugestao::Pausa || (x.fim_ms - x.inicio_ms >= 2000 && !x.planos.is_empty()) {
             itens.push(Item { pedaco: x, clip: None, corte: Some(s.id.clone()), trancado: trancados.contains(&s.id), a_mao: false, abre: false });

@@ -423,11 +423,11 @@ pub fn verificar(p: &Projecto) -> Vec<String> {
                 if let Err(e) = ficheiro_do_bruto(b) {
                     v.push(format!("{}{}", e[..1].to_uppercase(), &e[1..]));
                 }
-                // Só passam as curvas que o editor sabe tratar: S-Log3 (convertido) e as que já são para ecrã.
+                // O botão «Fazer o vídeo» pára antes de gastar, pela mesma lista (`semConversao`, em src/ecras/corte/corDosVizinhos.ts).
                 match b.media.cor.curva.as_deref() {
                     _ if !imagens.iter().any(|c| c.bruto_id == b.id) => {} // só dá som
-                    Some("s-log3" | "rec709" | "s-cinetone") => {}
                     None => sem_cor.push(b.nome.as_str()),
+                    Some(c) if CONVERTE.contains(&c) => {}
                     Some(outra) => v.push(format!(
                         "{}: o editor ainda não converte {} para Rec.709, e o vídeo sairia com as cores erradas. Se a etiqueta \
                          estiver enganada, escolhe S-Log3 ou Rec.709 na lista dos brutos.",
@@ -577,10 +577,13 @@ pub fn exportar(p: &Projecto, saida: &Path, pasta_tmp: &Path, fontes: Option<&Pa
     exportar_com(p, saida, pasta_tmp, &pasta_tmp.join("som"), fontes, cancelar, progresso)
 }
 
-/// O mesmo, com a pasta onde ficam os sons tratados (a cache das cópias: o visor já lá pôs os que se ouviram).
+/// As curvas que o editor sabe tratar: S-Log3 (convertido) e as que já são para ecrã.
+pub(crate) const CONVERTE: [&str; 3] = ["s-log3", "rec709", "s-cinetone"];
+
 /// Um filtro comprido vai num ficheiro: a linha de comando do Windows não passa das 32 767 letras.
+pub(super) const FILTRO_COMPRIDO: usize = 20_000;
 fn com_filtro(c: &mut std::process::Command, g: &str, pasta: &Path, nome: &str) -> Result<(), String> {
-    if g.len() < 20_000 {
+    if g.len() < FILTRO_COMPRIDO {
         c.args(["-filter_complex", g]);
         return Ok(());
     }
@@ -589,6 +592,7 @@ fn com_filtro(c: &mut std::process::Command, g: &str, pasta: &Path, nome: &str) 
     Ok(())
 }
 
+/// O mesmo, com a pasta onde ficam os sons tratados (a cache das cópias: o visor já lá pôs os que se ouviram).
 pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
     let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
     exportar_assim(p, saida, pasta_tmp, sons, fontes, cancelar, progresso, blocos::dividir(&clips_de_video(p), fps))
@@ -632,7 +636,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
             onde_esta_o_som.push(None); // só dá imagem
             continue;
         }
-        onde_esta_o_som.push(match som::tratado(sons, b, &p.som, cancelar)? {
+        onde_esta_o_som.push(match som::tratado(sons, b, &p.som, som::voz_de(p, b), cancelar)? {
             Some(f) => {
                 tratados.push(f);
                 Some(entradas.len() + tratados.len() - 1)
@@ -760,8 +764,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
                 },
                 musica: medir(ficheiro_da_musica.as_deref(), &musica::grafo_da_medida(m, acaba.map_or(duracao_ms, |a| a.1)))?,
             };
-            let sobe = musica::onde_sobe(p, &musica::trechos_de_fala(&legendas::palavras_na_linha_do_tempo(p), duracao_ms), duracao_ms);
-            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms, acaba, &sobe)
+            musica::antes_do_volume(m, medidas, p.som.voz_db, base, duracao_ms, acaba, &musica::curva(p, duracao_ms))
         }
         None => String::new(),
     };
@@ -1077,7 +1080,9 @@ impl VideoEmBlocos<'_> {
         for c in b.pedacos.iter().map(|x| &x.clip).chain(&sobras) {
             let x = self.p.brutos.iter().find(|x| x.id == c.bruto_id).ok_or("clip sem bruto")?;
             let f = ficheiro_do_bruto(x)?;
-            brutos.push((f.clone(), data(&f), &x.media.cor, x.media.bits));
+            // Um bloco que ficou de uma exportação interrompida não se junta aos novos com a conversão de antes.
+            let conversao = (x.media.cor.curva.as_deref() == Some("s-log3")).then_some(cor::VERSAO);
+            brutos.push((f.clone(), data(&f), &x.media.cor, x.media.bits, conversao));
         }
         let imagem: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::do_clip(self.p, c)).collect();
         // A parte que se vê corta-se mesmo nos planos que não passam pelo motor, e esses não estão em `imagem`.

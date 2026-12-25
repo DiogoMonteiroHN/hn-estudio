@@ -2,14 +2,15 @@
 // as decisões continuam quando se sai do Corte.
 import { useMemo, useSyncExternalStore } from "react";
 import { corteAcertar, corteMontar } from "./api";
-import { andarNoHistorico, clipsDeVideo, comClips, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
+import { andarNoHistorico, clipsDeVideo, comClips, duracaoDoClip, fatiaDe, HISTORICO_VAZIO, registar, type Fatia, type Historico } from "./edicao";
 import { alterarProjecto, type Clip, type Projecto } from "./projecto";
 import { comOsDeCima } from "../ia/decisoes";
 import { camaraAteAoFim, comORecorteInteiro } from "../ia/publicidade";
 import { ePublicidade } from "../imagem/acabamento";
+import { fechoMs } from "../motion/tempos";
 import { ritmoAcabar, ritmoEncaixar, ritmoEntrada, type Encaixe } from "../ritmo/api"; // ritmo
 import { comComeco } from "../ritmo/momentos";
-import { contadas } from "../ritmo/ritmo";
+import { contadas, musicaDe } from "../ritmo/ritmo";
 
 const historicos = new Map<string, Historico>();
 const ouvintes = new Set<() => void>();
@@ -43,15 +44,26 @@ export const comEntrada = (p: Projecto, { comeco, encaixe }: Awaited<ReturnType<
   return encaixe ? comEncaixe(q, encaixe) : q;
 };
 
-/** Foi a montagem que pôs a música a entrar com a gama ou com o logótipo. Mudou o sítio deles: ela volta a acertar-se. */
+/** Vídeos em que se desfez «A música acaba com o vídeo»: até se fechar o editor, ela não volta para lá sozinha. */
+const quietas = new Set<string>();
+
+/** Foi a montagem que pôs a música a entrar com a gama ou com o logótipo, ou a acabar com o vídeo. Mudou o sítio deles: ela volta a acertar-se. */
 async function comAMusicaNoSitio(p: Projecto): Promise<Projecto> {
-  if (p.ritmo?.inicio_por !== "montagem" || !p.som.momentos || !ePublicidade(p) || !contadas(p)) return p;
+  const m = musicaDe(p);
+  if (!m || !contadas(p)) return p;
+  const anuncio = ePublicidade(p);
+  // Do princípio e sem ninguém o ter escolhido: à primeira o final não cabia no vídeo, e agora pode caber.
+  const porCaber = !p.ritmo.inicio_por && m.inicio_no_ficheiro_ms === 0 && !anuncio && !quietas.has(`${p.id} ${m.caminho}`);
+  if (p.ritmo.inicio_por !== "montagem" && !porCaber) return p;
+  // Um anúncio sem sons próprios deixa a música onde está, se ela ainda chegar ao fim.
+  const total = clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0) + fechoMs(p);
+  if (anuncio && !p.som.momentos && m.duracao_ms - m.inicio_no_ficheiro_ms >= total) return p;
   // Se a conta falhar, fica onde estava: o corte que se mudou é que não se perde.
   const r = await ritmoEntrada(p, false).catch(() => null);
   return r ? comEntrada(p, r) : p;
 }
-/** Quando entra o último plano e quando acaba: é aí que a música bate. */
-const ondeBate = (p: Projecto) => JSON.stringify(clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, c.saida_ms - c.entrada_ms, c.velocidade]));
+/** Quando entra o último plano e quando acaba, e o cartão a seguir: é aí que a música bate. */
+const ondeBate = (p: Projecto) => JSON.stringify([clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, c.saida_ms - c.entrada_ms, c.velocidade]), ePublicidade(p), fechoMs(p)]);
 const seMudou = async (antes: Projecto, p: Projecto): Promise<Projecto> => (ondeBate(antes) === ondeBate(p) ? p : comAMusicaNoSitio(p));
 
 /** A linha do tempo com estes clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
@@ -186,10 +198,12 @@ export function edicaoDe(caminho: string, id: string): Omit<Edicao, "historico">
     naFila(id, async () => {
       const h = historicos.get(id) ?? HISTORICO_VAZIO;
       let feito: ReturnType<typeof andarNoHistorico> = null;
-      await aplicar((p) => {
+      const { antes, depois } = await aplicar((p) => {
         feito = andarNoHistorico(p, h, sentido);
         return feito?.p ?? p;
       });
+      // Desfez-se o sítio da música, e não um corte que a tivesse levado atrás.
+      if (antes.ritmo?.inicio_por === "montagem" && !depois.ritmo.inicio_por && ondeBate(antes) === ondeBate(depois)) quietas.add(`${id} ${musicaDe(depois)?.caminho}`);
       const r = feito as ReturnType<typeof andarNoHistorico>;
       // O projecto mudou por outro lado (tirou-se um bruto, chegou uma análise): os passos antigos já não servem.
       porHistorico(id, r ? r.h : HISTORICO_VAZIO);

@@ -11,6 +11,7 @@ const linha = (...c: Clip[]) => e.encostar(c);
 const ver = (v: Clip[] | null) => v?.map((c) => [c.id, c.entrada_ms, c.saida_ms, c.posicao_ms]) ?? null;
 const projecto = (clips: Clip[]): Projecto =>
   ({
+    brutos: [{ id: "a" }],
     linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", nome: "", clips, mudo: false }, { id: "m1", tipo: "audio", nome: "", clips: [], mudo: false }] },
     legendas: { textos: [], blocos: [] },
     imagem: { clips: [] },
@@ -148,4 +149,21 @@ test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", 
   assert.deepEqual(e.comClips(so, e.dividir(e.clipsDeVideo(so), 700, () => "n")!, true).imagem.clips.map((x) => x.clip_id), ["r", "n"]);
   // Mudar só a imagem entra no desfazer.
   assert.equal(e.iguais(e.fatiaDe(p), e.fatiaDe({ ...p, imagem: { clips: [] } })), false);
+});
+
+test("desfazer a montagem da IA leva os «hum» que ela decidiu e traz as perguntas de antes; refazer trá-los", () => {
+  const sug = (id: string, tipo: string, estado: string, inicio_ms = 2000, fim_ms = 3000) => ({ id, tipo, estado, bruto_id: "a", inicio_ms, fim_ms });
+  const com = (clips: Clip[], ...sugestoes: object[]) => ({ ...projecto(clips), corte: { transcricoes: [], sugestoes } }) as unknown as Projecto;
+  const de = (p: Projecto) => p.corte.sugestoes.map((s) => [s.id, s.estado]);
+  // A montagem refaz as que estavam por decidir, com outros nomes.
+  const p0 = com(linha(clip("1", 0, 8000)), sug("x1", "pausa", "pendente"), sug("x2", "pausa", "pendente", 5000, 6000));
+  const p1 = com(linha(clip("1", 0, 2000), clip("2", 3000, 8000)), sug("y1", "pausa", "aceite"), sug("h", "hesitacao", "aceite", 2900, 3400), sug("y2", "pausa", "pendente", 5000, 5900));
+  const h = e.registar(e.HISTORICO_VAZIO, { nome: "montar", antes: e.fatiaDe(p0), depois: e.fatiaDe(p1) });
+  const a = e.andarNoHistorico(JSON.parse(JSON.stringify(p1)), h, "desfazer")!;
+  assert.deepEqual(de(a.p), [["y2", "pendente"], ["x1", "pendente"]], "a segunda já cá está, refeita");
+  const b = e.andarNoHistorico(a.p, a.h, "refazer")!;
+  assert.deepEqual(de(b.p).filter(([, x]) => x === "aceite"), [["y1", "aceite"], ["h", "aceite"]]);
+  // De um bruto que entretanto se tirou, não volta nada: o projecto deixava de se gravar.
+  const semBruto = { ...a.p, brutos: [] } as unknown as Projecto;
+  assert.ok(!de(e.andarNoHistorico(semBruto, a.h, "refazer")!.p).some(([id]) => id === "h"));
 });

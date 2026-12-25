@@ -104,10 +104,7 @@ pub fn de_projecto(p: &Projecto, nome: &str) -> Result<Receita, String> {
     let mut m = p.linha_do_tempo.faixas.iter().filter(|f| f.tipo == TipoFaixa::Audio).find_map(|f| f.musica.clone());
     // O começo que a montagem escolheu é para os planos deste vídeo: noutro, volta a escolhê-lo.
     if let Some(m) = m.as_mut().filter(|_| p.ritmo.inicio_por.as_deref() == Some(super::entrada::PELA_MONTAGEM)) {
-        if m.entrada_ms == super::entrada::entrada_para(p, m.inicio_no_ficheiro_ms) {
-            m.entrada_ms = super::entrada::ENTRADA_SUAVE_MS;
-        }
-        m.inicio_no_ficheiro_ms = 0;
+        super::entrada::do_principio(p, m);
     }
     let visual = Visual {
         cor: mais_usado(clips, Clip::cor_a_aplicar).flatten(),
@@ -183,8 +180,14 @@ pub fn vestir_novos(p: &mut Projecto) {
 pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
     let mut p = p.clone();
     if let Some(m) = &r.musica {
-        musica::definir(&mut p, Some(m.clone()));
-        p.ritmo.inicio_por = None;
+        // A mesma música que já lá estava, a começar onde a montagem escolheu para este vídeo: isso fica.
+        let da_montagem = p.ritmo.inicio_por.as_deref() == Some(super::entrada::PELA_MONTAGEM);
+        let ja_la = musica::musica_do_projecto(&p).filter(|x| da_montagem && x.caminho == m.caminho).cloned();
+        if ja_la.is_none() {
+            p.ritmo.inicio_por = None;
+        }
+        let nova = ja_la.map_or_else(|| m.clone(), |x| Musica { inicio_no_ficheiro_ms: x.inicio_no_ficheiro_ms, entrada_ms: x.entrada_ms, saida_ms: x.saida_ms, ..m.clone() });
+        musica::definir(&mut p, Some(nova));
         p.ritmo.origem = r.origem.clone();
         p.ritmo.licenca = r.licenca.clone();
     }
@@ -328,7 +331,13 @@ mod testes {
         p.ritmo.entradas = vec![crate::projecto::ritmo::Entrada { ms: 7550, forca: 9.0 }];
         let r = de_projecto(&p, "x").unwrap();
         assert_eq!(comeco(&r), (0, 1000), "esta pô-la a montagem, por causa da pancada dos 7550");
-        assert_eq!(aplicar(&p, &r).ritmo.inicio_por, None, "a música é outra vez por escolher");
+        // Com outra música, está outra vez por escolher. No vídeo de onde veio, e com a mesma, fica onde a montagem a pôs.
+        let onde = |p: &Projecto| (p.ritmo.inicio_por.clone(), musica::musica_do_projecto(p).map(|m| m.inicio_no_ficheiro_ms));
+        assert_eq!(onde(&aplicar(&p, &r)), (Some("montagem".into()), Some(7200)));
+        let mut q = p.clone();
+        let outra = Musica { caminho: "/outra.mp3".into(), ..musica::musica_do_projecto(&p).unwrap().clone() };
+        musica::definir(&mut q, Some(outra));
+        assert_eq!(onde(&aplicar(&q, &r)), (None, Some(0)));
     }
 
     #[test]

@@ -46,7 +46,7 @@ pub fn novo(titulo: &str, destino: Option<Destino>) -> Projecto {
     let agora = agora();
     Projecto {
         formato: FORMATO.into(),
-        versao: VERSAO,
+        versao: 1,
         id: novo_id(),
         criado_em: agora.clone(),
         gravado_em: agora,
@@ -80,7 +80,7 @@ pub fn de_json(texto: &str) -> Result<Projecto, ErroProjecto> {
     if versao > VERSAO {
         return Err(ErroProjecto::VersaoNova(versao));
     }
-    // Versão 1 é a primeira: ainda não há migrações. Quando houver a 2, converte-se aqui `valor` de 1 para 2.
+    // Um projecto da versão 1 lê-se tal como está: a 2 só junta as hesitações às sugestões.
     let mut projecto: Projecto = serde_json::from_value(valor)?;
     crate::corte::fala::limpar_projecto(&mut projecto);
     validar(&projecto)?;
@@ -139,6 +139,11 @@ fn com_sufixo(caminho: &Path, sufixo: &str) -> PathBuf {
     PathBuf::from(nome)
 }
 
+/// A versão 2 trouxe as hesitações entre as sugestões do corte.
+fn versao_precisa(p: &Projecto) -> u32 {
+    if p.corte.sugestoes.iter().any(|s| s.tipo == TipoSugestao::Hesitacao) { 2 } else { 1 }
+}
+
 /// Lê só a revisão do projecto no disco (para detectar que outra cópia gravou entretanto).
 fn revisao_no_disco(caminho: &Path) -> Option<u64> {
     let texto = fs::read_to_string(caminho).ok()?;
@@ -162,7 +167,7 @@ pub fn gravar(caminho: &Path, projecto: &Projecto) -> Result<Projecto, ErroProje
     }
     let mut p = projecto.clone();
     p.formato = FORMATO.into();
-    p.versao = VERSAO;
+    p.versao = versao_precisa(&p);
     p.revisao += 1;
     p.gravado_em = agora();
     let texto = serde_json::to_string_pretty(&p)?;
@@ -253,6 +258,21 @@ mod testes {
         assert!(validar(&p).is_ok());
         p.linha_do_tempo.faixas[0].clips[0].saida_ms = 0;
         assert!(validar(&p).is_err());
+    }
+
+    /// Um editor que não conhece as hesitações tem de dizer que é preciso actualizá-lo, e não que o ficheiro está estragado.
+    #[test]
+    fn so_sobe_a_versao_com_o_que_um_editor_antigo_nao_le() {
+        let pasta = pasta_de_teste("versao");
+        let caminho = pasta.join("x.hnestudio");
+        let mut p = novo("x", None);
+        p.brutos.push(bruto("b"));
+        p = gravar(&caminho, &p).unwrap();
+        assert_eq!(p.versao, 1);
+        p.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Hesitacao, bruto_id: "b".into(), inicio_ms: 0, fim_ms: 500, motivo: String::new(), estado: EstadoSugestao::Aceite });
+        gravar(&caminho, &p).unwrap();
+        assert_eq!(abrir(&caminho).unwrap().versao, 2);
+        fs::remove_dir_all(pasta).unwrap();
     }
 
     #[test]

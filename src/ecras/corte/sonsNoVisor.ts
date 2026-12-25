@@ -7,18 +7,22 @@ import type { Projecto } from "./projecto";
 interface SonsNoVisor {
   caminho: string;
   ganho_db: number;
+  /** Junta-se ao ganho enquanto se ouve a câmara como foi gravada. */
+  antes_db: number;
   /** Trechos com voz por cima, [início, fim] em ms: o resto baixa `baixar_db`. */
   vozes: [number, number][];
   baixar_db: number;
 }
 
-export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas: boolean }) {
-  const { projecto, ligada, prontas } = o;
+export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas: boolean; deOrigem: boolean }) {
+  const { projecto, ligada, prontas, deOrigem } = o;
   const { brutos, linha_do_tempo, sons } = projecto;
   const audio = useRef<HTMLAudioElement>(null);
   const [dados, setDados] = useState<(SonsNoVisor & { de: string }) | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const chave = useMemo(() => JSON.stringify(sons ?? []), [sons]);
+  const { limpar, realcar, voz } = projecto.som;
+  const tratamento = JSON.stringify([limpar, realcar, voz]);
   const pedir = prontas && (sons?.length ?? 0) > 0;
 
   const largar = useCallback(() => {
@@ -52,7 +56,7 @@ export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas
       vivo = false;
       clearTimeout(espera);
     };
-  }, [pedir, brutos, linha_do_tempo, projecto.corte.transcricoes, chave, projecto.objectivo.codigo, projecto.legendas.textos, largar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pedir, brutos, linha_do_tempo, projecto.corte.transcricoes, chave, tratamento, projecto.objectivo.codigo, projecto.legendas.textos, largar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const url = useMemo(() => (dados ? convertFileSrc(dados.caminho) : undefined), [dados?.caminho]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -64,7 +68,7 @@ export function useSonsNoVisor(o: { projecto: Projecto; ligada: boolean; prontas
     nota: erro ? `Sem os efeitos no visor: ${erro}.` : null,
     largar,
     pronta: dados?.de === chave,
-    tocador: { audio, url, ganho: dados ? Math.min(1, deDb(dados.ganho_db)) : 0 },
+    tocador: { audio, url, ganho: dados ? Math.min(1, deDb(dados.ganho_db + (deOrigem ? dados.antes_db : 0))) : 0 },
   };
 }
 

@@ -510,7 +510,7 @@ pub async fn corte_analisar(
                 Err(e) => erros.push((nome, e)),
             }
         }
-        let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
+        let sugestoes = sugerir::por_decidir(&p, &objectivo::afinacao(&p));
         return Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos });
     }
 
@@ -530,7 +530,7 @@ pub async fn corte_analisar(
     avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
     avisar(&app, "sugerir", "A procurar pausas e takes repetidos".into(), Some(1.0));
-    let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
+    let sugestoes = sugerir::por_decidir(&p, &objectivo::afinacao(&p));
     Ok(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros, avisos })
 }
 
@@ -552,14 +552,14 @@ fn recuperar_de(pasta: &std::path::Path, mut p: Projecto) -> Option<Analise> {
     }
     let nomes: Vec<&str> = p.brutos.iter().filter(|b| voltam.contains(&b.id)).map(|b| b.nome.as_str()).collect();
     let aviso = format!("A última análise ficou a meio. O que já estava transcrito voltou, sem se pagar outra vez: {}.", nomes.join(", "));
-    let sugestoes = sugerir::sugerir(&p, &objectivo::afinacao(&p));
+    let sugestoes = sugerir::por_decidir(&p, &objectivo::afinacao(&p));
     Some(Analise { transcricoes: p.corte.transcricoes, sugestoes, erros: vec![], avisos: vec![aviso] })
 }
 
 /// Volta a sugerir (sem transcrever), mantendo o que o Davi já aceitou ou recusou.
 #[tauri::command]
 pub fn corte_sugerir(projecto: Projecto) -> Vec<Sugestao> {
-    sugerir::sugerir(&projecto, &objectivo::afinacao(&projecto))
+    sugerir::por_decidir(&projecto, &objectivo::afinacao(&projecto))
 }
 
 /// Linha do tempo com as sugestões aceites.

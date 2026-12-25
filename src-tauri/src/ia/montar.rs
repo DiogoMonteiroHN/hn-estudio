@@ -808,6 +808,17 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         feitas.push(pausas);
     }
 
+    let mut hums = decisao(String::new(), String::new(), "Sons de quem procura a palavra.".into(), String::new());
+    for s in sugestoes.iter_mut().filter(|s| s.tipo == TipoSugestao::Hesitacao && s.estado == EstadoSugestao::Pendente) {
+        s.estado = EstadoSugestao::Aceite;
+        hums.sugestao_ids.push(s.id.clone());
+    }
+    if !hums.sugestao_ids.is_empty() {
+        hums.titulo = format!("Tirei {} («hum»)", quantos(hums.sugestao_ids.len(), "hesitação", "hesitações"));
+        hums.fez = "Ficou o que se disse, sem os «hum» pelo meio.".into();
+        feitas.push(hums);
+    }
+
     // Marcas de outros que se leem no que ficou: pergunta-se uma vez por marca.
     let mut marcas: Vec<(String, Vec<usize>)> = Vec::new();
     for &i in ordem.iter().filter(|&&i| !respondido(&v[i])) {

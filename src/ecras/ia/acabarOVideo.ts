@@ -238,12 +238,12 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       else if (falta) avisos.push(falta);
     });
   }
-  // Depois do cartão: é aí que se sabe quando entra o logótipo.
+  // Depois do cartão: é aí que se sabe quando entra o logótipo, e quando o vídeo acaba.
   if (publicidade) {
     if (musica) {
       await passo("A pôr a gama a entrar com a música", "A música ficou a começar onde estava", async () => {
         const { comeco } = await entrarComAMusica(caminho, id, { transformar }, false);
-        if (comeco) feito.push(comeco.cai_em === "gama" ? "A gama entra quando a música entra com força" : "O logótipo entra quando a música entra com força");
+        if (comeco && comeco.cai_em !== "principio") feito.push(comeco.cai_em === "gama" ? "A gama entra quando a música entra com força" : "O logótipo entra quando a música entra com força");
       });
     }
     await passo("A pôr os sons próprios", "Os sons próprios ficaram por pôr", async () => {
@@ -253,6 +253,12 @@ export async function acabarOVideo(a: Acabar): Promise<{ feito: string[]; avisos
       const soam = QUAIS.filter((x) => p.som.momentos?.[x.id].ligado && onde[x.id].ms !== null).map((x) => x.lista);
       if (soam.length > 0) feito.push(`Som próprio ${soam.join(", ").replace(/, ([^,]*)$/, " e $1")}`);
       if (p.som.momentos?.fecho_da_musica && onde.fecho_da_musica.ms !== null) feito.push("A música acaba no logótipo");
+    });
+  }
+  else if (musica) {
+    await passo("A acabar a música com o vídeo", "A música ficou a começar onde estava", async () => {
+      const { comeco } = await entrarComAMusica(caminho, id, { transformar }, false);
+      if (comeco?.cai_em === "fim") feito.push("A música dá o último golpe no fim do vídeo");
     });
   }
   if (!a.outraVez) {

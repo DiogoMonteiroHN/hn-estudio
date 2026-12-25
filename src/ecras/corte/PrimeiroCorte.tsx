@@ -376,6 +376,7 @@ function intervalo(s: Sugestao) {
 }
 
 const SUGESTOES_DE_CADA_VEZ = 30;
+const TIPOS: Record<Sugestao["tipo"], string> = { pausa: "Pausa", hesitacao: "Hesitação", take_repetido: "Frase repetida", plano: "Plano" };
 
 function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: Edicao["mudarCorte"] }) {
   const [verDecididas, setVerDecididas] = useState(false);
@@ -402,7 +403,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
     }
   };
 
-  const pausas = pendentes.filter((s) => s.tipo === "pausa");
+  const pausas = pendentes.filter((s) => s.tipo === "pausa" || s.tipo === "hesitacao");
   const lista = verDecididas ? decididas : pendentes;
   // Uma aula tem centenas: mostram-se aos poucos.
   const [quantas, setQuantas] = useState(SUGESTOES_DE_CADA_VEZ);
@@ -422,7 +423,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
             <Botao onClick={() => setVerDecididas(!verDecididas)}>{verDecididas ? "Ver por decidir" : "Ver decididas"}</Botao>
           )}
           {!verDecididas && pausas.length > 1 && (
-            <Botao onClick={() => decidir(pausas.map((s) => s.id), "aceite")}>Aceitar as {pausas.length} pausas</Botao>
+            <Botao onClick={() => decidir(pausas.map((s) => s.id), "aceite")}>Aceitar as {pausas.length} pausas{pausas.some((s) => s.tipo === "hesitacao") ? " e hesitações" : ""}</Botao>
           )}
         </div>
       </div>
@@ -431,7 +432,7 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
       <ul className="corte-sugestoes">
         {lista.slice(0, quantas).map((s) => (
           <li key={s.id} className={"corte-sugestao " + s.estado}>
-            <span className={"corte-tipo " + s.tipo}>{s.tipo === "pausa" ? "Pausa" : s.tipo === "plano" ? "Plano" : "Frase repetida"}</span>
+            <span className={"corte-tipo " + s.tipo}>{TIPOS[s.tipo]}</span>
             <div className="corte-pilha-curta corte-cresce">
               <div className="corte-nome">{s.motivo}</div>
               <div className="mut mono">{nomes[s.bruto_id] ?? "?"} · {intervalo(s)}</div>

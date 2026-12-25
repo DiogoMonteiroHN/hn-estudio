@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Botao, Cartao } from "../base/componentes";
-import type { ElementoMotion } from "../corte/projecto";
+import type { ElementoMotion, Projecto } from "../corte/projecto";
 import { fichaDe } from "../ia/fichas";
 import type { NoMontar } from "../montar/contexto";
 import { propostaPara, somPorTocar } from "./objectivos";
@@ -43,12 +43,16 @@ export function SomParaOObjectivo({ projecto, alterar }: NoMontar) {
 }
 
 /** Carregar numa ideia escreve-a; muda-se logo por baixo, no cartão do título ou do fecho. */
-export function IdeiasDeTexto({ projecto, alterar }: NoMontar) {
+export function IdeiasDeTexto({ projecto, alterar, edicao }: NoMontar) {
   const proposta = propostaPara(projecto);
   if (!proposta || (proposta.titulos.length === 0 && !proposta.fecho)) return null;
   const { abertura, fecho } = projecto.motion;
-  const por = (qual: "abertura" | "fecho", m: Partial<ElementoMotion>) =>
-    alterar((p) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...m, ligado: true, desenho: null } } }));
+  const por = (qual: "abertura" | "fecho", m: Partial<ElementoMotion>) => {
+    const f = (p: Projecto) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...m, ligado: true, desenho: null } } });
+    // O vídeo passa a acabar mais tarde: por aqui, a música acerta-se (como em Motion.tsx).
+    if (qual === "fecho") void edicao.editar("Cartão do fim", f).catch(() => undefined);
+    else alterar(f);
+  };
   const titulos = abertura.texto.trim() ? [] : proposta.titulos;
   const chamada = fecho.texto_2.trim() ? "" : proposta.fecho;
   if (titulos.length === 0 && !chamada) return null;

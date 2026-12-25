@@ -11,7 +11,8 @@ import { cursorDoVisor } from "../corte/visorEventos";
 import { comPlanoNoVideo } from "../ia/juntar";
 import type { NoMontar } from "../montar/contexto";
 import { avisarQueMudou } from "../ritmo/PastaVigiada";
-import { compassoDe, musicaDe, semExtensao } from "../ritmo/ritmo";
+import { noLugarDe } from "../ritmo/momentos";
+import { compassoDe, semExtensao } from "../ritmo/ritmo";
 import type { Contagem } from "../ritmo/api";
 import {
   envatoAcompanhar, envatoAmostra, envatoCusto, envatoGerar, envatoGuardar, envatoLicenciar, envatoProcurar, envatoVer, eSom, falhaDe,
@@ -120,9 +121,7 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
     if (u === "musica") {
       const nova = await invoke<Musica>("musica_ler", { caminho: g.caminho });
       await edicao.editar(`Música: ${nome}`, (p) => {
-        const antes = musicaDe(p);
-        // Trocar de música mantém os volumes que o Davi já afinou.
-        const q = porMusica(p, antes ? { ...antes, caminho: nova.caminho, nome: nova.nome, duracao_ms: nova.duracao_ms, inicio_no_ficheiro_ms: 0 } : nova);
+        const q = porMusica(p, noLugarDe(p, nova));
         return { ...q, ritmo: { ...q.ritmo, origem: "envato", inicio_por: null, ...d } };
       });
       return `«${nome}» é agora a música do vídeo. «Desfazer» volta à de antes.`;
@@ -384,9 +383,7 @@ function useAmostra(id: string, uso: Uso, { projecto, clip }: Pick<NoMontar, "pr
         experimentar(null);
         setAVer(true);
       } else if (uso === "musica") {
-        const antes = musicaDe(projecto);
-        const m = a.musica;
-        experimentar({ id, projecto_id: projecto.id, desde_ms: 0, musica: antes ? { ...antes, caminho: m.caminho, nome: m.nome, duracao_ms: m.duracao_ms, inicio_no_ficheiro_ms: 0 } : m });
+        experimentar({ id, projecto_id: projecto.id, desde_ms: 0, musica: noLugarDe(projecto, a.musica) });
       } else {
         const onde = ondeCai(projecto, c.t_ms, clip, a.musica.duracao_ms);
         if (!onde) return setAVer(true);

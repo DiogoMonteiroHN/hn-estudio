@@ -1,6 +1,6 @@
 // Ouvir, ver e montar uma peça de seguida: o mesmo caminho no lote (Hoje) e no botão «Fazer o vídeo» (Montar).
 // Cada passo guarda o que fez: carregar outra vez continua do que falta, sem pagar duas vezes.
-import { comCorDosVizinhos } from "../corte/corDosVizinhos";
+import { comCorDosVizinhos, semConversao } from "../corte/corDosVizinhos";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
@@ -75,6 +75,19 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   await procurarAula(p, caminho);
   p = await deAgora();
   if (porConfirmar(p).length > 0) throw new Error("abre a peça e responde se os vídeos são da mesma aula");
+
+  // Depois de se saber se é uma aula: aí, uma câmara que não se vê por omissão não pára o vídeo.
+  const hdr = semConversao(p);
+  if (hdr.length > 0) {
+    const varios = hdr.length > 1;
+    // Tirar dos brutos a câmara do som desfazia a aula.
+    const sai = hdr.some((x) => x.da_o_som) ? "Na aula com várias câmaras, escolhe o som de outra" : `${varios ? "Tira-os" : "Tira-o"} dos brutos`;
+    const cores = [...new Set(hdr.map((x) => x.cor))];
+    throw new Error(
+      `${lista(hdr.map((x) => x.nome))} ${varios ? "foram filmados" : "foi filmado"} em ${lista(cores)}, que o editor ainda não converte: o vídeo podia não sair no fim. ${sai}, ou, se a etiqueta estiver enganada, escolhe S-Log3 ou Rec.709 na lista deles. Parei antes de gastar mais`,
+    );
+  }
+
   const soImagem = calados(p);
   if (p.brutos.some((b) => !soImagem.has(b.id) && !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
     a.passo("a_ouvir");

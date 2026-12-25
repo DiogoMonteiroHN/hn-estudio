@@ -19,7 +19,7 @@ export const SomDaVozNoSom = ({ projecto, alterar }: NoMontar) =>
   projecto.brutos.length > 0 ? <SomDaVoz projecto={projecto} alterar={alterar} /> : SEM_BRUTOS;
 
 /** Também sem brutos: a música pode escolher-se primeiro. */
-export const MusicaNoSom = ({ projecto, alterar }: NoMontar) => <Musica projecto={projecto} alterar={alterar} />;
+export const MusicaNoSom = (x: NoMontar) => <Musica {...x} />;
 
 /** Só se realça e a sala está perto da voz: o realce levanta também o ruído (som.rs). Sem medida, não se avisa. */
 function useSalaRuidosa(projecto: Projecto): boolean {

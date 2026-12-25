@@ -20,6 +20,9 @@ pub struct Ritmo {
     pub pausas_ms: Vec<[i64; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub entradas: Vec<Entrada>,
+    /// O final a sério da música. `None` = acaba a desaparecer, ou corta a meio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remate: Option<Remate>,
     /// Quem escolheu onde a música começa: `montagem` ou `davi` (aí não se mexe). Sem isto, um início que não seja o do ficheiro é do Davi.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inicio_por: Option<String>,
@@ -58,6 +61,14 @@ pub struct Compasso {
 pub struct Entrada {
     pub ms: i64,
     pub forca: f32,
+}
+
+/// O último golpe da música e quanto tempo ainda fica a soar.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Remate {
+    pub ms: i64,
+    pub cauda_ms: i64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

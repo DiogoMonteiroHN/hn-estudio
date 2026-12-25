@@ -56,6 +56,9 @@ pub struct Ficha {
     pub velocidades: Movimentos,
     pub pausa_minima_ms: i64,
     pub margem_ms: i64,
+    /// Os «hum» de quem procura a palavra saem com as pausas (`corte/sugerir.rs`).
+    #[serde(default)]
+    pub tira_hesitacoes: bool,
     /// Quanto do trabalho se mostra por cima de quem fala (`por_cima.rs`); sem isto, nada.
     #[serde(default)]
     pub por_cima: Option<PorCimaDaFicha>,
@@ -141,7 +144,7 @@ pub fn lido_para_outro(p: &Projecto, t: &Transcricao) -> bool {
 /// As regras do corte para este vídeo. Por definir = as de sempre.
 pub fn afinacao(p: &Projecto) -> Afinacao {
     let f = do_projecto(p);
-    Afinacao { pausa_minima_ms: f.pausa_minima_ms, margem_ms: f.margem_ms, ..Default::default() }
+    Afinacao { pausa_minima_ms: f.pausa_minima_ms, margem_ms: f.margem_ms, tira_hesitacoes: f.tira_hesitacoes, ..Default::default() }
 }
 
 /// A base comum com a parte da ficha que interessa a este pedido.
@@ -174,6 +177,13 @@ mod testes {
             assert_eq!(FICHAS.iter().filter(|x| x.codigo == f.codigo).count(), 1);
         }
         assert_eq!((ficha("").codigo.as_str(), ficha("de-uma-versao-nova").codigo.as_str()), ("outro", "outro"));
+    }
+
+    /// Num testemunho a hesitação é de quem fala, na graça é o tempo dela, e num evento é a sala.
+    #[test]
+    fn os_hum_ficam_onde_fazem_parte() {
+        let tira: Vec<&str> = FICHAS.iter().filter(|f| f.tira_hesitacoes).map(|f| f.codigo.as_str()).collect();
+        assert_eq!(tira, ["tecnica", "produto", "falar", "aula", "promocao", "aviso"]);
     }
 
     #[test]

@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { duracao, ficheirosExistem, testeGanchos } from "./api";
+import { entrarComAMusica } from "../ritmo/contar";
+import { noLugarDe } from "../ritmo/momentos";
 import type { NoMontar } from "../montar/contexto";
 import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
 
@@ -61,7 +63,7 @@ export function MusicaPormenores({ projecto, alterar }: NoMontar) {
   );
 }
 
-export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alterar">) {
+export function Musica({ projecto, caminho: ficheiro, alterar, edicao }: NoMontar) {
   const faixa = faixaDaMusica(projecto);
   const musica = faixa?.musica ?? null;
   const [erro, setErro] = useState<string | null>(null);
@@ -90,16 +92,7 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
       if (typeof c !== "string") return;
       setALer(true);
       const nova = await invoke<DadosDaMusica>("musica_ler", { caminho: c });
-      // Trocar de música mantém os volumes que o Davi já afinou.
-      alterar((p) => {
-        const antes = faixaDaMusica(p)?.musica;
-        return porMusica(
-          semOrigem(p),
-          antes
-            ? { ...antes, caminho: nova.caminho, nome: nova.nome, duracao_ms: nova.duracao_ms, inicio_no_ficheiro_ms: 0 }
-            : nova,
-        );
-      });
+      alterar((p) => porMusica(semOrigem(p), noLugarDe(p, nova)));
     } catch (e) {
       setErro(String(e));
     } finally {
@@ -109,8 +102,11 @@ export function Musica({ projecto, alterar }: Pick<NoMontar, "projecto" | "alter
 
   const mudar = (m: Partial<DadosDaMusica>) => alterar((p) => mudarMusica(p, m));
   const tirar = () => alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.filter((f) => f.id !== ID_DA_FAIXA)));
-  const mudo = () =>
+  const mudo = () => {
     alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.map((f) => (f.id === ID_DA_FAIXA ? { ...f, mudo: !f.mudo } : f))));
+    // Calada, ficou onde estava enquanto se mexeu no vídeo.
+    if (faixa?.mudo && projecto.ritmo.inicio_por === "montagem") void entrarComAMusica(ficheiro, projecto.id, edicao, false).catch(() => undefined);
+  };
 
   return (
     <Cartao titulo="Música">

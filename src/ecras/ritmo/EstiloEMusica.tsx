@@ -10,6 +10,7 @@ import { clipsDeVideo } from "../corte/edicao";
 import type { Musica } from "../corte/projecto";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita, type RespostaDaOrigem } from "./api";
+import { noLugarDe } from "./momentos";
 import { compassoDe, musicaDe, nomeDaOrigem, QUEM_MANDA, semExtensao } from "./ritmo";
 import { avisarQueMudou, EscolherPasta, Pergunta, useAoMudarABiblioteca } from "./PastaVigiada";
 import { propostaPara } from "./objectivos";
@@ -98,11 +99,7 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
     setErro(null);
     try {
       const nova = await invoke<Musica>("musica_ler", { caminho });
-      await edicao.editar(`Música: ${semExtensao(nova.nome)}`, (p) => {
-        const antes = musicaDe(p);
-        // Trocar de música mantém os volumes que o Davi já afinou.
-        return porMusica(semOrigem(p), antes ? { ...antes, caminho: nova.caminho, nome: nova.nome, duracao_ms: nova.duracao_ms, inicio_no_ficheiro_ms: 0 } : nova);
-      });
+      await edicao.editar(`Música: ${semExtensao(nova.nome)}`, (p) => porMusica(semOrigem(p), noLugarDe(p, nova)));
     } catch (e) {
       falhou(e);
     }

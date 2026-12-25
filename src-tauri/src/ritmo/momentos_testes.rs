@@ -258,21 +258,23 @@ fn o_video_acaba_na_batida_do_logotipo_e_o_visor_toca_o_mesmo() {
 }
 
 /// Um vídeo a sério com uma música a sério, sem abrir o programa. `HN_PECA`: o projecto; `HN_MUSICA`: a música; `HN_GUARDAR`: para onde
-/// exporta. Com `HN_ANTES` fica só com a música e os cortes nas batidas, sem a entrada escolhida nem os sons próprios.
+/// exporta. Com `HN_ANTES` fica só com a música e os cortes nas batidas, sem o começo escolhido nem os sons próprios; com `HN_VOZ`, com o som dos brutos.
 #[test]
 #[ignore = "precisa de um projecto (HN_PECA) e de uma música (HN_MUSICA)"]
 fn exportar_uma_peca_com_musica() {
     let v = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("falta {n}"));
     let mut p: Projecto = serde_json::from_slice(&std::fs::read(v("HN_PECA")).unwrap()).unwrap();
     // Só com música: os brutos ficam sem som, para se medir o que se acrescenta.
-    p.brutos.iter_mut().for_each(|b| b.media.audio = None);
+    if std::env::var("HN_VOZ").is_err() {
+        p.brutos.iter_mut().for_each(|b| b.media.audio = None);
+    }
     let caminho = std::path::PathBuf::from(v("HN_MUSICA"));
     musica::definir(&mut p, Some(musica::ler(&caminho).unwrap()));
     let c = super::super::contar(&caminho).unwrap();
-    println!("ENSAIO bpm {:?}, pausas {:?}, entradas {:?}", c.bpm, c.pausas_ms, c.entradas);
+    println!("ENSAIO bpm {:?}, pausas {:?}, entradas {:?}, final {:?}", c.bpm, c.pausas_ms, c.entradas, c.remate);
     p.ritmo.ficheiro = Some(c.ficheiro);
     (p.ritmo.bpm, p.ritmo.batidas_ms, p.ritmo.fortes_ms, p.ritmo.encaixar) = (c.bpm, c.batidas_ms, c.fortes_ms, true);
-    (p.ritmo.compassos, p.ritmo.pausas_ms, p.ritmo.entradas) = (c.compassos, c.pausas_ms, c.entradas);
+    (p.ritmo.compassos, p.ritmo.pausas_ms, p.ritmo.entradas, p.ritmo.remate) = (c.compassos, c.pausas_ms, c.entradas, c.remate);
     let e = super::super::encaixe::acabar(&mut p);
     println!("ENSAIO cortes {:?}, {} de {} na batida", e.clips.iter().map(|c| (c.posicao_ms, c.duracao_ms())).collect::<Vec<_>>(), e.na_batida, e.pedidos);
     if std::env::var("HN_ANTES").is_err() {
@@ -285,7 +287,7 @@ fn exportar_uma_peca_com_musica() {
                 (f.clips, p.ritmo.acertos) = (x.clips, x.acertos);
             }
             let m = musica::musica_do_projecto(&p).unwrap().clone();
-            musica::definir(&mut p, Some(crate::projecto::Musica { inicio_no_ficheiro_ms: e.inicio_ms, entrada_ms: e.entrada_ms, ..m }));
+            musica::definir(&mut p, Some(crate::projecto::Musica { inicio_no_ficheiro_ms: e.inicio_ms, entrada_ms: e.entrada_ms, saida_ms: e.saida_ms, ..m }));
         }
         p.som.momentos = Some(Momentos::default());
         println!("ENSAIO {:?}", ritmo_momentos(p.clone()));

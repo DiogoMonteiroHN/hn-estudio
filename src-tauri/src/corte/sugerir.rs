@@ -24,6 +24,9 @@ pub struct Afinacao {
     pub separador_frases_ms: i64,
     /// Semelhança mínima (0–1) para dizer que uma frase é uma tentativa falhada da seguinte.
     pub semelhanca_take: f64,
+    /// Tira os «hum» de quem procura a palavra (`hesitacoes`).
+    #[serde(default)]
+    pub tira_hesitacoes: bool,
 }
 
 impl Default for Afinacao {
@@ -44,6 +47,7 @@ impl Default for Afinacao {
             plano_minimo_ms: 1000,
             separador_frases_ms: 500,
             semelhanca_take: 0.6,
+            tira_hesitacoes: false,
         }
     }
 }
@@ -134,6 +138,86 @@ pub fn pausas_do_som(bruto_id: &str, duracao_ms: i64, silencios: &[[i64; 2]], pa
         let onde = if no_inicio { "no início".to_string() } else if no_fim { "no fim".to_string() } else { format!("aos {}", relogio(i)) };
         v.push(sugestao(TipoSugestao::Pausa, bruto_id, ci, cf, format!("pausa de {} {onde}", segundos(f - i))));
     }
+    v
+}
+
+/// Um som de quem procura a palavra, e não uma palavra: «hum», «hmm», «ãh», «ahn», «éé», «eh». Nunca «um», «há», «é», «ah» nem «ahã», que querem
+/// dizer alguma coisa, nem «mm» ou «5mm», que são milímetros, nem com um ponto de interrogação, que é uma pergunta.
+pub fn e_hesitacao(texto: &str) -> bool {
+    if texto.contains(['?', '-', '&']) || texto.contains(char::is_numeric) {
+        return false;
+    }
+    let letras: String = texto.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
+    // As letras sem as repetidas: «Hmmm…» é «hm».
+    let mut som = String::new();
+    letras.chars().for_each(|c| if !som.ends_with(c) { som.push(c) });
+    let quantas = letras.chars().count();
+    let compridas = quantas > som.chars().count();
+    matches!(som.as_str(), "hum" | "hm" | "uh" | "uhm" | "hã" | "ãh" | "ã" | "ahn" | "han" | "ehm" | "eh" | "éh") || (compridas && matches!(som.as_str(), "é" | "um")) || (som == "m" && quantas > 2)
+}
+
+/// O mesmo, sabendo a palavra a seguir: em «eh pá» o «eh» não é uma hesitação.
+pub fn hesita(texto: &str, a_seguir: Option<&str>) -> bool {
+    e_hesitacao(texto) && !(normalizar(texto) == "eh" && a_seguir.is_some_and(|w| matches!(normalizar(w).as_str(), "pa" | "la")))
+}
+fn quais_hesitam(palavras: &[Palavra]) -> Vec<bool> {
+    palavras.iter().enumerate().map(|(k, w)| hesita(&w.texto, palavras.get(k + 1).map(|w| w.texto.as_str()))).collect()
+}
+
+/// Encostado a uma palavra, o «hum» não se tira: levava um bocado dela.
+const ENCOSTADO_MS: i64 = 50;
+/// A folga à volta do «hum», e quanto o corte entra na pausa ao lado, para não ficar um resto entre os dois.
+const FOLGA_DO_HUM_MS: i64 = 30;
+
+/// Os «hum» a tirar. Para quem ouve, são silêncio: contam como uma pausa entre as duas palavras de verdade, e saem com a mesma régua. Só com os
+/// tempos do Scribe; os do whisper falham por mais do que dura um «hum».
+pub fn hesitacoes(bruto_id: &str, palavras: &[Palavra], a: &Afinacao) -> Vec<Sugestao> {
+    let mut v: Vec<Sugestao> = Vec::new();
+    let hum = quais_hesitam(palavras);
+    let mut k = 0;
+    while k < palavras.len() {
+        if !hum[k] {
+            k += 1;
+            continue;
+        }
+        let ate = (k..palavras.len()).find(|&x| !hum[x]).unwrap_or(palavras.len());
+        let (de, fim) = (palavras[k].inicio_ms, palavras[ate - 1].fim_ms);
+        let antes = k.checked_sub(1).map(|x| palavras[x].fim_ms);
+        let depois = palavras.get(ate).map(|w| w.inicio_ms);
+        let dito = palavras[k..ate].iter().map(|w| w.texto.trim().trim_matches(['.', ',', '…'])).collect::<Vec<_>>().join(" ");
+        k = ate;
+        // Depois da última palavra não se mexe: é aí que a pessoa fecha a boca, e o vídeo precisa disso para acabar.
+        let Some(depois) = depois else { break };
+        let encostado = antes.is_some_and(|x| de - x < ENCOSTADO_MS) || depois - fim < ENCOSTADO_MS;
+        if encostado || depois - antes.unwrap_or(de) < a.pausa_minima_ms {
+            continue;
+        }
+        // Do lado de uma pausa, que se tira ela própria (ou fica, se nela se vê trabalho), só se entra um pouco; senão, fica o respiro de sempre.
+        let entra = |espaco: i64| if espaco >= a.pausa_minima_ms { a.margem_ms + 2 * FOLGA_DO_HUM_MS } else { (espaco - a.margem_ms).max(FOLGA_DO_HUM_MS) };
+        let (inicio, fim) = ((de - antes.map_or(a.margem_ms, |x| entra(de - x))).max(0), fim + entra(depois - fim));
+        // Entre dois «hum» não fica uma palavra solta: era um plano que passa num instante.
+        if v.last().is_some_and(|u| inicio - u.fim_ms < a.plano_minimo_ms) {
+            continue;
+        }
+        v.push(sugestao(TipoSugestao::Hesitacao, bruto_id, inicio, fim, format!("«{dito}» aos {}", relogio(de))));
+    }
+    v
+}
+
+/// Os silêncios partidos pelos «hum» que saem: cada lado é uma pausa por si, e quem quiser o «hum» de volta não tem uma pausa por cima dele a tirá-lo.
+fn partidos_pelos_hum(silencios: &[[i64; 2]], palavras: &[Palavra], tirados: &[Sugestao]) -> Vec<[i64; 2]> {
+    let sai = |w: &Palavra| tirados.iter().any(|s| w.inicio_ms >= s.inicio_ms && w.fim_ms <= s.fim_ms);
+    let hums: Vec<&Palavra> = palavras.iter().zip(quais_hesitam(palavras)).filter(|(w, hum)| *hum && sai(w)).map(|x| x.0).collect();
+    let mut v = Vec::new();
+    for &[i, f] in silencios {
+        let mut de = i;
+        for w in hums.iter().filter(|w| (i..f).contains(&((w.inicio_ms + w.fim_ms) / 2))) {
+            v.push([de, w.inicio_ms]);
+            de = w.fim_ms;
+        }
+        v.push([de, f]);
+    }
+    v.retain(|[i, f]| f > i);
     v
 }
 
@@ -297,6 +381,11 @@ pub fn takes_entre_brutos(brutos: &[Bruto]) -> Vec<Sugestao> {
 /// Todas as sugestões do projecto, a partir das transcrições. Substitui as pendentes; as que o Davi já aceitou ou
 /// recusou mantêm-se (não se lhe pergunta duas vezes a mesma coisa).
 pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
+    sugerir_sem(p, a, &Default::default())
+}
+
+/// `ja_vistos`: os brutos em que não se perguntam «hum» novos. Nem as pausas que só existem por o «hum» partir o silêncio.
+fn sugerir_sem(p: &Projecto, a: &Afinacao, ja_vistos: &std::collections::BTreeSet<&str>) -> Vec<Sugestao> {
     // Os planos por decidir são perguntas da IA (`ia::montar`): não saem daqui, por isso também não se refazem aqui.
     let mut v: Vec<Sugestao> =
         p.corte.sugestoes.iter().filter(|s| s.estado != EstadoSugestao::Pendente || s.tipo == TipoSugestao::Plano).cloned().collect();
@@ -305,9 +394,9 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
         v.iter().filter(|s| s.bruto_id == n.bruto_id && s.tipo == n.tipo).any(|s| {
             let comum = s.fim_ms.min(n.fim_ms) - s.inicio_ms.max(n.inicio_ms);
             let uniao = s.fim_ms.max(n.fim_ms) - s.inicio_ms.min(n.inicio_ms);
-            // Uma pausa dentro de outra já decidida é a mesma: o respiro que se deixa muda com o objectivo do vídeo.
+            // Uma pausa ou um «hum» dentro de outro já decidido é o mesmo: o respiro que se deixa muda com o objectivo do vídeo.
             let menor = (s.fim_ms - s.inicio_ms).min(n.fim_ms - n.inicio_ms);
-            comum * 10 >= uniao * 8 || (n.tipo == TipoSugestao::Pausa && menor > 0 && comum * 10 >= menor * 8)
+            comum * 10 >= uniao * 8 || (n.tipo != TipoSugestao::TakeRepetido && menor > 0 && comum * 10 >= menor * 8)
         })
     };
     // Duas câmaras a dizer o mesmo não são dois takes.
@@ -317,18 +406,34 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
     let mut novas = takes_entre_brutos(&com_som);
     for t in p.corte.transcricoes.iter().filter(|t| !calados.contains(&t.bruto_id)) {
         let Some(b) = p.brutos.iter().find(|b| b.id == t.bruto_id) else { continue };
-        match &t.claude {
+        let takes: Vec<Sugestao> = match &t.claude {
             // O Claude leu a transcrição: os takes são os dele.
-            Some(c) => novas.extend(c.takes.iter().map(|x| {
-                sugestao(TipoSugestao::TakeRepetido, &b.id, x.inicio_ms, x.fim_ms, x.motivo.clone())
-            })),
-            None => novas.extend(takes_repetidos(&b.id, &t.palavras, a)),
-        }
-        if t.silencios_ms.is_empty() {
-            novas.extend(pausas(&b.id, b.media.duracao_ms, &t.palavras, a));
-        } else {
-            novas.extend(pausas_do_som(&b.id, b.media.duracao_ms, &t.silencios_ms, &t.palavras, tempos_fiaveis(&t.motor), a));
-        }
+            Some(c) => c.takes.iter().map(|x| sugestao(TipoSugestao::TakeRepetido, &b.id, x.inicio_ms, x.fim_ms, x.motivo.clone())).collect(),
+            None => takes_repetidos(&b.id, &t.palavras, a),
+        };
+        let fiaveis = tempos_fiaveis(&t.motor);
+        let mut hums = if fiaveis && a.tira_hesitacoes { hesitacoes(&b.id, &t.palavras, a) } else { vec![] };
+        // A conversa de quem filma não é a voz do vídeo: aí o plano corta-se pelo que se vê.
+        hums.retain(|s| !super::legendas::conversa_de_fundo(p, &b.id, s.inicio_ms, s.fim_ms) && (!ja_vistos.contains(b.id.as_str()) || ja_decidida(s, &v)));
+        let dura = t.palavras.iter().map(|w| w.fim_ms).max().unwrap_or(0).max(b.media.duracao_ms);
+        let pausas = loop {
+            let pausas = if t.silencios_ms.is_empty() {
+                pausas(&b.id, b.media.duracao_ms, &t.palavras, a)
+            } else {
+                pausas_do_som(&b.id, b.media.duracao_ms, &partidos_pelos_hum(&t.silencios_ms, &t.palavras, &hums), &t.palavras, fiaveis, a)
+            };
+            // Um «hum» que deixasse um bocadinho entre ele e o corte ao lado fica: para não haver esse plano-relâmpago, a montagem trazia
+            // de volta a pausa inteira.
+            let cortes: Vec<(i64, i64)> = takes.iter().chain(&pausas).chain(&hums).map(|s| (s.inicio_ms, s.fim_ms)).collect();
+            let fica = intervalos_brutos(dura, &cortes);
+            let curto = |x: Option<&(i64, i64)>| x.is_some_and(|(i, f)| f - i < a.plano_minimo_ms);
+            let antes = hums.len();
+            hums.retain(|s| !curto(fica.iter().rev().find(|x| x.1 <= s.inicio_ms)) && !curto(fica.iter().find(|x| x.0 >= s.fim_ms)));
+            if hums.len() == antes {
+                break pausas;
+            }
+        };
+        novas.extend(takes.into_iter().chain(hums).chain(pausas));
     }
     for n in novas {
         if !ja_decidida(&n, &v) {
@@ -336,6 +441,21 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
         }
     }
     v
+}
+
+/// O mesmo, para depois de uma análise. Num vídeo já montado, os «hum» dos brutos que já lá estão não se perguntam: apareciam cortes por decidir
+/// num vídeo acabado, e sem os decidir não se exportava. «Montar outra vez» trata deles.
+pub fn por_decidir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
+    if !p.linha_do_tempo.editada_a_mao && !p.ia.decisoes.iter().any(|d| d.area == "corte") {
+        return sugerir(p, a);
+    }
+    // Também os que ficaram todos de fora, ou que só se vêem por cima de outro: já se decidiu o que se faz com eles.
+    let clips = super::exportar::clips_de_video(p);
+    let na_linha = clips.iter().flat_map(|c| [Some(c.bruto_id.as_str()), c.por_cima.as_ref().map(|x| x.bruto_id.as_str())]).flatten();
+    let decididos = p.corte.sugestoes.iter().filter(|s| s.estado != EstadoSugestao::Pendente).map(|s| s.bruto_id.as_str());
+    // Um que se juntou depois, e já se perguntou por ele, continua à espera de resposta.
+    let a_espera = |b: &str| p.corte.sugestoes.iter().any(|s| s.bruto_id == b && s.tipo == TipoSugestao::Hesitacao && s.estado == EstadoSugestao::Pendente);
+    sugerir_sem(p, a, &na_linha.chain(decididos).filter(|b| !a_espera(b)).collect())
 }
 
 /// Ordem dos brutos na linha do tempo: primeiro os que têm claquete (cena, plano, take), depois os outros pela ordem
@@ -437,6 +557,7 @@ pub fn montar_linha_do_tempo(p: &Projecto, a: &Afinacao) -> LinhaDoTempo {
         };
         let (pausas, mut takes) = (aceites(TipoSugestao::Pausa), aceites(TipoSugestao::TakeRepetido));
         takes.extend(aceites(TipoSugestao::Plano)); // o que a IA deixou de fora também não se cola ao vizinho
+        takes.extend(aceites(TipoSugestao::Hesitacao)); // nem um «hum» volta para dar corpo a um pedaço curto
         for (i, f) in intervalos_que_ficam(b.media.duracao_ms, &pausas, &takes, a.plano_minimo_ms) {
             clips.push(Clip { id: crate::projecto::novo_id(), bruto_id: b.id.clone(), entrada_ms: i, saida_ms: f, posicao_ms: posicao, velocidade: 1.0, cor: None, camara: None, por_cima: None });
             posicao += f - i;
@@ -541,6 +662,126 @@ mod testes {
             bruto(&i.to_string(), 1, if i % 3 == 0 { None } else { Some((cena.as_str(), 1)) })
         }).collect();
         assert_eq!(ordem(&muitos).len(), 60);
+    }
+
+    #[test]
+    fn so_os_sons_de_quem_procura_a_palavra_sao_hesitacoes() {
+        for x in ["hum", "Hum,", "Hummm…", "hmm", "Mmm.", "hã", "ãh", "ahn", "éé", "Ééé…", "ehh", "umm", "uhm"] {
+            assert!(e_hesitacao(x), "{x}");
+        }
+        for x in ["um", "Um", "uma", "há", "é", "É.", "ah", "Ah!", "oh", "a", "e", "ou", "em", "eu", "Hum?", "hã?", "hum-hum", "ahã", "unha", "humor", "mm2x", "mm", "5mm", "1,5mm.", "H&M", "1", "…"] {
+            assert!(!e_hesitacao(x), "{x}");
+        }
+        assert!(!hesita("Eh", Some("pá,")) && hesita("eh", Some("hoje")) && hesita("eh", None));
+    }
+
+    #[test]
+    fn o_hum_sai_com_o_silencio_a_volta_e_as_palavras_ficam_inteiras() {
+        let a = Afinacao { tira_hesitacoes: true, ..Default::default() };
+        // «Hoje vamos», 0,1 s, «hum», 0,2 s, «hmm», 0,3 s, «limar a unha»; e no fim um «hum» encostado à palavra seguinte.
+        let v = falar("Hoje vamos |80 hum, |180 hmm |280 limar a unha com calma e |80 hum sem pressa hum");
+        let s = hesitacoes("b", &v, &a);
+        assert_eq!(s.len(), 1, "{s:?}");
+        let (vamos, limar) = (&v[1], &v[4]);
+        assert_eq!((s[0].tipo, s[0].motivo.as_str()), (TipoSugestao::Hesitacao, "«hum hmm» aos 0:01"));
+        assert!(s[0].inicio_ms >= vamos.fim_ms && s[0].inicio_ms < v[2].inicio_ms && s[0].fim_ms > v[3].fim_ms && s[0].fim_ms <= limar.inicio_ms - 100, "{s:?}");
+        // Numa aula só sai quando a paragem é comprida.
+        assert!(hesitacoes("b", &v, &Afinacao { pausa_minima_ms: 1500, margem_ms: 250, ..a }).is_empty());
+        // Entre dois «hum» não fica uma palavra solta.
+        assert_eq!(hesitacoes("b", &falar("Bem |100 hum |100 então |100 hum |100 vamos lá"), &a).len(), 1);
+        assert!(hesitacoes("b", &falar("hum"), &a).is_empty());
+    }
+
+    #[test]
+    fn com_o_hum_entre_duas_pausas_a_linha_do_tempo_fica_sem_ele() {
+        // As palavras duram 0,3 s; o som cala-se 0,6 s antes do «hum» e 0,7 s depois.
+        let v = falar("Hoje vamos mostrar como se lima |600 hum |700 a unha com muita calma e sem pressa nenhuma");
+        let hum = v.iter().position(|w| w.texto == "hum").unwrap();
+        let silencios = vec![[v[hum - 1].fim_ms, v[hum].inicio_ms], [v[hum].fim_ms, v[hum + 1].inicio_ms]];
+        let mut p = projecto_com(bruto("b", 9_000, None), v.clone(), silencios, "ElevenLabs Scribe v2");
+        let fica = |p: &mut Projecto, a: &Afinacao| {
+            p.corte.sugestoes = sugerir(p, a);
+            p.corte.sugestoes.iter_mut().for_each(|s| s.estado = EstadoSugestao::Aceite);
+            montar_linha_do_tempo(p, a).faixas[0].clips.iter().map(|c| (c.entrada_ms, c.saida_ms)).collect::<Vec<_>>()
+        };
+        let sem = fica(&mut p, &Afinacao::default());
+        assert!(sem.iter().any(|(i, f)| *i < v[hum].inicio_ms && *f > v[hum].fim_ms), "sem isto, o «hum» colava-se a uma das frases: {sem:?}");
+        let com = fica(&mut p, &Afinacao { tira_hesitacoes: true, ..Default::default() });
+        assert_eq!(com.len(), 2, "um corte só: {com:?}");
+        assert_eq!((com[0].1, com[1].0), (v[hum - 1].fim_ms + 100, v[hum + 1].inicio_ms - 100), "{com:?}");
+        // Com os tempos do whisper não se arrisca.
+        p.corte.transcricoes[0].motor = "whisper".into();
+        p.corte.sugestoes.clear();
+        assert!(sugerir(&p, &Afinacao { tira_hesitacoes: true, ..Default::default() }).iter().all(|s| s.tipo == TipoSugestao::Pausa));
+    }
+
+    fn w(texto: &str, inicio_ms: i64, fim_ms: i64) -> Palavra {
+        Palavra { texto: texto.into(), inicio_ms, fim_ms, confianca: None }
+    }
+    /// As sugestões todas aceites, e os pedaços que ficam.
+    fn tudo_aceite(p: &mut Projecto, a: &Afinacao) -> Vec<(i64, i64)> {
+        p.corte.sugestoes = sugerir(p, a);
+        p.corte.sugestoes.iter_mut().filter(|s| s.estado == EstadoSugestao::Pendente).for_each(|s| s.estado = EstadoSugestao::Aceite);
+        montar_linha_do_tempo(p, a).faixas[0].clips.iter().map(|c| (c.entrada_ms, c.saida_ms)).collect()
+    }
+
+    /// «Então,» sozinho entre 8 s calados e um «hum»: tirar o «hum» trazia os 8 s de volta.
+    #[test]
+    fn um_hum_nao_traz_de_volta_a_pausa_ao_lado() {
+        let mut v = vec![w("isto", 7000, 8000), w("assim.", 8000, 9000), w("Então,", 17_000, 17_450), w("hum,", 17_600, 17_950)];
+        v.extend((0..6).map(|k| w("agora", 18_100 + k * 400, 18_450 + k * 400)));
+        let mut p = projecto_com(bruto("b", 21_000, None), v, vec![[0, 7000], [9000, 17_000]], "ElevenLabs Scribe v2");
+        let a = Afinacao { tira_hesitacoes: true, ..Default::default() };
+        assert_eq!(tudo_aceite(&mut p, &a), [(6900, 9100), (16_900, 21_000)]);
+        // Com a frase mais comprida, sai como os outros.
+        p.corte.transcricoes[0].palavras[2].fim_ms = 17_450 + 900;
+        p.corte.transcricoes[0].palavras[3..].iter_mut().for_each(|w| (w.inicio_ms, w.fim_ms) = (w.inicio_ms + 900, w.fim_ms + 900));
+        p.corte.sugestoes.clear();
+        assert_eq!(tudo_aceite(&mut p, &a).len(), 3);
+    }
+
+    /// Um «hum» dito baixinho está dentro de um só silêncio. Quem o recusa fica com ele, e com as pausas dos lados tiradas.
+    #[test]
+    fn um_hum_recusado_volta_mesmo_se_foi_dito_baixinho() {
+        let v = vec![w("aqui", 0, 1400), w("hum", 2000, 2300), w("vamos", 3000, 5000)];
+        let mut p = projecto_com(bruto("b", 5000, None), v, vec![[1450, 2950]], "ElevenLabs Scribe v2");
+        let a = Afinacao { tira_hesitacoes: true, ..Default::default() };
+        assert_eq!(tudo_aceite(&mut p, &a), [(0, 1550), (2850, 5000)]);
+        p.corte.sugestoes.iter_mut().filter(|s| s.tipo == TipoSugestao::Hesitacao).for_each(|s| s.estado = EstadoSugestao::Recusada);
+        let ouve_se = |v: Vec<(i64, i64)>| v.iter().any(|(i, f)| *i <= 2000 && *f >= 2300);
+        assert!(ouve_se(montar_linha_do_tempo(&p, &a).faixas[0].clips.iter().map(|c| (c.entrada_ms, c.saida_ms)).collect()));
+        // Nem montando outra vez, nem com o respiro de outro objectivo.
+        for a in [a.clone(), Afinacao { margem_ms: 250, pausa_minima_ms: 500, ..a }] {
+            assert!(ouve_se(tudo_aceite(&mut p.clone(), &a)));
+        }
+    }
+
+    /// Um vídeo feito antes de se tirarem os «hum»: juntar um bruto e analisar não abre cortes no que já estava acabado.
+    #[test]
+    fn num_video_ja_montado_so_se_perguntam_os_hum_dos_brutos_novos() {
+        let fala = || vec![w("aqui", 0, 1400), w("hum", 1700, 2000), w("vamos", 2300, 5000)];
+        let mut p = projecto_com(bruto("b", 5000, None), fala(), vec![], "ElevenLabs Scribe v2");
+        let a = Afinacao { tira_hesitacoes: true, ..Default::default() };
+        p.linha_do_tempo = montar_linha_do_tempo(&p, &a);
+        p.brutos.push(bruto("novo", 5000, None));
+        p.corte.transcricoes.push(crate::projecto::Transcricao { bruto_id: "novo".into(), ..p.corte.transcricoes[0].clone() });
+        let de = |v: Vec<Sugestao>| v.into_iter().filter(|s| s.tipo == TipoSugestao::Hesitacao).map(|s| s.bruto_id).collect::<Vec<_>>();
+        assert_eq!(de(por_decidir(&p, &a)), ["b", "novo"]);
+        p.linha_do_tempo.editada_a_mao = true;
+        assert_eq!((de(por_decidir(&p, &a)), de(sugerir(&p, &a)).len()), (vec!["novo".to_string()], 2));
+        // Nem as pausas dos lados de um «hum» dito baixinho: sem se perguntar por ele, o silêncio não se parte.
+        p.corte.transcricoes[0].silencios_ms = vec![[1450, 2250]];
+        let do_antigo = |v: Vec<Sugestao>| v.into_iter().filter(|s| s.bruto_id == "b").count();
+        assert_eq!(do_antigo(por_decidir(&p, &a)), do_antigo(sugerir(&p, &Afinacao { tira_hesitacoes: false, ..a.clone() })));
+        assert!(do_antigo(por_decidir(&p, &a)) < do_antigo(sugerir(&p, &a)));
+        // Os que já se perguntaram, e ainda não têm resposta, não se perdem numa análise de outro bruto.
+        let mut q = p.clone();
+        q.corte.sugestoes = sugerir(&p, &a).into_iter().filter(|s| s.bruto_id == "b").collect();
+        assert_eq!(de(por_decidir(&q, &a)), ["b", "novo"]);
+        // Nem de um que ficou todo de fora do vídeo.
+        p.linha_do_tempo.faixas[0].clips.clear();
+        p.corte.sugestoes = vec![Sugestao { estado: EstadoSugestao::Aceite, ..sugestao(TipoSugestao::Plano, "b", 0, 5000, String::new()) }];
+        assert_eq!(de(por_decidir(&p, &a)), ["novo"]);
     }
 
     /// Sem isto, cada decisão dava ids novos a todos os planos, e perdia-se o que estava trancado e os efeitos de cada um.

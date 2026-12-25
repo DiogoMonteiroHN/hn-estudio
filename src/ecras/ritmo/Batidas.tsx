@@ -8,6 +8,7 @@ import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { ePublicidade } from "../imagem/acabamento";
 import { entrarComAMusica, guardarContagem } from "./contar";
+import { suavesDeOrigem } from "./momentos";
 import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA } from "./ritmo";
 import "./ritmo.css";
 
@@ -31,7 +32,7 @@ const ouvir = (f: () => void) => {
 };
 const useEstado = (id: string) => useSyncExternalStore(ouvir, () => estados.get(id) ?? PARADO);
 
-const SEM_BATIDAS: Partial<Ritmo> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [], compassos: [], pausas_ms: [], entradas: [], inicio_por: null };
+const SEM_BATIDAS: Partial<Ritmo> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [], compassos: [], pausas_ms: [], entradas: [], remate: null, inicio_por: null };
 
 /**
  * Não mostra nada. Vive na coluna da IA, que está sempre montada (a linha do tempo esconde-se com a escolha da música
@@ -58,9 +59,9 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
       .then(async (ligar) => {
         if (soContar) return { ficaram: [] };
         const e = ligar ? await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } })) : { ficaram: [] };
-        // Outra música num vídeo já acabado: volta a entrar com a gama.
+        // Outra música num vídeo já montado: volta a entrar com a gama, ou a acabar com o vídeo.
         const p = await alterarProjecto(ficheiro, id, (x) => x);
-        if (p?.som.momentos && ePublicidade(p)) await entrarComAMusica(ficheiro, id, { transformar }, false);
+        if (p && (p.som.momentos || !ePublicidade(p))) await entrarComAMusica(ficheiro, id, { transformar }, false);
         return e;
       })
       .then((e) => mudarEstado(id, { ficaram: e.ficaram }))
@@ -123,6 +124,13 @@ const Tracos = memo(function Tracos({ batidas, total }: { batidas: ReturnType<ty
   );
 });
 
+const NO_SITIO = {
+  gama: "A música entra com força quando aparece a gama",
+  logotipo: "A música entra com força no logótipo",
+  fim: "A música dá o último golpe no fim do vídeo",
+  principio: "A música começa do princípio",
+};
+
 /** Separador Som: quem manda nos cortes, e acertar a contagem quando ela se engana. */
 export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
   const { ritmo } = projecto;
@@ -147,14 +155,14 @@ export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
         ritmo: { ...p.ritmo, inicio_por: "davi" },
         linha_do_tempo: {
           ...p.linha_do_tempo,
-          faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: ms } } : f)),
+          faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: ms, ...suavesDeOrigem(p, f.musica) } } : f)),
         },
       }))
       .then((e) => mudarEstado(projecto.id, { ficaram: e.ficaram }))
       .catch(() => undefined);
-  const comAGama = () =>
+  const acertarA = () =>
     void entrarComAMusica(caminho, projecto.id, edicao, true)
-      .then(({ comeco: c, porque }) => setDito(c ? `A música entra com força ${c.cai_em === "gama" ? "quando aparece a gama" : "no logótipo"}, aos ${(c.ms / 1000).toFixed(1).replace(".", ",")} s.` : `A música ficou como estava: ${porque}.`))
+      .then(({ comeco: c, porque }) => setDito(c && !porque ? `${NO_SITIO[c.cai_em]}, aos ${(c.ms / 1000).toFixed(1).replace(".", ",")} s.` : `A música ${c && inicio !== 0 ? "voltou a começar do princípio" : "ficou como estava"}: ${porque}.`))
       .catch((e) => setDito(`Não ficou feito: ${String(e)}`));
 
   if (aContar === musica.caminho) {
@@ -197,7 +205,11 @@ export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
           <div className="corte-linha">
             {inicio !== forte && <Botao onClick={() => comecarNaForte(forte)}>Começar na primeira batida forte</Botao>}
             {inicio !== 0 && <Botao onClick={() => comecarNaForte(0)}>Tocar desde o início</Botao>}
-            {ePublicidade(projecto) && <Botao onClick={comAGama} title="Escolhe onde a música começa, para ela entrar com força no último plano">A gama entra com a música</Botao>}
+            {ePublicidade(projecto) ? (
+              <Botao onClick={acertarA} title="Escolhe onde a música começa, para ela entrar com força no último plano">A gama entra com a música</Botao>
+            ) : (
+              <Botao onClick={acertarA} title="Escolhe onde a música começa, para o último golpe dela cair no fim do vídeo">A música acaba com o vídeo</Botao>
+            )}
           </div>
         )}
         {dito && <p className="mut" role="status">{dito}</p>}

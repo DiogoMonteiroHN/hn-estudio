@@ -31,7 +31,7 @@ fn com_inicio(mut p: Projecto, ms: i64, por: Option<&str>) -> Projecto {
 fn a_entrada_mais_forte_cai_no_primeiro_instante_da_gama() {
     // A gama entra aos 8 s. A entrada dos 12 s é mais fraca do que a dos 20.
     let p = projecto(&[2000, 3000, 3000, 2000], &[(12_000, 8.0), (20_000, 15.0)]);
-    assert_eq!(escolher(&p, false), Ok(Comeco { inicio_ms: 12_000, entrada_ms: 1000, cai_em: "gama", ms: 8000 }));
+    assert_eq!(escolher(&p, false), Ok(Comeco { inicio_ms: 12_000, entrada_ms: 1000, saida_ms: 2000, cai_em: "gama", ms: 8000 }));
     // A mais forte não chega: antes dela não há música que encha o princípio.
     let q = projecto(&[2000, 3000, 3000, 2000], &[(4000, 20.0), (12_000, 8.0)]);
     assert_eq!(escolher(&q, false).unwrap().inicio_ms, 4000);
@@ -148,4 +148,127 @@ fn a_entrada_suave_que_o_davi_escolheu_fica_mesmo_depois_da_montagem() {
         escolher(&p, false).unwrap().entrada_ms
     };
     assert_eq!((com(3000), com(0), com(1000)), (3000, 0, 1000));
+}
+
+/// Um vídeo que não é um anúncio: 20 s, com o cartão no fim. A música dá o último golpe aos 38 s e fica 1,5 s a soar.
+fn que_acaba(cartao_ms: i64) -> Projecto {
+    let mut p = projecto(&[4000, 6000, 6000, 4000], &[]);
+    p.imagem.acabamento = None;
+    p.motion.fecho.ligado = cartao_ms > 0;
+    p.motion.fecho.duracao_ms = cartao_ms;
+    p.ritmo.remate = Some(Remate { ms: 38_000, cauda_ms: 1500 });
+    p
+}
+
+#[test]
+fn a_musica_da_o_ultimo_golpe_quando_o_cartao_entra() {
+    let p = que_acaba(2500);
+    let c = Comeco { inicio_ms: 18_000, entrada_ms: 1000, saida_ms: 1100, cai_em: "fim", ms: 20_000 };
+    assert_eq!(escolher(&p, false), Ok(c.clone()));
+    // Sem cartão, a tempo de ainda se ouvir e se apagar: 0,4 s inteiro e 1,1 s a sair.
+    let sem = escolher(&que_acaba(0), false).unwrap();
+    assert_eq!((sem.ms, sem.inicio_ms), (18_500, 19_500));
+    // Uma batida curta ao lado, se assim a música começar no princípio de um compasso.
+    let mut depressa = que_acaba(0);
+    depressa.ritmo.batidas_ms = (0..160).map(|i| i * 250).collect();
+    depressa.ritmo.fortes_ms = (0..40).map(|i| i * 1000 + 750).collect();
+    assert_eq!(escolher(&depressa, false).map(|c| (c.ms, c.inicio_ms)), Ok((18_250, 19_750)));
+    // Uma saída suave que o Davi mudou fica como ele a pôs.
+    let m = musica::musica_do_projecto(&p).unwrap().clone();
+    let mut q = p.clone();
+    musica::definir(&mut q, Some(Musica { saida_ms: 3000, ..m }));
+    assert_eq!(escolher(&q, false).unwrap().saida_ms, 3000);
+    // O que o Davi escolheu não se mexe; e com o botão, manda ele.
+    assert!(escolher(&com_inicio(p.clone(), 0, Some("davi")), false).is_err());
+    assert_eq!(escolher(&com_inicio(p, 0, Some("davi")), true), Ok(c));
+}
+
+#[test]
+fn sem_final_ou_com_a_musica_mais_curta_do_que_o_video_fica_do_principio() {
+    let p = que_acaba(2500);
+    let mut v = [p.clone(), p.clone(), p.clone(), p.clone(), p.clone()];
+    v[0].ritmo.remate = None;
+    v[1].ritmo.remate = Some(Remate { ms: 12_000, cauda_ms: 1500 });
+    v[2].ritmo.pausas_ms = vec![[17_000, 21_000]]; // começava calado
+    v[3].ritmo.compassos = (0..20).map(|i| crate::projecto::ritmo::Compasso { ms: i * 2000, db: if i < 10 { -10.0 } else { -18.0 } }).collect();
+    v[4].linha_do_tempo.faixas[0].clips.clear();
+    for (i, q) in v.iter().enumerate() {
+        assert!(escolher(q, false).is_err(), "{i}: {:?}", escolher(q, false));
+    }
+}
+
+/// Quem fala acaba de falar antes do golpe.
+#[test]
+fn o_golpe_nao_cai_em_cima_de_uma_palavra() {
+    let mut p = que_acaba(0);
+    let fala = |ate: i64| crate::projecto::Transcricao {
+        bruto_id: "b3".into(), motor: "t".into(), feita_em: String::new(), lingua: None, silencios_ms: vec![], claude: None,
+        palavras: vec![crate::projecto::Palavra { texto: "obrigada".into(), inicio_ms: ate - 500, fim_ms: ate, confianca: None }],
+    };
+    p.corte.transcricoes = vec![fala(2200)];
+    assert!(escolher(&p, false).unwrap().ms >= 18_300);
+    // Com a fala a acabar há menos de 1,2 s do fim, a música já não volta a subir: o golpe não se ouvia.
+    for ate in [2750, 3500] {
+        p.corte.transcricoes = vec![fala(ate)];
+        assert_eq!(escolher(&p, false), Err("fala-se até ao fim do vídeo"), "{ate}");
+    }
+}
+
+/// Um cartão tão curto que a música não tem tempo de se apagar por baixo dele: acaba com o vídeo, como se não houvesse cartão.
+#[test]
+fn com_um_cartao_muito_curto_a_musica_acaba_na_mesma_com_o_video() {
+    for (cartao, cauda_ms) in [(1500, 2500), (900, 1500)] {
+        let mut p = que_acaba(cartao);
+        p.ritmo.remate = Some(Remate { ms: 38_000, cauda_ms });
+        let c = escolher(&p, false).unwrap();
+        assert!(c.ms <= 20_000 + cartao - SEGURA_MS - c.saida_ms && c.ms > 18_500, "{cartao}: {c:?}");
+    }
+}
+
+/// A música acertou-se pelo fim antes de o vídeo ser um anúncio: a saída curta desse golpe não fica e, se o ficheiro já não chega ao fim, volta-se ao
+/// princípio.
+#[test]
+fn o_que_ficou_de_quando_nao_era_um_anuncio_nao_estraga_a_musica() {
+    let com = |inicio: i64, entradas: &[(i64, f32)]| {
+        let mut p = com_inicio(projecto(&[4000, 6000, 6000, 4000], entradas), inicio, Some(PELA_MONTAGEM));
+        p.ritmo.remate = Some(Remate { ms: 38_000, cauda_ms: 1500 });
+        let m = musica::musica_do_projecto(&p).unwrap().clone();
+        musica::definir(&mut p, Some(Musica { saida_ms: 1100, ..m }));
+        outra_vez(&p).map(|c| (c.inicio_ms, c.saida_ms, c.cai_em))
+    };
+    assert_eq!(com(19_500, &[]), Some((0, 2000, "principio")));
+    assert_eq!(com(10_000, &[]), None, "ainda chega ao fim do cartão");
+    assert_eq!(com(19_500, &[(18_000, 9.0)]).map(|c| (c.1, c.2)), Some((2000, "gama")));
+}
+
+/// O vídeo mudou de tamanho: a música volta a acabar com ele ou, se já não chega, volta a começar do princípio, como estava.
+#[test]
+fn com_o_video_mudado_o_final_vai_atras_ou_a_musica_volta_ao_principio() {
+    let com = |cortes: &[i64]| {
+        let mut p = que_acaba(2500);
+        let clips = projecto(cortes, &[]).linha_do_tempo.faixas[0].clips.clone();
+        p.linha_do_tempo.faixas[0].clips = clips;
+        let mut p = com_inicio(p, 18_000, Some(PELA_MONTAGEM));
+        let m = musica::musica_do_projecto(&p).unwrap().clone();
+        musica::definir(&mut p, Some(Musica { saida_ms: 1100, ..m }));
+        outra_vez(&p).map(|c| (c.inicio_ms, c.saida_ms, c.cai_em))
+    };
+    assert_eq!(com(&[4000, 6000, 6000]), Some((22_000, 1100, "fim")));
+    assert_eq!(com(&[14_000, 16_000, 14_000]), Some((0, 2000, "principio")));
+}
+
+/// O vídeo cresceu, com os cortes nas batidas: a música tem de começar mais cedo do que começava, e não do princípio.
+#[test]
+fn com_o_video_mais_comprido_a_musica_comeca_mais_cedo() {
+    let com = |planos: &[i64], inicio: i64| {
+        let batidas = |n: &i64| n * 487;
+        let mut p = que_acaba(2500);
+        p.linha_do_tempo.faixas[0].clips = projecto(&planos.iter().map(batidas).collect::<Vec<_>>(), &[]).linha_do_tempo.faixas[0].clips.clone();
+        p.ritmo.batidas_ms = (0..82).map(|n| batidas(&n)).collect();
+        p.ritmo.fortes_ms = p.ritmo.batidas_ms.iter().copied().step_by(4).collect();
+        p.ritmo.remate = Some(Remate { ms: batidas(&78), cauda_ms: 1500 });
+        outra_vez(&com_inicio(p, batidas(&inicio), Some(PELA_MONTAGEM))).map(|c| (c.cai_em, c.inicio_ms))
+    };
+    assert_eq!(com(&[8, 12, 12, 8], 38), Some(("fim", 38 * 487)));
+    assert_eq!(com(&[16, 12, 12, 8], 38), Some(("fim", 30 * 487)));
 }

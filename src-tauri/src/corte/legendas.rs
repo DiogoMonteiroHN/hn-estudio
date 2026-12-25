@@ -116,15 +116,21 @@ pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
 }
 
 /// As palavras como se escrevem nas legendas: com o que o Davi corrigiu à mão, nos mesmos tempos. As que ele apagou não
-/// entram. A `Origem` de cada uma vem na mesma ordem.
+/// entram, nem os «hum» que ficaram no som (os que ele escrever à mão, sim). A `Origem` de cada uma vem na mesma ordem.
 pub fn palavras_das_legendas(p: &Projecto) -> (Vec<Palavra>, Vec<Origem>) {
-    com_origem(p)
+    let ditas = com_origem(p);
+    let hum: Vec<bool> = (0..ditas.len()).map(|k| super::sugerir::hesita(&ditas[k].0.texto, ditas.get(k + 1).map(|x| x.0.texto.as_str()))).collect();
+    ditas
         .into_iter()
-        .map(|(mut w, o)| {
-            if let Some(c) = p.legendas.textos.iter().find(|c| c.bruto_id == o.bruto_id && c.inicio_ms == o.inicio_ms) {
-                w.texto = c.texto.trim().to_string();
+        .zip(hum)
+        .filter_map(|((mut w, o), hum)| {
+            match p.legendas.textos.iter().find(|c| c.bruto_id == o.bruto_id && c.inicio_ms == o.inicio_ms) {
+                // Igual ao que se ouviu não foi escrito à mão: é «Era para se ouvir», que guarda tudo o que se disse.
+                Some(c) if !(hum && c.texto == c.ouvido) => w.texto = c.texto.trim().to_string(),
+                _ if hum => return None,
+                _ => {}
             }
-            (w, o)
+            Some((w, o))
         })
         .filter(|(w, _)| !w.texto.is_empty())
         .unzip()
@@ -133,10 +139,17 @@ pub fn palavras_das_legendas(p: &Projecto) -> (Vec<Palavra>, Vec<Origem>) {
 /// Inícios de legenda propostos pelo Claude, levados para o tempo da linha do tempo.
 pub fn quebras_na_linha_do_tempo(p: &Projecto) -> std::collections::HashSet<i64> {
     let mut v = std::collections::HashSet::new();
-    for c in &clips_encostados(p) {
-        let Some(t) = p.corte.transcricoes.iter().find(|t| t.bruto_id == c.bruto_id) else { continue };
+    // Uma vez por bruto: numa aula são centenas de clips do mesmo.
+    let mut inicios: std::collections::HashMap<&str, Vec<i64>> = Default::default();
+    for t in &p.corte.transcricoes {
         let Some(cl) = &t.claude else { continue };
-        for &ms in &cl.inicios_legenda_ms {
+        let hum = |k: usize| super::sugerir::hesita(&t.palavras[k].texto, t.palavras.get(k + 1).map(|w| w.texto.as_str()));
+        // Uma legenda que começava num «hum» começa na palavra a seguir.
+        let na_palavra = |ms: &i64| (t.palavras.partition_point(|w| w.inicio_ms < *ms)..t.palavras.len()).find(|k| !hum(*k)).map_or(*ms, |k| t.palavras[k].inicio_ms);
+        inicios.insert(&t.bruto_id, cl.inicios_legenda_ms.iter().map(na_palavra).collect());
+    }
+    for c in &clips_encostados(p) {
+        for &ms in inicios.get(c.bruto_id.as_str()).into_iter().flatten() {
             if ms >= c.entrada_ms && ms < c.saida_ms {
                 v.insert(c.posicao_ms + ((ms - c.entrada_ms) as f64 / c.velocidade).round() as i64);
             }
@@ -435,6 +448,17 @@ mod testes {
         assert_eq!((o[1].inicio_ms, o[1].ouvido.as_str()), (1200, "jel"));
         let b = blocos(&v, &p.legendas.estilo, &Default::default());
         assert!(verificar(&v, &b).is_empty() && b[0].texto.contains("gel UV"));
+        // Um «hum» que ficou no som não se escreve, sem ninguém o apagar; e a legenda que começava nele começa na palavra a seguir.
+        let mut q = p.clone();
+        q.legendas.textos.pop();
+        assert_eq!(palavras_das_legendas(&q).0, v);
+        q.corte.transcricoes[0].claude = Some(crate::projecto::AnaliseClaude { inicios_legenda_ms: vec![1000, 1500], ..Default::default() });
+        assert_eq!(quebras_na_linha_do_tempo(&q), [0, 700].into());
+        q.legendas.textos.push(corrigir(1500, "hum", "hum"));
+        assert!(!palavras_das_legendas(&q).0.iter().any(|w| w.texto == "hum"), "«Era para se ouvir» guarda tudo como se ouviu");
+        q.legendas.textos.pop();
+        q.legendas.textos.push(corrigir(1500, "hum", "Hum…"));
+        assert_eq!(palavras_das_legendas(&q).0.len(), 4, "escrito à mão, fica");
         // A música continua a ver a palavra apagada: foi dita na mesma.
         assert_eq!(palavras_na_linha_do_tempo(&p), ditas);
         // Dividir e trocar a ordem leva a correcção atrás.

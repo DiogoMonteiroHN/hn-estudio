@@ -1,4 +1,4 @@
-# Formato do projecto do HN Estúdio — versão 1
+# Formato do projecto do HN Estúdio — versões 1 e 2
 
 Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (Rust, a fonte) e
 `src/ecras/corte/projecto.ts` (tipos do ecrã). **Quem mudar o formato muda os dois e este documento no mesmo commit.**
@@ -19,7 +19,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 - **Tempos em milissegundos inteiros** (campos `_ms`). Nada de segundos com vírgula.
 - O que não se sabe é `null`, nunca um valor inventado.
 - `formato` é sempre `"hn-estudio-projecto"`; um JSON sem isto é recusado.
-- `versao` é a do formato (hoje **1**). Um ficheiro com versão maior é recusado («actualiza o HN Estúdio»).
+- `versao` é a do formato: **1**, ou **2** se o corte tiver hesitações («hum»), que um editor mais antigo não lê. Um ficheiro com versão maior é recusado («actualiza o HN Estúdio»).
   Campos **novos** entram com valor por omissão e **sem** subir a versão; só se sobe quando um campo muda de
   significado, com a migração escrita em `projecto::de_json`.
 - Ao abrir e ao gravar o projecto é validado: ids de brutos e clips únicos, cada clip e sugestão aponta para um bruto
@@ -32,7 +32,7 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 | Campo | Tipo | O que é |
 |---|---|---|
 | `formato` | texto | `"hn-estudio-projecto"` |
-| `versao` | número | versão do formato (1) |
+| `versao` | número | versão do formato (1 ou 2) |
 | `id` | texto | UUID v4 do projecto |
 | `criado_em`, `gravado_em` | texto | RFC 3339 UTC |
 | `revisao` | número | sobe a cada gravação |
@@ -85,7 +85,7 @@ um bruto novo entra no fim (`src-tauri/src/corte/edicao.rs`).
 A faixa `m1` «Música» (criada quando o Davi escolhe uma música) não tem clips: toca desde o início da linha do tempo
 até ao fim (ou até acabar o ficheiro). Campos: `caminho` (ficheiro no computador — o repositório nunca leva músicas),
 `nome`, `duracao_ms`, `inicio_no_ficheiro_ms` (0), `volume_db` (−10, em relação à voz; nunca acima de 0), `entrada_ms` (1000, entrada suave),
-`saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa debaixo da voz — aproximado, depende do volume da voz)
+`saida_ms` (2000, saída suave), `baixar_db` (12, quanto baixa enquanto se fala)
 e `subir_db` (8, quanto sobe onde ninguém fala durante 3 s ou mais; 0 = não sobe; nunca passa a voz, e numa aula não se faz).
 Campo novo com `#[serde(default)]`: a versão do formato não sobe. A mistura (`corte::musica`) baixa a música debaixo
 da voz e o volume final continua a −14 LUFS com a música incluída.
@@ -103,7 +103,7 @@ o som inteiro de cada bruto uma vez, na cache das cópias, e o visor e a exporta
   pelo `silencedetect` do ffmpeg; as pausas sugeridas saem daqui porque os tempos por palavra do whisper.cpp são
   imprecisos), e `claude` (`null`, ou `modelo`, `takes[]` com `inicio_ms`/`fim_ms`/`motivo`, `inicios_legenda_ms[]`,
   `correccoes`, `alteracoes[]` com `inicio_ms`/`antes`/`depois` — o que o Claude propôs sobre o texto; as correcções já estão aplicadas em `palavras`, tempos intactos).
-- `sugestoes[]`: `id`, `tipo` (`pausa`, `take_repetido` ou `plano`: um plano, ou parte dele, que a IA deixou de fora), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
+- `sugestoes[]`: `id`, `tipo` (`pausa`, `hesitacao`: um «hum» com o silêncio à volta, `take_repetido` ou `plano`: um plano, ou parte dele, que a IA deixou de fora), `bruto_id`, `inicio_ms`/`fim_ms` (no bruto — o trecho a
   tirar), `motivo` (texto para o ecrã), `estado` (`pendente`, `aceite`, `recusada`). A IA pode
   aceitá-las ao montar; cada uma fica ligada à escolha que a explica (`ia.decisoes`) e **desfaz-se**.
 
@@ -171,6 +171,8 @@ tocam, e com `editada_a_mao` só a pedido. O vídeo final só depende do que fic
 entra com força) contam-se com as batidas (`src-tauri/src/ritmo/partes.rs`), em tempos do ficheiro da música. Num vídeo de publicidade servem para
 escolher `musica.inicio_no_ficheiro_ms`, para a entrada mais forte cair no primeiro instante da gama ou, se não der, no logótipo
 (`src-tauri/src/ritmo/entrada.rs`): anda a música, e cada corte só uns centésimos de segundo, para ficar em cima da batida dele.
+`remate` (`ms`, `cauda_ms`: o último golpe da música e quanto fica a soar; falta se ela desaparece devagar ou corta a meio) serve para o mesmo nos
+outros vídeos: o golpe cai quando entra o cartão ou no fim, e `musica.saida_ms` encurta para não o apagar.
 `inicio_por` diz quem escolheu o início: `montagem`, ou `davi`, e aí só se mexe a pedido; se não está no ficheiro, um início diferente de 0 é do Davi.
 Campos novos com `#[serde(default)]`: a versão do formato não sobe.
 

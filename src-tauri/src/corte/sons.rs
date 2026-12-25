@@ -144,8 +144,10 @@ pub fn antes_do_volume(p: &Projecto, fundo: Option<f64>, k: usize, duracao_ms: i
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SonsNoVisor {
     pub caminho: String,
-    /// Ganho a dar à pista: o visor toca o som da câmara como foi gravado.
+    /// Ganho a dar à pista para ficar certa ao lado do som da câmara, tratado ou não, que o visor toca sem lhe mexer no volume.
     pub ganho_db: f64,
+    /// O que se junta a esse ganho enquanto o visor toca o som de origem (`musica::MusicaNoVisor::antes_db`).
+    pub antes_db: f64,
     /// Trechos com voz por cima (ms), onde o resto baixa `baixar_db`.
     pub vozes: Vec<(i64, i64)>,
     pub baixar_db: f64,
@@ -153,13 +155,13 @@ pub struct SonsNoVisor {
 
 pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<SonsNoVisor>, String> {
     let Some(f) = pista(pasta, p)? else { return Ok(None) };
-    // Com fala, o fundo é a voz como foi gravada; sem fala, a música (que o visor põe à referência) ou o som da câmara.
+    // Com fala, o fundo é a voz como se ouve no visor; sem fala, a música (que o visor põe à referência) ou o som da câmara.
     let fundo = match musica::e_voz(musica::voz_nas_copias(pasta, p)?) {
         Some(v) => v,
         None if musica::musica_do_projecto(p).is_some() => REFERENCIA_LUFS,
         None => camara(pasta, p)?.unwrap_or(REFERENCIA_LUFS),
     };
-    Ok(Some(SonsNoVisor { caminho: f.display().to_string(), ganho_db: fundo - REFERENCIA_LUFS, vozes: vozes(p), baixar_db: BAIXAR_DB }))
+    Ok(Some(SonsNoVisor { caminho: f.display().to_string(), ganho_db: fundo - REFERENCIA_LUFS, antes_db: musica::antes_do_tratamento(pasta, p)?, vozes: vozes(p), baixar_db: BAIXAR_DB }))
 }
 
 /// Volume do som da câmara nas cópias dos brutos usados: o do mais alto.

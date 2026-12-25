@@ -1,7 +1,7 @@
 // O que se ouve no vídeo é a voz dele, ou conversa de quem filma? Só funções puras. O mesmo que `conversa_de_fundo`, em `corte/legendas.rs`: é ele que
 // manda nas legendas e na música; isto é para o ecrã dizer o mesmo.
 import { clipsDeVideo, comoSeOuve, duracaoDoClip } from "../corte/edicao.ts";
-import type { Clip, Palavra, Projecto } from "../corte/projecto";
+import type { Bruto, Clip, Palavra, Projecto } from "../corte/projecto";
 
 /** Com esta parte do ficheiro a ser falada, é uma explicação. */
 const E_A_VOZ = 0.25;
@@ -29,7 +29,7 @@ export function explica(p: Projecto, bruto_id: string): boolean {
   });
 }
 
-function eDeFundo(p: Projecto, c: Clip): boolean {
+function eDeFundo(p: Projecto, c: Pick<Clip, "bruto_id" | "entrada_ms" | "saida_ms">): boolean {
   const como = p.ia.percebido?.brutos.find((b) => b.bruto_id === c.bruto_id)?.como ?? "";
   return (
     TAMBEM_SEM_VOZ.includes(p.objectivo.codigo || "outro") &&
@@ -40,10 +40,13 @@ function eDeFundo(p: Projecto, c: Clip): boolean {
   );
 }
 
+/** Este ficheiro só tem conversa de quem filma: a voz dele não se leva à altura das outras. O mesmo que `voz_de`, em `corte/som.rs`. */
+export const soConversa = (p: Projecto, b: Bruto): boolean => eDeFundo(p, { bruto_id: b.id, entrada_ms: 0, saida_ms: b.media.duracao_ms });
+
 /** Decide-se pela fala inteira, e não por cada bocado dela: um plano por cima não muda o que se ouve. */
 const falas = (p: Projecto): Clip[] => comoSeOuve(clipsDeVideo(p));
 
-/** O que se diz no vídeo a quem o vê: é o que sai nas legendas. */
+/** O que se diz no vídeo a quem o vê: é o que sai nas legendas, menos os «hum» (`palavras_das_legendas`, em `corte/legendas.rs`). */
 export function ditasNoVideo(p: Projecto): Palavra[] {
   return falas(p).flatMap((c) => {
     const ditas = (p.corte.transcricoes.find((t) => t.bruto_id === c.bruto_id)?.palavras ?? []).filter((w) => (w.inicio_ms + w.fim_ms) / 2 >= c.entrada_ms && (w.inicio_ms + w.fim_ms) / 2 < c.saida_ms);

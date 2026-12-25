@@ -115,6 +115,8 @@ fn limites() -> Vec<f64> {
 struct Novidade {
     toda: Vec<f64>,
     graves: Vec<f64>,
+    /// A subida como se mediu, sem lhe tirar a média nem a pôr à escala.
+    crua: Vec<f64>,
     /// Quanto sobem os ataques mais fortes (1 % dos fotogramas), antes de normalizar.
     ataques: f64,
 }
@@ -161,7 +163,7 @@ fn novidade(x: &[f32]) -> Novidade {
     let mut ordem = toda.clone();
     ordem.sort_by(f64::total_cmp);
     let ataques = ordem.get(n * 99 / 100).copied().unwrap_or(0.0);
-    Novidade { toda: normalizar(&toda), graves: normalizar(&baixos), ataques }
+    Novidade { graves: normalizar(&baixos), ataques, crua: toda.clone(), toda: normalizar(&toda) }
 }
 
 /// Tira a média de 1 s à volta (a música cresce e acalma), fica só o que sobe, e desvio-padrão 1.
@@ -193,6 +195,18 @@ fn alisar(v: &[f64], sigma: f64) -> Vec<f64> {
     let total: f64 = g.iter().sum();
     (0..v.len() as i64)
         .map(|i| (-r..=r).zip(&g).filter_map(|(d, g)| v.get(usize::try_from(i + d).ok()?).map(|x| x * g)).sum::<f64>() / total)
+        .collect()
+}
+
+/// Os ataques, um a um: quando (s) e com que força.
+pub(super) fn ataques(x: &[f32]) -> Vec<(f64, f64)> {
+    const LADO: usize = 12;
+    // Com o volume que se ouve, e não o da janela: para as batidas, um toque leve e um golpe valem quase o mesmo; aqui não.
+    let x: Vec<f32> = x.iter().map(|a| a / (JANELA / 4) as f32).collect();
+    let v = alisar(&novidade(&x).crua, 2.0);
+    (LADO..v.len().saturating_sub(LADO))
+        .filter(|i| v[*i] > 0.01 && v[i - LADO..=i + LADO].iter().all(|x| *x <= v[*i]))
+        .map(|i| (i as f64 / FPS, v[i]))
         .collect()
 }
 

@@ -1,7 +1,7 @@
 //! Faixa «Música»: um ficheiro escolhido pelo Davi, com volume, entrada e saída suaves, que baixa debaixo da voz.
 //!
-//! Regra (docs/regras-de-edicao.md): **a voz fica sempre por cima**. A música é comprimida pela voz
-//! (`sidechaincompress`): quando há fala, desce cerca de `baixar_db`; nas pausas volta ao volume dela.
+//! Regra (docs/regras-de-edicao.md): **a voz fica sempre por cima**. Debaixo de cada frase a música desce `baixar_db`: já lá está
+//! quando a palavra começa, e fica em baixo nas pausas curtas (`curva`); numa pausa a sério volta ao volume dela.
 //! O volume final (−14 LUFS) aplica-se DEPOIS da mistura, por isso já conta com a música.
 //! Quando ninguém fala durante uns segundos, a música sobe para junto da voz e volta a descer antes da palavra seguinte (`onde_sobe`).
 //!
@@ -23,9 +23,6 @@ pub const ID_DA_FAIXA: &str = "m1";
 
 /// Volume a que se põem a voz e a música antes de misturar.
 pub const REFERENCIA_LUFS: f64 = -14.0;
-/// Uma voz a −14 LUFS anda pelos −17 dBFS (RMS por canal); a música começa a descer acima do limiar.
-const VOZ_TIPICA_DB: f64 = -17.0;
-const LIMIAR_DB: f64 = -40.0;
 /// Limites que garantem a voz por cima, mesmo com um projecto mexido à mão: nunca acima da voz, e desce sempre.
 const VOLUME_MAXIMO_DB: f64 = 0.0;
 const BAIXAR_DB: (f64, f64) = (6.0, 20.0);
@@ -35,6 +32,10 @@ const SOBE_DESDE_MS: i64 = 3000;
 const SUBIR_MS: i64 = 600;
 const DESCER_MS: i64 = 400;
 const ANTES_DA_FALA_MS: i64 = 200;
+/// Entre duas frases com menos do que isto pelo meio, a música fica em baixo: descer e voltar a subir a cada pausa ouve-se como a música a respirar.
+const CALMA_MS: i64 = 2000;
+/// O mesmo antes da primeira palavra e depois da última, onde só há uma mudança.
+pub(crate) const CALMA_NAS_PONTAS_MS: i64 = 1200;
 const SUBIR_DB: (f64, f64) = (0.0, 12.0);
 /// Abaixo disto não é voz: a transcrição às vezes inventa palavras em ruído da sala.
 const VOZ_MINIMA_LUFS: f64 = -48.0;
@@ -184,6 +185,44 @@ pub fn onde_sobe(p: &Projecto, fala: &[(i64, i64)], duracao_ms: i64) -> Vec<(i64
     de.zip(ate).filter(|(de, ate)| (*ate).min(duracao_ms) - (*de).max(0) >= SOBE_DESDE_MS - ANTES_DA_FALA_MS).collect()
 }
 
+/// Como a música anda por baixo de quem fala: onde desce e onde sobe. A mesma no visor e na exportação.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Curva {
+    /// Onde fica em baixo; a descida acaba `ANTES_DA_FALA_MS` antes e a subida começa no fim.
+    pub fala: Vec<(i64, i64)>,
+    pub sobe: Vec<(i64, i64)>,
+}
+
+/// Desce pelas palavras, que já se sabe onde estão, e não pelo barulho: um compressor ia atrás de cada sílaba e de cada pancada na mesa, e
+/// começava a descer com a palavra já dita.
+pub fn curva(p: &Projecto, duracao_ms: i64) -> Curva {
+    let fala = trechos_de_fala(&super::legendas::palavras_na_linha_do_tempo(p), duracao_ms);
+    Curva { sobe: onde_sobe(p, &fala, duracao_ms), fala: com_calma(&fala, duracao_ms) }
+}
+
+fn com_calma(fala: &[(i64, i64)], duracao_ms: i64) -> Vec<(i64, i64)> {
+    let mut v: Vec<(i64, i64)> = Vec::new();
+    for &(i, f) in fala {
+        match v.last_mut() {
+            Some(u) if i - u.1 < CALMA_MS => u.1 = f,
+            _ => v.push((i, f)),
+        }
+    }
+    if let Some(x) = v.first_mut().filter(|x| x.0 < CALMA_NAS_PONTAS_MS) {
+        x.0 = -SUBIR_MS;
+    }
+    if let Some(x) = v.last_mut().filter(|x| duracao_ms - x.1 < CALMA_NAS_PONTAS_MS) {
+        x.1 = duracao_ms + SUBIR_MS;
+    }
+    v
+}
+
+/// De 0 a 1 em cada trecho, com `entra` para lá chegar e `sai` para voltar. Os trechos não se tocam: a soma é o que se ouve naquele instante.
+fn rampas(trechos: impl Iterator<Item = (i64, i64)>, entra: i64, sai: i64) -> String {
+    let v: Vec<String> = trechos.map(|(i, f)| format!("clip(min((t-{})/{},({}-t)/{}),0,1)", seg(i), seg(entra), seg(f), seg(sai))).collect();
+    if v.is_empty() { "0".into() } else { v.join("+") }
+}
+
 /// Quanto sobe, para nunca passar a voz.
 fn quanto_sobe(m: &Musica, abaixo_db: f64) -> f64 {
     m.subir_db.clamp(SUBIR_DB.0, SUBIR_DB.1).min(-abaixo_db).max(0.0)
@@ -207,17 +246,16 @@ pub(crate) fn volume_na_peca(m: &Musica, lufs: Option<f64>, com_voz: bool, voz_d
 
 /// O que vai entre o som dos clips e o volume final: `[ac]` + isto + `loudnorm…`. `k` = entrada da música no ffmpeg.
 /// `acaba` = de quando a quando a música desce para acabar antes do fim do vídeo (`ritmo::momentos::acaba`), em vez da saída suave dela.
-/// `sobe`: onde ninguém fala (`onde_sobe`).
 #[allow(clippy::too_many_arguments)]
-pub fn antes_do_volume(m: &Musica, medidas: Medidas, voz_db: f64, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>, sobe: &[(i64, i64)]) -> String {
+pub fn antes_do_volume(m: &Musica, medidas: Medidas, voz_db: f64, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>, curva: &Curva) -> String {
     let m = &com_a_voz(m, medidas.camara, voz_db);
-    format!("anull[voz];{};[com_musica]", mistura(m, medidas, k, duracao_ms, acaba, sobe, "voz", "com_musica"))
+    format!("anull[voz];{};[com_musica]", mistura(m, medidas, k, duracao_ms, acaba, curva, "voz", "com_musica"))
 }
 
 /// Pedaço do grafo: junta a música (entrada `k` do ffmpeg) à voz `[voz]` e devolve `[saida]`, com a duração da voz.
 /// `duracao_ms` = duração da linha do tempo. O `loudnorm` do volume final vem a seguir a `[saida]`.
 #[allow(clippy::too_many_arguments)]
-fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>, sobe: &[(i64, i64)], voz: &str, saida: &str) -> String {
+fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, acaba: Option<(i64, i64)>, curva: &Curva, voz: &str, saida: &str) -> String {
     let (inicio, toca) = trecho(m, acaba.map_or(duracao_ms, |a| a.1.min(duracao_ms)));
     let abaixo = m.volume_db.min(VOLUME_MAXIMO_DB);
     let (ganho_camara, ganho_musica) = match medidas.camara {
@@ -234,11 +272,12 @@ fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, acaba: Optio
         seg(inicio + toca),
         ganho_musica
     );
-    let sobe_db = if matches!(medidas.camara, SomDaCamara::Voz(_)) { quanto_sobe(m, abaixo) } else { 0.0 };
-    if sobe_db > 0.0 && !sobe.is_empty() {
-        // Os trechos não se tocam: a soma é o que está a subir naquele instante, de 0 a 1. Aos bocadinhos, para o volume não andar aos degraus.
-        let quanto: Vec<String> = sobe.iter().map(|&(i, f)| format!("clip(min((t-{})/{},({}-t)/{}),0,1)", seg(i), seg(SUBIR_MS), seg(f), seg(DESCER_MS))).collect();
-        f.push_str(&format!(",asetnsamples=n=512:p=0,volume='pow(10,{:.3}*({}))':eval=frame", sobe_db / 20.0, quanto.join("+")));
+    if matches!(medidas.camara, SomDaCamara::Voz(_)) && !curva.fala.is_empty() {
+        let desce = rampas(curva.fala.iter().map(|(i, f)| (i - ANTES_DA_FALA_MS - DESCER_MS, f + SUBIR_MS)), DESCER_MS, SUBIR_MS);
+        let sobe = rampas(curva.sobe.iter().copied(), SUBIR_MS, DESCER_MS);
+        let (baixar, subir) = (m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1), quanto_sobe(m, abaixo));
+        // Aos bocadinhos, para o volume não andar aos degraus.
+        f.push_str(&format!(",asetnsamples=n=512:p=0,volume='pow(10,({subir:.3}*({sobe})-{baixar:.3}*({desce}))/20)':eval=frame"));
     }
     if entrada > 0 {
         f.push_str(&format!(",afade=t=in:st=0:d={}", seg(entrada)));
@@ -249,20 +288,7 @@ fn mistura(m: &Musica, medidas: Medidas, k: usize, duracao_ms: i64, acaba: Optio
     // Silêncio até ao fim da linha do tempo, se o ficheiro acabar antes.
     f.push_str(&format!(",apad=whole_dur={}[mus]", seg(duracao_ms)));
 
-    if matches!(medidas.camara, SomDaCamara::SemFala(_)) {
-        return format!(
-            "{f};[{voz}]volume={ganho_camara:.2}dB[camara];[camara][mus]amix=inputs=2:duration=first:normalize=0[{saida}]"
-        );
-    }
-    // Compressor: redução = (voz − limiar) × (1 − 1/ratio) ⇒ ratio que dá `baixar` com uma voz típica.
-    let baixar = m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1);
-    let ratio = 1.0 / (1.0 - baixar / (VOZ_TIPICA_DB - LIMIAR_DB));
-    let limiar = 10f64.powf(LIMIAR_DB / 20.0);
-    format!(
-        "{f};[{voz}]volume={ganho_camara:.2}dB,asplit=2[voz_m][voz_c];\
-         [mus][voz_c]sidechaincompress=threshold={limiar:.5}:ratio={ratio:.2}:attack=20:release=400:detection=rms[mus_b];\
-         [voz_m][mus_b]amix=inputs=2:duration=first:normalize=0[{saida}]"
-    )
+    format!("{f};[{voz}]volume={ganho_camara:.2}dB[camara];[camara][mus]amix=inputs=2:duration=first:normalize=0[{saida}]")
 }
 
 /// Lê o ficheiro escolhido pelo Davi (duração e valores por omissão).
@@ -279,9 +305,11 @@ pub async fn musica_ler(caminho: String) -> Result<Musica, String> {
 pub struct MusicaNoVisor {
     /// Cópia leve na cache das cópias (o único sítio que o ecrã pode abrir).
     pub caminho: String,
-    /// Ganho a dar à cópia para ficar certa ao lado do som da câmara, que o visor toca como foi gravado.
+    /// Ganho a dar à cópia para ficar certa ao lado do som da câmara, tratado ou não, que o visor toca sem lhe mexer no volume.
     pub ganho_db: f64,
-    /// Trechos com fala na linha do tempo (ms), onde a música desce `baixar_db`. Vazio = peça sem fala.
+    /// O que se junta a esse ganho em «Som antes», e enquanto o som se trata: a voz de origem pode estar mais alta ou mais baixa.
+    pub antes_db: f64,
+    /// Onde a música fica `baixar_db` mais baixa, como em `Curva::fala` (ms). Vazio = peça sem fala.
     pub fala: Vec<(i64, i64)>,
     pub baixar_db: f64,
     /// Onde sobe `subir_db`, com a subida e a descida lá dentro (`onde_sobe`).
@@ -350,12 +378,20 @@ pub(crate) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
     if let Some(v) = trancar().get_or_insert_with(HashMap::new).get(&chave) {
         return *v;
     }
-    let r = ferramentas::comando("ffmpeg")
-        .args(["-hide_banner", "-nostats", "-nostdin", "-i"])
-        .arg(ficheiro)
-        .args(["-filter_complex", grafo, "-map", "[aout]", "-f", "null", "-"])
-        .output()
-        .ok()?;
+    let mut c = ferramentas::comando("ffmpeg");
+    c.args(["-hide_banner", "-nostats", "-nostdin", "-i"]).arg(ficheiro);
+    // As pausas de uma aula de mais de uma hora não cabem na linha de comando do Windows (`exportar::com_filtro`).
+    let num_ficheiro = (grafo.len() >= super::exportar::FILTRO_COMPRIDO).then(|| super::exportar::Parcial(std::env::temp_dir().join(format!("hn-medir-{}.txt", crate::projecto::novo_id()))));
+    match &num_ficheiro {
+        Some(f) => {
+            std::fs::write(&f.0, grafo).ok()?;
+            c.arg("-/filter_complex").arg(&f.0);
+        }
+        None => {
+            c.args(["-filter_complex", grafo]);
+        }
+    }
+    let r = c.args(["-map", "[aout]", "-f", "null", "-"]).output().ok()?;
     let t = String::from_utf8_lossy(&r.stderr);
     let v = t.rfind('{').zip(t.rfind('}')).and_then(|(i, f)| serde_json::from_str::<serde_json::Value>(t.get(i..=f)?).ok());
     let v = v.and_then(|j| j["input_i"].as_str()?.parse::<f64>().ok()).filter(|v| v.is_finite());
@@ -368,6 +404,18 @@ pub(crate) fn medir(ficheiro: &Path, grafo: &str) -> Option<f64> {
 /// Volume da voz nas cópias dos brutos da linha do tempo, só onde há palavras (média pesada pela duração da fala). A conversa de quem filma não
 /// conta, como na exportação.
 pub(crate) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, String> {
+    voz(pasta, p, true)
+}
+
+/// Quanto a voz estava acima (ou abaixo) do que o tratamento do som a pôs. 0 = nada tratado, ou ninguém a falar.
+pub(crate) fn antes_do_tratamento(pasta: &Path, p: &Projecto) -> Result<f64, String> {
+    if !super::som::trata(&p.som) {
+        return Ok(0.0);
+    }
+    Ok(e_voz(voz(pasta, p, false)?).zip(voz(pasta, p, true)?).map_or(0.0, |(era, fica)| era - fica))
+}
+
+fn voz(pasta: &Path, p: &Projecto, tratada: bool) -> Result<Option<f64>, String> {
     let usados = com_voz_no_video(p);
     let (mut potencia, mut tempo) = (0.0, 0.0);
     for b in p.brutos.iter().filter(|b| usados.contains(b.id.as_str()) && b.media.audio.is_some()) {
@@ -375,6 +423,8 @@ pub(crate) fn voz_nas_copias(pasta: &Path, p: &Projecto) -> Result<Option<f64>, 
         let Some(so_fala) = so_a_fala(&t.palavras, b.media.duracao_ms) else { continue };
         let c = super::copias::fazer(pasta, b, &|_| {})?;
         if let Some(v) = medir(Path::new(&c.caminho), &format!("[0:a]{so_fala}loudnorm=print_format=json[aout]")) {
+            // Com o som tratado, o visor toca-a ao volume das outras.
+            let v = if tratada { super::som::volume_da_voz(&p.som, b, super::som::voz_de(p, b), v) } else { v };
             let ms: i64 = trechos_de_fala(&t.palavras, b.media.duracao_ms).iter().map(|(i, f)| f - i).sum();
             potencia += 10f64.powf(v / 10.0) * ms as f64;
             tempo += ms as f64;
@@ -390,7 +440,7 @@ fn com_voz_no_video(p: &Projecto) -> std::collections::BTreeSet<&str> {
     faixa.iter().flat_map(|f| &f.clips).filter(dita).filter(|c| !super::legendas::conversa_de_fundo(p, &c.bruto_id, c.entrada_ms, c.saida_ms)).map(|c| c.bruto_id.as_str()).collect()
 }
 
-/// O volume a que se ouve a peça no visor (LUFS), que toca os brutos como foram gravados: o da voz; sem fala, o da música
+/// O volume a que se ouve a peça no visor (LUFS), que não mexe no volume dos brutos: o da voz; sem fala, o da música
 /// (que aí vai à referência) ou o do som da câmara.
 pub fn volume_no_visor(pasta: &Path, p: &Projecto) -> Result<f64, String> {
     if let Some(v) = e_voz(voz_nas_copias(pasta, p)?) {
@@ -421,19 +471,22 @@ pub fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<MusicaNoVisor>,
     if duracao_ms <= 0 {
         return Ok(None);
     }
+    // A música toca até ao fim do cartão, como na exportação.
+    let duracao_ms = duracao_ms + crate::motion::fecho_ms(p);
     let caminho = copia(pasta, m, &p.som.musica)?;
     let acaba = crate::ritmo::momentos::acaba(p);
     let volume = medir(&caminho, &grafo_da_medida(m, acaba.map_or(duracao_ms, |a| a.1))).unwrap_or(REFERENCIA_LUFS);
-    let fala = trechos_de_fala(&super::legendas::palavras_na_linha_do_tempo(p), duracao_ms);
+    let Curva { fala, sobe } = curva(p, duracao_ms);
     let voz = if fala.is_empty() { None } else { e_voz(voz_nas_copias(pasta, p)?) };
     Ok(Some(MusicaNoVisor {
         caminho: caminho.display().to_string(),
-        // O visor não mexe no som da câmara: a música é que se ajusta à voz como ela foi gravada.
+        antes_db: if voz.is_some() { antes_do_tratamento(pasta, p)? } else { 0.0 },
+        // O visor não mexe no som da câmara: a música é que se ajusta à voz como ela lá está.
         ganho_db: match voz {
             Some(v) => v + abaixo_da_voz(m.volume_db, p.som.voz_db) - volume,
             None => REFERENCIA_LUFS - volume,
         },
-        sobe: if voz.is_some() { onde_sobe(p, &fala, duracao_ms) } else { vec![] },
+        sobe: if voz.is_some() { sobe } else { vec![] },
         subir_db: quanto_sobe(m, abaixo_da_voz(m.volume_db, p.som.voz_db)),
         fala: if voz.is_some() { fala } else { vec![] },
         baixar_db: m.baixar_db.clamp(BAIXAR_DB.0, BAIXAR_DB.1),
@@ -485,7 +538,7 @@ mod testes {
         ffmpeg(&["-f", "lavfi", "-i", "sine=f=300:r=48000:d=10.65", "-ac", "2", voz.to_str().unwrap()]);
         for (duracao, camara) in [(30, SomDaCamara::Voz(-20.0)), (4, SomDaCamara::Voz(-20.0)), (30, SomDaCamara::SemFala(None))] {
             ffmpeg(&["-f", "lavfi", "-i", &format!("sine=f=5000:r=44100:d={duracao}"), mus.to_str().unwrap()]);
-            let g = antes_do_volume(&musica(&mus, duracao * 1000), Medidas { camara, musica: Some(-20.0) }, 0.0, 1, 10_650, None, &[]);
+            let g = antes_do_volume(&musica(&mus, duracao * 1000), Medidas { camara, musica: Some(-20.0) }, 0.0, 1, 10_650, None, &Curva { fala: vec![(2000, 5000)], sobe: vec![] });
             let ambiente = crate::ritmo::desenho::juntar(0, "ambiente");
             let g = format!("[0:a]{ambiente}{g}volume=0dB,aresample=192000,alimiter=limit=0.8:level=false,aresample=48000[o]");
             ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[o]", "-c:a", "pcm_s16le", sai.to_str().unwrap()]);
@@ -506,6 +559,11 @@ mod testes {
         t.rsplit("I:").next().unwrap().split_whitespace().next().unwrap().parse().unwrap()
     }
 
+    /// Só desce debaixo da «voz» de `sons`.
+    fn aos_4() -> Curva {
+        Curva { fala: vec![(4000, 8100)], sobe: vec![] }
+    }
+
     fn medidas(voz: &Path, mus: &Path) -> Medidas {
         Medidas { camara: SomDaCamara::Voz(lufs(voz)), musica: Some(lufs(mus)) }
     }
@@ -524,7 +582,7 @@ mod testes {
     fn baixa_debaixo_da_voz_e_entra_e_sai_suave() {
         let (pasta, voz, mus) = sons("baixar");
         let out = pasta.join("mistura.wav");
-        let g = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, &[], "0:a", "s");
+        let g = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, &aos_4(), "0:a", "s");
         ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
         let (sozinha, com_voz, depois) = (musica_em(&out, 2.0, 3.8), musica_em(&out, 5.0, 7.8), musica_em(&out, 9.2, 9.9));
         let desceu = sozinha - com_voz;
@@ -552,7 +610,7 @@ mod testes {
         let out = pasta.join("m.wav");
         let mede = |subir_db: f64, volume_db: f64| {
             let m = Musica { subir_db, volume_db, ..musica(&mus, 20_000) };
-            let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, None, &[(-600, 3800), (8100, 12_400)], "0:a", "s");
+            let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, None, &Curva { sobe: vec![(-600, 3800), (8100, 12_400)], ..aos_4() }, "0:a", "s");
             ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
             [musica_em(&out, 2.0, 3.3), musica_em(&out, 5.0, 7.8), musica_em(&out, 9.2, 9.9)]
         };
@@ -565,10 +623,29 @@ mod testes {
     }
 
     #[test]
+    fn a_musica_fica_calma_nas_pausas_curtas() {
+        assert_eq!(com_calma(&[(3000, 5000), (6500, 8000), (10_000, 11_000)], 20_000), [(3000, 8000), (10_000, 11_000)], "1,5 s juntam-se, 2 s não");
+        assert_eq!(com_calma(&[(900, 5000), (8000, 11_000)], 12_000), [(-600, 5000), (8000, 12_600)], "nas pontas não vale a pena mudar");
+        assert_eq!(com_calma(&[], 12_000), []);
+        // Duas frases com 1,2 s pelo meio, e uma pancada na mesa muito depois: só as frases a fazem descer.
+        let (pasta, _, mus) = sons("calma");
+        let (voz, out) = (pasta.join("frases.wav"), pasta.join("m.wav"));
+        ffmpeg(&["-f", "lavfi", "-i", "sine=f=300:d=14:r=48000,volume='if(between(t,3,5)+between(t,6.2,8),0.5*gt(sin(2*PI*3*t),-0.3),if(between(t,12,12.4),2,0))':eval=frame", "-ac", "2", voz.to_str().unwrap()]);
+        let curva = Curva { fala: com_calma(&[(2900, 5100), (6100, 8100)], 14_000), sobe: vec![] };
+        let g = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 14_000, None, &curva, "0:a", "s");
+        ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
+        let livre = musica_em(&out, 1.2, 2.2);
+        let em_baixo: Vec<f64> = [(2.75, 3.0), (3.2, 3.6), (4.0, 4.8), (5.2, 6.1), (6.5, 7.8)].iter().map(|(a, b)| livre - musica_em(&out, *a, *b)).collect();
+        assert!(em_baixo.iter().all(|d| (d - 12.0).abs() < 1.5), "12 dB, já antes da palavra e também entre as frases: {em_baixo:?}");
+        assert!((livre - musica_em(&out, 11.9, 12.5)).abs() < 1.5, "a pancada não a baixa");
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
     fn volume_final_a_menos_14_com_a_musica() {
         let (pasta, voz, mus) = sons("lufs");
         let out = pasta.join("final.wav");
-        let base = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, &[], "0:a", "s");
+        let base = mistura(&musica(&mus, 20_000), medidas(&voz, &mus), 1, 12_000, None, &aos_4(), "0:a", "s");
         // As mesmas duas passagens do exportar.rs: medir e aplicar.
         let entradas = ["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex"];
         let g1 = format!("{base};[s]loudnorm=I=-14:TP=-1:LRA=11:print_format=json[o]");
@@ -591,7 +668,7 @@ mod testes {
         let out = pasta.join("m.wav");
         let mut m = musica(&mus, 20_000);
         m.inicio_no_ficheiro_ms = 17_000; // só sobram 3 s de música para 12 s de vídeo
-        let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, None, &[], "0:a", "s");
+        let g = mistura(&m, medidas(&voz, &mus), 1, 12_000, None, &aos_4(), "0:a", "s");
         ffmpeg(&["-i", voz.to_str().unwrap(), "-i", mus.to_str().unwrap(), "-filter_complex", &g, "-map", "[s]", out.to_str().unwrap()]);
         assert!((ler(&out).unwrap().duracao_ms - 12_000).abs() < 60);
         assert!(musica_em(&out, 9.0, 11.0) < -70.0, "a música já acabou");
@@ -820,6 +897,18 @@ mod testes {
         let voz_gravada = lufs(&pasta.join("C0001.MP4"));
         let musica = lufs(Path::new(&v.caminho)) + v.ganho_db;
         assert!((voz_gravada - 10.0 - musica).abs() < 1.5, "voz {voz_gravada}, música {musica}");
+        // Com o som por tratar, «antes» e «depois» são o mesmo. Tratado, a voz sobe ou desce, e a música vai com ela.
+        assert_eq!(v.antes_db, 0.0);
+        let mut q = p.clone();
+        q.som.realcar = true;
+        let t = para_o_visor(&cache, &q).unwrap().unwrap();
+        assert!((t.ganho_db + t.antes_db - v.ganho_db).abs() < 0.01 && t.antes_db.abs() > 1.0, "{t:?}");
+        // O cartão do fim conta: a música sobe por baixo dele, como na exportação.
+        q.motion.fecho.ligado = true;
+        q.motion.fecho.duracao_ms = 2000;
+        q.linha_do_tempo.faixas[0].clips[0].saida_ms = 7200;
+        let c = q.linha_do_tempo.faixas[0].clips.iter().map(|c| c.duracao_ms()).sum::<i64>();
+        assert!(para_o_visor(&cache, &q).unwrap().unwrap().fala.iter().all(|f| f.1 <= c), "não fica presa em baixo");
         // Segunda vez: a mesma cópia e nada a sobrar a meio.
         assert_eq!(para_o_visor(&cache, &p).unwrap().unwrap(), v);
         assert!(std::fs::read_dir(&cache).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("parcial")));

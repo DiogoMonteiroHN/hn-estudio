@@ -225,7 +225,7 @@ pub fn separar(p: &Projecto, id: &str) -> Projecto {
 /// As sugestões passam a ser só do que dá som; e, enquanto ninguém editou à mão, a linha do tempo monta-se outra vez.
 fn acertar_o_corte(q: &mut Projecto) {
     let regras = crate::ia::objectivo::afinacao(q);
-    q.corte.sugestoes = sugerir::sugerir(q, &regras);
+    q.corte.sugestoes = sugerir::por_decidir(q, &regras);
     if !q.linha_do_tempo.editada_a_mao {
         q.linha_do_tempo = crate::ia::por_cima::montada(q, &regras);
     }

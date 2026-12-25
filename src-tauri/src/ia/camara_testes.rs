@@ -81,6 +81,16 @@ fn uma_imagem_que_nao_presta_nao_se_escolhe() {
     assert!(texto(&p, &mesa(&p, &a()), (0, 12), None).contains("(desfocado ou tapado)"));
 }
 
+/// Com uma câmara em HDR no vídeo, não se exportava: a IA nem sabe que ela lá está. Escolhê-la à mão continua a poder-se.
+#[test]
+fn uma_camara_em_hdr_nao_se_propoe() {
+    let mut p = aula();
+    p.brutos[1].media.cor.curva = Some("hlg".into());
+    let m = mesa(&p, &a());
+    assert!(!ha_que_escolher(&m) && m.momentos.iter().all(|x| x.ve[1].is_none()));
+    assert!(aplicar(&p, &a(), &r(&[(5, 2)])).ia.decisoes.is_empty());
+}
+
 #[test]
 fn o_que_o_davi_escolheu_fica_e_o_resto_refaz_se() {
     let p = aula();

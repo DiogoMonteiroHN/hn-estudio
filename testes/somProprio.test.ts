@@ -13,7 +13,7 @@ let x: any;
 before(async () => {
   const src = (f: string) => JSON.stringify(fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url)));
   const contents = `export * from ${src("ia/acabarOVideo.ts")}; export * from ${src("ritmo/momentos.ts")}; export * from ${src("ritmo/contar.ts")}; export { edicaoDe } from ${src("corte/edicaoDoProjecto.ts")};
-    export { quantoSobe, volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/Musica.tsx")};`;
+    export { quantoDesce, quantoSobe, volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/Musica.tsx")};`;
   await build({ stdin: { contents, resolveDir: fileURLToPath(new URL("..", import.meta.url)) }, bundle: true, format: "esm", platform: "node", jsx: "automatic", define: { "import.meta.env": "{}" }, outfile: join(pasta, "x.mjs"), banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' }, loader: { ".png": "dataurl", ".svg": "dataurl", ".woff2": "dataurl", ".wasm": "dataurl" }, logLevel: "error" });
   x = await import(pathToFileURL(join(pasta, "x.mjs")).href);
 });
@@ -39,18 +39,19 @@ let responde: Record<string, (a: any) => unknown> = {};
 
 const parado = { ligado: false, texto: "", texto_2: "", inicio_ms: 0, duracao_ms: 2500, cor: null, logo_id: null, imagem: null, desenho: null };
 const musica = { caminho: "m.mp3", nome: "Música de teste", duracao_ms: 60_000, volume_db: -10, baixar_db: 8, entrada_ms: 1000, saida_ms: 1500, inicio_no_ficheiro_ms: 0 };
-const contagem = { ficheiro: "m.mp3", bpm: 120, batidas_ms: [100, 600, 1100], fortes_ms: [100], compassos: [{ ms: 100, db: -14 }], pausas_ms: [[8000, 9000]], entradas: [{ ms: 9100, forca: 12 }] };
+const contagem = { ficheiro: "m.mp3", bpm: 120, batidas_ms: [100, 600, 1100], fortes_ms: [100], compassos: [{ ms: 100, db: -14 }], pausas_ms: [[8000, 9000]], entradas: [{ ms: 9100, forca: 12 }], remate: { ms: 53_100, cauda_ms: 1500 } };
 const ritmo = { ...contagem, manda: "misto", encaixar: true, acertos: [], receita_id: null, origem: null, licenca: null, visual: {} };
 const clip = (id: string, bruto_id: string, dura: number, posicao_ms: number) => ({ id, bruto_id, entrada_ms: 0, saida_ms: dura, posicao_ms, velocidade: 1 });
 const projecto = (mais: any = {}, comMusica = true): any => ({
   id: "p", revisao: 1, gravado_em: "", peca: { titulo: "Linha Rosa · Gel Cristal", marca: null }, objectivo: { codigo: "produto", texto: "", por: "davi" },
   destino: { largura: 1080, altura: 1920, fps: 25 }, brutos: ["a", "b"].map((id) => ({ id, caminho: `${id}.mp4`, media: { duracao_ms: 20_000, audio: null } })),
-  linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", mudo: false, clips: [clip("1", "a", 6000, 0), clip("2", "b", 4000, 6000)] }, ...(comMusica ? [{ id: "m1", tipo: "audio", mudo: false, clips: [], musica }] : [])] },
+  linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", mudo: false, clips: [clip("1", "a", 6000, 0), clip("2", "b", 4000, 6000)] }, ...(comMusica ? [{ id: "m1", tipo: "audio", mudo: false, clips: [], musica: { ...musica } }] : [])] },
   ia: { planos: [], decisoes: [], frases: [], capitulos: [] }, corte: { transcricoes: [], sugestoes: [], definicoes: {} }, camadas: [], pontos: [], sons: [], gravacoes: [],
   motion: { abertura: parado, nome: parado, fecho: { ...parado, ligado: true, duracao_ms: 3000 }, pecas: [], marca: null }, imagem: { clips: [], transicoes: [], acabamento: { cena: 1 } },
   legendas: { blocos: [], textos: [], estilo: {} }, som: { voz: {}, musica: {}, voz_db: 0, limpar: "nao", realcar: false, ambiente: false }, ritmo, ...mais,
 });
-const comeco = { inicio_ms: 3100, entrada_ms: 1000, cai_em: "gama", ms: 6000 };
+const comeco = { inicio_ms: 3100, entrada_ms: 1000, saida_ms: 1500, cai_em: "gama", ms: 6000 };
+const remate = { ms: 53_100, cauda_ms: 1500 };
 const onde = { luz: { ms: 0, porque: null }, gama: { ms: 6000, porque: null }, logotipo: { ms: 10_000, porque: null }, fecho_da_musica: { ms: 10_000, porque: null } };
 beforeEach(() => {
   pedidos = [];
@@ -165,7 +166,7 @@ test("uma música por contar conta-se no clique, e os cortes vão às batidas an
 });
 
 test("num projecto contado antes de haver entradas juntam-se só elas: as batidas que o Davi acertou ficam", async () => {
-  const { compassos: _, pausas_ms: __, entradas: ___, ...antigo } = ritmo;
+  const { compassos: _, pausas_ms: __, entradas: ___, remate: ____, ...antigo } = ritmo;
   const { p } = await clique(projecto({ ritmo: { ...antigo, bpm: 60, batidas_ms: [600, 1600], fortes_ms: [600] } }));
   assert.deepEqual([p.ritmo.bpm, p.ritmo.batidas_ms, p.ritmo.fortes_ms, p.ritmo.entradas], [60, [600, 1600], [600], contagem.entradas]);
 });
@@ -190,6 +191,7 @@ test("onde ninguém fala durante uns segundos a música sobe devagar, e já est�
   // Os mesmos números do teste do motor (`sobe_onde_ninguem_fala`, em corte/musica.rs).
   const sobe = [[-600, 3800], [8100, 12_400]] as [number, number][];
   assert.deepEqual([0, 2000, 3600, 3800, 5000, 8100, 8400, 8700, 12_000].map((t) => x.quantoSobe(sobe, t)), [1, 1, 0.5, 0, 0, 0, 0.5, 1, 1]);
+  assert.deepEqual([0, 3400, 3600, 3800, 6000, 8100, 8400, 8700].map((t) => x.quantoDesce([[4000, 8100]], t)), [0, 0, 0.5, 1, 1, 1, 0.5, 0], "em baixo antes da palavra, e só sobe depois da última");
   const v = { ganho_db: -18, fala: [[4000, 8000]], baixar_db: 12, sobe, subir_db: 8, acaba: null };
   const db = (t: number, w: any = v) => Math.round(20 * Math.log10(x.volumeEm({ ...musica, entrada_ms: 0, saida_ms: 0 }, w, t, 12_000)));
   assert.deepEqual([db(2000), db(6000), db(10_000), db(10_000, { ...v, subir_db: 0 })], [-10, -30, -10, -18]);
@@ -203,7 +205,8 @@ test("no visor a música acaba onde a exportação a acaba, e o som volta a pedi
   const p = x.comMomentosNovos(projecto());
   const fecho = (m: object) => x.chaveDosMomentos({ ...p, motion: { ...p.motion, fecho: { ...p.motion.fecho, ...m } } });
   assert.ok(fecho({}) !== fecho({ duracao_ms: 2000 }) && fecho({}) !== fecho({ ligado: false }));
-  assert.equal(x.chaveDosMomentos(projecto()), "", "sem sons próprios não há nada que mude");
+  const semSons = (m: object) => x.chaveDosMomentos({ ...projecto(), motion: { ...p.motion, fecho: { ...p.motion.fecho, ...m } } });
+  assert.deepEqual([semSons({ ligado: false }), semSons({ ligado: true, duracao_ms: 2000 })], ["", "2000"], "sem sons próprios, só conta o cartão: a música toca até ao fim dele");
 });
 
 /** A música tem de entrar no instante em que entra o último plano (entrada aos 9100 do ficheiro), como em `ritmo/entrada.rs`. */
@@ -247,15 +250,93 @@ test("mudou-se um corte: a música volta a entrar com a gama no mesmo passo, sej
   }
 });
 
-test("o começo que o Davi escolheu não anda com os cortes, e num vídeo sem luz de publicidade nada se pede", async () => {
+test("o começo que o Davi escolheu não anda com os cortes", async () => {
   responde.ritmo_entrada = comAGama;
   const curtos = comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]);
-  for (const mais of [{ ritmo: { ...ritmo, inicio_por: "davi" }, som: { ...projecto().som, momentos: x.TODOS } }, { imagem: { clips: [], transicoes: [] }, ritmo: { ...ritmo, inicio_por: "montagem" } }]) {
+  for (const mais of [{ ritmo: { ...ritmo, inicio_por: "davi" }, som: { ...projecto().som, momentos: x.TODOS } }, { imagem: { clips: [], transicoes: [] }, ritmo: { ...ritmo, inicio_por: "davi" } }]) {
     disco = { ...projecto(mais), id: `p${n++}` };
     const e = x.edicaoDe(`${disco.id}.hnestudio`, disco.id);
     await e.editar("Aparar", curtos);
     assert.deepEqual([daMusica(disco).inicio_no_ficheiro_ms, pedidos.includes("ritmo_entrada")], [0, false]);
   }
+});
+
+/** Um vídeo que não é um anúncio: o último golpe da música cai no fim dele. */
+const semLuz = (mais: any = {}) => projecto({ objectivo: { codigo: "falar", texto: "", por: "davi" }, imagem: { clips: [], transicoes: [] }, ...mais });
+const comOFim = ({ projecto: p }: any) => {
+  const fim = p.linha_do_tempo.faixas[0].clips.reduce((t: number, c: any) => t + c.saida_ms - c.entrada_ms, 0) + (p.motion.fecho.ligado ? 0 : -1500);
+  return fim > 20_000
+    ? { comeco: { inicio_ms: 0, entrada_ms: 1000, saida_ms: 2000, cai_em: "principio", ms: 0 }, encaixe: null, porque: "o final da música não chega ao fim do vídeo" }
+    : { comeco: { inicio_ms: remate.ms - fim, entrada_ms: 1000, saida_ms: 1100, cai_em: "fim", ms: fim }, encaixe: null, porque: null };
+};
+
+test("fora dos anúncios, a música acaba com o vídeo; um corte ou o cartão que se tire levam-na atrás, e «Desfazer» repõe tudo", async () => {
+  responde.ritmo_entrada = comOFim;
+  const { p, feito, edicao } = await clique(semLuz());
+  const comeca = () => [daMusica(disco).inicio_no_ficheiro_ms, daMusica(disco).saida_ms, disco.ritmo.inicio_por];
+  assert.deepEqual([comeca(), p.som.momentos], [[43_100, 1100, "montagem"], undefined]);
+  assert.ok(feito.includes("A música dá o último golpe no fim do vídeo"), feito.join(" | "));
+  await edicao.editar("Aparar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+  assert.deepEqual(comeca(), [44_300, 1100, "montagem"]);
+  await edicao.editar("Sem cartão", (q: any) => ({ ...q, motion: { ...q.motion, fecho: { ...q.motion.fecho, ligado: false } } }));
+  assert.deepEqual(comeca(), [45_800, 1100, "montagem"]);
+  // Comprido de mais para o que a música ainda tem: volta a começar do princípio, com a saída suave de sempre.
+  await edicao.editar("Alongar", comClipsNovos([clip("1", "a", 19_000, 0), clip("2", "b", 9000, 19_000)]));
+  assert.deepEqual(comeca(), [0, 2000, "montagem"]);
+  // Voltou a caber: a música volta a acabar com ele.
+  await edicao.editar("Encurtar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+  assert.deepEqual(comeca(), [45_800, 1100, "montagem"]);
+  for (const nome of ["Encurtar", "Alongar", "Sem cartão", "Aparar"]) assert.equal(await edicao.andar("desfazer"), nome);
+  assert.deepEqual([comeca(), disco.motion.fecho.ligado], [[43_100, 1100, "montagem"], true], "o cartão volta com a música");
+  while (await edicao.andar("desfazer"));
+  assert.deepEqual(comeca(), [0, 1500, null]);
+});
+
+test("se à primeira o final não cabia no vídeo, volta a tentar-se quando ele muda, sem um «Desfazer» a mais", async () => {
+  responde.ritmo_entrada = comOFim;
+  const comprido = semLuz();
+  comprido.linha_do_tempo.faixas[0].clips = [clip("1", "a", 19_000, 0), clip("2", "b", 9000, 19_000)];
+  Object.assign(comprido.linha_do_tempo.faixas.find((f: any) => f.musica).musica, { saida_ms: 2000 });
+  const { p, edicao } = await clique(comprido);
+  assert.deepEqual([daMusica(p).inicio_no_ficheiro_ms, p.ritmo.inicio_por ?? null], [0, null]);
+  await edicao.editar("Encurtar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+  assert.deepEqual([daMusica(disco).inicio_no_ficheiro_ms, disco.ritmo.inicio_por], [44_300, "montagem"]);
+  assert.equal(await edicao.andar("desfazer"), "Encurtar");
+  assert.deepEqual([daMusica(disco).inicio_no_ficheiro_ms, disco.ritmo.inicio_por ?? null], [0, null]);
+});
+
+test("quem desfaz «A música acaba com o vídeo» não a vê voltar para lá ao cortar a seguir", async () => {
+  responde.ritmo_entrada = comOFim;
+  const { edicao } = await clique(semLuz());
+  assert.equal(disco.ritmo.inicio_por, "montagem");
+  while (disco.ritmo.inicio_por) assert.ok(await edicao.andar("desfazer"));
+  await edicao.editar("Aparar", comClipsNovos([clip("1", "a", 4800, 0), clip("2", "b", 4000, 4800)]));
+  assert.deepEqual([daMusica(disco).inicio_no_ficheiro_ms, disco.ritmo.inicio_por ?? null], [0, null]);
+});
+
+test("um anúncio sem sons próprios só mexe na música se ela já não chegar ao fim", async () => {
+  responde.ritmo_entrada = () => ({ comeco: { inicio_ms: 0, entrada_ms: 1000, saida_ms: 2000, cai_em: "principio", ms: 0 }, encaixe: null, porque: null });
+  const comeca = async (dura: number) => {
+    disco = { ...projecto({ ritmo: { ...ritmo, inicio_por: "montagem" } }), id: `p${n++}` };
+    Object.assign(daMusica(disco), { inicio_no_ficheiro_ms: 3100, duracao_ms: 20_000 });
+    await x.edicaoDe(`${disco.id}.hnestudio`, disco.id).editar("Esticar", comClipsNovos([clip("1", "a", dura, 0)]));
+    return daMusica(disco).inicio_no_ficheiro_ms;
+  };
+  assert.deepEqual([await comeca(9000), await comeca(18_000)], [3100, 0]);
+});
+
+test("uma música trocada não fica com o começo nem com a saída da de antes, mas fica com o volume", () => {
+  const nova = { ...musica, caminho: "n.mp3", nome: "Outra", volume_db: -10, entrada_ms: 1000, saida_ms: 2000 };
+  const com = (inicio_por: string | null, mais = {}) => {
+    const p = semLuz({ ritmo: { ...ritmo, inicio_por, entradas: [{ ms: 43_450, forca: 9 }], remate: { ...remate, cauda_ms: 500 } } });
+    Object.assign(daMusica(p), { volume_db: -14, entrada_ms: 300, saida_ms: 200, inicio_no_ficheiro_ms: 43_100, ...mais });
+    const m = x.noLugarDe(p, nova);
+    return [m.caminho, m.volume_db, m.entrada_ms, m.saida_ms, m.inicio_no_ficheiro_ms];
+  };
+  assert.deepEqual(com("montagem"), ["n.mp3", -14, 1000, 2000, 0]);
+  assert.deepEqual(com("montagem", { entrada_ms: 0, saida_ms: 4000 }), ["n.mp3", -14, 0, 4000, 0], "as suavidades que ele mudou também");
+  assert.deepEqual(com("davi"), ["n.mp3", -14, 300, 200, 0], "o que ele afinou é para manter");
+  assert.equal(x.noLugarDe(projecto({}, false), nova), nova);
 });
 
 test("se a conta da música falhar, o corte fica feito", async () => {

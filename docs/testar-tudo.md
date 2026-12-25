@@ -1,6 +1,6 @@
 # HN Estúdio: o teste final
 
-Instalador **#220** ou mais recente. São cinco partes, cerca de 70 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
+Instalador **#221** ou mais recente. São cinco partes, cerca de 80 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
 Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 **Quando algo falhar:** uma imagem do ecrã inteiro e o número do passo, por exemplo «2.3». Não apagues nada antes.
@@ -24,6 +24,15 @@ Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 6. Em «Mais propostas da IA», pede as transições e movimentos. **Certo:** propõe poucas, com o motivo. **Diz-me:** ajudam ou só enfeitam?
 7. «Rever e entregar», pede o espectador crítico e lê o que ele diz. Concordas?
 8. Exporta e abre o ficheiro fora do editor. **Certo:** cor, legendas e som iguais ao que viste, e por baixo de «Exportar» diz 25 imagens por segundo.
+
+## 1-B. A voz e a música (10 minutos)
+Num projecto novo, com dois vídeos **de alguém a explicar**, gravados a distâncias diferentes do microfone. Escolhe a música e carrega em «Fazer o vídeo».
+1. **Vozes.** **Certo:** as duas gravações ouvem-se à mesma altura, sem a sala a entrar e a sair nos cortes.
+2. **«Hum».** **Certo:** em «Ver as escolhas e porquê» aparece «Tirei … («hum»)», e nenhuma palavra ficou cortada. Desfaz essa escolha: os «hum» voltam ao som, mas não às legendas.
+3. **Música debaixo da voz.** **Certo:** já está em baixo quando a pessoa começa a falar e não anda para cima e para baixo a cada pausa.
+4. **Fim.** Com uma música que acaba num golpe, **certo:** o golpe cai no fim do vídeo. Apara o último plano: o golpe vai atrás.
+5. **Céu, janelas e reflexos nos vídeos da Sony.** **Diz-me** se alguma zona muito clara fica com uma cor que não era a dela.
+6. **HDR.** Junta um vídeo de telemóvel gravado em HDR e carrega em «Fazer o vídeo». **Certo:** pára antes de gastar, com o nome do ficheiro.
 
 ## 2. A imagem (20 minutos, vídeos A e B)
 No projecto da parte 1:

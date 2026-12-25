@@ -76,6 +76,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   const usadosNoSom = useMemo(() => [...new Set(doSom.map((p) => p.bruto_id))], [doSom]);
   const som = useSomNoVisor({ projecto, usados: usadosNoSom, urlDaCopia });
   const somTratado = som.urlDe;
+  const deOrigem = antes || som.deOrigem;
   // Um bruto comprido vê-se à medida que a cópia se faz: `aTocarDe` são os pedaços partidos pelo que já há.
   const partesDe = useCallback(
     (id: string) => {
@@ -96,7 +97,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   );
   const prontas = daLinha.length > 0 && daLinha.every((p) => urlDe(p.bruto_id)) && pedacos.every((p) => urlDe(p.bruto_id));
   const aOuvir = useProjectoAOuvir(projecto); // Envato: a música ou o efeito que se está a experimentar
-  const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas });
+  const sons = useSonsNoVisor({ projecto: aOuvir.projecto, ligada: !trecho, prontas, deOrigem });
   const desenho = useDesenhoNoVisor({ projecto, ligada: !trecho && !antes, prontas }); // ritmo
   // Quanto se ouve da câmara e da música: menos debaixo de uma voz, e calado antes de certos cortes.
   const resto = useCallback((ms: number) => sons.resto(ms) * desenho.resto(ms), [sons.resto, desenho.resto]);
@@ -123,7 +124,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
   // Sem imagem para mostrar aqui (cópia por acabar), o som também espera.
   useEffect(() => aula.acompanhar(t, aTocar && varias && ve), [aula.acompanhar, t, aTocar, varias, ve, somDaAula, urlDe]);
   const blocos = useLegendas(projecto);
-  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, agora: leitor.agora, total, aTocar, ligada: !trecho, prontas, volume: resto }); // F2
+  const musica = useMusicaNoVisor({ projecto: aOuvir.projecto, t, agora: leitor.agora, total, aTocar, ligada: !trecho, prontas, volume: resto, deOrigem }); // F2
   const propsDosSons = useTocarSons(sons.tocador, t, leitor.agora, aTocar, !trecho);
   useTocarOQueSeExperimenta(aOuvir.x, aOuvir.x?.musica ? musica.pronta : sons.pronta, leitor);
   useTocarDesenho(desenho.tocador, t, leitor.agora, aTocar); // ritmo

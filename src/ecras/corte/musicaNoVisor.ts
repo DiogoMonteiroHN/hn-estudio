@@ -9,7 +9,9 @@ import type { Musica, Projecto } from "./projecto";
 export interface MusicaNoVisor {
   caminho: string;
   ganho_db: number;
-  /** trechos com fala na linha do tempo, [início, fim] em ms */
+  /** Junta-se ao ganho enquanto se ouve o som de origem, em vez do tratado. */
+  antes_db: number;
+  /** Onde a música fica em baixo por causa de quem fala, [início, fim] em ms (`curva`, em corte/musica.rs). */
   fala: [number, number][];
   baixar_db: number;
   /** Onde ninguém fala e a música sobe `subir_db`, [de, até] em ms com a subida e a descida lá dentro (`onde_sobe`, em corte/musica.rs). */
@@ -19,7 +21,7 @@ export interface MusicaNoVisor {
   acaba?: [number, number] | null;
 }
 
-/** A descida e a subida à volta da fala, parecidas com as do compressor do exportar. */
+/** A descida e a subida do resto do som à volta de uma voz solta (`DESCER_S` e `SUBIR_S`, em corte/sons.rs). */
 const DESCER_MS = 80;
 const SUBIR_MS = 400;
 /** Afastamento do relógio a partir do qual se salta (saltar ouve-se). Abaixo disso, anda-se um pouco mais depressa ou mais
@@ -66,7 +68,7 @@ export function seguirOVisor(a: HTMLAudioElement, alvo: number): () => void {
   };
 }
 
-/** 1 em plena fala, 0 longe dela. */
+/** 1 com uma voz solta por cima, 0 longe dela. */
 export function haFala(fala: [number, number][], t: number): number {
   let x = 0;
   for (const [i, f] of fala) {
@@ -81,6 +83,10 @@ export function haFala(fala: [number, number][], t: number): number {
 /** Os tempos de `corte/musica.rs`. */
 const SOBE_EM_MS = 600;
 const DESCE_EM_MS = 400;
+const ANTES_DA_FALA_MS = 200;
+/** 1 com a música em baixo: já lá está quando a palavra começa, e só volta a subir depois de se acabar de falar. */
+export const quantoDesce = (fala: [number, number][], t: number): number =>
+  fala.reduce((x, [i, f]) => Math.max(x, Math.min(1, (t - i + ANTES_DA_FALA_MS + DESCE_EM_MS) / DESCE_EM_MS, (f + SOBE_EM_MS - t) / SOBE_EM_MS)), 0);
 /** 1 com a música toda em cima, 0 onde se fala. */
 export const quantoSobe = (sobe: [number, number][], t: number): number =>
   sobe.reduce((x, [i, f]) => Math.max(x, Math.min(1, (t - i) / SOBE_EM_MS, (f - t) / DESCE_EM_MS)), 0);
@@ -92,7 +98,7 @@ export function volumeEm(m: Musica, v: Pick<MusicaNoVisor, "ganho_db" | "fala" |
   const entrada = Math.min(m.entrada_ms, toca / 2);
   const saida = Math.min(v.acaba ? toca - v.acaba[0] : m.saida_ms, toca / 2);
   const suave = Math.min(1, entrada > 0 ? t / entrada : 1, saida > 0 ? (toca - t) / saida : 1);
-  return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * haFala(v.fala, t) + v.subir_db * quantoSobe(v.sobe, t))));
+  return Math.min(1, Math.max(0, suave * deDb(v.ganho_db - v.baixar_db * quantoDesce(v.fala, t) + v.subir_db * quantoSobe(v.sobe, t))));
 }
 
 export function useMusicaNoVisor(o: {
@@ -108,12 +114,15 @@ export function useMusicaNoVisor(o: {
   prontas: boolean;
   /** Quanto baixa debaixo de uma voz solta (0 a 1). */
   volume?: (t: number) => number;
+  /** Ouve-se a câmara como foi gravada («Som antes», ou ainda a tratar). */
+  deOrigem?: boolean;
 }) {
-  const { projecto, t, agora, total, aTocar, ligada, prontas, volume } = o;
+  const { projecto, t, agora, total, aTocar, ligada, prontas, volume, deOrigem } = o;
   const { brutos, linha_do_tempo } = projecto;
   const { transcricoes } = projecto.corte;
   const { voz_db } = projecto.som;
-  const pista = JSON.stringify([projecto.som.musica, chaveDosMomentos(projecto)]);
+  const { limpar, realcar, voz } = projecto.som;
+  const pista = JSON.stringify([projecto.som.musica, limpar, realcar, voz, chaveDosMomentos(projecto)]);
   const musica = linha_do_tempo.faixas.find((f) => f.tipo === "audio" && !f.mudo && f.musica)?.musica ?? null;
   const comClips = linha_do_tempo.faixas.some((f) => f.tipo === "video" && !f.mudo && f.clips.length > 0);
   const audio = useRef<HTMLAudioElement>(null);
@@ -161,9 +170,10 @@ export function useMusicaNoVisor(o: {
       a.pause();
       return;
     }
-    a.volume = volumeEm(musica, dados, t, total) * (volume?.(t) ?? 1);
+    const v = deOrigem ? { ...dados, ganho_db: dados.ganho_db + dados.antes_db } : dados;
+    a.volume = volumeEm(musica, v, t, total) * (volume?.(t) ?? 1);
     return seguirOVisor(a, (musica.inicio_no_ficheiro_ms + agora()) / 1000);
-  }, [t, agora, total, aTocar, ligada, musica, dados, url]);
+  }, [t, agora, total, aTocar, ligada, musica, dados, deOrigem, url]);
 
   const props = {
     ref: audio,

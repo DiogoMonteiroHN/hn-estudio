@@ -278,6 +278,8 @@ export interface Fatia {
   imagem?: Imagem;
   textos: TextoCorrigido[];
   estados: Record<string, Sugestao["estado"]>;
+  /** Inteiras: a montagem da IA cria algumas («hum») e refaz as que estavam por decidir. Ao desfazer, voltam as de antes; ao refazer, as dela. */
+  sugestoes?: Sugestao[];
   /** Quem manda nos cortes e o que a música mudou neles (ecras/ritmo). */
   ritmo?: Pick<Projecto["ritmo"], "manda" | "encaixar" | "acertos">;
   /**
@@ -295,7 +297,7 @@ const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projec
 const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
 const naMusica = (p: Projecto, m: Partial<Musica>): Projecto => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } });
 /** Estas mudam por arrasto ou no separador delas. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
-const POR_ARRASTO = ["comeco", "entrada", "titulo"];
+const POR_ARRASTO = ["comeco", "entrada", "saida", "titulo", "fecho"];
 /** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
 const AREAS: Record<string, Area> = {
   batidas: area(
@@ -310,15 +312,16 @@ const AREAS: Record<string, Area> = {
   ),
   // Onde ela começa conta à parte: muda sozinho quando os cortes mudam, e o volume e o resto mexem-se fora do desfazer.
   musica: area(
-    (p) => { const f = naFaixaDaMusica(p); return f?.musica && { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: 0, entrada_ms: 0 } }; },
+    (p) => { const f = naFaixaDaMusica(p); return f?.musica && { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: 0, entrada_ms: 0, saida_ms: 0 } }; },
     (p, x) => {
       const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
-      const { inicio_no_ficheiro_ms = 0, entrada_ms = 1000 } = naFaixaDaMusica(p)?.musica ?? {};
-      return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x?.musica ? [...faixas, { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms, entrada_ms } }] : faixas } };
+      const { inicio_no_ficheiro_ms = 0, entrada_ms = 1000, saida_ms = 2000 } = naFaixaDaMusica(p)?.musica ?? {};
+      return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x?.musica ? [...faixas, { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms, entrada_ms, saida_ms } }] : faixas } };
     },
   ),
   comeco: area((p) => naFaixaDaMusica(p)?.musica?.inicio_no_ficheiro_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { inicio_no_ficheiro_ms: ms })),
   entrada: area((p) => naFaixaDaMusica(p)?.musica?.entrada_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { entrada_ms: ms })),
+  saida: area((p) => naFaixaDaMusica(p)?.musica?.saida_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { saida_ms: ms })),
   sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
   // O desenho das peças não conta: faz-se sozinho a seguir, e refaz-se se o desfazer mudar o texto.
   pecas: area(
@@ -329,6 +332,11 @@ const AREAS: Record<string, Area> = {
   titulo: area(
     (p) => p.motion?.abertura && { ...p.motion.abertura, imagem: null, desenho: null },
     (p, x) => (x ? { ...p, motion: { ...p.motion, abertura: { ...x, imagem: p.motion.abertura.imagem, desenho: p.motion.abertura.desenho } } } : p),
+  ),
+  /** O cartão do fim: com ele muda o sítio onde a música acaba, e os dois desfazem-se juntos. */
+  fecho: area(
+    (p) => p.motion?.fecho && { ligado: p.motion.fecho.ligado, duracao_ms: p.motion.fecho.duracao_ms },
+    (p, x) => (x ? { ...p, motion: { ...p.motion, fecho: { ...p.motion.fecho, ...x } } } : p),
   ),
   estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
   gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras
@@ -365,6 +373,7 @@ export const fatiaDe = (p: Projecto): Fatia => ({
   imagem: p.imagem,
   textos: p.legendas.textos,
   estados: Object.fromEntries(p.corte.sugestoes.map((s) => [s.id, s.estado])),
+  sugestoes: p.corte.sugestoes,
   ritmo: p.ritmo && { manda: p.ritmo.manda, encaixar: p.ritmo.encaixar, acertos: p.ritmo.acertos },
   resto: Object.fromEntries(Object.entries(AREAS).map(([nome, a]) => [nome, a.ler(p)])),
 });
@@ -394,12 +403,18 @@ export function iguais(a: Fatia, b: Fatia): boolean {
 export function porFatia(p: Projecto, f: Fatia): Projecto {
   let q = comClips(p, f.clips, f.editada);
   for (const [nome, valor] of Object.entries(f.resto ?? {})) q = AREAS[nome].por(q, valor as never);
+  // Uma decidida que não havia nesta altura nasceu do passo que se desfaz. As que são da IA («plano») vão com a área dela.
+  const nasceu = (s: Sugestao) => f.sugestoes && s.tipo !== "plano" && s.estado !== "pendente" && !(s.id in f.estados);
+  const ficam = q.corte.sugestoes.filter((s) => !nasceu(s));
+  // Uma por decidir que uma análise entretanto refez não se repete; e a de um bruto que já se tirou não volta.
+  const jaCa = (s: Sugestao) => ficam.some((x) => x.id === s.id || (s.estado === "pendente" && x.tipo === s.tipo && x.bruto_id === s.bruto_id && x.inicio_ms < s.fim_ms && x.fim_ms > s.inicio_ms));
+  const voltam = (f.sugestoes ?? []).filter((s) => s.tipo !== "plano" && !jaCa(s) && p.brutos.some((b) => b.id === s.bruto_id));
   return {
     ...q,
     ...(f.ritmo && { ritmo: { ...q.ritmo, ...f.ritmo } }),
     ...(f.imagem && { imagem: f.imagem }),
     legendas: { ...q.legendas, textos: f.textos },
-    corte: { ...q.corte, sugestoes: q.corte.sugestoes.map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
+    corte: { ...q.corte, sugestoes: [...ficam, ...voltam].map((s) => (f.estados[s.id] ? { ...s, estado: f.estados[s.id] } : s)) },
   };
 }
 

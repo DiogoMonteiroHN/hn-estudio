@@ -1,17 +1,18 @@
-//! O formato do projecto do HN Estúdio (versão 1). Documentado em `docs/projecto.md`.
+//! O formato do projecto do HN Estúdio (versões 1 e 2). Documentado em `docs/projecto.md`.
 //!
 //! Regras do formato:
 //! - Tempos em **milissegundos inteiros** (`_ms`): sem erros de vírgula flutuante a somar cortes.
 //! - Tudo o que não se conhece fica `null` (nunca um valor inventado).
 //! - Campos novos acrescentam-se com `#[serde(default)]` e sem subir a versão; só se sobe a versão quando um
-//!   campo muda de significado, e então escreve-se a migração em `migracao.rs`.
+//!   campo muda de significado, e então escreve-se a migração em `migracao.rs`, ou quando um valor novo não se lê num editor antigo.
 
 use serde::{Deserialize, Serialize};
 
 /// Identifica o ficheiro (para não abrir um JSON qualquer como projecto).
 pub const FORMATO: &str = "hn-estudio-projecto";
-/// Versão actual do formato.
-pub const VERSAO: u32 = 1;
+/// Versão actual do formato: a mais nova que se sabe abrir. Só se grava a 2 quando o projecto tem o que um editor da 1 não lê (`versao_precisa`),
+/// para ele dizer que é preciso actualizá-lo, em vez de dizer que o ficheiro está estragado.
+pub const VERSAO: u32 = 2;
 /// Extensão do ficheiro do projecto.
 pub const EXTENSAO: &str = "hnestudio";
 
@@ -505,7 +506,7 @@ pub struct Musica {
     /// Saída suave (fade out), ms.
     #[serde(default = "musica_saida_ms")]
     pub saida_ms: i64,
-    /// Quanto a música baixa debaixo da voz (dB, aproximado: depende do volume da voz).
+    /// Quanto a música baixa enquanto se fala (dB).
     #[serde(default = "musica_baixar_db")]
     pub baixar_db: f64,
     /// Quanto sobe quando ninguém fala durante uns segundos (dB; 0 = não sobe). Nunca passa a voz.
@@ -751,6 +752,8 @@ pub struct Palavra {
 pub enum TipoSugestao {
     /// Silêncio a tirar.
     Pausa,
+    /// Um «hum» de quem procura a palavra, com o silêncio à volta.
+    Hesitacao,
     /// Take repetido ou falhado a tirar (fica o melhor).
     TakeRepetido,
     /// Um plano, ou parte dele, que a IA escolheu deixar de fora (`ia::montar`).

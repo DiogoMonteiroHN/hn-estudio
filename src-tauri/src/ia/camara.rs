@@ -153,6 +153,11 @@ pub fn mesa(p: &Projecto, a: &Afinacao) -> Mesa {
     mesa_de(&limpo(p), a)
 }
 
+/// Uma câmara filmada numa cor que o editor não converte (HDR) não se propõe: com ela no vídeo, não se exportava.
+fn exporta_se(p: &Projecto, bruto_id: &str) -> bool {
+    p.brutos.iter().find(|b| b.id == bruto_id).and_then(|b| b.media.cor.curva.as_deref()).is_none_or(|c| crate::corte::exportar::CONVERTE.contains(&c))
+}
+
 fn mesa_de(p: &Projecto, a: &Afinacao) -> Mesa {
     let mut camaras_: Vec<(String, String)> = Vec::new();
     let mut momentos = Vec::new();
@@ -175,7 +180,7 @@ fn mesa_de(p: &Projecto, a: &Afinacao) -> Mesa {
             let indice = |id: &str| camaras_.iter().position(|y| y.0 == id);
             let mut ve = vec![None; camaras_.len()];
             for v in &vistas {
-                if let (Some(i), Some(t)) = (indice(&v.camara), &v.imagem) {
+                if let (Some(i), Some(t)) = (indice(&v.camara), v.imagem.as_ref().filter(|t| exporta_se(p, &t.bruto_id))) {
                     ve[i] = Some(visto(p, t));
                 }
             }

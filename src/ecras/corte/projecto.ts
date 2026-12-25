@@ -304,6 +304,8 @@ export interface Ritmo {
   compassos?: { ms: number; db: number }[];
   pausas_ms?: [number, number][];
   entradas?: { ms: number; forca: number }[];
+  /** O último golpe da música, e quanto ainda fica a soar. Sem isto, desaparece devagar ou corta a meio. */
+  remate?: { ms: number; cauda_ms: number } | null;
   /** Quem escolheu onde a música começa. Sem isto, um início que não seja o do ficheiro é do Davi. */
   inicio_por?: "montagem" | "davi" | null;
   manda: QuemManda;
@@ -872,7 +874,7 @@ export interface Corte {
 export interface Sugestao {
   id: string;
   /** `plano`: um plano, ou parte dele, que a IA deixou de fora. */
-  tipo: "pausa" | "take_repetido" | "plano";
+  tipo: "pausa" | "hesitacao" | "take_repetido" | "plano";
   bruto_id: string;
   inicio_ms: number;
   fim_ms: number;

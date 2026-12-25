@@ -192,6 +192,23 @@ pub(crate) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
     (chave(&b.original.caminho, tamanho, modificado, curva, gamut), no_disco)
 }
 
+/// O nome (sem «.mp4») da cópia leve. A conversão do S-Log3 conta à parte da chave: quando muda, refaz-se a cópia, e não o que se tirou do bruto e
+/// não depende dela (as camadas, o som).
+fn nome(b: &Bruto) -> String {
+    let k = chave_do_bruto(b).0;
+    if cor_do_bruto(b).0.is_some() { format!("{k}-cor{}", cor::VERSAO) } else { k }
+}
+
+/// Os nomes que servem, por ordem. Com o disco desligado não há de onde fazer outra: vale a da conversão de antes.
+fn nomes_que_servem(b: &Bruto) -> Vec<String> {
+    let mut v = vec![nome(b)];
+    if arquivo::fonte(b).is_err() {
+        v.push(chave_do_bruto(b).0);
+    }
+    v.dedup();
+    v.into_iter().map(|n| format!("{n}.mp4")).collect()
+}
+
 /// Faz (ou reaproveita) a cópia leve de um bruto. `progresso` recebe 0..1.
 pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<CopiaLeve, String> {
     fazer_mostrando(pasta_cache, b, &|f, _| progresso(f))
@@ -200,13 +217,13 @@ pub fn fazer(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64)) -> Result<C
 /// O mesmo, e `progresso` recebe também os bocados que já se podem ver (só num bruto comprido).
 fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Parte>)) -> Result<CopiaLeve, String> {
     let (curva, gamut) = cor_do_bruto(b);
-    let (k, _) = chave_do_bruto(b);
+    let k = nome(b);
     let final_ = pasta_cache.join(format!("{k}.mp4"));
 
     let pronta = || {
-        final_.is_file().then(|| {
-            marcar_uso(&final_);
-            CopiaLeve { bruto_id: b.id.clone(), caminho: final_.display().to_string(), em_cache: true, demorou_ms: 0 }
+        ja_feita(pasta_cache, b).map(|c| {
+            marcar_uso(&c);
+            CopiaLeve { bruto_id: b.id.clone(), caminho: c.display().to_string(), em_cache: true, demorou_ms: 0 }
         })
     };
     if let Some(c) = pronta() {
@@ -313,7 +330,7 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
 
 /// A cópia deste bruto, se já estiver feita (olhos: as imagens pequenas da lista não obrigam a fazê-la).
 pub fn ja_feita(pasta_cache: &Path, b: &Bruto) -> Option<PathBuf> {
-    Some(pasta_cache.join(format!("{}.mp4", chave_do_bruto(b).0))).filter(|c| c.is_file())
+    nomes_que_servem(b).into_iter().map(|n| pasta_cache.join(n)).find(|c| c.is_file())
 }
 
 /// Um ficheiro .mp4 da pasta das cópias (nunca pastas nem atalhos).
@@ -352,7 +369,7 @@ pub(crate) fn marcar_uso(ficheiro: &Path) {
 
 /// Nomes das cópias que este projecto usa: as dos brutos e a da música (mesma fórmula de `musica.rs`).
 pub fn nomes_do_projecto(p: &Projecto) -> HashSet<String> {
-    let brutos = p.brutos.iter().map(|b| format!("{}.mp4", chave_do_bruto(b).0));
+    let brutos = p.brutos.iter().flat_map(nomes_que_servem);
     let musicas = p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()).map(|m| {
         let (tamanho, modificado, _) = tamanho_e_data(&m.caminho, (0, None));
         format!("musica-{}.mp4", chave(&m.caminho, tamanho, modificado, None, None))
@@ -508,6 +525,36 @@ mod testes {
         assert_ne!(a, chave("E:/C0001.MP4", 100, 2, Some("s-log3"), None));
         assert_ne!(a, chave("E:/C0001.MP4", 100, 1, Some("rec709"), None));
         assert_eq!(a.len(), 16);
+    }
+
+    /// A conversão do S-Log3 mudou: a cópia de antes só serve enquanto não houver de onde fazer outra, e o que não depende da cor fica.
+    #[test]
+    fn com_o_disco_desligado_serve_a_copia_da_conversao_de_antes() {
+        let pasta = std::env::temp_dir().join(format!("hn-cor-de-antes-{}", crate::projecto::novo_id()));
+        fs::create_dir_all(&pasta).unwrap();
+        let original = pasta.join("C0001.MP4");
+        let mut b: Bruto = serde_json::from_value(serde_json::json!({
+            "id": "b", "nome": "C0001.MP4", "original": { "caminho": original, "tamanho_bytes": 3, "modificado_em": "2026-12-01T10:00:00Z" },
+            "media": { "duracao_ms": 1000, "largura": 1920, "altura": 1080, "cor": { "curva": "s-log3", "gamut": "s-gamut3.cine", "fonte": "xml-sony" } }
+        }))
+        .unwrap();
+        let de_antes = pasta.join(format!("{}.mp4", chave_do_bruto(&b).0));
+        fs::write(&de_antes, "x").unwrap();
+        assert_eq!(ja_feita(&pasta, &b), Some(de_antes.clone()));
+        assert_eq!(fazer(&pasta, &b, &|_| {}).unwrap().caminho, de_antes.display().to_string());
+        let mut p = crate::projecto::novo("x", None);
+        p.brutos = vec![b.clone()];
+        assert!(nomes_do_projecto(&p).contains(de_antes.file_name().unwrap().to_str().unwrap()), "e a arrumação não a leva");
+        let nova = pasta.join(format!("{}.mp4", nome(&b)));
+        fs::write(&nova, "x").unwrap();
+        assert_eq!(ja_feita(&pasta, &b), Some(nova));
+        // Ligado o disco, só serve a nova.
+        fs::write(&original, "abc").unwrap();
+        fs::write(pasta.join(format!("{}.mp4", chave_do_bruto(&b).0)), "x").unwrap();
+        assert_eq!(ja_feita(&pasta, &b), None);
+        b.media.cor.curva = Some("rec709".into());
+        assert_eq!(nome(&b), chave_do_bruto(&b).0, "as outras cópias ficam as que estavam");
+        fs::remove_dir_all(&pasta).unwrap();
     }
 
     fn ficheiro(pasta: &Path, nome: &str, bytes: usize, idade_min: u64, agora: SystemTime) {

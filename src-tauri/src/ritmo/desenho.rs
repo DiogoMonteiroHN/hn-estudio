@@ -350,7 +350,7 @@ pub(super) fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoN
             fontes.insert(c.bruto_id.clone(), som_do_bruto(pasta, b, p, &nao)?);
         }
     }
-    // O visor toca a câmara como foi gravada: os sons das transições é que se acertam à voz dela.
+    // Os sons das transições acertam-se à voz como o visor a toca, que não mexe no volume dos brutos.
     let ha_sons = !passagens.is_empty() || !plano.vazio();
     let ganho = if ha_sons { musica::volume_no_visor(pasta, p)? - musica::REFERENCIA_LUFS } else { 0.0 };
     // Os momentos fazem-se com a própria música, a que se ouve no visor.
@@ -375,7 +375,7 @@ pub(super) fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoN
 
 /// O som de um bruto que se ouve no visor: o tratado, se o houver; senão o da cópia leve.
 fn som_do_bruto(pasta: &Path, b: &Bruto, p: &Projecto, cancelar: &AtomicBool) -> Result<PathBuf, String> {
-    match som::tratado(pasta, b, &p.som, cancelar)? {
+    match som::tratado(pasta, b, &p.som, som::voz_de(p, b), cancelar)? {
         Some(f) => Ok(f),
         None => Ok(copias::fazer(pasta, b, &|_| {})?.caminho.into()),
     }

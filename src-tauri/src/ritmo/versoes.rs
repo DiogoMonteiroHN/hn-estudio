@@ -76,6 +76,12 @@ pub fn com_abertura(p: &Projecto, clip_id: &str) -> Result<(Projecto, bool), Str
     q.imagem.clips.extend(efeitos.map(|x| crate::projecto::imagem::ImagemDoClip { clip_id: novo.id.clone(), ..x }));
     q.motion.nome.inicio_ms = (q.motion.nome.inicio_ms + desvio).max(0);
     q.legendas.blocos.clear();
+    // Com outro tamanho, a música que a montagem acertou já não acabava com o vídeo.
+    if q.ritmo.inicio_por.as_deref() == Some(super::entrada::PELA_MONTAGEM) && !super::momentos::publicidade(&q) {
+        if let (Some(c), Some(m)) = (super::entrada::outra_vez(&q), crate::corte::musica::musica_do_projecto(&q).cloned()) {
+            crate::corte::musica::definir(&mut q, Some(crate::projecto::Musica { inicio_no_ficheiro_ms: c.inicio_ms, entrada_ms: c.entrada_ms, saida_ms: c.saida_ms, ..m }));
+        }
+    }
     Ok((q, troca))
 }
 

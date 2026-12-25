@@ -6,7 +6,7 @@
 //! 1. o ffmpeg dá RGB 0–1 a partir do vídeo em gama legal; volta-se ao código de 10 bits: CV = 64 + x·876;
 //! 2. S-Log3 → luz linear (fórmula da Sony, 18% cinzento = CV 420);
 //! 3. S-Gamut3(.Cine) → primárias Rec.709 (matriz 3×3 da Sony, em luz linear);
-//! 4. ombro suave nas altas luzes (o log guarda ~6 stops acima do cinzento que o Rec.709 não cabe);
+//! 4. ombro suave nas altas luzes (o log guarda ~6 stops acima do cinzento que o Rec.709 não cabe), sem mudar o tom (`nas_altas_luzes`);
 //! 5. curva de transferência Rec.709 (BT.709 OETF): o cinzento 18% fica a ~41%.
 //!
 //! As matrizes calculam-se das primárias publicadas pela Sony (ver o teste `matrizes_batem_com_as_primarias`).
@@ -15,6 +15,9 @@
 //! (regra de edição; ver docs/regras-de-edicao.md). Qualquer «look» é uma escolha explícita, mais tarde, na Cor.
 
 use std::fmt::Write as _;
+
+/// Sobe quando a conversão do S-Log3 muda: é por aqui que se sabe que uma cópia do visor ou um bloco já exportado têm a cor de antes.
+pub const VERSAO: &str = "2";
 
 /// Um log de 8 bits marcado como gama completa chega do ffmpeg num formato antigo (`yuvj…`) em que, da versão 9 em
 /// diante, `in_range=tv` já não manda: a imagem saía ~3 valores mais clara. Isto muda a etiqueta sem mexer nos códigos.
@@ -74,15 +77,24 @@ pub fn oetf_709(l: f64) -> f64 {
     }
 }
 
+/// O ombro nas altas luzes, sem mudar a cor de tom. Com a curva em cada canal sozinha, os três encostavam ao topo cada um na sua altura e a cor
+/// fugia: uma pele com mais uma abertura de luz ia para amarelo, e um rosa vivo para lilás. Aqui o canal mais forte e o mais fraco levam a curva
+/// e o do meio fica entre os dois como estava. Quanto mais luz, mais perto do branco (só o topo, com a cor toda, parecia plástico). Abaixo do
+/// joelho não muda nada.
+fn nas_altas_luzes(rgb: [f64; 3]) -> [f64; 3] {
+    let v = rgb.map(|x| x.max(0.0));
+    let (maior, menor) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
+    if maior - menor < 1e-12 {
+        return v.map(ombro);
+    }
+    let (cima, baixo) = (ombro(maior), ombro(menor));
+    v.map(|x| baixo + (cima - baixo) * (x - menor) / (maior - menor))
+}
+
 /// Uma cor RGB (0–1, do vídeo S-Log3) → RGB Rec.709 (0–1).
 pub fn converter(rgb: [f64; 3], matriz: &[[f64; 3]; 3]) -> [f64; 3] {
     let lin = rgb.map(|x| slog3_para_linear(64.0 + x * 876.0));
-    let mut out = [0.0; 3];
-    for (i, linha) in matriz.iter().enumerate() {
-        let v = linha[0] * lin[0] + linha[1] * lin[1] + linha[2] * lin[2];
-        out[i] = oetf_709(ombro(v));
-    }
-    out
+    nas_altas_luzes(matriz.map(|l| l[0] * lin[0] + l[1] * lin[1] + l[2] * lin[2])).map(oetf_709)
 }
 
 /// Ficheiro `.cube` (LUT 3D, `tamanho`³ pontos) para o filtro `lut3d` do ffmpeg.
@@ -249,6 +261,33 @@ mod testes {
         // Preto fica preto.
         let p = converter([0.0, 0.0, 0.0], &SGAMUT3_CINE_PARA_709);
         assert!(p.iter().all(|v| *v < 0.02), "{p:?}");
+    }
+
+    /// O tom (graus) de uma cor em luz linear.
+    fn tom(c: [f64; 3]) -> f64 {
+        let (a, b) = (c[0] - 0.5 * (c[1] + c[2]), 3f64.sqrt() / 2.0 * (c[1] - c[2]));
+        b.atan2(a).to_degrees()
+    }
+
+    #[test]
+    fn mais_luz_clareia_a_cor_sem_lhe_mudar_o_tom() {
+        for cor in [[0.55, 0.32, 0.22], [0.85, 0.12, 0.45], [0.8, 0.3, 0.08], [0.3, 0.5, 0.9], [0.7, 0.05, 0.08]] {
+            let mut vivas = vec![];
+            for abertura in 0..=5 {
+                let c = nas_altas_luzes(cor.map(|x: f64| x * 2f64.powi(abertura)));
+                assert!(c.iter().all(|x| (0.0..=1.0).contains(x)), "{c:?}");
+                let (maior, menor) = (c.iter().copied().fold(0.0, f64::max), c.iter().copied().fold(1.0, f64::min));
+                let fuga = (tom(c) - tom(cor)).abs();
+                // Já branco, não tem tom.
+                assert!(maior - menor < 1e-6 || fuga.min(360.0 - fuga) < 0.01, "{cor:?} com {abertura} aberturas a mais fugiu {fuga:.1} graus: {c:?}");
+                vivas.push((maior - menor) / maior);
+            }
+            // Vai para o branco, sempre: nunca fica uma luz com a cor toda.
+            assert!(vivas.windows(2).all(|w| w[1] <= w[0] + 1e-9) && vivas[5] < 0.2, "{cor:?}: {vivas:?}");
+        }
+        // Até ao joelho a cor é a que foi filmada.
+        let unha = [0.7, 0.05, 0.2];
+        assert!(nas_altas_luzes(unha).iter().zip(unha).all(|(a, b)| (a - b).abs() < 1e-12));
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { comEntrada, type Edicao } from "../corte/edicaoDoProjecto";
 import { alterarProjecto } from "../corte/projecto";
 import { porMusica } from "../corte/Musica";
 import { bibliotecaLer, receitasLer, ritmoContar, ritmoEntrada } from "./api";
+import { ePublicidade } from "../imagem/acabamento";
 import { propostaPara } from "./objectivos";
 import { contadas, musicaDe } from "./ritmo";
 
@@ -32,22 +33,26 @@ export async function guardarContagem(ficheiro: string, id: string, caminho: str
     const m = musicaDe(p);
     if (!soContar && primeira && m && r?.volume_db != null && m.volume_db === VOLUME_DE_ORIGEM) p = porMusica(p, { ...m, volume_db: r.volume_db });
     const de = { origem: item?.origem ?? p.ritmo.origem, licenca: item?.licenca ?? p.ritmo.licenca };
-    return { ...p, ritmo: { ...p.ritmo, ...c, ...de, ficheiro: caminho } };
+    // Um vídeo que já estava cortado fica como está: sem o final contado, a música não muda de sítio sozinha à primeira edição.
+    return { ...p, ritmo: { ...p.ritmo, ...c, ...(soContar && { remate: null }), ...de, ficheiro: caminho } };
   });
   return p !== null && ligar;
 }
 
-/** A música passa a começar onde entra com força na gama ou no logótipo, e os cortes acertam-se às batidas dela. Sem `aPedido`, o que o Davi escolheu fica. */
+/**
+ * A música passa a começar onde entra com força na gama ou no logótipo (num anúncio) ou onde acaba com o vídeo (nos outros), e os cortes
+ * acertam-se às batidas dela. Sem `aPedido`, o que o Davi escolheu fica.
+ */
 export async function entrarComAMusica(ficheiro: string, id: string, edicao: Pick<Edicao, "transformar">, aPedido: boolean): Promise<Awaited<ReturnType<typeof ritmoEntrada>>> {
   const p = await alterarProjecto(ficheiro, id, (x) => x);
-  const caminho = p && contadas(p) && !p.ritmo.compassos?.length ? musicaDe(p)?.caminho : null;
+  const caminho = p && contadas(p) && (!p.ritmo.compassos?.length || (!p.ritmo.remate && !ePublicidade(p))) ? musicaDe(p)?.caminho : null;
   if (caminho) {
-    // Contado antes de se guardarem as pausas e as entradas: juntam-se, sem tocar nas batidas que o Davi acertou.
-    const { compassos, pausas_ms, entradas } = await ritmoContar(caminho);
-    await alterarProjecto(ficheiro, id, (x) => (x.ritmo.ficheiro === caminho ? { ...x, ritmo: { ...x.ritmo, compassos, pausas_ms, entradas } } : x));
+    // Contado antes de se guardarem as pausas, as entradas e o final: juntam-se, sem tocar nas batidas que o Davi acertou.
+    const { compassos, pausas_ms, entradas, remate } = await ritmoContar(caminho);
+    await alterarProjecto(ficheiro, id, (x) => (x.ritmo.ficheiro === caminho ? { ...x, ritmo: { ...x.ritmo, compassos, pausas_ms, entradas, remate } } : x));
   }
   let r: Awaited<ReturnType<typeof ritmoEntrada>> = { comeco: null, encaixe: null, porque: null };
-  await edicao.transformar("A gama entra com a música", async (x) => {
+  await edicao.transformar(p && !ePublicidade(p) ? "A música acaba com o vídeo" : "A gama entra com a música", async (x) => {
     r = await ritmoEntrada(x, aPedido);
     return comEntrada(x, r);
   });

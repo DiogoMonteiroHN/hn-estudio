@@ -8,8 +8,9 @@
 //! - profissional, por pista (`Pista`): equalizador de 4 bandas, compressor, «s» e eco. Na música trata-se o ficheiro
 //!   inteiro da mesma maneira (`musica_tratada`), e é esse que o visor e a exportação tocam.
 //!
-//! No fim a voz volta ao volume que tinha: senão o «depois» parecia melhor só por estar mais alto, e as contas da
-//! música deixavam de bater. O `afftdn` atrasa o som (25 ms na versão de hoje) e não o diz; mede-se o atraso com um
+//! No fim, a voz de cada bruto em que se ouve alguém fica ao mesmo volume (`volume_certo`): gravadas com o microfone a distâncias diferentes, uma
+//! frase saía mais baixa do que a seguinte. O ganho é um só para o bruto inteiro, nunca corte a corte, e tem um tecto. Sem palavras, o som volta ao
+//! volume que tinha: levantá-lo era levantar a sala. O visor conta com isto (`musica::voz_nas_copias`). O `afftdn` atrasa o som (25 ms na versão de hoje) e não o diz; mede-se o atraso com um
 //! impulso e desconta-se, para a voz não se descolar dos lábios.
 
 use std::path::{Path, PathBuf};
@@ -17,8 +18,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 
 use super::exportar::{correr, Parcial};
-use super::{arquivo, copias, ferramentas};
-use crate::projecto::{Bruto, Limpeza, Musica, Pista, Som};
+use super::{arquivo, copias, ferramentas, musica};
+use crate::projecto::{Bruto, Limpeza, Musica, Palavra, Pista, Projecto, Som};
 
 /// Muda-se quando o tratamento passa a soar diferente (os ficheiros antigos deixam de servir).
 const RECEITA: &str = "s1";
@@ -27,6 +28,13 @@ const TAXA_DE_MEDIR: usize = 8_000;
 const MOMENTO: usize = TAXA_DE_MEDIR / 10;
 /// Volume a que se leva a voz antes do compressor, para ele actuar igual num bruto baixo e num alto.
 const VOZ_NO_COMPRESSOR_DB: f64 = -20.0;
+/// Onde fica a voz de todos os brutos (LUFS, medidos só onde há palavras). O volume final do vídeo acerta-se depois: isto só tem de ser igual em
+/// todos, e baixo que chegue para os picos caberem.
+const VOZ_LUFS: f64 = -20.0;
+/// Quanto pode subir ou descer. Mais do que isto a subir, a sala desse bruto vinha atrás e ouvia-se entrar e sair a cada corte.
+const ACERTO_DB: (f64, f64) = (-20.0, 12.0);
+/// Com menos fala do que isto, o que se mede pode ser uma tosse.
+const FALA_PARA_MEDIR_MS: i64 = 1500;
 
 /// Há alguma coisa a fazer ao som dos brutos?
 pub fn trata(s: &Som) -> bool {
@@ -142,11 +150,41 @@ fn dinamica(p: &Pista) -> Vec<String> {
     f
 }
 
+/// O volume (LUFS) com que fica a voz de um bruto gravada a `lufs`, se o som dele se tratar.
+fn volume_certo(lufs: f64) -> f64 {
+    lufs + (VOZ_LUFS - lufs).clamp(ACERTO_DB.0, ACERTO_DB.1)
+}
+
+/// O filtro que deixa só as palavras deste bruto, para lhe medir a voz. `None` = não se ouve ninguém o bastante para isso.
+fn so_a_voz(b: &Bruto, palavras: &[Palavra]) -> Option<String> {
+    let dito: i64 = musica::trechos_de_fala(palavras, b.media.duracao_ms).iter().map(|(i, f)| f - i).sum();
+    musica::so_a_fala(palavras, b.media.duracao_ms).filter(|_| dito >= FALA_PARA_MEDIR_MS)
+}
+
+/// A que volume (LUFS) se ouve a voz de um bruto que foi gravada a `lufs`: a que tinha, ou a que o tratamento lhe dá.
+pub(crate) fn volume_da_voz(s: &Som, b: &Bruto, palavras: &[Palavra], lufs: f64) -> f64 {
+    if trata(s) && so_a_voz(b, palavras).is_some() && musica::e_voz(Some(lufs)).is_some() { volume_certo(lufs) } else { lufs }
+}
+
+/// O que se disse neste bruto.
+pub fn palavras_de<'a>(p: &'a Projecto, id: &str) -> &'a [Palavra] {
+    p.corte.transcricoes.iter().find(|t| t.bruto_id == id).map_or(&[], |t| &t.palavras)
+}
+
+/// O mesmo, se for a voz do vídeo. A conversa de quem filma não se leva à altura das outras: subia ela, e a sala atrás. Decide-se pelo ficheiro
+/// inteiro, para o som não mudar a cada corte. O mesmo em `soConversa` (`src/ecras/ia/voz.ts`).
+pub fn voz_de<'a>(p: &'a Projecto, b: &Bruto) -> &'a [Palavra] {
+    if super::legendas::conversa_de_fundo(p, &b.id, 0, b.media.duracao_ms) { &[] } else { palavras_de(p, &b.id) }
+}
+
 /// O ficheiro do som tratado deste bruto na cache (só depende do original e do tratamento).
-fn destino(pasta: &Path, b: &Bruto, s: &Som) -> PathBuf {
+fn destino(pasta: &Path, b: &Bruto, s: &Som, voz: Option<&str>) -> PathBuf {
     let mut trat = format!("{RECEITA}|{:?}|{}", s.limpar, s.realcar);
     if !s.voz.neutra() {
         trat.push_str(&format!("|{:?}", s.voz.limitada()));
+    }
+    if let Some(voz) = voz {
+        trat.push_str(&format!("|{VOZ_LUFS}|{ACERTO_DB:?}|{voz}"));
     }
     pasta.join(format!("som-{}-{:08x}.mp4", copias::chave_do_bruto(b).0, copias::fnv1a(&trat) as u32))
 }
@@ -162,11 +200,12 @@ fn passo(mut args: Vec<std::ffi::OsString>, saida: &Path, cancelar: &AtomicBool)
 }
 
 /// O som tratado de um bruto (48 kHz, estéreo, sem perdas, com os tempos do original). `None` = nada a tratar.
-pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
     if !trata(s) || b.media.audio.is_none() {
         return Ok(None);
     }
-    let final_ = destino(pasta, b, s);
+    let so_a_voz = so_a_voz(b, palavras);
+    let final_ = destino(pasta, b, s, so_a_voz.as_deref());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
     if final_.is_file() {
         copias::marcar_uso(&final_);
@@ -176,7 +215,14 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Resul
     let os = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
     // 1. Tira-se o som uma só vez (o bruto pode ter gigabytes e estar num disco lento), já no tempo do ficheiro.
     let cru = Parcial(final_.with_extension("cru.parcial.mp4"));
-    let fonte = arquivo::fonte(b)?.caminho();
+    let fonte = match arquivo::fonte(b) {
+        Ok(f) => f.caminho(),
+        // Com o disco desligado, vale o que se tratou antes de a voz se acertar pelas palavras.
+        Err(e) => {
+            let de_antes = destino(pasta, b, s, None);
+            return if de_antes.is_file() { copias::marcar_uso(&de_antes); Ok(Some(de_antes)) } else { Err(e) };
+        }
+    };
     let mut a = os(&["-i"]);
     a.push(fonte.into());
     a.extend(os(&["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo", "-c:a", "alac"]));
@@ -189,25 +235,33 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Resul
     let sem_fala = fala.is_empty();
     let pista = if sem_fala { Pista { comp: 0.0, ess: 0.0, ..s.voz } } else { s.voz };
     let s = &Som { realcar: s.realcar && !sem_fala, voz: pista, ..s.clone() };
-    if !trata(s) {
+    // Com palavras ouvidas acerta-se na mesma o volume: é com ele que a música conta (`volume_da_voz`).
+    if !trata(s) && so_a_voz.is_none() {
         return Ok(None);
     }
     let voz = nivel(&antes, &fala).unwrap_or(sala);
-    // 3. Trata-se e devolve-se à voz o volume que tinha.
+    // 3. Trata-se, e acerta-se o volume da voz (`volume_certo`).
     let meio = Parcial(final_.with_extension("meio.parcial.mp4"));
     let mut a = os(&["-i"]);
     a.push(cru.0.clone().into());
     // Em vírgula flutuante até ao fim, para nada cortar nos picos pelo caminho.
-    let f = format!("aformat=sample_fmts=fltp,{}", filtros(s, sala, voz, if s.limpar == Limpeza::Nao { 0 } else { atraso() }));
+    let f = ["aformat=sample_fmts=fltp".to_string(), filtros(s, sala, voz, if s.limpar == Limpeza::Nao { 0 } else { atraso() })];
+    let f = f.iter().filter(|x| !x.is_empty()).map(String::as_str).collect::<Vec<_>>().join(",");
     a.extend(os(&["-af", &f, "-c:a", "alac", "-sample_fmt", "s32p"]));
     passo(a, &meio.0, cancelar)?;
-    // Sem fala não há voz a que acertar: fica como saiu.
-    let depois = nivel(&momentos(&meio.0)?, &fala);
-    let acerto = depois.map(|d| voz - d).unwrap_or(0.0).clamp(-40.0, 40.0);
+    // A voz fica ao volume da dos outros brutos; sem palavras, ao que tinha.
+    let lufs = |f: &Path| so_a_voz.as_ref().and_then(|v| musica::e_voz(musica::medir(f, &format!("[0:a]{v}loudnorm=print_format=json[aout]"))));
+    let acerto = match lufs(&cru.0).zip(lufs(&meio.0)) {
+        Some((era, ficou)) => volume_certo(era) - ficou,
+        None => nivel(&momentos(&meio.0)?, &fala).map_or(0.0, |d| voz - d),
+    }
+    .clamp(-40.0, 40.0);
+    // A subir, uma porta a bater não pode rebentar.
+    let tecto = if acerto > 0.0 { ",alimiter=limit=0.95:level=false:latency=true" } else { "" };
     let parcial = Parcial(final_.with_extension("parcial.mp4"));
     let mut a = os(&["-i"]);
     a.push(meio.0.clone().into());
-    a.extend(os(&["-af", &format!("aformat=sample_fmts=fltp,volume={acerto:.2}dB"), "-c:a", "alac", "-sample_fmt", "s32p", "-movflags", "+faststart"]));
+    a.extend(os(&["-af", &format!("aformat=sample_fmts=fltp,volume={acerto:.2}dB{tecto}"), "-c:a", "alac", "-sample_fmt", "s32p", "-movflags", "+faststart"]));
     passo(a, &parcial.0, cancelar)?;
     std::fs::rename(&parcial.0, &final_).map_err(|e| format!("não consegui guardar o som tratado: {e}"))?;
     Ok(Some(final_))
@@ -249,10 +303,13 @@ pub fn musica_tratada(pasta: &Path, m: &Musica, chave: &str, pista: &Pista, canc
 }
 
 /// A cópia leve do visor com o som tratado no lugar do original. A imagem não se volta a codificar.
-pub fn copia_do_visor(pasta: &Path, b: &Bruto, s: &Som, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
-    let Some(som) = tratado(pasta, b, s, cancelar)? else { return Ok(None) };
+pub fn copia_do_visor(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+    let Some(som) = tratado(pasta, b, s, palavras, cancelar)? else { return Ok(None) };
     let copia = copias::fazer(pasta, b, &|_| {})?;
-    let final_ = pasta.join(format!("visor-{}", som.file_name().unwrap_or_default().to_string_lossy()));
+    let nome = |f: &Path| f.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    // A imagem é a da cópia: se ela mudou de conversão de cor, este também se refaz.
+    let cor = nome(Path::new(&copia.caminho)).replacen(&copias::chave_do_bruto(b).0, "", 1);
+    let final_ = pasta.join(format!("visor-{}{cor}.mp4", nome(&som)));
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
     if final_.is_file() {
         copias::marcar_uso(&final_);
@@ -300,10 +357,10 @@ pub async fn som_sala_ruidosa(app: tauri::AppHandle, brutos: Vec<Bruto>) -> Resu
 
 /// Para o visor tocar com o som tratado: caminho da cópia, ou `null` se não há nada a tratar neste bruto.
 #[tauri::command]
-pub async fn som_no_visor(app: tauri::AppHandle, bruto: Bruto, som: Som) -> Result<Option<String>, String> {
+pub async fn som_no_visor(app: tauri::AppHandle, bruto: Bruto, som: Som, palavras: Vec<Palavra>) -> Result<Option<String>, String> {
     let pasta = copias::pasta(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        copia_do_visor(&pasta, &bruto, &som, &AtomicBool::new(false)).map(|c| c.map(|c| c.to_string_lossy().into_owned()))
+        copia_do_visor(&pasta, &bruto, &som, &palavras, &AtomicBool::new(false)).map(|c| c.map(|c| c.to_string_lossy().into_owned()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -380,12 +437,12 @@ pub(super) mod testes {
         let nao = AtomicBool::new(false);
         let cache = pasta.join("copias");
         let antes = pcm(Path::new(&b.original.caminho));
-        assert_eq!(tratado(&cache, &b, &Som::default(), &nao).unwrap(), None, "desligado por omissão");
+        assert_eq!(tratado(&cache, &b, &Som::default(), &[], &nao).unwrap(), None, "desligado por omissão");
         for (limpar, realcar, minimo, maximo) in
             [(Limpeza::Pouco, false, 7.0, 15.0), (Limpeza::Muito, false, 12.0, 26.0), (Limpeza::Nao, true, -8.0, 4.0), (Limpeza::Muito, true, 6.0, 26.0)]
         {
             let s = Som { limpar, realcar, ..Default::default() };
-            let f = tratado(&cache, &b, &s, &nao).unwrap().unwrap();
+            let f = tratado(&cache, &b, &s, &[], &nao).unwrap().unwrap();
             let depois = pcm(&f);
             let desceu = rms(&antes, 0.5, 1.8) - rms(&depois, 0.5, 1.8);
             assert!((minimo..=maximo).contains(&desceu), "{s:?}: a sala desceu {desceu:.1} dB");
@@ -397,14 +454,64 @@ pub(super) mod testes {
                 let dif = |v: &[f64]| rms(v, 2.0, 4.0) - rms(v, 5.0, 7.0);
                 assert!(dif(&depois) < dif(&antes) - 2.0, "as frases aproximam-se: {:.1} → {:.1}", dif(&antes), dif(&depois));
             }
-            assert_eq!(tratado(&cache, &b, &s, &nao).unwrap().unwrap(), f, "reaproveita");
+            assert_eq!(tratado(&cache, &b, &s, &[], &nao).unwrap().unwrap(), f, "reaproveita");
         }
         // O visor toca a mesma imagem com este som.
         let s = Som { limpar: Limpeza::Muito, ..Default::default() };
-        let v = copia_do_visor(&cache, &b, &s, &nao).unwrap().unwrap();
+        let v = copia_do_visor(&cache, &b, &s, &[], &nao).unwrap().unwrap();
         assert!(v.starts_with(&cache));
         assert!(desvio(&pcm(&v), &antes).abs() <= 96);
         assert!(std::fs::read_dir(&cache).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("parcial")));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn a_voz_fica_a_mesma_altura_em_todos_os_brutos() {
+        let pasta = std::env::temp_dir().join(format!("hn-som-{}", crate::projecto::novo_id()));
+        let b = bruto_com_ruido(&pasta);
+        let (nao, cache) = (AtomicBool::new(false), pasta.join("copias"));
+        let s = Som { limpar: Limpeza::Pouco, realcar: true, ..Default::default() };
+        let w = |i, f| Palavra { texto: "olá".into(), inicio_ms: i, fim_ms: f, confianca: None };
+        let palavras = [w(2000, 4000), w(5000, 7000)];
+        let filtro = format!("[0:a]{}loudnorm=print_format=json[aout]", so_a_voz(&b, &palavras).unwrap());
+        // O mesmo som gravado perto, longe, e tão longe que não chega lá sem levantar a sala.
+        let mut lidos = vec![];
+        for (k, db) in [("perto", 0.0), ("longe", -9.0), ("muito-longe", -20.0)] {
+            let f = pasta.join(format!("{k}.mov"));
+            ffmpeg(&["-i", &b.original.caminho, "-c:v", "copy", "-af", &format!("volume={db}dB"), "-c:a", "pcm_s16le", f.to_str().unwrap()]);
+            let mut b = b.clone();
+            b.original.caminho = f.to_string_lossy().into();
+            let era = musica::medir(&f, &filtro).unwrap();
+            let t = tratado(&cache, &b, &s, &palavras, &nao).unwrap().unwrap();
+            let ficou = musica::medir(&t, &filtro).unwrap();
+            assert!((ficou - volume_da_voz(&s, &b, &palavras, era)).abs() < 0.6, "{k}: o visor conta com {:.1} e ficou {ficou:.1}", volume_da_voz(&s, &b, &palavras, era));
+            assert!(desvio(&pcm(&t), &pcm(&f)).abs() <= 96, "{k}: não se descola dos lábios");
+            assert!(pcm(&t).iter().all(|x| x.abs() < 0.99), "{k}: não rebenta");
+            lidos.push((era, ficou, t));
+        }
+        assert!((lidos[0].1 - lidos[1].1).abs() < 0.6, "9 dB de diferença ficam em nada: {lidos:?}");
+        assert!((lidos[2].1 - lidos[2].0 - ACERTO_DB.1).abs() < 0.6, "não sobe mais do que o tecto: {lidos:?}");
+        // Sem palavras que cheguem, ou sem tratamento, fica ao volume que tinha.
+        for pouco in [&[][..], &[w(2000, 2500)][..]] {
+            assert_eq!(volume_da_voz(&s, &b, pouco, -30.0), -30.0);
+            assert_ne!(tratado(&cache, &b, &s, pouco, &nao).unwrap().unwrap(), lidos[0].2);
+        }
+        assert_eq!(volume_da_voz(&Som::default(), &b, &palavras, -30.0), -30.0);
+        // Só se ouve a sala por cima de quem fala: não se realça, mas o volume acerta-se na mesma, porque é com ele que a música conta.
+        let sala = pasta.join("sala.mov");
+        ffmpeg(&["-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.05:seed=3:duration=8:sample_rate=48000", "-i", &b.original.caminho, "-map", "1:v", "-map", "0:a", "-c:v", "copy", "-c:a", "pcm_s16le", sala.to_str().unwrap()]);
+        let mut so_sala = b.clone();
+        so_sala.original.caminho = sala.to_string_lossy().into();
+        let realcar = Som { realcar: true, ..Default::default() };
+        let era = musica::medir(&sala, &filtro).unwrap();
+        let ficou = musica::medir(&tratado(&cache, &so_sala, &realcar, &palavras, &nao).unwrap().unwrap(), &filtro).unwrap();
+        assert!((ficou - volume_da_voz(&realcar, &so_sala, &palavras, era)).abs() < 0.6 && (ficou - era).abs() > 1.0, "{era:.1} → {ficou:.1}");
+        // Com o disco desligado, vale o que se tratou antes de haver palavras.
+        let fora = Bruto { original: crate::projecto::Original { caminho: pasta.join("nao-ha.mov").to_string_lossy().into(), ..b.original.clone() }, ..b.clone() };
+        assert!(tratado(&cache, &fora, &s, &palavras, &nao).is_err());
+        let de_antes = destino(&cache, &fora, &s, None);
+        std::fs::copy(&lidos[0].2, &de_antes).unwrap();
+        assert_eq!(tratado(&cache, &fora, &s, &palavras, &nao).unwrap(), Some(de_antes));
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
@@ -416,9 +523,9 @@ pub(super) mod testes {
         let mudo = pasta.join("mudo.mp4");
         ffmpeg(&["-f", "lavfi", "-i", "color=s=64x64:d=2", "-f", "lavfi", "-i", "anullsrc=r=48000:d=2", "-shortest", "-c:v", "libx264", mudo.to_str().unwrap()]);
         b.original.caminho = mudo.to_string_lossy().into();
-        assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
+        assert_eq!(tratado(&pasta.join("c"), &b, &s, &[], &nao).unwrap(), None);
         b.media.audio = None;
-        assert_eq!(tratado(&pasta.join("c"), &b, &s, &nao).unwrap(), None);
+        assert_eq!(tratado(&pasta.join("c"), &b, &s, &[], &nao).unwrap(), None);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
@@ -451,7 +558,7 @@ pub(super) mod testes {
         let antes = rms(&pcm(&sala), 1.0, 5.0);
         for limpar in [Limpeza::Nao, Limpeza::Muito] {
             let s = Som { limpar, realcar: true, ..Default::default() };
-            let f = tratado(&pasta.join("c"), &b, &s, &nao).unwrap().unwrap_or(sala.clone());
+            let f = tratado(&pasta.join("c"), &b, &s, &[], &nao).unwrap().unwrap_or(sala.clone());
             let depois = rms(&pcm(&f), 1.0, 5.0);
             assert!(depois < antes + 1.0, "{limpar:?}: a sala passou de {antes:.1} para {depois:.1} dB");
         }
@@ -519,7 +626,7 @@ pub(super) mod testes {
             Pista { eco: 100.0, ..Default::default() },
             Pista { eq: [-6.0, -2.0, 2.5, 1.5], comp: 45.0, ess: 30.0, eco: 20.0 },
         ] {
-            let g = tratado(&cache, &b, &com(p), &nao).unwrap().expect("há o que tratar");
+            let g = tratado(&cache, &b, &com(p), &[], &nao).unwrap().expect("há o que tratar");
             let depois = pcm(&g);
             assert!((voz(&antes) - voz(&depois)).abs() < 1.5, "{p:?}: a voz passou de {:.1} para {:.1}", voz(&antes), voz(&depois));
             assert!(desvio(&depois, &antes).abs() <= 960, "{p:?}: desviou-se {} amostras", desvio(&depois, &antes));
@@ -547,9 +654,9 @@ pub(super) mod testes {
         b.original.caminho = sala.to_string_lossy().into();
         let nao = AtomicBool::new(false);
         let so_comp = Som { voz: Pista { comp: 100.0, ess: 50.0, ..Default::default() }, ..Default::default() };
-        assert_eq!(tratado(&pasta.join("c"), &b, &so_comp, &nao).unwrap(), None);
+        assert_eq!(tratado(&pasta.join("c"), &b, &so_comp, &[], &nao).unwrap(), None);
         let com_eq = Som { voz: Pista { eq: [0.0, 0.0, 0.0, -6.0], comp: 100.0, ..Default::default() }, ..Default::default() };
-        let g = tratado(&pasta.join("c"), &b, &com_eq, &nao).unwrap().unwrap();
+        let g = tratado(&pasta.join("c"), &b, &com_eq, &[], &nao).unwrap().unwrap();
         assert!(rms(&pcm(&g), 1.0, 5.0) < rms(&pcm(&sala), 1.0, 5.0) + 1.0);
         std::fs::remove_dir_all(pasta).unwrap();
     }

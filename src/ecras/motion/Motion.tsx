@@ -214,11 +214,15 @@ export function DesenharElementos({ projecto, caminho }: NoMontar) {
   return null;
 }
 
-export function MotionNoTexto({ projecto, caminho, alterar }: NoMontar) {
+export function MotionNoTexto({ projecto, caminho, alterar, edicao }: NoMontar) {
   const m = useDaMarca(projecto);
   const estadoMarca = m.estado;
-  const mudar = (qual: DeSempre, parte: Partial<ElementoMotion>) =>
-    alterar((p) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...parte } } }));
+  const mudar = (qual: DeSempre, parte: Partial<ElementoMotion>) => {
+    const f = (p: Projecto) => ({ ...p, motion: { ...p.motion, [qual]: { ...p.motion[qual], ...parte } } });
+    // Com o cartão do fim muda o sítio onde a música acaba: por aqui, ela acerta-se.
+    if (qual === "fecho" && ("ligado" in parte || "duracao_ms" in parte)) void edicao.editar("Cartão do fim", f).catch(() => undefined);
+    else alterar(f);
+  };
   return (
     <>
       {estadoMarca.tipo === "indisponivel" && (
