@@ -85,6 +85,9 @@ export function publicarCopias(c: Record<string, string>) {
   aOuvirAsCopias.forEach((f) => f());
 }
 
+/** Junta às que já lá estão, sem tirar nenhuma: para quando o visor não está no ecrã. */
+export const juntarCopias = (c: Record<string, string>) => publicarCopias({ ...prontas, ...c });
+
 export const useCopiasProntas = () =>
   useSyncExternalStore(
     (f) => {

@@ -10,6 +10,7 @@ import { SEPARADORES, type Modo, type Separador } from "../base/separadores";
 import { EscolherCamara } from "../camaras/EscolherCamara";
 import { Capa } from "../capa/Capa";
 import type { VistaDaCor } from "../corte/corNoVisor";
+import { CopiasSemVisor } from "../corte/CopiasSemVisor";
 import { clipEm, clipsDeVideo } from "../corte/edicao";
 import { useEdicao } from "../corte/edicaoDoProjecto";
 import { LinhaDoTempo } from "../corte/LinhaDoTempo";
@@ -101,6 +102,7 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
         simples={!aEditar}
+        semPalco={<CopiasSemVisor projecto={projecto} />}
         ia={aEditar && <ColunaDaIa montar={montar} />}
         visor={
           <>
@@ -147,7 +149,7 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
 }
 
 /** A grelha: IA | visor | separadores, e a linha do tempo por baixo dos dois últimos. */
-function Corpo(props: { simples?: boolean; ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode; painel: ReactNode; baixo?: ReactNode; aoPedirTrecho?: () => void }) {
+function Corpo(props: { simples?: boolean; ia?: ReactNode; visor?: ReactNode; semVisor?: ReactNode; semPalco?: ReactNode; painel: ReactNode; baixo?: ReactNode; aoPedirTrecho?: () => void }) {
   const [meio, setMeio] = useState<HTMLElement | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const palco = useMemo(() => ({ meio, ocupar: setOcupado }), [meio]);
@@ -176,6 +178,7 @@ function Corpo(props: { simples?: boolean; ia?: ReactNode; visor?: ReactNode; se
         <div className="montar-meio">
           {/* O sítio do `NoPalco`: tem de existir sempre, para haver onde o pôr. */}
           <div className="montar-palco" ref={setMeio} hidden={!ocupado} />
+          {ocupado && props.semPalco}
           {!ocupado && (props.semVisor ? <p className="mut montar-sem-visor">{props.semVisor}</p> : props.visor)}
         </div>
         <section className="montar-painel" aria-label={props.simples ? "A seguir" : "Partes do editor"}>{props.painel}</section>
