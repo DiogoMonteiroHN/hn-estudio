@@ -366,7 +366,7 @@ pub(crate) fn args_codificador(c: &str) -> Vec<String> {
     };
     let mut v: Vec<String> = v.iter().map(|s| s.to_string()).collect();
     // Só há x264 nos testes: o ffmpeg do instalador não o traz. No Windows, com AVX-512, nem sempre escreve o mesmo de imagens iguais (26/12/2026:
-    // 14 vezes em 720, até com um fio só; sem AVX-512, 0 em 360), e há testes que comparam dois vídeos ao bit.
+    // 22 vezes em 960, até com um fio só; sem AVX-512, 0 em 480), e há testes que comparam dois vídeos ao bit.
     if cfg!(test) && c == "libx264" {
         v.extend(["-x264-params", "asm=AVX2"].map(String::from));
     }

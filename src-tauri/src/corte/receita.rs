@@ -171,10 +171,12 @@ mod testes {
             std::fs::write(p.join("f.txt"), "crop=1:1").unwrap();
             std::fs::write(p.join("titulo.png"), "desenho").unwrap();
         }
-        std::fs::write(a.join("C1.MP4"), "bruto").unwrap();
-        let quando = std::fs::metadata(a.join("C1.MP4")).unwrap().modified().unwrap();
-        std::fs::write(b.join("C1.MP4"), "bruto").unwrap();
-        std::fs::File::options().append(true).open(b.join("C1.MP4")).unwrap().set_modified(quando).unwrap();
+        // De há um minuto: escrito outra vez mais abaixo no mesmo milésimo de segundo, ficava com a mesma data.
+        let quando = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        for p in [&a, &b] {
+            std::fs::write(p.join("C1.MP4"), "bruto").unwrap();
+            std::fs::File::options().append(true).open(p.join("C1.MP4")).unwrap().set_modified(quando).unwrap();
+        }
         let de = |p: &Path, crf: &str| {
             let mut c = Command::new("ffmpeg");
             c.current_dir(p).arg("-i").arg(p.join("C1.MP4")).arg("-i").arg(p.join("titulo.png")).args(["-i", "pipe:0", "-/filter_complex", "f.txt", "-crf", crf]);
