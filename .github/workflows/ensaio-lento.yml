@@ -13,6 +13,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ./scripts/ffmpeg-windows.ps1
           $nome = (Get-Content src-tauri/binaries/ffmpeg-VERSAO.txt -Raw).Trim() -replace '-lgpl-', '-gpl-'
           $etiqueta = (Get-Content src-tauri/binaries/ffmpeg-ETIQUETA.txt -Raw).Trim()
           gh release download $etiqueta --repo BtbN/FFmpeg-Builds --pattern $nome --dir $env:RUNNER_TEMP/f
