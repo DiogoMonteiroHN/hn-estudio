@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::blocos::{self, Bloco};
-use super::{cor, ferramentas, legendas, musica, placa, som, sons as soltos};
+use super::{cor, ferramentas, legendas, musica, placa, receita, som, sons as soltos};
 use crate::camaras; // várias câmaras
 use crate::imagem; // frente «imagem»
 use crate::motion; // F4
@@ -37,10 +37,13 @@ pub struct Relatorio {
     pub codificador: String,
     /// Quem fez o trabalho, para o ecrã: «gravado: placa NVIDIA; lido pela placa NVIDIA GeForce…».
     pub feito_por: String,
-    /// Volume integrado medido ANTES de normalizar (LUFS).
+    /// Volume integrado medido ANTES de normalizar (LUFS). `null` também quando o som já estava feito.
     pub volume_original_lufs: Option<f64>,
     pub volume_alvo_lufs: f64,
     pub legendas: usize,
+    /// Em quantas partes se fez (as da imagem e o som) e quantas foi preciso fazer agora.
+    pub partes: usize,
+    pub refeitas: usize,
 }
 
 /// Bruto a usar: o original se estiver acessível; senão a cópia comprimida.
@@ -595,13 +598,38 @@ fn com_filtro(c: &mut std::process::Command, g: &str, pasta: &Path, nome: &str) 
 
 /// O mesmo, com a pasta onde ficam os sons tratados (a cache das cópias: o visor já lá pôs os que se ouviram).
 pub fn exportar_com(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Relatorio, String> {
-    let fps = if p.destino.fps > 0.0 { p.destino.fps } else { 30.0 };
-    exportar_assim(p, saida, pasta_tmp, sons, fontes, cancelar, progresso, blocos::dividir(&clips_de_video(p), fps))
+    exportar_assim(p, saida, pasta_tmp, sons, fontes, cancelar, progresso, true)
 }
 
-/// `blocos_do_video`: `None` = tudo num ffmpeg só.
+/// O projecto sem o que não se ouve: é dele que se faz o som, e é ele que dá nome ao som guardado. Assim o som não pode depender de
+/// uma coisa que ficou fora do nome. As legendas ficam: é nelas que se diz que a fala de um plano era para se ouvir.
+fn o_que_se_ouve(p: &Projecto) -> Projecto {
+    let mut s = p.clone();
+    (s.revisao, s.gravado_em, s.capa) = (0, String::new(), None);
+    s.corte.sugestoes.clear();
+    (s.ia.visto, s.ia.critica) = Default::default();
+    s
+}
+
+/// O nome com que se guarda o som de `s` (`o_que_se_ouve`).
+fn nome_do_som(s: &Projecto) -> Result<String, String> {
+    let mut v = vec!["r1".to_string(), receita::programas()];
+    let clips = clips_de_video(s);
+    for b in s.brutos.iter().filter(|b| clips.iter().any(|c| c.bruto_id == b.id)) {
+        v.push(receita::ficheiro(&ficheiro_do_bruto(b)?));
+    }
+    v.extend(musica::musica_do_projecto(s).map(|m| receita::ficheiro(&super::sitios::do_som(&m.caminho))));
+    v.extend(soltos::nome_da_pista(s));
+    // A cópia que sobe ao Drive vai-se escrevendo no projecto: o que conta é o ficheiro que se lê, que já lá está em cima.
+    let mut s = s.clone();
+    s.brutos.iter_mut().for_each(|b| b.comprimido = None);
+    v.push(serde_json::to_string(&s).map_err(|e| e.to_string())?);
+    Ok(format!("{SOM_GUARDADO}{}.mp4", receita::nome(&v.join("\n"))))
+}
+
+/// `em_blocos = false` faz tudo num ffmpeg só. É com isso que os testes comparam o que se junta.
 #[allow(clippy::too_many_arguments)]
-fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64), blocos_do_video: Option<Vec<Bloco>>) -> Result<Relatorio, String> {
+fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fontes: Option<&Path>, cancelar: &AtomicBool, progresso: &dyn Fn(f64), em_blocos: bool) -> Result<Relatorio, String> {
     let problemas = verificar(p);
     if !problemas.is_empty() {
         return Err(problemas.join(" "));
@@ -617,7 +645,62 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     let (camadas, fecho_ms) = (motion::camadas(p, clips_ms), motion::fecho_ms(p));
     let duracao_ms = clips_ms + fecho_ms;
 
+    let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
+    let cod = codificador();
+
     std::fs::create_dir_all(pasta_tmp).map_err(|e| e.to_string())?;
+    // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
+    std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
+    std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
+    for t in vistos.iter().filter_map(|c| cor_do_clip(p, c)) {
+        t.gravar(pasta_tmp).map_err(|e| e.to_string())?;
+    }
+    let blocos = if p.legendas.blocos.is_empty() || !p.legendas.estilo.ligadas {
+        legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
+    } else {
+        p.legendas.blocos.clone()
+    };
+    std::fs::write(pasta_tmp.join("legendas.ass"), legendas::ass(&blocos, &p.legendas.estilo, d.largura, d.altura)).map_err(|e| e.to_string())?;
+    let pasta_fontes = pasta_tmp.join("fontes");
+    std::fs::create_dir_all(&pasta_fontes).map_err(|e| e.to_string())?;
+    if let Some(f) = fontes {
+        if let Ok(lista) = std::fs::read_dir(f) {
+            for e in lista.flatten() {
+                let _ = std::fs::copy(e.path(), pasta_fontes.join(e.file_name()));
+            }
+        }
+    }
+    let relatorio = |ficheiro: PathBuf, aviso: Option<String>, lido: &str, medida: Option<f64>, (partes, refeitas): (usize, usize)| Relatorio {
+        ficheiro: ficheiro.to_string_lossy().into_owned(),
+        aviso,
+        duracao_ms,
+        codificador: cod.to_string(),
+        feito_por: format!("gravado: {}; {lido}", placa::nome_do_codificador(cod)),
+        volume_original_lufs: medida,
+        volume_alvo_lufs: d.volume_lufs,
+        legendas: blocos.len(),
+        partes,
+        refeitas,
+    };
+    // Todo o som se faz deste, para o nome com que se guarda valer.
+    let que_se_ouve = o_que_se_ouve(p);
+    // Em blocos, a imagem vai primeiro: é o que demora. Quem cancela e volta não espera por ela outra vez.
+    let feito = if em_blocos {
+        let partes = blocos::dividir(&vistos, fps, blocos::lado(&vistos));
+        let som = nome_do_som(&que_se_ouve)?;
+        let feito = VideoEmBlocos { p, clips: &vistos, passagens: imagem::transicoes::janelas(p), partes: &partes, legendas: &blocos, camadas: &camadas, fecho_ms, fps, cod, tmp: pasta_tmp }
+            .fazer(&sons.join(blocos::PASTA), &som, cancelar, &|f| progresso(f * VIDEO_FEITO))?;
+        if feito.pasta.join(&som).is_file() {
+            let (ficheiro, aviso) = juntar(&feito, &som, saida, cancelar)?;
+            progresso(1.0);
+            return Ok(relatorio(ficheiro, feito.aviso(aviso), &feito.lido(), None, (partes.len() + 1, feito.refeitas)));
+        }
+        Some((feito, som, partes.len() + 1))
+    } else {
+        None
+    };
+    let p_da_imagem = p;
+    let p = &que_se_ouve;
     // Entradas: um -i por bruto usado.
     let mut entradas: Vec<String> = Vec::new();
     let mut ficheiros: Vec<PathBuf> = Vec::new();
@@ -647,59 +730,27 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     }
     let com_som = |id: &str| entradas.iter().position(|e| e == id).and_then(|k| onde_esta_o_som[k]);
 
-    // LUTs e legendas na pasta temporária (o ffmpeg corre lá dentro: nomes relativos evitam escapar caminhos do Windows).
-    std::fs::write(pasta_tmp.join("sgamut3cine.cube"), cor::lut_cube(Some("s-gamut3.cine"), 33)).map_err(|e| e.to_string())?;
-    std::fs::write(pasta_tmp.join("sgamut3.cube"), cor::lut_cube(Some("s-gamut3"), 33)).map_err(|e| e.to_string())?;
-    for t in vistos.iter().filter_map(|c| cor_do_clip(p, c)) {
-        t.gravar(pasta_tmp).map_err(|e| e.to_string())?;
-    }
-    let blocos = if p.legendas.blocos.is_empty() || !p.legendas.estilo.ligadas {
-        legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
-    } else {
-        p.legendas.blocos.clone()
-    };
-    std::fs::write(pasta_tmp.join("legendas.ass"), legendas::ass(&blocos, &p.legendas.estilo, d.largura, d.altura)).map_err(|e| e.to_string())?;
-    let pasta_fontes = pasta_tmp.join("fontes");
-    std::fs::create_dir_all(&pasta_fontes).map_err(|e| e.to_string())?;
-    if let Some(f) = fontes {
-        if let Ok(lista) = std::fs::read_dir(f) {
-            for e in lista.flatten() {
-                let _ = std::fs::copy(e.path(), pasta_fontes.join(e.file_name()));
-            }
-        }
-    }
-
     let musica_da_peca = musica::musica_do_projecto(p);
     // Com equalizador, compressor ou eco na música, entra a tratada: a mesma que se ouve no visor.
     let ficheiro_da_musica = musica_da_peca.map(|m| musica::a_tocar(sons, m, &p.som.musica, cancelar)).transpose()?;
     // Efeitos e vozes soltas: uma pista só, já com cada som no sítio. É a mesma que o visor toca.
     let pista_dos_sons = soltos::pista(sons, p)?;
-    let fps = if d.fps > 0.0 { d.fps } else { 30.0 };
     let som_de = |id: &str| com_som(id).and_then(|k| ficheiros.iter().chain(&tratados).nth(k).cloned());
-    let cod = codificador();
-    // Em blocos, a imagem vai primeiro: é o que demora e o que se guarda. Quem cancela e volta não espera pelo som outra vez.
-    // As durações são as mesmas na imagem e no som, por isso os blocos também.
-    let partes_da_imagem = blocos_do_video.as_ref().map(|_| blocos::dividir_sempre(&vistos, fps));
-    let video_feito = match &partes_da_imagem {
-        Some(partes) => Some(
-            VideoEmBlocos { p, clips: &vistos, passagens: imagem::transicoes::janelas(p), partes, legendas: &blocos, camadas: &camadas, fecho_ms, fps, cod, tmp: pasta_tmp }
-                .fazer(&sons.join("exportar"), cancelar, &|f| progresso(f * VIDEO_FEITO))?,
-        ),
-        None => None,
-    };
-    if let Some(b) = &blocos_do_video {
-        // O som de cada bruto: o tratado, se houver, ou o dele. Sem som, cala-se.
-        som_em_blocos(b, &som_de, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
+    let mut mal_lido = None;
+    if em_blocos {
+        // O som de cada bruto: o tratado, se houver, ou o dele. Sem som, cala-se. As durações são as mesmas da imagem.
+        let partes = blocos::dividir(&clips, fps, blocos::BLOCO_MS);
+        mal_lido = som_em_blocos(&partes, &som_de, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
     }
     // Onde acabam os sons dos brutos, nas entradas de quem mede e mistura.
-    let base = if blocos_do_video.is_some() { 1 } else { entradas.len() + tratados.len() };
-    let grafo_som = |fim: &str| match blocos_do_video {
-        Some(_) => format!("[0:a]asetnsamples=n=1024:p=0,{fim}[aout]"),
-        None => grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, fim),
+    let base = if em_blocos { 1 } else { entradas.len() + tratados.len() };
+    let grafo_som = |fim: &str| match em_blocos {
+        true => format!("[0:a]asetnsamples=n=1024:p=0,{fim}[aout]"),
+        false => grafo(p, &clips, &entradas, &com_som, false, false, &[], fecho_ms, fim),
     };
     // `leitores`: quem lê a imagem de cada bruto (`placa`). Nas medições do som não há nenhum: a imagem não se lê.
     let entradas_args = |cmd: &mut std::process::Command, leitores: &[Option<placa::Leitor>]| {
-        if blocos_do_video.is_some() {
+        if em_blocos {
             cmd.args(["-f", "concat", "-i", SOM_JUNTO]);
         } else {
             for (k, f) in ficheiros.iter().chain(&tratados).enumerate() {
@@ -719,7 +770,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     // Com música: medir a voz e a música em separado, para as misturar a partir do mesmo volume.
     let medidas_feitas = std::cell::Cell::new(0);
     let medir_tudo = |entrada: Option<&Path>, g: &str| -> Result<Option<(f64, f64)>, String> {
-        if blocos_do_video.is_some() {
+        if em_blocos {
             medidas_feitas.set(medidas_feitas.get() + 1);
             progresso((VIDEO_FEITO + 0.01 * medidas_feitas.get() as f64).min(0.98));
         }
@@ -789,7 +840,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     // As entradas do desenho de som vêm depois de todas as outras: dos PNG e dos fotogramas do motor.
     let passagens = imagem::transicoes::janelas(p);
     let com_motor = !passagens.is_empty() || vistos.iter().any(|c| imagem::do_clip(p, c).is_some_and(|i| i.precisa_do_motor()));
-    let no_fim = if blocos_do_video.is_some() { na_medicao } else { na_medicao + camadas.len() + usize::from(com_motor) };
+    let no_fim = if em_blocos { na_medicao } else { na_medicao + camadas.len() + usize::from(com_motor) };
     let audio_final = match medida {
         Some((volume, pico)) => {
             let mut ganho = d.volume_lufs - volume;
@@ -810,38 +861,37 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     };
 
     // 2.ª passagem: tudo.
-    let parcial = Parcial(caminho_parcial(saida));
-    let relatorio = |ficheiro: PathBuf, aviso: Option<String>, lido: &str| Relatorio {
-        ficheiro: ficheiro.to_string_lossy().into_owned(),
-        aviso,
-        duracao_ms,
-        codificador: cod.to_string(),
-        feito_por: format!("gravado: {}; {lido}", placa::nome_do_codificador(cod)),
-        volume_original_lufs: medida.map(|(i, _)| i),
-        volume_alvo_lufs: d.volume_lufs,
-        legendas: blocos.len(),
-    };
-    if let Some((feitos, lido)) = video_feito {
-        // Junta-se sem voltar a codificar: a imagem é a dos blocos, o som passa a AAC de uma vez.
+    let medida = medida.map(|(i, _)| i);
+    if let Some((mut feito, som, partes)) = feito {
+        // O som passa a AAC de uma vez e fica guardado ao pé dos blocos; a imagem não se volta a codificar.
+        let parcial = Parcial(caminho_parcial(&feito.pasta.join(&som)));
         let mut c = ferramentas::comando("ffmpeg");
-        c.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
+        c.current_dir(pasta_tmp).args(["-hide_banner", "-nostats", "-v", "error", "-y"]);
         entradas_args(&mut c, &[]);
         do_desenho.iter().for_each(|f| {
             c.arg("-i").arg(f);
         });
-        c.args(["-f", "concat", "-i"]).arg(feitos.join(LISTA_DO_VIDEO));
         com_filtro(&mut c, &grafo_som(&format!("{}{com_musica}{audio_final}", ambiente(no_fim))), pasta_tmp, "juntar.filtro")?;
-        c.args(["-map", &format!("{}:v", na_medicao + do_desenho.len()), "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]);
-        c.args(["-movflags", "+faststart"]).arg(&parcial.0);
+        c.args(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]).arg(&parcial.0);
         let (bem, erros) = correr(c, cancelar, &|_| {})?;
         if !bem {
-            return Err(format!("não consegui juntar o vídeo: {}", ultimas(&erros)));
+            return Err(format!("não consegui juntar o som: {}", ultimas(&erros)));
         }
-        let (ficheiro, aviso) = guardar_pronto(parcial, saida)?;
-        let _ = std::fs::remove_dir_all(&feitos);
+        let som = match mal_lido.or_else(|| receita::queixa(&erros)) {
+            None => som,
+            Some(q) => {
+                feito.queixas.push(("o som".into(), q));
+                format!("{SO_DESTA_VEZ}som.mp4")
+            }
+        };
+        receita::guardar(&parcial.0, &feito.pasta.join(&som))?;
+        feito.refeitas += 1;
+        let (ficheiro, aviso) = juntar(&feito, &som, saida, cancelar)?;
         progresso(1.0);
-        return Ok(relatorio(ficheiro, aviso, &lido));
+        return Ok(relatorio(ficheiro, feito.aviso(aviso), &feito.lido(), medida, (partes, feito.refeitas)));
     }
+    let p = p_da_imagem;
+    let parcial = Parcial(caminho_parcial(saida));
     // Com acabamento ou efeitos, o vídeo passa pelo motor da imagem a meio; sem isso, faz-se tudo num ffmpeg só.
     // Os fotogramas do motor entram depois dos brutos, dos sons, da música e dos PNG.
     let entrada_do_motor = na_medicao + camadas.len();
@@ -897,7 +947,27 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     })?;
     let (ficheiro, aviso) = guardar_pronto(parcial, saida)?;
     progresso(1.0);
-    Ok(relatorio(ficheiro, aviso, &lido))
+    Ok(relatorio(ficheiro, aviso, &lido, medida, (1, 1)))
+}
+
+/// Junta os blocos e o som, sem voltar a codificar nenhum, e tira o que não é para guardar.
+fn juntar(feito: &Feito, som: &str, saida: &Path, cancelar: &AtomicBool) -> Result<(PathBuf, Option<String>), String> {
+    let parcial = Parcial(caminho_parcial(saida));
+    let mut c = ferramentas::comando("ffmpeg");
+    c.current_dir(&feito.pasta).args(["-hide_banner", "-nostats", "-v", "error", "-y", "-i", som, "-f", "concat", "-i", LISTA_DO_VIDEO]);
+    c.args(["-map", "1:v", "-map", "0:a", "-c", "copy", "-movflags", "+faststart"]).arg(std::path::absolute(&parcial.0).map_err(|e| e.to_string())?);
+    let (bem, erros) = correr(c, cancelar, &|_| {})?;
+    if !bem {
+        return Err(format!("não consegui juntar o vídeo: {}", ultimas(&erros)));
+    }
+    let pronto = guardar_pronto(parcial, saida)?;
+    if feito.comprido {
+        let _ = std::fs::remove_dir_all(&feito.pasta);
+    }
+    for e in std::fs::read_dir(&feito.pasta).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(SO_DESTA_VEZ)) {
+        let _ = std::fs::remove_file(e.path());
+    }
+    Ok(pronto)
 }
 
 fn ultimas(erros: &str) -> String {
@@ -966,10 +1036,15 @@ fn ler_a_mais(p: &Projecto, partes: Vec<(Clip, Conta)>, pasta: &Path, nome: &str
 
 const SOM_JUNTO: &str = "som.lista";
 const LISTA_DO_VIDEO: &str = "video.lista";
+/// O som pronto, guardado ao pé dos blocos: isto e a receita dele.
+pub(super) const SOM_GUARDADO: &str = "som-";
+/// O que se leu mal: serve para esta exportação e apaga-se. Nunca é o nome de uma receita.
+const SO_DESTA_VEZ: &str = "so-desta-vez-";
 
 /// O som da linha do tempo, bloco a bloco e sem perdas (WAV de 24 bits; o FLAC não se deixa juntar pela lista), com o silêncio do fecho no fim.
-fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calados: &std::collections::BTreeSet<String>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<(), String> {
-    let mut lista = Vec::new();
+/// Devolve a queixa do ffmpeg, se leu algum mal: o que falta sai em silêncio, com ele a dizer que correu bem.
+fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calados: &std::collections::BTreeSet<String>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<Option<String>, String> {
+    let (mut lista, mut queixa) = (Vec::new(), None);
     for (n, b) in partes.iter().enumerate() {
         let clips = b.clips();
         // Só se lêem os que têm som.
@@ -996,9 +1071,11 @@ fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calado
         if !bem {
             return Err(format!("não consegui juntar o som: {}", ultimas(&erros)));
         }
+        queixa = queixa.or_else(|| receita::queixa(&erros));
         lista.push((nome, amostras as f64 / 48_000.0));
     }
-    std::fs::write(pasta.join(SOM_JUNTO), blocos::lista(&lista)).map_err(|e| e.to_string())
+    std::fs::write(pasta.join(SOM_JUNTO), blocos::lista(&lista)).map_err(|e| e.to_string())?;
+    Ok(queixa)
 }
 
 /// A imagem do vídeo, feita e guardada bloco a bloco (ver `blocos.rs`).
@@ -1015,34 +1092,76 @@ struct VideoEmBlocos<'a> {
     tmp: &'a Path,
 }
 
+/// A imagem pronta a juntar.
+struct Feito {
+    pasta: PathBuf,
+    /// Quem leu os brutos.
+    lido: String,
+    refeitas: usize,
+    comprido: bool,
+    /// O que se leu mal (os brutos, ou o som) e o que o ffmpeg disse.
+    queixas: Vec<(String, String)>,
+}
+impl Feito {
+    /// Para «Ver mais»: sem isto, uma parte que se refaz sempre não se explicava.
+    fn lido(&self) -> String {
+        self.queixas.iter().fold(self.lido.clone(), |t, (que, q)| format!("{t}; não guardei {que}: {q}"))
+    }
+    fn aviso(&self, outro: Option<String>) -> Option<String> {
+        // Só quando de certeza falta imagem ou som; do resto não vale a pena assustar.
+        const FALTA: [&str; 6] = ["Decoding error", "Error during demuxing", "Error submitting packet", "partial file", "Invalid NAL unit size", "camadas de um plano"];
+        let mau = self.queixas.iter().find(|(_, q)| FALTA.iter().any(|x| q.contains(x)));
+        let mau = mau.map(|(que, _)| format!("Não consegui ler bem {que}: vê se o vídeo tem imagens paradas ou falta de som. Se tiver, vê se o disco está ligado e exporta outra vez."));
+        outro.into_iter().chain(mau).reduce(|a, b| format!("{a} {b}"))
+    }
+}
+
+/// O que se corre para fazer um bloco. Falta só dizer ao `gravar` em que ficheiro.
+struct Montado {
+    gravar: std::process::Command,
+    /// Quem lê os brutos e o motor, se a imagem passar por ele.
+    ler: Option<(std::process::Command, Option<std::process::Command>, Option<std::process::Command>, imagem::motor::Motor)>,
+    /// O que se escreve em `legendas.ass`; vazio se não há nenhuma aqui.
+    legendas: String,
+}
+
 impl VideoEmBlocos<'_> {
-    /// Devolve a pasta com os blocos e a lista deles, e quem leu os brutos.
-    fn fazer(&self, raiz: &Path, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<(PathBuf, String), String> {
-        let nomes = (0..self.partes.len()).map(|n| Ok(format!("{}.mp4", self.chave(n)?))).collect::<Result<Vec<_>, String>>()?;
-        let pasta = blocos::preparar(raiz, &self.p.id, &nomes)?;
+    /// Faz os blocos que ainda não há. `som` = o nome do som que também serve, se já estiver na pasta.
+    fn fazer(&self, raiz: &Path, som: &str, cancelar: &AtomicBool, progresso: &dyn Fn(f64)) -> Result<Feito, String> {
         // Se um clip precisa do motor passam todos por ele, como num ffmpeg só: a passagem de um bloco ao outro não se nota.
         // Os efeitos contam-se pela linha do tempo inteira (as batidas, por exemplo) e só depois se cortam por bloco.
-        let com_motor = !self.passagens.is_empty() || self.clips.iter().any(|c| self.precisa_do_motor(c));
-        let do_motor = com_motor.then(|| imagem::trechos(self.p, self.clips, &imagens_por_clip(self.clips, self.fps)));
+        let do_motor = self.do_motor();
+        let mut servem = (0..self.partes.len()).map(|n| Ok(format!("{}.mp4", self.chave(n, do_motor.as_ref())?))).collect::<Result<Vec<_>, String>>()?;
+        servem.push(som.into());
+        let pasta = blocos::preparar(raiz, &self.p.id, &servem, blocos::de_antes(self.clips))?;
         let total: usize = self.partes.iter().map(Bloco::imagens).sum();
-        let (mut feitas, mut lista, mut lido) = (0, Vec::new(), "já estava feito".to_string());
-        for (n, (b, nome)) in self.partes.iter().zip(&nomes).enumerate() {
-            let ficheiro = pasta.join(nome);
+        let (mut andadas, mut lista) = (0, Vec::new());
+        let mut feito = Feito { pasta, lido: "já estava feito".into(), refeitas: 0, comprido: blocos::comprido(self.clips), queixas: vec![] };
+        for (n, (b, mut nome)) in self.partes.iter().zip(servem).enumerate() {
+            let ficheiro = feito.pasta.join(&nome);
             if !ficheiro.is_file() {
                 let parcial = Parcial(caminho_parcial(&ficheiro));
-                lido = self.um(n, do_motor.as_ref(), &parcial.0, cancelar, &|imagens| progresso((feitas as f64 + imagens) / total as f64))?;
-                std::fs::rename(&parcial.0, &ficheiro).map_err(|e| format!("não consegui guardar uma parte do vídeo: {e}"))?;
+                let (lido, queixa) = self.um(n, do_motor.as_ref(), &parcial.0, cancelar, &|imagens| progresso((andadas as f64 + imagens) / total as f64))?;
+                feito.lido = lido;
+                feito.refeitas += 1;
+                if let Some(q) = queixa {
+                    nome = format!("{SO_DESTA_VEZ}{n}.mp4");
+                    feito.queixas.push((self.nomes_dos_brutos(n), q));
+                }
+                receita::guardar(&parcial.0, &feito.pasta.join(&nome))?;
             }
-            feitas += b.imagens();
-            progresso(feitas as f64 / total as f64);
-            lista.push((nome.clone(), (b.imagens() as i64 + self.imagens_do_fecho(n)) as f64 / self.fps));
+            andadas += b.imagens();
+            progresso(andadas as f64 / total as f64);
+            lista.push((nome, (b.imagens() as i64 + self.imagens_do_fecho(n)) as f64 / self.fps));
         }
-        std::fs::write(pasta.join(LISTA_DO_VIDEO), blocos::lista(&lista)).map_err(|e| e.to_string())?;
-        Ok((pasta, lido))
+        std::fs::write(feito.pasta.join(LISTA_DO_VIDEO), blocos::lista(&lista)).map_err(|e| e.to_string())?;
+        Ok(feito)
     }
 
-    fn precisa_do_motor(&self, c: &Clip) -> bool {
-        imagem::do_clip(self.p, c).is_some_and(|i| i.precisa_do_motor())
+    fn do_motor(&self) -> Option<Preparado> {
+        let precisa = |c: &Clip| imagem::do_clip(self.p, c).is_some_and(|i| i.precisa_do_motor());
+        let com_motor = !self.passagens.is_empty() || self.clips.iter().any(precisa);
+        com_motor.then(|| imagem::trechos(self.p, self.clips, &imagens_por_clip(self.clips, self.fps)))
     }
 
     fn quais(&self, n: usize) -> std::ops::Range<usize> {
@@ -1058,57 +1177,51 @@ impl VideoEmBlocos<'_> {
         if self.e_o_ultimo(n) { imagens_do_fecho(self.partes[n].fim_ms, self.fecho_ms, self.fps) } else { 0 }
     }
 
+    fn nomes_dos_brutos(&self, n: usize) -> String {
+        let nome = |c: Clip| self.p.brutos.iter().find(|b| b.id == c.bruto_id).map(|b| b.nome.clone());
+        let nomes: std::collections::BTreeSet<String> = self.partes[n].clips().into_iter().filter_map(nome).collect();
+        nomes.into_iter().collect::<Vec<_>>().join(" ou ")
+    }
+
+    /// Vê-se neste bloco? Com uma imagem de folga: o bloco corta-se por imagens, e isto conta-se em ms.
+    fn aqui(&self, n: usize, inicio: i64, fim: i64) -> bool {
+        let (b, folga) = (&self.partes[n], (1000.0 / self.fps) as i64 + 10);
+        inicio < b.fim_ms + folga && fim > b.inicio_ms - folga
+    }
+
     /// Os títulos que se vêem neste bloco.
     fn camadas(&self, n: usize) -> Vec<motion::Camada> {
-        let b = &self.partes[n];
-        let aqui = |inicio: i64, fim: i64| inicio < b.fim_ms && fim > b.inicio_ms;
         self.camadas
             .iter()
-            .filter(|c| if c.fecho { self.e_o_ultimo(n) } else { aqui(c.inicio_ms, c.fim_ms) })
+            .filter(|c| if c.fecho { self.e_o_ultimo(n) } else { self.aqui(n, c.inicio_ms, c.fim_ms) })
             // O que a marca pequena salta noutro bloco não muda este.
-            .map(|c| motion::Camada { salta: c.salta.iter().copied().filter(|s| aqui(s.0, s.1)).collect(), ..c.clone() })
+            .map(|c| motion::Camada { salta: c.salta.iter().copied().filter(|s| self.aqui(n, s.0, s.1)).collect(), ..c.clone() })
             .collect()
     }
 
-    /// Muda quando muda alguma coisa que se veja neste bloco: um bloco com o mesmo nome serve tal e qual.
-    fn chave(&self, n: usize) -> Result<String, String> {
-        let b = &self.partes[n];
-        let data = |f: &Path| std::fs::metadata(f).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs())));
-        let mut brutos = Vec::new();
-        // Uma passagem mostra também o plano do lado, que pode ser de outro bloco.
-        let sobras: Vec<Clip> = imagem::transicoes::sobras(self.p, &self.passagens, self.quais(n)).into_iter().map(|x| x.0).collect();
-        let passagens: Vec<_> = self.passagens.iter().filter(|j| j.inicio < self.quais(n).end && j.fim > self.quais(n).start).collect();
-        for c in b.pedacos.iter().map(|x| &x.clip).chain(&sobras) {
-            let x = self.p.brutos.iter().find(|x| x.id == c.bruto_id).ok_or("clip sem bruto")?;
-            let f = ficheiro_do_bruto(x)?;
-            // Um bloco que ficou de uma exportação interrompida não se junta aos novos com a conversão de antes.
-            let conversao = (x.media.cor.curva.as_deref() == Some("s-log3")).then_some(cor::VERSAO);
-            brutos.push((f.clone(), data(&f), &x.media.cor, x.media.bits, conversao));
+    /// O nome de um bloco: a receita dele (`receita.rs`). Quem lê os brutos fica de fora, porque a placa só se usa se der o mesmo ao bit.
+    fn chave(&self, n: usize, pelo_motor: Option<&Preparado>) -> Result<String, String> {
+        let m = self.montar(n, pelo_motor, &[])?;
+        let mut v = vec!["r1".to_string(), receita::programas(), receita::comando(&m.gravar, self.tmp), m.legendas];
+        if let Some((ler, sobras, grandes, motor)) = &m.ler {
+            v.extend([Some(ler), sobras.as_ref(), grandes.as_ref()].into_iter().flatten().map(|c| receita::comando(c, self.tmp)));
+            v.push(motor.receita());
         }
-        let imagem: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::do_clip(self.p, c)).collect();
-        // A parte que se vê corta-se mesmo nos planos que não passam pelo motor, e esses não estão em `imagem`.
-        let partes: Vec<_> = b.pedacos.iter().map(|x| &x.clip).chain(&sobras).map(|c| imagem::realizar::parte_vista(self.p, c).canto).collect();
-        // O que a IA viu limita os movimentos de câmara.
-        let limites: Vec<_> = b.pedacos.iter().map(|x| imagem::realizar::limite(self.p, &self.clips[x.de])).collect();
-        // E a fala, a cena e o tamanho do bruto limitam a velocidade.
-        let tempos: Vec<_> = b.pedacos.iter().map(|x| imagem::tempo::do_plano(self.p, &self.clips[x.de])).collect();
-        // A faixa de luz da cena atravessa o plano inteiro, e um bloco pode ter só um pedaço dele.
-        let inteiros: Vec<_> = b.pedacos.iter().filter(|x| imagem::do_clip(self.p, &x.clip).is_some_and(|i| i.cena > 0.0)).map(|x| self.clips[x.de].duracao_ms()).collect();
-        // As batidas mexem nos efeitos.
-        let ritmo = imagem.iter().any(Option::is_some).then_some(&self.p.ritmo);
-        let legendas: Vec<_> = self.legendas.iter().filter(|l| l.inicio_ms < b.fim_ms && l.fim_ms > b.inicio_ms).collect();
-        let camadas: Vec<_> = self.camadas(n).into_iter().map(|c| (data(&c.imagem), c.imagem, c.inicio_ms, c.fim_ms, c.salta)).collect();
-        let pedacos: Vec<_> = b.pedacos.iter().map(|c| (&c.clip, c.desde, c.imagens)).collect();
-        let tudo = serde_json::json!([
-            "b2", self.cod, self.p.destino, pedacos, b.inicio_ms, b.primeira_imagem, self.imagens_do_fecho(n), brutos, imagem, ritmo,
-            legendas, if legendas.is_empty() { None } else { Some(&self.p.legendas.estilo) }, camadas, passagens, sobras, limites, tempos, inteiros, partes,
-        ]);
-        let t = tudo.to_string();
-        Ok(format!("{:016x}{:08x}", super::copias::fnv1a(&t), t.len()))
+        Ok(receita::nome(&v.join("\n")))
     }
 
-    /// Faz um bloco. `andou` recebe as imagens já feitas. Devolve quem leu os brutos.
-    fn um(&self, n: usize, pelo_motor: Option<&Preparado>, saida: &Path, cancelar: &AtomicBool, andou: &dyn Fn(f64)) -> Result<String, String> {
+    /// O que é preciso ler dos brutos para um bloco, que leitura serve a cada pedaço, e de que ficheiros.
+    fn leituras(&self, n: usize) -> (Vec<blocos::Leitura>, Vec<usize>, Vec<PathBuf>) {
+        let (leituras, qual) = blocos::leituras(&ate_ao_fim(self.p, &self.partes[n].clips()));
+        let ficheiros = leituras.iter().map(|l| self.ficheiro(&l.bruto_id)).collect();
+        (leituras, qual, ficheiros)
+    }
+
+    fn ficheiro(&self, id: &str) -> PathBuf {
+        self.p.brutos.iter().find(|x| x.id == id).and_then(|x| ficheiro_do_bruto(x).ok()).unwrap_or_default()
+    }
+
+    fn montar(&self, n: usize, pelo_motor: Option<&Preparado>, leitores: &[Option<placa::Leitor>]) -> Result<Montado, String> {
         let (b, d, fps) = (&self.partes[n], &self.p.destino, self.fps);
         let clips = b.clips();
         let mut imagem = b.primeira_imagem;
@@ -1122,64 +1235,88 @@ impl VideoEmBlocos<'_> {
             imagem += x.imagens;
             conta
         }).collect();
-        let (leituras, qual) = blocos::leituras(&ate_ao_fim(self.p, &clips));
+        let (leituras, qual, _) = self.leituras(n);
         let onde = |i: usize| (qual[i], leituras[qual[i]].inicio_ms);
-        let ficheiro = |id: &str| self.p.brutos.iter().find(|x| x.id == id).and_then(|x| ficheiro_do_bruto(x).ok()).unwrap_or_default();
+        let ficheiro = |id: &str| self.ficheiro(id);
         let camadas = self.camadas(n);
 
+        // Só as legendas daqui: o nome do bloco sai delas, e uma palavra corrigida não refaz os outros.
+        let aqui: Vec<BlocoLegenda> = self.legendas.iter().filter(|l| self.aqui(n, l.inicio_ms, l.fim_ms)).cloned().collect();
+        let ass = legendas::ass(&aqui, &self.p.legendas.estilo, d.largura, d.altura);
+        std::fs::write(self.tmp.join("legendas.ass"), &ass).map_err(|e| e.to_string())?;
+
+        let mut gravar = ferramentas::comando("ffmpeg");
+        gravar.current_dir(self.tmp).args(["-hide_banner", "-nostats", "-v", "error", "-y", "-progress", "pipe:1"]);
+        let mut g = if pelo_motor.is_some() {
+            let hora = if b.primeira_imagem > 0 { format!(",setpts=(N+{})/{fps}/TB", b.primeira_imagem) } else { String::new() };
+            vec![self::do_motor(camadas.len(), &hora)]
+        } else {
+            blocos::entradas(&mut gravar, &leituras, &ficheiro, leitores);
+            grafo_do_video(self.p, &clips, &contas, &onde, false, b.primeira_imagem)
+        };
+        motion::entradas(&mut gravar, &camadas, fps);
+        if pelo_motor.is_some() {
+            gravar.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
+        }
+        let primeira = if pelo_motor.is_some() { 0 } else { leituras.len() };
+        // Os tempos dos títulos e das legendas são os da linha do tempo; o ficheiro do bloco começa em zero. Havendo legendas nalgum
+        // sítio do vídeo passam todos por elas: a conta da cor é a mesma de um bloco ao outro.
+        let com_legendas = (!self.legendas.is_empty()).then_some(LEGENDAS);
+        g.extend(motion::filtros(&camadas, primeira, d.altura, fps, self.imagens_do_fecho(n), b.primeira_imagem, com_legendas));
+        g.push(format!("[vout]setpts=N/{fps}/TB,{}[vfim]", cor::ETIQUETAS_709));
+        com_filtro(&mut gravar, &g.join(";"), self.tmp, "bloco.filtro")?;
+        gravar.args(["-map", "[vfim]"]);
+        codificar(&mut gravar, self.cod);
+        gravar.args(["-video_track_timescale", "90000"]);
+
+        let ler = if let Some((todos, folhas)) = pelo_motor {
+            let mut c1 = ferramentas::comando("ffmpeg");
+            c1.current_dir(self.tmp).args(["-hide_banner", "-nostats", "-v", "error"]);
+            blocos::entradas(&mut c1, &leituras, &ficheiro, leitores);
+            para_o_motor(&mut c1, &grafo_sem_os_grandes(self.p, &clips, &contas, &onde, self.clips, b.pedacos.iter().map(|x| x.de)).join(";"), self.tmp, "ler.filtro")?;
+            let trechos = b.pedacos.iter().map(|x| {
+                let t = &todos[x.de];
+                let de = t.antes + x.desde;
+                imagem::motor::Trecho { imagens: x.imagens, quadros: blocos::cortar(&t.quadros, de..de + x.imagens), antes: 0, ..t.clone() }
+            });
+            let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos.collect(), folhas.clone())
+                .com_passagens(imagem::transicoes::com_trechos(&self.passagens, self.clips, todos), b.primeira_imagem);
+            let sobras = ler_sobras(self.p, &self.passagens, self.quais(n), self.tmp)?;
+            let (grandes, motor) = ler_grandes(self.p, self.clips, fps, self.quais(n), self.tmp, motor)?;
+            Some((c1, sobras, grandes, motor))
+        } else {
+            None
+        };
+        Ok(Montado { gravar, ler, legendas: if aqui.is_empty() { String::new() } else { ass } })
+    }
+
+    /// Faz um bloco. `andou` recebe as imagens já feitas. Devolve quem leu os brutos, e a queixa se algum se leu mal.
+    fn um(&self, n: usize, pelo_motor: Option<&Preparado>, saida: &Path, cancelar: &AtomicBool, andou: &dyn Fn(f64)) -> Result<(String, Option<String>), String> {
+        let devidas = self.partes[n].imagens() as i64 + self.imagens_do_fecho(n);
         // O tipo de cada bruto só se experimenta uma vez; se a placa falhar a meio, repete-se este bloco sem ela.
-        let ficheiros: Vec<PathBuf> = leituras.iter().map(|l| ficheiro(&l.bruto_id)).collect();
-        placa::com_volta(&ficheiros, CANCELADA, |leitores| {
-            let mut c2 = ferramentas::comando("ffmpeg");
-            c2.current_dir(self.tmp).args(["-hide_banner", "-nostats", "-y", "-progress", "pipe:1"]);
-            let mut g = if pelo_motor.is_some() {
-                let hora = if b.primeira_imagem > 0 { format!(",setpts=(N+{})/{fps}/TB", b.primeira_imagem) } else { String::new() };
-                vec![self::do_motor(camadas.len(), &hora)]
-            } else {
-                blocos::entradas(&mut c2, &leituras, &ficheiro, leitores);
-                grafo_do_video(self.p, &clips, &contas, &onde, false, b.primeira_imagem)
-            };
-            motion::entradas(&mut c2, &camadas, fps);
-            if pelo_motor.is_some() {
-                c2.args(["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", &format!("{}x{}", d.largura, d.altura), "-framerate", &fps.to_string(), "-i", "pipe:0"]);
-            }
-            let primeira = if pelo_motor.is_some() { 0 } else { leituras.len() };
-            // Os tempos dos títulos e das legendas são os da linha do tempo; o ficheiro do bloco começa em zero.
-            let ass = (!self.legendas.is_empty()).then_some(LEGENDAS);
-            g.extend(motion::filtros(&camadas, primeira, d.altura, fps, self.imagens_do_fecho(n), b.primeira_imagem, ass));
-            g.push(format!("[vout]setpts=N/{fps}/TB,{}[vfim]", cor::ETIQUETAS_709));
-            com_filtro(&mut c2, &g.join(";"), self.tmp, "bloco.filtro")?;
-            c2.args(["-map", "[vfim]"]);
-            codificar(&mut c2, self.cod);
-            c2.args(["-video_track_timescale", "90000"]).arg(saida);
+        placa::com_volta(&self.leituras(n).2, CANCELADA, |leitores| {
+            let Montado { mut gravar, ler, .. } = self.montar(n, pelo_motor, leitores)?;
+            gravar.arg(saida);
+            let gravadas = std::cell::Cell::new(0i64);
             let linha = |l: &str| {
-                if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) {
-                    andou((us / 1e6 * fps).clamp(0.0, b.imagens() as f64));
+                if let Some(q) = l.strip_prefix("frame=").and_then(|v| v.trim().parse().ok()) {
+                    gravadas.set(q);
+                    andou(q.min(devidas) as f64);
                 }
             };
-            let falha = if let Some((todos, folhas)) = pelo_motor {
-                let mut c1 = ferramentas::comando("ffmpeg");
-                c1.current_dir(self.tmp).args(["-hide_banner", "-nostats", "-v", "error"]);
-                blocos::entradas(&mut c1, &leituras, &ficheiro, leitores);
-                para_o_motor(&mut c1, &grafo_sem_os_grandes(self.p, &clips, &contas, &onde, self.clips, b.pedacos.iter().map(|x| x.de)).join(";"), self.tmp, "ler.filtro")?;
-                let trechos = b.pedacos.iter().map(|x| {
-                    let t = &todos[x.de];
-                    let de = t.antes + x.desde;
-                    imagem::motor::Trecho { imagens: x.imagens, quadros: blocos::cortar(&t.quadros, de..de + x.imagens), antes: 0, ..t.clone() }
-                });
-                let motor = imagem::motor::Motor::novo(d.largura as usize, d.altura as usize, trechos.collect(), folhas.clone())
-                    .com_passagens(imagem::transicoes::com_trechos(&self.passagens, self.clips, todos), b.primeira_imagem);
-                let sobras = ler_sobras(self.p, &self.passagens, self.quais(n), self.tmp)?;
-                let (grandes, motor) = ler_grandes(self.p, self.clips, fps, self.quais(n), self.tmp, motor)?;
-                imagem::ponte::correr(c1, sobras, grandes, c2, &motor, cancelar, &linha).err()
-            } else {
-                let (bem, erros) = correr(c2, cancelar, &linha)?;
-                (!bem).then_some(erros)
+            let dito = match ler {
+                Some((c1, sobras, grandes, motor)) => imagem::ponte::correr(c1, sobras, grandes, gravar, &motor, cancelar, &linha),
+                None => correr(gravar, cancelar, &linha).and_then(|(bem, erros)| if bem { Ok(erros) } else { Err(erros) }),
             };
-            match falha {
-                None => Ok(placa::como_se_leu(leitores)),
-                Some(e) if e == CANCELADA => Err(e),
-                Some(e) => Err(format!("a exportação falhou ({}): {}", self.cod, ultimas(&e))),
+            match dito {
+                // De um bruto incompleto pode não sair imagem nenhuma, com o ffmpeg a dizer que correu bem: o vídeo ficava parado aí.
+                Ok(_) if gravadas.get() < devidas => {
+                    let ms = self.partes[n].inicio_ms;
+                    Err(format!("o vídeo {} leu-se mal: faltam {} imagens, a partir dos {} s. Vê se o disco está ligado e se o ficheiro está inteiro, ou troca esse plano.", self.nomes_dos_brutos(n), devidas - gravadas.get(), ms / 1000))
+                }
+                Ok(dito) => Ok((placa::como_se_leu(leitores), receita::queixa(&dito))),
+                Err(e) if e == CANCELADA => Err(e),
+                Err(e) => Err(format!("a exportação falhou ({}): {}", self.cod, ultimas(&e))),
             }
         })
     }
@@ -1196,6 +1333,10 @@ pub(super) fn etiquetas_de_cor(f: &Path) -> String {
         .arg(f).output().unwrap();
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
+
+#[cfg(test)]
+#[path = "exportar_testes.rs"]
+mod partes_guardadas;
 
 #[cfg(test)]
 mod testes {
@@ -1226,7 +1367,7 @@ mod testes {
         String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(-1.0)
     }
 
-    fn bruto_de_teste(pasta: &std::path::Path, fps: u32, segundos: u32) -> Option<Bruto> {
+    pub(super) fn bruto_de_teste(pasta: &std::path::Path, fps: u32, segundos: u32) -> Option<Bruto> {
         let f = pasta.join("bruto.mp4");
         let ok = Command::new("ffmpeg")
             .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc2=size=640x360:rate={fps}"), "-f", "lavfi", "-i",
@@ -1244,7 +1385,7 @@ mod testes {
     }
 
     /// Um fotograma pequeno em cinzento por cada imagem do vídeo.
-    fn cinzentos(f: &Path) -> Vec<Vec<u8>> {
+    pub(super) fn cinzentos(f: &Path) -> Vec<Vec<u8>> {
         let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(f)
             .args(["-vf", "scale=64:36", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).output().unwrap();
         o.stdout.chunks(64 * 36).map(<[u8]>::to_vec).collect()
@@ -1272,20 +1413,22 @@ mod testes {
             clips.push(c);
         }
         p.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": "c22", "cantos": 60.0 })).unwrap());
-        // A câmara a mexer: num plano acelerado, nos dois lados da junta dos blocos (com a passagem por cima) e a acabar o vídeo.
-        for (id, tipo) in [("c4", "aproximar"), ("c19", "golpe"), ("c20", "recuar"), ("c26", "aproximar")] {
+        let partes = blocos::dividir(&clips, 30.0, blocos::lado(&clips));
+        assert_eq!(partes.iter().map(|b| b.pedacos[0].de).collect::<Vec<_>>(), [0, 12, 22]);
+        // A câmara a mexer: num plano acelerado, nos dois lados da junta de dois blocos (com a passagem por cima) e a acabar o vídeo.
+        for (id, tipo) in [("c4", "aproximar"), ("c11", "golpe"), ("c12", "recuar"), ("c26", "aproximar")] {
             p.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": id, "movimento": { "tipo": tipo, "inicio_ms": 0, "fim_ms": 300, "quanto": 1.4, "foco": [0.4, 0.6] } })).unwrap());
         }
         // E quieta, com o assunto posto noutro sítio, dos dois lados da mesma junta de planos.
-        for id in ["c10", "c11"] {
+        for id in ["c15", "c16"] {
             p.imagem.clips.push(serde_json::from_value(serde_json::json!({ "clip_id": id, "movimento": { "tipo": "fixar", "inicio_ms": 0, "fim_ms": 300, "quanto": 1.1, "foco": [0.4, 0.6], "alvo": [0.42, 0.58] } })).unwrap());
         }
-        // Transições: a seguir a um plano acelerado, em cima da junta dos dois blocos, e a entrar num plano com cantos escuros.
-        p.imagem.transicoes = [("c5", "aproximacao"), ("c20", "luz"), ("c22", "movimento")]
+        // Transições: a seguir a um plano acelerado, em cima de uma junta de blocos, e na outra junta a entrar num plano com cantos escuros.
+        p.imagem.transicoes = [("c5", "aproximacao"), ("c12", "luz"), ("c22", "movimento")]
             .map(|(clip_id, codigo)| crate::projecto::Transicao { clip_id: clip_id.into(), codigo: codigo.into(), duracao_ms: 400, ..Default::default() })
             .to_vec();
         p.linha_do_tempo.faixas[0].clips = clips.clone();
-        let junta: usize = imagens_por_clip(&clips, 30.0)[..20].iter().sum();
+        let junta = partes[1].primeira_imagem;
         let j = imagem::transicoes::janelas(&p);
         assert!(j.len() == 3 && j[1].inicio < junta && j[1].fim > junta, "{j:?}");
         // Um título a meio da passagem entre os dois blocos, o fecho no fim e música por baixo.
@@ -1296,16 +1439,16 @@ mod testes {
         let titulo = |inicio_ms: i64| crate::projecto::ElementoMotion {
             ligado: true, inicio_ms, duracao_ms: 1500, imagem: Some(cartao.to_string_lossy().into()), desenho: Some("x".into()), ..Default::default()
         };
-        let passagem: i64 = clips[..20].iter().map(Clip::duracao_ms).sum();
+        let passagem = partes[1].inicio_ms;
         (p.motion.abertura, p.motion.fecho) = (titulo(passagem - 700), titulo(0));
         musica::definir(&mut p, Some(musica::ler(&som).unwrap()));
         let (nao, sons) = (AtomicBool::new(false), pasta.join("sons"));
-        let fazer = |nome: &str, p: &Projecto, partes: Option<Vec<Bloco>>| {
+        let fazer = |nome: &str, p: &Projecto, em_blocos: bool| {
             let f = pasta.join(nome);
-            exportar_assim(p, &f, &pasta.join(format!("tmp-{nome}")), &sons, None, &nao, &|_| {}, partes).unwrap();
+            exportar_assim(p, &f, &pasta.join(format!("tmp-{nome}")), &sons, None, &nao, &|_| {}, em_blocos).unwrap();
             f
         };
-        let (um, dois) = (fazer("um.mp4", &p, None), fazer("dois.mp4", &p, blocos::dividir(&clips, 30.0)));
+        let (um, dois) = (fazer("um.mp4", &p, false), fazer("dois.mp4", &p, true));
         let (a, b) = (cinzentos(&um), cinzentos(&dois));
         assert_eq!(a.len(), b.len(), "o mesmo número de imagens");
         let diferenca = |x: &[u8], y: &[u8]| x.iter().zip(y).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / x.len() as f64;
@@ -1321,28 +1464,28 @@ mod testes {
         let pior = x.iter().zip(&y).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
         let alto = x.iter().copied().fold(0.0, f64::max);
         assert!(alto > 0.01 && pior < alto * 0.05, "o som é diferente: {pior:.4} em {alto:.4}");
-        assert_eq!(std::fs::read_dir(sons.join("exportar")).unwrap().count(), 0, "depois de exportar não ficam blocos");
 
-        // Cancelada a meio, o que ficou feito serve; mudar o fim só refaz o último bloco.
+        // Mudar o fim só refaz os blocos onde isso se vê: a passagem para o c22 começa ainda no bloco do meio.
         let fontes = pasta.join("retomar");
-        let partes = blocos::dividir(&clips, 30.0).unwrap();
+        std::fs::create_dir_all(&fontes).unwrap();
         let blocos_legendas = legendas::blocos(&legendas::palavras_das_legendas(&p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(&p));
         let nomes = |p: &Projecto, partes: &[Bloco]| {
             let v = VideoEmBlocos { p, clips: &clips, passagens: imagem::transicoes::janelas(p), partes, legendas: &blocos_legendas, camadas: &[], fecho_ms: 0, fps: 30.0, cod: "x", tmp: &fontes };
-            (0..partes.len()).map(|n| v.chave(n).unwrap()).collect::<Vec<_>>()
+            let do_motor = v.do_motor();
+            (0..partes.len()).map(|n| v.chave(n, do_motor.as_ref()).unwrap()).collect::<Vec<_>>()
         };
         let antes = nomes(&p, &partes);
         let mut q = p.clone();
         q.imagem.clips[0].cantos = 30.0;
         let depois = nomes(&q, &partes);
         assert_eq!(antes[0], depois[0]);
-        assert_ne!(antes[1], depois[1]);
+        assert!(antes[1] != depois[1] && antes[2] != depois[2]);
         // O que a IA viu num plano com a câmara a mexer muda até onde ela vai: esse bloco refaz-se.
         let mut q = p.clone();
         q.ia.planos = vec![crate::projecto::ia::PlanoVisto { bruto_id: "b".into(), inicio_ms: clips[4].entrada_ms, fim_ms: clips[4].saida_ms, foco: Some([0.1, 0.1, 0.8, 0.8]), ..Default::default() }];
         let depois = nomes(&q, &partes);
         assert_ne!(antes[0], depois[0]);
-        assert_eq!(antes[1], depois[1]);
+        assert_eq!(antes[1..], depois[1..]);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 
@@ -1357,14 +1500,14 @@ mod testes {
         p.brutos.push(b);
         let clips: Vec<Clip> = (0..25).map(|i| Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: 500, posicao_ms: i * 500, velocidade: 1.0, cor: None, camara: None, por_cima: None }).collect();
         p.linha_do_tempo.faixas[0].clips = clips.clone();
-        let partes = blocos::dividir(&clips, 30.0).unwrap();
+        let partes = blocos::dividir(&clips, 30.0, blocos::lado(&clips));
         let nomes = |no_c3: Option<(f64, &str)>| {
             let mut q = p.clone();
             q.imagem.clips.extend(no_c3.map(|(x, bruto_id)| imagem_do::ImagemDoClip {
                 clip_id: "c3".into(), recorte: Some(imagem_do::Recorte { centro: [x, 0.5], bruto_id: bruto_id.into(), por: "ia".into() }), ..Default::default()
             }));
             let v = VideoEmBlocos { p: &q, clips: &clips, passagens: vec![], partes: &partes, legendas: &[], camadas: &[], fecho_ms: 0, fps: 30.0, cod: "x", tmp: &pasta };
-            [0, 1].map(|n| v.chave(n).unwrap())
+            [0, 1].map(|n| v.chave(n, None).unwrap())
         };
         let (ao_meio, um, outro) = (nomes(None), nomes(Some((0.25, "b"))), nomes(Some((0.75, "b"))));
         assert!(ao_meio[0] != um[0] && um[0] != outro[0] && outro[0] != ao_meio[0]);
@@ -1394,7 +1537,7 @@ mod testes {
             let mut medido = |ligada: bool| {
                 p.imagem.clips = vec![crate::projecto::ImagemDoClip { clip_id: "c".into(), estabilizar: Some(crate::projecto::Estabilizacao { ligada, forca: 75.0, bruto_id: "b".into(), ..e.clone() }), ..Default::default() }];
                 let saida = pasta.join("saida.mp4");
-                exportar_assim(&p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, None).unwrap();
+                exportar_assim(&p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, false).unwrap();
                 medir(&saida, (l, a), 3500, 0, 3500, &|_| {}).unwrap().tremor
             };
             let (sem, com) = (medido(false), medido(true));
@@ -1433,10 +1576,9 @@ mod testes {
             let clips = clips_de_video(&p);
             for fps in [25.0, 30.0] {
                 p.destino.fps = fps;
-                let partes = blocos::dividir_sempre(&clips, fps);
-                for (nome, partes) in [("inteiro", None), ("blocos", Some(partes))] {
+                for (nome, em_blocos) in [("inteiro", false), ("blocos", true)] {
                     let saida = pasta.join("saida.mp4");
-                    exportar_assim(&p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, partes).unwrap();
+                    exportar_assim(&p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, em_blocos).unwrap();
                     let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida).args(["-f", "rawvideo", "-pix_fmt", "gray", "-"]).output().unwrap().stdout;
                     let vistos: Vec<i64> = o.chunks(320 * 180).map(|q| (0..10).map(|k| i64::from(q[90 * 320 + k * 32 + 16] > 125) << k).sum()).collect();
                     let mut erros = vec![];
@@ -1797,9 +1939,9 @@ mod testes {
                 (b.media.duracao_ms, b.media.fps_num, b.media.fps_den, b.media.largura, b.media.altura) = (4000, Some(n), Some(d), Some(lado * 10), Some(lado * 45 / 8));
                 p.brutos.push(b);
             }
-            let fazer = |p: &Projecto, partes: Option<Vec<Bloco>>| {
+            let fazer = |p: &Projecto, em_blocos: bool| {
                 let saida = pasta.join("saida.mp4");
-                exportar_assim(p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, partes).unwrap();
+                exportar_assim(p, &saida, &pasta.join("tmp"), &pasta.join("sons"), None, &AtomicBool::new(false), &|_| {}, em_blocos).unwrap();
                 let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&saida).args(["-f", "rawvideo", "-pix_fmt", "gray", "-"]).output().unwrap().stdout;
                 let vistos: Vec<i64> = o.chunks(320 * 180).map(|q| (0..10).map(|k| i64::from(q[90 * 320 + k * 32 + 16] > 125) << k).sum()).collect();
                 (vistos, super::super::som::testes::pcm(&saida))
@@ -1820,9 +1962,9 @@ mod testes {
                     let so_a_fala = crate::ia::por_cima::levantar(&clips, |_| true).0;
                     assert_eq!(so_a_fala.len(), 2);
                     p.linha_do_tempo.faixas[0].clips = so_a_fala.clone();
-                    let (_, som) = fazer(&p, em_blocos.then(|| blocos::dividir_sempre(&so_a_fala, fps)));
+                    let (_, som) = fazer(&p, em_blocos);
                     p.linha_do_tempo.faixas[0].clips = clips.clone();
-                    let (vistos, agora) = fazer(&p, em_blocos.then(|| blocos::dividir_sempre(&clips, fps)));
+                    let (vistos, agora) = fazer(&p, em_blocos);
                     // O que se devia ver em cada instante, contado à mão: a cara, a mesa sem parar de 417 a 1807, e a cara onde ela já vai.
                     let certo = |i: usize| {
                         let t = i as f64 / fps * 1000.0;

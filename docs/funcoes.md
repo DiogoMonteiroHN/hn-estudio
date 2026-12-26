@@ -34,6 +34,8 @@ percorreu.
 | Mostrar outro plano enquanto se fala, sem mexer no som: a IA escolhe o plano e a palavra em que entra, e o computador confirma o sítio, a duração e o que se vê | novo | Montar, «O que a IA fez»; na linha do tempo, a etiqueta «por cima»; tira-se no separador Plano | testes |
 | Trocar um plano por outro com a mesma duração, sem mexer no resto; por cima de quem fala, tapa só uns segundos e a voz fica | novo | Montar · Plano («Outra imagem neste sítio»), em «Falta decidir» («Trocar o plano») e em «Procurar um plano» | por testar no Windows |
 | Usar outro bocado do mesmo plano, ou mover só o corte com o seguinte (também para a batida ao lado) | novo | Montar · Plano («Outro bocado»; «Corte com o plano seguinte» em Profissional) | por testar no Windows |
+| Pedir por palavras outra música, outro título, legendas ou capa, além dos cortes; cada pedido desfaz-se de uma vez | Montar, só cortes | Montar · «Pedir mudanças» | testes, por testar com a IA a sério |
+| Voltar a ligar os vídeos que mudaram de letra de disco (sozinho) ou de pasta («Procurar numa pasta»), só quando é mesmo o mesmo ficheiro | novo | Montar, por cima do visor | testes, por testar no Windows |
 | Várias câmaras da mesma aula: vê-las lado a lado e trocar com um clique ou com 1, 2, 3, também a tocar | novo | Montar, por baixo do visor, e o número da câmara em cada plano da linha do tempo; só com uma gravação de várias câmaras confirmada | ensaio |
 | Tirar vídeos curtos de uma gravação comprida: a IA propõe até 7 trechos por ordem de força, com a razão; os escolhidos cortam-se do original e entram na fila de «Fazer o vídeo» | novo | Montar, na vista simples: «Tirar vídeos curtos»; em Hoje, na fila, «Abrir» | ensaio, testes |
 | A IA vê o vídeo de produto acabado, corrige e diz o que falta decidir | novo | Montar, no fim de «Fazer o vídeo»; também na «Verificação final», em Entregar | ensaio, testes |
@@ -49,6 +51,7 @@ percorreu.
 | Título, nome em baixo, fecho com logo | Motion | Montar · Texto | e2e |
 | Capa: fotograma, propostas, modelos, destaque, logo, guia, grelha, guardar | Capa | Montar · Capa | e2e |
 | Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |
+| Exportar outra vez só refaz as partes que mudaram, e diz quantas foram | novo | Entregar; «Ver mais» diz quantas partes se refizeram | testes, por testar no Windows |
 | Ficheiro, volume e codificador do vídeo exportado | Entregar | Entregar, em «Ver mais» | ensaio |
 | Exportar, cancelar, verificar, ver o vídeo final, abrir a pasta | Entregar | Entregar | e2e |
 | Texto da publicação, subir, subir outro ficheiro, versões, «Aprovo, entregar» | Entregar | Entregar | ensaio, código |

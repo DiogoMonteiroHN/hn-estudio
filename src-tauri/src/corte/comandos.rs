@@ -591,6 +591,14 @@ fn pasta_fontes(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
 /// A exportação a correr (só uma de cada vez) e o sinal para a cancelar.
 static EXPORTACAO: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = std::sync::Mutex::new(None);
 
+/// Corre `f` se não houver nenhuma exportação, e não deixa começar nenhuma enquanto isso.
+pub(super) fn sem_exportar(f: impl FnOnce()) {
+    let e = EXPORTACAO.lock().unwrap();
+    if e.is_none() {
+        f();
+    }
+}
+
 #[tauri::command]
 pub async fn corte_exportar(app: tauri::AppHandle, projecto: Projecto, saida: String) -> Result<exportar::Relatorio, String> {
     let cancelar = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -625,7 +633,7 @@ async fn exportar_agora(
             let _ = std::fs::remove_dir_all(&tmp);
             return Err(exportar::CANCELADA.into());
         };
-        avisar(&app, "exportar", "A medir o volume".into(), None);
+        avisar(&app, "exportar", "A preparar".into(), None);
         let r = exportar::exportar_com(&projecto, std::path::Path::new(&saida), &tmp, &sons, fontes.as_deref(), &cancelar, &|f| {
             vez.andar(f);
             avisar(&app, "exportar", "A exportar".into(), Some(f))

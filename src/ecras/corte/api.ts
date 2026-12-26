@@ -79,6 +79,9 @@ export interface Relatorio {
   volume_original_lufs: number | null;
   volume_alvo_lufs: number;
   legendas: number;
+  /** Em quantas partes se fez e quantas foi preciso fazer agora; o resto já estava feito (as exportações antigas não o têm). */
+  partes?: number;
+  refeitas?: number;
 }
 export interface Progresso { etapa: string; texto: string; fraccao: number | null }
 

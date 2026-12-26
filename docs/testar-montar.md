@@ -24,6 +24,8 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
 9. Por baixo de «Exportar» diz a quantas imagens por segundo sai. Com vídeos da câmara a 25 ou 50, **certo:** diz 25. Publica um assim nos Reels
    e vê se fica bem. Se o Instagram se queixar, «Sair a 30» muda só o ficheiro: os cortes ficam iguais. Diz-me o que aconteceu.
 
+Para mudar um vídeo já feito (trocar um plano, pedir por palavras, exportar só o que mudou), segue a parte 1-D de [o teste final](testar-tudo.md).
+
 ## 2. Uma promoção de formação (5 minutos)
 1. Outro projecto, com «inscrições» ou «formação» no título. **Certo:** o objectivo proposto é «Promoção de formação».
 2. Escolhe uma música antes de montar, e monta.

@@ -93,8 +93,11 @@ fn arrumar_partes(pasta_cache: &Path) {
 
 /// FNV-1a de 64 bits: estável entre versões do Rust (o `DefaultHasher` não promete isso).
 pub(crate) fn fnv1a(texto: &str) -> u64 {
+    fnv1a_bytes(texto.as_bytes())
+}
+pub(crate) fn fnv1a_bytes(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in texto.as_bytes() {
+    for b in bytes {
         h ^= u64::from(*b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
@@ -356,10 +359,11 @@ fn ficheiros(pasta_cache: &Path) -> Vec<Ficheiro> {
         .collect()
 }
 
-/// Tamanho da cache e número de cópias prontas.
+/// Tamanho da cache, com as partes guardadas das exportações, e número de cópias prontas.
 pub fn medir(pasta_cache: &Path) -> (u64, usize) {
     let f = ficheiros(pasta_cache);
-    (f.iter().map(|x| x.bytes).sum(), f.iter().filter(|x| !x.nome.ends_with(FIM_PARCIAL)).count())
+    let exportadas = fs::read_dir(pasta_cache.join(super::blocos::PASTA)).into_iter().flatten().flatten().flat_map(|e| ficheiros(&e.path())).map(|x| x.bytes);
+    (f.iter().map(|x| x.bytes).chain(exportadas).sum(), f.iter().filter(|x| !x.nome.ends_with(FIM_PARCIAL)).count())
 }
 
 /// Dá a cópia por usada agora. Falhar não faz mal: só fica com a data antiga.
@@ -459,6 +463,7 @@ pub async fn corte_copias_arrumar(app: tauri::AppHandle, projecto: Projecto) -> 
         let em_uso = nomes_do_projecto(&projecto);
         em_uso.iter().for_each(|n| marcar_uso(&p.join(n)));
         arrumar_partes(&p);
+        super::comandos::sem_exportar(|| super::blocos::arrumar(&p.join(super::blocos::PASTA), None, SystemTime::now()));
         arrumar(&p, TECTO_DA_CACHE, &em_uso, SystemTime::now())
     })
     .await

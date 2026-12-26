@@ -3,7 +3,7 @@
 pub mod arquivo; // F2 · cópias comprimidas dos brutos para o Drive
 pub mod audio;
 pub mod bocados;
-pub mod blocos; // ecrã · exportar em blocos (aulas longas)
+pub mod blocos; // ecrã · exportar em blocos, e guardar os feitos
 pub mod chaves;
 pub mod claude;
 pub mod comandos;
@@ -28,6 +28,7 @@ pub mod scribe;
 pub mod guardadas;
 pub mod importar;
 pub mod sitios; // os ficheiros que mudaram de disco
+pub mod receita; // o nome das partes guardadas da exportação
 pub mod som; // F2 · limpar o ruído e realçar a voz
 pub mod sondar;
 pub mod sons; // Envato · efeitos e vozes por cima do vídeo

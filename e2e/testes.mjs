@@ -1260,16 +1260,30 @@ async function testarMuitosCortes(browser, passo, pastaExportar) {
           linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.filter((f) => f.tipo === "video").map((f) => ({ ...f, clips })) },
         };
         const espaco = await invocar("corte_exportar_espaco", { projecto });
-        const inicio = performance.now();
-        const r = await invocar("corte_exportar", { projecto, saida });
-        return { r, espaco, ms: Math.round(performance.now() - inicio) };
+        const exportar = async (projecto, saida) => {
+          const inicio = performance.now();
+          const r = await invocar("corte_exportar", { projecto, saida });
+          return { r, ms: Math.round(performance.now() - inicio) };
+        };
+        const primeira = await exportar(projecto, saida);
+        // Outra vez, sem mudar nada; e depois com outro bocado num plano do fim.
+        const igual = await exportar(projecto, saida.replace(/\.mp4$/, " igual.mp4"));
+        const outro = clips.map((c) => (c.id === "m140" ? { ...c, entrada_ms: c.entrada_ms + 60, saida_ms: c.saida_ms + 60 } : c));
+        const faixas = projecto.linha_do_tempo.faixas.map((f) => ({ ...f, clips: outro }));
+        const mudado = await exportar({ ...projecto, linha_do_tempo: { ...projecto.linha_do_tempo, faixas } }, saida.replace(/\.mp4$/, " mudado.mp4"));
+        return { ...primeira, igual, mudado, espaco };
       })().then((x) => (window.__hnMuitos = x), (e) => (window.__hnMuitos = { falhou: String(e) }));
     }, saida);
     await browser.waitUntil(() => browser.execute(() => window.__hnMuitos !== null), { timeout: 240_000, interval: 1000, timeoutMsg: "a exportação não acabou" });
     const x = await browser.execute(() => window.__hnMuitos);
     if (x.falhou) throw new Error(x.falhou);
     console.log(`[aulas] 150 cortes em ${x.ms} ms com ${x.r.codificador}; livres ${Math.round((x.espaco.livre ?? 0) / 1e9)} GB, temporário ${Math.round(x.espaco.temporario / 1e6)} MB`);
-    if (!x.espaco.livre || !x.espaco.temporario) throw new Error(`não soube dizer o espaço em disco: ${JSON.stringify(x.espaco)}`);
+    // O espaço a mais só se diz num vídeo comprido.
+    if (!x.espaco.livre || !x.espaco.video || x.espaco.temporario) throw new Error(`não soube dizer o espaço em disco: ${JSON.stringify(x.espaco)}`);
+    const partes = [x.r, x.igual.r, x.mudado.r].map((r) => `${r.refeitas} de ${r.partes}`);
+    console.log(`[aulas] partes refeitas: ${partes.join(", ")}; outra vez em ${x.igual.ms} ms, com um plano mudado em ${x.mudado.ms} ms`);
+    // Quinze segundos: três blocos de imagem e o som. Um plano mudado refaz o bloco dele e o som.
+    if (partes.join() !== "4 de 4,0 de 4,2 de 4") throw new Error(`devia refazer só o que mudou: ${partes.join(", ")} (${x.r.feito_por})`);
     const dura = duracoesDoVideo(saida);
     if (dura && dura.some((s) => Math.abs(s - 15) > 0.1)) throw new Error(`o vídeo e o som deviam ter 15 s e têm ${dura.join(" e ")} s`);
   });

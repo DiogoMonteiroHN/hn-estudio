@@ -160,11 +160,18 @@ impl Escritor {
     }
 }
 
-#[derive(Debug)]
 pub struct Ficheiro {
     pub caminho: PathBuf,
     pub c: Cabecalho,
+    tamanho: u64,
     f: Mutex<File>,
+}
+/// Entra na receita das partes exportadas (`corte/receita.rs`), uma vez por fotograma. O nome já diz de que bruto e de que tempos é; a
+/// data não vai, porque muda de cada vez que se usa.
+impl std::fmt::Debug for Ficheiro {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?} {}", self.caminho.file_name(), self.tamanho)
+    }
 }
 impl PartialEq for Ficheiro {
     fn eq(&self, o: &Self) -> bool {
@@ -205,7 +212,7 @@ impl Ficheiro {
         if c.fotogramas.is_empty() || c.fps <= 0.0 || !medida(c.mascara) || !medida(c.distancia) || !c.fotogramas.iter().all(|x| inteiro(&x.assunto) && inteiro(&x.frente) && inteiro(&x.distancia)) {
             return Err(falha(&"está estragado"));
         }
-        Ok(Ficheiro { caminho: caminho.into(), c, f: Mutex::new(f) })
+        Ok(Ficheiro { caminho: caminho.into(), c, tamanho: total, f: Mutex::new(f) })
     }
 
     /// O fotograma que se vê no instante `ms` do bruto, e se esse instante foi analisado (com meio segundo de folga).

@@ -1,6 +1,6 @@
 # HN Estúdio: o teste final
 
-Instalador **#222** ou mais recente. São cinco partes, cerca de 90 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
+Instalador **#223** ou mais recente. São sete partes, cerca de duas horas de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
 Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 **Quando algo falhar:** uma imagem do ecrã inteiro e o número do passo, por exemplo «2.3». Não apagues nada antes.
@@ -42,6 +42,17 @@ Num projecto novo, com uma gravação de 10 minutos ou mais **de alguém a expli
 4. Escolhe dois e carrega em «Fazer 2 vídeos». **Certo:** corta-os e faz um a um; podes mudar de ecrã entretanto, e «Parar» pára só estes.
 5. Quando disser «Pronto para veres», carrega em «Abrir». **Certo:** o vídeo está ao alto, com o título que estava na lista, sem palavras do que vinha antes ou depois.
 6. «Voltar à gravação». **Certo:** a gravação está como a deixaste, e a lista também.
+
+## 1-D. Mudar um vídeo já feito (15 minutos)
+Usa o vídeo da parte 1, já exportado uma vez.
+1. **Exportar outra vez.** Sem mudares nada, exporta. **Certo:** acaba em segundos e diz «O vídeo já estava feito: saiu logo.» Anota os dois tempos.
+2. **Mudar pouco.** Corrige uma palavra das legendas, no separador Texto, e exporta. **Certo:** é bem mais rápido do que da primeira vez e diz «Só refez o que mudou.»
+3. **As juntas.** Abre o ficheiro no telemóvel. **Certo:** de 5 em 5 segundos não há salto, piscar nem estalo no som. Se em «Ver mais» aparecer «não guardei», manda-me essa frase.
+4. **Trocar um plano.** Em «Editar», escolhe um plano e, no separador Plano, «Trocar por outro» e «Usar este». **Certo:** muda só essa imagem, com a cor igual à dos vizinhos; o vídeo dura o mesmo e a música fica onde estava. **Diz-me** se os planos que oferece prestam.
+5. **Outro bocado.** No mesmo separador, «Outro bocado» e arrasta a barra. **Certo:** o plano dura o mesmo e mostra outra parte da filmagem.
+6. **Com alguém a falar** (vídeo da parte 1-B): «Pôr outra imagem por cima». **Certo:** a voz não falha, e quem fala volta a ver-se a seguir.
+7. **Pedir por palavras.** Em «Pedir mudanças», um de cada vez: «põe uma música mais calma», «muda o título para …», «tira as legendas», «muda a capa». **Certo:** faz o que pediste ou diz porque não fez, e «Desfazer» volta atrás de uma vez.
+8. **Os vídeos mudaram de sítio.** Fecha o editor, muda a pasta dos vídeos de nome e abre a peça. **Certo:** avisa quais faltam; «Procurar numa pasta» encontra-os e tudo fica como estava. Com um disco externo que mudou de letra, abre sem dizer nada.
 
 ## 2. A imagem (20 minutos, vídeos A e B)
 No projecto da parte 1:

@@ -25,13 +25,12 @@ pub struct Espaco {
     pub livre: Option<u64>,
 }
 
-/// Quanto ocupa. Um vídeo que não vai em blocos não guarda nada a mais.
+/// Quanto ocupa. De um vídeo curto guardam-se umas dezenas de MB, que cabem na folga.
 pub fn preciso(p: &Projecto) -> (u64, u64) {
     let clips = exportar::clips_de_video(p);
     let s = ((clips.iter().map(|c| c.duracao_ms()).sum::<i64>() + motion::fecho_ms(p)).max(0) as u64).div_ceil(1000);
     let video = s * VIDEO_POR_SEGUNDO;
-    let em_blocos = blocos::dividir(&clips, p.destino.fps.max(1.0)).is_some();
-    (video, if em_blocos { video + s * SOM_POR_SEGUNDO } else { 0 })
+    (video, if blocos::comprido(&clips) { video + s * SOM_POR_SEGUNDO } else { 0 })
 }
 
 /// Livre no disco onde está esta pasta.

@@ -10,6 +10,7 @@ import { abrirPasta } from "../capa/guardar";
 import { caminhoDoProjecto } from "../capa/projectoDaCapa";
 import { escolherCadencia, fraseDaCadencia, outraCadencia } from "../corte/cadencia";
 import { corteExportarCancelar, corteExportarEspaco, duracao, megabytes } from "../corte/api";
+import { oQueSeRefez } from "./refeito";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
 import { ABRIR_DO_HUB, abrirVersao, ePecaDoHub, lerVersoes, type Versao } from "../inicio/guardado";
 import { paraOInicio } from "../inicio/paraOInicio";
@@ -229,7 +230,7 @@ function Passos({ aberto, mudar, pecaId, noHub }: { aberto: Aberto; mudar: (f: (
     };
   }, [projecto, vaiAoFeed]);
 
-  // Só num vídeo que vai em blocos (aulas, muitos cortes): nos curtos o espaço não é assunto.
+  // Só num vídeo comprido (uma aula): nos curtos o espaço não é assunto.
   const [espaco, setEspaco] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -363,6 +364,7 @@ function Progresso({ fraccao, texto, falta }: { fraccao: number | null; texto: s
 
 function UltimoVideo({ x, bytes, formato }: { x: NonNullable<EstadoDaEntrega["ultima"]>; bytes: number | null; formato: string }) {
   const r = x.relatorio;
+  const refeito = oQueSeRefez(r);
   const quando = new Date(x.em).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const pasta = x.ficheiro.replace(/[\\/][^\\/]*$/, "");
   const lufs = (v: number, casas: number) => v.toFixed(casas).replace(".", ",").replace("-", "−");
@@ -374,12 +376,14 @@ function UltimoVideo({ x, bytes, formato }: { x: NonNullable<EstadoDaEntrega["ul
         </p>
         <Botao variante="fantasma" onClick={() => void abrirPasta(pasta).catch(() => undefined)}>Abrir a pasta</Botao>
       </div>
+      {refeito && <p className="mut pequeno">{refeito}</p>}
       <details className="corte-definicoes entregar-detalhe">
         <summary>Ver mais</summary>
         <p className="mut pequeno">{x.ficheiro}</p>
         <p className="mut pequeno">
           {formato}{bytes ? ` · ${megabytes(bytes)}` : ""} · {r.legendas} legendas · volume {r.volume_original_lufs != null ? `${lufs(r.volume_original_lufs, 1)} → ` : ""}
           {lufs(r.volume_alvo_lufs, 0)} LUFS · {r.feito_por ?? r.codificador}
+          {r.partes && r.refeitas !== undefined ? ` · refeitas ${r.refeitas} de ${r.partes} partes` : ""}
         </p>
       </details>
       {r.aviso && <p className="corte-aviso">{r.aviso}</p>}

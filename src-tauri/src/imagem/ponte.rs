@@ -36,8 +36,8 @@ impl Drop for Par {
 /// `sobras` escreve, pela mesma ordem, um fotograma por cada um que esteja numa passagem (o do outro plano); `grandes`, um
 /// por cada um que `Motor::grande` peça.
 /// `ler` escreve fotogramas crus no stdout; `gravar` lê-os do stdin e escreve o progresso no stdout (`linha`).
-/// Devolve o que os dois disseram no stderr se algum falhar.
-pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command>, mut gravar: Command, motor: &Motor, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<(), String> {
+/// Devolve o que os que lêem disseram no stderr: mesmo acabando bem, podem ter lido mal. Se algum falhar, o erro dele.
+pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command>, mut gravar: Command, motor: &Motor, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<String, String> {
     let mut a = arrancar(ler.stdin(Stdio::null()))?;
     let b = arrancar(gravar.stdin(Stdio::piped())).inspect_err(|_| {
         let _ = a.kill();
@@ -155,11 +155,13 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
         // Também estes têm de se ter lido até ao fim: senão saía um corte seco, ou uma imagem mole, sem ninguém dizer.
         let leu_a_mais = par.2.iter_mut().map(|c| c.wait().is_ok_and(|e| e.success())).fold(true, |a, b| a && b);
         let leu = par.0.wait().map_err(|e| e.to_string())?.success();
-        if gravou && leu && leu_a_mais {
-            return Ok(());
-        }
         if gravou && leu {
-            return Err(erros_c.into_iter().filter_map(|e| e.join().ok()).collect::<Vec<_>>().join("\n"));
+            let dos_outros = erros_c.into_iter().filter_map(|e| e.join().ok());
+            if !leu_a_mais {
+                return Err(dos_outros.collect::<Vec<_>>().join("\n"));
+            }
+            let camadas = motor.ficou_sem_camadas().then(|| "as camadas de um plano não se leram".to_string());
+            return Ok(erros_a.join().into_iter().chain(dos_outros).chain(camadas).collect::<Vec<_>>().join("\n"));
         }
         // Morto por nós não diz nada de útil: vale o erro de quem falhou.
         Err(if gravou { erros_a } else { erros_b }.join().unwrap_or_default())

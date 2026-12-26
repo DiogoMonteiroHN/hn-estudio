@@ -1,9 +1,10 @@
-//! Exportar em blocos (aulas longas, vídeos com muitos cortes).
+//! Exportar em blocos, e guardar os que estão feitos.
 //!
-//! Num ffmpeg só, cada corte lê o bruto desde o princípio: medido em `docs/aulas-longas.md`, 60 s de vídeo com 150 cortes
-//! demoravam mais de 3 minutos, e a partir de uns 66 cortes as instruções já não cabiam na linha de comando do Windows.
-//! Aqui o vídeo parte-se em blocos de até 2 minutos e cada bloco salta logo para o sítio dele no bruto. O que está feito
-//! fica guardado: depois de cancelar, de fechar o editor ou de mudar um corte, só se fazem os blocos que mudaram.
+//! Numa aula, cada corte lia o bruto desde o princípio num ffmpeg só: medido em `docs/aulas-longas.md`, 60 s de vídeo com 150
+//! cortes demoravam mais de 3 minutos, e a partir de uns 66 cortes as instruções já não cabiam na linha de comando do Windows.
+//! Num bloco salta-se logo para o sítio dele no bruto.
+//! Num vídeo curto ganha-se noutro lado: mudar um plano, uma frase ou a cor só refaz os blocos onde isso se vê. O que está feito
+//! fica guardado, com o nome da receita dele (`receita.rs`), também depois de cancelar ou de fechar o editor.
 //!
 //! O som não se parte em ficheiros comprimidos (ouvia-se nas juntas): sai de cada bloco sem perdas e só no fim passa a AAC.
 
@@ -16,15 +17,21 @@ use super::placa::Leitor;
 use crate::projecto::Clip;
 
 const PEDACOS_POR_BLOCO: usize = 20;
-const BLOCO_MS: i64 = 120_000;
-/// Até aqui faz-se tudo num ffmpeg só, como sempre se fez.
-const NUM_SO: (usize, i64) = (PEDACOS_POR_BLOCO, 5 * 60_000);
+pub(super) const BLOCO_MS: i64 = 120_000;
+/// Num vídeo curto os blocos são pequenos, para se refazer pouco. Medido a 26/12/2026 em 12 planos de 1,5 s com motor: num ffmpeg
+/// só, 46,0 s; em blocos de 4, 2 e 1 plano, 46,5, 48,5 e 49,6 s.
+const BLOCO_CURTO_MS: i64 = 5_000;
+/// Acima disto é um vídeo comprido: blocos grandes, e não se guardam depois de acabar (uma aula ocupa vários GB).
+const COMPRIDO_MS: i64 = 5 * 60_000;
+/// A pasta das exportações, dentro da cache das cópias.
+pub const PASTA: &str = "exportar";
+/// O que se guarda de versões anteriores de um vídeo curto: desfazer uma mudança, ou fazer a versão noutra língua, não refaz tudo.
+const DE_ANTES: u64 = 1_000_000_000;
 /// Pedaços do mesmo bruto a menos disto uns dos outros lêem-se de uma vez; mais longe, salta-se.
 const SALTO_MS: i64 = 15_000;
 /// Lê-se um pouco antes e depois do que é preciso.
 const FOLGA_MS: i64 = 500;
-/// Blocos de uma exportação que ninguém retomou.
-const ABANDONADOS: Duration = Duration::from_secs(7 * 24 * 3600);
+const ABANDONADAS: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// Um clip, ou uma parte dele se for mais comprido do que um bloco.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,13 +60,18 @@ impl Bloco {
     }
 }
 
-/// Os blocos, ou `None` se o vídeo se faz bem num ffmpeg só.
-pub fn dividir(clips: &[Clip], fps: f64) -> Option<Vec<Bloco>> {
-    let total: i64 = clips.iter().map(Clip::duracao_ms).sum();
-    (clips.len() > NUM_SO.0 || total > NUM_SO.1).then(|| dividir_sempre(clips, fps))
+pub fn comprido(clips: &[Clip]) -> bool {
+    clips.iter().map(Clip::duracao_ms).sum::<i64>() > COMPRIDO_MS
 }
 
-pub(super) fn dividir_sempre(clips: &[Clip], fps: f64) -> Vec<Bloco> {
+/// O lado da grelha da imagem.
+pub fn lado(clips: &[Clip]) -> i64 {
+    if comprido(clips) { BLOCO_MS } else { BLOCO_CURTO_MS }
+}
+
+/// Um bloco é o que começa na mesma casa de uma grelha fixa de `lado_ms`. Contar planos ou somar durações baralhava os blocos
+/// todos dali para a frente quando se mexia num corte.
+pub fn dividir(clips: &[Clip], fps: f64, lado_ms: i64) -> Vec<Bloco> {
     let n = |ms: i64| (ms as f64 / 1000.0 * fps).round() as usize;
     let mut blocos: Vec<Bloco> = Vec::new();
     let mut ms = 0;
@@ -69,12 +81,12 @@ pub(super) fn dividir_sempre(clips: &[Clip], fps: f64) -> Vec<Bloco> {
         let mut feito = 0;
         let mut desde = 0;
         while feito < dura || (dura == 0 && feito == 0 && desde == 0) {
-            let aberto = blocos.last().filter(|b| b.pedacos.len() < PEDACOS_POR_BLOCO && b.fim_ms - b.inicio_ms < BLOCO_MS).is_some();
+            let aberto = blocos.last().filter(|b| b.pedacos.len() < PEDACOS_POR_BLOCO && ms / lado_ms == b.inicio_ms / lado_ms).is_some();
             if !aberto {
                 blocos.push(Bloco { pedacos: vec![], inicio_ms: ms, fim_ms: ms, primeira_imagem: imagem });
             }
             let b = blocos.last_mut().unwrap();
-            // Um clip que cabe num bloco novo não se parte a meio só para encher este.
+            // Um clip que cabe num bloco grande não se parte: nem para encher este, nem por a grelha ser pequena.
             let cabe = if dura <= BLOCO_MS { dura } else { BLOCO_MS - (b.fim_ms - b.inicio_ms) };
             let mut parte = (dura - feito).min(cabe);
             if dura - feito - parte < 1000 {
@@ -142,23 +154,52 @@ pub fn lista(ficheiros: &[(String, f64)]) -> String {
     ficheiros.iter().map(|(f, dura)| format!("file {f}\nduration {dura:.6}\n")).collect::<String>()
 }
 
-/// Pasta dos blocos deste projecto. Arruma os que ninguém retomou e os que já não servem a esta exportação.
-pub fn preparar(raiz: &Path, projecto_id: &str, servem: &[String]) -> Result<PathBuf, String> {
-    // Nunca o identificador tal e qual: vem de um ficheiro, e esta pasta apaga-se no fim.
-    let nome = format!("{:016x}", super::copias::fnv1a(projecto_id));
-    let agora = SystemTime::now();
+/// O que se guarda de versões anteriores deste vídeo, em bytes.
+pub fn de_antes(clips: &[Clip]) -> u64 {
+    if comprido(clips) { 0 } else { DE_ANTES }
+}
+
+/// Tira as pastas de projectos que há uma semana ninguém exporta, menos a de `este`. Só quando não há outra exportação a correr.
+pub fn arrumar(raiz: &Path, este: Option<&Path>, agora: SystemTime) {
     for e in std::fs::read_dir(raiz).into_iter().flatten().flatten() {
-        let velha = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| agora.duration_since(t).is_ok_and(|d| d > ABANDONADOS));
-        if velha && e.file_name() != nome.as_str() {
+        let velha = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| agora.duration_since(t).is_ok_and(|d| d > ABANDONADAS));
+        if velha && Some(e.path().as_path()) != este {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
-    let pasta = raiz.join(&nome);
+}
+
+/// Uma parte acabada e com nome de receita (`receita::nome`), e não uma que ficou a meio ou que se leu mal.
+fn e_uma_parte(nome: &str) -> bool {
+    let n = nome.strip_suffix(".mp4").unwrap_or_default();
+    let n = n.strip_prefix(super::exportar::SOM_GUARDADO).unwrap_or(n);
+    n.len() == 24 && n.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Pasta dos blocos deste projecto, já sem os que não servem. `servem` são os desta exportação; os de versões anteriores ficam até
+/// ocuparem `de_antes` bytes, os mais novos primeiro.
+pub fn preparar(raiz: &Path, projecto_id: &str, servem: &[String], de_antes: u64) -> Result<PathBuf, String> {
+    // Nunca o identificador tal e qual: vem de um ficheiro, e desta pasta apagam-se coisas.
+    let pasta = raiz.join(format!("{:016x}", super::copias::fnv1a(projecto_id)));
+    arrumar(raiz, Some(&pasta), SystemTime::now());
     std::fs::create_dir_all(&pasta).map_err(|e| format!("não consegui criar a pasta da exportação: {e}"))?;
+    let (mut outras, mut fora) = (Vec::new(), Vec::new());
     for e in std::fs::read_dir(&pasta).into_iter().flatten().flatten() {
-        if !servem.iter().any(|s| e.file_name() == s.as_str()) {
-            let _ = std::fs::remove_file(e.path());
+        let nome = e.file_name().to_string_lossy().into_owned();
+        match e.metadata() {
+            _ if servem.contains(&nome) => {}
+            Ok(m) if e_uma_parte(&nome) => outras.push((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path())),
+            _ => fora.push(e.path()),
         }
+    }
+    outras.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let mut total = 0;
+    fora.extend(outras.into_iter().filter_map(|(_, bytes, f)| {
+        total += bytes;
+        (total > de_antes).then_some(f)
+    }));
+    for f in fora {
+        let _ = std::fs::remove_file(f);
     }
     Ok(pasta)
 }
@@ -177,11 +218,24 @@ mod testes {
     }
 
     #[test]
-    fn um_video_curto_fica_num_so() {
-        let v: Vec<_> = (0..20).map(|i| clip(i, i as i64 * 3000, i as i64 * 3000 + 2000)).collect();
-        assert!(dividir(&v, 30.0).is_none());
-        let mais: Vec<_> = (0..21).map(|i| clip(i, i as i64 * 3000, i as i64 * 3000 + 2000)).collect();
-        assert_eq!(dividir(&mais, 30.0).unwrap().len(), 2);
+    fn mexer_num_corte_nao_baralha_os_outros_blocos() {
+        // Vinte planos de 1,3 a 2,2 s.
+        let v: Vec<_> = (0..20).map(|i| clip(i, i as i64 * 5000, i as i64 * 5000 + 1300 + (i as i64 * 370) % 900)).collect();
+        let de = |v: &[Clip]| dividir(v, 30.0, lado(v));
+        let antes = de(&v);
+        assert!((6..=9).contains(&antes.len()), "{}", antes.len());
+        let iguais = |v: &[Clip]| de(v).iter().filter(|b| antes.contains(b)).count();
+        // Outro plano com a mesma duração.
+        let mut q = v.clone();
+        (q[4].entrada_ms, q[4].saida_ms) = (70_000, 70_000 + v[4].saida_ms - v[4].entrada_ms);
+        assert_eq!(iguais(&q), antes.len() - 1);
+        // Só o corte entre dois planos.
+        let mut q = v.clone();
+        (q[6].saida_ms, q[7].entrada_ms) = (q[6].saida_ms + 200, q[7].entrada_ms + 200);
+        assert!(iguais(&q) >= antes.len() - 2);
+        // Um plano comprido nunca se parte (podia ter a velocidade mudada), e fica com quem começou na mesma casa.
+        let b = de(&[clip(0, 0, 1000), Clip { velocidade: 0.5, ..clip(1, 0, 30_000) }, clip(2, 0, 1000)]);
+        assert_eq!(b.iter().map(|b| b.pedacos.len()).collect::<Vec<_>>(), [2, 1]);
     }
 
     /// Nada se perde nem se repete, em imagens e em milissegundos, mesmo com durações tortas e um clip de uma hora.
@@ -190,8 +244,8 @@ mod testes {
         let mut v: Vec<_> = (0..90).map(|i| clip(i, i as i64 * 5000 + 13, i as i64 * 5000 + 390 + (i as i64 * 37) % 3211)).collect();
         v.push(clip(90, 1_000, 3_601_237));
         v.push(Clip { velocidade: 1.5, ..clip(91, 500, 400_777) });
-        for fps in [25.0, 30.0, 29.97] {
-            let b = dividir(&v, fps).unwrap();
+        for (fps, lado_ms) in [(25.0, BLOCO_MS), (30.0, BLOCO_MS), (29.97, BLOCO_MS), (25.0, BLOCO_CURTO_MS), (29.97, BLOCO_CURTO_MS)] {
+            let b = dividir(&v, fps, lado_ms);
             let por_clip = super::super::exportar::imagens_por_clip(&v, fps);
             assert_eq!(b.iter().map(Bloco::imagens).sum::<usize>(), por_clip.iter().sum::<usize>());
             assert_eq!(b.last().unwrap().fim_ms, v.iter().map(Clip::duracao_ms).sum::<i64>());
@@ -222,13 +276,26 @@ mod testes {
     #[test]
     fn so_ficam_os_blocos_que_servem() {
         let raiz = std::env::temp_dir().join(format!("hn-blocos-{}", crate::projecto::novo_id()));
-        let p = preparar(&raiz, "../../fora", &[]).unwrap();
+        let p = preparar(&raiz, "../../fora", &[], 100).unwrap();
         assert_eq!(p.parent(), Some(raiz.as_path()));
-        for f in ["a.mp4", "velho.mp4"] {
-            std::fs::write(p.join(f), b"x").unwrap();
+        let (serve, de_antes, som) = (format!("{:024x}.mp4", 1), format!("{:024x}.mp4", 2), format!("{}{:024x}.mp4", super::super::exportar::SOM_GUARDADO, 3));
+        let mal_lido = "so-desta-vez-0.mp4".to_string();
+        let ha = |f: &String| p.join(f).exists();
+        for f in [&serve, &de_antes, &som, &mal_lido] {
+            std::fs::write(p.join(f), b"dez letras").unwrap();
         }
-        preparar(&raiz, "../../fora", &["a.mp4".into(), "b.mp4".into()]).unwrap();
-        assert!(p.join("a.mp4").exists() && !p.join("velho.mp4").exists());
+        std::fs::File::options().append(true).open(p.join(&de_antes)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+        preparar(&raiz, "../../fora", &[serve.clone()], 20).unwrap();
+        assert!(ha(&serve) && ha(&de_antes) && ha(&som) && !ha(&mal_lido), "o que se leu mal nunca fica");
+        preparar(&raiz, "../../fora", &[serve.clone()], 15).unwrap();
+        assert!(ha(&serve) && ha(&som) && !ha(&de_antes), "a mais antiga sai primeiro");
+        preparar(&raiz, "../../fora", &[serve.clone()], 0).unwrap();
+        assert!(ha(&serve) && !ha(&som), "de um vídeo comprido só ficam os desta exportação");
+        let depois = SystemTime::now() + ABANDONADAS + Duration::from_secs(60);
+        arrumar(&raiz, Some(&p), depois);
+        assert!(p.exists());
+        arrumar(&raiz, None, depois);
+        assert!(!p.exists(), "ao fim de uma semana sai tudo");
         std::fs::remove_dir_all(raiz).unwrap();
     }
 }

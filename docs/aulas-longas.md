@@ -22,7 +22,7 @@ Exportar 60 s de vídeo, com os cortes espalhados por 10 minutos de bruto:
 
 | Cortes | Num ffmpeg só | Em blocos |
 | --- | --- | --- |
-| 5 | 42 s | (não vai em blocos) |
+| 5 | 42 s | (nessa altura não ia em blocos) |
 | 50 | 78 s | 55 s |
 | 150 | mais de 180 s (parado aí) | 66 s |
 
@@ -42,9 +42,14 @@ O ecrã com 675 cortes (tempo em que fica preso, no navegador, com o lado Rust s
 - **A linha do tempo não se lia** com centenas de cortes.
 
 ## Como ficou
-- **Exportar em blocos** (`corte/blocos.rs`): com mais de 20 cortes ou 5 minutos, em blocos de até 2 minutos que saltam para o sítio
-  certo do bruto. Ficam guardados na cache: depois de cancelar ou de mudar um corte, só se fazem os que mudaram. A imagem vai primeiro
-  e o som no fim, de uma vez, por isso não há juntas. O teste `em_blocos_sai_o_mesmo_video` compara com o modo antigo, imagem a imagem.
+- **Exportar em blocos** (`corte/blocos.rs`): todos os vídeos, em blocos de 5 segundos (de 2 minutos, se passar de 5) que saltam para o
+  sítio certo do bruto. A imagem vai primeiro e o som no fim, de uma vez, por isso não há juntas. O teste `em_blocos_sai_o_mesmo_video`
+  compara com um ffmpeg só, imagem a imagem.
+- **Exportar só o que mudou** (`corte/receita.rs`): cada bloco e o som guardam-se com um nome feito do que se entregou a quem os fez (o
+  comando do ffmpeg, os efeitos, as legendas, o ficheiro lido). O mesmo nome é o mesmo resultado, e aproveita-se. Prova-o o teste
+  `nunca_sai_um_plano_velho`: 22 mudanças, e o vídeo é igual ao bit ao feito do zero. O que o ffmpeg leu com queixas usa-se, mas não se guarda.
+  Guarda-se 7 dias; numa aula, só até o vídeo estar feito, que são vários GB.
+  Refaz tudo: o primeiro efeito ou transição do vídeo, uma versão nova do editor, outra medida. Tirar um plano do princípio refaz daí para a frente.
 - **Espaço em disco** (`corte/espaco.rs`): diz-se no Entregar, e uma exportação que não cabe não começa.
 - **Navegar** (`src/ecras/aula/`), só a partir de 10 minutos de vídeo: vista geral, capítulos (os da IA, em `ia.capitulos`, ou marcados à
   mão), procurar no que se diz e cortar pelo texto. A linha do tempo abre com 90 s à vista e só desenha o que se vê.

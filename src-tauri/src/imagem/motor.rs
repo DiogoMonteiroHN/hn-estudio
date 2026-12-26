@@ -61,6 +61,8 @@ pub struct Motor {
     desde: usize,
     /// 0 no centro, 1 nos cantos; só um quarto da imagem seria preciso, mas assim lê-se a direito.
     escuro: Vec<f32>,
+    /// Um fotograma das camadas não se leu, e saiu sem elas.
+    sem_camadas: std::sync::atomic::AtomicBool,
 }
 
 /// Espaço de trabalho de cada fio, para não pedir memória a cada fotograma.
@@ -99,7 +101,7 @@ fn escuros(largura: usize, altura: usize) -> Vec<f32> {
 impl Motor {
     pub fn novo(largura: usize, altura: usize, trechos: Vec<Trecho>, folhas: Vec<Folha>) -> Self {
         let escuro = if trechos.iter().any(|t| t.cantos > 0.0) { escuros(largura, altura) } else { vec![] };
-        Motor { largura, altura, trechos, folhas, passagens: vec![], grandes: ((0, 0), vec![]), desde: 0, escuro }
+        Motor { largura, altura, trechos, folhas, passagens: vec![], grandes: ((0, 0), vec![]), desde: 0, escuro, sem_camadas: Default::default() }
     }
 
     pub fn com_passagens(self, passagens: Vec<Passagem>, desde: usize) -> Self {
@@ -111,6 +113,32 @@ impl Motor {
 
     pub fn com_grandes(self, medidas: (usize, usize), quais: Vec<std::ops::Range<usize>>) -> Self {
         Motor { grandes: (medidas, quais), ..self }
+    }
+
+    /// Tudo o que decide as imagens que saem daqui, para dar nome ao que já está feito (`corte/receita.rs`). Sem `..` de propósito: um
+    /// campo novo não compila até se dizer se conta.
+    pub fn receita(&self) -> String {
+        let Motor { largura, altura, trechos, folhas, passagens, grandes, desde, escuro: _, sem_camadas: _ } = self;
+        let ate = desde + trechos.iter().map(|t| t.imagens).sum::<usize>();
+        let trecho = |t: &Trecho| {
+            // A posição da folha na lista muda quando outro plano põe ou tira uma: vale o que ela tem desenhado.
+            let quais: std::collections::BTreeSet<usize> = t.quadros.iter().flat_map(|q| &q.desenhos).map(|d| d.folha).collect();
+            let mut t = t.clone();
+            t.quadros.iter_mut().flat_map(|q| &mut q.desenhos).for_each(|d| d.folha = quais.range(..d.folha).count());
+            let desenhadas: Vec<u64> = quais.iter().map(|k| crate::corte::copias::fnv1a_bytes(&folhas[*k].niveis[0])).collect();
+            format!("{t:?}{desenhadas:?}")
+        };
+        let mut v = vec![format!("{largura}x{altura} {desde}")];
+        v.extend(trechos.iter().map(trecho));
+        v.extend(passagens.iter().filter(|x| x.janela.inicio < ate && x.janela.fim > *desde).map(|x| format!("{:?}{}{}", x.janela, trecho(&x.sai), trecho(&x.entra))));
+        if !grandes.1.is_empty() {
+            v.push(format!("{grandes:?}"));
+        }
+        v.join("\n")
+    }
+
+    pub fn ficou_sem_camadas(&self) -> bool {
+        self.sem_camadas.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Bytes do fotograma grande que é preciso ler para a imagem `n`; `None` = não há.
@@ -133,7 +161,7 @@ impl Motor {
         let do_corte = no_video as i64 - x.janela.corte as i64;
         // Antes do corte o outro é o que entra (ainda por começar); depois, o que sai (já acabado).
         let (t, no_clip) = if do_corte < 0 { (&x.entra, do_corte) } else { (&x.sai, x.sai.imagens as i64 + do_corte) };
-        self.tratar_no_trecho(t, no_clip, n, outro, None, r);
+        self.tratar_no_trecho(t, no_clip, no_video, outro, None, r);
         transicoes::juntar(imagem, outro, self.largura, self.altura, &x.janela, no_video);
     }
 
@@ -141,7 +169,7 @@ impl Motor {
         self.largura * self.altura * 3
     }
 
-    /// Trata o fotograma `n` (contado desde o início do vídeo). Fora dos trechos não mexe.
+    /// Trata o fotograma `n` (contado desde o início dos trechos). Fora deles não mexe.
     pub fn tratar(&self, n: usize, imagem: &mut [u8], r: &mut Rascunho) {
         self.tratar_com(n, imagem, None, r);
     }
@@ -154,10 +182,11 @@ impl Motor {
         }) else {
             return;
         };
-        self.tratar_no_trecho(t, (n + t.imagens - inicio) as i64, n, imagem, grande, r);
+        self.tratar_no_trecho(t, (n + t.imagens - inicio) as i64, n + self.desde, imagem, grande, r);
     }
 
-    /// `no_clip` pode ser negativo ou passar do fim: são os fotogramas a mais de uma passagem.
+    /// `no_clip` pode ser negativo ou passar do fim: são os fotogramas a mais de uma passagem. `n` conta desde o princípio do vídeo: é
+    /// dele que sai o grão, que assim não recomeça em cada bloco.
     fn tratar_no_trecho(&self, t: &Trecho, no_clip: i64, n: usize, imagem: &mut [u8], grande: Option<&[u8]>, r: &mut Rascunho) {
         let (l, a) = (self.largura, self.altura);
         let quadro = usize::try_from(no_clip + t.antes as i64).ok().and_then(|k| t.quadros.get(k));
@@ -189,7 +218,10 @@ impl Motor {
         if let Some(z) = &com_cena {
             cena::aplicar(imagem, l, a, z);
         }
-        let mascaras = camadas.and_then(|z| Some((z, z.ficheiro.ler(z.n).ok()?)));
+        let mascaras = camadas.and_then(|z| {
+            let m = z.ficheiro.ler(z.n).inspect_err(|_| self.sem_camadas.store(true, std::sync::atomic::Ordering::Relaxed));
+            Some((z, m.ok()?))
+        });
         let mut placa = mascaras.as_ref().and_then(|(z, m)| crate::camadas::juntar::juntar(imagem, l, a, z, m, desenhos.iter().any(|d| d.mascara.is_some_and(|k| k.por_tras()))));
         for juntos in desenhos.chunk_by(|x, y| x.mascara == y.mascara) {
             let por = |imagem: &mut [u8]| juntos.iter().for_each(|d| desenhar(imagem, l, a, d, &self.folhas[d.folha]));
@@ -449,6 +481,18 @@ mod testes {
         v
     }
     const NADA: Trecho = Trecho { imagens: 100, nitidez: 0.0, cantos: 0.0, grao: 0.0, halo: 0.0, profundidade: 0.0, quadros: vec![], antes: 0 };
+
+    /// O grão conta-se pelo vídeo inteiro: um bloco que começa na imagem 7 tem o grão da imagem 7, e não o da primeira.
+    #[test]
+    fn o_grao_nao_recomeca_em_cada_bloco() {
+        let liso = vec![120u8; 40 * 30 * 3];
+        let com = Trecho { grao: 1.0, ..NADA };
+        let bloco = Motor::novo(40, 30, vec![com.clone()], vec![]).com_passagens(vec![], 7);
+        let mut v = liso.clone();
+        bloco.tratar(2, &mut v, &mut Rascunho::default());
+        assert_eq!(v, tratar(com.clone(), 40, 30, 9, &liso));
+        assert_ne!(v, tratar(com, 40, 30, 2, &liso));
+    }
 
     /// Sem rotação vai pelo caminho curto: tem de dar o mesmo que o comprido (que se força com uma rotação que não se vê).
     #[test]
