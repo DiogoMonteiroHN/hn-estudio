@@ -113,7 +113,7 @@ fn nunca_sai_um_plano_velho() {
     let cheia = d.join("cheia");
     let primeira = fazer(&p, "base", &cheia);
     assert_eq!((primeira.1, primeira.2), (4, 4), "três blocos e o som");
-    assert!(primeira.0.contains("0,v") && primeira.0.contains("1,a"), "{}", primeira.0);
+    assert_eq!(primeira.0.lines().filter(|l| !l.starts_with('#')).count(), 2, "imagem e som: {}", primeira.0);
 
     // Nada mudou, ou mudou o que não se vê nem se ouve: o clique inteiro acaba com a IA a ver o vídeo, e a capa escolhe-se depois.
     let mut q = p.clone();

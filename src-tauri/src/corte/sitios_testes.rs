@@ -51,9 +51,10 @@ fn os_sitios_obvios_por_ordem() {
     assert_eq!(mudado(r"D:\Aula\dia\C1.MP4", &x).as_deref(), Some(r"E:\novo\dia\C1.MP4"));
     assert_eq!(mudado(r"D:\aulas\C1.MP4", &x), None, "outra pasta que começa igual");
 
+    let ao_pe = Path::new("/pecas").join("C1.MP4").to_string_lossy().into_owned(); // no Windows a barra é a outra
     let v = candidatos(r"D:\aula\C1.MP4", &["D:".into(), "E:".into(), "F:".into()], &[x, ("D:".into(), "f:".into())], Path::new("/pecas"));
-    assert_eq!(v, [r"E:\novo\C1.MP4", r"f:\aula\C1.MP4", r"E:\aula\C1.MP4", "/pecas/C1.MP4"], "nem o próprio, nem o mesmo duas vezes");
-    assert_eq!(candidatos(r"\\nas\brutos\C1.MP4", &["E:".into()], &[], Path::new("/pecas")), ["/pecas/C1.MP4"], "a pasta de rede não tem letra");
+    assert_eq!(v, [r"E:\novo\C1.MP4", r"f:\aula\C1.MP4", r"E:\aula\C1.MP4", &ao_pe], "nem o próprio, nem o mesmo duas vezes");
+    assert_eq!(candidatos(r"\\nas\brutos\C1.MP4", &["E:".into()], &[], Path::new("/pecas")), [ao_pe], "a pasta de rede não tem letra");
     assert_eq!((disco_de(r"\\NAS\Brutos\a\C1.MP4"), disco_de(r"D:\a\C1.MP4")), (r"\\nas\brutos".into(), "d:".into()));
 }
 
@@ -280,7 +281,7 @@ fn o_que_foi_para_um_disco_de_rede_ve_se_no_fim() {
         nos_sitios_obvios(&falta, &[vec![], vec![de_rede.into()]], mudou.clone(), &p, &dizer);
         ouvir.try_recv().unwrap().unwrap().1
     };
-    assert_eq!((achar("z:"), achar("")), (na_rede.clone(), ao_pe.clone()));
+    assert_eq!((achar("z:"), achar(&disco_de(&na_rede.to_string_lossy()))), (na_rede.clone(), ao_pe.clone()));
     // Achou-se tarde de mais: fica apontado para a próxima vez.
     let (dizer, _) = mpsc::channel(); // já ninguém ouve
     nos_sitios_obvios(&falta, &Default::default(), vec![], &p, &dizer);
