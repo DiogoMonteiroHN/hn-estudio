@@ -411,18 +411,26 @@ fn ensaio_windows() {
     varias("ler a partir dos 7 s", &|_| quadros(&["-ss", "7", "-t", "5", "-i", b, "-map", "0:v", "-f", "framemd5", "-"]));
     varias("medida", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180", "-f", "framemd5", "-"]));
     varias("medida lanczos rgb", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180:flags=lanczos,format=gbrp", "-f", "framemd5", "-"]));
-    let raw = d.join("x.yuv");
-    saida(&["-y", "-i", b, "-vf", "scale=320:180,noise=alls=12:allf=t:all_seed=4", "-pix_fmt", "yuv420p", "-f", "rawvideo", raw.to_str().unwrap()]);
-    for (nome, mais) in [("gravar x264", &[][..]), ("gravar x264 com 1 fio", &["-threads", "1"][..])] {
-        varias(nome, &|i| {
-            let f = d.join(format!("g{i}.mp4"));
-            let mut a = vec!["-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "320x180", "-r", "25", "-i", raw.to_str().unwrap()];
-            let c = args_codificador("libx264");
-            a.extend(c.iter().map(String::as_str));
-            a.extend(mais);
-            a.push(f.to_str().unwrap());
-            saida(&a);
-            imagens(&f)
+    // De RGB para o vídeo, como no fim do motor da imagem: de um ficheiro, por um cano, e com as contas de várias maneiras.
+    let raw = d.join("x.rgb");
+    saida(&["-y", "-i", b, "-vf", "scale=320:180,noise=alls=12:allf=t:all_seed=4", "-pix_fmt", "gbrp", "-f", "rawvideo", raw.to_str().unwrap()]);
+    let entra = ["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", "320x180", "-framerate", "25", "-i"];
+    let bt = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
+    for (nome, antes, filtro) in [("rgb para video", vec![], bt.to_string()), ("rgb para video, filtros com 1 fio", vec!["-filter_threads", "1"], bt.to_string()), ("rgb para video exacto", vec![], bt.replace("scale=", "scale=flags=bicubic+accurate_rnd+bitexact:")),
+        ("com legendas", vec![], format!("{bt},drawbox=x=20:y=20:w=60:h=30:c=red@0.5:t=fill"))] {
+        varias(nome, &|_| {
+            let mut a = antes.clone();
+            a.extend(entra);
+            a.extend([raw.to_str().unwrap(), "-vf", &filtro, "-f", "framemd5", "-"]);
+            quadros(&a)
+        });
+        varias(&format!("{nome}, pelo cano"), &|_| {
+            let mut a = vec!["-v", "error"];
+            a.extend(antes.clone());
+            a.extend(entra);
+            a.extend(["pipe:0", "-vf", &filtro, "-f", "framemd5", "-"]);
+            let o = std::process::Command::new("ffmpeg").args(&a).stdin(std::fs::File::open(&raw).unwrap()).output().unwrap();
+            String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect()
         });
     }
     type Muda = Box<dyn Fn(&mut Projecto) + Sync>;
@@ -449,6 +457,24 @@ fn ensaio_windows() {
             if r.aviso.is_some() { println!("{:?}", r.aviso); }
             imagens(&f)
         });
+        // Onde começa: no que entra no motor, no que sai dele, ou só depois.
+        let notas: Vec<std::collections::BTreeMap<(usize, usize, String), String>> = (0..12).map(|i| {
+            let f = d.join(format!("nota-tmp-{i}.txt"));
+            let t = std::fs::read_to_string(&f).unwrap_or_default();
+            let _ = std::fs::remove_file(&f);
+            let mut blocos: Vec<&str> = vec![];
+            t.lines().map(|l| {
+                let v: Vec<&str> = l.splitn(4, ' ').collect();
+                let k = blocos.iter().position(|b| *b == v[0]).unwrap_or_else(|| { blocos.push(v[0]); blocos.len() - 1 });
+                ((k, v[1].parse().unwrap(), v[2].to_string()), v[3].to_string())
+            }).collect()
+        }).collect();
+        for i in 1..12 {
+            for que in ["entra", "sai"] {
+                let maus: Vec<_> = notas[i].iter().filter(|(k, v)| k.2 == que && notas[0].get(*k) != Some(*v)).map(|(k, _)| (k.0, k.1)).collect();
+                if !maus.is_empty() { println!("   nota {i} {que}: {} de {} diferentes, primeiras {:?}", maus.len(), notas[i].len() / 2, &maus[..maus.len().min(12)]); }
+            }
+        }
         // Quanto é a diferença, na pior imagem de cada um.
         for i in 1..12 {
             let o = saida(&["-i", d.join("v0.mp4").to_str().unwrap(), "-i", d.join(format!("v{i}.mp4")).to_str().unwrap(), "-lavfi", "[0:v][1:v]psnr=stats_file=-", "-f", "null", "-"]);
