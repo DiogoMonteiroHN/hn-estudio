@@ -27,9 +27,8 @@ def correr(i, mais, devagar, antes=(), codec=True):
     return limpo(open(f"e{i}.txt", "rb").read()), limpo(d), hashlib.md5(open(saida, "rb").read()).hexdigest()
 
 casos = [
-    ("como esta", [], False), ("1 fio", ["-threads", "1"], False), ("sync-lookahead=0", ["-x264-params", "sync-lookahead=0"], False),
-    ("sem mbtree", ["-x264-params", "mbtree=0"], False), ("weightp=0", ["-x264-params", "weightp=0"], False), ("sliced-threads", ["-x264-params", "sliced-threads=1"], False),
-    ("como esta, outra vez", [], False), ("1 fio, outra vez", ["-threads", "1"], False), ("sync-lookahead=0, outra vez", ["-x264-params", "sync-lookahead=0"], False),
+    ("como esta", [], False), ("1 fio", ["-threads", "1"], False), ("asm=AVX2", ["-x264-params", "asm=AVX2"], False),
+    ("como esta, outra vez", [], False), ("1 fio, outra vez", ["-threads", "1"], False), ("asm=AVX2, outra vez", ["-x264-params", "asm=AVX2"], False),
 ]
 for nome, mais, devagar in casos:
     t = time.time()
