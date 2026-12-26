@@ -8,6 +8,8 @@ export interface TrechoAVer {
   inicio_ms: number;
   fim_ms: number;
   motivo?: string;
+  /** É para se ver sozinho, e não um bocado a tirar: sem o que está de cada lado. */
+  excerto?: boolean;
 }
 
 const EVENTO = "hn-visor-trecho";

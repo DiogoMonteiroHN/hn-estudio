@@ -29,6 +29,33 @@ pub struct Ia {
     pub propostas_base: String,
     /// A que está na linha do tempo; vazio = nenhuma.
     pub em_uso: String,
+    /// Os vídeos curtos que se podem tirar desta gravação, do mais forte para o mais fraco (`ia/curtos.rs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub curtos: Vec<Curto>,
+    /// Porque são poucos; vazio = são os que se esperavam.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub curtos_nota: String,
+}
+
+/// Um trecho de uma gravação comprida que dá um vídeo sozinho. Cada um que se escolhe passa a ter projecto próprio (`corte/excerto.rs`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Curto {
+    pub id: String,
+    /// O bruto que dá o som.
+    pub bruto_id: String,
+    /// Da primeira à última palavra, no bruto.
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    pub titulo: String,
+    /// O código de uma ficha (`ia/objectivos.json`); nunca `aula`.
+    pub objectivo: String,
+    /// O que o faz forte e o que o enfraquece, para o Davi ler.
+    pub porque: String,
+    pub contra: String,
+    /// O projecto dele, depois de se escolher.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caminho: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

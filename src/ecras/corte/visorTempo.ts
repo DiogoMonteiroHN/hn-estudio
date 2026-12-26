@@ -99,10 +99,11 @@ export function pedacosDoProjecto(p: Projecto): Pedaco[] {
 
 /** O trecho de uma sugestão com a folga de cada lado, sem sair do bruto. */
 export function pedacoDoTrecho(t: TrechoAVer, duracaoDoBruto: number): Pedaco {
+  const folga = t.excerto ? 0 : FOLGA_DO_TRECHO_MS;
   return {
     bruto_id: t.bruto_id,
-    entrada_ms: Math.max(0, t.inicio_ms - FOLGA_DO_TRECHO_MS),
-    saida_ms: Math.min(duracaoDoBruto, t.fim_ms + FOLGA_DO_TRECHO_MS),
+    entrada_ms: Math.max(0, t.inicio_ms - folga),
+    saida_ms: Math.min(duracaoDoBruto, t.fim_ms + folga),
     velocidade: 1,
   };
 }

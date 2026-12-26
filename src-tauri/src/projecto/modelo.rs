@@ -69,6 +69,25 @@ pub struct Projecto {
     /// Aulas gravadas por várias câmaras ao mesmo tempo (`camaras.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gravacoes: Vec<super::camaras::Gravacao>,
+    /// Num vídeo curto tirado de uma gravação comprida: de onde saiu (`corte/excerto.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origem: Option<Origem>,
+}
+
+/// A gravação de que se tirou um vídeo curto. O ficheiro do curto é um bocado dela que começa um pouco antes do que se escolheu e acaba um pouco
+/// depois, porque a imagem não se pode cortar em qualquer sítio sem a estragar. Aí o som está calado, e esses bocados saem do vídeo como pausas.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Origem {
+    /// O projecto da gravação, neste computador.
+    pub caminho: String,
+    pub titulo: String,
+    /// Onde fica no bruto de lá, em ms.
+    pub inicio_ms: i64,
+    pub fim_ms: i64,
+    /// O ficheiro do som cortado, neste projecto, e o que é do trecho nele, em ms. Outros vídeos que se juntem depois não têm pontas a mais.
+    pub bruto_id: String,
+    pub ouve_se_ms: [i64; 2],
 }
 
 /// Um som por cima do vídeo. Fica preso a um instante de um plano: se os cortes antes dele mudarem, anda com ele.

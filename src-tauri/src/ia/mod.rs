@@ -6,6 +6,7 @@ pub mod aula;
 pub mod camara;
 pub mod comandos;
 pub mod conferir;
+pub mod curtos;
 pub mod custo;
 pub mod enquadrar;
 pub mod espectador;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ficheirosExistem } from "../corte/api";
 import { destinoDoProjecto } from "../corte/destino";
 import { esperarGravacao, projectoAbrir, projectoCaminhoPorOmissao, projectoNovo, useProjecto, type Projecto } from "../corte/projecto";
-import { useNavegacao } from "../base/navegacao";
+import { useNavegacao, type Navegacao } from "../base/navegacao";
 import type { PecaNaFila } from "../base/tipos";
 import {
   ABRIR_DO_HUB,
@@ -36,6 +36,15 @@ function guardarUltimo(caminho: string) {
   }
 }
 
+const ABRIR = "hn:abrir-projecto";
+/** Abre outro projecto no Montar, de qualquer sítio. Larga a peça que estava escolhida: com ela, «Exportar» ia buscar o projecto da peça. */
+export function abrirNoMontar(nav: Navegacao, caminho: string) {
+  guardarUltimo(caminho);
+  nav.mudarAEditar(false);
+  nav.ir("montar", null);
+  window.dispatchEvent(new CustomEvent<string>(ABRIR, { detail: caminho }));
+}
+
 export function useProjectoDaPeca() {
   const [caminho, setCaminho] = useState<string | null>(null);
   const [inicial, setInicial] = useState<Projecto | null>(null);
@@ -63,7 +72,10 @@ export function useProjectoDaPeca() {
       setInicial(p);
       guardarUltimo(c);
     } catch (e) {
-      if (vez === pedido.current) setErro(String(e));
+      if (vez !== pedido.current) return;
+      setErro(String(e));
+      // O que está à vista continua a ser o último: «Exportar» vai buscá-lo por aí.
+      if (caminho) guardarUltimo(caminho);
     } finally {
       if (vez === pedido.current) setAAbrir(false);
     }
@@ -153,6 +165,15 @@ export function useProjectoDaPeca() {
       if (u) void abrirCaminho(u);
     }
   }, [nav.peca?.id, nav.peca?.projecto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sem peça nem antes nem depois, a entrada de cima não dá pela mudança.
+  const abrir = useRef(abrirCaminho);
+  abrir.current = abrirCaminho;
+  useEffect(() => {
+    const ouvir = (e: Event) => void abrir.current((e as CustomEvent<string>).detail);
+    window.addEventListener(ABRIR, ouvir);
+    return () => window.removeEventListener(ABRIR, ouvir);
+  }, []);
 
   // O projecto guarda-se sozinho na pasta da peça (F3): ao abrir vê-se se o do Hub é o mesmo; ao sair segue o que falta.
   // Pelo `inicial`, que muda no mesmo passo que o caminho (o `projecto` ainda é o anterior por um instante).

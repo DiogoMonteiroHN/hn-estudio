@@ -14,6 +14,7 @@ pub mod edicao;
 #[cfg(test)]
 mod ensaio_longo; // ecrã · 90 minutos (só a pedido)
 pub mod espaco; // ecrã · espaço em disco para exportar
+pub mod excerto; // os vídeos curtos: cortar um bocado de um bruto sem lhe perder qualidade
 pub mod exportar;
 pub mod fala;
 pub mod ferramentas;

@@ -1360,7 +1360,8 @@ async function testarLote(browser, passo, foto) {
     if (r.falhou) throw new Error(r.falhou);
     await browser.execute(() => window.__hnTeste.ir("hoje"));
     await esperarTexto(browser, "Deixar a montar", 10_000, "falta o cartão «Deixar a montar»");
-    if ((await clicarBotao(browser, "Montar 2 peças")) !== "ok") throw new Error("botão «Montar 2 peças» indisponível");
+    // Enquanto não se sabe se há IA, o botão espera.
+    await browser.waitUntil(async () => (await clicarBotao(browser, "Montar 2 peças")) === "ok", { timeout: 15_000, interval: 500, timeoutMsg: "botão «Montar 2 peças» indisponível" });
     await esperarTexto(browser, "Pronta para veres", 90_000, "a peça boa não se montou");
     await esperarTexto(browser, "Não montou", 5_000, "a peça sem vídeo devia dizer que não montou");
     await foto("96c-montar-em-lote");

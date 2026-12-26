@@ -1,7 +1,9 @@
 // Hoje · «Deixar a montar»: escolhem-se as peças, vê-se quanto custa, e o editor monta-as uma a uma.
 import { useEffect, useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
-import { custoDaPeca, montarLote, pararLote, pecasPorMontar, useLote, type EstadoNaFila, type Peca } from "./lote";
+import { custoDaPeca, montarLote, pararLote, pecasPorMontar, useLote, type EstadoNaFila, type NaFila, type Peca } from "./lote";
+import { useNavegacao } from "../base/navegacao";
+import { abrirNoMontar } from "../montar/abrirProjecto";
 import { useDisponivel } from "./disponivel";
 import { dolares } from "./planos";
 import "./ia.css";
@@ -17,11 +19,16 @@ const NOMES: Record<EstadoNaFila, string> = {
   parada: "Parada",
 };
 
+/** Um vídeo curto é «pronto», uma peça é «pronta». */
+export const nomeDoEstado = (x: NaFila) => (x.curto && x.estado === "feita" ? "Pronto para veres" : x.curto && x.estado === "parada" ? "Parado" : NOMES[x.estado]);
+
 export function MontarEmLote() {
   const { fila, aCorrer, aParar } = useLote();
   const [pecas, setPecas] = useState<(Peca & { dito: number | null })[]>([]);
   const [fora, setFora] = useState<Set<string>>(new Set());
-  const temIa = useDisponivel()?.ia === null;
+  const disponivel = useDisponivel();
+  const temIa = disponivel?.ia === null;
+  const nav = useNavegacao();
 
   useEffect(() => {
     if (aCorrer) return;
@@ -55,7 +62,10 @@ export function MontarEmLote() {
                 <b>{x.titulo}</b>
                 {x.nota && <span className="mut pequeno">{x.nota}</span>}
               </span>
-              <span className={`chip ${x.estado === "feita" ? "chip-ok" : ""}`}>{NOMES[x.estado]}</span>
+              <span className="corte-linha">
+                <span className={`chip ${x.estado === "feita" ? "chip-ok" : ""}`}>{nomeDoEstado(x)}</span>
+                {x.curto && x.estado === "feita" && <Botao onClick={() => abrirNoMontar(nav, x.caminho)}>Abrir</Botao>}
+              </span>
             </li>
           ))}
         </ul>
@@ -93,16 +103,18 @@ export function MontarEmLote() {
           </ul>
           <div className="corte-linha corte-entre">
             <span className="mut pequeno">
-              {temIa
-                ? contado
-                  ? `Custa à volta de ${dolares(total)}, mais a transcrição do que ainda não se ouviu.`
-                  : "A fazer as contas…"
-                : "Sem a IA, monta só com as regras do corte."}
+              {disponivel === null
+                ? "A ver se a IA está pronta…"
+                : !temIa
+                  ? "Sem a IA, monta só com as regras do corte."
+                  : contado
+                    ? `Custa à volta de ${dolares(total)}, mais a transcrição do que ainda não se ouviu.`
+                    : "A fazer as contas…"}
             </span>
             <Botao
               variante="principal"
-              disabled={escolhidas.length === 0 || (temIa && !contado)}
-              onClick={() => void montarLote(escolhidas.map((x) => ({ ...x, dito: x.dito ?? 0 })))}
+              disabled={escolhidas.length === 0 || disponivel === null || (temIa && !contado)}
+              onClick={() => void montarLote(escolhidas.map((x) => ({ ...x, dito: x.dito ?? 0, comIa: temIa })))}
             >
               Montar {escolhidas.length === 1 ? "1 peça" : `${escolhidas.length} peças`}
             </Botao>

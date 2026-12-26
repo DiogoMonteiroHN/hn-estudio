@@ -1,5 +1,6 @@
 // A vista em que o Montar abre: o vídeo e, ao lado, uma coisa de cada vez. Importar, «Fazer o vídeo», e o vídeo pronto.
 // «Editar» abre as ferramentas todas (Montar.tsx). As partes são as mesmas dos dois lados: aqui só se escolhe quais se mostram agora.
+import { useState } from "react";
 import { Botao } from "../base/componentes";
 import { Protegido } from "../base/Lugar";
 import { useNavegacao } from "../base/navegacao";
@@ -12,6 +13,7 @@ import { fichaDe } from "../ia/fichas";
 import { useLote } from "../ia/lote";
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo";
 import { PedirMudancas } from "../ia/PedirMudancas";
+import { DeOndeVem, EscolherCurtos, ProporCurtos } from "../ia/VideosCurtos";
 import { VistoNoFim } from "../ia/VistoNoFim";
 import { juizo } from "../ia/visto";
 import { calados, comConversaDeFundo, paraSeOuvir } from "../ia/voz";
@@ -36,16 +38,25 @@ export function UmClique({ montar }: { montar: NoMontar }) {
   return (
     <div className="um-clique">
       {SEMPRE.map((C, i) => <Protegido key={i}><C {...montar} /></Protegido>)}
+      <DeOndeVem {...montar} />
       <Protegido><Agora {...montar} /></Protegido>
     </div>
   );
 }
+
+/** O projecto em que se deixou aberta a lista dos curtos: abre-se um, e ao voltar à gravação está como estava. */
+let listaDe: string | null = null;
 
 function Agora(montar: NoMontar) {
   const { projecto: p, caminho } = montar;
   const { passo, titulo, texto } = useASeguir(p);
   const m = useMontagem(p.id);
   const naFila = useLote().fila.some((x) => x.caminho === caminho && x.estado.startsWith("a_"));
+  const [aEscolher, setAEscolher] = useState(listaDe === p.id);
+  const verCurtos = (sim: boolean) => {
+    listaDe = sim ? p.id : null;
+    setAEscolher(sim);
+  };
 
   if (m.passo || naFila) {
     return (
@@ -63,7 +74,8 @@ function Agora(montar: NoMontar) {
       </>
     );
   }
-  if (estaPronto(p, passo)) return <Pronto {...montar} />;
+  if (aEscolher) return <EscolherCurtos {...montar} voltar={() => verCurtos(false)} />;
+  if (estaPronto(p, passo)) return <Pronto {...montar} verCurtos={() => verCurtos(true)} />;
   if (jaMontado(p)) {
     return (
       <>
@@ -85,6 +97,7 @@ function Agora(montar: NoMontar) {
       <ObjectivoDoVideo {...montar} />
       <EstiloEMusica {...montar} />
       <MontarComIa {...montar} />
+      <ProporCurtos {...montar} ver={() => verCurtos(true)} />
     </>
   );
 }
@@ -109,7 +122,7 @@ function ConversaDeFundo({ projecto: p, edicao }: NoMontar) {
   );
 }
 
-function Pronto(montar: NoMontar) {
+function Pronto({ verCurtos, ...montar }: NoMontar & { verCurtos: () => void }) {
   const { projecto: p, edicao } = montar;
   const nav = useNavegacao();
   const { notas, erro } = useMontagem(p.id);
@@ -143,6 +156,7 @@ function Pronto(montar: NoMontar) {
         <h2>Queres mudar alguma coisa?</h2>
         <PedirMudancas {...montar} />
       </section>
+      <ProporCurtos {...montar} ver={verCurtos} />
       <ObjectivoDoVideo {...montar} />
       <FazerOutraVez {...montar} />
     </>

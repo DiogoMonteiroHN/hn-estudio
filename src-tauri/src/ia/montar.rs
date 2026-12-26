@@ -242,7 +242,9 @@ pub fn pedacos(p: &Projecto, a: &Afinacao) -> Vec<Pedaco> {
                 .map(|x| em_comum((s.inicio_ms, s.fim_ms), (x.inicio_ms, x.fim_ms)))
                 .sum::<i64>()
                 - maus(p, &b.id, s.inicio_ms, s.fim_ms).iter().map(|(i, f)| f - i).sum::<i64>();
-            s.estado == EstadoSugestao::Pendente && s.tipo == TipoSugestao::Pausa && visto >= ficha.silencio_ms
+            // Nas pontas de um vídeo curto tirado de uma gravação está o que se cortou a mais: a imagem é da frase do lado.
+            let a_mais = p.origem.as_ref().is_some_and(|o| o.bruto_id == b.id && (s.inicio_ms < o.ouve_se_ms[0] || s.fim_ms > o.ouve_se_ms[1]));
+            s.estado == EstadoSugestao::Pendente && s.tipo == TipoSugestao::Pausa && !a_mais && visto >= ficha.silencio_ms
         };
         let trechos = |pausa: bool| -> Vec<(i64, i64)> {
             fora.iter().filter(|s| (s.tipo == TipoSugestao::Pausa) == pausa).map(|s| (s.inicio_ms, s.fim_ms)).collect()
@@ -477,8 +479,14 @@ pub fn pedido(p: &Projecto, v: &[Pedaco], duracao_s: Option<(u32, u32)>) -> Stri
         crate::projecto::ritmo::QuemManda::Musica => "a música (planos curtos)",
     };
     let linhas: Vec<String> = v.iter().enumerate().map(|(i, x)| linha(i + 1, x, p)).collect();
+    let trecho = if p.origem.is_some() {
+        "\nÉ um trecho de uma gravação comprida, já escolhido para dar um vídeo sozinho: começa na primeira frase, acaba na última e fica por esta \
+         ordem. Tiras só o que se repete, o que falhou e o que desvia da ideia."
+    } else {
+        ""
+    };
     format!(
-        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}{}\n\nPedaços:\n{}{}",
+        "Peça: {}\nDestino: {}\nDuração: {dura}\nQuem manda no ritmo: {manda}{trecho}{}\n\nPedaços:\n{}{}",
         if p.peca.titulo.is_empty() { "sem título" } else { &p.peca.titulo },
         p.destino.nome,
         percebido(p),
@@ -635,7 +643,8 @@ pub(super) fn aplicar_com(p: &Projecto, v: &[Pedaco], m: &Montagem, com_ia: bool
         let nada = !v.is_empty() && v.iter().all(Pedaco::nao_presta);
         return Err(if nada { "nada do que foi filmado se aproveita: está desfocado, preto ou ainda a preparar a filmagem" } else { "a IA não escolheu plano nenhum" }.into());
     }
-    if ficha.ordem_fixa {
+    // Um trecho escolhido por começar bem e acabar a ideia não se troca por dentro.
+    if ficha.ordem_fixa || p.origem.is_some() {
         ordem.sort_unstable();
     }
     // Num testemunho, a fala que a IA tirava fica, e pergunta-se.
@@ -926,7 +935,7 @@ pub(super) mod testes {
     use super::*;
     use crate::projecto::{novo, Bruto, Media, Original, Trecho, Transcricao};
 
-    fn bruto(id: &str, dur: i64) -> Bruto {
+    pub(in crate::ia) fn bruto(id: &str, dur: i64) -> Bruto {
         Bruto {
             id: id.into(),
             nome: format!("{id}.MP4"),
@@ -941,7 +950,7 @@ pub(super) mod testes {
         PlanoVisto { id: novo_id(), bruto_id: b.into(), inicio_ms: i, fim_ms: f, papel: papel.into(), descricao: d.into(), ..Default::default() }
     }
     /// Frases (início, texto): cada palavra dura 300 ms e a última acaba com ponto.
-    fn fala(b: &str, frases: &[(i64, &str)], silencios: &[[i64; 2]]) -> Transcricao {
+    pub(in crate::ia) fn fala(b: &str, frases: &[(i64, &str)], silencios: &[[i64; 2]]) -> Transcricao {
         let palavras = frases
             .iter()
             .flat_map(|(t, x)| {
@@ -1055,6 +1064,19 @@ pub(super) mod testes {
         let pendentes: Vec<_> = q.corte.sugestoes.iter().filter(|s| s.estado == EstadoSugestao::Pendente).map(|s| s.id.clone()).collect();
         assert_eq!(pendentes, q.ia.decisoes[0].sugestao_ids);
         crate::projecto::validar(&q).unwrap();
+    }
+
+    #[test]
+    fn um_trecho_de_uma_gravacao_nao_se_troca_por_dentro() {
+        let mut p = sem_o_que_a_ia_pode_refazer(&exemplo(), &a());
+        assert!(!pedido(&p, &pedacos(&p, &a()), None).contains("gravação comprida"));
+        p.origem = Some(crate::projecto::Origem { bruto_id: "a".into(), ouve_se_ms: [300, 12_000], ..Default::default() });
+        let v = pedacos(&p, &a());
+        assert!(pedido(&p, &v, None).contains("começa na primeira frase, acaba na última"));
+        let q = com(&p, aplicar(&p, &v, &resposta(&v), true).unwrap());
+        assert_eq!(montado(&q)[0].0, "a", "a primeira frase é a primeira: {:?}", montado(&q));
+        // O silêncio a pintar é do trecho; o que passa do fim dele, não, por mais que se veja a mão.
+        assert!(v.iter().any(|x| x.pausa.is_some() && x.inicio_ms == 5100) && !v.iter().any(|x| x.bruto_id == "a" && x.pausa.is_some() && x.fim_ms > 12_000));
     }
 
     #[test]

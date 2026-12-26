@@ -1,6 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
-import type { Bruto, Clip, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
+import type { Bruto, Clip, Curto, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 import type { RecorteDoPlano, Saltos } from "./enquadrarPlanos";
 
 export interface EstadoDoBruto {
@@ -130,6 +130,20 @@ export const iaPropostasCusto = (projecto: Projecto) => invoke<number>("ia_propo
 /** PAGA-SE. Versões diferentes do mesmo material; `nota` diz porque são menos. Não muda o projecto. */
 export const iaPropostas = (projecto: Projecto, duracaoS: [number, number] | null) =>
   invoke<{ propostas: Proposta[]; nota: string; custou: number }>("ia_propostas", { projecto, duracaoS });
+
+/** O que custa procurar os vídeos curtos de uma gravação: ouvir o que falta e lê-la. */
+export const iaCurtosCusto = (projecto: Projecto) => invoke<{ ouvir: number; ler: number }>("ia_curtos_custo", { projecto });
+/** PAGA-SE. Os trechos que davam um vídeo sozinhos, do mais forte para o mais fraco. Não muda o projecto. */
+export const iaCurtos = (projecto: Projecto) => invoke<{ curtos: Curto[]; nota: string; custou: number }>("ia_curtos", { projecto });
+export interface ContaDosCurtos {
+  /** O que custa fazer cada um, em dólares, e o que ocupa no disco. `erro`: porque já não se pode fazer. */
+  curtos: { id: string; dolares: number; bytes: number; erro: string | null }[];
+  livre: number | null;
+  resta_hoje: number | null;
+}
+export const iaCurtosConta = (projecto: Projecto) => invoke<ContaDosCurtos>("ia_curtos_conta", { projecto });
+/** Corta o trecho do ficheiro original e devolve o projecto dele, por gravar. `projecto` tem de ter já o curto na lista. */
+export const curtoCriar = (projecto: Projecto, caminho: string, curtoId: string) => invoke<Projecto>("curto_criar", { projecto, caminho, curtoId });
 
 export const iaEspectadorCusto = (projecto: Projecto) => invoke<number>("ia_espectador_custo", { projecto });
 /** Exporta o vídeo às escondidas e mostra-o à IA. PAGA-SE. */

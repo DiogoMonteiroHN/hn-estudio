@@ -247,7 +247,7 @@ pub fn normalizar(p: &str) -> String {
         .collect()
 }
 
-fn termina_frase(texto: &str) -> bool {
+pub(crate) fn termina_frase(texto: &str) -> bool {
     let t = texto.trim_end();
     t.ends_with('.') || t.ends_with('?') || t.ends_with('!') || t.ends_with('…')
 }
@@ -384,6 +384,23 @@ pub fn sugerir(p: &Projecto, a: &Afinacao) -> Vec<Sugestao> {
     sugerir_sem(p, a, &Default::default())
 }
 
+/// Num vídeo curto tirado de uma gravação, o que está antes e depois do trecho sai sempre, por pouco que seja: a imagem ainda é da frase do lado,
+/// e uma pausa pequena de mais para se tirar deixava-a lá.
+fn sem_o_que_se_cortou_a_mais(mut pausas: Vec<Sugestao>, bruto_id: &str, dura: i64, [de, ate]: [i64; 2]) -> Vec<Sugestao> {
+    if ate <= de {
+        return pausas;
+    }
+    let comeca = pausas.iter().filter(|s| s.inicio_ms <= 0).map(|s| s.fim_ms).max().unwrap_or(0).max(de);
+    let acaba = pausas.iter().filter(|s| s.fim_ms >= dura).map(|s| s.inicio_ms).min().unwrap_or(dura).min(ate);
+    pausas.retain(|s| s.inicio_ms > 0 && s.fim_ms < dura);
+    for (i, f, porque) in [(0, comeca, "antes do trecho escolhido"), (acaba, dura, "depois do trecho escolhido")] {
+        if f > i {
+            pausas.push(sugestao(TipoSugestao::Pausa, bruto_id, i, f, porque.into()));
+        }
+    }
+    pausas
+}
+
 /// `ja_vistos`: os brutos em que não se perguntam «hum» novos. Nem as pausas que só existem por o «hum» partir o silêncio.
 fn sugerir_sem(p: &Projecto, a: &Afinacao, ja_vistos: &std::collections::BTreeSet<&str>) -> Vec<Sugestao> {
     // Os planos por decidir são perguntas da IA (`ia::montar`): não saem daqui, por isso também não se refazem aqui.
@@ -432,6 +449,10 @@ fn sugerir_sem(p: &Projecto, a: &Afinacao, ja_vistos: &std::collections::BTreeSe
             if hums.len() == antes {
                 break pausas;
             }
+        };
+        let pausas = match p.origem.as_ref().filter(|o| o.bruto_id == b.id) {
+            Some(o) => sem_o_que_se_cortou_a_mais(pausas, &b.id, b.media.duracao_ms, o.ouve_se_ms),
+            None => pausas,
         };
         novas.extend(takes.into_iter().chain(hums).chain(pausas));
     }

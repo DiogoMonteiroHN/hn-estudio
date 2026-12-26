@@ -33,6 +33,20 @@ export interface Projecto {
   sons: SomSolto[];
   /** Aulas gravadas por várias câmaras ao mesmo tempo (`projecto/camaras.rs`). Não vem quando não há. */
   gravacoes?: Gravacao[];
+  /** Num vídeo curto tirado de uma gravação comprida: de onde saiu (`corte/excerto.rs`). */
+  origem?: Origem;
+}
+
+export interface Origem {
+  /** O projecto da gravação, neste computador. */
+  caminho: string;
+  titulo: string;
+  /** Onde fica no bruto de lá. */
+  inicio_ms: number;
+  fim_ms: number;
+  /** O ficheiro do som cortado, neste projecto, e o que é do trecho nele; o resto está calado e sai como pausa. */
+  bruto_id: string;
+  ouve_se_ms: [number, number];
 }
 
 export interface Gravacao {
@@ -122,6 +136,25 @@ export interface Ia {
   propostas_base?: string;
   /** A que está na linha do tempo; vazio = nenhuma. */
   em_uso?: string;
+  /** Os vídeos curtos que se podem tirar desta gravação, do mais forte para o mais fraco (`ia/curtos.ts`). */
+  curtos?: Curto[];
+  /** Porque são poucos; vazio = são os que se esperavam. */
+  curtos_nota?: string;
+}
+
+export interface Curto {
+  id: string;
+  /** O bruto que dá o som. */
+  bruto_id: string;
+  inicio_ms: number;
+  fim_ms: number;
+  titulo: string;
+  objectivo: string;
+  /** O que o faz forte e o que o enfraquece, para o Davi ler. */
+  porque: string;
+  contra: string;
+  /** O projecto dele, neste computador, depois de se escolher. */
+  caminho?: string;
 }
 
 export interface Percebido {

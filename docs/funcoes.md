@@ -33,6 +33,7 @@ percorreu.
 | Comparar as versões do mesmo material, usar uma ou trazer um plano de outra | novo | Montar · «O que a IA fez», no lugar do visor | ensaio |
 | Mostrar outro plano enquanto se fala, sem mexer no som: a IA escolhe o plano e a palavra em que entra, e o computador confirma o sítio, a duração e o que se vê | novo | Montar, «O que a IA fez»; na linha do tempo, a etiqueta «por cima»; tira-se no separador Plano | testes |
 | Várias câmaras da mesma aula: vê-las lado a lado e trocar com um clique ou com 1, 2, 3, também a tocar | novo | Montar, por baixo do visor, e o número da câmara em cada plano da linha do tempo; só com uma gravação de várias câmaras confirmada | ensaio |
+| Tirar vídeos curtos de uma gravação comprida: a IA propõe até 7 trechos por ordem de força, com a razão; os escolhidos cortam-se do original e entram na fila de «Fazer o vídeo» | novo | Montar, na vista simples: «Tirar vídeos curtos»; em Hoje, na fila, «Abrir» | ensaio, testes |
 | A IA vê o vídeo de produto acabado, corrige e diz o que falta decidir | novo | Montar, no fim de «Fazer o vídeo»; também na «Verificação final», em Entregar | ensaio, testes |
 | Marcas do espectador crítico | novo | Montar, na linha do tempo | ensaio |
 | Cancelar e continuar uma subida grande, e quanto falta | novo | Entregar | testes |

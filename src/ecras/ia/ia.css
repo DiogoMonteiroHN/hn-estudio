@@ -33,3 +33,7 @@
 .ia-ponto::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--warn); }
 .ia-ponto.ok::before { background: var(--ok); }
 .ia-quando { white-space: nowrap; }
+.ia-curto { padding: 12px 0; gap: 6px; }
+.ia-curto-nome { flex: 1; min-width: 0; flex-wrap: nowrap; align-items: baseline; font-size: 14px; overflow-wrap: anywhere; }
+.ia-curto details p { margin: 6px 0 0; }
+.ia-curto summary { cursor: pointer; }

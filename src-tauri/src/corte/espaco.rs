@@ -13,7 +13,7 @@ const VIDEO_POR_SEGUNDO: u64 = 16_200_000 / 8;
 /// O som por comprimir enquanto se exporta: 48 kHz, 2 canais, 24 bits.
 const SOM_POR_SEGUNDO: u64 = 48_000 * 2 * 3;
 /// Sobra sempre alguma coisa para o Windows.
-const FOLGA: u64 = 1_000_000_000;
+pub(super) const FOLGA: u64 = 1_000_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Espaco {
@@ -53,7 +53,7 @@ pub fn livre(pasta: &Path) -> Option<u64> {
     t.lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|k| k * 1024)
 }
 
-fn gb(b: u64) -> String {
+pub(super) fn gb(b: u64) -> String {
     format!("{:.1} GB", b as f64 / 1e9).replace('.', ",")
 }
 

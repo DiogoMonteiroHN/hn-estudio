@@ -254,8 +254,10 @@ pub async fn olhar(cliente: &anthropic::Client, o: &Objectivo, planos: &[NoVideo
 /// Estimativa em dólares: ver tudo uma vez e, com `corrige`, confirmar o que se trocar. Sem montagem, pela ficha do objectivo.
 pub fn custo(p: &Projecto, corrige: bool) -> f64 {
     let ficha = objectivo::do_projecto(p);
-    let ha = planos(p, &[]).map(|v| (v.len(), imagens(&v).len()));
-    let (n, imgs) = ha.unwrap_or_else(|_| { let n = ficha.publicidade.as_ref().map_or(PLANOS_SEM_REGRA, |r| r.planos + 1); (n, 3 * n) }); // mais um: o recorte que abre
+    // Por montar, a linha do tempo tem os vídeos inteiros: contados como planos, a conta saía por metade.
+    let montado = p.linha_do_tempo.editada_a_mao || p.ia.decisoes.iter().any(|d| d.area == "corte") || p.corte.sugestoes.iter().any(|s| s.estado != EstadoSugestao::Pendente);
+    let ha = planos(p, &[]).ok().filter(|_| montado).map(|v| (v.len(), imagens(&v).len()));
+    let (n, imgs) = ha.unwrap_or_else(|| { let n = ficha.publicidade.as_ref().map_or(PLANOS_SEM_REGRA, |r| r.planos + 1); (n, 3 * n) }); // mais um: o recorte que abre
     let (l, a) = (p.destino.largura.max(1), p.destino.altura.max(1));
     let lado = f64::from(conferir::LADO) / f64::from(l.max(a));
     let por_imagem = custo::da_imagem((f64::from(l) * lado) as u32, (f64::from(a) * lado) as u32);

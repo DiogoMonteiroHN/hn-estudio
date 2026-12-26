@@ -35,6 +35,8 @@ pub fn frase(e: anthropic::CallError) -> String {
             (K::Authentication, _) => "a sessão do Hub ou a chave já não serve: volta a entrar no Hub".into(),
             (K::RateLimit, Some(m)) if m.contains("limite da IA") => m.trim_end_matches('.').to_string(),
             (K::RateLimit, _) => "há pedidos a mais à IA: tenta daqui a pouco".into(),
+            // Só a frase: o caminho e o tipo do erro não dizem nada a quem lê, e repetiam-se em cada aviso.
+            (_, Some(m)) => format!("não consegui falar com a IA: {}", m.trim_end_matches('.')),
             _ => format!("não consegui falar com a IA: {e}"),
         },
         outro => format!("não consegui falar com a IA: {outro}"),

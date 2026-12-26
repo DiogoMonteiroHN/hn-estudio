@@ -93,6 +93,13 @@ test("o título vem do que se percebeu, onde faz falta e onde ainda não há nen
   igual({ clips: [clip("1", "a", 0, 4000, 0)] }); // o título não é o vídeo todo
 });
 
+test("num vídeo curto escreve-se o título que se escolheu na lista", () => {
+  const curto = (titulo: string, codigo = "falar") => ({ ...projecto({ codigo, percebido: filmado({}, { titulo: "O que a IA leu" }) }), peca: { titulo }, origem: { caminho: "/x" } }) as unknown as Projecto;
+  assert.equal(comTitulo(curto("O erro do pincel")).motion.abertura.texto, "O erro do pincel");
+  assert.equal(comTitulo(curto("Então o que eu vos queria…")).motion.abertura.texto, "O que a IA leu", "as primeiras palavras não são um título");
+  assert.equal(comTitulo(curto("Mudou a minha vida", "testemunho")).motion.abertura.texto, "Mudou a minha vida");
+});
+
 test("o nome de quem fala entra depois do título, uma vez cada pessoa, e sai com ela", () => {
   const percebido = filmado({}, { pessoas: [{ bruto_id: "a", nome: "Marta Pinto", funcao: "Formadora" }, { bruto_id: "b", nome: "Rui Sá", funcao: "" }, { bruto_id: "c", nome: "Fora do vídeo", funcao: "" }] });
   const clips = [clip("1", "a", 1000, 4000, 0), clip("2", "a", 5000, 9000, 3000), clip("3", "b", 0, 1500, 7000), clip("4", "a", 9000, 12_000, 8500), clip("5", "b", 2000, 7000, 11_500)];

@@ -96,6 +96,8 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
         aEditar={aEditar}
         mudarAEditar={mudarAEditar}
       />
+      {/* Um que não abriu deixa este à vista: sem o dizer, o botão parecia não fazer nada. */}
+      {a.erro && <p className="corte-erro" role="alert">Não abri o outro projecto: {a.erro}</p>}
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
         simples={!aEditar}

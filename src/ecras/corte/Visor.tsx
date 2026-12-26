@@ -242,7 +242,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
       {trecho && (
         <div className="corte-linha corte-entre visor-trecho">
           <span className="mut">
-            <strong>A ver uma sugestão.</strong> {nomeDoTrecho}{trecho.motivo ? `: ${trecho.motivo}` : ""}
+            <strong>{trecho.excerto ? "A ver um trecho." : "A ver uma sugestão."}</strong> {nomeDoTrecho}{trecho.motivo ? `: ${trecho.motivo}` : ""}
           </span>
           <Botao onClick={voltarALinha}>Voltar à linha do tempo</Botao>
         </div>
@@ -291,7 +291,7 @@ export function Visor({ projecto, vistaDaCor = "depois", profissional }: Pick<No
         total={total}
         t={t}
         irPara={irPara}
-        sai={trecho && pedaco ? [trecho.inicio_ms - pedaco.entrada_ms, trecho.fim_ms - pedaco.entrada_ms] : null}
+        sai={trecho && !trecho.excerto && pedaco ? [trecho.inicio_ms - pedaco.entrada_ms, trecho.fim_ms - pedaco.entrada_ms] : null}
       />
 
       <div className="corte-linha corte-entre visor-comandos">

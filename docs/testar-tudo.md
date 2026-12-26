@@ -1,6 +1,6 @@
 # HN Estúdio: o teste final
 
-Instalador **#221** ou mais recente. São cinco partes, cerca de 80 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
+Instalador **#222** ou mais recente. São cinco partes, cerca de 90 minutos de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
 Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 **Quando algo falhar:** uma imagem do ecrã inteiro e o número do passo, por exemplo «2.3». Não apagues nada antes.
@@ -33,6 +33,15 @@ Num projecto novo, com dois vídeos **de alguém a explicar**, gravados a distâ
 4. **Fim.** Com uma música que acaba num golpe, **certo:** o golpe cai no fim do vídeo. Apara o último plano: o golpe vai atrás.
 5. **Céu, janelas e reflexos nos vídeos da Sony.** **Diz-me** se alguma zona muito clara fica com uma cor que não era a dela.
 6. **HDR.** Junta um vídeo de telemóvel gravado em HDR e carrega em «Fazer o vídeo». **Certo:** pára antes de gastar, com o nome do ficheiro.
+
+## 1-C. Vídeos curtos de uma gravação comprida (10 minutos)
+Num projecto novo, com uma gravação de 10 minutos ou mais **de alguém a explicar** (uma aula, uma entrevista, um directo). Não carregues em «Fazer o vídeo».
+1. Por baixo, em «Vídeos curtos desta gravação», carrega em «Tirar vídeos curtos». **Certo:** antes diz quanto custa procurar, e não faz vídeo nenhum.
+2. Lê a lista. **Certo:** vem do mais forte para o mais fraco, cada um com a razão. «Ver» mostra só esse trecho, que começa e acaba em frases inteiras.
+3. **O mais importante. Diz-me** se a ordem é a tua, e que trecho escolhias que não está lá.
+4. Escolhe dois e carrega em «Fazer 2 vídeos». **Certo:** corta-os e faz um a um; podes mudar de ecrã entretanto, e «Parar» pára só estes.
+5. Quando disser «Pronto para veres», carrega em «Abrir». **Certo:** o vídeo está ao alto, com o título que estava na lista, sem palavras do que vinha antes ou depois.
+6. «Voltar à gravação». **Certo:** a gravação está como a deixaste, e a lista também.
 
 ## 2. A imagem (20 minutos, vídeos A e B)
 No projecto da parte 1:

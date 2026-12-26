@@ -301,14 +301,14 @@ pub fn custo(p: &Projecto) -> f64 {
 }
 
 /// O texto sem mudanças de linha nem aspas à volta, ou nada se passa do tamanho: meio título não serve.
-fn escrito(t: &str, letras: usize) -> String {
+pub(super) fn escrito(t: &str, letras: usize) -> String {
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     let t = t.trim_matches(|c: char| "«»\"“”.".contains(c)).trim().to_string();
     if t.chars().count() <= letras { t } else { String::new() }
 }
 
 /// Os algarismos de um texto: um preço, uma data ou uma quantidade só se escrevem se já estavam no que se mandou.
-fn numeros(t: &str) -> Vec<String> {
+pub(super) fn numeros(t: &str) -> Vec<String> {
     t.split(|c: char| !c.is_ascii_digit()).filter(|x| !x.is_empty()).map(String::from).collect()
 }
 
@@ -317,7 +317,7 @@ fn numeros(t: &str) -> Vec<String> {
 const PROMESSAS: &str = "dura duram durar duradouro duradoura duracao garant- melhor melhores perfeito perfeita perfeitos perfeitas nunca sempre dor lascar estragar danificar quimic- segur- saudave- cura curar \
     seca secagem secar catalisa- minuto minutos segundo segundos semana semanas dia dias hora horas resistente inquebra- hipoalergenic- vegan- profissional gratis gratuit- desconto oferta";
 
-fn promete(palavra: &str) -> bool {
+pub(super) fn promete(palavra: &str) -> bool {
     PROMESSAS.split_whitespace().any(|x| x.strip_suffix('-').map_or(x == palavra, |c| palavra.starts_with(c)))
 }
 

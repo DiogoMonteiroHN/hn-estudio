@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{acabado, aprender, aula, camara, conferir, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
+use super::{acabado, aprender, aula, camara, conferir, curtos, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -496,10 +496,12 @@ fn por_partes(p: &Projecto, v: &[montar::Pedaco]) -> bool {
 
 fn custo_de_montar(p: &Projecto) -> f64 {
     let a = objectivo::afinacao(p);
-    let p = montar::sem_o_que_a_ia_pode_refazer(p, &a);
-    let v = montar::pedacos(&p, &a);
-    let montar = if por_partes(&p, &v) { aula::custo(&p, &v) } else { custo::estimar_texto(montar::pedido(&p, &v, None).len(), v.len()) + conferir::custo(&p, &v) };
-    montar + custo_de_acabar(v.len()) + custo_de_ver_no_fim(&p)
+    let limpo = montar::sem_o_que_a_ia_pode_refazer(p, &a);
+    let v = montar::pedacos(&limpo, &a);
+    let montar =
+        if por_partes(&limpo, &v) { aula::custo(&limpo, &v) } else { custo::estimar_texto(montar::pedido(&limpo, &v, None).len(), v.len()) + conferir::custo(&limpo, &v) };
+    // Do projecto como está: o que se soma aqui é o que `contas` depois tira.
+    montar + custo_de_acabar(v.len()) + custo_de_ver_no_fim(p)
 }
 
 /// Ver o vídeo depois de acabado, e confirmar o que se corrigir. Só nos objectivos que o pedem (`ver_no_fim`).
@@ -535,61 +537,67 @@ pub struct CustoTotal {
     pub resta_hoje: Option<f64>,
 }
 
+fn contas(projecto: Projecto, pasta: &Path) -> CustoTotal {
+    // Com brutos novos paga-se outra vez. Se o que mudou foi o que está escrito no Hub também, mas isso aqui não se sabe: são cêntimos.
+    let mut c = CustoTotal { perceber: if perceber::ja_se_percebeu(&projecto) { 0.0 } else { perceber::custo(&projecto) }, ..Default::default() };
+    let compacta = objectivo::do_projecto(&projecto).por_partes;
+    // Todas as câmaras se vêem, mas só uma se ouve.
+    let calados = crate::camaras::calados(&projecto);
+    for b in &projecto.brutos {
+        let e = estado(&projecto, b, guardado::do_bruto(pasta, b).as_ref());
+        c.ver += e.custo + if e.antigo { e.custo_de_rever } else { 0.0 };
+        if e.regras_antigas {
+            c.rever += e.custo_de_rever;
+            c.por_rever += 1;
+        }
+        if calados.contains(&b.id) {
+            continue;
+        }
+        let t = projecto.corte.transcricoes.iter().find(|t| t.bruto_id == b.id);
+        if t.is_none() && b.media.audio.is_some() {
+            c.ouvir += custo::transcrever(b.media.duracao_ms);
+        }
+        if t.is_none_or(|t| t.claude.is_none()) && b.media.audio.is_some() {
+            let palavras = t.map_or((b.media.duracao_ms / 1000) as usize * 140 / 60, |t| t.palavras.len());
+            c.ler += if compacta { custo::estimar_leitura_compacta(palavras) } else { custo::estimar_leitura(palavras) };
+        }
+    }
+    c.montar = if projecto.corte.transcricoes.is_empty() {
+        let ms = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms).sum::<i64>();
+        let segundos = (ms / 1000) as usize;
+        // Um pedaço por cada ~4,5 s, e as partes da aula.
+        let pedacos = segundos * 2 / 9;
+        (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum::<f64>()
+            + conferir::custo_pela_duracao(&projecto, ms)
+            + custo_de_acabar(pedacos)
+    } else {
+        custo_de_montar(&projecto) - custo_de_ver_no_fim(&projecto)
+    };
+    c.ver_no_fim = custo_de_ver_no_fim(&projecto);
+    if c.ver_no_fim == 0.0 && (c.ver > 0.0 || c.perceber > 0.0) && projecto.objectivo.por != "davi" {
+        let mut outro = projecto;
+        outro.objectivo.codigo = "tecnica".into();
+        c.se_vir_no_fim = custo_de_ver_no_fim(&outro);
+    }
+    c.total = c.ouvir + c.perceber + c.ler + c.ver + c.montar + c.ver_no_fim;
+    c
+}
+
+/// O que ainda se pode gastar hoje, de todos; `None` se não se sabe.
+async fn resta_hoje(app: &tauri::AppHandle) -> Option<f64> {
+    let hub = app.state::<crate::hub::ClienteDoHub>();
+    if !hub.tem_sessao().await {
+        return None;
+    }
+    crate::hub::ia::estado(&hub).await.ok().map(|e| (e.tecto_dolares_dia - e.gasto_hoje).max(0.0))
+}
+
 /// A conta toda antes de começar. O que ainda não se ouviu é um palpite pela duração.
 #[tauri::command]
 pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result<CustoTotal, String> {
     let pasta = pasta(&app)?;
-    let mut c = tauri::async_runtime::spawn_blocking(move || {
-        // Com brutos novos paga-se outra vez. Se o que mudou foi o que está escrito no Hub também, mas isso aqui não se sabe: são cêntimos.
-        let mut c = CustoTotal { perceber: if perceber::ja_se_percebeu(&projecto) { 0.0 } else { perceber::custo(&projecto) }, ..Default::default() };
-        let compacta = objectivo::do_projecto(&projecto).por_partes;
-        // Todas as câmaras se vêem, mas só uma se ouve.
-        let calados = crate::camaras::calados(&projecto);
-        for b in &projecto.brutos {
-            let e = estado(&projecto, b, guardado::do_bruto(&pasta, b).as_ref());
-            c.ver += e.custo + if e.antigo { e.custo_de_rever } else { 0.0 };
-            if e.regras_antigas {
-                c.rever += e.custo_de_rever;
-                c.por_rever += 1;
-            }
-            if calados.contains(&b.id) {
-                continue;
-            }
-            let t = projecto.corte.transcricoes.iter().find(|t| t.bruto_id == b.id);
-            if t.is_none() && b.media.audio.is_some() {
-                c.ouvir += custo::transcrever(b.media.duracao_ms);
-            }
-            if t.is_none_or(|t| t.claude.is_none()) && b.media.audio.is_some() {
-                let palavras = t.map_or((b.media.duracao_ms / 1000) as usize * 140 / 60, |t| t.palavras.len());
-                c.ler += if compacta { custo::estimar_leitura_compacta(palavras) } else { custo::estimar_leitura(palavras) };
-            }
-        }
-        c.montar = if projecto.corte.transcricoes.is_empty() {
-            let ms = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms).sum::<i64>();
-            let segundos = (ms / 1000) as usize;
-            // Um pedaço por cada ~4,5 s, e as partes da aula.
-            let pedacos = segundos * 2 / 9;
-            (1..=pedacos.div_ceil(aula::PEDACOS_POR_PARTE)).map(|_| custo::estimar_texto(pedacos.min(aula::PEDACOS_POR_PARTE) * 90, 40)).sum::<f64>()
-                + conferir::custo_pela_duracao(&projecto, ms)
-                + custo_de_acabar(pedacos)
-        } else {
-            custo_de_montar(&projecto) - custo_de_ver_no_fim(&projecto)
-        };
-        c.ver_no_fim = custo_de_ver_no_fim(&projecto);
-        if c.ver_no_fim == 0.0 && (c.ver > 0.0 || c.perceber > 0.0) && projecto.objectivo.por != "davi" {
-            let mut outro = projecto;
-            outro.objectivo.codigo = "tecnica".into();
-            c.se_vir_no_fim = custo_de_ver_no_fim(&outro);
-        }
-        c.total = c.ouvir + c.perceber + c.ler + c.ver + c.montar + c.ver_no_fim;
-        c
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let hub = app.state::<crate::hub::ClienteDoHub>();
-    if hub.tem_sessao().await {
-        c.resta_hoje = crate::hub::ia::estado(&hub).await.ok().map(|e| (e.tecto_dolares_dia - e.gasto_hoje).max(0.0));
-    }
+    let mut c = tauri::async_runtime::spawn_blocking(move || contas(projecto, &pasta)).await.map_err(|e| e.to_string())?;
+    c.resta_hoje = resta_hoje(&app).await;
     Ok(c)
 }
 
@@ -948,6 +956,72 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
     let regras = aprender::regras(&app, &objectivo::do_projecto(&p).codigo);
     let feitas = r.and_then(|r| propostas::fazer(&p, &v, r, &regras, &a)).map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(ResultadoDasPropostas { feitas, custou: gasto.dolares })
+}
+
+// ───────────────────────── Vídeos curtos de uma gravação comprida ─────────────────────────
+
+/// Quanto custa procurá-los, em dólares; `ouvir` conta o que falta transcrever.
+#[tauri::command]
+pub async fn ia_curtos_custo(projecto: Projecto) -> Result<curtos::Conta, String> {
+    tauri::async_runtime::spawn_blocking(move || curtos::conta(&projecto)).await.map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResultadoDosCurtos {
+    #[serde(flatten)]
+    escolhidos: curtos::Escolhidos,
+    custou: f64,
+}
+
+/// Lê o que se disse e propõe os vídeos curtos, do mais forte para o mais fraco. Não muda o projecto. PAGA-SE.
+#[tauri::command]
+pub async fn ia_curtos(app: tauri::AppHandle, projecto: Projecto) -> Result<ResultadoDosCurtos, String> {
+    let _eu = Ocupado::novo(&format!("curtos {}", projecto.id)).map_err(|_| "a IA já está a escolher os vídeos curtos desta gravação".to_string())?;
+    let v = curtos::linhas(&projecto);
+    if v.is_empty() {
+        return Err("não se ouve ninguém a falar nesta gravação".into());
+    }
+    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
+    let (r, gasto) = curtos::pedir(&cliente, curtos::pedido(&projecto, &v)).await?;
+    // Uma resposta que não serve também se pagou: diz-se quanto.
+    let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
+    Ok(ResultadoDosCurtos { escolhidos: curtos::escolher(&projecto, &v, r), custou: gasto.dolares })
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContaDosCurtos {
+    curtos: Vec<ContaDeUm>,
+    /// Livre no disco onde ficam, e o que ainda se pode gastar hoje; `null` se não se sabe.
+    livre: Option<u64>,
+    resta_hoje: Option<f64>,
+}
+#[derive(Debug, Serialize)]
+pub struct ContaDeUm {
+    id: String,
+    /// O que custa fazer o vídeo dele, em dólares, e o que ocupa.
+    dolares: f64,
+    bytes: u64,
+    /// Porque já não se pode fazer; `null` = pode.
+    erro: Option<String>,
+}
+
+/// O que custa e ocupa cada um, antes de se escolherem, e os que já não se podem fazer.
+#[tauri::command]
+pub async fn ia_curtos_conta(app: tauri::AppHandle, projecto: Projecto) -> Result<ContaDosCurtos, String> {
+    let (vistos, no_disco) = (pasta(&app)?, crate::corte::excerto::pasta(&app)?);
+    let (curtos, livre) = tauri::async_runtime::spawn_blocking(move || {
+        let um = |c: &crate::projecto::ia::Curto| {
+            let id = c.id.clone();
+            match crate::corte::excerto::faz_de_conta(&projecto, &id).and_then(|q| Ok((q, crate::corte::excerto::ocupa(&projecto, &id)?))) {
+                Ok((q, bytes)) => ContaDeUm { id, dolares: contas(q, &vistos).total, bytes, erro: None },
+                Err(e) => ContaDeUm { id, dolares: 0.0, bytes: 0, erro: Some(e) },
+            }
+        };
+        (projecto.ia.curtos.iter().map(um).collect(), crate::corte::espaco::livre(&no_disco))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(ContaDosCurtos { curtos, livre, resta_hoje: resta_hoje(&app).await })
 }
 
 // ───────────────────────── Entre os planos ─────────────────────────

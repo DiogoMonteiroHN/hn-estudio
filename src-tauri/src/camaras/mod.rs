@@ -13,7 +13,7 @@ use crate::projecto::camaras::{Camara, Ficheiro, Gravacao};
 use crate::projecto::{novo_id, Bruto, Clip, Projecto};
 
 /// Folga nas pontas de um ficheiro: um plano que acabe com ele não o perde por um arredondamento.
-const FOLGA_MS: f64 = 20.0;
+pub const FOLGA_MS: f64 = 20.0;
 
 fn bruto<'a>(p: &'a Projecto, id: &str) -> Option<&'a Bruto> {
     p.brutos.iter().find(|b| b.id == id)

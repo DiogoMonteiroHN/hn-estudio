@@ -90,8 +90,10 @@ const paraLerOTitulo = (texto: string) => Math.min(TITULO_MS[1], Math.max(TITULO
 
 /** O título que a IA encontrou no que se disse ou escreveu, por cima dos primeiros segundos. Um anúncio não leva: abre no produto e tem as frases dele. */
 export function comTitulo(p: Projecto): Projecto {
-  const texto = p.ia.percebido?.titulo.trim() ?? "";
-  if (!texto || !propostaPara(p)?.titulo || !vazio(p.motion.abertura) || ePublicidade(p)) return p;
+  // Num vídeo curto o título já se escolheu com ele à vista. Se acaba em «…», é só o princípio do que se diz.
+  const escolhido = p.origem && !p.peca.titulo.endsWith("…") ? p.peca.titulo.trim() : "";
+  const texto = escolhido || (p.ia.percebido?.titulo.trim() ?? "");
+  if (!texto || !(p.origem || propostaPara(p)?.titulo) || !vazio(p.motion.abertura) || ePublicidade(p)) return p;
   const total = clipsDeVideo(p).reduce((t, c) => t + duracaoDoClip(c), 0);
   const duracao_ms = paraLerOTitulo(texto);
   // Num vídeo de poucos segundos o título não pode ser o vídeo todo.

@@ -121,6 +121,12 @@ transcrição e ao abrir um projecto que já as tenha. A regra está num só sí
   ouviu e `texto` o que se escreve (pode ter mais do que uma palavra; vazio = não se escreve). A transcrição não muda.
 - `blocos[]`: `inicio_ms`, `fim_ms`, `texto`, `palavras[]` — tempos **na linha do tempo**.
 
+### `origem` (não vem num projecto normal)
+Só num vídeo curto tirado de uma gravação (`corte/excerto.rs`): `caminho` e `titulo` do projecto da gravação, `inicio_ms` e `fim_ms` no bruto de lá, `bruto_id` (o ficheiro
+do som cortado, neste projecto) e `ouve_se_ms` `[de, até]`, o que é do trecho nesse ficheiro. Um vídeo que se junte depois não perde pontas. O ficheiro corta-se do original sem voltar a comprimir a imagem, por isso começa na imagem
+completa anterior e traz uns segundos a mais; o que está fora de `ouve_se_ms` está calado e a sugestão de cortes tira-o sempre. Ficam em `curtos/`, na pasta de dados do
+editor. A transcrição vai já com ele, e os textos corrigidos, a marca e as câmaras também.
+
 ### `gravacoes[]` (várias câmaras; frente ritmo)
 Uma aula filmada por várias câmaras ao mesmo tempo. **Regra: a linha do tempo está presa ao som.** `clip.bruto_id`, `entrada_ms` e `saida_ms`
 são do ficheiro que dá o som, sempre; `clip.camara` diz só que imagem se vê (sem ele, a da câmara do som). Cortes, legendas, capítulos e som
@@ -259,6 +265,10 @@ Escolhas entre os planos (`ia/passagens.rs`, `ia/camara.rs`, `ia/por_cima.rs`), 
   clips `<id>-p…` e `<id>-d…` guardam os efeitos em `imagem.clips[]`, mesmo fora da linha do tempo. É também por ela que um corte da fala, ao desfazer-se numa linha do tempo
   mexida à mão, devolve ao plano o que lhe tinha tirado.
 - `falta`: `falta` diz o que se punha antes do clip `clip_id`: `que` = `filmado` (com `trecho`), `desenho` ou `gerado` (com `texto`). `estado` é `proposta` até o Davi decidir.
+
+`curtos[]` (não vem quando não há): os vídeos curtos que se podem tirar desta gravação, do mais forte para o mais fraco dentro de cada procura
+(`ia/curtos.rs`; `src/ecras/ia/curtos.ts`). Cada um: `id`, `bruto_id` (o que dá o som), `inicio_ms` e `fim_ms` no bruto, `titulo`, `objectivo`, `porque`, `contra`
+e, depois de se fazer, `caminho` (o projecto dele, neste computador). `curtos_nota` diz porque são poucos, ou porque não há nenhum, na última procura. A ordem é uma opinião sobre o que se diz: não há nota nem previsão.
 
 O que se viu fica também em `vistos/<chave>.json`, na pasta de dados do editor. A chave sai do conteúdo do ficheiro: o mesmo
 bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí que se procura («Procurar um plano»). Cada plano guarda com que
