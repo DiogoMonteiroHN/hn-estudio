@@ -34,7 +34,10 @@ export const clipDaPeca = (p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_b
 /** O que o produto ocupa enquanto a frase se lê, com o que a câmara se aproxima. `null` = a IA não o viu. */
 export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms">): Ocupado | null {
   const clip = clipDaPeca(p, x);
-  if (!clip) return null;
+  return clip ? ondeEstaNoPlano(p, clip, x) : null;
+}
+
+function ondeEstaNoPlano(p: Projecto, clip: Clip, x: Pick<PecaDoMotion, "no_bruto_ms" | "duracao_ms">): Ocupado | null {
   const de = Math.max(clip.entrada_ms, x.no_bruto_ms);
   const ate = Math.min(clip.saida_ms, de + Math.min(x.duracao_ms, duracaoDoClip(clip)) * clip.velocidade);
   const caixas = (p.ia?.planos ?? []).filter((v) => v.bruto_id === clip.bruto_id && v.inicio_ms < ate && v.fim_ms > de).flatMap((v) => (v.foco ? [v.foco] : []));
@@ -70,7 +73,8 @@ export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" |
 export function tapadoPeloTitulo(p: Projecto): Ocupado | null {
   const { ligado, inicio_ms, duracao_ms } = p.motion.abertura;
   const c = clipsDeVideo(p).find((x) => inicio_ms < x.posicao_ms + duracaoDoClip(x));
-  return ligado && c ? ondeEstaOProduto(p, { bruto_id: c.bruto_id, no_bruto_ms: Math.round(c.entrada_ms + Math.max(0, inicio_ms - c.posicao_ms) * c.velocidade), duracao_ms }) : null;
+  // O título está em cima deste plano, e não preso ao bruto: o que abre é um recorte de outro, com o produto noutro sítio.
+  return ligado && c ? ondeEstaNoPlano(p, c, { no_bruto_ms: Math.round(c.entrada_ms + Math.max(0, inicio_ms - c.posicao_ms) * c.velocidade), duracao_ms }) : null;
 }
 
 /** Os tamanhos da letra do título: o maior que couber fora do que interessa. */

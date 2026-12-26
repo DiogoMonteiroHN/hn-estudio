@@ -10,7 +10,7 @@ import { comImagem, vazia } from "../src/ecras/imagem/doClip.ts";
 import { comCamaraParada } from "../src/ecras/imagem/movimento.ts";
 import { tirarFundoLiso } from "../src/ecras/motion/marcaPequena.ts";
 import { proporPecas } from "../src/ecras/motion/pecas.ts";
-import { arrumarAnuncio, ondeEstaOProduto } from "../src/ecras/motion/sitio.ts";
+import { arrumarAnuncio, ondeEstaOProduto, tapadoPeloTitulo } from "../src/ecras/motion/sitio.ts";
 import { apagado, aparencia, camadasDoMotion, ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
 
 type P = Parameters<typeof comCamaraLenta>[0];
@@ -81,6 +81,12 @@ test("o recorte que abre leva a câmara e a luz dele, com o visual do plano de o
   const outra = comAbertura(q, { ...decisao, id: "abre-2" });
   assert.deepEqual(outra.ia.decisoes.map((d) => d.id), ["abre-2"]);
   assert.deepEqual(comAbertura(q, null).ia.decisoes, [], "se já não há onde abrir, não fica o antigo");
+});
+
+test("o título por cima do recorte desvia-se do produto como ele aí está, e não como está no plano de onde sai", () => {
+  const q = montada(comAbertura(projecto({}, { clips: [{ ...vazia("2"), produto: [0, 0, 1, 1] }], acabamento: { grao: 0, halo: 0, profundidade: 0, cena: 100 } }), decisao));
+  const abertura = { ligado: true, texto: "Colecção nova", texto_2: "", inicio_ms: 0, duracao_ms: 1400, cor: null, logo_id: null, imagem: null, desenho: null };
+  assert.deepEqual(tapadoPeloTitulo({ ...q, motion: { ...q.motion, abertura } } as never), [0.28, 0.23, 0.72, 0.67]);
 });
 
 test("desfazer o recorte tira-o e voltar a pô-lo traz a mesma câmara; desfeito, trancado ou mexido à mão, não se lhe toca", () => {
