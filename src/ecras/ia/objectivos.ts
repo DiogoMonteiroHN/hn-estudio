@@ -1,6 +1,7 @@
 // Para que serve o vídeo: propor o objectivo e o que ele obriga a conferir. Só funções puras (as fichas vêm de fora).
-import { comoSeOuve } from "../corte/edicao.ts";
+import { comoSeOuve, planoPreso } from "../corte/edicao.ts";
 import type { Objectivo, PlanoVisto, Projecto } from "../corte/projecto";
+import { clipQueAbre } from "./publicidade.ts";
 
 export interface Ficha {
   codigo: string;
@@ -24,6 +25,8 @@ export interface Ficha {
   acabamento?: string;
   /** Quanto se chega à cara, um corte sim e outro não, para disfarçar os cortes a meio da fala; sem ele, não se faz. */
   saltos?: number;
+  /** Quanto dura um plano por cima de quem fala: o menos e o mais. Sem ele, a IA não os põe. */
+  por_cima?: { dura_ms: number[] };
   /** Uma frase curta por ideia. */
   frases?: boolean;
   /** A IA vê o vídeo acabado antes de se dizer que está pronto (ia/verECorrigir.ts). */
@@ -96,7 +99,7 @@ export const capitulosNoVideo = (p: Projecto): { aos_ms: number; titulo: string 
 export function ondeFicamOsCapitulos(p: Projecto): { indice: number; aos_ms: number; titulo: string }[] {
   const v = clips(p);
   const r = (p.ia.capitulos ?? []).flatMap((x, indice) => {
-    const c = v.find((c) => c.bruto_id === x.bruto_id && x.inicio_ms < c.saida_ms && x.inicio_ms >= c.entrada_ms - 1500);
+    const c = planoPreso(v, clipQueAbre(p), x.bruto_id, x.inicio_ms);
     return c ? [{ indice, aos_ms: Math.round(c.posicao_ms + Math.max(0, x.inicio_ms - c.entrada_ms) / c.velocidade), titulo: x.titulo }] : [];
   });
   r.sort((a, b) => a.aos_ms - b.aos_ms);

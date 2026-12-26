@@ -5,7 +5,7 @@ import { imagemDoPlano, imagensSeguidas } from "../camaras/camaras";
 import { clipsDeVideo } from "../corte/edicao";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import type { Clip, Estabilizacao, Projecto } from "../corte/projecto";
-import { cobreOPlano, comMedida, comMedidaNova, comMedidos, comNivel, cresceram, medidaDe, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
+import { cobreOPlano, comMedida, comMedidaNova, comMedidos, comNivel, cresceram, medidaDe, nivelPara, porMedir, treme, tremeSemRemedio, type Nivel } from "./firme";
 import { imagemDoClip } from "./doClip";
 
 export interface AEstabilizar {
@@ -76,6 +76,16 @@ export async function medirOsQueCresceram(antes: Projecto, p: Projecto): Promise
     } catch (x) {
       mudar(p.id, { nota: `Não consegui ver outra vez o tremor deste plano: ${String(x)}`, nota_de: clip_id });
     }
+  }
+  return q;
+}
+
+/** `p` com estes planos medidos, se ainda não o foram, e firmes se tremem. Um que não se consiga medir faz falhar tudo: quem chama é que diz. */
+export async function comEstesFirmes(p: Projecto, ids: Set<string>): Promise<Projecto> {
+  let q = p;
+  for (const { clips, visto } of porMedir(p, imagensSeguidas(p).filter((x) => x.clips.some((c) => ids.has(c.id))))) {
+    const e = await medir(p, visto);
+    q = comMedida(q, clips[0].id, comNivel(e, nivelPara(e), "ia"));
   }
   return q;
 }

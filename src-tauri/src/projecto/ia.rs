@@ -138,6 +138,12 @@ pub struct Visto {
     pub porque: String,
     /// O que se via quando foi visto. Se a edição mudou, o que está aqui já não vale.
     pub edicao: String,
+    /// O mesmo, plano a plano e sem o sítio de cada um: mudado um, a IA só tem de ver esse.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub planos: Vec<String>,
+    /// O que é do vídeo todo (o tamanho, o acabamento, o título, o cartão do fim). Se isto mudou, vê-se tudo outra vez.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub resto: String,
     pub defeitos: Vec<Defeito>,
 }
 
@@ -153,6 +159,10 @@ pub struct Defeito {
     pub aos_ms: i64,
     pub clip_id: String,
     pub trecho: TrechoDoBruto,
+    /// A imagem que se via ali, quando o defeito é dela: por cima de quem fala não é a do `trecho`, que é do que se ouve. Trocada a imagem, o
+    /// defeito sai. Falta nas frases, que são do plano, e nos projectos de antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imagem: Option<TrechoDoBruto>,
     /// Num `repetido`, o plano que mostra o mesmo: se ele sair do vídeo, já não se repete nada.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outro: Option<TrechoDoBruto>,

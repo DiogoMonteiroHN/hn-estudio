@@ -34,6 +34,18 @@ export function clipsDeVideo(p: Projecto): Clip[] {
   return [...v].sort((a, b) => a.posicao_ms - b.posicao_ms);
 }
 
+/** Até quanto o corte pode ter tirado ao princípio de um trecho sem se perder o que lhe está preso (`CORTADO_MS`, em `motion/mod.rs`). */
+const CORTADO_MS = 1500;
+/**
+ * O plano a que uma frase, um passo ou um capítulo está preso: o que mostra esse instante do bruto ou, se um corte lho tirou, o que começa logo a
+ * seguir. O recorte que abre o vídeo (`abre`) repete um bocado de um dos planos: é do plano. As mesmas contas de `plano_preso`, em `motion/mod.rs`.
+ */
+export function planoPreso(clips: Clip[], abre: string | null, bruto_id: string, ms: number): Clip | undefined {
+  const v = clips.filter((c) => c.bruto_id === bruto_id && ms < c.saida_ms && ms >= c.entrada_ms - CORTADO_MS);
+  const dele = v.some((c) => c.id !== abre) ? v.filter((c) => c.id !== abre) : v;
+  return dele.find((c) => ms >= c.entrada_ms) ?? dele[0];
+}
+
 /** Encosta os clips uns aos outros, pela ordem dada (não há buracos na linha do tempo). */
 export function encostar(clips: Clip[]): Clip[] {
   let posicao_ms = 0;

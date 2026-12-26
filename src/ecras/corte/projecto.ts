@@ -186,6 +186,9 @@ export interface Visto {
   porque: string;
   /** O que se via quando foi visto (`edicaoDoVideo`). */
   edicao: string;
+  /** O mesmo, plano a plano e sem o sítio de cada um, e o que é do vídeo todo: mudado um plano, a IA só tem de ver esse (`porVer`). */
+  planos?: string[];
+  resto?: string;
   defeitos: Defeito[];
 }
 
@@ -198,6 +201,8 @@ export interface Defeito {
   aos_ms: number;
   clip_id: string;
   trecho: TrechoDoBruto;
+  /** A imagem que se via ali: por cima de quem fala não é a do `trecho`, que é do que se ouve. Falta nas frases e nos projectos de antes. */
+  imagem?: TrechoDoBruto;
   /** Num `repetido`, o plano que mostra o mesmo. */
   outro?: TrechoDoBruto;
   o_que: string;

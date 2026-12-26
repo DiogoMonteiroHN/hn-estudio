@@ -31,8 +31,10 @@ export const verOAcabado = (a: { id: string; caminho: string; comIa: boolean; pa
 export interface AVer {
   aVer: boolean;
   custou: number | null;
+  /** Porque é que não chegou a ver só o que mudou; o resto continua visto. */
+  falhou: string;
 }
-const NADA: AVer = { aVer: false, custou: null };
+const NADA: AVer = { aVer: false, custou: null, falhou: "" };
 const todos = new Map<string, AVer>();
 const ouvintes = new Set<() => void>();
 function mudar(id: string, m: AVer) {
@@ -50,14 +52,14 @@ export const useAVer = (id: string) =>
 
 export async function verAgora(caminho: string, id: string): Promise<void> {
   if (todos.get(id)?.aVer) return;
-  mudar(id, { aVer: true, custou: null });
-  let custou: number | null = null;
+  mudar(id, { ...NADA, aVer: true });
+  let r: Omit<AVer, "aVer"> = NADA;
   try {
     const m = doProjecto(caminho, id);
     // O tremor não se vê em imagens paradas: mede-se nos planos em que ainda ninguém o mediu.
     await estabilizarTodos(await m.ler(), caminho, "ia").catch(() => undefined);
-    custou = await soVer(m);
+    r = await soVer(m);
   } finally {
-    mudar(id, { aVer: false, custou });
+    mudar(id, { ...r, aVer: false });
   }
 }

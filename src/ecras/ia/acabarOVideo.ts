@@ -299,7 +299,7 @@ async function igualarCores(p: Projecto, editar: ReturnType<typeof edicaoDe>["ed
   const planos = clipsDeVideo(p).map((c) => planoAIgualar(p, c));
   if (planos.length < 2) return { n: 0, notam: 0 };
   const brutos = p.brutos.filter((b) => planos.some((x) => x.bruto_id === b.id));
-  const acertos = await invoke<Acerto[]>("imagem_igualar_sozinho", { brutos, planos, limpo: ePublicidade(p) });
+  const acertos = await invoke<Acerto[]>("imagem_igualar_sozinho", { brutos, planos, entram: [], limpo: ePublicidade(p) });
   const n = acertos.filter((x) => x.cor).length;
   if (n > 0) await editar("Pôr a cor igual em todos os planos", (q) => comAcertosNosLivres(q, acertos));
   return { n, notam: acertos.filter((x) => x.nota_se).length };

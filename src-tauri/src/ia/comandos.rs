@@ -506,7 +506,7 @@ fn custo_de_montar(p: &Projecto) -> f64 {
 
 /// Ver o vídeo depois de acabado, e confirmar o que se corrigir. Só nos objectivos que o pedem (`ver_no_fim`).
 fn custo_de_ver_no_fim(p: &Projecto) -> f64 {
-    if objectivo::do_projecto(p).ver_no_fim { acabado::custo(p, true) } else { 0.0 }
+    if objectivo::do_projecto(p).ver_no_fim { acabado::custo(p, &[], true) } else { 0.0 }
 }
 
 /// As transições e os movimentos, que se escolhem logo a seguir à montagem (`src/ecras/ia/acabarOVideo.ts`): ainda não há planos,
@@ -882,10 +882,10 @@ fn do_acabado(planos: &[acabado::NoVideo], r: Result<acabado::Resposta, String>,
     }
 }
 
-/// Quanto custa a IA ver agora o vídeo acabado, em dólares.
+/// Quanto custa a IA ver agora o vídeo acabado, ou só os planos `so`, em dólares.
 #[tauri::command]
-pub async fn ia_ver_acabado_custo(projecto: Projecto) -> Result<f64, String> {
-    tauri::async_runtime::spawn_blocking(move || acabado::custo(&projecto, false)).await.map_err(|e| e.to_string())
+pub async fn ia_ver_acabado_custo(projecto: Projecto, so: Vec<String>) -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(move || acabado::custo(&projecto, &so, false)).await.map_err(|e| e.to_string())
 }
 
 /// Mostra à IA o vídeo acabado, com perguntas fechadas. `so`: os clips que mudaram desde que ela viu o resto; vazio = todos. PAGA-SE. Um erro

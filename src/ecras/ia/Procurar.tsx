@@ -4,15 +4,27 @@ import { Botao } from "../base/componentes";
 import { brutosImportar, duracao } from "../corte/api";
 import { clipsDeVideo } from "../corte/edicao";
 import { cadenciaAoImportar } from "../corte/cadencia";
-import { alterarProjecto } from "../corte/projecto";
+import { duracaoDoLugar, naoSeTroca } from "../corte/noMesmoSitio";
+import { alterarProjecto, type TrechoDoBruto } from "../corte/projecto";
 import type { NoMontar } from "../montar/contexto";
+import { taparEAcertar, trocarEAcertar } from "./acertarPlano";
 import { iaProcurar, type Achado, type Procura } from "./api";
 import { comPlanoNoVideo, jaNoProjecto, trechoBom } from "./juntar";
+import { aPartirDe, quantoSeTapa } from "./OutroPlano";
 import { notas } from "./planos";
 import { Foto } from "./VerBrutos";
+import { seOuveFalar } from "./voz";
 import "./ia.css";
 
-export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
+/** O bocado deste plano achado que enche o lugar: ao meio do que presta. */
+function aMeio(a: Achado, bruto_id: string, dura: number): TrechoDoBruto {
+  const t = trechoBom(a.plano);
+  const inicio_ms = Math.round(Math.max(a.plano.inicio_ms, Math.min(a.plano.fim_ms - dura, (t.inicio_ms + t.fim_ms - dura) / 2)));
+  return { bruto_id, inicio_ms, fim_ms: inicio_ms + Math.round(dura) };
+}
+
+export function ProcurarPlanos(m: NoMontar) {
+  const { projecto, caminho, edicao, clip } = m;
   const [texto, setTexto] = useState("");
   const [r, setR] = useState<(Procura & { de: string }) | null>(null);
   const [aJuntar, setAJuntar] = useState<string | null>(null);
@@ -34,8 +46,11 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
   }, [texto, vistos]);
 
   if (!r || (r.brutos === 0 && !texto)) return null; // ainda não há onde procurar
+  // Por cima de quem fala não é preciso encher o lugar todo.
+  const chega = clip && clipsDeVideo(projecto).some((c) => c.id === clip.id) && !naoSeTroca(projecto, clip) ? Math.min(duracaoDoLugar(projecto, clip.id), seOuveFalar(projecto, clip) ? quantoSeTapa(projecto)[0] : Infinity) : 0;
 
-  const juntar = async (a: Achado) => {
+  /** `troca`: no lugar deste plano, com a mesma duração; senão, a seguir a ele. */
+  const juntar = async (a: Achado, troca: boolean) => {
     setAJuntar(a.plano.id);
     setDito(null);
     try {
@@ -51,6 +66,16 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
       const { id, nome } = bruto;
       if (clipsDeVideo(projecto).length === 0) {
         setDito({ mau: false, texto: `«${nome}» está nos brutos da peça. O plano entra quando o vídeo for montado.` });
+        return;
+      }
+      const este = clipsDeVideo(projecto).find((c) => c.id === cursor.current?.id);
+      if (troca && este) {
+        const lugar = duracaoDoLugar(projecto, este.id);
+        const avisos = seOuveFalar(projecto, este)
+          ? await taparEAcertar(m, este.id, aPartirDe(projecto, este), aMeio(a, id, Math.min(lugar, quantoSeTapa(projecto)[1], a.plano.fim_ms - a.plano.inicio_ms)), a.plano.descricao)
+          : await trocarEAcertar(m, este.id, aMeio(a, id, lugar));
+        if (!avisos) throw new Error("ele já não está no vídeo, ou o outro é curto demais");
+        setDito({ mau: false, texto: ["Troquei a imagem. «Desfazer» volta atrás.", ...avisos].join(" ") });
         return;
       }
       await edicao.editar("Juntar um plano", (p) => comPlanoNoVideo(p, id, trechoBom(a.plano), cursor.current?.id ?? null, crypto.randomUUID()));
@@ -88,7 +113,8 @@ export function ProcurarPlanos({ projecto, caminho, edicao, clip }: NoMontar) {
                   {falta ? (
                     <span className="ia-nota aviso">{a.bruto.original.disco ? `Liga o disco «${a.bruto.original.disco}» para o usares` : "O ficheiro já não está onde estava"}</span>
                   ) : (
-                    <span><Botao disabled={aJuntar !== null} onClick={() => void juntar(a)}>{aJuntar === a.plano.id ? "A juntar…" : "Pôr no vídeo"}</Botao></span>
+                    <span><Botao disabled={aJuntar !== null} onClick={() => void juntar(a, false)}>{aJuntar === a.plano.id ? "A pôr…" : "Pôr no vídeo"}</Botao>{" "}
+                      {chega > 0 && a.plano.fim_ms - a.plano.inicio_ms >= chega && <Botao disabled={aJuntar !== null} title="No sítio onde está o cursor. O vídeo dura o mesmo, e a voz de quem fala fica" onClick={() => void juntar(a, true)}>Trocar por este</Botao>}</span>
                   )}
                 </span>
               </li>

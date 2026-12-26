@@ -57,6 +57,9 @@ export function ditasNoVideo(p: Projecto): Palavra[] {
 const conversaDeFundo = (p: Projecto, c: Clip): boolean =>
   p.corte.transcricoes.some((t) => t.bruto_id === c.bruto_id && t.palavras.some((w) => w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms)) && eDeFundo(p, c);
 
+/** Neste plano ouve-se alguém a falar para quem vê: mudar-lhe a imagem não lhe pode tirar a voz. */
+export const seOuveFalar = (p: Projecto, c: Clip): boolean => !c.por_cima && p.corte.transcricoes.some((t) => t.bruto_id === c.bruto_id && t.palavras.some((w) => (w.inicio_ms + w.fim_ms) / 2 >= c.entrada_ms && (w.inicio_ms + w.fim_ms) / 2 < c.saida_ms)) && !eDeFundo(p, c);
+
 /** Os planos do vídeo em que se achou que só se ouvia conversa de quem filma. */
 export const comConversaDeFundo = (p: Projecto): Clip[] => falas(p).filter((c) => conversaDeFundo(p, c));
 

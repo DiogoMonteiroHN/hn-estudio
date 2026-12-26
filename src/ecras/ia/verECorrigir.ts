@@ -5,7 +5,7 @@ import { clipsDeVideo } from "../corte/edicao.ts";
 import type { Defeito, Projecto } from "../corte/projecto";
 import type { VistoNoFim } from "./api";
 import { comCorreccoes } from "./decisoes.ts";
-import { comoAntes, comVisto, deAntes, doComputador, edicaoDoVideo, juizo, mudados, ondeSeVe } from "./visto.ts";
+import { comoAntes, comVisto, deAntes, doComputador, edicaoDoVideo, juizo, mudados, ondeSeVe, porPlanos, porVer } from "./visto.ts";
 
 export interface Maos {
   /** O projecto como está agora. */
@@ -33,7 +33,7 @@ const frase = (e: unknown) => {
 /** Escreve o que se viu. `de`: o vídeo que se viu; `porque`: a razão de não contar como visto, ou `null`. */
 export const guardar = (m: Pick<Maos, "gravar">, de: Projecto, porque: string | null, defeitos: Defeito[]) =>
   m.gravar((p) => {
-    const visto = { estado: porque === null ? "bom" : "nao_visto", visto_em: new Date().toISOString(), porque: porque ?? "", edicao: edicaoDoVideo(de), defeitos };
+    const visto = { estado: porque === null ? "bom" : "nao_visto", visto_em: new Date().toISOString(), porque: porque ?? "", edicao: edicaoDoVideo(de), ...(porque === null && porPlanos(de)), defeitos };
     const q = comVisto(p, visto);
     return juizo(q, { ver_no_fim: true })?.estado === "mau" ? comVisto(p, { ...visto, estado: "mau" }) : q;
   });
@@ -42,9 +42,9 @@ type Vista = Pick<Awaited<ReturnType<Maos["ver"]>>, "defeitos" | "por_ver" | "po
 /** Pagou-se e não veio nada que se aproveite. */
 const semResposta = (v: Vista) => v.porque !== null && v.defeitos.length === 0 && v.por_ver.length === 0;
 
-/** O que ela viu, com o que se sabia dos planos por que não respondeu, e o que só o computador sabe. `null` = não viu nenhum. */
-function comOsDeAntes(p: Projecto, v: Vista | null) {
-  const antes = deAntes(p, v === null || semResposta(v) ? null : v.por_ver);
+/** O que ela viu, com o que se sabia dos planos por que não respondeu, ou não se lhe perguntaram (`fora`), e o que só o computador sabe. `null` = não viu nenhum. */
+function comOsDeAntes(p: Projecto, v: Vista | null, fora: string[] = []) {
+  const antes = deAntes(p, v === null || semResposta(v) ? null : [...v.por_ver, ...fora]);
   const daIa = [...(v?.defeitos ?? []), ...antes];
   const doPc = doComputador(p, daIa, novoId);
   return { doPc, velhos: new Set(antes.map((d) => d.id)), ...comoAntes(p, [...daIa, ...doPc]) };
@@ -125,10 +125,16 @@ export async function verECorrigir(comIa: boolean, m: Maos): Promise<{ feito: st
   return r;
 }
 
-/** «A IA vê agora», a pedido: só vê e diz. Quem já lhe mexeu não quer os planos a trocar sozinhos. Devolve o que custou. */
-export async function soVer(m: Pick<Maos, "ler" | "gravar" | "ver">): Promise<number | null> {
+/**
+ * «A IA vê agora», a pedido: só vê e diz. Quem já lhe mexeu não quer os planos a trocar sozinhos. Se ela já viu o resto, vê só o que mudou; e se
+ * isso falhar, o que ela já tinha visto continua visto. Devolve o que custou.
+ */
+export async function soVer(m: Pick<Maos, "ler" | "gravar" | "ver">): Promise<{ custou: number | null; falhou: string }> {
   const p = await m.ler();
-  const r = await m.ver(p, []).catch(frase);
-  await guardar(m, p, typeof r === "string" ? r : r.porque, comOsDeAntes(p, typeof r === "string" ? null : r).defeitos);
-  return typeof r === "string" ? null : r.custou;
+  const so = porVer(p) ?? [];
+  const fora = so.length > 0 ? clipsDeVideo(p).map((c) => c.id).filter((id) => !so.includes(id)) : [];
+  const r = await m.ver(p, so).catch(frase);
+  const falhou = typeof r === "string" ? r : (r.porque ?? "");
+  if (so.length === 0 || !falhou) await guardar(m, p, falhou || null, comOsDeAntes(p, typeof r === "string" ? null : r, fora).defeitos);
+  return { custou: typeof r === "string" ? null : r.custou, falhou: so.length > 0 ? falhou : "" };
 }

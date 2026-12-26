@@ -25,6 +25,7 @@ import { MontarEmLote } from "../ia/MontarEmLote"; // olhos
 import { VerificacaoFinal } from "../ia/VerificacaoFinal"; // olhos
 import { EscolhasDaIa, PlanoVistoPelaIa } from "../ia/EscolhasDaIa"; // olhos
 import { OQueAIaAprendeu } from "../ia/Aprendido"; // olhos
+import { CorteComOSeguinte, OutroPlano } from "../ia/OutroPlano"; // olhos
 import { ProcurarPlanos } from "../ia/Procurar"; // olhos
 import { TresVersoes } from "../ia/TresVersoes"; // olhos
 import { CamarasDaIa, PassagensDaIa, PorCimaDaIa } from "../ia/EntrePlanos"; // olhos
@@ -89,12 +90,14 @@ export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-pedir", Componente: PedirMudancas }, // olhos
   { onde: "plano", modo: "simples", Componente: NestaAula }, // só em vídeos longos
   { onde: "plano", modo: "simples", Componente: EstePlano },
+  { onde: "plano", modo: "simples", Componente: OutroPlano }, // olhos
   { onde: "plano", modo: "simples", Componente: PlanoVistoPelaIa }, // olhos
   { onde: "plano", modo: "simples", Componente: QueParteSeVe }, // imagem: só quando o bruto não tem a forma do vídeo
   { onde: "plano", modo: "simples", Componente: Estabilizar }, // imagem
   { onde: "plano", modo: "simples", Componente: MovimentoSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: VelocidadeSimples }, // imagem
   { onde: "plano", modo: "simples", Componente: DetalheNoPlano }, // imagem
+  { onde: "plano", modo: "profissional", Componente: CorteComOSeguinte }, // olhos
   { onde: "plano", modo: "profissional", Componente: MovimentoProfissional }, // imagem
   { onde: "plano", modo: "profissional", Componente: VelocidadeProfissional }, // imagem
   { onde: "plano", modo: "profissional", Componente: CadenciaDoVideo }, // imagem

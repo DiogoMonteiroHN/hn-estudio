@@ -160,7 +160,8 @@ export interface VistoNoFim {
   porque: string | null;
   custou: number;
 }
-export const iaVerAcabadoCusto = (projecto: Projecto) => invoke<number>("ia_ver_acabado_custo", { projecto });
+/** Quanto custa vê-lo todo, ou só os planos `so`. */
+export const iaVerAcabadoCusto = (projecto: Projecto, so: string[] = []) => invoke<number>("ia_ver_acabado_custo", { projecto, so });
 /** Exporta o vídeo às escondidas e pergunta à IA pelos defeitos dele. PAGA-SE. `so`: os clips que mudaram; vazio = todos. */
 export const iaVerAcabado = (projecto: Projecto, so: string[] = []) => invoke<VistoNoFim>("ia_ver_acabado", { projecto, so });
 /** Corrige o que tem correcção certa. Não custa nada; `projecto` é o mudado, ou `null` se não havia nada a fazer sozinho. */
@@ -179,6 +180,18 @@ export interface Enquadramento {
   decisao: Decisao | null;
 }
 export const iaEnquadrar = (projecto: Projecto) => invoke<Enquadramento>("ia_enquadrar", { projecto });
+export interface Alternativa {
+  trecho: { bruto_id: string; inicio_ms: number; fim_ms: number };
+  descricao: string;
+  /** O que convém saber antes de o escolher; vazio = nada. */
+  nota: string;
+}
+/**
+ * Os que podem ir para o lugar deste plano, o melhor primeiro, ou a frase que diz porque não há nenhum (`ia/trocar.rs`). `tapa`: para ir por cima
+ * de quem fala, entre estas durações. Não custa nada.
+ */
+export const iaAlternativas = (projecto: Projecto, clipId: string, tapa: [number, number] | null) =>
+  invoke<{ planos: Alternativa[]; falta: string }>("ia_alternativas", { projecto, clipId, tapa });
 /** Os planos em que muda a parte que se vê (`ia/recortar.rs`). Não custa nada. */
 export const iaRecortar = (projecto: Projecto) => invoke<RecorteDoPlano[]>("ia_recortar", { projecto });
 /** Os planos que se chegam um pouco nos cortes a meio da fala, e quantos cortes disfarçam (`ia/saltos.rs`). Não custa nada. */
@@ -199,6 +212,8 @@ export interface Postos {
 export const iaPorCima = (projecto: Projecto) => invoke<Postos>("ia_por_cima", { projecto });
 /** Tira o de uma escolha, ou volta a pô-lo. */
 export const iaPorCimaDesfazer = (projecto: Projecto, id: string) => invoke<Postos>("ia_por_cima_desfazer", { projecto, id });
+/** Põe este trecho por cima de quem fala neste clip, a partir de `aosMs` do vídeo; sem `postos`, o aviso diz porquê. Não custa nada. */
+export const iaPorCimaPor = (projecto: Projecto, clipId: string, aosMs: number, de: TrechoDoBruto, viu: string) => invoke<Postos>("ia_por_cima_por", { projecto, clipId, aosMs, de, viu });
 /** Tira o que se vê neste clip, de uma ponta à outra. */
 export const iaPorCimaTirar = (projecto: Projecto, clipId: string) => invoke<Postos>("ia_por_cima_tirar", { projecto, clipId });
 /** Desfaz uma escolha de câmara, ou volta a pô-la. Não custa nada. */

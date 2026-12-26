@@ -1,5 +1,5 @@
 // Onde se escreve uma frase para não tapar o produto. Só contas; o desenho é de `desenho.ts`.
-import { clipsDeVideo, duracaoDoClip } from "../corte/edicao.ts";
+import { clipsDeVideo, duracaoDoClip, planoPreso } from "../corte/edicao.ts";
 import type { Clip, PecaDoMotion, Projecto } from "../corte/projecto";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
@@ -29,10 +29,7 @@ export const MARCA: Quadro = { l: 230, a: 96 };
 export const sitioDaMarca = (q: Quadro, bloco: Quadro, legendas: number) => ({ x: q.l * 0.09, y: fundoLivre(q, legendas) - bloco.a });
 
 /** O clip em que a peça cai. */
-export function clipDaPeca(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined {
-  const v = clipsDeVideo(p).filter((c) => c.bruto_id === x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - 1500);
-  return v.find((c) => c.id !== clipQueAbre(p)) ?? v[0];
-}
+export const clipDaPeca = (p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms">): Clip | undefined => planoPreso(clipsDeVideo(p), clipQueAbre(p), x.bruto_id, x.no_bruto_ms);
 
 /** O que o produto ocupa enquanto a frase se lê, com o que a câmara se aproxima. `null` = a IA não o viu. */
 export function ondeEstaOProduto(p: Projecto, x: Pick<PecaDoMotion, "bruto_id" | "no_bruto_ms" | "duracao_ms">): Ocupado | null {

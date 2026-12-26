@@ -730,6 +730,33 @@ pub fn desfazer(p: &Projecto, id: &str) -> Postos {
     r
 }
 
+/// Põe `de` por cima de quem fala neste clip, a partir de `aos_ms` do vídeo: escolheu-o quem edita, e por isso fica trancado e não passa pelas
+/// regras da IA (`confirmar`). O que dura é o que o trecho tiver; o som não muda, e a cara volta a seguir.
+pub fn por_aqui(p: &Projecto, clip_id: &str, aos_ms: i64, de: TrechoDoBruto, viu: String) -> Postos {
+    let mut r = Postos { clips: clips_de(p), decisoes: p.ia.decisoes.clone(), postos: 0, avisos: vec![] };
+    let Some(k) = r.clips.iter().position(|c| c.id == clip_id && c.por_cima.is_none()) else {
+        r.avisos.push("Este plano já não está no vídeo.".into());
+        return r;
+    };
+    let c = &r.clips[k];
+    let i: i64 = r.clips[..k].iter().map(Clip::duracao_ms).sum();
+    let f = i + c.duracao_ms();
+    let dura = (de.fim_ms - de.inicio_ms).min(f - i);
+    let s = aos_ms.clamp(i, f - dura);
+    let pedido = PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: no_som(c, (i, f), s), fim_ms: no_som(c, (i, f), s + dura), de, ..Default::default() };
+    let titulo = if viu.is_empty() { "Puseste outro plano enquanto se fala".into() } else { format!("Puseste «{}» enquanto se fala", curto(&viu, 50)) };
+    let mut d = Decisao { titulo, estado: "feita".into(), trancada: true, ..proposta(pedido, viu, String::new()) };
+    match pousado(&d).and_then(|x| por(&r.clips, 0, &[x])) {
+        Some((v, ids)) => {
+            d.fez = format!("Vê-se {} por cima de quem fala. O som não mudou.", seg(v.iter().filter(|c| ids.contains(&c.id)).map(Clip::duracao_ms).sum()));
+            (r.clips, d.clip_ids, r.postos) = (v, ids, 1);
+            r.decisoes.push(d);
+        }
+        None => r.avisos.push("Não cabe aqui: a fala deste plano é curta demais para a tapar só um bocado.".into()),
+    }
+    r
+}
+
 /// Tira o plano por cima que se vê neste clip, com os lados todos. Se foi uma escolha da IA, fica desfeita: ela não o torna a pôr.
 pub fn tirar(p: &Projecto, clip_id: &str) -> Postos {
     let clips = clips_de(p);
@@ -754,6 +781,10 @@ pub fn ia_por_cima(projecto: Projecto) -> Postos {
 #[tauri::command]
 pub fn ia_por_cima_desfazer(projecto: Projecto, id: String) -> Postos {
     desfazer(&projecto, &id)
+}
+#[tauri::command]
+pub fn ia_por_cima_por(projecto: Projecto, clip_id: String, aos_ms: i64, de: TrechoDoBruto, viu: String) -> Postos {
+    por_aqui(&projecto, &clip_id, aos_ms, de, viu)
 }
 #[tauri::command]
 pub fn ia_por_cima_tirar(projecto: Projecto, clip_id: String) -> Postos {

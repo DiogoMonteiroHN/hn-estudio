@@ -163,7 +163,7 @@ fn exportar_uma_peca() {
         let bruto = |id: &str| p.brutos.iter().find(|b| b.id == id).unwrap();
         let produtos: Vec<_> = clips.iter().map(|c| crate::imagem::cena::produto(Path::new(&bruto(&c.bruto_id).original.caminho), c.entrada_ms, c.saida_ms, true).unwrap()).collect();
         let planos: Vec<crate::imagem::igualar::PlanoAIgualar> = clips.iter().map(|c| serde_json::from_value(serde_json::json!({ "clip_id": c.id, "bruto_id": c.bruto_id, "de_ms": c.entrada_ms, "ate_ms": c.saida_ms, "cor": null, "fora": null })).unwrap()).collect();
-        let cores = crate::imagem::igualar::igualar_sozinho(&p.brutos, &planos, true, |b| Ok(b.original.caminho.clone().into())).unwrap();
+        let cores = crate::imagem::igualar::igualar_sozinho(&p.brutos, &planos, &[], true, |b| Ok(b.original.caminho.clone().into())).unwrap();
         let abertura = crate::imagem::textura::abrir(&p, |id| Ok(bruto(id).original.caminho.clone().into())).unwrap();
         let (montados, _) = super::edicao::acertar(&p, &[], &[], &crate::ia::objectivo::afinacao(&p));
         std::fs::write(f, serde_json::to_vec(&serde_json::json!({ "produtos": produtos, "cores": cores, "abertura": abertura, "clips": montados, "recortes": crate::ia::recortar::escolher(&p), "saltos": crate::ia::saltos::escolher(&p) })).unwrap()).unwrap();

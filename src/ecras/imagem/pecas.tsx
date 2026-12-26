@@ -68,6 +68,7 @@ export function Cursor(props: {
   neutro?: number;
   /** Para os testes acharem o cursor. */
   id?: string;
+  parado?: boolean;
   aoVer: (v: number) => void;
   aoLargar: (v: number) => void;
 }) {
@@ -86,7 +87,7 @@ export function Cursor(props: {
   return (
     <div className="im-cursor">
       <label htmlFor={id}>{nome}</label>
-      <button type="button" className="mono" title="Repor este valor" aria-label={`Repor ${nome.toLowerCase()}`} disabled={v === neutro} onClick={() => props.aoLargar(neutro)}>
+      <button type="button" className="mono" title="Repor este valor" aria-label={`Repor ${nome.toLowerCase()}`} disabled={v === neutro || props.parado} onClick={() => props.aoLargar(neutro)}>
         {comSinal(v, unidade, min < 0)}
       </button>
       <input
@@ -97,6 +98,7 @@ export function Cursor(props: {
         max={max}
         step={passo}
         value={v}
+        disabled={props.parado}
         aria-valuetext={comSinal(v, unidade, min < 0)}
         onChange={(e) => {
           const novo = Number(e.target.value);

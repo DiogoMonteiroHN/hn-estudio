@@ -225,9 +225,11 @@ IA propõe escrever por cima; só vão para o vídeo quando o Davi as põe (`mot
 (mudanças presas a trechos dos brutos; vazia = faz-se à mão) e `estado` (vazio, `feito` ou `recusado`; o recusado não volta a ser dito).
 
 `visto` (null ou): se alguém viu o vídeo **depois de acabado** (`docs/motor-da-imagem.md`, «A IA vê o vídeo acabado»). `estado` (`bom`, `mau` ou `nao_visto`), `visto_em`,
-`porque` (só em `nao_visto`), `edicao` (resumo do que se via quando foi visto, `edicaoDoVideo` em `ecras/ia/visto.ts`) e `defeitos[]`: `id`, `tipo` (`maos`, `desfocado`,
+`porque` (só em `nao_visto`), `edicao` (resumo do que se via quando foi visto, `edicaoDoVideo` em `ecras/ia/visto.ts`), `planos[]` e `resto` (o mesmo resumo, plano a plano e
+sem o sítio de cada um, e o do que é do vídeo todo: se só mudaram planos, a IA vê só esses, `porVer`; faltam nos projectos de antes, e aí vê tudo) e `defeitos[]`: `id`, `tipo` (`maos`, `desfocado`,
 `a_tremer`, `repetido`, `frase`, `cortado`, `plano_errado`, `mal_filmado` = chumbado antes de montar e entrou por não haver melhor, `por_medir`), `aos_ms` e `clip_id` (no
-vídeo como estava), `trecho` (no bruto: é por ele que se procura o defeito no vídeo de agora), `o_que` e `estado` (vazio = por decidir, `corrigido` ou `aceite`).
+vídeo como estava), `trecho` (no bruto do plano, o do som), `imagem` (o trecho que se via, que por cima de quem fala é de outro ficheiro: é por ele que se procura o defeito
+no vídeo de agora, e trocada ou tapada a imagem o defeito sai; falta nas frases e nos projectos de antes, e aí vale o `trecho`), `o_que` e `estado` (vazio = por decidir, `corrigido` ou `aceite`).
 Não se lê o `estado` do `visto` à mão: quem sabe se ainda vale é `juizo` (`visto.ts`). Fica fora do «Desfazer», e um defeito corrigido cujo trecho volta ao
 vídeo volta a contar.
 

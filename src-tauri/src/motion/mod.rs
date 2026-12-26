@@ -62,6 +62,16 @@ pub fn fecho_ms(p: &Projecto) -> i64 {
     if p.motion.fecho.ligado { p.motion.fecho.duracao_ms.max(0) } else { 0 }
 }
 
+/// O plano a que uma frase, um passo ou um capítulo está preso: o que mostra esse instante do bruto ou, se um corte lho tirou, o que começa logo a
+/// seguir. O recorte que abre o vídeo (`abre`) repete um bocado de um dos planos: é do plano. As mesmas contas de `planoPreso`, em `edicao.ts`.
+pub(crate) fn plano_preso(clips: &[crate::projecto::Clip], abre: Option<&str>, bruto_id: &str, ms: i64) -> Option<usize> {
+    let dele = |i: &usize| clips[*i].bruto_id == bruto_id && ms < clips[*i].saida_ms && ms >= clips[*i].entrada_ms - CORTADO_MS;
+    let v: Vec<usize> = (0..clips.len()).filter(dele).collect();
+    let planos: Vec<usize> = v.iter().copied().filter(|&i| Some(clips[i].id.as_str()) != abre).collect();
+    let v = if planos.is_empty() { v } else { planos };
+    v.iter().copied().find(|&i| ms >= clips[i].entrada_ms).or(v.first().copied())
+}
+
 /// Onde fica cada peça no vídeo montado: início e fim, por ordem. A que está num trecho que saiu não vem, e cada uma acaba antes
 /// de começar a seguinte: estão as duas no mesmo sítio do ecrã (o nome de quem fala é em baixo, e só acaba por causa de outro nome).
 /// As mesmas contas de `ondeFicamAsPecas`, em `tempos.ts`.
@@ -73,10 +83,7 @@ pub(crate) fn pecas(p: &Projecto, clips_ms: i64) -> Vec<(&PecaDoMotion, i64, i64
         .iter()
         .filter(|x| x.elemento.ligado && matches!(x.tipo.as_str(), "capitulo" | "passo" | "frase" | "nome"))
         .filter_map(|x| {
-            // O recorte que abre o vídeo repete um bocado de um dos planos: a frase é do plano. Um corte pode ter comido o princípio da parte.
-            let abre = p.ia.abre().map(|a| a.clip_id.as_str());
-            let cai = |c: &crate::projecto::Clip| c.bruto_id == x.bruto_id && x.no_bruto_ms < c.saida_ms && x.no_bruto_ms >= c.entrada_ms - CORTADO_MS;
-            let k = clips.iter().position(|c| cai(c) && Some(c.id.as_str()) != abre).or_else(|| clips.iter().position(cai))?;
+            let k = plano_preso(&clips, p.ia.abre().map(|a| a.clip_id.as_str()), &x.bruto_id, x.no_bruto_ms)?;
             let (c, pos) = (&clips[k], clips[..k].iter().map(|c| c.duracao_ms()).sum::<i64>());
             let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
             let inicio = pos + ((x.no_bruto_ms - c.entrada_ms).max(0) as f64 / vel).round() as i64;
@@ -377,6 +384,11 @@ mod testes {
         // Uma frase sai com o plano dela, mesmo que durasse mais.
         p.motion.pecas = vec![peca("f", "frase", 13_000)];
         assert_eq!(em(&p, 6200), vec![(3200, 4200)]);
+        // Dois planos do mesmo ficheiro com menos de segundo e meio entre eles: a frase é do que mostra esse instante, e não do que vem primeiro.
+        p.motion.pecas = vec![peca("f", "frase", 3600)];
+        p.linha_do_tempo.faixas[0].clips = vec![clip("a", 5000, 6200), crate::projecto::Clip { posicao_ms: 1200, ..clip("k", 3600, 4800) }];
+        assert_eq!(em(&p, 2400), vec![(1200, 2400)]);
+        p.motion.pecas = vec![peca("f", "frase", 13_000)];
         // Com um recorte do mesmo plano a abrir o vídeo, a frase continua no plano, e não no recorte.
         p.linha_do_tempo.faixas[0].clips = vec![clip("r", 12_500, 14_000), crate::projecto::Clip { posicao_ms: 1500, ..clip("a", 500, 2500) }, crate::projecto::Clip { posicao_ms: 3500, ..clip("c", 9800, 14_000) }];
         let abre = crate::projecto::ia::PlanoQueAbre { clip_id: "r".into(), ..Default::default() };

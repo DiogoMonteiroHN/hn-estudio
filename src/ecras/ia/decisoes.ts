@@ -111,7 +111,7 @@ export const semOCorrigido = (p: Projecto): Ia["visto"] =>
 function comMenosMau(visto: Ia["visto"], { trecho, o_que }: { trecho: TrechoDoBruto; o_que: string }): Visto {
   const deAntes = visto?.defeitos ?? [];
   const mesmo = (d: Defeito) => d.tipo === "mal_filmado" && d.trecho.bruto_id === trecho.bruto_id && d.trecho.inicio_ms < trecho.fim_ms && d.trecho.fim_ms > trecho.inicio_ms;
-  const novo: Defeito = { id: crypto.randomUUID(), tipo: "mal_filmado", aos_ms: 0, clip_id: "", trecho, o_que: o_que || "Não está bem filmado", estado: "" };
+  const novo: Defeito = { id: crypto.randomUUID(), tipo: "mal_filmado", aos_ms: 0, clip_id: "", trecho, imagem: trecho, o_que: o_que || "Não está bem filmado", estado: "" };
   return {
     estado: "nao_visto", visto_em: new Date().toISOString(), porque: "", edicao: "", ...visto,
     defeitos: deAntes.some((d) => mesmo(d) && d.estado === "aceite") ? deAntes : [...deAntes.filter((d) => !mesmo(d)), novo],

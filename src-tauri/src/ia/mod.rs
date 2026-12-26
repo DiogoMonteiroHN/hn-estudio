@@ -27,5 +27,6 @@ pub mod propostas;
 pub mod publicidade;
 pub mod recortar;
 pub mod saltos;
+pub mod trocar;
 pub mod velocidades;
 pub mod ver;

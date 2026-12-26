@@ -693,3 +693,24 @@ fn desfeito_um_corte_da_fala_o_plano_por_cima_volta_inteiro() {
     let encurtado = com_clips(&cortar(&p, 6000, 7000), v);
     assert_eq!(de_cima(&voltar(&encurtado)), [(5000, 2500, 1000)]);
 }
+
+/// Escolhido por quem edita: tapa só o bocado, a cara volta, e tirá-lo deixa tudo como estava. A linha do tempo continua a ser a da IA.
+#[test]
+fn a_pedido_tapa_se_so_um_bocado() {
+    let p = com_clips(&exemplo(), { let mut f = vec![plano("um", "a", 0, 3000), plano("dois", "a", 4000, 14_000), plano("z", "b", 0, 2000)]; encostar(&mut f); f });
+    let de = |inicio_ms, fim_ms| TrechoDoBruto { bruto_id: "b".into(), inicio_ms, fim_ms };
+    let r = por_aqui(&p, "dois", 6000, de(5000, 8000), "o frasco".into());
+    let id = r.decisoes.last().unwrap().id.clone();
+    let nomes = [nome(&id, 0), depois(&id, 0)];
+    assert_eq!(resumo(&r.clips), [("um", 0, 3000, None), ("dois", 4000, 7000, None), (nomes[0].as_str(), 7000, 10_000, Some(5000)), (nomes[1].as_str(), 10_000, 14_000, None), ("z", 0, 2000, None)]);
+    let d = r.decisoes.last().unwrap();
+    assert!(d.trancada && d.estado == "feita" && d.titulo.contains("o frasco") && d.clip_ids == [nomes[0].clone()] && !da_ia(d));
+    let q = Projecto { ia: crate::projecto::ia::Ia { decisoes: r.decisoes.clone(), ..p.ia.clone() }, ..com_clips(&p, r.clips.clone()) };
+    assert_eq!(resumo(&tirar(&q, &nomes[0]).clips), resumo(&clips_de(&p)));
+    // Montar outra vez sozinho mantém-no.
+    assert_eq!(das_escolhas(&q).len(), 1);
+    // Perto do fim do plano, recua para caber; e num plano que não o deixa entrar, diz-se.
+    assert_eq!(por_aqui(&p, "dois", 12_900, de(5000, 8000), String::new()).clips.iter().filter(|c| c.por_cima.is_some()).map(|c| (c.entrada_ms, c.saida_ms)).collect::<Vec<_>>(), [(11_000, 14_000)]);
+    let nada = por_aqui(&p, "nao-ha", 0, de(0, 3000), String::new());
+    assert!(nada.postos == 0 && nada.avisos.len() == 1 && nada.clips == clips_de(&p));
+}

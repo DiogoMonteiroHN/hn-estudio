@@ -1,7 +1,7 @@
 // F4 · Quando e como se vê cada elemento do Motion. As mesmas contas de src-tauri/src/motion/mod.rs: quem mudar aqui
 // muda lá, senão o visor deixa de mostrar o que sai.
 import type { ElementoMotion, PecaDoMotion, Projecto } from "../corte/projecto";
-import { duracaoDoClip, soTapa } from "../corte/edicao.ts";
+import { duracaoDoClip, planoPreso, soTapa } from "../corte/edicao.ts";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { ePublicidade } from "../imagem/acabamento.ts";
 
@@ -27,9 +27,6 @@ export interface Camada {
 
 export const fechoMs = (p: Projecto) => (p.motion?.fecho.ligado ? Math.max(0, p.motion.fecho.duracao_ms) : 0);
 
-/** Até quanto o corte pode ter tirado ao princípio de uma parte (`CORTADO_MS`, em `motion/mod.rs`). */
-const CORTADO_MS = 1500;
-
 /**
  * Onde fica cada peça no vídeo montado, por ordem. A de um trecho que saiu não vem; cada uma acaba antes da seguinte (o nome de quem
  * fala é em baixo, e só acaba por causa de outro nome).
@@ -40,11 +37,9 @@ export function ondeFicamAsPecas(p: Projecto, clipsMs: number): { peca: PecaDoMo
   const v = (p.motion?.pecas ?? []).filter((x) => x.ligado && (x.tipo === "capitulo" || x.tipo === "passo" || x.tipo === "frase" || x.tipo === "nome")).flatMap((peca) => {
     let pos = 0;
     const todos = [...clips].sort((a, b) => a.posicao_ms - b.posicao_ms);
-    const dela = clips.filter((c) => c.bruto_id === peca.bruto_id && peca.no_bruto_ms < c.saida_ms && peca.no_bruto_ms >= c.entrada_ms - CORTADO_MS);
-    // O recorte que abre o vídeo repete um bocado de um dos planos: a peça é do plano.
-    const serve = dela.some((c) => c.id !== abre) ? dela.filter((c) => c.id !== abre) : dela;
+    const dela = planoPreso(todos, abre, peca.bruto_id, peca.no_bruto_ms);
     for (const [k, c] of todos.entries()) {
-      if (serve.includes(c)) {
+      if (c === dela) {
         const inicio_ms = pos + Math.round(Math.max(0, peca.no_bruto_ms - c.entrada_ms) / c.velocidade);
         // Uma frase fala do plano em que está: sai com ele, e um plano por cima só lhe tapa a imagem. O nome é de quem se vê: sai quando o vídeo
         // passa a outro ficheiro, ou lhe põe outra imagem por cima. Um passo é o que se está a fazer: por cima do gesto seguinte, ensinava mal.

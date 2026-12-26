@@ -155,7 +155,7 @@ test("se o Davi mexe enquanto a IA vê, fica o que ele fez, e não se diz pronto
 test("«A IA vê agora» só vê e diz: nunca muda o vídeo", async () => {
   const e = editor(montado(["b0", "b1"]), [resposta(defeito("b1"))], trocar);
   const antes = { ...e.p, ia: null };
-  assert.equal(await soVer(e.maos), 0.05);
+  assert.deepEqual(await soVer(e.maos), { custou: 0.05, falhou: "" });
   assert.deepEqual([{ ...e.p, ia: null }, e.corrigiu, e.titulo()], [antes, [], "Falta decidir 1 plano"]);
 });
 
@@ -170,13 +170,55 @@ test("o que se viu caduca quando a imagem muda, e só então", async () => {
   const frase = { id: "f", tipo: "frase", ligado: true, bruto_id: "b0", no_bruto_ms: 1200, texto: "Gel Cristal", por: "davi", duracao_ms: 1500 };
   const escrita = { ...p, motion: { ...p.motion, pecas: [frase] } } as unknown as P;
   assert.equal(estado(escrita), "nao_visto");
-  assert.equal(juizo(escrita, DE_PRODUTO)!.porque, "O vídeo mudou depois de a IA o ver");
+  assert.deepEqual([juizo(escrita, DE_PRODUTO)!.titulo, juizo(escrita, DE_PRODUTO)!.so], ["Falta a IA ver 1 plano que mudou", ["c-b0"]]);
+  // O que é do vídeo todo, ou um projecto de antes de se guardar plano a plano: vê-se tudo.
+  const semPlanos = { ...escrita, ia: { ...escrita.ia, visto: { ...escrita.ia.visto!, planos: undefined } } } as P;
+  for (const q of [{ ...p, destino: { ...p.destino, altura: 1080 } } as P, semPlanos])
+    assert.deepEqual([juizo(q, DE_PRODUTO)!.titulo, juizo(q, DE_PRODUTO)!.porque], ["Ninguém viu o vídeo acabado", "O vídeo mudou depois de a IA o ver"]);
+  // Tirar um plano, ou trocar a ordem: a IA já viu tudo o que lá está.
+  const [a, b] = p.linha_do_tempo.faixas[0].clips;
+  const comClips = (clips: Clip[]) => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips }] } }) as P;
+  assert.deepEqual([estado(comClips([a])), estado(comClips([{ ...b, posicao_ms: 0 }, { ...a, posicao_ms: 2000 }]))], ["bom", "bom"]);
   // Os clips refazem-se com outros números, o texto volta a desenhar-se, a música troca-se: a imagem é a mesma.
   assert.equal(estado({ ...comClip({ id: "outro" }), imagem: { ...p.imagem, clips: p.imagem.clips.map((x) => (x.clip_id === "c-b0" ? { ...x, clip_id: "outro" } : x)) } }), "bom");
   assert.equal(estado({ ...p, som: { x: 1 }, linha_do_tempo: { ...p.linha_do_tempo, faixas: [...p.linha_do_tempo.faixas, { tipo: "audio", clips: [], musica: { nome: "outra" } }] } } as unknown as P), "bom");
   assert.equal(edicaoDoVideo({ ...escrita, motion: { ...escrita.motion, pecas: [{ ...frase, imagem: "a.png", desenho: "k" }] } } as unknown as P), edicaoDoVideo(escrita));
   // Ao gravar e abrir, o que está por preencher vem escrito de outra maneira.
   assert.equal(edicaoDoVideo(comClip({ cor: undefined, camara: null, fantasma: [] })), edicaoDoVideo(p));
+});
+
+test("trocado um plano, a IA só vê esse, e não se esquece do que tinha apontado nos outros", async () => {
+  const e = editor(montado(["b0", "b1", "b2"]), [resposta(defeito("b0"), defeito("b1", "desfocado")), resposta(), "Hoje já se gastou o limite"]);
+  await soVer(e.maos);
+  assert.equal(e.titulo(), "Falta decidir 2 planos");
+  const troca = (de: string, para: string) => (e.p = { ...e.p, linha_do_tempo: { ...e.p.linha_do_tempo, faixas: [{ ...e.p.linha_do_tempo.faixas[0], clips: e.p.linha_do_tempo.faixas[0].clips.map((c) => (c.id === de ? { ...c, id: `c-${para}`, bruto_id: para } : c)) }] } });
+  troca("c-b1", "r");
+  assert.deepEqual([e.titulo(), porDecidir(e.p).map((x) => x.clip_id)], ["Falta decidir 1 plano", ["c-b0"]]);
+  await soVer(e.maos);
+  assert.deepEqual([e.pedidos[1], porDecidir(e.p).map((x) => [x.clip_id, x.d.tipo])], [["c-r"], [["c-b0", "maos"]]]);
+  e.p = aceitar(e.p, porDecidir(e.p).map((x) => x.d.id));
+  assert.equal(e.titulo(), "O vídeo está pronto");
+  // Se falhar, o que ela já viu continua visto: volta a faltar só este.
+  troca("c-b2", "b3");
+  assert.deepEqual(await soVer(e.maos), { custou: null, falhou: "Hoje já se gastou o limite" });
+  assert.deepEqual([e.titulo(), e.juizo().so], ["Falta a IA ver 1 plano que mudou", ["c-b3"]]);
+});
+
+test("um defeito da imagem sai quando se tapa ou se troca o que se vê, e volta se isso se desfizer", () => {
+  const d = (imagem: Defeito["imagem"], tipo = "maos") => defeito("b0", tipo, { imagem });
+  const com = (por_cima: object | null, x: Defeito): P => {
+    const p = montado(["b0", "b1"], { ia: { planos: [], decisoes: [], visto: { estado: "mau", visto_em: "", porque: "", edicao: "", defeitos: [x] } } });
+    const [a, b] = p.linha_do_tempo.faixas[0].clips;
+    return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: [{ ...p.linha_do_tempo.faixas[0], clips: [{ ...a, por_cima } as Clip, b] }] } };
+  };
+  const quantos = (p: P) => porDecidir(p).length;
+  const cara = d({ bruto_id: "b0", inicio_ms: 1000, fim_ms: 3000 });
+  const cima = { bruto_id: "b2", inicio_ms: 4000 };
+  assert.deepEqual([quantos(com(null, cara)), quantos(com(cima, cara))], [1, 0], "quem fala, tapado");
+  const deCima = d({ bruto_id: "b2", inicio_ms: 4500, fim_ms: 6000 });
+  assert.deepEqual([porDecidir(com(cima, deCima)).map((x) => x.aos_ms), quantos(com({ bruto_id: "b3", inicio_ms: 0 }, deCima)), quantos(com({ ...cima, inicio_ms: 9000 }, deCima)), quantos(com(null, deCima))], [[500], 0, 0, 0], "o que está por cima");
+  // Sem se saber que imagem era (projectos de antes), e nas frases, vale o plano.
+  assert.deepEqual([quantos(com(cima, d(undefined))), quantos(com(cima, d(undefined, "cortado")))], [1, 1]);
 });
 
 test("confirma-se só o que tem imagens novas ou outra coisa escrita", () => {

@@ -351,13 +351,32 @@ fn quando_nada_presta_entra_so_o_menos_mau() {
     assert!(menos_mau(&v, &m, &g, &[None]).is_none(), "sem resposta não se escolhe");
 }
 
+/// Por cima de quem fala, o que está mal é a imagem de cima; a frase continua a ser do plano.
+#[test]
+fn o_defeito_diz_que_imagem_se_via() {
+    let mut p = montada(&material(8), &[1, 2, 3, 4], &[]);
+    let c = &mut p.linha_do_tempo.faixas[0].clips[1];
+    c.por_cima = Some(crate::projecto::PorCima { bruto_id: "b7".into(), inicio_ms: 2000, ..Default::default() });
+    let (c, v) = (c.clone(), planos(&p, &[]).unwrap());
+    let (d, _) = defeitos(&v, &resposta(&v, |k, n, o| if k == 1 { (o.maos, o.frase_mal) = (n.to_vec(), n.to_vec()) } else if k == 3 { o.repete = 2 }));
+    let maos = d.iter().find(|d| d.tipo == "maos").unwrap();
+    assert_eq!((maos.trecho.bruto_id.as_str(), maos.trecho.inicio_ms), (c.bruto_id.as_str(), c.entrada_ms));
+    assert_eq!(maos.imagem, Some(TrechoDoBruto { bruto_id: "b7".into(), inicio_ms: 2000, fim_ms: 2000 + c.duracao_ms() }));
+    assert_eq!(d.iter().find(|d| d.tipo == "frase").unwrap().imagem, None);
+    let r = d.iter().find(|d| d.tipo == "repetido").unwrap();
+    assert!(r.outro.as_ref().is_some_and(|x| x.bruto_id == "b7") || r.imagem.as_ref().is_some_and(|x| x.bruto_id == "b7"), "{r:?}");
+}
+
 #[test]
 fn ver_o_video_custa_uns_centimos() {
     let p = montada(&material(8), &[1, 2, 3, 4, 5, 6, 7], &[]);
-    let (uma, com_volta) = (custo(&p, false), custo(&p, true));
+    let (uma, com_volta) = (custo(&p, &[], false), custo(&p, &[], true));
     assert!((0.05..0.10).contains(&uma) && (0.08..0.15).contains(&com_volta), "{uma} {com_volta}");
+    // Só um que mudou: os outros vão com uma imagem cada, para se comparar.
+    let so = custo(&p, &[p.linha_do_tempo.faixas[0].clips[2].id.clone()], false);
+    assert!(so < 0.7 * uma, "{so} {uma}");
     // Antes de haver montagem, a conta não fica longe da de depois.
-    let antes = custo(&material(8), true);
+    let antes = custo(&material(8), &[], true);
     assert!((antes - com_volta).abs() < 0.02, "{antes} {com_volta}");
 }
 
@@ -402,7 +421,7 @@ fn ver_uma_peca() {
     println!("{} planos, {} imagens, {:.1} s a medir, cortes {:?}, soltas {s:?}", v.len(), imagens(&v).len(), t.elapsed().as_secs_f64(), m.cortes_ms);
     com_soltas(&mut v, &s);
     println!("{:?}", imagens(&v));
-    println!("ver: {:.3} $; ver e confirmar: {:.3} $", custo(&p, false), custo(&p, true));
+    println!("ver: {:.3} $; ver e confirmar: {:.3} $", custo(&p, &[], false), custo(&p, &[], true));
     for c in conteudo(&v, &imagens(&v).iter().map(|&ms| Fotograma { ms, jpeg: vec![0], largura: 1, altura: 1 }).collect::<Vec<_>>()).iter().take(4) {
         println!("{}", serde_json::to_string(c).unwrap());
     }

@@ -31,7 +31,7 @@ export interface Abertura {
 const eAbertura = (d: Decisao) => d.id.startsWith("abre-");
 export const temAbertura = (p: Projecto): boolean => p.ia.decisoes.some(eAbertura);
 /** O clip que é o recorte com que o vídeo abre, se o tem (`Ia::abre`, em `projecto/ia.rs`). */
-export const clipQueAbre = (p: Projecto): string | null => p.ia?.decisoes.filter((d) => d.estado === "feita" && d.abre).pop()?.abre?.clip_id ?? null;
+export const clipQueAbre = (p: Projecto): string | null => p.ia?.decisoes?.filter((d) => d.estado === "feita" && d.abre).pop()?.abre?.clip_id ?? null;
 /**
  * Desfeita, trancada, com outra câmara, com outra parte à vista, ou com os planos trocados à mão, a abertura é de quem edita (no Rust,
  * `corrigir_plano`, em `ia/acabado.rs`). A que a IA tirou não: procura-se outra.

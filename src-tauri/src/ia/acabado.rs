@@ -251,12 +251,13 @@ pub async fn olhar(cliente: &anthropic::Client, o: &Objectivo, planos: &[NoVideo
     Ok((resposta, gasto))
 }
 
-/// Estimativa em dólares: ver tudo uma vez e, com `corrige`, confirmar o que se trocar. Sem montagem, pela ficha do objectivo.
-pub fn custo(p: &Projecto, corrige: bool) -> f64 {
+/// Estimativa em dólares: ver tudo uma vez (ou só `so`, os que mudaram) e, com `corrige`, confirmar o que se trocar. Sem montagem, pela ficha do
+/// objectivo.
+pub fn custo(p: &Projecto, so: &[String], corrige: bool) -> f64 {
     let ficha = objectivo::do_projecto(p);
     // Por montar, a linha do tempo tem os vídeos inteiros: contados como planos, a conta saía por metade.
     let montado = p.linha_do_tempo.editada_a_mao || p.ia.decisoes.iter().any(|d| d.area == "corte") || p.corte.sugestoes.iter().any(|s| s.estado != EstadoSugestao::Pendente);
-    let ha = planos(p, &[]).ok().filter(|_| montado).map(|v| (v.len(), imagens(&v).len()));
+    let ha = planos(p, so).ok().filter(|_| montado).map(|v| (v.iter().filter(|x| x.responde).count(), imagens(&v).len()));
     let (n, imgs) = ha.unwrap_or_else(|| { let n = ficha.publicidade.as_ref().map_or(PLANOS_SEM_REGRA, |r| r.planos + 1); (n, 3 * n) }); // mais um: o recorte que abre
     let (l, a) = (p.destino.largura.max(1), p.destino.altura.max(1));
     let lado = f64::from(conferir::LADO) / f64::from(l.max(a));
@@ -268,7 +269,7 @@ pub fn custo(p: &Projecto, corrige: bool) -> f64 {
 // ───────────────────────── Das respostas aos defeitos ─────────────────────────
 
 /// O que resta de `dentro` sem os `fora`.
-fn livre(dentro: (i64, i64), fora: &[(i64, i64)]) -> Vec<(i64, i64)> {
+pub(super) fn livre(dentro: (i64, i64), fora: &[(i64, i64)]) -> Vec<(i64, i64)> {
     let mut v = Vec::new();
     let mut de = dentro.0;
     for (i, f) in juntos(fora.iter().map(|x| (x.0.max(dentro.0), x.1.min(dentro.1))).filter(|x| x.1 > x.0).collect(), 0) {
@@ -313,6 +314,14 @@ fn por_dizer(tipo: &str) -> &'static str {
     }
 }
 
+/// O que se via enquanto se ouvia este trecho do clip: ele próprio, ou o que está por cima dele (`oQueSeVe`, em `src/ecras/camaras/camaras.ts`).
+fn imagem_do_trecho(c: &Clip, (de, ate): (i64, i64)) -> TrechoDoBruto {
+    let Some(x) = &c.por_cima else { return TrechoDoBruto { bruto_id: c.bruto_id.clone(), inicio_ms: de, fim_ms: ate } };
+    let vel = if c.velocidade > 0.0 { c.velocidade } else { 1.0 };
+    let na = |t: i64| x.inicio_ms + ((t - c.entrada_ms) as f64 / vel).round() as i64;
+    TrechoDoBruto { bruto_id: x.bruto_id.clone(), inicio_ms: na(de), fim_ms: na(ate) }
+}
+
 /// Os defeitos que a IA viu, e os clips que ficaram sem resposta que se aproveite.
 pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>) {
     let mut v: Vec<Defeito> = Vec::new();
@@ -324,6 +333,7 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
         aos_ms,
         clip_id: x.clip.id.clone(),
         trecho: TrechoDoBruto { bruto_id: x.clip.bruto_id.clone(), inicio_ms: de, fim_ms: ate },
+        imagem: (tipo != "frase").then(|| imagem_do_trecho(&x.clip, (de, ate))),
         o_que: if o_que.is_empty() { por_dizer(tipo).into() } else { o_que.into() },
         ..Default::default()
     };
@@ -383,7 +393,7 @@ pub fn defeitos(planos: &[NoVideo], r: &Resposta) -> (Vec<Defeito>, Vec<String>)
             if !repetidos.contains(&sai) {
                 repetidos.push(sai);
                 let (x, y) = (&planos[sai], &planos[a + b - sai].clip);
-                let outro = Some(TrechoDoBruto { bruto_id: y.bruto_id.clone(), inicio_ms: y.entrada_ms, fim_ms: y.saida_ms });
+                let outro = Some(imagem_do_trecho(y, (y.entrada_ms, y.saida_ms)));
                 v.push(Defeito { outro, ..novo(x, "repetido", x.inicio_ms, (x.clip.entrada_ms, x.clip.saida_ms), "") });
             }
         }
@@ -432,7 +442,7 @@ pub fn corrigir(p: &Projecto, defeitos: &[Defeito], a: &Afinacao) -> Corrigido {
             }
         }
         // O que se vê mal noutros planos, ou lá repete, também não serve de reserva a este: nem o que já saiu nesta volta.
-        let doutros: Vec<&TrechoDoBruto> = defeitos.iter().filter(|x| x.clip_id != clip.id && !matches!(x.tipo.as_str(), "frase" | "por_medir")).map(|x| &x.trecho).collect();
+        let doutros: Vec<&TrechoDoBruto> = defeitos.iter().filter(|x| x.clip_id != clip.id && !matches!(x.tipo.as_str(), "frase" | "por_medir")).map(|x| x.imagem.as_ref().unwrap_or(&x.trecho)).collect();
         let mut fez = corrigir_plano(&mut q, &clip, &quais, &doutros, a);
         let mut repete = false;
         // Não há outro para o lugar dele: fica a repetir, e diz-se, mas o que estava mal sai.
@@ -454,7 +464,10 @@ pub fn corrigir(p: &Projecto, defeitos: &[Defeito], a: &Afinacao) -> Corrigido {
 fn ainda_se_ve(q: &Projecto, t: &TrechoDoBruto, a: &Afinacao) -> bool {
     let mut sem_abertura = q.clone();
     sem_abertura.ia.decisoes.retain(|d| d.abre.is_none());
-    pedir::mesa(&sem_abertura, a).clips.iter().any(|c| c.bruto_id == t.bruto_id && 2 * em_comum((c.entrada_ms, c.saida_ms), (t.inicio_ms, t.fim_ms)) >= (t.fim_ms - t.inicio_ms).min(c.saida_ms - c.entrada_ms))
+    // Um que está por cima de quem fala não é da mesa.
+    let por_cima = clips_de_video(q).into_iter().filter(|c| c.por_cima.is_some()).map(|c| imagem_do_trecho(&c, (c.entrada_ms, c.saida_ms)));
+    let da_mesa = pedir::mesa(&sem_abertura, a).clips.into_iter().map(|c| TrechoDoBruto { bruto_id: c.bruto_id, inicio_ms: c.entrada_ms, fim_ms: c.saida_ms });
+    da_mesa.chain(por_cima).any(|c| c.bruto_id == t.bruto_id && 2 * em_comum((c.inicio_ms, c.fim_ms), (t.inicio_ms, t.fim_ms)) >= (t.fim_ms - t.inicio_ms).min(c.fim_ms - c.inicio_ms))
 }
 
 /// Tira a frase que a IA pôs neste plano, e não a volta a propor. A que o Davi escreveu fica.
@@ -470,7 +483,7 @@ fn tirar_frase(q: &mut Projecto, clip: &Clip) -> Option<String> {
     Some(texto)
 }
 
-/// Esta frase proposta cai neste plano (`clipDaPeca`, em `src/ecras/motion/sitio.ts`).
+/// Esta frase proposta cai neste plano. Mais largo do que `motion::plano_preso`: na dúvida entre dois planos do mesmo ficheiro, conta nos dois.
 fn da_frase(f: &Capitulo, c: &Clip) -> bool {
     f.bruto_id == c.bruto_id && f.inicio_ms < c.saida_ms && f.inicio_ms >= c.entrada_ms - 1500
 }
@@ -606,7 +619,7 @@ fn passa_sem_ele(q: &Projecto, mesa: &Mesa, k: usize, clip: &Clip, repetido: boo
 }
 
 /// O papel do que se vê neste pedaço, pelo plano que mais o ocupa.
-fn papel(x: &Pedaco) -> Option<&str> {
+pub(super) fn papel(x: &Pedaco) -> Option<&str> {
     let ocupa = |y: &&crate::projecto::ia::PlanoVisto| em_comum((y.inicio_ms, y.fim_ms), (x.inicio_ms, x.fim_ms));
     x.planos.iter().max_by_key(ocupa).map(|y| y.papel.as_str()).filter(|t| !t.is_empty())
 }
