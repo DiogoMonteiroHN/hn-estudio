@@ -384,3 +384,77 @@ fn um_plano_com_movimento_sem_imagens_nao_sai_preto() {
     fazer(&p).unwrap();
     std::fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+#[ignore]
+fn ensaio_windows() {
+    let d = pasta("ensaio");
+    let p = peca(&d).unwrap();
+    println!("codificador {} fios {:?}", codificador(), std::thread::available_parallelism());
+    let saida = |a: &[&str]| { let o = std::process::Command::new("ffmpeg").args(["-v", "error"]).args(a).output().unwrap(); print!("{}", String::from_utf8_lossy(&o.stderr)); String::from_utf8_lossy(&o.stdout).into_owned() };
+    let imagens = |f: &Path| saida(&["-i", f.to_str().unwrap(), "-map", "0:v:0", "-f", "framemd5", "-"]).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect::<Vec<_>>();
+    let quatro = |f: &(dyn Fn(usize) + Sync)| std::thread::scope(|s| { for i in 0..4 { s.spawn(move || for k in 0..3 { f(i * 3 + k) }); } });
+    let bruto = d.join("bruto.mp4");
+    let b = bruto.to_str().unwrap();
+    // 1. Ler. 2. Ler e passar por filtros. 3. Gravar.
+    let ver = |nome: &str, v: Vec<Vec<String>>| {
+        let maus: Vec<_> = v.iter().enumerate().filter(|(_, x)| **x != v[0]).map(|(i, x)| (i, x.iter().zip(&v[0]).enumerate().filter(|(_, (a, b))| a != b).map(|(n, _)| n).collect::<Vec<_>>())).collect();
+        println!("== {nome}: {} de {} diferentes; {} imagens; {:?}", maus.len(), v.len(), v[0].len(), maus.iter().map(|(i, m)| (*i, m.len(), m.first().copied(), m.last().copied())).collect::<Vec<_>>());
+    };
+    let varias = |nome: &str, f: &(dyn Fn(usize) -> Vec<String> + Sync)| {
+        let v = std::sync::Mutex::new(vec![vec![]; 12]);
+        quatro(&|i| { let r = f(i); v.lock().unwrap()[i] = r; });
+        ver(nome, v.into_inner().unwrap());
+    };
+    let quadros = |a: &[&str]| saida(a).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect::<Vec<_>>();
+    varias("ler", &|_| quadros(&["-i", b, "-map", "0:v", "-f", "framemd5", "-"]));
+    varias("ler a partir dos 7 s", &|_| quadros(&["-ss", "7", "-t", "5", "-i", b, "-map", "0:v", "-f", "framemd5", "-"]));
+    varias("medida", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180", "-f", "framemd5", "-"]));
+    varias("medida lanczos rgb", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180:flags=lanczos,format=gbrp", "-f", "framemd5", "-"]));
+    let raw = d.join("x.yuv");
+    saida(&["-y", "-i", b, "-vf", "scale=320:180,noise=alls=12:allf=t:all_seed=4", "-pix_fmt", "yuv420p", "-f", "rawvideo", raw.to_str().unwrap()]);
+    for (nome, mais) in [("gravar x264", &[][..]), ("gravar x264 com 1 fio", &["-threads", "1"][..])] {
+        varias(nome, &|i| {
+            let f = d.join(format!("g{i}.mp4"));
+            let mut a = vec!["-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "320x180", "-r", "25", "-i", raw.to_str().unwrap()];
+            let c = args_codificador("libx264");
+            a.extend(c.iter().map(String::as_str));
+            a.extend(mais);
+            a.push(f.to_str().unwrap());
+            saida(&a);
+            imagens(&f)
+        });
+    }
+    type Muda = Box<dyn Fn(&mut Projecto) + Sync>;
+    let sem_motor = |p: &mut Projecto| { p.imagem.clips.clear(); p.imagem.acabamento = None; p.imagem.transicoes.clear(); };
+    let sem_titulos = |p: &mut Projecto| { p.motion.abertura.ligado = false; p.motion.fecho.ligado = false; p.motion.marca = None; };
+    let sem_legendas = |p: &mut Projecto| p.legendas.estilo.ligadas = false;
+    let casos: Vec<(&str, Muda)> = vec![
+        ("tudo", Box::new(|_| {})),
+        ("sem motor", Box::new(sem_motor)),
+        ("sem titulos", Box::new(sem_titulos)),
+        ("sem legendas", Box::new(sem_legendas)),
+        ("so planos", Box::new(move |p| { sem_motor(p); sem_titulos(p); sem_legendas(p); })),
+        ("so motor", Box::new(move |p| { sem_titulos(p); sem_legendas(p); })),
+        ("sem grao", Box::new(|p| p.imagem.acabamento = None)),
+        ("sem transicao", Box::new(|p| p.imagem.transicoes.clear())),
+        ("sem camara", Box::new(|p| { p.imagem.clips.remove(1); })),
+    ];
+    for (nome, muda) in &casos {
+        let mut q = p.clone();
+        muda(&mut q);
+        varias(nome, &|i| {
+            let f = d.join(format!("v{i}.mp4"));
+            let r = exportar_com(&q, &f, &d.join(format!("tmp-{i}")), &d.join(format!("sons-{}-{i}", nome.replace(' ', "-"))), None, &AtomicBool::new(false), &|_| {}).unwrap();
+            if r.aviso.is_some() { println!("{:?}", r.aviso); }
+            imagens(&f)
+        });
+        // Quanto é a diferença, na pior imagem de cada um.
+        for i in 1..12 {
+            let o = saida(&["-i", d.join("v0.mp4").to_str().unwrap(), "-i", d.join(format!("v{i}.mp4")).to_str().unwrap(), "-lavfi", "[0:v][1:v]psnr=stats_file=-", "-f", "null", "-"]);
+            let mut piores: Vec<(f64, &str)> = o.lines().filter_map(|l| Some((l.split("mse_avg:").nth(1)?.split(' ').next()?.parse().ok()?, l))).filter(|x: &(f64, &str)| x.0 > 0.0).collect();
+            piores.sort_by(|a, b| b.0.total_cmp(&a.0));
+            if let Some(x) = piores.first() { println!("   v{i}: {} imagens, a pior: {}", piores.len(), x.1); }
+        }
+    }
+}

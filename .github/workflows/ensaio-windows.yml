@@ -1,0 +1,34 @@
+name: Ensaio no Windows
+on:
+  push:
+    branches: [claude/ensaio-windows]
+jobs:
+  ensaio:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup toolchain install
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: ensaio
+      - run: npm ci
+      - run: npm run build
+      - name: O que o editor leva consigo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/ffmpeg-windows.ps1
+          ./scripts/whisper-windows.ps1
+          ./scripts/camadas-windows.ps1
+      - name: Ensaio
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/testes-rust-windows.ps1
