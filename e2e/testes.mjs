@@ -1282,8 +1282,8 @@ async function testarMuitosCortes(browser, passo, pastaExportar) {
     if (!x.espaco.livre || !x.espaco.video || x.espaco.temporario) throw new Error(`não soube dizer o espaço em disco: ${JSON.stringify(x.espaco)}`);
     const partes = [x.r, x.igual.r, x.mudado.r].map((r) => `${r.refeitas} de ${r.partes}`);
     console.log(`[aulas] partes refeitas: ${partes.join(", ")}; outra vez em ${x.igual.ms} ms, com um plano mudado em ${x.mudado.ms} ms`);
-    // Quinze segundos: três blocos de imagem e o som. Um plano mudado refaz o bloco dele e o som.
-    if (partes.join() !== "4 de 4,0 de 4,2 de 4") throw new Error(`devia refazer só o que mudou: ${partes.join(", ")} (${x.r.feito_por})`);
+    // Cinco segundos são 50 cortes, e um bloco leva 20: três blocos por cada cinco segundos, nove ao todo, e o som. Um plano mudado refaz o bloco dele e o som.
+    if (partes.join() !== "10 de 10,0 de 10,2 de 10") throw new Error(`devia refazer só o que mudou: ${partes.join(", ")} (${x.r.feito_por})`);
     const dura = duracoesDoVideo(saida);
     if (dura && dura.some((s) => Math.abs(s - 15) > 0.1)) throw new Error(`o vídeo e o som deviam ter 15 s e têm ${dura.join(" e ")} s`);
   });
