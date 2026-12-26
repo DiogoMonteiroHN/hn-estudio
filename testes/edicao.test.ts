@@ -114,6 +114,11 @@ test("desfazer tira o título que o clique escreveu, e guarda o desenho para nã
   const h = e.registar(e.HISTORICO_VAZIO, { nome: "título", antes: e.fatiaDe(p0), depois: e.fatiaDe(p1) });
   const desenhado = { ...p1, motion: { abertura: { ...p1.motion.abertura, imagem: "t.png", desenho: "d" } } } as unknown as Projecto;
   assert.deepEqual(e.andarNoHistorico(desenhado, h, "desfazer")!.p.motion.abertura, { ...abertura, imagem: "t.png", desenho: "d" });
+  // O nome em baixo também; o desenho dele refaz-se.
+  const nome = { ligado: true, texto: "Ana Sousa", imagem: "n.png", desenho: "n" };
+  const [n0, n1] = [nome, { ...nome, texto: "Ana Souza" }].map((x) => ({ ...p0, motion: { abertura, nome: x } }) as unknown as Projecto);
+  const hn = e.registar(e.HISTORICO_VAZIO, { nome: "Pedido: o nome é Ana Souza", antes: e.fatiaDe(n0), depois: e.fatiaDe(n1) });
+  assert.deepEqual(e.andarNoHistorico(n1, hn, "desfazer")!.p.motion.nome, { ...nome, desenho: null });
 });
 
 test("a cor avançada e os efeitos acompanham os clips e desfazem-se com eles", () => {

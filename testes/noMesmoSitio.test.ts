@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clipsDeVideo, duracaoDoClip, encostar } from "../src/ecras/corte/edicao.ts";
-import { bocadosDoPlano, comMudanca, deslizar, folgaDoCorte, folgaDoPlano, moverCorte, trocarPlano } from "../src/ecras/corte/noMesmoSitio.ts";
+import { bocadosDoPlano, comMudanca, deslizar, folgaDoCorte, moverCorte, ondePodeComecar, trocarPlano } from "../src/ecras/corte/noMesmoSitio.ts";
 import type { Clip, Projecto } from "../src/ecras/corte/projecto.ts";
 import { ondeToca } from "../src/ecras/envato/entrar.ts";
-import { avisosDaTroca } from "../src/ecras/ia/avisosDaTroca.ts";
+import { avisosDaTroca, trazFala } from "../src/ecras/ia/avisosDaTroca.ts";
 import { ondeFicamOsCapitulos } from "../src/ecras/ia/objectivos.ts";
 import { comoEsta } from "../src/ecras/ia/passagens.ts";
 import { ondeFicamAsPecas } from "../src/ecras/motion/tempos.ts";
@@ -134,9 +134,9 @@ test("trocar o pormenor que abre o vídeo: passa a ser um plano como os outros",
 
 test("outro bocado: não passa das pontas do ficheiro, e uma câmara rápida gasta mais", () => {
   const p = projecto([TRES[0], clip("K", "b1", 3000, 7000), TRES[2]]);
-  assert.deepEqual(folgaDoPlano(p, "K"), [3000, 13_000]);
+  assert.deepEqual(ondePodeComecar(p, "K"), [[0, 16_000]]);
   const depressa = { ...p, imagem: { clips: [imagem("K", { velocidade: { inicio_ms: 1000, fim_ms: 3000, quanto: 3 } })], transicoes: [] } } as unknown as Projecto;
-  assert.deepEqual(folgaDoPlano(depressa, "K"), [3000, 9000]);
+  assert.deepEqual(ondePodeComecar(depressa, "K"), [[0, 12_000]]);
   assert.deepEqual([deslizar(p, "K", -9000), deslizar(p, "K", 90_000)].map((q) => clipsDeVideo(q)[1].entrada_ms), [0, 16_000]);
   assert.equal(deslizar(p, "K", 0), p);
   assert.deepEqual(outros(deslizar(p, "K", 700), "K"), outros(p, "K"));
@@ -187,4 +187,49 @@ test("depois de trocar, diz o que está escrito por cima e se a capa era do plan
   assert.equal(v.length, 2);
   assert.ok(v[0].includes("«x»") && v[1].startsWith("A capa"));
   assert.deepEqual(avisosDaTroca(com(p, []), com(q, []), new Set(["A"])), []);
+});
+
+test("outro bocado salta por cima dos planos que já estão no vídeo: a frase deles vinha parar a este", () => {
+  const p = com(projecto([clip("K", "b1", 3000, 4500), TRES[0], clip("Z", "b1", 9000, 10_000)]), [peca("k", "frase", "b1", 3000), peca("z", "frase", "b1", 9000)]);
+  assert.deepEqual([ondePodeComecar(p, "K"), ondePodeComecar(p, "Z")], [[[0, 7500], [10_000, 18_500]], [[0, 2000], [4500, 19_000]]]);
+  const para = (ms: number) => clipsDeVideo(deslizar(p, "K", ms - 3000))[0].entrada_ms;
+  assert.deepEqual([7000, 7600, 9900, 12_000, 90_000, -5].map(para), [7000, 10_000, 10_000, 12_000, 18_500, 0]);
+  for (const ms of [7600, 12_000]) assert.deepEqual(escrito(deslizar(p, "K", ms - 3000)), escrito(p));
+  // Já uns por cima dos outros: sai-se de lá para qualquer dos lados.
+  const juntos = projecto([clip("K", "b1", 3000, 4500), clip("Z", "b1", 4000, 5000)]);
+  assert.deepEqual([-100, 100].map((ms) => clipsDeVideo(deslizar(juntos, "K", ms))[0].entrada_ms), [2500, 5000]);
+  assert.equal(deslizar(juntos, "K", 0), juntos);
+  // O que abre o anúncio é um bocado de um dos planos: não o prende.
+  const decisoes = [{ id: "abre-1", area: "corte", estado: "feita", trancada: false, clip_ids: [], sugestao_ids: [], abre: { clip_id: "Z", trecho: {} } }];
+  assert.deepEqual(ondePodeComecar({ ...p, ia: { ...p.ia, decisoes } } as unknown as Projecto, "K"), [[0, 18_500]]);
+  // Por cima de quem fala, o que está escrito prende-se à voz.
+  assert.deepEqual(ondePodeComecar(projecto([clip("K", "b0", 0, 1500, { por_cima: { bruto_id: "b1", inicio_ms: 3000 } }), clip("Z", "b1", 9000, 10_000)]), "K"), [[0, 18_500]]);
+});
+
+test("um plano partido em três: o do meio também anda, e a barra vai aonde há sítio", () => {
+  const p = projecto([clip("A", "b1", 5000, 8000), clip("K", "b1", 8000, 11_000), clip("Z", "b1", 11_000, 14_000)]);
+  // A IA viu o plano inteiro: dentro dele já não há nada livre, e a barra anda ali à volta.
+  const visto = { ...p, ia: { ...p.ia, planos: [{ bruto_id: "b1", inicio_ms: 5000, fim_ms: 14_000 }] } } as unknown as Projecto;
+  for (const q of [p, visto]) assert.deepEqual(bocadosDoPlano(q, "K"), [0, 17_000]);
+  assert.deepEqual([100, -100].map((ms) => clipsDeVideo(deslizar(p, "K", ms))[1].entrada_ms), [14_000, 2000]);
+  // Nada livre em lado nenhum: a barra não tem para onde ir.
+  const cheio = projecto([clip("A", "b1", 0, 8000), clip("K", "b1", 8000, 11_000), clip("Z", "b1", 11_000, 20_000)]);
+  assert.deepEqual([bocadosDoPlano(cheio, "K"), deslizar(cheio, "K", 100)], [[8000, 8000], cheio]);
+});
+
+test("um bocado com alguém a falar não entra; e diz-se o que ficou preso ao bocado de antes", () => {
+  const palavras = Array.from({ length: 12 }, (_, k) => ({ texto: "olá", inicio_ms: 10_000 + k * 500, fim_ms: 10_450 + k * 500 }));
+  const p = projecto([clip("K", "b1", 3000, 4500)], { objectivo: { codigo: "falar" }, corte: { sugestoes: [], transcricoes: [{ bruto_id: "b1", palavras }] } });
+  assert.deepEqual([500, 8000].map((ms) => trazFala(p, deslizar(p, "K", ms), "K")), [false, true]);
+
+  const seguir = { bruto_id: "b1", pontos: [[3000, 50, 50, 10, 10], [4500, 50, 50, 10, 10]] };
+  const presa = [{ id: "e", ligada: true, segue: true, tipo: "etiqueta" }];
+  const separacao = { qualidade: "boa", de_ms: 3000, ate_ms: 4500 };
+  const avisos = (mais: object, ms: number) => {
+    const x = projecto([clip("K", "b1", 3000, 4500)], { imagem: { clips: [imagem("K", mais)], transicoes: [] } });
+    return avisosDaTroca(x, deslizar(x, "K", ms), new Set(["K"])).map((a) => a.split(" ").slice(0, 3).join(" "));
+  };
+  assert.deepEqual(avisos({ seguir, camadas: presa, separacao }, 6000), ["A luz ou", "As camadas deste"]);
+  assert.deepEqual(avisos({ seguir, camadas: presa, separacao }, 60), []);
+  assert.deepEqual(avisos({ seguir }, 6000), [], "um caminho que já ninguém usa");
 });

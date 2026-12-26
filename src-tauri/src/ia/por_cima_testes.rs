@@ -711,6 +711,11 @@ fn a_pedido_tapa_se_so_um_bocado() {
     assert_eq!(das_escolhas(&q).len(), 1);
     // Perto do fim do plano, recua para caber; e num plano que não o deixa entrar, diz-se.
     assert_eq!(por_aqui(&p, "dois", 12_900, de(5000, 8000), String::new()).clips.iter().filter(|c| c.por_cima.is_some()).map(|c| (c.entrada_ms, c.saida_ms)).collect::<Vec<_>>(), [(11_000, 14_000)]);
+    // A mesma fala duas vezes: vai para a que se escolheu, e a outra não muda.
+    let duas = com_clips(&p, { let mut f = vec![plano("dois", "a", 4000, 14_000), plano("z", "b", 0, 2000), plano("outra", "a", 4000, 14_000)]; encostar(&mut f); f });
+    let v = por_aqui(&duas, "outra", 15_000, de(5000, 8000), String::new()).clips;
+    assert_eq!(v.iter().filter(|c| c.por_cima.is_some()).map(|c| (c.posicao_ms, c.entrada_ms, c.saida_ms)).collect::<Vec<_>>(), [(15_000, 7000, 10_000)]);
+    assert_eq!(v[0], clips_de(&duas)[0]);
     let nada = por_aqui(&p, "nao-ha", 0, de(0, 3000), String::new());
     assert!(nada.postos == 0 && nada.avisos.len() == 1 && nada.clips == clips_de(&p));
 }

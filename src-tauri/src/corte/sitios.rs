@@ -67,6 +67,42 @@ pub fn do_som(caminho: &str) -> PathBuf {
     x.filter(ainda_la_esta).map_or_else(|| caminho.into(), |x| x.para.into())
 }
 
+/// O mesmo, sabendo quanto dura. Quando há duas com este caminho (mudou-se uma, e depois descarregou-se outra com o mesmo nome), é assim que se
+/// sabe qual é a desta peça. Se nenhuma das que se vêem é ela, é a que não se vê: antes dizer que falta do que tocar outra.
+pub fn deste_som(caminho: &str, duracao_ms: i64) -> PathBuf {
+    let com_este_nome: Vec<Sitio> = livro().iter().rev().filter(|x| x.de == caminho).cloned().collect();
+    if com_este_nome.len() < 2 {
+        return do_som(caminho);
+    }
+    let (ca_estao, faltam): (Vec<_>, Vec<_>) = com_este_nome.into_iter().partition(ainda_la_esta);
+    let e_ela = ca_estao.into_iter().find(|x| quanto_dura(x).is_some_and(|d| (d - duracao_ms).abs() <= 50));
+    e_ela.or(faltam.into_iter().next()).map_or_else(|| do_som(caminho), |x| x.para.into())
+}
+fn quanto_dura(x: &Sitio) -> Option<i64> {
+    static MEDIDAS: Mutex<Vec<(Sitio, i64)>> = Mutex::new(Vec::new());
+    let ja = MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(y, _)| y == x).map(|y| y.1);
+    ja.or_else(|| {
+        let d = super::musica::duracao(Path::new(&x.para)).ok()?;
+        MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).push((x.clone(), d));
+        Some(d)
+    })
+}
+
+/// Onde se vai abrir primeiro, sem ir ver: diz de que disco se está à espera. Num som o tamanho não se sabe (0).
+fn onde_agora(caminho: &str, tamanho: u64) -> String {
+    let x = if tamanho > 0 { guardado_de(caminho, tamanho) } else { livro().iter().rev().find(|x| x.de == caminho).cloned() };
+    x.map_or_else(|| caminho.into(), |x| x.para)
+}
+
+/// Acabou de se escolher, ou de chegar, este ficheiro: se outro com este caminho tinha mudado de sítio, a partir de agora o caminho é deste.
+pub fn e_este_agora(caminho: &Path) -> Result<(), String> {
+    let c = caminho.to_string_lossy().into_owned();
+    if onde_agora(&c, 0) != c && caminho.is_file() {
+        ligar(&[(c, caminho.into())])?;
+    }
+    Ok(())
+}
+
 fn segundos(m: &std::fs::Metadata) -> u64 {
     m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
 }
@@ -131,6 +167,10 @@ impl Falta {
             Falta::Bruto(b) => &b.nome,
             Falta::Som { nome, .. } => nome,
         }
+    }
+    /// Um som, no sítio onde se sabe que está.
+    fn ja_ca_esta(&self) -> bool {
+        matches!(self, Falta::Som { caminho, duracao_ms, .. } if deste_som(caminho, *duracao_ms).is_file())
     }
     /// Sabe-se pelo conteúdo: o primeiro que servir é ele.
     fn certo(&self) -> bool {
@@ -220,18 +260,22 @@ type Achado = Option<(usize, PathBuf)>;
 /// `letras`: os discos deste computador e, só depois de os ver para todos, os de rede. Um que não responda prende a procura nesse ponto.
 fn nos_sitios_obvios(faltas: &[Falta], letras: &[Vec<String>; 2], mut mudancas: Vec<(String, String)>, ao_pe: &Path, dizer: &mpsc::Sender<Achado>) {
     let mut por_achar: Vec<usize> = (0..faltas.len()).collect();
-    for letras in letras {
+    let de_rede = |para: &str| para.starts_with(r"\\") || letras[1].iter().any(|l| mesmo_nome(l, partes(para)[0]));
+    for (volta, letras) in letras.iter().enumerate() {
         for i in std::mem::take(&mut por_achar) {
             let f = &faltas[i];
             let serve = |c: &String| std::fs::metadata(c).is_ok_and(|m| m.is_file() && f.e_este(Path::new(c), &m, false));
-            let Some(c) = candidatos(f.caminho(), letras, &mudancas, ao_pe).into_iter().find(serve) else {
+            // Os que foram para um disco de rede ficam também para a segunda volta.
+            let agora: Vec<_> = mudancas.iter().filter(|m| volta > 0 || !de_rede(&m.1)).cloned().collect();
+            let Some(c) = candidatos(f.caminho(), letras, &agora, ao_pe).into_iter().find(serve) else {
                 por_achar.push(i);
                 continue;
             };
             // Os outros devem ter mudado da mesma maneira: é por aí que se começa.
             mudancas.splice(0..0, mudanca(f.caminho(), &c));
-            if dizer.send(Some((i, c.into()))).is_err() {
-                return;
+            // Já ninguém está à espera: fica apontado, e vê-se quando se voltar à janela.
+            if dizer.send(Some((i, c.clone().into()))).is_err() {
+                let _ = ligar(&[(f.caminho().into(), c.into())]);
             }
         }
     }
@@ -284,7 +328,11 @@ pub struct Procura {
 }
 
 /// Um disco de rede desligado leva muitos segundos a dizer que não: pergunta-se a cada disco à parte, e quem não responder a tempo conta como em falta.
-const PARA_RESPONDER: Duration = Duration::from_secs(3);
+/// Um deste computador que não está diz logo que não; se demora, é um disco externo a acordar.
+fn para_responder() -> impl Fn(&str) -> Duration {
+    let daqui = discos::letras()[0].clone();
+    move |disco| Duration::from_secs(if daqui.iter().any(|l| mesmo_nome(l, disco)) { 15 } else { 3 })
+}
 const SOZINHA: Duration = Duration::from_secs(3);
 const NUMA_PASTA: Duration = Duration::from_secs(60);
 
@@ -295,22 +343,26 @@ fn disco_de(caminho: &str) -> String {
     p[..quantas].join("\\").to_lowercase()
 }
 
-/// `f` em cada um, com um fio por disco; `None` = não respondeu a tempo.
-fn a_cada_disco<T: Send + 'static, R: Send + 'static>(v: Vec<(String, T)>, prazo: Duration, f: impl Fn(T) -> R + Clone + Send + 'static) -> Vec<Option<R>> {
+/// `f` em cada um, com um fio por disco; `None` = não respondeu a tempo. O prazo conta desde a última resposta desse disco: um NAS lento, mas vivo, chega ao fim.
+fn a_cada_disco<T: Send + 'static, R: Send + 'static>(v: Vec<(String, T)>, prazo: impl Fn(&str) -> Duration, f: impl Fn(T) -> R + Clone + Send + 'static) -> Vec<Option<R>> {
     let mut r: Vec<Option<R>> = v.iter().map(|_| None).collect();
     let mut discos: std::collections::HashMap<String, Vec<(usize, T)>> = Default::default();
     for (i, (caminho, x)) in v.into_iter().enumerate() {
         discos.entry(disco_de(&caminho)).or_default().push((i, x));
     }
     let (dizer, ouvir) = mpsc::channel();
-    for os_dele in discos.into_values() {
+    // De cada disco: quantas respostas faltam, quanto se espera por uma, e até quando.
+    let mut esperas = Vec::new();
+    for (k, (disco, os_dele)) in discos.into_iter().enumerate() {
         let (dizer, f) = (dizer.clone(), f.clone());
-        std::thread::spawn(move || os_dele.into_iter().all(|(i, x)| dizer.send((i, f(x))).is_ok()));
+        esperas.push((os_dele.len(), prazo(&disco), Instant::now() + prazo(&disco)));
+        std::thread::spawn(move || os_dele.into_iter().all(|(i, x)| dizer.send((k, i, f(x))).is_ok()));
     }
     drop(dizer);
-    let ate = Instant::now() + prazo;
-    while let Ok((i, x)) = ouvir.recv_timeout(ate.saturating_duration_since(Instant::now())) {
+    while let Some(ate) = esperas.iter().filter(|e| e.0 > 0).map(|e| e.2).max() {
+        let Ok((k, i, x)) = ouvir.recv_timeout(ate.saturating_duration_since(Instant::now())) else { break };
         r[i] = Some(x);
+        esperas[k] = (esperas[k].0 - 1, esperas[k].1, Instant::now() + esperas[k].1);
     }
     r
 }
@@ -320,7 +372,7 @@ fn fontes(p: &Projecto, quais: Vec<Bruto>) -> Vec<EstadoDaFonte> {
     let ha_copia = |b: &Bruto| b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()).is_some_and(|c| Path::new(c).is_file());
     let calados: Vec<EstadoDaFonte> = quais.iter().map(|b| EstadoDaFonte { bruto_id: b.id.clone(), de: if ha_copia(b) { "copia" } else { "nenhuma" }, trocado: false, curta: false }).collect();
     let destino = p.destino.clone();
-    let v = a_cada_disco(quais.into_iter().map(|b| (b.original.caminho.clone(), b)).collect(), PARA_RESPONDER, move |b| arquivo::estado_da_fonte(&b, &destino));
+    let v = a_cada_disco(quais.into_iter().map(|b| (onde_agora(&b.original.caminho, b.original.tamanho_bytes), b)).collect(), para_responder(), move |b| arquivo::estado_da_fonte(&b, &destino));
     v.into_iter().zip(calados).map(|(x, calado)| x.unwrap_or(calado)).collect()
 }
 
@@ -332,7 +384,7 @@ fn sons(p: &Projecto) -> Vec<Falta> {
 }
 fn sons_em_falta(p: &Projecto) -> Vec<Falta> {
     let v = sons(p);
-    let ha = a_cada_disco(v.iter().map(|x| (x.caminho().to_string(), x.caminho().to_string())).collect(), PARA_RESPONDER, |c: String| do_som(&c).is_file());
+    let ha = a_cada_disco(v.iter().map(|x| (onde_agora(x.caminho(), 0), x.clone())).collect(), para_responder(), |x| x.ja_ca_esta());
     v.into_iter().zip(ha).filter(|(_, ha)| *ha != Some(true)).map(|x| x.0).collect()
 }
 
@@ -410,7 +462,7 @@ pub async fn brutos_procurar(app: tauri::AppHandle, projecto: Projecto, caminho:
     tauri::async_runtime::spawn_blocking(move || {
         let mut r = procurar(&projecto, Path::new(&caminho), pasta.as_deref().map(Path::new))?;
         let em_falta = |b: &&Bruto| r.fontes.iter().any(|f| f.bruto_id == b.id && f.de == "nenhuma");
-        r.sem_nada = projecto.brutos.iter().filter(em_falta).filter(|b| super::copias::ja_feita(&copias, b).is_none()).map(|b| b.id.clone()).collect();
+        r.sem_nada = projecto.brutos.iter().filter(em_falta).filter(|b| !super::copias::ha_do_que_falta(&copias, b)).map(|b| b.id.clone()).collect();
         Ok(r)
     })
     .await

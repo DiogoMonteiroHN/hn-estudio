@@ -8,6 +8,7 @@ fn guardada(nome: &str, licenca: Option<&str>) -> NoEcra {
     NoEcra {
         item: Item { id: nome.into(), caminho: format!("/musicas/{nome}"), nome: nome.into(), duracao_ms: 60_000, licenca: licenca.map(Into::into), ..Default::default() },
         existe: true,
+        mudou_para: None,
     }
 }
 fn posta(p: &mut Projecto, volume_db: f64) {
@@ -52,7 +53,7 @@ fn a_ia_le_o_resto_do_video_sem_caminhos_de_ficheiros() {
     let t = pedir::texto(&p, &m, &r, "muda a música", None, &[]);
     assert!(t.contains("Música: «Calma.mp3», a -14 dB da voz.") && t.contains("1 | Leve.mp3 | 60,0 s | ?"), "{t}");
     assert!(!t.contains("Sem papel") && !t.contains("/musicas"), "{t}");
-    assert!(t.contains("1 | título do princípio | 0,0 s | «Uma *flor*»") && t.contains("2 | frase por cima do vídeo") && t.contains("3 | cartão do fim | no fim | não tem"), "{t}");
+    assert!(t.contains("1 | título do princípio | 0,0 s | «Uma *flor*»") && t.contains("2 | frase por cima do vídeo") && t.contains("3 | cartão do fim, primeira linha | no fim | não tem"), "{t}");
     assert!(t.contains("Legendas: ligadas, com a letra a 64 px.") && t.contains("Capa: por fazer."), "{t}");
 }
 
@@ -69,6 +70,10 @@ fn a_musica_troca_se_por_uma_com_licenca_ou_pela_que_ele_disse() {
     let r = faz(&p, lista(), vec![uma], "põe a noite de verão");
     assert_eq!(r.outras, [Pronta::Musica { caminho: Some("/musicas/Noite de Verao 02.mp3".into()) }]);
     assert_eq!(r.resposta, format!("Feito. {LICENCA}"));
+    // As palavras de qualquer pedido não são o nome de nenhuma.
+    for (nome, pedido, e) in [("Música de fundo.mp3", "põe uma música de fundo mais calma", false), ("A Música.mp3", "muda a música para uma mais alegre", false), ("Música 2.mp3", "põe a música 2", true), ("Calma.mp3", "põe a calma", true)] {
+        assert_eq!(nomeada(pedido, nome), e, "{nome}: {pedido}");
+    }
     let r = faz(&p, lista(), vec![o(Que::Musica)], "tira a música");
     assert_eq!(r.resposta, "Não mudei nada. Este vídeo não tem música.");
 }
@@ -131,6 +136,17 @@ fn no_cartao_do_fim_e_nos_nomes_so_o_que_se_recebeu() {
     assert!(cartao(&p, "", "tira o cartão do fim").resposta.contains("não o tem"));
     p.motion.fecho.ligado = true;
     assert_eq!(cartao(&p, "", "tira o cartão do fim").outras.len(), 1);
+    // Uma linha não é o cartão: diz-se qual saiu, e ele todo tem o seu número.
+    (p.motion.fecho.texto, p.motion.fecho.texto_2) = ("Porto · 12 de março".into(), "Inscreve-te".into());
+    // Com uma recusa, a resposta diz uma a uma o que se fez.
+    let com_recusa = |n: u32| faz(&p, vec![], vec![escreve(n, ""), escreve(1, "")], "x").resposta;
+    assert!(com_recusa(2).starts_with("Tirei «Porto · 12 de março» do cartão do fim."), "{}", com_recusa(2));
+    assert!(com_recusa(4).starts_with("Tirei o cartão do fim."), "{}", com_recusa(4));
+    assert_eq!(faz(&p, vec![], vec![escreve(4, "")], "tira o cartão do fim").outras, [Pronta::Texto { onde: "cartao".into(), texto: String::new() }]);
+    assert!(faz(&p, vec![], vec![escreve(4, "Inscreve-te")], "x").outras.is_empty());
+    p.motion.fecho.texto.clear();
+    assert!(cartao(&p, "", "tira a data").resposta.contains("já não dizia nada"));
+    p.motion.fecho.texto_2.clear();
     p.motion.fecho.ligado = false;
     // Uma data e um sítio que se receberam em sítios diferentes ainda são duas linhas; numa só, não.
     assert!(cartao(&p, "Porto 12 de março", "no fim põe 12 de março, no Porto").outras.is_empty());
@@ -168,6 +184,9 @@ fn um_plano_troca_se_sozinho_e_por_um_sem_fala() {
     assert!(r.outras.is_empty() && r.projecto.is_some() && r.resposta.contains("pede-se à parte"), "{}", r.resposta);
     // Sem dizer qual entra, escolhe o editor.
     assert!(matches!(faz(&p, vec![], vec![Outra { outro: 0, ..troca.clone() }], "troca").outras[..], [Pronta::TrocarPlano { entra: None, .. }]));
+    // Dois: faz-se um, e o outro diz-se à parte, que nesta resposta é o ecrã a falar.
+    let r = faz(&p, vec![], vec![troca.clone(), troca.clone()], "troca estes dois");
+    assert_eq!((r.outras.len(), r.faltou.as_str()), (1, "Troca-se um plano de cada vez: pede o outro a seguir."));
     // Um que já lá está, e um que não existe.
     for (outro, porque) in [(calado, "já está no vídeo"), (99, "Não percebi")] {
         assert!(faz(&p, vec![], vec![Outra { outro, ..troca.clone() }], "x").resposta.contains(porque));

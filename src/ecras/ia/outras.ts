@@ -1,7 +1,7 @@
 // O que se pede por palavras e não é dos planos (`ia/outras.rs`), posto no vídeo com o que os botões já usam. Só contas: quem pergunta, lê a
 // música e grava é `PedirMudancas.tsx`.
 import { comEstiloDasLegendas, type ElementoMotion, type Projecto, type TrechoDoBruto } from "../corte/projecto.ts";
-import { comMudo, mudarMusica } from "../corte/musicaDaPeca.ts";
+import { comMudo, faixaDaMusica, mudarMusica } from "../corte/musicaDaPeca.ts";
 import { mudarPeca, tirarPeca } from "../motion/pecas.ts";
 import { comMusicaNova, semMusicaNenhuma, type Lida } from "../ritmo/musicaNova.ts";
 import type { Alternativa } from "./api";
@@ -10,7 +10,7 @@ import { paraLerOCartao, paraLerOTitulo } from "./doObjectivo.ts";
 export type Pronta =
   | { que: "musica"; caminho: string | null }
   | { que: "volume_da_musica"; volume_db: number }
-  /** `onde`: `abertura`, `nome`, `fecho`, `fecho_2` ou o `id` de uma peça. Vazio: tirar. */
+  /** `onde`: `abertura`, `nome`, `fecho`, `fecho_2`, `cartao` (o do fim, inteiro: só vem vazio) ou o `id` de uma peça. Vazio: tirar. */
   | { que: "texto"; onde: string; texto: string }
   | { que: "legendas"; ligadas: boolean }
   | { que: "tamanho_das_legendas"; tamanho_px: number }
@@ -27,6 +27,7 @@ function comTexto(p: Projecto, onde: string, texto: string): Projecto {
     return comElemento(p, onde, { texto, ...(abertura.ligado ? { duracao_ms: Math.max(abertura.duracao_ms, duracao_ms) } : { ligado: true, inicio_ms: 0, duracao_ms }) });
   }
   if (onde === "nome") return comElemento(p, onde, texto ? { texto } : { ligado: false });
+  if (onde === "cartao") return comElemento(p, "fecho", { ligado: false });
   if (onde === "fecho" || onde === "fecho_2") {
     // Um cartão que estava desligado pode ter guardado o que dizia: não volta com ele.
     const linhas = { texto: fecho.ligado ? fecho.texto : "", texto_2: fecho.ligado ? fecho.texto_2 : "", [onde === "fecho" ? "texto" : "texto_2"]: texto };
@@ -35,6 +36,36 @@ function comTexto(p: Projecto, onde: string, texto: string): Projecto {
     return comElemento(p, "fecho", { ...linhas, ligado: true, duracao_ms: fecho.ligado ? Math.max(fecho.duracao_ms, duracao_ms) : duracao_ms });
   }
   return texto ? mudarPeca(p, onde, { texto, por: "davi", desenho: null }) : tirarPeca(p, onde);
+}
+
+/** Como está em `p` o que esta mudança muda, e só isso: o desenho de um texto e o princípio da música mudam sozinhos. */
+function oQueToca(p: Projecto, x: Pronta): unknown {
+  const m = p.motion;
+  const faixa = faixaDaMusica(p);
+  const { ligadas, tamanho_px } = p.legendas.estilo;
+  switch (x.que) {
+    case "musica":
+      return faixa?.musica?.caminho;
+    case "volume_da_musica":
+      return [faixa?.musica?.volume_db, faixa?.mudo];
+    case "texto": {
+      const e = x.onde === "abertura" || x.onde === "nome" ? m[x.onde] : ["fecho", "fecho_2", "cartao"].includes(x.onde) ? m.fecho : m.pecas?.find((y) => y.id === x.onde);
+      return [e?.ligado, x.onde !== "fecho_2" && e?.texto, x.onde !== "fecho" && e?.texto_2];
+    }
+    case "legendas":
+      return ligadas ?? true;
+    case "tamanho_das_legendas":
+      return tamanho_px;
+    default:
+      return null;
+  }
+}
+const CHAMA: Record<string, string> = { musica: "a música", volume_da_musica: "o volume da música", legendas: "as legendas", tamanho_das_legendas: "o tamanho das legendas", abertura: "o título", nome: "o nome", fecho: "o cartão do fim", fecho_2: "o cartão do fim", cartao: "o cartão do fim" };
+
+/** Tira do que se pediu, com o vídeo como estava em `base`, o que entretanto se mudou à mão. `mexidas`: o nome delas. */
+export function semAsMexidas(p: Projecto, base: Projecto, outras: Pronta[]): { ficam: Pronta[]; mexidas: string[] } {
+  const mexida = (x: Pronta) => JSON.stringify(oQueToca(p, x)) !== JSON.stringify(oQueToca(base, x));
+  return { ficam: outras.filter((x) => !mexida(x)), mexidas: [...new Set(outras.filter(mexida).map((x) => CHAMA[x.que === "texto" ? x.onde : x.que] ?? "uma frase"))] };
 }
 
 /** `lida`: a música escolhida, já lida. */

@@ -618,7 +618,7 @@ fn nome_do_som(s: &Projecto) -> Result<String, String> {
     for b in s.brutos.iter().filter(|b| clips.iter().any(|c| c.bruto_id == b.id)) {
         v.push(receita::ficheiro(&ficheiro_do_bruto(b)?));
     }
-    v.extend(musica::musica_do_projecto(s).map(|m| receita::ficheiro(&super::sitios::do_som(&m.caminho))));
+    v.extend(musica::musica_do_projecto(s).map(|m| receita::ficheiro(&super::sitios::deste_som(&m.caminho, m.duracao_ms))));
     v.extend(soltos::nome_da_pista(s));
     // A cópia que sobe ao Drive vai-se escrevendo no projecto: o que conta é o ficheiro que se lê, que já lá está em cima.
     let mut s = s.clone();
@@ -701,6 +701,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     };
     let p_da_imagem = p;
     let p = &que_se_ouve;
+    // O som que se leu mal da outra vez tenta-se de novo: o disco pode já estar bom.
+    receita::tentar_os_maus();
     // Entradas: um -i por bruto usado.
     let mut entradas: Vec<String> = Vec::new();
     let mut ficheiros: Vec<PathBuf> = Vec::new();
@@ -741,6 +743,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         // O som de cada bruto: o tratado, se houver, ou o dele. Sem som, cala-se. As durações são as mesmas da imagem.
         let partes = blocos::dividir(&clips, fps, blocos::BLOCO_MS);
         mal_lido = som_em_blocos(&partes, &som_de, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
+        // Também o que se tratou antes, num ficheiro que está inteiro mas a que falta som.
+        mal_lido = mal_lido.or_else(|| tratados.iter().chain(&ficheiro_da_musica).chain(&pista_dos_sons).find_map(|f| receita::mal_lido(f)));
     }
     // Onde acabam os sons dos brutos, nas entradas de quem mede e mistura.
     let base = if em_blocos { 1 } else { entradas.len() + tratados.len() };
@@ -877,6 +881,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         if !bem {
             return Err(format!("não consegui juntar o som: {}", ultimas(&erros)));
         }
+        let erros = musica_da_peca.map_or(erros.clone(), |m| som::sem_restos(&erros, &[(super::sitios::deste_som(&m.caminho, m.duracao_ms), m.duracao_ms)]));
         let som = match mal_lido.or_else(|| receita::queixa(&erros)) {
             None => som,
             Some(q) => {
@@ -957,8 +962,10 @@ fn juntar(feito: &Feito, som: &str, saida: &Path, cancelar: &AtomicBool) -> Resu
     c.current_dir(&feito.pasta).args(["-hide_banner", "-nostats", "-v", "error", "-y", "-i", som, "-f", "concat", "-i", LISTA_DO_VIDEO]);
     c.args(["-map", "1:v", "-map", "0:a", "-c", "copy", "-movflags", "+faststart"]).arg(std::path::absolute(&parcial.0).map_err(|e| e.to_string())?);
     let (bem, erros) = correr(c, cancelar, &|_| {})?;
-    if !bem {
-        return Err(format!("não consegui juntar o vídeo: {}", ultimas(&erros)));
+    // Se falta um bloco a meio, o ffmpeg salta-o e diz que correu bem.
+    let juntas = if bem { imagens_no_ficheiro(&parcial.0).unwrap_or(0) } else { 0 };
+    if juntas < feito.imagens {
+        return Err(format!("não consegui juntar o vídeo ({juntas} de {} imagens). Exporta outra vez. {}", feito.imagens, ultimas(&erros)));
     }
     let pronto = guardar_pronto(parcial, saida)?;
     if feito.comprido {
@@ -968,6 +975,12 @@ fn juntar(feito: &Feito, som: &str, saida: &Path, cancelar: &AtomicBool) -> Resu
         let _ = std::fs::remove_file(e.path());
     }
     Ok(pronto)
+}
+
+/// Quantas imagens diz o índice de um MP4 que tem: não se lê o vídeo.
+fn imagens_no_ficheiro(f: &Path) -> Option<i64> {
+    let r = ferramentas::comando("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames", "-of", "csv=p=0"]).arg(f).output().ok()?;
+    String::from_utf8_lossy(&r.stdout).trim().trim_end_matches(',').parse().ok()
 }
 
 fn ultimas(erros: &str) -> String {
@@ -1098,6 +1111,8 @@ struct Feito {
     /// Quem leu os brutos.
     lido: String,
     refeitas: usize,
+    /// Quantas tem o vídeo todo.
+    imagens: i64,
     comprido: bool,
     /// O que se leu mal (os brutos, ou o som) e o que o ffmpeg disse.
     queixas: Vec<(String, String)>,
@@ -1109,7 +1124,7 @@ impl Feito {
     }
     fn aviso(&self, outro: Option<String>) -> Option<String> {
         // Só quando de certeza falta imagem ou som; do resto não vale a pena assustar.
-        const FALTA: [&str; 6] = ["Decoding error", "Error during demuxing", "Error submitting packet", "partial file", "Invalid NAL unit size", "camadas de um plano"];
+        const FALTA: [&str; 8] = ["Decoding error", "Error during demuxing", "Error submitting packet", "Input/output error", "partial file", "Invalid NAL unit size", "camadas de um plano", "ficou sem imagens"];
         let mau = self.queixas.iter().find(|(_, q)| FALTA.iter().any(|x| q.contains(x)));
         let mau = mau.map(|(que, _)| format!("Não consegui ler bem {que}: vê se o vídeo tem imagens paradas ou falta de som. Se tiver, vê se o disco está ligado e exporta outra vez."));
         outro.into_iter().chain(mau).reduce(|a, b| format!("{a} {b}"))
@@ -1136,7 +1151,7 @@ impl VideoEmBlocos<'_> {
         let pasta = blocos::preparar(raiz, &self.p.id, &servem, blocos::de_antes(self.clips))?;
         let total: usize = self.partes.iter().map(Bloco::imagens).sum();
         let (mut andadas, mut lista) = (0, Vec::new());
-        let mut feito = Feito { pasta, lido: "já estava feito".into(), refeitas: 0, comprido: blocos::comprido(self.clips), queixas: vec![] };
+        let mut feito = Feito { pasta, lido: "já estava feito".into(), refeitas: 0, imagens: 0, comprido: blocos::comprido(self.clips), queixas: vec![] };
         for (n, (b, mut nome)) in self.partes.iter().zip(servem).enumerate() {
             let ficheiro = feito.pasta.join(&nome);
             if !ficheiro.is_file() {
@@ -1152,7 +1167,9 @@ impl VideoEmBlocos<'_> {
             }
             andadas += b.imagens();
             progresso(andadas as f64 / total as f64);
-            lista.push((nome, (b.imagens() as i64 + self.imagens_do_fecho(n)) as f64 / self.fps));
+            let imagens = b.imagens() as i64 + self.imagens_do_fecho(n);
+            feito.imagens += imagens;
+            lista.push((nome, imagens as f64 / self.fps));
         }
         std::fs::write(feito.pasta.join(LISTA_DO_VIDEO), blocos::lista(&lista)).map_err(|e| e.to_string())?;
         Ok(feito)
@@ -1308,12 +1325,14 @@ impl VideoEmBlocos<'_> {
                 Some((c1, sobras, grandes, motor)) => imagem::ponte::correr(c1, sobras, grandes, gravar, &motor, cancelar, &linha),
                 None => correr(gravar, cancelar, &linha).and_then(|(bem, erros)| if bem { Ok(erros) } else { Err(erros) }),
             };
+            let leu_se_mal = |quantas: String| {
+                let s = self.partes[n].inicio_ms / 1000;
+                Err(format!("o vídeo {} leu-se mal: faltam {quantas}imagens, a partir dos {s} s. Vê se o disco está ligado e se o ficheiro está inteiro, ou troca esse plano.", self.nomes_dos_brutos(n)))
+            };
             match dito {
                 // De um bruto incompleto pode não sair imagem nenhuma, com o ffmpeg a dizer que correu bem: o vídeo ficava parado aí.
-                Ok(_) if gravadas.get() < devidas => {
-                    let ms = self.partes[n].inicio_ms;
-                    Err(format!("o vídeo {} leu-se mal: faltam {} imagens, a partir dos {} s. Vê se o disco está ligado e se o ficheiro está inteiro, ou troca esse plano.", self.nomes_dos_brutos(n), devidas - gravadas.get(), ms / 1000))
-                }
+                Ok(_) if gravadas.get() < devidas => leu_se_mal(format!("{} ", devidas - gravadas.get())),
+                Err(e) if e == imagem::ponte::FALTAM_IMAGENS => leu_se_mal(String::new()),
                 Ok(dito) => Ok((placa::como_se_leu(leitores), receita::queixa(&dito))),
                 Err(e) if e == CANCELADA => Err(e),
                 Err(e) => Err(format!("a exportação falhou ({}): {}", self.cod, ultimas(&e))),

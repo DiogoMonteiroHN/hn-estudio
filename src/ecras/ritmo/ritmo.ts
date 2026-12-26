@@ -125,16 +125,35 @@ export function avisosDasFontes(p: Projecto): string[] {
   return avisos;
 }
 
+interface DeOndeVeio {
+  caminho: string;
+  /** Onde está agora, se mudou de sítio. */
+  mudou_para?: string | null;
+  origem: string | null;
+  licenca: string | null;
+  certificado?: string | null;
+  feito_com_ia: boolean;
+}
+/** O que a biblioteca sabe deste ficheiro. Um que mudou de sítio conhece-se pelos dois caminhos; se houver outro que ficou mesmo neste, ganha esse. */
+export function naBiblioteca<T extends DeOndeVeio>(itens: T[], caminho: string): T | undefined {
+  const sabe = (x: T) => x.origem || x.feito_com_ia;
+  const daqui = itens.filter((x) => x.caminho === caminho);
+  return daqui.find(sabe) ?? itens.find((x) => x.mudou_para === caminho && sabe(x)) ?? daqui[0];
+}
+
 /** Os brutos que vieram da pasta vigiada, com o que o Davi disse deles. Devolve o mesmo projecto se não houver nada a mudar. */
-export function comFontes(p: Projecto, itens: { caminho: string; origem: string | null; licenca: string | null; certificado?: string | null; feito_com_ia: boolean }[]): Projecto {
-  const de = new Map(itens.filter((x) => x.origem || x.feito_com_ia).map((x) => [x.caminho, x]));
+export function comFontes(p: Projecto, itens: DeOndeVeio[]): Projecto {
+  const de = (caminho: string) => {
+    const x = naBiblioteca(itens, caminho);
+    return x && (x.origem || x.feito_com_ia) ? x : undefined;
+  };
   const so = (x: { origem: string | null; licenca: string | null; certificado?: string | null; feito_com_ia?: boolean }) =>
     ({ origem: x.origem, licenca: x.licenca, certificado: x.certificado ?? null, feito_com_ia: x.feito_com_ia ?? false });
   const antes = (p.ritmo.fontes ?? []).map((f) => ({ bruto_id: f.bruto_id, ...so(f) }));
   const ids = new Set(p.brutos.map((b) => b.id));
   const fontes = antes.filter((f) => ids.has(f.bruto_id));
   for (const b of p.brutos) {
-    const x = de.get(b.original.caminho);
+    const x = de(b.original.caminho);
     if (!x) continue;
     const nova = { bruto_id: b.id, ...so(x) };
     const i = fontes.findIndex((f) => f.bruto_id === b.id);
@@ -142,7 +161,7 @@ export function comFontes(p: Projecto, itens: { caminho: string; origem: string 
     else fontes[i] = nova;
   }
   const m = musicaDe(p);
-  const daMusica = so((m && de.get(m.caminho)) || p.ritmo);
+  const daMusica = so((m && de(m.caminho)) || p.ritmo);
   if (JSON.stringify([fontes, daMusica]) === JSON.stringify([antes, so(p.ritmo)])) return p;
   return { ...p, ritmo: { ...p.ritmo, fontes, ...daMusica } };
 }

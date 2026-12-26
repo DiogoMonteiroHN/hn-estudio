@@ -11,6 +11,7 @@ use tauri::Manager;
 
 use super::biblioteca::{self, Item, NoEcra};
 use super::disco;
+use crate::corte::sitios;
 
 /// Um ficheiro parado há menos do que isto (s) pode ainda estar a ser escrito.
 const ASSENTAR_S: u64 = 3;
@@ -77,6 +78,7 @@ pub fn ver(estado: &Path, lista: &Path) -> Result<Vec<Item>, String> {
         let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let mut novos = Vec::new();
         for c in ficheiros(Path::new(pasta)).into_iter().filter(|c| !v.vistos.contains(&biblioteca::id_de(c))) {
+            let _ = sitios::e_este_agora(&c); // se não ficar escrito, tenta-se na próxima volta
             // A data pode vir do site (antiga) ou estar no futuro: só se espera por um ficheiro acabado de escrever.
             let assente = biblioteca::medida(&c).is_some_and(|(tam, s)| tam > 0 && agora.abs_diff(s) >= ASSENTAR_S);
             if !assente {

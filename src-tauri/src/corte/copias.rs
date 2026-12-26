@@ -183,12 +183,17 @@ fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
     (curva, curva.and(b.media.cor.gamut.as_deref()))
 }
 
+/// O tamanho e a data (s) de um bruto, sem ir ao disco dele. Num ficheiro que mudou de disco, a data é a do que se achou: é com ela que as cópias
+/// dele se fizeram.
+fn guardados(b: &Bruto) -> (u64, u64) {
+    let data = sitios::data_de(&b.original.caminho, b.original.tamanho_bytes);
+    (b.original.tamanho_bytes, data.unwrap_or_else(|| segundos_de(b.original.modificado_em.as_deref())))
+}
+
 /// Chave da cópia de um bruto, e se o original está no disco. A ler da cópia comprimida, a chave é a do original
 /// guardado no projecto: no caminho dele pode estar outro vídeo.
 pub(crate) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
-    // Num ficheiro que mudou de disco, a data é a do que se achou: é com ela que as cópias dele se fizeram.
-    let data = sitios::data_de(&b.original.caminho, b.original.tamanho_bytes).unwrap_or_else(|| segundos_de(b.original.modificado_em.as_deref()));
-    let guardado = (b.original.tamanho_bytes, data);
+    let guardado = guardados(b);
     let (tamanho, modificado, no_disco) = match arquivo::fonte(b) {
         Ok(arquivo::Fonte::Original(f)) => tamanho_e_data(&f, guardado),
         _ => (guardado.0, guardado.1, false),
@@ -200,7 +205,9 @@ pub(crate) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
 /// O nome (sem «.mp4») da cópia leve. A conversão do S-Log3 conta à parte da chave: quando muda, refaz-se a cópia, e não o que se tirou do bruto e
 /// não depende dela (as camadas, o som).
 fn nome(b: &Bruto) -> String {
-    let k = chave_do_bruto(b).0;
+    com_a_cor(b, chave_do_bruto(b).0)
+}
+fn com_a_cor(b: &Bruto, k: String) -> String {
     if cor_do_bruto(b).0.is_some() { format!("{k}-cor{}", cor::VERSAO) } else { k }
 }
 
@@ -338,6 +345,13 @@ pub fn ja_feita(pasta_cache: &Path, b: &Bruto) -> Option<PathBuf> {
     nomes_que_servem(b).into_iter().map(|n| pasta_cache.join(n)).find(|c| c.is_file())
 }
 
+/// Já se sabe que este bruto não se encontra: há cópia dele? Não volta a perguntar ao disco, que pode levar muitos segundos a dizer que não está.
+pub(super) fn ha_do_que_falta(pasta_cache: &Path, b: &Bruto) -> bool {
+    let ((tamanho, data), (curva, gamut)) = (guardados(b), cor_do_bruto(b));
+    let k = chave(&b.original.caminho, tamanho, data, curva, gamut);
+    [com_a_cor(b, k.clone()), k].iter().any(|n| pasta_cache.join(format!("{n}.mp4")).is_file())
+}
+
 /// Um ficheiro .mp4 da pasta das cópias (nunca pastas nem atalhos).
 struct Ficheiro {
     nome: String,
@@ -377,7 +391,7 @@ pub(crate) fn marcar_uso(ficheiro: &Path) {
 pub fn nomes_do_projecto(p: &Projecto) -> HashSet<String> {
     let brutos = p.brutos.iter().flat_map(nomes_que_servem);
     let musicas = p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()).map(|m| {
-        let (tamanho, modificado, _) = tamanho_e_data(&sitios::do_som(&m.caminho), (0, 0));
+        let (tamanho, modificado, _) = tamanho_e_data(&sitios::deste_som(&m.caminho, m.duracao_ms), (0, 0));
         format!("musica-{}.mp4", chave(&m.caminho, tamanho, modificado, None, None))
     });
     brutos.chain(musicas).chain(super::sons::nome_da_pista(p)).collect()
@@ -401,6 +415,7 @@ pub fn arrumar(pasta_cache: &Path, tecto: u64, em_uso: &HashSet<String>, agora: 
         if livre.is_err() || fs::remove_file(&f.caminho).is_err() {
             return false; // no Windows, um ficheiro aberto não se deixa apagar: fica para a próxima
         }
+        let _ = fs::remove_file(f.caminho.with_extension("txt")); // o que o ffmpeg disse de um que se leu mal
         feito.apagadas += 1;
         feito.libertados += f.bytes;
         true
@@ -474,11 +489,15 @@ pub async fn corte_copias_arrumar(app: tauri::AppHandle, projecto: Projecto) -> 
 #[tauri::command]
 pub fn corte_copias_limpar(app: tauri::AppHandle) -> Result<u64, String> {
     let p = pasta(&app)?;
-    let (bytes, _) = medir(&p);
-    if p.is_dir() {
-        fs::remove_dir_all(&p).map_err(|e| format!("não consegui limpar a cache: {e}"))?;
-    }
-    Ok(bytes)
+    // As partes do vídeo que está a exportar também estão aqui.
+    super::comandos::sem_exportar(|| {
+        let (bytes, _) = medir(&p);
+        if p.is_dir() {
+            fs::remove_dir_all(&p).map_err(|e| format!("não consegui limpar a cache: {e}"))?;
+        }
+        Ok(bytes)
+    })
+    .unwrap_or_else(|| Err("está um vídeo a exportar: espera que acabe, ou cancela-o".into()))
 }
 
 #[cfg(test)]

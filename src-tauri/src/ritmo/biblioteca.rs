@@ -158,10 +158,18 @@ pub struct NoEcra {
     #[serde(flatten)]
     pub item: Item,
     pub existe: bool,
+    /// Onde está agora, se mudou de sítio: quem o importar de lá é o mesmo ficheiro, com a mesma origem e a mesma licença.
+    pub mudou_para: Option<String>,
 }
 
 pub fn para_o_ecra(v: Vec<Item>) -> Vec<NoEcra> {
-    v.into_iter().map(|item| NoEcra { existe: sitios::do_som(&item.caminho).is_file(), item }).collect()
+    let onde = |x: &Item| sitios::de(&x.caminho, x.tamanho).unwrap_or_else(|| sitios::do_som(&x.caminho));
+    v.into_iter()
+        .map(|item| {
+            let f = onde(&item);
+            NoEcra { existe: f.is_file(), mudou_para: (f != Path::new(&item.caminho)).then(|| f.to_string_lossy().into_owned()), item }
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -185,6 +193,7 @@ pub async fn biblioteca_juntar(app: tauri::AppHandle, caminho: String) -> Result
     let f = ficheiro(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let c = Path::new(&caminho);
+        sitios::e_este_agora(c)?;
         let item = ler_item(c)?;
         let musica = item.tipo == Tipo::Musica;
         let mut v = juntar(&f, vec![item])?;

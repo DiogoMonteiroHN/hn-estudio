@@ -170,8 +170,20 @@ fn exportar_uma_peca() {
     }
     if let Ok(f) = std::env::var("HN_GUARDAR") {
         let tmp = std::env::temp_dir().join(format!("hn-peca-{}", projecto::novo_id()));
-        let r = exportar::exportar(&p, Path::new(&f), &tmp, None, &AtomicBool::new(false), &|_| {}).unwrap();
-        println!("ENSAIO {} ms, {:?}", r.duracao_ms, r.aviso);
+        let fazer = |que: &str, p: &projecto::Projecto, f: &str| {
+            let comeco = std::time::Instant::now();
+            let r = exportar::exportar(p, Path::new(f), &tmp, None, &AtomicBool::new(false), &|_| {}).unwrap();
+            println!("ENSAIO {que}: {} ms de vídeo em {:.1} s, refeitas {} de {}, {} {:?}", r.duracao_ms, comeco.elapsed().as_secs_f64(), r.refeitas, r.partes, r.feito_por, r.aviso);
+        };
+        fazer("de raiz", &p, &f);
+        // Com `HN_OUTRA_VEZ`, mede o que se poupa: tal e qual, e depois com outro bocado no último plano.
+        if std::env::var("HN_OUTRA_VEZ").is_ok() {
+            fazer("igual", &p, &format!("{f}.igual.mp4"));
+            let mut q = p.clone();
+            let c = q.linha_do_tempo.faixas.iter_mut().find(|x| x.tipo == projecto::TipoFaixa::Video).and_then(|x| x.clips.last_mut()).unwrap();
+            (c.entrada_ms, c.saida_ms) = (c.entrada_ms + 100, c.saida_ms + 100);
+            fazer("um plano mudado", &q, &format!("{f}.mudado.mp4"));
+        }
         let _ = std::fs::remove_dir_all(tmp);
     }
 }

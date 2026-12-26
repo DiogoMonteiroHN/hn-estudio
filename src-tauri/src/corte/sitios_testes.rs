@@ -194,12 +194,19 @@ fn a_musica_que_mudou_de_disco_ouve_se() {
 
 #[test]
 fn um_disco_que_nao_responde_nao_prende_os_outros() {
-    let v = vec![("d:/x".to_string(), 900), ("e:/x".to_string(), 0), ("e:/y".to_string(), 0)];
-    let r = a_cada_disco(v, Duration::from_millis(300), |ms: u64| {
-        std::thread::sleep(Duration::from_millis(ms));
-        ms
-    });
-    assert_eq!(r, [None, Some(0), Some(0)]);
+    let a = |c: &str, ms: u64| (c.to_string(), ms);
+    let ver = |v, prazo: fn(&str) -> Duration| {
+        a_cada_disco(v, prazo, |ms: u64| {
+            std::thread::sleep(Duration::from_millis(ms));
+            ms
+        })
+    };
+    let curto = |_: &str| Duration::from_millis(300);
+    assert_eq!(ver(vec![a("d:/x", 900), a("e:/x", 0), a("e:/y", 0)], curto), [None, Some(0), Some(0)]);
+    // Lento, mas a responder: conta desde a última resposta.
+    assert_eq!(ver(vec![a("d:/x", 200), a("d:/y", 200), a("d:/z", 200)], curto), [Some(200); 3]);
+    // Um disco externo a acordar tem mais tempo do que um de rede.
+    assert_eq!(ver(vec![a("d:/x", 600), a("//nas/x", 1500)], |d| Duration::from_millis(if d == "d:" { 1000 } else { 100 })), [Some(600), None]);
 }
 
 /// Exportar por cima do original apagava-o: a trava vale também para o sítio onde ele está agora.
@@ -216,5 +223,85 @@ fn nao_se_exporta_por_cima_do_que_mudou_de_disco() {
     let e = super::super::exportar::exportar(&x, &f, &p.join("tmp"), None, &std::sync::atomic::AtomicBool::new(false), &|_| {}).unwrap_err();
     assert!(e.contains("é o bruto C0001.MP4"), "{e}");
     assert_eq!(std::fs::read(&f).unwrap(), b"um video");
+    std::fs::remove_dir_all(p).unwrap();
+}
+
+/// Escolher uma música que ficou no caminho de outra já ligada a outro sítio dava a antiga, sem uma palavra.
+#[test]
+fn a_musica_nova_no_caminho_de_uma_que_mudou_e_a_nova() {
+    let p = pasta();
+    let (velho, novo) = (p.join("d/Leve.wav"), p.join("e/Leve.wav"));
+    escrever(&novo, b"a de antes", DATA);
+    let c = velho.to_string_lossy().into_owned();
+    ligar(&[(c.clone(), novo.clone())]).unwrap();
+    e_este_agora(&velho).unwrap();
+    assert_eq!(do_som(&c), novo, "ainda lá não está nada");
+    escrever(&velho, b"outra", DATA);
+    e_este_agora(&velho).unwrap();
+    assert_eq!(do_som(&c), velho);
+    // Um vídeo conhece-se também pelo tamanho: o que mudou continua no sítio dele.
+    assert_eq!(de(&c, 10), Some(novo));
+    std::fs::remove_dir_all(p).unwrap();
+}
+
+/// E a peça que já usava a antiga continua com a antiga: das duas com este caminho, é a que dura o mesmo.
+#[test]
+fn a_peca_de_antes_fica_com_a_musica_dela() {
+    let p = pasta();
+    let (velho, novo) = (p.join("d/Leve.wav"), p.join("e/Leve.wav"));
+    let tom = |f: &Path, s: u32| {
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        assert!(std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("sine=d={s}")]).arg(f).status().unwrap().success());
+    };
+    tom(&novo, 3);
+    let c = velho.to_string_lossy().into_owned();
+    ligar(&[(c.clone(), novo.clone())]).unwrap();
+    tom(&velho, 5);
+    e_este_agora(&velho).unwrap();
+    assert_eq!((deste_som(&c, 3000), deste_som(&c, 5000)), (novo.clone(), velho));
+    // O disco da antiga desligou-se: falta ela, e não se toca a outra.
+    std::fs::remove_file(&novo).unwrap();
+    assert_eq!(deste_som(&c, 3000), novo);
+    std::fs::remove_dir_all(p).unwrap();
+}
+
+/// Com o NAS desligado, começar por ele gastava o tempo todo e não se chegava ao disco daqui.
+#[test]
+fn o_que_foi_para_um_disco_de_rede_ve_se_no_fim() {
+    let p = pasta();
+    let (na_rede, ao_pe) = (p.join("nas/C0001.MP4"), p.join("C0001.MP4"));
+    escrever(&na_rede, b"um video", DATA);
+    escrever(&ao_pe, b"um video", DATA);
+    let c = antigo("C0001.MP4");
+    let falta = [Falta::Bruto(Box::new(bruto(&c, &ao_pe, true)))];
+    let mudou = vec![mudanca(&c, &na_rede.to_string_lossy()).unwrap()];
+    let achar = |de_rede: &str| {
+        let (dizer, ouvir) = mpsc::channel();
+        nos_sitios_obvios(&falta, &[vec![], vec![de_rede.into()]], mudou.clone(), &p, &dizer);
+        ouvir.try_recv().unwrap().unwrap().1
+    };
+    assert_eq!((achar("z:"), achar("")), (na_rede.clone(), ao_pe.clone()));
+    // Achou-se tarde de mais: fica apontado para a próxima vez.
+    let (dizer, _) = mpsc::channel(); // já ninguém ouve
+    nos_sitios_obvios(&falta, &Default::default(), vec![], &p, &dizer);
+    assert_eq!(de(&c, 8), Some(ao_pe));
+    std::fs::remove_dir_all(p).unwrap();
+}
+
+/// Do que já se sabe que falta, vê-se se há cópia sem voltar ao disco dele: os nomes têm de ser os mesmos.
+#[test]
+fn a_copia_do_que_falta_acha_se_sem_ir_ao_disco_dele() {
+    use super::super::copias::{ha_do_que_falta, ja_feita};
+    let p = pasta();
+    let f = p.join("C0001.MP4");
+    escrever(&f, b"um video", DATA);
+    for curva in ["rec709", "s-log3"] {
+        let mut b = bruto(&antigo("C0001.MP4"), &f, true);
+        b.media.cor.curva = Some(curva.into());
+        assert!(!ha_do_que_falta(&p, &b) && ja_feita(&p, &b).is_none());
+        let k = super::super::copias::chave_do_bruto(&b).0;
+        std::fs::write(p.join(format!("{k}.mp4")), b"x").unwrap();
+        assert!(ha_do_que_falta(&p, &b) && ja_feita(&p, &b).is_some(), "{curva}");
+    }
     std::fs::remove_dir_all(p).unwrap();
 }

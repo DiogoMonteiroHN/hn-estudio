@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { andarNoHistorico, fatiaDe, HISTORICO_VAZIO, registar } from "../src/ecras/corte/edicao.ts";
 import { comContagem, comMusicaNova, semMusicaNenhuma, type Lida } from "../src/ecras/ritmo/musicaNova.ts";
-import { comFontes, musicaDe } from "../src/ecras/ritmo/ritmo.ts";
+import { comFontes, musicaDe, naBiblioteca } from "../src/ecras/ritmo/ritmo.ts";
 
 type Projecto = Parameters<typeof comMusicaNova>[0];
 const musica = (caminho: string, x = {}) => ({ caminho, nome: caminho.slice(1), duracao_ms: 60_000, inicio_no_ficheiro_ms: 0, entrada_ms: 1000, saida_ms: 2000, volume_db: -10, baixar_db: 12, subir_db: 8, ...x });
@@ -40,6 +40,17 @@ test("a música nova entra com as batidas, a licença dela e o volume que se tin
   assert.equal("onda" in r, false);
   // Quem vigia a biblioteca não tem mais nada a escrever: fora do passo, apagava o «Desfazer».
   assert.equal(comFontes(q, [item("/nova.mp3")]), q);
+});
+
+test("a que mudou de disco, escolhida no sítio novo, leva logo a licença dela, e desfaz-se", () => {
+  // Escolhida outra vez no sítio novo, entra na biblioteca como se fosse outra, de que não se sabe nada.
+  const itens = [item("/nova.mp3", { origem: null, licenca: null, certificado: null }), item("/d/nova.mp3", { mudou_para: "/nova.mp3" })];
+  const antes = projecto({ ritmo: { origem: null, licenca: null, feito_com_ia: false } });
+  const depois = comMusicaNova(antes, lida("/nova.mp3", { item: naBiblioteca(itens, "/nova.mp3") }));
+  assert.equal(depois.ritmo.licenca, "L-2");
+  assert.equal(comFontes(depois, itens), depois);
+  const h = registar(HISTORICO_VAZIO, { nome: "Trocar a música", antes: fatiaDe(antes), depois: fatiaDe(depois) });
+  assert.deepEqual(andarNoHistorico(depois, h, "desfazer")!.p.ritmo, antes.ritmo);
 });
 
 test("de uma música de que não se sabe nada, não fica a licença da outra", () => {

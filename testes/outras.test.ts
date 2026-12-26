@@ -1,7 +1,7 @@
 // «Pedir mudanças» com música, textos e legendas: o que a IA devolve, posto no vídeo com o que os botões já usam.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comOutras, trechoPara } from "../src/ecras/ia/outras.ts";
+import { comOutras, semAsMexidas, trechoPara } from "../src/ecras/ia/outras.ts";
 import type { Lida } from "../src/ecras/ritmo/musicaNova.ts";
 
 type Projecto = Parameters<typeof comOutras>[0];
@@ -62,4 +62,24 @@ test("o plano pedido entra pelo trecho que o editor já propunha, ou à volta da
   assert.deepEqual(trechoPara([], quer, [2000, 2000]), { trecho: t(10_000, 12_000), viu: "Flor" });
   assert.deepEqual(trechoPara([], quer, [1500, 4000])!.trecho, t(8000, 12_000));
   assert.equal(trechoPara([], quer, [7000, 7000]), null);
+});
+
+test("o cartão do fim inteiro sai com as duas linhas", () => {
+  const q = comOutras(projecto({ fecho: elemento({ ligado: true, texto: "a", texto_2: "b" }) }), [texto("cartao", "")], null).motion.fecho;
+  assert.deepEqual([q.ligado, q.texto_2], [false, "b"], "o que dizia fica para o «Desfazer»");
+});
+
+test("o que se mudou à mão enquanto a IA pensava fica como está; o que muda sozinho não conta", () => {
+  const base = projecto();
+  const pedido: Parameters<typeof comOutras>[1] = [texto("abertura", "Novo"), texto("fecho", "x"), texto("f1", "Seca já"), { que: "musica", caminho: "/nova.mp3" }, { que: "volume_da_musica", volume_db: -5 }, { que: "legendas", ligadas: false }];
+  const como = (p: Projecto) => semAsMexidas(p, base, pedido);
+  // O desenho, a duração do título e o princípio da música acertam-se em segundo plano.
+  const desenhado = projecto({ abertura: elemento({ desenho: "novo", imagem: "/t.png" }) });
+  desenhado.linha_do_tempo.faixas[1].musica!.inicio_no_ficheiro_ms = 900;
+  assert.deepEqual([como(desenhado).ficam.length, como(desenhado).mexidas], [6, []]);
+  const mexido = projecto({ abertura: elemento({ ligado: true, texto: "À mão" }), pecas: [] });
+  mexido.linha_do_tempo.faixas[1].musica!.volume_db = -20;
+  const { ficam, mexidas } = como(mexido);
+  assert.deepEqual([ficam.map((x) => x.que), mexidas], [["texto", "musica", "legendas"], ["o título", "uma frase", "o volume da música"]]);
+  assert.equal(comOutras(mexido, ficam, null).motion.abertura.texto, "À mão");
 });

@@ -41,10 +41,12 @@ export function procurarSozinho(p: Projecto, caminho: string): Promise<Procura |
   const ja = sozinhas.get(p.id);
   if (ja) return ja;
   if (ver(p.id).aProcurar) return Promise.resolve(ver(p.id).procura);
+  const antes = ver(p.id).procura;
   const esta = brutosProcurar(p, caminho, null)
     .then((r) => {
-      // O que se respondeu entretanto numa pasta é mais novo do que isto.
       const { aProcurar, procura } = ver(p.id);
+      // O que se respondeu entretanto numa pasta é mais novo do que isto.
+      if (procura !== antes) return procura;
       if (!aProcurar) comResposta(p.id, r, semFonte(r) === semFonte(procura) ? {} : { naPasta: null });
       return r;
     })
@@ -57,18 +59,23 @@ export function procurarSozinho(p: Projecto, caminho: string): Promise<Procura |
   return esta;
 }
 
-/** Procura o que falta numa pasta; sem `pasta`, pergunta qual. */
-export async function procurarNumaPasta(p: Projecto, caminho: string, pasta?: string) {
+/** Procura o que falta numa pasta; sem `pasta`, pergunta qual. `null` = não se chegou a procurar. */
+export async function procurarNumaPasta(p: Projecto, caminho: string, pasta?: string): Promise<Procura | null> {
   const { id } = p;
-  if (ver(id).aProcurar) return;
+  if (ver(id).aProcurar) return null;
   mudar(id, { aProcurar: true, erro: null });
   try {
     const qual = pasta ?? (await testeGanchos()).pasta ?? (await open({ directory: true, title: "Em que pasta estão?" })); // o gancho é só dos testes
-    if (typeof qual !== "string") return mudar(id, { aProcurar: false });
+    if (typeof qual !== "string") {
+      mudar(id, { aProcurar: false });
+      return null;
+    }
     const r = await brutosProcurar(p, caminho, qual);
     comResposta(id, r, { aProcurar: false, naPasta: { ligados: r.ligados, parou: r.parou } });
+    return r;
   } catch (e) {
     mudar(id, { aProcurar: false, erro: String(e) });
+    return null;
   }
 }
 

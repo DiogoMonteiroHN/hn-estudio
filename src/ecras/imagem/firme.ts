@@ -47,6 +47,10 @@ export const porMedir = (p: Projecto, planos: { clips: Clip[]; visto: Clip }[]) 
     return visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS && !medidas.every((e) => e && e.qualidade === "boa" && cobreOPlano(e, visto));
   });
 
+/** O que se vê, e não o que se ouve: um plano por cima da voz muda de bocado sem que a fala mexa. */
+const jaSeVia = (antes: Projecto, id: string, { bruto_id, entrada_ms, saida_ms }: Clip) =>
+  imagensSeguidas(antes).some((x) => x.clips.some((c) => c.id === id) && x.visto.bruto_id === bruto_id && x.visto.entrada_ms <= entrada_ms && x.visto.saida_ms >= saida_ms);
+
 /**
  * Os que cresceram desde `antes` para fora do que se mediu (destapou-se quem fala): o resto ficava a tremer. Só os que estão estabilizados, ou que
  * a IA viu e não tremiam; um plano por medir continua por medir.
@@ -54,7 +58,7 @@ export const porMedir = (p: Projecto, planos: { clips: Clip[]; visto: Clip }[]) 
 export const cresceram = (antes: Projecto, p: Projecto): { clip_id: string; visto: Clip; e: Estabilizacao }[] =>
   imagensSeguidas(p).flatMap(({ clips: [c], visto }) => {
     const e = medidaDe(imagemDoClip(p, c.id), visto);
-    if (!e || cobreOPlano(e, visto) || clipsDeVideo(antes).some((x) => x.id === c.id && x.entrada_ms <= c.entrada_ms && x.saida_ms >= c.saida_ms)) return [];
+    if (!e || cobreOPlano(e, visto) || jaSeVia(antes, c.id, visto)) return [];
     return e.ligada || (e.por === "ia" && visto.saida_ms - visto.entrada_ms <= MAXIMO_EM_TODOS_MS) ? [{ clip_id: c.id, visto, e }] : [];
   });
 /** Com a medida nova. O que o Davi escolheu fica; o que a IA escolheu escolhe-se outra vez. */

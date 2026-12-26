@@ -11,7 +11,7 @@ import { comImagem, imagemDoClip } from "../imagem/doClip";
 import { comEstesFirmes, medirOsQueCresceram } from "../imagem/estabilizarPlanos";
 import type { NoMontar } from "../montar/contexto";
 import { iaPorCimaPor, iaRecortar } from "./api";
-import { avisosDaTroca } from "./avisosDaTroca";
+import { avisosDaTroca, trazFala } from "./avisosDaTroca";
 import { comRecortes } from "./enquadrarPlanos";
 import { fichaDe } from "./fichas";
 import { comPostos } from "./passagens";
@@ -92,7 +92,13 @@ const noLugar = (p: Projecto, q: Projecto, clipId: string): Feita => (q === p ? 
 
 export const trocarEAcertar = (m: Onde, clipId: string, novo: TrechoDoBruto) => mudar(m, "Trocar o plano", (p) => noLugar(p, trocarPlano(p, clipId, novo), clipId));
 
-export const deslizarEAcertar = (m: Onde, clipId: string, ms: number) => mudar(m, "Usar outro bocado do plano", (p) => noLugar(p, deslizar(p, clipId, ms), clipId));
+export const deslizarEAcertar = (m: Onde, clipId: string, ms: number) =>
+  mudar(m, "Usar outro bocado do plano", (p) => {
+    const q = deslizar(p, clipId, ms);
+    if (q === p) throw new Error("para esse lado não há mais nada livre");
+    if (trazFala(p, q, clipId)) throw new Error("nesse bocado ouve-se alguém a falar. Escolhe outro");
+    return noLugar(p, q, clipId);
+  });
 
 /** Por cima de quem fala, a partir de `aosMs` do vídeo: a voz fica, e a cara volta a seguir. */
 export const taparEAcertar = (m: Onde, clipId: string, aosMs: number, novo: TrechoDoBruto, viu: string) =>

@@ -6,7 +6,7 @@ import { alterarProjecto, type Musica } from "../corte/projecto";
 import { bibliotecaLer, receitasLer, ritmoContar, ritmoEntrada } from "./api";
 import { ePublicidade } from "../imagem/acabamento";
 import { comContagem, type Lida } from "./musicaNova";
-import { contadas, musicaDe } from "./ritmo";
+import { contadas, musicaDe, naBiblioteca } from "./ritmo";
 
 /** Tudo o que é preciso para pôr esta música no vídeo. Só falha se ela não se conseguir abrir. */
 export async function lerMusica(caminho: string): Promise<Lida> {
@@ -16,7 +16,7 @@ export async function lerMusica(caminho: string): Promise<Lida> {
     bibliotecaLer().catch(() => []),
     receitasLer().catch(() => []),
   ]);
-  return { musica, contagem, item: itens.find((x) => x.caminho === caminho) ?? null, receitas };
+  return { musica, contagem, item: naBiblioteca(itens, caminho) ?? null, receitas };
 }
 
 /**
@@ -26,7 +26,7 @@ export async function lerMusica(caminho: string): Promise<Lida> {
  */
 export async function guardarContagem(ficheiro: string, id: string, caminho: string, soContar: boolean): Promise<boolean> {
   const contagem = await ritmoContar(caminho);
-  const item = (await bibliotecaLer().catch(() => [])).find((x) => x.caminho === caminho) ?? null;
+  const item = naBiblioteca(await bibliotecaLer().catch(() => []), caminho) ?? null;
   const receitas = await receitasLer().catch(() => []);
   let ligar = false;
   const p = await alterarProjecto(ficheiro, id, (p) => {

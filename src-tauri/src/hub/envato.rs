@@ -340,6 +340,7 @@ async fn descarregar(http: &reqwest::Client, url: Url, destino: &Path, maximo: u
 
 /// Entra na biblioteca como o que vem da pasta vigiada, mas já com as respostas dadas.
 fn juntar_a_biblioteca(lista: &Path, caminho: &Path, f: &FicheiroDaEnvato, certificado: Option<String>) -> Result<(), String> {
+    crate::corte::sitios::e_este_agora(caminho)?;
     let item = biblioteca::ler_item(caminho)?;
     let musica = item.tipo == Tipo::Musica;
     let origem = Some("envato".to_string());

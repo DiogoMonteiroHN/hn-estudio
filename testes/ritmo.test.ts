@@ -108,6 +108,10 @@ test("avisa da licença por escrever e da imagem feita com IA, só do que está 
   assert.match(avisos[0], /«Social» do Artlist, que não cobre anúncios pagos/);
   assert.match(avisos[1], /imagem feita com IA \(«Neve»\).*rótulo/);
   assert.equal(r.comFontes(q, itens), q, "sem nada a mudar devolve o mesmo projecto");
+  // Importado do sítio para onde mudou: continua a ser o mesmo, com o rótulo de IA.
+  const mudou = { ...p, brutos: [{ ...p.brutos[0], original: { caminho: "/e/Neve.mp4" } }] };
+  assert.equal(r.comFontes(mudou, [{ ...itens[0], mudou_para: "/e/Neve.mp4" }]).ritmo.fontes[0].feito_com_ia, true);
+  assert.equal(r.comFontes(p, [{ ...itens[0], caminho: "/x.mp4", origem: "outra", mudou_para: "/d/Neve.mp4" }, itens[0]]).ritmo.fontes[0].origem, "artlist", "o que lá está agora ganha");
   // Saiu um bruto do projecto: a fonte dele também.
   assert.deepEqual(r.comFontes({ ...q, brutos: [q.brutos[0]] }, itens).ritmo.fontes.map((f: any) => f.bruto_id), ["a"]);
   // Com a música em mudo não há licença a pedir.

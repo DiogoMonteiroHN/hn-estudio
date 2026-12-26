@@ -471,6 +471,7 @@ function Regua(props: {
 
 function Cache({ copias, largar }: { copias: ReturnType<typeof useCopias>; largar: () => void }) {
   const { cache, ocupado, limpar } = copias;
+  const [erro, setErro] = useState<string | null>(null);
   if (!cache || cache.copias === 0) return null;
   return (
     <details className="mut visor-cache" title={cache.pasta}>
@@ -482,11 +483,13 @@ function Cache({ copias, largar }: { copias: ReturnType<typeof useCopias>; larga
         title="Apaga as cópias de todos os projectos; os originais não se tocam. As deste projecto voltam a fazer-se."
         onClick={() => {
           largar();
-          void limpar();
+          setErro(null);
+          limpar().catch((e) => setErro(String(e)));
         }}
       >
         Limpar
       </Botao>
+      {erro && <span role="status">Não limpei: {erro}.</span>}
     </details>
   );
 }

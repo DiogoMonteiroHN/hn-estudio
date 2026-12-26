@@ -38,6 +38,8 @@ export interface ItemDaBiblioteca {
   /** De onde parece ter vindo. */
   palpite: string | null;
   existe: boolean;
+  /** Onde está agora, se mudou de sítio. */
+  mudou_para?: string | null;
 }
 export type RespostaDaOrigem = Pick<ItemDaBiblioteca, "origem" | "licenca" | "feito_com_ia">;
 export const bibliotecaLer = () => invoke<ItemDaBiblioteca[]>("biblioteca_ler");

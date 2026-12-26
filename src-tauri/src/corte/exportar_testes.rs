@@ -275,3 +275,112 @@ fn a_voz_que_se_quis_ouvir_ouve_se() {
     assert!(ouvida > calada * 20.0, "{calada:.3} → {ouvida:.3}");
     std::fs::remove_dir_all(d).unwrap();
 }
+
+fn com_o_indice_no_principio(b: &mut Bruto, nome: &Path) -> Vec<u8> {
+    ff(&["-i", &b.original.caminho, "-c:v", "libx264", "-g", "25", "-c:a", "copy", "-movflags", "+faststart", nome.to_str().unwrap()]);
+    b.original.caminho = nome.to_string_lossy().into();
+    std::fs::read(nome).unwrap()
+}
+
+fn planos(quais: &[(i64, i64)]) -> Vec<Clip> {
+    let mut posicao_ms = 0;
+    quais.iter().enumerate().map(|(i, (de, ate))| {
+        let c = Clip { id: format!("c{i}"), bruto_id: "b".into(), entrada_ms: *de, saida_ms: *ate, posicao_ms, velocidade: 1.0, cor: None, camara: None, por_cima: None };
+        posicao_ms += ate - de;
+        c
+    }).collect()
+}
+
+/// Falta um bloco a meio (alguém limpou a cache): o ffmpeg salta-o e diz que correu bem. Não pode sair um vídeo cortado.
+#[test]
+fn sem_um_dos_blocos_nao_ha_video() {
+    let d = pasta("bloco-a-menos");
+    let Some(b) = bruto_de_teste(&d, 25, 16) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let mut p = novo("x", None);
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
+    p.brutos.push(b);
+    p.linha_do_tempo.faixas[0].clips = planos(&[(0, 5000), (5100, 10_100), (10_200, 14_200)]);
+    let (nao, sons, f) = (AtomicBool::new(false), d.join("sons"), d.join("x.mp4"));
+    assert_eq!(exportar_com(&p, &f, &d.join("tmp"), &sons, None, &nao, &|_| {}).unwrap().partes, 4);
+    let feita = std::fs::read_dir(sons.join(blocos::PASTA)).unwrap().next().unwrap().unwrap().path();
+    let lista = std::fs::read_to_string(feita.join(LISTA_DO_VIDEO)).unwrap();
+    let ficheiros: Vec<&str> = lista.lines().filter_map(|l| l.strip_prefix("file ")).collect();
+    let som = std::fs::read_dir(&feita).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.starts_with(SOM_GUARDADO)).unwrap();
+    let feito = Feito { pasta: feita.clone(), lido: String::new(), refeitas: 0, imagens: 350, comprido: false, queixas: vec![] };
+    juntar(&feito, &som, &d.join("inteiro.mp4"), &nao).unwrap();
+    std::fs::remove_file(feita.join(ficheiros[1])).unwrap();
+    let e = juntar(&feito, &som, &d.join("cortado.mp4"), &nao).unwrap_err();
+    assert!(e.contains(" de 350 imagens"), "{e}");
+    assert!(!d.join("cortado.mp4").exists());
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// As imagens do ficheiro são a soma das dos blocos, em qualquer cadência: contar a mais recusava um vídeo bom.
+#[test]
+fn a_qualquer_cadencia_juntam_se_as_imagens_todas() {
+    let d = pasta("cadencias");
+    let Some(b) = bruto_de_teste(&d, 25, 12) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let mut p = novo("x", None);
+    p.brutos.push(b);
+    p.linha_do_tempo.faixas[0].clips = planos(&[(0, 5013), (5100, 10_107), (10_200, 11_250)]);
+    for fps in [24_000.0 / 1001.0, 24.0, 30_000.0 / 1001.0, 30.0, 50.0, 60_000.0 / 1001.0, 60.0] {
+        (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, fps);
+        let f = d.join("x.mp4");
+        let r = exportar_com(&p, &f, &d.join("tmp"), &d.join("sons"), None, &AtomicBool::new(false), &|_| {}).unwrap_or_else(|e| panic!("{fps}: {e}"));
+        let (quantas, devidas) = (imagens_no_ficheiro(&f).unwrap(), 11.07 * fps);
+        assert!((quantas as f64 - devidas).abs() <= 2.0 && r.partes == 4, "{fps}: {quantas} de {devidas:.1}, {} partes", r.partes);
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Com a voz tratada, o som do bruto passa por um ficheiro da cache. Se se leu mal, esse está inteiro e a ele falta a voz: tem de se
+/// dizer, e de se tentar outra vez.
+#[test]
+fn a_voz_tratada_que_se_leu_mal_volta_a_fazer_se() {
+    let d = pasta("voz-mal-lida");
+    let Some(mut b) = bruto_de_teste(&d, 25, 12) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let f = d.join("voz.mp4");
+    let bytes = com_o_indice_no_principio(&mut b, &f);
+    std::fs::write(&f, &bytes[..bytes.len() / 2]).unwrap();
+    let mut p = novo("x", None);
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
+    p.som.voz = crate::projecto::Pista { eq: [3.0, 0.0, 0.0, 0.0], ..Default::default() };
+    p.brutos.push(b);
+    p.linha_do_tempo.faixas[0].clips = planos(&[(0, 2000)]);
+    let sons = d.join("sons");
+    let fazer = || exportar_com(&p, &d.join("x.mp4"), &d.join("tmp"), &sons, None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let nomes = |que: &str| std::fs::read_dir(&sons).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(que)).count();
+    let r = fazer();
+    assert!(r.aviso.as_deref().is_some_and(|a| a.contains("o som")), "{:?} {}", r.aviso, r.feito_por);
+    assert_eq!((r.refeitas, nomes("-mal.mp4")), (2, 1));
+    assert_eq!(fazer().refeitas, 1, "a imagem está boa, e o som tenta-se outra vez");
+    // O disco voltou.
+    std::fs::write(&f, &bytes).unwrap();
+    assert_eq!(fazer().aviso, None);
+    assert_eq!((fazer().refeitas, nomes("-mal.mp4")), (0, 1), "o mal lido não se apaga: o visor pode estar a tocá-lo");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Com a câmara a mexer, o plano lê-se à parte, e no lugar dele vai um preto à espera: se não houver imagens, não pode ficar o preto.
+#[test]
+fn um_plano_com_movimento_sem_imagens_nao_sai_preto() {
+    let d = pasta("movimento-sem-imagens");
+    let Some(mut b) = bruto_de_teste(&d, 25, 12) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let f = d.join("curto.mp4");
+    let bytes = com_o_indice_no_principio(&mut b, &f);
+    std::fs::write(&f, &bytes[..bytes.len() / 2]).unwrap();
+    let mut p = novo("x", None);
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
+    p.brutos.push(b);
+    p.linha_do_tempo.faixas[0].clips = planos(&[(200, 1700), (10_000, 11_000)]);
+    let mexer = |clip: &str| serde_json::from_value(json!({ "clip_id": clip, "movimento": { "tipo": "aproximar", "inicio_ms": 0, "fim_ms": 900, "quanto": 1.5, "foco": [0.5, 0.5] } })).unwrap();
+    let fazer = |p: &Projecto| exportar_com(p, &d.join("x.mp4"), &d.join("tmp"), &d.join("sons"), None, &AtomicBool::new(false), &|_| {});
+    p.imagem.clips = vec![mexer("c1")];
+    let e = fazer(&p).unwrap_err();
+    assert!(e.contains("bruto.mp4 leu-se mal: faltam imagens"), "{e}");
+    // O outro, que se lê, faz-se.
+    p.linha_do_tempo.faixas[0].clips.pop();
+    p.imagem.clips = vec![mexer("c0")];
+    fazer(&p).unwrap();
+    std::fs::remove_dir_all(d).unwrap();
+}

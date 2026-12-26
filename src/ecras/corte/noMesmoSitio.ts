@@ -57,36 +57,51 @@ function comOutraImagem(p: Projecto, { clips, visto }: { clips: Clip[]; visto: C
 
 // ── Outro bocado do mesmo plano ──
 
-/** Quanto se pode andar para trás e para a frente no ficheiro, em ms. */
-export function folgaDoPlano(p: Projecto, clipId: string): [number, number] {
+/**
+ * Em que instantes do ficheiro pode este plano começar, em intervalos: em todos menos por cima de outro plano do vídeo tirado do mesmo sítio. Além de
+ * se ver duas vezes, o que está escrito nele prende-se ao primeiro que lá passe, e vinha parar a este.
+ */
+export function ondePodeComecar(p: Projecto, clipId: string): [number, number][] {
   const x = ladosDoPlano(p, clipId);
-  if (!x || naoSeTroca(p, x.clips[0])) return [0, 0];
+  if (!x || naoSeTroca(p, x.clips[0])) return [];
   // Um trecho mais depressa gasta mais bruto do que o plano dura.
   const v = imagemDoClip(p, clipId)?.velocidade;
   const aMais = v && v.quanto > 1 ? (v.fim_ms - v.inicio_ms) * (v.quanto - 1) * x.visto.velocidade : 0;
-  return [Math.max(0, Math.floor(x.visto.entrada_ms)), Math.max(0, Math.floor(duracaoDoBruto(p, x.visto.bruto_id) - x.visto.saida_ms - aMais))];
+  const dura = x.visto.saida_ms - x.visto.entrada_ms + aMais;
+  // Por cima da voz não há perigo: o que está escrito prende-se ao que se ouve. Nem com o que abre o anúncio, que é um bocado de um destes.
+  const abre = clipQueAbre(p);
+  const outros = x.clips[0].por_cima ? [] : clipsDeVideo(p).filter((c) => c.bruto_id === x.visto.bruto_id && c.id !== abre && !x.clips.some((y) => y.id === c.id));
+  const partido = ([i, f]: [number, number], c: Clip): [number, number][] => [[i, Math.min(f, Math.floor(c.entrada_ms - dura))], [Math.max(i, Math.ceil(c.saida_ms)), f]];
+  const tudo: [number, number][] = [[0, Math.floor(duracaoDoBruto(p, x.visto.bruto_id) - dura)]];
+  return outros.reduce((livres, c) => livres.flatMap((l) => partido(l, c)), tudo).filter(([i, f]) => f >= i);
 }
 
 /** À volta do plano, quando a IA não o viu ou ele não dá para mais nada. */
 const A_VOLTA_MS = 30_000;
-/** Entre que instantes do ficheiro pode este plano começar: dentro do mesmo plano filmado, se a IA o viu e ele chega; senão, ali à volta. */
+/** Entre que instantes do ficheiro anda a barra: dentro do mesmo plano filmado, se a IA o viu e ele chega; senão, ali à volta. */
 export function bocadosDoPlano(p: Projecto, clipId: string): [number, number] {
   const visto = ladosDoPlano(p, clipId)?.visto;
   if (!visto) return [0, 0];
-  const [atras, frente] = folgaDoPlano(p, clipId);
-  const [de, ate] = [visto.entrada_ms - atras, visto.entrada_ms + frente];
-  const meio = (visto.entrada_ms + visto.saida_ms) / 2;
+  const agora = visto.entrada_ms;
+  const livres = ondePodeComecar(p, clipId);
+  const entreOs = (de: number, ate: number) => livres.map(([i, f]) => [Math.max(i, de), Math.min(f, ate)]).filter(([i, f]) => f >= i);
+  const meio = (agora + visto.saida_ms) / 2;
   const x = p.ia?.planos?.find((y) => y.bruto_id === visto.bruto_id && y.inicio_ms <= meio && y.fim_ms > meio);
-  const [i, f] = x ? [Math.max(de, Math.min(x.inicio_ms, visto.entrada_ms)), Math.min(ate, Math.max(x.fim_ms - (visto.saida_ms - visto.entrada_ms), visto.entrada_ms))] : [0, 0];
-  return f - i >= 500 ? [i, f] : [Math.max(de, visto.entrada_ms - A_VOLTA_MS), Math.min(ate, visto.entrada_ms + A_VOLTA_MS)];
+  const nele = x ? entreOs(Math.min(x.inicio_ms, agora), Math.max(x.fim_ms - (visto.saida_ms - agora), agora)) : [];
+  const v = nele.reduce((t, [i, f]) => t + f - i, 0) >= 500 ? nele : entreOs(agora - A_VOLTA_MS, agora + A_VOLTA_MS);
+  return [Math.min(agora, ...v.map((l) => l[0])), Math.max(agora, ...v.map((l) => l[1]))];
 }
 
-/** O mesmo plano, `ms` mais à frente (ou atrás) no ficheiro dele. Por cima de quem fala, só muda a imagem. */
+/** O mesmo plano, `ms` mais à frente (ou atrás) no ficheiro dele, a saltar o que já está no vídeo. Por cima de quem fala, só muda a imagem. */
 export function deslizar(p: Projecto, clipId: string, ms: number): Projecto {
   const x = ladosDoPlano(p, clipId);
-  const [atras, frente] = folgaDoPlano(p, clipId);
-  const anda = x ? entre(ms, -atras, frente) : 0;
-  if (!x || anda === 0) return p;
+  const quer = (x?.visto.entrada_ms ?? 0) + ms;
+  const perto = ondePodeComecar(p, clipId).map(([i, f]) => entre(quer, i, f) - quer).filter((d) => (ms > 0 ? ms + d > 0 : ms + d < 0));
+  // No sentido em que se andou; sem mais nada livre desse lado, fica-se o mais perto que der.
+  const adiante = perto.filter((d) => (ms > 0 ? d >= 0 : d <= 0));
+  const desvio = (adiante.length > 0 ? adiante : perto).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+  const anda = desvio === undefined ? 0 : ms + desvio;
+  if (!x || ms === 0 || anda === 0) return p;
   const ids = new Set(x.clips.map((c) => c.id));
   const clips = clipsDeVideo(p).map((c) => {
     if (!ids.has(c.id)) return c;

@@ -7,7 +7,7 @@ import { AnalisarBrutos, LegendasDoCorte, SugestoesDoCorte } from "../corte/Prim
 import { BrutosDoProjecto } from "../montar/Brutos";
 import { CapaNoMontar } from "../capa/Capa";
 import { CorSimples } from "../cor/Cor";
-import { MotionNoTexto } from "../motion/Motion";
+import { DesenharElementos, MotionNoTexto } from "../motion/Motion";
 import { MusicaNoSom, SomDaVozNoSom } from "../audio/Audio";
 import { CompararVersoes } from "../versoes/CompararVersoes";
 import { NestaAula } from "../aula/NestaAula";
@@ -73,6 +73,7 @@ export type GrupoDaIa = "preparar" | "propostas" | "passos";
 
 export const NO_MONTAR: RegistoNoMontar[] = [
   { onde: "ia-fez", Componente: SeguirAMusica }, // ritmo: conta as batidas e acerta os cortes, sem mostrar nada
+  { onde: "ia-fez", Componente: DesenharElementos }, // não mostra nada
   { onde: "ia-fez", Componente: ChegouDaPasta }, // ritmo: só aparece quando chega um ficheiro à pasta vigiada
   { onde: "ia-fez", primeiro: "responder", Componente: MesmaAula }, // ritmo: só quando há vídeos gravados ao mesmo tempo
   { onde: "ia-fez", grupo: "preparar", Componente: ObjectivoDoVideo }, // olhos

@@ -16,7 +16,7 @@ import { iaAlternativas, iaPedir, iaPedirCusto, iaTirarPlano, type Troca } from 
 import { comPedido, pedidoSimples } from "./decisoes";
 import { useDisponivel } from "./disponivel";
 import { aPartirDe, quantoSeTapa } from "./OutroPlano";
-import { comOutras, trechoPara, type Pronta } from "./outras";
+import { comOutras, semAsMexidas, trechoPara, type Pronta } from "./outras";
 import { dolares } from "./planos";
 import { tirarODeCima } from "./tirarDeCima";
 import { seOuveFalar } from "./voz";
@@ -100,7 +100,10 @@ async function semPerguntar({ projecto, edicao, clip }: Onde, pedido: string, no
 async function comAIa(m: Onde, pedido: string, nome: string, antes: Fala[]): Promise<Feito> {
   const r = await iaPedir(m.projecto, pedido, m.clip, antes);
   const troca = r.outras.find((x) => x.que === "trocar_plano");
-  if (troca) return trocar(m, troca);
+  if (troca) {
+    const t = await trocar(m, troca);
+    return { ...t, resposta: `${t.resposta} ${r.faltou}`.trim() };
+  }
   const abre = r.outras.some((x) => x.que === "capa") ? "capa" : undefined;
   const outras = r.outras.filter((x) => x.que !== "capa");
   if (!r.projecto && outras.length === 0) return so(r.resposta, abre);
@@ -120,9 +123,17 @@ async function comAIa(m: Onde, pedido: string, nome: string, antes: Fala[]): Pro
   return { ...feito, abre: falhou ? "musica" : abre };
 }
 
-/** Tudo o que se pediu, num só passo do «Desfazer». */
+/** Tudo o que se pediu, num só passo do «Desfazer». O que entretanto se mudou à mão fica como está. */
 async function porNoVideo({ projecto, edicao }: Pick<Onde, "projecto" | "edicao">, nome: string, r: { projecto: Projecto | null; outras: Pronta[]; resposta: string }, lida: Lida | null = null): Promise<Feito> {
-  const resto = (p: Projecto) => comOutras(p, r.outras, lida);
+  let mexidas: string[] = [];
+  let sobrou = 0;
+  const resto = (p: Projecto) => {
+    const x = semAsMexidas(p, projecto, r.outras);
+    mexidas = x.mexidas;
+    sobrou = x.ficam.length;
+    return comOutras(p, x.ficam, lida);
+  };
+  const porque = () => (mexidas.length > 0 ? [`Mudaste-o enquanto eu pensava, e ficou como o deixaste: ${mexidas.join(", ")}.`] : []);
   if (r.projecto) {
     const novo = r.projecto;
     let serviu = false;
@@ -131,14 +142,15 @@ async function porNoVideo({ projecto, edicao }: Pick<Onde, "projecto" | "edicao"
       serviu = q !== null;
       return q ? resto(q) : p;
     });
-    return serviu ? { resposta: [r.resposta, ...avisos].join(" "), passo: nome } : so(MUDASTE);
+    return serviu ? { resposta: [r.resposta, ...porque(), ...avisos].join(" "), passo: nome } : so(MUDASTE);
   }
   if (r.outras.length === 0) return so(r.resposta);
   if (r.outras.some((x) => x.que === "musica")) {
     const e = await edicao.encaixar(nome, false, resto);
-    if (lida) dizerPorqueFicaram(projecto.id, lida.musica.caminho, e.ficaram);
+    if (lida && !mexidas.includes("a música")) dizerPorqueFicaram(projecto.id, lida.musica.caminho, e.ficaram);
   } else await edicao.editar(nome, resto);
-  return { resposta: r.resposta, passo: nome };
+  if (sobrou === 0) return so(MUDASTE);
+  return { resposta: [r.resposta, ...porque()].join(" "), passo: nome };
 }
 
 /** Outro plano no lugar de um, como no separador «Plano»: o resto do vídeo não mexe, e a voz de quem fala fica. */

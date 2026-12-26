@@ -14,6 +14,7 @@ import { deslizarEAcertar, taparEAcertar, trocarEAcertar } from "./acertarPlano"
 import { iaAlternativas, type Alternativa } from "./api";
 import { fichaDe } from "./fichas";
 import { Foto } from "./VerBrutos";
+import { clipQueAbre } from "./publicidade";
 import { seOuveFalar } from "./voz";
 import "./ia.css";
 
@@ -62,6 +63,9 @@ export function OutroPlano({ projecto, caminho, edicao, clip }: NoMontar) {
   if (!clip) return null;
   const porque = naoSeTroca(projecto, clip);
   const fala = seOuveFalar(projecto, clip);
+  // No que abre o anúncio, o zoom e o foco são daquele bocado: «Trocar por outro» propõe os outros e tira-os.
+  const bocados = !fala && clip.id !== clipQueAbre(projecto);
+  const visto = ladosDoPlano(projecto, clip.id)?.visto;
   const abrir = (x: "outro" | "bocado") => setAberto(aberto === x ? "" : x);
   return (
     <section className="cartao corte-pilha" aria-label="Outra imagem neste sítio">
@@ -74,10 +78,10 @@ export function OutroPlano({ projecto, caminho, edicao, clip }: NoMontar) {
           <div className="corte-linha">
             <Botao aria-expanded={aberto === "outro"} onClick={() => abrir("outro")}>{fala ? "Pôr outra imagem por cima" : "Trocar por outro"}</Botao>
             {/* Com alguém a falar, outro bocado mudava o que se diz. */}
-            {!fala && <Botao aria-expanded={aberto === "bocado"} onClick={() => abrir("bocado")}>Outro bocado</Botao>}
+            {bocados && <Botao aria-expanded={aberto === "bocado"} onClick={() => abrir("bocado")}>Outro bocado</Botao>}
           </div>
           {aberto === "outro" && <OutrosPlanos projecto={projecto} caminho={caminho} edicao={edicao} clip={clip} />}
-          {aberto === "bocado" && !fala && <OutroBocado key={clip.id} projecto={projecto} caminho={caminho} edicao={edicao} clip={clip} />}
+          {aberto === "bocado" && bocados && <OutroBocado key={`${clip.id} ${visto?.bruto_id}`} projecto={projecto} caminho={caminho} edicao={edicao} clip={clip} />}
         </>
       )}
     </section>
@@ -145,15 +149,19 @@ function OutroBocado({ clip, ...m }: Onde & { clip: Clip }) {
   const { projecto } = m;
   const { aFazer, dito, fazer } = useMudar();
   // Onde se pode andar decide-se ao abrir: largar a barra não a pode encolher debaixo da mão.
-  const [limites] = useState(() => bocadosDoPlano(projecto, clip.id));
+  const [guardados, setLimites] = useState(() => bocadosDoPlano(projecto, clip.id));
   const visto = ladosDoPlano(projecto, clip.id)?.visto;
+  // Saiu deles sem ser pela barra (outro plano no lugar, ou «Desfazer»): são de outro sítio do ficheiro.
+  const fora = visto && (visto.entrada_ms < guardados[0] || visto.entrada_ms > guardados[1]);
+  const limites = fora ? bocadosDoPlano(projecto, clip.id) : guardados;
+  if (fora) setLimites(limites);
   const b = projecto.brutos.find((x) => x.id === visto?.bruto_id);
   const [aVer, setAVer] = useState<number | null>(null);
   const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(espera.current), []);
   if (!visto || !b) return null;
   const agora = visto.entrada_ms;
-  if (limites[1] - limites[0] < 100) return <p className="mut pequeno sem-margem">Este ficheiro não tem mais nada para mostrar aqui.</p>;
+  if (limites[1] - limites[0] < 100) return <p className="mut pequeno sem-margem">Este plano não tem para onde andar: o ficheiro acaba ali, ou o resto já está no vídeo.</p>;
   const largar = (ms: number) => {
     clearTimeout(espera.current);
     setAVer(null);

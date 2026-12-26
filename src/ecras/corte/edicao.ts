@@ -309,7 +309,7 @@ const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projec
 const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
 const naMusica = (p: Projecto, m: Partial<Musica>): Projecto => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } });
 /** Estas mudam por arrasto ou no separador delas. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
-const POR_ARRASTO = ["comeco", "entrada", "saida", "volume", "mudo", "titulo", "fecho", "texto_do_fecho", "estilo"];
+const POR_ARRASTO = ["comeco", "entrada", "saida", "volume", "mudo", "titulo", "nome", "fecho", "texto_do_fecho", "estilo"];
 /** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
 const AREAS: Record<string, Area> = {
   batidas: area(
@@ -352,6 +352,10 @@ const AREAS: Record<string, Area> = {
   titulo: area(
     (p) => p.motion?.abertura && { ...p.motion.abertura, imagem: null, desenho: null },
     (p, x) => (x ? { ...p, motion: { ...p.motion, abertura: { ...x, imagem: p.motion.abertura.imagem, desenho: p.motion.abertura.desenho } } } : p),
+  ),
+  nome: area(
+    (p) => p.motion?.nome && { ...p.motion.nome, imagem: null, desenho: null },
+    (p, x) => (x ? { ...p, motion: { ...p.motion, nome: { ...x, imagem: p.motion.nome.imagem } } } : p),
   ),
   /** O cartão do fim: com ele muda o sítio onde a música acaba, e os dois desfazem-se juntos. */
   fecho: area(

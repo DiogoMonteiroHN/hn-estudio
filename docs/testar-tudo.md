@@ -49,7 +49,7 @@ Usa o vídeo da parte 1, já exportado uma vez.
 2. **Mudar pouco.** Corrige uma palavra das legendas, no separador Texto, e exporta. **Certo:** é bem mais rápido do que da primeira vez e diz «Só refez o que mudou.»
 3. **As juntas.** Abre o ficheiro no telemóvel. **Certo:** de 5 em 5 segundos não há salto, piscar nem estalo no som. Se em «Ver mais» aparecer «não guardei», manda-me essa frase.
 4. **Trocar um plano.** Em «Editar», escolhe um plano e, no separador Plano, «Trocar por outro» e «Usar este». **Certo:** muda só essa imagem, com a cor igual à dos vizinhos; o vídeo dura o mesmo e a música fica onde estava. **Diz-me** se os planos que oferece prestam.
-5. **Outro bocado.** No mesmo separador, «Outro bocado» e arrasta a barra. **Certo:** o plano dura o mesmo e mostra outra parte da filmagem.
+5. **Outro bocado.** No mesmo separador, «Outro bocado» e arrasta a barra. **Certo:** o plano dura o mesmo, mostra outra parte da filmagem e salta o que já está no vídeo.
 6. **Com alguém a falar** (vídeo da parte 1-B): «Pôr outra imagem por cima». **Certo:** a voz não falha, e quem fala volta a ver-se a seguir.
 7. **Pedir por palavras.** Em «Pedir mudanças», um de cada vez: «põe uma música mais calma», «muda o título para …», «tira as legendas», «muda a capa». **Certo:** faz o que pediste ou diz porque não fez, e «Desfazer» volta atrás de uma vez.
 8. **Os vídeos mudaram de sítio.** Fecha o editor, muda a pasta dos vídeos de nome e abre a peça. **Certo:** avisa quais faltam; «Procurar numa pasta» encontra-os e tudo fica como estava. Com um disco externo que mudou de letra, abre sem dizer nada.

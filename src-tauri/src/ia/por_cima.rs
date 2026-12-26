@@ -746,8 +746,11 @@ pub fn por_aqui(p: &Projecto, clip_id: &str, aos_ms: i64, de: TrechoDoBruto, viu
     let pedido = PedidoPorCima { bruto_id: c.bruto_id.clone(), inicio_ms: no_som(c, (i, f), s), fim_ms: no_som(c, (i, f), s + dura), de, ..Default::default() };
     let titulo = if viu.is_empty() { "Puseste outro plano enquanto se fala".into() } else { format!("Puseste «{}» enquanto se fala", curto(&viu, 50)) };
     let mut d = Decisao { titulo, estado: "feita".into(), trancada: true, ..proposta(pedido, viu, String::new()) };
-    match pousado(&d).and_then(|x| por(&r.clips, 0, &[x])) {
-        Some((v, ids)) => {
+    // Só daqui para a frente: a mesma fala pode estar duas vezes no vídeo, e o sítio procura-se pelo que se ouve.
+    match pousado(&d).and_then(|x| por(&r.clips[k..], 0, &[x])) {
+        Some((resto, ids)) => {
+            let mut v = [&r.clips[..k], &resto].concat();
+            encostar(&mut v);
             d.fez = format!("Vê-se {} por cima de quem fala. O som não mudou.", seg(v.iter().filter(|c| ids.contains(&c.id)).map(Clip::duracao_ms).sum()));
             (r.clips, d.clip_ids, r.postos) = (v, ids, 1);
             r.decisoes.push(d);

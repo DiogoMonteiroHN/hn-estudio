@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::musica::{self, REFERENCIA_LUFS};
-use super::{copias, exportar, ferramentas};
+use super::{copias, exportar, ferramentas, receita};
 use crate::projecto::{Projecto, SomSolto};
 
 /// Pico de um efeito na pista: ouve-se por cima do fundo sem o tapar.
@@ -45,7 +45,7 @@ pub fn a_tocar(p: &Projecto) -> Vec<(&SomSolto, i64)> {
 pub fn problemas(p: &Projecto) -> Vec<String> {
     a_tocar(p)
         .iter()
-        .filter(|(s, _)| !super::sitios::do_som(&s.caminho).is_file())
+        .filter(|(s, _)| !super::sitios::deste_som(&s.caminho, s.duracao_ms).is_file())
         .map(|(s, _)| format!("Não encontro o som «{}» ({}): liga o disco ou tira-o, em Som.", s.nome, s.caminho))
         .collect()
 }
@@ -66,7 +66,7 @@ pub fn nome_da_pista(p: &Projecto) -> Option<String> {
     let que: Vec<String> = v
         .iter()
         .map(|(s, i)| {
-            let m = std::fs::metadata(super::sitios::do_som(&s.caminho)).ok();
+            let m = std::fs::metadata(super::sitios::deste_som(&s.caminho, s.duracao_ms)).ok();
             let quando = m.as_ref().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
             format!("{}|{:?}|{quando:?}|{i}|{}|{}", s.caminho, m.map(|m| m.len()), s.tipo, s.volume_db)
         })
@@ -94,8 +94,8 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
     let final_ = pasta.join(&nome);
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
-    if final_.is_file() {
-        return Ok(Some(final_));
+    if let Some(f) = receita::ja_feito(&final_) {
+        return Ok(Some(f));
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
     let sons = a_tocar(p);
@@ -103,7 +103,7 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
     c.args(["-v", "error", "-nostdin", "-y"]);
     let (mut g, mut juntos) = (String::new(), String::new());
     for (k, (s, inicio)) in sons.iter().enumerate() {
-        let ficheiro = super::sitios::do_som(&s.caminho);
+        let ficheiro = super::sitios::deste_som(&s.caminho, s.duracao_ms);
         let (volume, pico) = medidas(&ficheiro).map_err(|e| format!("som «{}»: {e}", s.nome))?;
         let certo = match (s.tipo.as_str(), volume, pico) {
             ("voz", Some(v), _) => REFERENCIA_LUFS - v,
@@ -126,8 +126,9 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
         let _ = std::fs::remove_file(&parcial);
         return Err("não consegui juntar os efeitos sonoros".into());
     }
-    std::fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar os efeitos sonoros: {e}"))?;
-    Ok(Some(final_))
+    let lidos: Vec<_> = sons.iter().map(|(s, _)| (super::sitios::deste_som(&s.caminho, s.duracao_ms), s.duracao_ms)).collect();
+    let queixa = receita::queixa(&super::som::sem_restos(&String::from_utf8_lossy(&r.stderr), &lidos));
+    receita::acabar(&parcial, &final_, queixa).map(Some).map_err(|e| format!("não consegui guardar os efeitos sonoros: {e}"))
 }
 
 /// O que vai entre a voz com a música e o volume final. `fundo` = o volume medido disso; `k` = a entrada da pista no ffmpeg.

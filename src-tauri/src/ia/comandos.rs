@@ -1157,7 +1157,7 @@ pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String,
     let (r, gasto) = pedir::perguntar(&cliente, &projecto.objectivo, pedir::texto(&projecto, &m, &resto, &pedido, cursor.as_ref(), &antes)).await?;
     let feito = match r {
         Ok(r) => outras::tudo(&projecto, &m, &resto, &r, &pedido, cursor.as_ref(), &antes),
-        Err(e) => outras::Feito { projecto: None, outras: vec![], resposta: format!("Não mudei nada: {e}.") },
+        Err(e) => outras::Feito { projecto: None, outras: vec![], resposta: format!("Não mudei nada: {e}."), faltou: String::new() },
     };
     Ok(ResultadoDoPedido { feito, custou: gasto.dolares })
 }

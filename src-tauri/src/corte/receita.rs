@@ -2,8 +2,10 @@
 //! lista de campos escolhidos à mão. Os comandos do ffmpeg já trazem a cor, os cortes, os tempos e os títulos; o motor da imagem
 //! traz os efeitos. Uma opção nova entra por aqui sem ninguém se lembrar dela, e um instalador novo refaz tudo.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
+use std::time::SystemTime;
 
 /// Quem faz: este programa (com as letras e as folhas de efeitos lá dentro) e o ffmpeg.
 pub fn programas() -> String {
@@ -62,6 +64,51 @@ const SEM_MAL: [&str; 7] = [
 /// saiu daí usa-se, mas nunca se guarda: da próxima vez o disco pode já estar bom.
 pub fn queixa(dito: &str) -> Option<String> {
     dito.lines().map(str::trim).find(|l| !l.is_empty() && !SEM_MAL.iter().any(|x| l.contains(x))).map(str::to_string)
+}
+
+/// O que se faz uma vez e fica na cache (o som tratado, a pista dos sons) também se pode ter lido mal. Serve na mesma, mas com este nome:
+/// é o que diz que se tem de fazer outra vez. Ao lado, num `.txt`, o que o ffmpeg disse.
+const MAL_LIDO: &str = "-mal";
+/// Um mal lido antes disto volta a tentar-se: ao abrir o editor e em cada exportação. Não se apaga: o visor pode estar a tocá-lo.
+static TENTAR_DESDE: LazyLock<Mutex<SystemTime>> = LazyLock::new(|| Mutex::new(SystemTime::now()));
+
+fn de_mal(final_: &Path) -> PathBuf {
+    let nome = final_.file_stem().unwrap_or_default().to_string_lossy();
+    final_.with_file_name(format!("{nome}{MAL_LIDO}.mp4"))
+}
+
+/// Já está feito? O bom ou, à falta dele, o que se leu mal desta vez.
+pub fn ja_feito(final_: &Path) -> Option<PathBuf> {
+    if final_.is_file() {
+        return Some(final_.into());
+    }
+    let desde = *TENTAR_DESDE.lock().unwrap_or_else(|e| e.into_inner());
+    Some(de_mal(final_)).filter(|f| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t >= desde))
+}
+
+/// Põe na cache o que se acabou de fazer.
+pub fn acabar(feito: &Path, final_: &Path, queixa: Option<String>) -> std::io::Result<PathBuf> {
+    let f = match queixa {
+        Some(q) => {
+            let f = de_mal(final_);
+            std::fs::write(f.with_extension("txt"), q)?;
+            f
+        }
+        None => final_.to_path_buf(),
+    };
+    std::fs::rename(feito, &f)?;
+    Ok(f)
+}
+
+/// O que o ffmpeg disse deste ficheiro da cache, se se leu mal.
+pub fn mal_lido(f: &Path) -> Option<String> {
+    let nome = f.file_stem()?.to_string_lossy();
+    nome.ends_with(MAL_LIDO).then(|| std::fs::read_to_string(f.with_extension("txt")).unwrap_or_else(|_| "leu-se mal".into()))
+}
+
+/// O disco pode já estar bom: o que se leu mal até agora volta a tentar-se.
+pub fn tentar_os_maus() {
+    *TENTAR_DESDE.lock().unwrap_or_else(|e| e.into_inner()) = SystemTime::now();
 }
 
 /// Dá o nome final a uma parte feita. Só depois de estar mesmo escrita no disco: o nome é o que diz que está inteira.

@@ -19,18 +19,24 @@ pub(super) const FOLGA: u64 = 1_000_000_000;
 pub struct Espaco {
     /// O vídeo final, no máximo.
     pub video: u64,
-    /// O que se usa a mais enquanto se exporta (0 num vídeo curto).
+    /// O que se usa a mais enquanto se exporta. 0 num vídeo curto, em que não é assunto: são no máximo umas centenas de MB.
     pub temporario: u64,
     /// Livre no disco do temporário; `null` se não se conseguiu saber.
     pub livre: Option<u64>,
 }
 
-/// Quanto ocupa. De um vídeo curto guardam-se umas dezenas de MB, que cabem na folga.
-pub fn preciso(p: &Projecto) -> (u64, u64) {
+/// Para o ecrã de quem vai exportar.
+pub fn a_dizer(p: &Projecto, pasta: &Path) -> Espaco {
+    let (video, temporario) = preciso(p);
+    Espaco { video, temporario: if blocos::comprido(&exportar::clips_de_video(p)) { temporario } else { 0 }, livre: livre(pasta) }
+}
+
+/// Quanto ocupa o vídeo e quanto ocupam, enquanto se faz, as partes dele.
+fn preciso(p: &Projecto) -> (u64, u64) {
     let clips = exportar::clips_de_video(p);
     let s = ((clips.iter().map(|c| c.duracao_ms()).sum::<i64>() + motion::fecho_ms(p)).max(0) as u64).div_ceil(1000);
     let video = s * VIDEO_POR_SEGUNDO;
-    (video, if blocos::comprido(&clips) { video + s * SOM_POR_SEGUNDO } else { 0 })
+    (video, video + s * SOM_POR_SEGUNDO)
 }
 
 /// Livre no disco onde está esta pasta.
@@ -66,9 +72,9 @@ pub fn falta(p: &Projecto, saida: &Path, temporaria: &Path) -> Option<String> {
     if let Some((f, l)) = falta(na_saida, video + if junto { temporario } else { 0 }) {
         return Some(format!("Não há espaço para este vídeo: liberta {} no disco onde o vais guardar (tem {} livres).", gb(f), gb(l)));
     }
-    if temporario > 0 && !junto {
+    if !junto {
         if let Some((f, l)) = falta(no_editor, temporario) {
-            return Some(format!("Não há espaço para exportar: liberta {} no disco do computador (tem {} livres). Depois de exportar volta a ficar livre.", gb(f), gb(l)));
+            return Some(format!("Não há espaço para exportar: liberta {} no disco do computador (tem {} livres).", gb(f), gb(l)));
         }
     }
     None
@@ -80,13 +86,15 @@ mod testes {
     use crate::projecto::{novo, Clip};
 
     #[test]
-    fn um_video_curto_nao_guarda_nada_a_mais_e_uma_aula_sim() {
+    fn so_numa_aula_se_diz_o_espaco_a_mais_mas_conta_sempre() {
         let mut p = novo("x", None);
         let clip = |i: i64, dura: i64| Clip { id: format!("{i}"), bruto_id: "b".into(), entrada_ms: 0, saida_ms: dura, posicao_ms: 0, velocidade: 1.0, cor: None, camara: None, por_cima: None };
         p.linha_do_tempo.faixas[0].clips = vec![clip(0, 30_000)];
-        assert_eq!(preciso(&p), (30 * VIDEO_POR_SEGUNDO, 0));
+        let dito = a_dizer(&p, &std::env::temp_dir());
+        assert_eq!((dito.video, dito.temporario), (30 * VIDEO_POR_SEGUNDO, 0));
+        assert!(preciso(&p).1 > 30 * VIDEO_POR_SEGUNDO);
         p.linha_do_tempo.faixas[0].clips = vec![clip(0, 90 * 60_000)];
-        let (video, temporario) = preciso(&p);
+        let Espaco { video, temporario, .. } = a_dizer(&p, &std::env::temp_dir());
         assert!((10_000_000_000..12_000_000_000).contains(&video) && temporario > video);
         assert!(livre(&std::env::temp_dir()).unwrap() > 0);
     }

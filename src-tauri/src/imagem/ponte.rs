@@ -12,6 +12,9 @@ use std::time::Duration;
 use super::motor::{Motor, Rascunho};
 use crate::corte::exportar::CANCELADA;
 
+/// Um plano com a câmara a mexer lê-se num sítio do bruto que não tem imagens.
+pub const FALTAM_IMAGENS: &str = "faltam imagens num plano com a câmara a mexer";
+
 fn arrancar(c: &mut Command) -> Result<Child, String> {
     c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("não consegui correr o ffmpeg: {e}"))
 }
@@ -72,6 +75,10 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
         }
         let (dar, por_tratar) = channel::<(usize, Vec<u8>, [Option<Vec<u8>>; 2])>();
         let (dar_pronto, prontos) = channel::<(usize, Vec<u8>)>();
+        // [das passagens, das imagens grandes]: pediu-se uma imagem e o ficheiro não a tinha.
+        let faltou = [const { AtomicBool::new(false) }; 2];
+        let faltou = std::sync::Arc::new(faltou);
+        let falta = faltou.clone();
         s.spawn(move || {
             // Acaba no fim do vídeo, ou quando quem grava desistiu (já ninguém devolve fotogramas).
             for (n, mut f) in livres.iter().enumerate() {
@@ -79,12 +86,14 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
                     break;
                 }
                 // Poucos e só nas passagens: não vale a pena guardar memória para eles.
-                let ler = |c: Option<&mut std::process::ChildStdout>, bytes: Option<usize>| {
+                let ler = |c: Option<&mut std::process::ChildStdout>, bytes: Option<usize>, falta: &AtomicBool| {
                     let mut o = vec![0; bytes?];
-                    c?.read_exact(&mut o).ok().map(|()| o)
+                    let lida = c.is_some_and(|c| c.read_exact(&mut o).is_ok());
+                    falta.fetch_or(!lida, Ordering::Relaxed);
+                    lida.then_some(o)
                 };
-                let outro = ler(sobras.as_mut(), motor.passagem(n).map(|_| tamanho));
-                let grande = ler(grandes.as_mut(), motor.grande(n));
+                let outro = ler(sobras.as_mut(), motor.passagem(n).map(|_| tamanho), &falta[0]);
+                let grande = ler(grandes.as_mut(), motor.grande(n), &falta[1]);
                 if dar.send((n, f, [outro, grande])).is_err() {
                     break;
                 }
@@ -160,8 +169,14 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
             if !leu_a_mais {
                 return Err(dos_outros.collect::<Vec<_>>().join("\n"));
             }
-            let camadas = motor.ficou_sem_camadas().then(|| "as camadas de um plano não se leram".to_string());
-            return Ok(erros_a.join().into_iter().chain(dos_outros).chain(camadas).collect::<Vec<_>>().join("\n"));
+            // Sem a imagem grande não há outra: o plano ficava preto.
+            if faltou[1].load(Ordering::Relaxed) {
+                return Err(FALTAM_IMAGENS.into());
+            }
+            let sem = |x: bool, que: &str| x.then(|| que.to_string());
+            let camadas = sem(motor.ficou_sem_camadas(), "as camadas de um plano não se leram");
+            let passagem = sem(faltou[0].load(Ordering::Relaxed), "uma transição ficou sem imagens");
+            return Ok(erros_a.join().into_iter().chain(dos_outros).chain(camadas).chain(passagem).collect::<Vec<_>>().join("\n"));
         }
         // Morto por nós não diz nada de útil: vale o erro de quem falhou.
         Err(if gravou { erros_a } else { erros_b }.join().unwrap_or_default())

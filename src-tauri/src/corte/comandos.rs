@@ -591,12 +591,10 @@ fn pasta_fontes(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
 /// A exportação a correr (só uma de cada vez) e o sinal para a cancelar.
 static EXPORTACAO: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = std::sync::Mutex::new(None);
 
-/// Corre `f` se não houver nenhuma exportação, e não deixa começar nenhuma enquanto isso.
-pub(super) fn sem_exportar(f: impl FnOnce()) {
+/// Corre `f` se não houver nenhuma exportação, e não deixa começar nenhuma enquanto isso. `None` = há uma, e não correu.
+pub(super) fn sem_exportar<T>(f: impl FnOnce() -> T) -> Option<T> {
     let e = EXPORTACAO.lock().unwrap();
-    if e.is_none() {
-        f();
-    }
+    e.is_none().then(f)
 }
 
 #[tauri::command]
@@ -666,8 +664,7 @@ pub fn corte_verificar(projecto: Projecto) -> Vec<String> {
 #[tauri::command(async)]
 pub fn corte_exportar_espaco(app: tauri::AppHandle, projecto: Projecto) -> Result<super::espaco::Espaco, String> {
     let pasta = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    let (video, temporario) = super::espaco::preciso(&projecto);
-    Ok(super::espaco::Espaco { video, temporario, livre: super::espaco::livre(&pasta) })
+    Ok(super::espaco::a_dizer(&projecto, &pasta))
 }
 
 #[derive(Serialize)]

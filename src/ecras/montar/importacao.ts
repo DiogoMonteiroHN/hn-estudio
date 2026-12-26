@@ -58,18 +58,24 @@ export async function importarBrutos(projecto: Projecto, caminho: string, lista:
     const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
     // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
     let repetidos: typeof novos = [];
+    let deOutraData: typeof novos = [];
     if (novos.length) {
       const depois = await alterarProjecto(caminho, id, (p) => {
         repetidos = novos.filter((n) => !p.brutos.some((b) => b.id === n.id) && jaNoProjecto(p, n));
         return cadenciaAoImportar({ ...p, brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id) && !repetidos.includes(n))] });
       });
       // Importar outra vez um que mudou de sítio é dizer onde ele está.
-      if (depois && repetidos.length) void procurarNumaPasta(depois, caminho, repetidos[0].original.caminho.replace(/[\\/][^\\/]*$/, ""));
+      const r = depois && repetidos.length > 0 ? await procurarNumaPasta(depois, caminho, repetidos[0].original.caminho.replace(/[\\/][^\\/]*$/, "")) : null;
+      // Não se teve a certeza de que é o mesmo (o gravador volta a ZOOM0001.WAV em cada cartão): fica ao lado do que falta, e quem edita escolhe.
+      const falta = (b: typeof novos[number]) => r?.fontes.some((f) => f.bruto_id === (depois && jaNoProjecto(depois, b))?.id && f.de !== "original");
+      deOutraData = repetidos.filter(falta);
+      if (deOutraData.length > 0) await alterarProjecto(caminho, id, (p) => ({ ...p, brutos: [...p.brutos, ...deOutraData.filter((n) => !p.brutos.some((b) => b.id === n.id))] }));
     }
     mudar(id, {
       erros: r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])),
       avisos: r.flatMap((i) => {
-        const aviso = i.bruto && repetidos.includes(i.bruto) ? "já está nesta peça." : i.aviso;
+        const b = i.bruto;
+        const aviso = !b || !repetidos.includes(b) ? i.aviso : deOutraData.includes(b) ? "parece o que falta nesta peça, mas tem outra data: entrou como um ficheiro novo." : "já está nesta peça.";
         return aviso ? [{ caminho: i.caminho, aviso }] : [];
       }),
       naRede: r.some((i) => i.bruto && i.na_rede),

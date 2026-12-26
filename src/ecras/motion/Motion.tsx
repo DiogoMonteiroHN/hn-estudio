@@ -189,7 +189,7 @@ export async function guardarElemento(qual: DeSempre, e: ElementoMotion, chave: 
 /** O que não se conseguiu desenhar: não se repete sem que alguma coisa mude. */
 const falhados = new Set<string>();
 
-/** Na vista simples, sem o separador Texto à mão: volta a desenhar o que ficou velho (outro destino, outra cor da marca). Não mostra nada. */
+/** Sem o separador Texto à mão: volta a desenhar o que ficou velho (outro destino, outra cor da marca, um pedido ou um «Desfazer»). Não mostra nada. */
 export function DesenharElementos({ projecto, caminho }: NoMontar) {
   const m = useDaMarca(projecto);
   const falta = (["abertura", "nome", "fecho"] as const)

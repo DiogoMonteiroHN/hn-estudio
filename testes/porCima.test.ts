@@ -210,6 +210,12 @@ test("ao crescer, a fala mede-se outra vez, e o que o Davi escolheu fica", () =>
   assert.deepEqual([com({ ligada: false }), com({ ligada: false, por: "ia" })], [0, 1]);
 });
 
+test("outro bocado do que está por cima: mede-se, ainda que a fala não mexa", () => {
+  const p = comEfeitos(projecto([clip("a", "cara", 0, 3000, { por_cima: { bruto_id: "mesa", inicio_ms: 0 } })]), { a: [1, medida("mesa", 0, 3000, { por: "davi", forca: 75 })] });
+  const q = projecto([clip("a", "cara", 0, 3000, { por_cima: { bruto_id: "mesa", inicio_ms: 4000 } })], { imagem: p.imagem });
+  assert.deepEqual(cresceram(p, q).map((x) => [x.clip_id, x.visto.bruto_id, x.visto.entrada_ms]), [["a", "mesa", 4000]]);
+});
+
 test("«Desfazer: Guardei 1 plano» tira-o também de cima, e volta com ele", () => {
   const corte = { id: "s", bruto_id: "mesa", inicio_ms: 0, fim_ms: 3500, tipo: "plano", motivo: "vai por cima de quem fala", texto: "", estado: "aceite" };
   const guardei = { ...escolha("feita"), id: "g", area: "corte", clip_ids: [], sugestao_ids: ["s"], por_cima: undefined };

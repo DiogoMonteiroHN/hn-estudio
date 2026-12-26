@@ -90,11 +90,17 @@ struct Escrito {
     texto: String,
 }
 
+/// O cartão do fim inteiro. Só se tira: o que diz muda-se linha a linha.
+const CARTAO: &str = "cartao";
+
 /// O que há no vídeo além dos planos, e as músicas que ele pode ter.
 pub struct Resto {
     musicas: Vec<Item>,
     textos: Vec<Escrito>,
 }
+
+/// Palavras que estão em qualquer pedido de música: não dizem de qual se fala.
+const DE_QUALQUER_UMA: [&str; 20] = ["a", "o", "as", "os", "e", "de", "da", "do", "das", "dos", "em", "na", "no", "um", "uma", "mais", "com", "musica", "fundo", "som"];
 
 /// O pedido fala desta música: duas palavras seguidas do nome dela, ou o nome, se for uma só.
 fn nomeada(pedido: &str, nome: &str) -> bool {
@@ -102,7 +108,7 @@ fn nomeada(pedido: &str, nome: &str) -> bool {
     let nome = palavras(nome.rsplit_once('.').map_or(nome, |x| x.0));
     let v: Vec<&str> = nome.split(' ').collect();
     let pedido = format!(" {} ", palavras(pedido));
-    v.windows(v.len().min(2)).map(|w| w.join(" ")).any(|w| w.len() >= 4 && w.chars().any(char::is_alphabetic) && pedido.contains(&format!(" {w} ")))
+    v.windows(v.len().min(2)).filter(|w| w.iter().any(|x| !DE_QUALQUER_UMA.contains(x))).map(|w| w.join(" ")).any(|w| w.len() >= 4 && w.chars().any(char::is_alphabetic) && pedido.contains(&format!(" {w} ")))
 }
 
 impl Resto {
@@ -135,8 +141,12 @@ impl Resto {
             };
             textos.push(Escrito { onde: x.id.clone(), chama, o_que_e, quando: Some(inicio), ha: true, texto: x.elemento.texto.clone() });
         }
-        for (onde, o_que_e, t) in [("fecho", "cartão do fim", &m.fecho.texto), ("fecho_2", "cartão do fim, segunda linha", &m.fecho.texto_2)] {
+        for (onde, o_que_e, t) in [("fecho", "cartão do fim, primeira linha", &m.fecho.texto), ("fecho_2", "cartão do fim, segunda linha", &m.fecho.texto_2)] {
             textos.push(Escrito { onde: onde.into(), chama: "o cartão do fim", o_que_e, quando: None, ha: m.fecho.ligado, texto: if m.fecho.ligado { t.clone() } else { String::new() } });
+        }
+        if m.fecho.ligado {
+            let texto = [&m.fecho.texto, &m.fecho.texto_2].into_iter().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
+            textos.push(Escrito { onde: CARTAO.into(), chama: "o cartão do fim", o_que_e: "cartão do fim inteiro (só para o tirar)", quando: None, ha: true, texto });
         }
         Resto { musicas, textos }
     }
@@ -211,6 +221,8 @@ pub struct Feito {
     pub projecto: Option<Projecto>,
     pub outras: Vec<Pronta>,
     pub resposta: String,
+    /// O que não se fez, que também está na `resposta`: numa troca de plano, quem responde é o ecrã.
+    pub faltou: String,
 }
 
 const CAPA: &str = "A capa escolhe-se no separador Capa, com o vídeo já exportado.";
@@ -269,7 +281,7 @@ pub fn tudo(p: &Projecto, m: &Mesa, resto: &Resto, r: &Pedida, pedido: &str, cur
         frases.push(r.resposta.trim().into());
     }
     let resposta = format!("{}{dos_planos} {} {}", frases.join(" "), faltou.join(" "), avisos.join(" "));
-    Feito { projecto, outras: prontas, resposta: resposta.split_whitespace().collect::<Vec<_>>().join(" ") }
+    Feito { projecto, outras: prontas, resposta: resposta.split_whitespace().collect::<Vec<_>>().join(" "), faltou: faltou.join(" ") }
 }
 
 fn o_que_mudou(v: &[Accao]) -> String {
@@ -359,6 +371,18 @@ fn texto(p: &Projecto, onde: &Escrito, novo: &str, pedidos: &[&str]) -> Result<(
     let t = escrito(novo, usize::MAX);
     let t = if onde.onde == "abertura" { marcado(&t) } else { t.replace('*', "") };
     let pronta = |t: String| Pronta::Texto { onde: onde.onde.clone(), texto: t };
+    if t.is_empty() && do_cartao && onde.ha {
+        let outra = if onde.onde == "fecho" { &p.motion.fecho.texto_2 } else { &p.motion.fecho.texto };
+        // Um cartão sem nada escrito é só o logótipo: tirar-lhe uma linha é tirá-lo.
+        return match (onde.texto.is_empty(), outra.is_empty()) {
+            (true, false) => Err("Essa linha do cartão do fim já não dizia nada.".into()),
+            (false, false) => Ok((pronta(t), format!("Tirei «{}» do cartão do fim.", onde.texto))),
+            _ => Ok((pronta(t), format!("Tirei {chama}."))),
+        };
+    }
+    if onde.onde == CARTAO && !t.is_empty() {
+        return Err("Não mudei o cartão do fim: diz-me que linha queres mudar.".into());
+    }
     if t.is_empty() {
         return if !onde.ha { Err(format!("Não tirei {chama}: este vídeo não o tem.")) } else { Ok((pronta(t), format!("Tirei {chama}."))) };
     }
