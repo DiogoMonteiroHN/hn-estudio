@@ -5,7 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { Botao, Cartao } from "../base/componentes";
 import { brutosImportar, duracao } from "../corte/api";
 import { clipsDeVideo } from "../corte/edicao";
-import { porMusica } from "../corte/Musica";
+import { porMusica } from "../corte/musicaDaPeca";
 import { alterarProjecto, type Musica } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
 import { comPlanoNoVideo } from "../ia/juntar";

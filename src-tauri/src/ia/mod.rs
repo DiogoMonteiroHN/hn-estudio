@@ -17,6 +17,7 @@ pub mod montar;
 pub mod movimentos;
 pub mod objectivo;
 pub mod ordem;
+pub mod outras;
 pub mod passagens;
 pub mod pedir;
 pub mod perceber;

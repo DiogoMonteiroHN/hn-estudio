@@ -242,6 +242,7 @@ function Lingua({ p, lingua, falta, mudar }: { p: Projecto; lingua: string; falt
         )}
       </div>
       {!vazia && falta && <p className="corte-aviso">O português mudou: {falta}.</p>}
+      {!(p.legendas.estilo.ligadas ?? true) && <p className="corte-aviso">As legendas deste vídeo estão desligadas: em {nome} também sai sem elas.</p>}
       {t && !vazia && (
         <>
           <details className="corte-definicoes">

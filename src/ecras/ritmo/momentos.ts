@@ -1,9 +1,9 @@
 // Ritmo · Os sons próprios de um vídeo de publicidade: a luz a acender, a gama a entrar e o logótipo. Aqui só se liga, se desliga e se
 // dá o volume; onde soam e como soam decide-se no Rust (src-tauri/src/ritmo/momentos.rs e entrada.rs), para o visor e para a exportação.
 import type { Momentos, Musica, Projecto } from "../corte/projecto";
-import { ePublicidade } from "../imagem/acabamento";
+import { ePublicidade } from "../imagem/acabamento.ts";
 import type { Comeco } from "./api";
-import { musicaDe } from "./ritmo";
+import { musicaDe } from "./ritmo.ts";
 
 const LIGADO = { ligado: true, volume_db: 0 };
 export const DESLIGADO = { ligado: false, volume_db: 0 };

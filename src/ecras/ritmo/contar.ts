@@ -1,15 +1,23 @@
 // Ritmo · Contar as batidas da música de um vídeo e guardá-las nele, e escolher onde ela começa. Usam-no a escolha da música
 // (Batidas.tsx) e o clique que faz o vídeo (ia/acabarOVideo.ts).
+import { invoke } from "@tauri-apps/api/core";
 import { comEntrada, type Edicao } from "../corte/edicaoDoProjecto";
-import { alterarProjecto } from "../corte/projecto";
-import { porMusica } from "../corte/Musica";
+import { alterarProjecto, type Musica } from "../corte/projecto";
 import { bibliotecaLer, receitasLer, ritmoContar, ritmoEntrada } from "./api";
 import { ePublicidade } from "../imagem/acabamento";
-import { propostaPara } from "./objectivos";
+import { comContagem, type Lida } from "./musicaNova";
 import { contadas, musicaDe } from "./ritmo";
 
-/** O volume com que uma música entra (modelo.rs): só se muda se ninguém lhe mexeu. */
-export const VOLUME_DE_ORIGEM = -10;
+/** Tudo o que é preciso para pôr esta música no vídeo. Só falha se ela não se conseguir abrir. */
+export async function lerMusica(caminho: string): Promise<Lida> {
+  const [musica, contagem, itens, receitas] = await Promise.all([
+    invoke<Musica>("musica_ler", { caminho }),
+    ritmoContar(caminho).catch(() => null),
+    bibliotecaLer().catch(() => []),
+    receitasLer().catch(() => []),
+  ]);
+  return { musica, contagem, item: itens.find((x) => x.caminho === caminho) ?? null, receitas };
+}
 
 /**
  * Conta as batidas de `caminho` e guarda-as no projecto. Devolve se os cortes devem ir até elas. Pelo ficheiro do projecto, porque
@@ -17,24 +25,14 @@ export const VOLUME_DE_ORIGEM = -10;
  * `soContar`: o vídeo já estava cortado com esta música, e fica como está.
  */
 export async function guardarContagem(ficheiro: string, id: string, caminho: string, soContar: boolean): Promise<boolean> {
-  const { onda: _, versao: __, ...c } = await ritmoContar(caminho);
-  // O que se sabe da origem dela; sem nada guardado, vale o que a receita trouxe.
-  const item = (await bibliotecaLer().catch(() => [])).find((x) => x.caminho === caminho);
-  // A receita escolhida (ou, sem nenhuma, a deste objectivo) pode dizer que não se corta nas batidas, e a que volume fica.
+  const contagem = await ritmoContar(caminho);
+  const item = (await bibliotecaLer().catch(() => [])).find((x) => x.caminho === caminho) ?? null;
   const receitas = await receitasLer().catch(() => []);
   let ligar = false;
   const p = await alterarProjecto(ficheiro, id, (p) => {
-    ligar = false;
-    // Se se escolheu outra música, esta contagem já não serve.
-    if (musicaDe(p)?.caminho !== caminho) return p;
-    const primeira = p.ritmo.ficheiro === null;
-    const r = receitas.find((x) => x.id === (p.ritmo.receita_id ?? propostaPara(p)?.receita));
-    ligar = !soContar && (primeira ? r?.encaixar !== false : p.ritmo.encaixar);
-    const m = musicaDe(p);
-    if (!soContar && primeira && m && r?.volume_db != null && m.volume_db === VOLUME_DE_ORIGEM) p = porMusica(p, { ...m, volume_db: r.volume_db });
-    const de = { origem: item?.origem ?? p.ritmo.origem, licenca: item?.licenca ?? p.ritmo.licenca };
-    // Um vídeo que já estava cortado fica como está: sem o final contado, a música não muda de sítio sozinha à primeira edição.
-    return { ...p, ritmo: { ...p.ritmo, ...c, ...(soContar && { remate: null }), ...de, ficheiro: caminho } };
+    const r = comContagem(p, caminho, { contagem, item, receitas }, soContar);
+    ligar = r.ligar;
+    return r.p;
   });
   return p !== null && ligar;
 }

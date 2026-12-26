@@ -16,7 +16,7 @@ const projecto = (mais: object = {}) => ({
   brutos: [{ id: "b", media: { duracao_ms: 90_000 } }], objectivo: { codigo: "produto", texto: "", por: "" }, destino: { largura: 1080, altura: 1920, fps: 25 },
   linha_do_tempo: { editada_a_mao: false, faixas: [{ tipo: "video", mudo: false, clips: [clip("1", 0, 4000, 0), clip("2", 10_000, 14_000, 4000, { cor }), clip("3", 20_000, 24_000, 8000)] }] },
   ia: { planos: [], decisoes: [], frases: [{ bruto_id: "b", inicio_ms: 500, titulo: "Rosa que se vê" }, { bruto_id: "b", inicio_ms: 20_500, titulo: "Uma só camada" }] },
-  corte: { transcricoes: [], sugestoes: [] }, motion: { abertura: parado, nome: parado, fecho: parado }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [], textos: [] }, som: { limpar: "nao", realcar: false }, ...mais,
+  corte: { transcricoes: [], sugestoes: [] }, motion: { abertura: parado, nome: parado, fecho: parado }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [], textos: [], estilo: {} }, som: { limpar: "nao", realcar: false }, ...mais,
 }) as unknown as P;
 
 test("as frases da IA entram sozinhas; as do Davi ficam, e montar outra vez não as repete", () => {

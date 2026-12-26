@@ -14,7 +14,7 @@ import type { Edicao } from "./edicaoDoProjecto";
 import { EditarLegendas } from "./EditarLegendas";
 import { cortesPorDecidir } from "../montar/aSeguir";
 import type { NoMontar } from "../montar/contexto";
-import { type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
+import { comEstiloDasLegendas, type EstiloLegendas, type Projecto, type Sugestao } from "./projecto";
 import {
   corteAnalisar,
   corteLegendasVerificar,
@@ -463,8 +463,8 @@ function Sugestoes({ projecto, mudarCorte }: { projecto: Projecto; mudarCorte: E
 
 function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: Alterar; edicao: Edicao }) {
   const e = projecto.legendas.estilo;
-  const mudar = (parte: Partial<EstiloLegendas>) =>
-    alterar((p) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...parte } } }));
+  const ligadas = e.ligadas !== false;
+  const mudar = (parte: Partial<EstiloLegendas>) => alterar((p) => comEstiloDasLegendas(p, parte));
   const pendentes = projecto.corte.sugestoes.filter((s) => s.estado === "pendente").length;
   const [verif, setVerif] = useState<VerificacaoLegendas | null>(null);
   // Refeitas sempre que o corte (linha do tempo) ou o estilo mudam — nunca ficam presas a um corte antigo.
@@ -480,90 +480,105 @@ function Legendas({ projecto, alterar, edicao }: { projecto: Projecto; alterar: 
       <div>
         <h2>Legendas</h2>
         <div className="mut">
-          Aparecem com a fala e refazem-se sozinhas se o corte mudar.
+          {ligadas ? "Aparecem com a fala e refazem-se sozinhas se o corte mudar." : "Este vídeo sai sem legendas. A fala continua igual."}
         </div>
       </div>
-      {pendentes > 0 ? (
-        <p className="corte-aviso">
-          Primeiro o corte: há {pendentes} sugest{pendentes === 1 ? "ão" : "ões"} por decidir. As legendas e a
-          exportação esperam pelo corte decidido.
-        </p>
-      ) : verif ? (
-        <div className="corte-pilha-curta">
-          {verif.diferencas.length === 0 ? (
-            <p className="corte-ok">
-              Verificado palavra a palavra: {verif.blocos.length} legendas, sem faltar nem sobrar nada{projecto.legendas.textos.some((x) => x.texto !== x.ouvido) ? ", tirando o que corrigiste à mão" : ""}.
+      <label className="corte-campo corte-caixa">
+        <input
+          type="checkbox"
+          checked={ligadas}
+          onChange={(x) => {
+            const sim = x.target.checked;
+            void edicao.editar(sim ? "Pôr legendas" : "Tirar as legendas", (p) => comEstiloDasLegendas(p, { ligadas: sim })).catch(() => undefined);
+          }}
+        />
+        <span>Legendas no vídeo</span>
+      </label>
+      {ligadas && (
+        <>
+          {pendentes > 0 ? (
+            <p className="corte-aviso">
+              Primeiro o corte: há {pendentes} sugest{pendentes === 1 ? "ão" : "ões"} por decidir. As legendas e a
+              exportação esperam pelo corte decidido.
             </p>
-          ) : (
-            <div className="corte-erro">
-              {verif.diferencas.map((d) => (
-                <div key={d}>{d}</div>
-              ))}
+          ) : verif ? (
+            <div className="corte-pilha-curta">
+              {verif.diferencas.length === 0 ? (
+                <p className="corte-ok">
+                  Verificado palavra a palavra: {verif.blocos.length} legendas, sem faltar nem sobrar nada{projecto.legendas.textos.some((x) => x.texto !== x.ouvido) ? ", tirando o que corrigiste à mão" : ""}.
+                </p>
+              ) : (
+                <div className="corte-erro">
+                  {verif.diferencas.map((d) => (
+                    <div key={d}>{d}</div>
+                  ))}
+                </div>
+              )}
+              {verif.alteracoes.length > 0 && (
+                <details>
+                  <summary className="mut">O Claude corrigiu {verif.alteracoes.length} palavra{verif.alteracoes.length === 1 ? "" : "s"} do que foi ouvido — ver</summary>
+                  <ul className="corte-alteracoes">
+                    {verif.alteracoes.map(([nome, a]) => (
+                      <li key={`${nome}-${a.inicio_ms}`} className="mono">
+                        {nome} · {duracao(a.inicio_ms)} · «{a.antes}» → «{a.depois}»
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {verif.blocos.length > 0 && <EditarLegendas projecto={projecto} verif={verif} edicao={edicao} />}
             </div>
-          )}
-          {verif.alteracoes.length > 0 && (
-            <details>
-              <summary className="mut">O Claude corrigiu {verif.alteracoes.length} palavra{verif.alteracoes.length === 1 ? "" : "s"} do que foi ouvido — ver</summary>
-              <ul className="corte-alteracoes">
-                {verif.alteracoes.map(([nome, a]) => (
-                  <li key={`${nome}-${a.inicio_ms}`} className="mono">
-                    {nome} · {duracao(a.inicio_ms)} · «{a.antes}» → «{a.depois}»
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {verif.blocos.length > 0 && <EditarLegendas projecto={projecto} verif={verif} edicao={edicao} />}
-        </div>
-      ) : null}
-      <div className="corte-amostra" style={{ fontFamily: e.letra }}>
-        {["o", "erro", "que", "estraga"].slice(0, e.max_palavras).map((w, i) => (
-          <span
-            key={w}
-            style={{
-              color: i === 1 ? e.cor_destaque : e.cor,
-              WebkitTextStroke: `2px ${e.cor_contorno}`,
-              paintOrder: "stroke",
-              fontSize: Math.round(e.tamanho_px / 2.4),
-            }}
-          >
-            {e.maiusculas ? w.toUpperCase() : w}{" "}
-          </span>
-        ))}
-      </div>
-      <details className="corte-definicoes">
-        <summary>Mudar o aspecto das legendas</summary>
-        <div className="corte-linha corte-legendas-campos">
-          <label className="corte-campo">
-            <span>Letra</span>
-            <input value={e.letra} onChange={(x) => mudar({ letra: x.target.value })} />
-          </label>
-          <label className="corte-campo">
-            <span>Tamanho</span>
-            <input type="number" min={24} max={160} value={e.tamanho_px} onChange={(x) => mudar({ tamanho_px: Number(x.target.value) || 64 })} />
-          </label>
-          <label className="corte-campo">
-            <span>Cor</span>
-            <input type="color" value={e.cor} onChange={(x) => mudar({ cor: x.target.value.toUpperCase() })} />
-          </label>
-          <label className="corte-campo">
-            <span>Palavra dita</span>
-            <input type="color" value={e.cor_destaque} onChange={(x) => mudar({ cor_destaque: x.target.value.toUpperCase() })} />
-          </label>
-          <label className="corte-campo">
-            <span>Contorno</span>
-            <input type="color" value={e.cor_contorno} onChange={(x) => mudar({ cor_contorno: x.target.value.toUpperCase() })} />
-          </label>
-          <label className="corte-campo">
-            <span>Palavras por linha</span>
-            <input type="number" min={1} max={8} value={e.max_palavras} onChange={(x) => mudar({ max_palavras: Number(x.target.value) || 4 })} />
-          </label>
-          <label className="corte-campo corte-caixa">
-            <input type="checkbox" checked={e.maiusculas} onChange={(x) => mudar({ maiusculas: x.target.checked })} />
-            <span>Maiúsculas</span>
-          </label>
-        </div>
-      </details>
+          ) : null}
+          <div className="corte-amostra" style={{ fontFamily: e.letra }}>
+            {["o", "erro", "que", "estraga"].slice(0, e.max_palavras).map((w, i) => (
+              <span
+                key={w}
+                style={{
+                  color: i === 1 ? e.cor_destaque : e.cor,
+                  WebkitTextStroke: `2px ${e.cor_contorno}`,
+                  paintOrder: "stroke",
+                  fontSize: Math.round(e.tamanho_px / 2.4),
+                }}
+              >
+                {e.maiusculas ? w.toUpperCase() : w}{" "}
+              </span>
+            ))}
+          </div>
+          <details className="corte-definicoes">
+            <summary>Mudar o aspecto das legendas</summary>
+            <div className="corte-linha corte-legendas-campos">
+              <label className="corte-campo">
+                <span>Letra</span>
+                <input value={e.letra} onChange={(x) => mudar({ letra: x.target.value })} />
+              </label>
+              <label className="corte-campo">
+                <span>Tamanho</span>
+                <input type="number" min={24} max={160} value={e.tamanho_px} onChange={(x) => mudar({ tamanho_px: Number(x.target.value) || 64 })} />
+              </label>
+              <label className="corte-campo">
+                <span>Cor</span>
+                <input type="color" value={e.cor} onChange={(x) => mudar({ cor: x.target.value.toUpperCase() })} />
+              </label>
+              <label className="corte-campo">
+                <span>Palavra dita</span>
+                <input type="color" value={e.cor_destaque} onChange={(x) => mudar({ cor_destaque: x.target.value.toUpperCase() })} />
+              </label>
+              <label className="corte-campo">
+                <span>Contorno</span>
+                <input type="color" value={e.cor_contorno} onChange={(x) => mudar({ cor_contorno: x.target.value.toUpperCase() })} />
+              </label>
+              <label className="corte-campo">
+                <span>Palavras por linha</span>
+                <input type="number" min={1} max={8} value={e.max_palavras} onChange={(x) => mudar({ max_palavras: Number(x.target.value) || 4 })} />
+              </label>
+              <label className="corte-campo corte-caixa">
+                <input type="checkbox" checked={e.maiusculas} onChange={(x) => mudar({ maiusculas: x.target.checked })} />
+                <span>Maiúsculas</span>
+              </label>
+            </div>
+          </details>
+        </>
+      )}
     </section>
   );
 }

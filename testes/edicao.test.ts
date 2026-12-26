@@ -167,3 +167,45 @@ test("desfazer a montagem da IA leva os «hum» que ela decidiu e traz as pergun
   const semBruto = { ...a.p, brutos: [] } as unknown as Projecto;
   assert.ok(!de(e.andarNoHistorico(semBruto, a.h, "refazer")!.p).some(([id]) => id === "h"));
 });
+
+/** Um vídeo com música, título, legendas e cartão do fim, e um passo de cada vez. */
+const completo = () => {
+  const p = projecto(linha(clip("1", 0, 10_000))) as unknown as Record<string, never> & Projecto;
+  p.linha_do_tempo.faixas[1] = { ...p.linha_do_tempo.faixas[1], musica: { caminho: "/x.mp3", nome: "x", duracao_ms: 60_000, inicio_no_ficheiro_ms: 48_000, entrada_ms: 1000, saida_ms: 800, volume_db: -10, baixar_db: 12, subir_db: 8 } } as never;
+  return { ...p, legendas: { textos: [], blocos: [], estilo: { tamanho_px: 60 } }, motion: { fecho: { ligado: false, duracao_ms: 2400, texto: "", texto_2: "" }, pecas: [] }, ritmo: { ficheiro: "/x.mp3", acertos: [], compassos: [{ ms: 0, db: 1 }] } } as unknown as Projecto;
+};
+const musicaDe = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
+const comNaMusica = (p: Projecto, m: object, faixa: object = {}) => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, ...faixa, musica: { ...f.musica, ...m } } : f)) } }) as Projecto;
+const passo = (h: Parameters<typeof e.registar>[0], antes: Projecto, depois: Projecto) => e.registar(h, { nome: "Pedido", antes: e.fatiaDe(antes), depois: e.fatiaDe(depois) });
+
+test("afinar à mão o que se pediu por palavras não impede de desfazer, nem deita fora os passos", () => {
+  const p = completo();
+  const baixa = comNaMusica(p, { volume_db: -13 });
+  const h = passo(e.HISTORICO_VAZIO, p, baixa);
+  assert.equal(musicaDe(e.andarNoHistorico(baixa, h, "desfazer")!.p)!.musica!.volume_db, -10);
+  assert.equal(musicaDe(e.andarNoHistorico(comNaMusica(baixa, { volume_db: -15 }), h, "desfazer")!.p)!.musica!.volume_db, -15, "a régua ficou");
+  const comEstilo = (q: Projecto, x: object) => ({ ...q, legendas: { ...q.legendas, estilo: { ...q.legendas.estilo, ...x } } });
+  const sem = comEstilo(p, { ligadas: false });
+  const volta = e.andarNoHistorico(comEstilo(sem, { tamanho_px: 76 }), passo(e.HISTORICO_VAZIO, p, sem), "desfazer")!.p;
+  assert.deepEqual([volta.legendas.estilo.ligadas, volta.legendas.estilo.tamanho_px], [true, 76]);
+});
+
+test("desfazer o cartão do fim desliga-o, ainda que se tenha escrito nele depois", () => {
+  const p = completo();
+  const fecho = (q: Projecto, x: object) => ({ ...q, motion: { ...q.motion, fecho: { ...q.motion.fecho, ...x } } });
+  const ligado = comNaMusica(fecho(p, { ligado: true }), { inicio_no_ficheiro_ms: 45_600 });
+  const h = passo(e.HISTORICO_VAZIO, p, ligado);
+  const q = e.andarNoHistorico(fecho(ligado, { texto: "Segue-nos" }), h, "desfazer")!.p;
+  assert.deepEqual([q.motion.fecho.ligado, q.motion.fecho.texto, musicaDe(q)!.musica!.inicio_no_ficheiro_ms], [false, "Segue-nos", 48_000]);
+  const escrito = fecho(ligado, { texto: "Junho em Braga" });
+  assert.equal(e.andarNoHistorico(escrito, passo(h, ligado, escrito), "desfazer")!.p.motion.fecho.texto, "");
+});
+
+test("tirar ou trocar a música desfaz-se inteiro: o ficheiro, o volume, o sítio e o que se contou nela", () => {
+  const p = comNaMusica(completo(), { volume_db: -14 }, { mudo: true });
+  const sem = { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.filter((f) => !f.musica) }, ritmo: { ...p.ritmo, ficheiro: null, compassos: [] } } as Projecto;
+  const limpo = (x: Projecto) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(limpo(e.andarNoHistorico(sem, passo(e.HISTORICO_VAZIO, p, sem), "desfazer")!.p), limpo(p));
+  const outra = { ...comNaMusica(p, { caminho: "/y.mp3", volume_db: -10, inicio_no_ficheiro_ms: 0 }), ritmo: { ...p.ritmo, ficheiro: "/y.mp3", compassos: [{ ms: 0, db: 5 }] } } as Projecto;
+  assert.deepEqual(limpo(e.andarNoHistorico(outra, passo(e.HISTORICO_VAZIO, p, outra), "desfazer")!.p), limpo(p));
+});

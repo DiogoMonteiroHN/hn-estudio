@@ -1,16 +1,15 @@
 // Ritmo · «Escolhe o estilo e a música», antes de montar: receitas, músicas deste computador e quem manda nos cortes.
 // Abre no lugar do visor. Trocar mais tarde volta a acertar os cortes (Batidas.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { duracao, testeGanchos } from "../corte/api";
-import { EXTENSOES, porMusica, semOrigem, useAoAbrirEscolha } from "../corte/Musica";
+import { EXTENSOES, useAoAbrirEscolha } from "../corte/Musica";
 import { clipsDeVideo } from "../corte/edicao";
-import type { Musica } from "../corte/projecto";
 import { NoPalco, type NoMontar } from "../montar/contexto";
 import { bibliotecaJuntar, bibliotecaLer, bibliotecaOuvir, bibliotecaResponder, bibliotecaTirar, receitaAplicar, receitaApagar, receitasLer, type ItemDaBiblioteca, type Receita, type RespostaDaOrigem } from "./api";
-import { noLugarDe } from "./momentos";
+import { mudarDeMusica } from "./Batidas";
 import { compassoDe, musicaDe, nomeDaOrigem, QUEM_MANDA, semExtensao } from "./ritmo";
 import { avisarQueMudou, EscolherPasta, Pergunta, useAoMudarABiblioteca } from "./PastaVigiada";
 import { propostaPara } from "./objectivos";
@@ -98,8 +97,7 @@ function Escolher({ projecto, edicao, fechar }: NoMontar & { fechar: () => void 
   const usarMusica = async (caminho: string) => {
     setErro(null);
     try {
-      const nova = await invoke<Musica>("musica_ler", { caminho });
-      await edicao.editar(`Música: ${semExtensao(nova.nome)}`, (p) => porMusica(semOrigem(p), noLugarDe(p, nova)));
+      await mudarDeMusica(edicao, projecto.id, caminho);
     } catch (e) {
       falhou(e);
     }

@@ -201,9 +201,9 @@ pub fn aplicar(p: &Projecto, r: &Receita) -> Projecto {
         let actual = p.legendas.estilo.clone();
         // As cores e a letra são da marca: noutra marca ficam as que a peça já tem.
         p.legendas.estilo = if r.marca == p.peca.marca {
-            e.clone()
+            EstiloLegendas { ligadas: actual.ligadas, ..e.clone() }
         } else {
-            EstiloLegendas { letra: actual.letra, cor: actual.cor, cor_destaque: actual.cor_destaque, cor_contorno: actual.cor_contorno, ..e.clone() }
+            EstiloLegendas { ligadas: actual.ligadas, letra: actual.letra, cor: actual.cor, cor_destaque: actual.cor_destaque, cor_contorno: actual.cor_contorno, ..e.clone() }
         };
     }
     if let Some(s) = &r.som {
@@ -302,7 +302,9 @@ mod testes {
         // Outra peça da mesma marca: fica tudo. O plano com cor posta à mão fica com ela.
         let mut q = peca(vec![clip("a", 1000, None), clip("b", 1000, quente(-9.0))]);
         q.peca.marca = Some("hn".into());
+        q.legendas.estilo.ligadas = false;
         let q = aplicar(&q, &r);
+        assert!(!q.legendas.estilo.ligadas, "ter legendas ou não é deste vídeo");
         assert_eq!(cores(&q), [20.0, -9.0]);
         assert_eq!(musica::musica_do_projecto(&q), Some(&m));
         assert_eq!((q.ritmo.manda, q.ritmo.encaixar, q.ritmo.licenca.as_deref()), (QuemManda::Musica, true, Some("Pro")));

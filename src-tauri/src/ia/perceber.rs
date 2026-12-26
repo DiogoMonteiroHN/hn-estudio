@@ -322,11 +322,32 @@ pub(super) fn promete(palavra: &str) -> bool {
 }
 
 /// O título, com uma palavra marcada ou nenhuma: asteriscos soltos liam-se no vídeo.
-fn marcado(t: &str) -> String {
+pub(super) fn marcado(t: &str) -> String {
     match t.split('*').collect::<Vec<_>>()[..] {
         [_] => t.into(),
         [_, m, _] if !m.trim().is_empty() && m.trim() == m => t.into(),
         _ => t.replace('*', ""),
+    }
+}
+
+/// Tudo o que alguém disse ou escreveu sobre este vídeo: o que se escreve nele confere-se por aqui.
+pub(super) struct Recebido {
+    limpo: String,
+    numeros: Vec<String>,
+}
+
+impl Recebido {
+    pub fn novo(t: &str) -> Recebido {
+        Recebido { limpo: format!(" {} ", super::ver::etiqueta(t)), numeros: numeros(t) }
+    }
+    /// Está lá assim, seguido e com as palavras inteiras.
+    pub fn tem(&self, t: &str) -> bool {
+        let t = super::ver::etiqueta(t);
+        !t.is_empty() && self.limpo.contains(&format!(" {t} "))
+    }
+    /// Diz um número ou promete alguma coisa que não está lá.
+    pub fn inventa(&self, t: &str) -> bool {
+        super::ver::etiqueta(&t.replace('*', "")).split(' ').any(|w| promete(w) && !self.tem(w)) || !numeros(t).iter().all(|n| self.numeros.contains(n))
     }
 }
 
@@ -338,12 +359,9 @@ const LETRAS_DA_LINHA: usize = 34;
 /// nem o que essa pessoa faz.
 pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r: &Resposta) -> Percebido {
     let dito = p.corte.transcricoes.iter().flat_map(|t| &t.palavras).map(|w| w.texto.trim()).collect::<Vec<_>>().join(" ");
-    let recebido = format!("{} {} {} {dito}", p.peca.titulo, h.pedido, h.publicacoes.join(" "));
-    let ha = numeros(&recebido);
+    let recebido = Recebido::novo(&format!("{} {} {} {dito}", p.peca.titulo, h.pedido, h.publicacoes.join(" ")));
     let limpo = |t: &str| super::ver::etiqueta(t);
-    let recebido = format!(" {} ", limpo(&recebido));
     let titulo = marcado(&escrito(&r.titulo, 50));
-    let prometido = limpo(&titulo.replace('*', "")).split(' ').any(|w| promete(w) && !recebido.contains(&format!(" {w} ")));
     let mut brutos: Vec<ComoFoiFilmado> = Vec::new();
     for f in &r.ficheiros {
         let Some((b, _)) = (f.ficheiro as usize).checked_sub(1).and_then(|i| mostrar.get(i)) else { continue };
@@ -355,10 +373,10 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
     for x in &r.pessoas {
         let Some((b, _)) = (x.ficheiro as usize).checked_sub(1).and_then(|i| mostrar.get(i)) else { continue };
         let nome = escrito(&x.nome, 40);
-        if !nome.is_empty() && recebido.contains(&format!(" {} ", limpo(&nome))) && !pessoas.iter().any(|y| y.bruto_id == b.id || limpo(&y.nome) == limpo(&nome)) {
+        if recebido.tem(&nome) && !pessoas.iter().any(|y| y.bruto_id == b.id || limpo(&y.nome) == limpo(&nome)) {
             // O que faz também sai escrito no vídeo: sem se ter ouvido nem lido, fica só o nome.
             let de_ligar = ["a", "o", "e", "de", "da", "do", "das", "dos", "em", "na", "no"];
-            let sabe_se = |f: &String| limpo(f).split(' ').filter(|w| !de_ligar.contains(w)).all(|w| recebido.contains(&format!(" {w} ")));
+            let sabe_se = |f: &String| limpo(f).split(' ').filter(|w| !de_ligar.contains(w)).all(|w| recebido.tem(w));
             let funcao = Some(escrito(&x.funcao, 48)).filter(sabe_se).unwrap_or_default();
             pessoas.push(QuemFala { bruto_id: b.id.clone(), nome, funcao });
         }
@@ -366,7 +384,7 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
     let mut cartao: Vec<String> = Vec::new();
     for linha in r.cartao.iter().map(|x| escrito(x, LETRAS_DA_LINHA)) {
         let so = limpo(&linha);
-        if cartao.len() < LINHAS_DO_CARTAO && !so.is_empty() && recebido.contains(&format!(" {so} ")) && !cartao.iter().any(|x| limpo(x) == so) {
+        if cartao.len() < LINHAS_DO_CARTAO && recebido.tem(&so) && !cartao.iter().any(|x| limpo(x) == so) {
             cartao.push(linha);
         }
     }
@@ -375,7 +393,7 @@ pub fn aplicar(p: &Projecto, h: &EscritoNoHub, mostrar: &[(&Bruto, Vec<i64>)], r
         objectivo: r.objectivo.nome().into(),
         certeza: r.certeza.nome().into(),
         porque: curto(r.porque.trim(), 220),
-        titulo: if !prometido && numeros(&titulo).iter().all(|n| ha.contains(n)) { titulo } else { String::new() },
+        titulo: if recebido.inventa(&titulo) { String::new() } else { titulo },
         brutos,
         pessoas,
         cartao,

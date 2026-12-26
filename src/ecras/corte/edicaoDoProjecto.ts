@@ -62,9 +62,13 @@ async function comAMusicaNoSitio(p: Projecto): Promise<Projecto> {
   const r = await ritmoEntrada(p, false).catch(() => null);
   return r ? comEntrada(p, r) : p;
 }
-/** Quando entra o último plano e quando acaba, e o cartão a seguir: é aí que a música bate. */
-const ondeBate = (p: Projecto) => JSON.stringify([clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, duracaoDoClip(c)]), ePublicidade(p), fechoMs(p)]);
-const seMudou = async (antes: Projecto, p: Projecto): Promise<Projecto> => (ondeBate(antes) === ondeBate(p) ? p : comAMusicaNoSitio(p));
+/** Quando entra o último plano e quando acaba, e o cartão a seguir: é aí que a música bate. E que música é. */
+const ondeBate = (p: Projecto) => JSON.stringify([musicaDe(p)?.caminho, clipsDeVideo(p).slice(-1).map((c) => [c.posicao_ms, duracaoDoClip(c)]), ePublicidade(p), fechoMs(p)]);
+const seMudou = async (antes: Projecto, p: Projecto): Promise<Projecto> => {
+  const agora = musicaDe(p)?.caminho;
+  if (musicaDe(antes)?.caminho !== agora) quietas.delete(`${p.id} ${agora}`); // escolheu-se outra vez
+  return ondeBate(antes) === ondeBate(p) ? p : comAMusicaNoSitio(p);
+};
 
 /** A linha do tempo com estes clips e o que vai com eles, quando se monta do zero: a cor e os efeitos da receita, e os cortes nas batidas. */
 type Montado = Pick<Projecto, "linha_do_tempo" | "ritmo" | "imagem" | "sons">;

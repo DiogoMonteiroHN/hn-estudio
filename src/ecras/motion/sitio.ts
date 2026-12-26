@@ -224,6 +224,7 @@ export const alturaDasLegendas = (p: Projecto): number => (p.destino.altura * p.
 
 /** Há alguma coisa dita, e por isso escrita em baixo, nos planos que estão no vídeo. */
 const temLegendas = (p: Projecto): boolean => {
+  if (p.legendas.estilo.ligadas === false) return false;
   const clips = clipsDeVideo(p);
   return (p.corte?.transcricoes ?? []).some((t) => t.palavras.some((w) =>
     clips.some((c) => c.bruto_id === t.bruto_id && w.inicio_ms < c.saida_ms && w.fim_ms > c.entrada_ms) &&

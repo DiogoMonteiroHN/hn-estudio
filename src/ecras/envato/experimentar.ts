@@ -1,7 +1,7 @@
 // Envato · Ouvir com o vídeo a tocar, antes de escolher: o visor toca a música ou o efeito como se já lá estivesse, e o
 // projecto não muda.
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { porMusica, semOrigem } from "../corte/Musica";
+import { porMusica, semOrigem } from "../corte/musicaDaPeca";
 import type { Musica, Projecto, SomSolto } from "../corte/projecto";
 
 export interface AExperimentar {

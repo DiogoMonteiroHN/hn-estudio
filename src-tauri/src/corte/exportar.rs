@@ -652,7 +652,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     for t in vistos.iter().filter_map(|c| cor_do_clip(p, c)) {
         t.gravar(pasta_tmp).map_err(|e| e.to_string())?;
     }
-    let blocos = if p.legendas.blocos.is_empty() {
+    let blocos = if p.legendas.blocos.is_empty() || !p.legendas.estilo.ligadas {
         legendas::blocos(&legendas::palavras_das_legendas(p).0, &p.legendas.estilo, &legendas::quebras_na_linha_do_tempo(p))
     } else {
         p.legendas.blocos.clone()

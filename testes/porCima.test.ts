@@ -34,7 +34,7 @@ const projecto = (clips: Clip[], mais: object = {}) => ({
   brutos: [{ id: "cara", media: { duracao_ms: 60_000 } }, { id: "mesa", media: { duracao_ms: 8000 } }],
   corte: { transcricoes: [], sugestoes: [] },
   linha_do_tempo: { editada_a_mao: false, faixas: [{ id: "v1", tipo: "video", nome: "", clips: encostar(clips), mudo: false }] },
-  som: { limpar: "nao", realcar: false }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [] }, objectivo: { codigo: "falar" },
+  som: { limpar: "nao", realcar: false }, imagem: { clips: [], transicoes: [] }, legendas: { blocos: [], estilo: {} }, objectivo: { codigo: "falar" },
   motion: { abertura: parado, nome: parado, fecho: parado, pecas: [] }, ia: { planos: [], decisoes: [] }, destino: { largura: 1080, altura: 1920, fps: 30 },
   ...mais,
 }) as unknown as Projecto;
@@ -123,7 +123,7 @@ test("a IA volta a ver o que passou a estar por cima, e o que se confirma no fim
 
 test("a palavra a meio da ponta dele não se parte: ouve-se inteira, e onde se ouvia", () => {
   const palavras = [{ texto: "o", inicio_ms: 2500, fim_ms: 2700 }, { texto: "preço", inicio_ms: 2800, fim_ms: 3400 }, { texto: "certo", inicio_ms: 5700, fim_ms: 6200 }];
-  const com = (clips: Clip[]) => projecto(clips, { corte: { transcricoes: [{ bruto_id: "cara", palavras }], sugestoes: [] }, legendas: { blocos: [], textos: [] } });
+  const com = (clips: Clip[]) => projecto(clips, { corte: { transcricoes: [{ bruto_id: "cara", palavras }], sugestoes: [] }, legendas: { blocos: [], textos: [], estilo: {} } });
   const [inteiro, partido] = [com([clip("a", "cara", 0, 9000)]), com([clip("a", "cara", 0, 3100), clip("x-p0", "cara", 3100, 6000, { por_cima: { bruto_id: "mesa", inicio_ms: 0, plano: "a" } }), clip("x-d", "cara", 6000, 9000)])];
   assert.deepEqual(ditas(partido), ditas(inteiro));
   assert.deepEqual(faltaDizer(partido, { precisa: [{ nome: "o preço", padrao: "preco" }] }), []);

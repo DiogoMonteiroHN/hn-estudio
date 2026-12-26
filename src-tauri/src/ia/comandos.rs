@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager};
 
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
-use super::{acabado, aprender, aula, camara, conferir, curtos, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
+use super::{acabado, aprender, aula, camara, conferir, curtos, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, outras, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
 use crate::corte::{copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
@@ -1128,16 +1128,17 @@ pub fn ia_camaras_desfazer(projecto: Projecto, id: String) -> Projecto {
 #[derive(Debug, Serialize)]
 pub struct ResultadoDoPedido {
     #[serde(flatten)]
-    pub mudado: pedir::Mudado,
+    pub feito: outras::Feito,
     pub custou: f64,
 }
 
 /// Quanto custa um pedido por palavras, em dólares.
 #[tauri::command]
-pub async fn ia_pedir_custo(projecto: Projecto) -> Result<f64, String> {
+pub async fn ia_pedir_custo(app: tauri::AppHandle, projecto: Projecto) -> Result<f64, String> {
+    let musicas = crate::ritmo::biblioteca::biblioteca_ler(app).await.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
-        custo::estimar_texto(pedir::texto(&projecto, &m, "", None, &[]).len(), 10)
+        custo::estimar_texto(pedir::texto(&projecto, &m, &outras::Resto::de(&projecto, musicas, ""), "", None, &[]).len() + 2000, 10)
     })
     .await
     .map_err(|e| e.to_string())
@@ -1152,12 +1153,13 @@ pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String,
     if m.clips.is_empty() {
         return Err("Ainda não há vídeo montado para mudar.".into());
     }
-    let (r, gasto) = pedir::perguntar(&cliente, &projecto.objectivo, pedir::texto(&projecto, &m, &pedido, cursor.as_ref(), &antes)).await?;
-    let mudado = match r {
-        Ok(r) => pedir::aplicar(&projecto, &m, &r, &pedido),
-        Err(e) => pedir::Mudado { projecto: None, resposta: format!("Não mudei nada: {e}.") },
+    let resto = outras::Resto::de(&projecto, crate::ritmo::biblioteca::biblioteca_ler(app).await.unwrap_or_default(), &pedido);
+    let (r, gasto) = pedir::perguntar(&cliente, &projecto.objectivo, pedir::texto(&projecto, &m, &resto, &pedido, cursor.as_ref(), &antes)).await?;
+    let feito = match r {
+        Ok(r) => outras::tudo(&projecto, &m, &resto, &r, &pedido, cursor.as_ref(), &antes),
+        Err(e) => outras::Feito { projecto: None, outras: vec![], resposta: format!("Não mudei nada: {e}.") },
     };
-    Ok(ResultadoDoPedido { mudado, custou: gasto.dolares })
+    Ok(ResultadoDoPedido { feito, custou: gasto.dolares })
 }
 
 /// Tira o plano que o Davi tem à frente, sem IA nem custo.

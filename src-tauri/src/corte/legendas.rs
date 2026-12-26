@@ -117,7 +117,11 @@ pub fn palavras_na_linha_do_tempo(p: &Projecto) -> Vec<Palavra> {
 
 /// As palavras como se escrevem nas legendas: com o que o Davi corrigiu à mão, nos mesmos tempos. As que ele apagou não
 /// entram, nem os «hum» que ficaram no som (os que ele escrever à mão, sim). A `Origem` de cada uma vem na mesma ordem.
+/// Com as legendas desligadas não há nenhuma: no visor, na exportação e nas outras línguas.
 pub fn palavras_das_legendas(p: &Projecto) -> (Vec<Palavra>, Vec<Origem>) {
+    if !p.legendas.estilo.ligadas {
+        return Default::default();
+    }
     let ditas = com_origem(p);
     let hum: Vec<bool> = (0..ditas.len()).map(|k| super::sugerir::hesita(&ditas[k].0.texto, ditas.get(k + 1).map(|x| x.0.texto.as_str()))).collect();
     ditas
@@ -415,6 +419,11 @@ mod testes {
         let v = palavras_na_linha_do_tempo(&p);
         assert_eq!(v.iter().map(|x| x.texto.as_str()).collect::<Vec<_>>(), vec!["um", "dois"]);
         assert_eq!((v[0].inicio_ms, v[1].inicio_ms), (500, 2000));
+        // Desligadas, não há legendas; o que se diz continua a contar para a música e para os cortes.
+        assert_eq!(palavras_das_legendas(&p).0.len(), 2);
+        p.legendas.estilo.ligadas = false;
+        assert!(palavras_das_legendas(&p).0.is_empty());
+        assert_eq!(palavras_na_linha_do_tempo(&p), v);
     }
 
     /// O plano por cima entra aos 13,6 s, a meio de «agora», e sai aos 15 s, a meio de «seca»: para as legendas não há corte nenhum.

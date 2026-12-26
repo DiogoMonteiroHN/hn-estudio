@@ -86,7 +86,7 @@ const vazio = (e: ElementoMotion) => !e.ligado && e.desenho === null && e.imagem
 /** Lê-se a uns 17 letras por segundo; menos do que 2,5 s passa sem se dar por ele. */
 const LETRA_MS = 60;
 const TITULO_MS: [number, number] = [2500, 4000];
-const paraLerOTitulo = (texto: string) => Math.min(TITULO_MS[1], Math.max(TITULO_MS[0], 600 + texto.replaceAll("*", "").length * LETRA_MS));
+export const paraLerOTitulo = (texto: string) => Math.min(TITULO_MS[1], Math.max(TITULO_MS[0], 600 + texto.replaceAll("*", "").length * LETRA_MS));
 
 /** O título que a IA encontrou no que se disse ou escreveu, por cima dos primeiros segundos. Um anúncio não leva: abre no produto e tem as frases dele. */
 export function comTitulo(p: Projecto): Projecto {
@@ -179,6 +179,7 @@ export const quantasSeVeem = (p: Projecto, tipo: PecaDoMotion["tipo"]): number =
 /** Olha-se para o logótipo, e depois lê-se: o mesmo que se dá a uma frase (`ler_ms`, em `ia/publicidade.rs`). */
 const ANTES_DE_LER_MS = 1200;
 const CARTAO_MS: [number, number] = [2000, 6000];
+export const paraLerOCartao = (texto: string, texto_2: string) => Math.min(CARTAO_MS[1], Math.max(CARTAO_MS[0], ANTES_DE_LER_MS + (texto.length + texto_2.length) * LETRA_MS));
 
 /** A data, o local e a inscrição, num vídeo que tem de os dizer, com o tempo de os ler. Num cartão só com a marca não muda nada. */
 export function oQueDizOFecho(p: Projecto, ficha: Pick<Ficha, "precisa">): Pick<ElementoMotion, "texto" | "texto_2" | "duracao_ms"> | null {
@@ -189,8 +190,7 @@ export function oQueDizOFecho(p: Projecto, ficha: Pick<Ficha, "precisa">): Pick<
   const dela = chamada ? linhas.find((x) => x.toLocaleLowerCase("pt-PT").startsWith(chamada.toLocaleLowerCase("pt-PT"))) : undefined;
   const texto = linhas.filter((x) => x !== dela).join(" · ");
   const texto_2 = dela ?? chamada;
-  const letras = texto.length + texto_2.length;
-  return { texto, texto_2, duracao_ms: Math.min(CARTAO_MS[1], Math.max(CARTAO_MS[0], ANTES_DE_LER_MS + letras * LETRA_MS)) };
+  return { texto, texto_2, duracao_ms: paraLerOCartao(texto, texto_2) };
 }
 
 // ── O que a IA percebeu agora ──

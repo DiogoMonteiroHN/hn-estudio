@@ -114,7 +114,7 @@ As etiquetas de som sem fala que os motores escrevem («[música de fundo]», «
 transcrição e ao abrir um projecto que já as tenha. A regra está num só sítio, `src-tauri/src/corte/fala.rs`.
 
 ### `legendas`
-- `estilo`: `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
+- `estilo`: `ligadas` (sim: se não, o vídeo sai sem legendas em nenhuma língua, e a fala não muda), `letra` (Montserrat), `tamanho_px` (64), `cor` (#FFFFFF), `cor_destaque` (#E60F7D, a palavra a ser dita),
   `cor_contorno` (#17171C), `margem_fundo_pct` (25), `max_palavras` (4 por linha), `maiusculas` (sim). Valores por
   omissão da marca Hit Nails; configuráveis.
 - `textos[]`: palavras corrigidas à mão: `bruto_id` e `inicio_ms` (no bruto) dizem qual é a palavra, `ouvido` o que o motor

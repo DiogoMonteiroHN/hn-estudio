@@ -144,7 +144,8 @@ test("só os pedidos sem dúvida nenhuma se fazem sem a IA", () => {
   assert.equal(pedidoSimples("Tira este plano"), "tirar");
   assert.equal(pedidoSimples(" apaga  esse plano! "), "tirar");
   assert.equal(pedidoSimples("Volta atrás."), "desfazer");
-  for (const t of ["tira este plano e o a seguir", "não tira este plano", "tira o plano do frasco", "mais curto", "desfaz a ordem", ""]) assert.equal(pedidoSimples(t), null, t);
+  for (const [t, x] of [["Tira a música", "sem_musica"], ["Outra música", "outra_musica"], ["muda de música", "outra_musica"], ["Tira as legendas do vídeo", "sem_legendas"], ["Põe as legendas", "com_legendas"], ["Muda a capa", "capa"]]) assert.equal(pedidoSimples(t), x, t);
+  for (const t of ["tira a música do princípio", "outra música mais calma", "tira as legendas do último plano", "põe legendas maiores", "tira este plano e o a seguir", "não tira este plano", "tira o plano do frasco", "mais curto", "desfaz a ordem", ""]) assert.equal(pedidoSimples(t), null, t);
 });
 
 test("um pedido que chega tarde não passa por cima do que se mudou", () => {

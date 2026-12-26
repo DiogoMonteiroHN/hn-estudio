@@ -2,10 +2,11 @@
 // ninguém fala e não se escolheu nenhuma. Quem escolhe é `doObjectivo.ts`; aqui só se põe. É a receita que diz à IA quem manda no ritmo.
 import { invoke } from "@tauri-apps/api/core";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
-import { porMusica, semOrigem } from "../corte/Musica";
+import { porMusica, semOrigem } from "../corte/musicaDaPeca";
 import { alterarProjecto, type Musica, type Projecto } from "../corte/projecto";
 import { bibliotecaLer, receitaAplicar, receitasLer } from "../ritmo/api";
-import { guardarContagem, VOLUME_DE_ORIGEM } from "../ritmo/contar";
+import { guardarContagem } from "../ritmo/contar";
+import { VOLUME_DE_ORIGEM } from "../ritmo/musicaNova";
 import { contadas, musicaDe } from "../ritmo/ritmo";
 import { brutosComVoz, comVozLimpa, musicaParaMontar, receitaParaMontar, vozPorLimpar } from "./doObjectivo";
 

@@ -165,11 +165,17 @@ export function comCorreccoes(p: Projecto, base: Projecto, novo: Projecto, ids: 
   };
 }
 
+export type PedidoSimples = "tirar" | "desfazer" | "sem_musica" | "outra_musica" | "sem_legendas" | "com_legendas" | "capa";
 /** Pedidos tão claros que não é preciso perguntar (nem pagar) à IA. */
-export function pedidoSimples(texto: string): "tirar" | "desfazer" | null {
+export function pedidoSimples(texto: string): PedidoSimples | null {
   const t = texto.toLocaleLowerCase("pt-PT").normalize("NFD").replace(/[\u0300-\u036f.!?]/g, "").trim().replace(/\s+/g, " ");
   if (/^(tira|apaga|corta) (este|esse|o) plano( daqui)?( por favor)?$/.test(t)) return "tirar";
   if (/^(desfaz|desfazer|anula|volta atras)( isso| isto)?$/.test(t)) return "desfazer";
+  if (/^(tira|apaga|sem)( a)? musica( do video)?( por favor)?$/.test(t)) return "sem_musica";
+  if (/^((muda|troca|escolhe) (a|de|outra) musica|outra musica)( por favor)?$/.test(t)) return "outra_musica";
+  if (/^(tira|apaga|sem)( as)? legendas( do video)?( por favor)?$/.test(t)) return "sem_legendas";
+  if (/^(poe|mete|com)( as)? legendas( no video| de volta)?( por favor)?$/.test(t)) return "com_legendas";
+  if (/^((muda|troca|abre|faz|escolhe) (a|outra) capa|outra capa)( do video)?( por favor)?$/.test(t)) return "capa";
   return null;
 }
 

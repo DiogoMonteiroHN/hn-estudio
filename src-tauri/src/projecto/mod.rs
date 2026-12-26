@@ -270,6 +270,10 @@ mod testes {
         p.brutos.push(bruto("b"));
         p = gravar(&caminho, &p).unwrap();
         assert_eq!(p.versao, 1);
+        // Um projecto de antes de haver o visto das legendas abre com elas.
+        let mut antigo = serde_json::to_value(&p).unwrap();
+        antigo["legendas"]["estilo"].as_object_mut().unwrap().remove("ligadas").unwrap();
+        assert!(serde_json::from_value::<Projecto>(antigo).unwrap().legendas.estilo.ligadas);
         p.corte.sugestoes.push(Sugestao { id: "s".into(), tipo: TipoSugestao::Hesitacao, bruto_id: "b".into(), inicio_ms: 0, fim_ms: 500, motivo: String::new(), estado: EstadoSugestao::Aceite });
         gravar(&caminho, &p).unwrap();
         assert_eq!(abrir(&caminho).unwrap().versao, 2);

@@ -921,6 +921,8 @@ export interface Sugestao {
 }
 
 export interface EstiloLegendas {
+  /** Escrevem-se no vídeo; sem isto dito, sim. */
+  ligadas?: boolean;
   letra: string;
   tamanho_px: number;
   cor: string;
@@ -930,6 +932,8 @@ export interface EstiloLegendas {
   max_palavras: number;
   maiusculas: boolean;
 }
+
+export const comEstiloDasLegendas = (p: Projecto, parte: Partial<EstiloLegendas>): Projecto => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...parte } } });
 
 export interface Legendas {
   estilo: EstiloLegendas;

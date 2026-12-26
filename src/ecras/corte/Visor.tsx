@@ -341,11 +341,11 @@ function useLegendas(projecto: Projecto): Blocos {
   const [blocos, setBlocos] = useState<Blocos>([]);
   const { brutos, corte, linha_do_tempo, legendas } = projecto;
   useEffect(() => {
-    if (legendas.blocos.length > 0) {
+    if (legendas.blocos.length > 0 && legendas.estilo.ligadas !== false) {
       setBlocos(legendas.blocos);
       return;
     }
-    if (corte.transcricoes.length === 0) {
+    if (corte.transcricoes.length === 0 || legendas.estilo.ligadas === false) {
       setBlocos([]);
       return;
     }

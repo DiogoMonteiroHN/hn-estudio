@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Bruto, Clip, Curto, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 import type { RecorteDoPlano, Saltos } from "./enquadrarPlanos";
+import type { Pronta } from "./outras";
 
 export interface EstadoDoBruto {
   bruto_id: string;
@@ -92,9 +93,9 @@ const noCursor = (c: Clip) => ({ bruto_id: c.bruto_id, entrada_ms: c.entrada_ms,
 /** Tira o plano que está à frente, sem IA nem custo. */
 export const iaTirarPlano = (projecto: Projecto, clip: Clip, pedido: string) =>
   invoke<{ projecto: Projecto | null; resposta: string }>("ia_tirar_plano", { projecto, cursor: noCursor(clip), pedido });
-/** PAGA-SE (poucos cêntimos). `projecto` é o mudado, ou `null` se não se mudou nada. */
+/** PAGA-SE (poucos cêntimos). `projecto` é o mudado nos planos, na cor e na voz, ou `null`; `outras`, o resto (`outras.ts`). */
 export const iaPedir = (projecto: Projecto, pedido: string, cursor: Clip | null, antes: Troca[]) =>
-  invoke<{ projecto: Projecto | null; resposta: string; custou: number }>("ia_pedir", {
+  invoke<{ projecto: Projecto | null; outras: Pronta[]; resposta: string; custou: number }>("ia_pedir", {
     projecto,
     pedido,
     cursor: cursor && noCursor(cursor),

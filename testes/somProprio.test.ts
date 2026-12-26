@@ -13,7 +13,7 @@ let x: any;
 before(async () => {
   const src = (f: string) => JSON.stringify(fileURLToPath(new URL(`../src/ecras/${f}`, import.meta.url)));
   const contents = `export * from ${src("ia/acabarOVideo.ts")}; export * from ${src("ritmo/momentos.ts")}; export * from ${src("ritmo/contar.ts")}; export { edicaoDe } from ${src("corte/edicaoDoProjecto.ts")};
-    export { quantoDesce, quantoSobe, volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/Musica.tsx")};`;
+    export { quantoDesce, quantoSobe, volumeEm } from ${src("corte/musicaNoVisor.ts")}; export { semOrigem } from ${src("corte/musicaDaPeca.ts")};`;
   await build({ stdin: { contents, resolveDir: fileURLToPath(new URL("..", import.meta.url)) }, bundle: true, format: "esm", platform: "node", jsx: "automatic", define: { "import.meta.env": "{}" }, outfile: join(pasta, "x.mjs"), banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' }, loader: { ".png": "dataurl", ".svg": "dataurl", ".woff2": "dataurl", ".wasm": "dataurl" }, logLevel: "error" });
   x = await import(pathToFileURL(join(pasta, "x.mjs")).href);
 });

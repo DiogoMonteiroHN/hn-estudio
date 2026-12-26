@@ -28,6 +28,8 @@ export interface ItemDaBiblioteca {
   /** `envato`, `hub`, `outra` (ou `artlist`, só em coisas antigas), ou `null` se ainda não se disse. */
   origem: string | null;
   licenca: string | null;
+  /** O ficheiro do certificado da licença, se veio com ela. */
+  certificado?: string | null;
   feito_com_ia: boolean;
   entrou_em: string;
   contagem: Contagem | null;

@@ -31,7 +31,7 @@ export function oQueLeva(p: Projecto): string[] {
     n(daPeca("capitulo"), "capítulo", "capítulos"),
     n(daPeca("passo"), "passo com nome", "passos com nome"),
     n(daPeca("frase"), "frase", "frases"),
-    ditasNoVideo(p).length > 0 && "Legendas",
+    p.legendas.estilo.ligadas !== false && ditasNoVideo(p).length > 0 && "Legendas",
     marca?.ligado && "Logótipo pequeno do princípio ao fim",
     fecho.ligado && "Cartão da marca no fim",
   ].filter((x): x is string => Boolean(x));

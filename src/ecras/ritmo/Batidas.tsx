@@ -3,23 +3,25 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Botao, Cartao, Interruptor } from "../base/componentes";
 import { clipsDeVideo } from "../corte/edicao";
+import type { Edicao } from "../corte/edicaoDoProjecto";
 import { alterarProjecto, type Projecto, type Ritmo } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
 import type { NoMontar } from "../montar/contexto";
 import { ePublicidade } from "../imagem/acabamento";
-import { entrarComAMusica, guardarContagem } from "./contar";
+import { entrarComAMusica, guardarContagem, lerMusica } from "./contar";
 import { suavesDeOrigem } from "./momentos";
-import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA } from "./ritmo";
+import { comMusicaNova, semBatidas } from "./musicaNova";
+import { batidasNaLinha, contadas, cortesDaLinha, dobro, forteAqui, metade, musicaDe, NA_BATIDA_MS, primeiraForte, QUEM_MANDA, semExtensao } from "./ritmo";
 import "./ritmo.css";
 
 // O que se está a contar e o que correu mal, por projecto. Fora dos componentes: o separador Som pode estar fechado.
 interface Estado {
   aContar: string | null;
   erro: { caminho: string; mensagem: string } | null;
-  /** Porque é que alguns cortes não foram para a batida. */
-  ficaram: string[];
+  /** Porque é que alguns cortes não foram para a batida, e com que música: com outra, já não é verdade. */
+  ficaram: { com: string; porque: string[] } | null;
 }
-const PARADO: Estado = { aContar: null, erro: null, ficaram: [] };
+const PARADO: Estado = { aContar: null, erro: null, ficaram: null };
 const estados = new Map<string, Estado>();
 const ouvintes = new Set<() => void>();
 const mudarEstado = (id: string, m: Partial<Estado>) => {
@@ -32,7 +34,13 @@ const ouvir = (f: () => void) => {
 };
 const useEstado = (id: string) => useSyncExternalStore(ouvir, () => estados.get(id) ?? PARADO);
 
-const SEM_BATIDAS: Partial<Ritmo> = { ficheiro: null, bpm: null, batidas_ms: [], fortes_ms: [], compassos: [], pausas_ms: [], entradas: [], remate: null, inicio_por: null };
+/** Troca a música já contada, com os cortes e o sítio dela acertados, num só passo do «Desfazer». */
+export async function mudarDeMusica(edicao: Pick<Edicao, "encaixar">, id: string, caminho: string): Promise<void> {
+  const l = await lerMusica(caminho);
+  const e = await edicao.encaixar(`Música: ${semExtensao(l.musica.nome)}`, false, (p) => comMusicaNova(p, l));
+  dizerPorqueFicaram(id, caminho, e.ficaram);
+}
+export const dizerPorqueFicaram = (id: string, com: string, porque: string[]) => mudarEstado(id, { ficaram: { com, porque } });
 
 /**
  * Não mostra nada. Vive na coluna da IA, que está sempre montada (a linha do tempo esconde-se com a escolha da música
@@ -49,22 +57,27 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
   const aoAbrir = useRef({ caminho, cortado: clipsDeVideo(projecto).length > 0 });
   const { encaixar, transformar } = edicao;
 
+  // Trocou-se ou tirou-se a música: a de quando se abriu, se voltar, já é uma escolha, e o que correu mal com outra já não interessa.
+  useEffect(() => {
+    if (aoAbrir.current.caminho !== caminho) aoAbrir.current.caminho = null;
+    const erro = estados.get(id)?.erro;
+    if (erro && erro.caminho !== caminho) mudarEstado(id, { erro: null });
+  }, [id, caminho]);
+
   useEffect(() => {
     if (!porContar || falhou || !caminho || estados.get(id)?.aContar === caminho) return;
-    mudarEstado(id, { aContar: caminho, erro: null, ficaram: [] });
-    // Trocou-se de música: a de quando se abriu, se voltar, já é uma escolha.
-    if (aoAbrir.current.caminho !== caminho) aoAbrir.current.caminho = null;
+    mudarEstado(id, { aContar: caminho, erro: null });
     const soContar = aoAbrir.current.caminho !== null && aoAbrir.current.cortado;
     guardarContagem(ficheiro, id, caminho, soContar)
       .then(async (ligar) => {
-        if (soContar) return { ficaram: [] };
-        const e = ligar ? await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } })) : { ficaram: [] };
+        if (soContar) return [];
+        const e = ligar ? await encaixar("Cortes com a música", false, (p) => ({ ...p, ritmo: { ...p.ritmo, encaixar: true } })) : null;
         // Outra música num vídeo já montado: volta a entrar com a gama, ou a acabar com o vídeo.
         const p = await alterarProjecto(ficheiro, id, (x) => x);
         if (p && (p.som.momentos || !ePublicidade(p))) await entrarComAMusica(ficheiro, id, { transformar }, false);
-        return e;
+        return e?.ficaram ?? [];
       })
-      .then((e) => mudarEstado(id, { ficaram: e.ficaram }))
+      .then((porque) => dizerPorqueFicaram(id, caminho, porque))
       .catch((e) => mudarEstado(id, { erro: { caminho, mensagem: String(e) } }))
       .finally(() => {
         if (estados.get(id)?.aContar === caminho) mudarEstado(id, { aContar: null });
@@ -75,9 +88,7 @@ export function SeguirAMusica({ projecto, caminho: ficheiro, edicao }: NoMontar)
   const semMusica = caminho === null && projecto.ritmo.ficheiro !== null;
   useEffect(() => {
     if (!semMusica) return;
-    aoAbrir.current.caminho = null; // a próxima música, mesmo que seja a mesma, já é uma escolha
-    mudarEstado(id, { ficaram: [], erro: null });
-    encaixar(null, false, (p) => (musicaDe(p) ? p : { ...p, ritmo: { ...p.ritmo, ...SEM_BATIDAS } })).catch(() => undefined);
+    encaixar(null, false, (p) => (musicaDe(p) ? p : semBatidas(p))).catch(() => undefined);
   }, [id, semMusica, encaixar]);
 
   return null;
@@ -91,7 +102,7 @@ export function ResumoDosCortes({ projecto }: NoMontar) {
   if (cortes.todos === 0) return null;
   return (
     <p className="mut pequeno ritmo-resumo">
-      {cortes.certos} de {cortes.todos} cortes {cortes.certos === 1 ? "cai na batida: é o traço rosa" : "caem na batida: são os traços rosa"}. {ficaram.join(" ")}
+      {cortes.certos} de {cortes.todos} cortes {cortes.certos === 1 ? "cai na batida: é o traço rosa" : "caem na batida: são os traços rosa"}. {ficaram?.com === musicaDe(projecto)?.caminho && ficaram?.porque.join(" ")}
     </p>
   );
 }
@@ -138,12 +149,13 @@ export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
   const { aContar, erro } = useEstado(projecto.id);
   const musica = musicaDe(projecto);
   if (!musica) return null;
+  const dizer = (porque: string[]) => dizerPorqueFicaram(projecto.id, musica.caminho, porque);
 
   const mudar = (nome: string, f: (r: Ritmo) => Ritmo, aPedido = false) =>
     void edicao
       .encaixar(nome, aPedido, (p) => ({ ...p, ritmo: f(p.ritmo) }))
-      .then((e) => mudarEstado(projecto.id, { ficaram: e.ficaram }))
-      .catch((e) => mudarEstado(projecto.id, { ficaram: [`Não ficou feito: ${String(e)}`] }));
+      .then((e) => dizer(e.ficaram))
+      .catch((e) => dizer([`Não ficou feito: ${String(e)}`]));
   const editada = projecto.linha_do_tempo.editada_a_mao;
   const inicio = musica.inicio_no_ficheiro_ms;
   const forte = primeiraForte(ritmo);
@@ -158,7 +170,7 @@ export function CortesComAMusica({ projecto, caminho, edicao }: NoMontar) {
           faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: ms, ...suavesDeOrigem(p, f.musica) } } : f)),
         },
       }))
-      .then((e) => mudarEstado(projecto.id, { ficaram: e.ficaram }))
+      .then((e) => dizer(e.ficaram))
       .catch(() => undefined);
   const acertarA = () =>
     void entrarComAMusica(caminho, projecto.id, edicao, true)

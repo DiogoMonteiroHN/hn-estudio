@@ -1,50 +1,35 @@
 // F2 · Música da peça: um ficheiro do computador, com volume, entrada e saída suaves, que baixa debaixo da voz.
 // Vive na faixa de áudio «m1» da linha do tempo (projecto.ts · Musica); a mistura é de src-tauri/src/corte/musica.rs.
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
 import { duracao, ficheirosExistem, testeGanchos } from "./api";
+import { mudarDeMusica } from "../ritmo/Batidas";
 import { entrarComAMusica } from "../ritmo/contar";
-import { noLugarDe } from "../ritmo/momentos";
+import { semMusicaNenhuma } from "../ritmo/musicaNova";
 import type { NoMontar } from "../montar/contexto";
-import type { Faixa, Musica as DadosDaMusica, Projecto } from "./projecto";
+import { comMudo, faixaDaMusica, mudarMusica } from "./musicaDaPeca";
+import type { Musica as DadosDaMusica } from "./projecto";
 
-const ID_DA_FAIXA = "m1";
 export const EXTENSOES = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aif", "aiff"];
-
-const faixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.id === ID_DA_FAIXA);
-
-function comFaixas(p: Projecto, faixas: Faixa[]): Projecto {
-  return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas } };
-}
-
-/** Põe a música na faixa m1 (cria-a se não existir), sem tocar nas outras faixas. */
-export function porMusica(p: Projecto, musica: DadosDaMusica): Projecto {
-  const f = p.linha_do_tempo.faixas;
-  return comFaixas(
-    p,
-    f.some((x) => x.id === ID_DA_FAIXA)
-      ? f.map((x) => (x.id === ID_DA_FAIXA ? { ...x, musica } : x))
-      : [...f, { id: ID_DA_FAIXA, tipo: "audio", nome: "Música", clips: [], mudo: false, musica }],
-  );
-}
-
-/** Outra música: a origem, a licença e onde ela começava eram da anterior (ecras/ritmo volta a preenchê-los). */
-export const semOrigem = (p: Projecto): Projecto => ({ ...p, ritmo: { ...p.ritmo, origem: null, licenca: null, certificado: null, feito_com_ia: false, inicio_por: null } });
-
-const mudarMusica = (p: Projecto, m: Partial<DadosDaMusica>): Projecto => {
-  const atual = faixaDaMusica(p)?.musica;
-  return atual ? porMusica(p, { ...atual, ...m }) : p;
-};
 
 /** Trocar de música faz-se onde ela se escolheu: em «Escolhe o estilo e a música» (ecras/ritmo). */
 const ABRIR_ESCOLHA = "hn:escolher-musica";
-const abrirEscolha = () => void window.dispatchEvent(new Event(ABRIR_ESCOLHA));
+/** Pediu-se antes de ela estar no ecrã (a vista de um clique só a mostra em «Editar»): abre-se assim que lá estiver. */
+let porAbrir = false;
+export const abrirEscolha = () => {
+  porAbrir = true;
+  window.dispatchEvent(new Event(ABRIR_ESCOLHA));
+};
 export function useAoAbrirEscolha(f: () => void) {
   useEffect(() => {
-    window.addEventListener(ABRIR_ESCOLHA, f);
-    return () => window.removeEventListener(ABRIR_ESCOLHA, f);
+    const abrir = () => {
+      porAbrir = false;
+      f();
+    };
+    if (porAbrir) abrir();
+    window.addEventListener(ABRIR_ESCOLHA, abrir);
+    return () => window.removeEventListener(ABRIR_ESCOLHA, abrir);
   }, [f]);
 }
 
@@ -91,8 +76,7 @@ export function Musica({ projecto, caminho: ficheiro, alterar, edicao }: NoMonta
       const c = gancho ?? (await open({ multiple: false, filters: [{ name: "Música", extensions: EXTENSOES }] }));
       if (typeof c !== "string") return;
       setALer(true);
-      const nova = await invoke<DadosDaMusica>("musica_ler", { caminho: c });
-      alterar((p) => porMusica(semOrigem(p), noLugarDe(p, nova)));
+      await mudarDeMusica(edicao, projecto.id, c);
     } catch (e) {
       setErro(String(e));
     } finally {
@@ -101,9 +85,9 @@ export function Musica({ projecto, caminho: ficheiro, alterar, edicao }: NoMonta
   };
 
   const mudar = (m: Partial<DadosDaMusica>) => alterar((p) => mudarMusica(p, m));
-  const tirar = () => alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.filter((f) => f.id !== ID_DA_FAIXA)));
+  const tirar = () => void edicao.encaixar("Tirar a música", false, semMusicaNenhuma).catch((e) => setErro(String(e)));
   const mudo = () => {
-    alterar((p) => comFaixas(p, p.linha_do_tempo.faixas.map((f) => (f.id === ID_DA_FAIXA ? { ...f, mudo: !f.mudo } : f))));
+    alterar((p) => comMudo(p, !faixaDaMusica(p)?.mudo));
     // Calada, ficou onde estava enquanto se mexeu no vídeo.
     if (faixa?.mudo && projecto.ritmo.inicio_por === "montagem") void entrarComAMusica(ficheiro, projecto.id, edicao, false).catch(() => undefined);
   };

@@ -309,11 +309,16 @@ const area = <T>(ler: (p: Projecto) => T, por: (p: Projecto, valor: T) => Projec
 const naFaixaDaMusica = (p: Projecto) => p.linha_do_tempo.faixas.find((f) => f.musica);
 const naMusica = (p: Projecto, m: Partial<Musica>): Projecto => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica ? { ...f, musica: { ...f.musica, ...m } } : f)) } });
 /** Estas mudam por arrasto ou no separador delas. Se alguém lhes mexeu depois, ficam como estão, e o passo desfaz-se na mesma. */
-const POR_ARRASTO = ["comeco", "entrada", "saida", "titulo", "fecho"];
+const POR_ARRASTO = ["comeco", "entrada", "saida", "volume", "mudo", "titulo", "fecho", "texto_do_fecho", "estilo"];
 /** O que o desfazer também repõe, quando se muda com `edicao.editar` ou `edicao.transformar`. */
 const AREAS: Record<string, Area> = {
   batidas: area(
     ({ ritmo: r }) => r && { ficheiro: r.ficheiro, bpm: r.bpm, batidas_ms: r.batidas_ms, fortes_ms: r.fortes_ms },
+    (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
+  ),
+  /** O que se contou nela a mais do que as batidas: muda com a música, e não com as batidas acertadas à mão. */
+  partes: area(
+    ({ ritmo: r }) => r && { compassos: r.compassos, pausas_ms: r.pausas_ms, entradas: r.entradas, remate: r.remate },
     (p, x) => ({ ...p, ritmo: { ...p.ritmo, ...x } }),
   ),
   /** Quem escolheu onde a música começa: vai com o início dela. */
@@ -324,16 +329,19 @@ const AREAS: Record<string, Area> = {
   ),
   // Onde ela começa conta à parte: muda sozinho quando os cortes mudam, e o volume e o resto mexem-se fora do desfazer.
   musica: area(
-    (p) => { const f = naFaixaDaMusica(p); return f?.musica && { ...f, musica: { ...f.musica, inicio_no_ficheiro_ms: 0, entrada_ms: 0, saida_ms: 0 } }; },
+    (p) => { const f = naFaixaDaMusica(p); return f?.musica && { ...f, mudo: false, musica: { ...f.musica, inicio_no_ficheiro_ms: 0, entrada_ms: 0, saida_ms: 0, volume_db: 0 } }; },
     (p, x) => {
       const faixas = p.linha_do_tempo.faixas.filter((f) => !f.musica);
-      const { inicio_no_ficheiro_ms = 0, entrada_ms = 1000, saida_ms = 2000 } = naFaixaDaMusica(p)?.musica ?? {};
-      return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x?.musica ? [...faixas, { ...x, musica: { ...x.musica, inicio_no_ficheiro_ms, entrada_ms, saida_ms } }] : faixas } };
+      const era = naFaixaDaMusica(p);
+      const { inicio_no_ficheiro_ms = 0, entrada_ms = 1000, saida_ms = 2000, volume_db = -10 } = era?.musica ?? {};
+      return { ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: x?.musica ? [...faixas, { ...x, mudo: era?.mudo ?? false, musica: { ...x.musica, inicio_no_ficheiro_ms, entrada_ms, saida_ms, volume_db } }] : faixas } };
     },
   ),
   comeco: area((p) => naFaixaDaMusica(p)?.musica?.inicio_no_ficheiro_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { inicio_no_ficheiro_ms: ms })),
   entrada: area((p) => naFaixaDaMusica(p)?.musica?.entrada_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { entrada_ms: ms })),
   saida: area((p) => naFaixaDaMusica(p)?.musica?.saida_ms ?? null, (p, ms) => naMusica(p, ms === null ? {} : { saida_ms: ms })),
+  volume: area((p) => naFaixaDaMusica(p)?.musica?.volume_db ?? null, (p, db) => naMusica(p, db === null ? {} : { volume_db: db })),
+  mudo: area((p) => naFaixaDaMusica(p)?.mudo ?? null, (p, mudo) => ({ ...p, linha_do_tempo: { ...p.linha_do_tempo, faixas: p.linha_do_tempo.faixas.map((f) => (f.musica && mudo !== null ? { ...f, mudo } : f)) } })),
   sons: area((p) => p.sons, (p, sons) => ({ ...p, sons })), // Envato
   // O desenho das peças não conta: faz-se sozinho a seguir, e refaz-se se o desfazer mudar o texto.
   pecas: area(
@@ -350,7 +358,14 @@ const AREAS: Record<string, Area> = {
     (p) => p.motion?.fecho && { ligado: p.motion.fecho.ligado, duracao_ms: p.motion.fecho.duracao_ms },
     (p, x) => (x ? { ...p, motion: { ...p.motion, fecho: { ...p.motion.fecho, ...x } } } : p),
   ),
-  estilo: area((p) => p.legendas.estilo, (p, estilo) => ({ ...p, legendas: { ...p.legendas, estilo } })),
+  /** À parte do cartão: escrever nele depois de o ligar não pode impedir de o desligar. */
+  texto_do_fecho: area(
+    (p) => p.motion?.fecho && { texto: p.motion.fecho.texto, texto_2: p.motion.fecho.texto_2 },
+    (p, x) => (x ? { ...p, motion: { ...p.motion, fecho: { ...p.motion.fecho, ...x } } } : p),
+  ),
+  // Afinar o tamanho a seguir não pode impedir de voltar a pôr as legendas que se tiraram.
+  estilo: area(({ legendas: { estilo } }) => ({ ...estilo, ligadas: undefined }), (p, { ligadas: _, ...x }) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ...x } } })),
+  legendas: area((p) => p.legendas.estilo?.ligadas ?? true, (p, ligadas) => ({ ...p, legendas: { ...p.legendas, estilo: { ...p.legendas.estilo, ligadas } } })),
   gravacoes: area((p) => p.gravacoes, (p, gravacoes) => ({ ...p, gravacoes })), // várias câmaras
   objectivo: area((p) => p.objectivo, (p, objectivo) => ({ ...p, objectivo })), // olhos
   cadencia: area((p) => p.destino && { fps: p.destino.fps, por: p.cadencia_por ?? "" }, porCadencia), // imagem

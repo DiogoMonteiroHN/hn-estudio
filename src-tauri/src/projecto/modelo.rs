@@ -826,6 +826,9 @@ pub struct TextoCorrigido {
 /// Estilo das legendas queimadas. Letra e cores configuráveis; os valores por omissão são os da marca Hit Nails.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EstiloLegendas {
+    /// Escrevem-se no vídeo. Um projecto de antes disto existir tem-nas.
+    #[serde(default = "sim")]
+    pub ligadas: bool,
     pub letra: String,
     pub tamanho_px: u32,
     /// Cor do texto (#RRGGBB).
@@ -841,9 +844,14 @@ pub struct EstiloLegendas {
     pub maiusculas: bool,
 }
 
+fn sim() -> bool {
+    true
+}
+
 impl Default for EstiloLegendas {
     fn default() -> Self {
         EstiloLegendas {
+            ligadas: true,
             letra: "Montserrat".into(),
             tamanho_px: 64,
             cor: "#FFFFFF".into(),
