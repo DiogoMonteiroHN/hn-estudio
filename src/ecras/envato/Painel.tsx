@@ -8,7 +8,7 @@ import { clipsDeVideo } from "../corte/edicao";
 import { porMusica } from "../corte/musicaDaPeca";
 import { alterarProjecto, type Musica } from "../corte/projecto";
 import { cursorDoVisor } from "../corte/visorEventos";
-import { comPlanoNoVideo } from "../ia/juntar";
+import { comPlanoNoVideo, jaNoProjecto } from "../ia/juntar";
 import type { NoMontar } from "../montar/contexto";
 import { avisarQueMudou } from "../ritmo/PastaVigiada";
 import { noLugarDe } from "../ritmo/momentos";
@@ -141,12 +141,12 @@ function Painel({ projecto, caminho, edicao, clip, titulo, usos }: Props) {
     if (!i?.bruto) throw new Error(`O ficheiro está em ${g.caminho}, mas não o juntei à peça: ${i?.erro ?? "não se leu"}`);
     const lido = comCorDeEcra(i.bruto);
     const depois = await alterarProjecto(caminho, projecto.id, (p) => {
-      const ja = p.brutos.find((b) => b.original.caminho === lido.original.caminho);
+      const ja = jaNoProjecto(p, lido);
       const bruto = ja ?? lido;
       const fontes = (p.ritmo.fontes ?? []).filter((f) => f.bruto_id !== bruto.id);
       return { ...p, brutos: ja ? p.brutos : [...p.brutos, lido], ritmo: { ...p.ritmo, fontes: [...fontes, { bruto_id: bruto.id, origem: "envato", ...d }] } };
     });
-    const bruto = depois?.brutos.find((b) => b.original.caminho === lido.original.caminho);
+    const bruto = depois && jaNoProjecto(depois, lido);
     if (!depois || !bruto) throw new Error("O projecto aberto já é outro. O ficheiro ficou guardado");
     if (clipsDeVideo(depois).length === 0) return `«${nome}» está nos brutos da peça. Entra quando o vídeo for montado.`;
     const aSeguir = depoisDe.current ?? clip?.id ?? null;

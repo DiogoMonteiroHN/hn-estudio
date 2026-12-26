@@ -5,8 +5,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Botao } from "../base/componentes";
-import { arquivoCancelar, arquivoFazer, arquivoPasta, ficheirosExistem, megabytes, type ProgressoDoArquivo } from "../corte/api";
+import { arquivoCancelar, arquivoFazer, arquivoPasta, megabytes, type ProgressoDoArquivo } from "../corte/api";
 import { alterarProjecto, type Bruto, type Projecto } from "../corte/projecto";
+import { useLigados } from "../montar/ligados";
 import { ABRIR_DO_HUB, AINDA_NAO_ABRE, ePecaDoHub, guardarJa, GUARDAR_NO_HUB } from "./guardado";
 import { ouvirSubidas, quantoFalta } from "./hub";
 
@@ -141,27 +142,42 @@ async function descarregar(p: Projecto, caminho: string, brutos: Bruto[]) {
   mudar(id, { ...PARADO, erros, feito: n ? `${n} bruto${n === 1 ? "" : "s"} descarregado${n === 1 ? "" : "s"}.` : null });
 }
 
-export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho: string }) {
-  const t = useSyncExternalStore(
-    (f) => {
-      ouvintes.add(f);
-      return () => ouvintes.delete(f);
-    },
-    () => ver(projecto.id),
+const ouvir = (f: () => void) => {
+  ouvintes.add(f);
+  return () => void ouvintes.delete(f);
+};
+const useTrabalho = (id: string) => useSyncExternalStore(ouvir, () => ver(id));
+
+/** Os que este computador não tem de maneira nenhuma e que têm cópia no Hub. */
+function useADescarregar(projecto: Projecto): Bruto[] {
+  const { procura } = useLigados(projecto.id);
+  if (!GUARDAR_NO_HUB || !ePecaDoHub(projecto.peca.id_hub)) return [];
+  const semNada = new Set(procura?.fontes.flatMap((f) => (f.de === "nenhuma" ? [f.bruto_id] : [])));
+  return projecto.brutos.filter((b) => semNada.has(b.id) && b.comprimido?.drive_id && b.comprimido.nome);
+}
+const pesoDe = (v: Bruto[]) => v.reduce((s, b) => s + (b.comprimido?.tamanho_bytes ?? 0), 0);
+
+/** No aviso do que falta (FaltamVideos): o mesmo botão do cartão, que na vista simples não está à vista. */
+export function DescarregarEmFalta({ projecto, caminho }: { projecto: Projecto; caminho: string }) {
+  const t = useTrabalho(projecto.id);
+  const v = useADescarregar(projecto);
+  if (t.aFazer === "descarregar") return <span>{[t.texto, t.fraccao !== null && `${Math.round(t.fraccao * 100)}%`, t.falta].filter(Boolean).join(" · ")}</span>;
+  return (
+    <>
+      {ABRIR_DO_HUB && v.length > 0 && !t.aFazer && (
+        <Botao onClick={() => void descarregar(projecto, caminho, v)}>
+          Descarregar {v.length} do Hub{pesoDe(v) ? ` (${megabytes(pesoDe(v))})` : ""}
+        </Botao>
+      )}
+      {t.erros.map((e) => <span key={e}>{e}</span>)}
+    </>
   );
-  const [existe, setExiste] = useState<Record<string, boolean>>({});
-  const chave = projecto.brutos.map((b) => `${b.original.caminho}|${b.comprimido?.caminho ?? ""}`).join("\n");
-  useEffect(() => {
-    const cs = [...new Set(projecto.brutos.flatMap((b) => [b.original.caminho, b.comprimido?.caminho ?? ""]).filter(Boolean))];
-    if (!cs.length) return;
-    let vivo = true;
-    ficheirosExistem(cs)
-      .then((r) => vivo && setExiste(Object.fromEntries(cs.map((c, i) => [c, r[i]]))))
-      .catch(() => undefined);
-    return () => {
-      vivo = false;
-    };
-  }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho: string }) {
+  const t = useTrabalho(projecto.id);
+  const { procura } = useLigados(projecto.id);
+  const aDescarregar = useADescarregar(projecto);
 
   const [limite, setLimite] = useState(Infinity);
   const parado = t.aFazer === null;
@@ -174,14 +190,11 @@ export function BrutosNoHub({ projecto, caminho }: { projecto: Projecto; caminho
   if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return null;
   const daLinha = usados(projecto);
   const guardados = daLinha.filter((b) => b.comprimido?.drive_id);
-  const semOriginal = (b: Bruto) => existe[b.original.caminho] === false;
+  const semOriginal = (b: Bruto) => procura?.fontes.some((f) => f.bruto_id === b.id && f.de !== "original") ?? false;
   const grandes = daLinha.filter((b) => !semOriginal(b) && grandeDemais(b, limite));
   const porGuardar = daLinha.filter((b) => !b.comprimido?.drive_id && !semOriginal(b) && !grandes.includes(b));
-  const aDescarregar = projecto.brutos.filter(
-    (b) => semOriginal(b) && b.comprimido?.drive_id && b.comprimido.nome && !(b.comprimido.caminho && existe[b.comprimido.caminho]),
-  );
   if (!daLinha.length && !aDescarregar.length && !t.aFazer) return null;
-  const peso = aDescarregar.reduce((s, b) => s + (b.comprimido?.tamanho_bytes ?? 0), 0);
+  const peso = pesoDe(aDescarregar);
 
   return (
     <section className="cartao corte-pilha" aria-label="Brutos no Hub">

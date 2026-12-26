@@ -406,7 +406,7 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos.push(Bruto {
             id: "b".into(), nome: "b".into(),
-            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
@@ -481,7 +481,7 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos.push(crate::projecto::Bruto {
             id: "b".into(), nome: String::new(), comprimido: None, claquete: None, ruido_da_sala: None,
-            original: crate::projecto::Original { caminho: String::new(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: crate::projecto::Original { caminho: String::new(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             media: crate::projecto::Media { duracao_ms: 20_000, ..Default::default() },
         });
         p.corte.transcricoes.push(Transcricao { bruto_id: "b".into(), motor: "t".into(), palavras: vec![w("espera", 500, 900), w("aí", 900, 1200)], ..Default::default() });

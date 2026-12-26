@@ -198,7 +198,7 @@ mod testes {
         Bruto {
             id: "b".into(),
             nome: f.file_name().unwrap().to_string_lossy().into(),
-            original: Original { caminho: f.display().to_string(), disco: None, tamanho_bytes: std::fs::metadata(f).unwrap().len(), modificado_em: None },
+            original: Original { caminho: f.display().to_string(), disco: None, tamanho_bytes: std::fs::metadata(f).unwrap().len(), modificado_em: None, resumo: None },
             comprimido: None,
             media: Media { duracao_ms: 9000, ..Default::default() },
             claquete: None,

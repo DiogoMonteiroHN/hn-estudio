@@ -481,23 +481,24 @@ fn mesmo_ficheiro(a: &Path, b: &Path) -> bool {
 
 /// Recusa gravar por cima de um bruto do projecto (o original ou a cópia comprimida).
 fn recusar_se_for_bruto(p: &Projecto, saida: &Path) -> Result<(), String> {
+    let e_este = |c: &Path| mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c);
+    let e_o_som = |c: &str| e_este(Path::new(c)) || e_este(&super::sitios::do_som(c));
     for b in &p.brutos {
-        let copia = b.comprimido.as_ref().and_then(|c| c.caminho.as_deref());
-        for c in std::iter::once(b.original.caminho.as_str()).chain(copia) {
-            let c = Path::new(c);
-            if mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c) {
+        // O caminho do projecto e o sítio onde está agora: o disco pode ter mudado de letra.
+        let copia = b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()).map(PathBuf::from);
+        for c in [Some(PathBuf::from(&b.original.caminho)), Some(super::arquivo::original(b)), copia].into_iter().flatten() {
+            if e_este(&c) {
                 return Err(format!("esse ficheiro é o bruto {}: escolhe outro nome, para não apagar o original", b.nome));
             }
         }
     }
     // A música também: pode ter vindo de um .mp4 (mesmo em mudo, é um original do Davi).
     for m in p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()) {
-        let c = Path::new(&m.caminho);
-        if mesmo_ficheiro(saida, c) || mesmo_ficheiro(&caminho_parcial(saida), c) {
+        if e_o_som(&m.caminho) {
             return Err(format!("esse ficheiro é a música «{}»: escolhe outro nome, para não a apagar", m.nome));
         }
     }
-    if let Some(s) = p.sons.iter().find(|s| mesmo_ficheiro(saida, Path::new(&s.caminho)) || mesmo_ficheiro(&caminho_parcial(saida), Path::new(&s.caminho))) {
+    if let Some(s) = p.sons.iter().find(|s| e_o_som(&s.caminho)) {
         return Err(format!("esse ficheiro é o som «{}»: escolhe outro nome, para não o apagar", s.nome));
     }
     Ok(())
@@ -1209,7 +1210,7 @@ mod testes {
         assert!(verificar(&p)[0].contains("linha do tempo está vazia"));
         p.brutos.push(Bruto {
             id: "b".into(), nome: "C0009.MP4".into(),
-            original: Original { caminho: "/nao/existe/C0009.MP4".into(), disco: Some("DAVI".into()), tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: "/nao/existe/C0009.MP4".into(), disco: Some("DAVI".into()), tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 1000, ..Default::default() }, claquete: None,
         ruido_da_sala: None,
         });
@@ -1233,7 +1234,7 @@ mod testes {
             .arg(&f).status().ok()?;
         ok.success().then(|| Bruto {
             id: "b".into(), nome: "bruto.mp4".into(),
-            original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media { duracao_ms: segundos as i64 * 1000, largura: Some(640), altura: Some(360),
                            cor: Cor { curva: Some("rec709".into()), gamut: None, fonte: None },
@@ -1760,7 +1761,7 @@ mod testes {
     fn por_cima_de_um_corte_a_imagem_continua() {
         let mut p = novo("por cima", None);
         for id in ["cara", "mesa"] {
-            p.brutos.push(Bruto { id: id.into(), nome: id.into(), original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None }, comprimido: None, media: Media { duracao_ms: 60_000, ..Default::default() }, claquete: None, ruido_da_sala: None });
+            p.brutos.push(Bruto { id: id.into(), nome: id.into(), original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None }, comprimido: None, media: Media { duracao_ms: 60_000, ..Default::default() }, claquete: None, ruido_da_sala: None });
         }
         p.linha_do_tempo.faixas[0].clips = tapado(417, None);
         let clips = camaras::imagens(&p);
@@ -2237,7 +2238,7 @@ mod testes {
         let mut p = novo("teste", None);
         p.brutos.push(Bruto {
             id: "b".into(), nome: "C0001.MP4".into(),
-            original: Original { caminho: bruto.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: bruto.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media { duracao_ms: 4000, largura: Some(1280), altura: Some(720),
                            cor: Cor { curva: Some("s-log3".into()), gamut: Some("s-gamut3.cine".into()), fonte: None },

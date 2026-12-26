@@ -9,7 +9,7 @@ fn bruto(id: &str, dura: i64) -> Bruto {
     Bruto {
         id: id.into(),
         nome: format!("{id}.MP4"),
-        original: Original { caminho: format!("/cartao/{id}.MP4"), disco: None, tamanho_bytes: dura as u64 * 1000, modificado_em: None },
+        original: Original { caminho: format!("/cartao/{id}.MP4"), disco: None, tamanho_bytes: dura as u64 * 1000, modificado_em: None, resumo: None },
         comprimido: None,
         media: Media { duracao_ms: dura, largura: Some(1920), altura: Some(1080), ..Default::default() },
         claquete: None,

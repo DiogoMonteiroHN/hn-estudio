@@ -26,27 +26,13 @@ pub struct Vigia {
     pub vistos: HashSet<String>,
 }
 
-fn escondido(p: &Path) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
-}
-
 /// Músicas e vídeos da pasta, até `FUNDO` pastas para dentro.
 fn ficheiros(pasta: &Path) -> Vec<PathBuf> {
-    let (mut v, mut por_ver) = (Vec::new(), vec![(pasta.to_path_buf(), 0)]);
-    while let Some((p, fundo)) = por_ver.pop() {
-        for e in std::fs::read_dir(&p).into_iter().flatten().flatten() {
-            let (c, Ok(tipo)) = (e.path(), e.file_type()) else { continue };
-            if escondido(&c) || v.len() >= MAXIMO {
-                continue;
-            }
-            // Atalhos não se seguem: podiam sair da pasta ou andar em círculo.
-            if tipo.is_dir() && fundo + 1 < FUNDO {
-                por_ver.push((c, fundo + 1));
-            } else if tipo.is_file() && biblioteca::tipo_de(&c).is_some() {
-                v.push(c);
-            }
-        }
-    }
+    let mut v = Vec::new();
+    crate::corte::sitios::percorrer(pasta, FUNDO, &mut |e| {
+        v.extend(Some(e.path()).filter(|c| biblioteca::tipo_de(c).is_some()));
+        v.len() < MAXIMO
+    });
     v
 }
 

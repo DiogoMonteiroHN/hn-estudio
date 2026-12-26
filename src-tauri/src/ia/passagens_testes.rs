@@ -4,7 +4,7 @@ use crate::projecto::{novo, Bruto, Faixa, Media, Original, Palavra, TipoFaixa, T
 fn bruto(id: &str) -> Bruto {
     Bruto {
         id: id.into(), nome: format!("{id}.MP4"),
-        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         comprimido: None, claquete: None, ruido_da_sala: None,
         media: Media { duracao_ms: 60_000, largura: Some(3840), altura: Some(2160), ..Default::default() },
     }

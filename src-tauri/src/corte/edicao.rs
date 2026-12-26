@@ -172,7 +172,7 @@ mod testes {
         for id in ["a", "b"] {
             p.brutos.push(Bruto {
                 id: id.into(), nome: format!("{id}.MP4"),
-                original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+                original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
                 comprimido: None, media: Media { duracao_ms: 20_000, ..Default::default() }, claquete: None, ruido_da_sala: None,
             });
         }

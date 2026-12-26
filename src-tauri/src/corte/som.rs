@@ -281,7 +281,7 @@ pub fn musica_tratada(pasta: &Path, m: &Musica, chave: &str, pista: &Pista, canc
         return Ok(Some(final_));
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
-    let original = Path::new(&m.caminho);
+    let original = &super::sitios::do_som(&m.caminho);
     let antes = momentos(original)?;
     let todos: Vec<usize> = (0..antes.len()).collect();
     let nivel_antes = nivel(&antes, &todos).unwrap_or(VOZ_NO_COMPRESSOR_DB);
@@ -389,7 +389,7 @@ pub(super) mod testes {
         Bruto {
             id: "b".into(),
             nome: "C0001.MP4".into(),
-            original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media {
                 duracao_ms: 9000,

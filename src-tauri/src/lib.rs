@@ -31,6 +31,7 @@ pub fn run() {
         .setup(|app| {
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             camadas::arrancar(app.handle());
+            corte::sitios::arrancar(app.handle());
             claquete::arrancar(app.handle()); // F2: volta a ligar o telemóvel se estava ligado
             std::thread::spawn(corte::chaves::esquecer_as_antigas);
             Ok(())
@@ -86,7 +87,7 @@ pub fn run() {
             corte::arquivo::arquivo_fazer,
             corte::arquivo::arquivo_cancelar,
             corte::arquivo::arquivo_pasta,
-            corte::arquivo::brutos_fontes,
+            corte::sitios::brutos_procurar,
             corte::comandos::teste_ganchos,
             corte::comandos::corte_legendas_verificar,
             // F4 · visor do Corte (cópias leves)

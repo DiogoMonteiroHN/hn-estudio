@@ -20,9 +20,10 @@ function maiorSem(x: { inicio_ms: number; fim_ms: number }, maus: { inicio_ms: n
   return melhor.fim_ms - melhor.inicio_ms >= 800 ? melhor : null;
 }
 
-/** O mesmo ficheiro, já neste projecto: pelo sítio ou, se mudou de sítio, pelo nome, tamanho e duração. */
+/** O mesmo ficheiro, já neste projecto: pelo sítio ou, se mudou de sítio, pelo nome, tamanho e duração. O sítio só não chega: um cartão formatado
+ * volta a ter um C0001 no mesmo caminho, e é outro vídeo. */
 export const jaNoProjecto = (p: Projecto, b: Bruto): Bruto | undefined =>
-  p.brutos.find((x) => x.original.caminho === b.original.caminho) ??
+  p.brutos.find((x) => x.original.caminho === b.original.caminho && x.original.tamanho_bytes === b.original.tamanho_bytes) ??
   p.brutos.find((x) => x.nome === b.nome && x.original.tamanho_bytes === b.original.tamanho_bytes && x.media.duracao_ms === b.media.duracao_ms);
 
 /** Põe o trecho a seguir ao plano `depoisDe` (`no-inicio` = antes de todos; outro que não exista = no fim). Sem vídeo montado não faz nada: é a montagem que o escolhe. */

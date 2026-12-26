@@ -4,7 +4,7 @@ use crate::projecto::{novo, AudioInfo, Media, Original};
 pub fn bruto_de(id: &str, duracao_ms: i64, imagem: bool) -> Bruto {
     Bruto {
         id: id.into(), nome: format!("{id}.MP4"),
-        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         comprimido: None, claquete: None, ruido_da_sala: None,
         media: Media { duracao_ms, largura: imagem.then_some(1920), altura: imagem.then_some(1080), audio: Some(AudioInfo::default()), ..Default::default() },
     }

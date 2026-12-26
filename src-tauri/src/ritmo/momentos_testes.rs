@@ -9,7 +9,7 @@ fn projecto() -> Projecto {
     for i in 0..4 {
         p.brutos.push(Bruto {
             id: format!("b{i}"), nome: "b".into(),
-            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, claquete: None, ruido_da_sala: None,
             media: Media { duracao_ms: 8000, audio: Some(AudioInfo::default()), ..Default::default() },
         });

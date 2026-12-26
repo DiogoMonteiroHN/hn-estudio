@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import type { Bruto, Projecto } from "../corte/projecto";
 import {
-  brutosFontes,
   duracao,
   EXTENSOES_GRAVADOR,
   EXTENSOES_VIDEO,
@@ -12,7 +11,6 @@ import {
   nomeDaCurva,
   testeGanchos,
   type EstadoFerramentas,
-  type FonteDoBruto,
 } from "../corte/api";
 import { Botao } from "../base/componentes";
 import { BrutosNoHub } from "../inicio/BrutosNoHub"; // F3
@@ -20,6 +18,9 @@ import type { NoMontar } from "./contexto";
 import { importarBrutos, useImportacao } from "./importacao";
 import { usePreparacao } from "../corte/visorEventos";
 import { calados, temImagem } from "../camaras/camaras"; // várias câmaras
+import { useNavegacao } from "../base/navegacao";
+import { FaltamVideos } from "./FaltamVideos";
+import { useLigados } from "./ligados";
 import { semBruto } from "./semBruto";
 
 export function BrutosDoProjecto({ projecto, caminho, alterar }: NoMontar) {
@@ -36,7 +37,9 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   const { projecto, alterar } = props;
   const { aLer, erros, avisos, naRede } = useImportacao(projecto.id);
   const preparar = usePreparacao();
-  const [fontes, setFontes] = useState<Record<string, FonteDoBruto>>({}); // F2
+  const { aEditar } = useNavegacao();
+  const { procura } = useLigados(projecto.id);
+  const fontes = useMemo(() => Object.fromEntries((procura?.fontes ?? []).map((f) => [f.bruto_id, f])), [procura]);
 
   const soImagem = calados(projecto);
   // Aberta enquanto houver um bruto por analisar ou sem cor escolhida; depois fica como a pessoa a deixar.
@@ -44,31 +47,14 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
   const [aberta, setAberta] = useState(porTratar);
   useEffect(() => setAberta(porTratar), [porTratar]);
 
-  const caminhos = useMemo(() => projecto.brutos.map((b) => b.original.caminho), [projecto.brutos]);
-  useEffect(() => {
-    if (projecto.brutos.length === 0) return;
-    let vivo = true;
-    const ver = () =>
-      void brutosFontes(projecto)
-        .then((r) => vivo && setFontes(Object.fromEntries(r.map((f) => [f.bruto_id, f]))))
-        .catch(() => undefined);
-    ver();
-    // Ligar ou desligar o disco faz-se fora do editor: ao voltar à janela, vê-se outra vez.
-    window.addEventListener("focus", ver);
-    return () => {
-      vivo = false;
-      window.removeEventListener("focus", ver);
-    };
-  }, [projecto.brutos, projecto.destino]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const importar = async () => {
     const gancho = (await testeGanchos()).importar; // só nos testes automáticos
     // Vários vídeos separados por «|»: cada clique importa o próximo que ainda não está no projecto.
-    const doGancho = gancho?.split("|").filter((c) => !caminhos.includes(c)).slice(0, 1);
+    const doGancho = gancho?.split("|").filter((c) => !projecto.brutos.some((b) => b.original.caminho === c)).slice(0, 1);
     const escolha = doGancho ?? await open({ multiple: true, filters: [{ name: "Vídeo, ou o som de um gravador", extensions: [...EXTENSOES_VIDEO, ...EXTENSOES_GRAVADOR] }] });
     if (!escolha) return;
-    const lista = (Array.isArray(escolha) ? escolha : [escolha]).filter((c) => !caminhos.includes(c));
-    if (lista.length === 0) return;
+    // Se já cá está, só se sabe depois de o ler: noutro cartão, o mesmo caminho pode ser outro vídeo.
+    const lista = Array.isArray(escolha) ? escolha : [escolha];
     await importarBrutos(projecto, props.caminho, lista);
   };
 
@@ -106,10 +92,6 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
     alterar((p) => semBruto(p, b.id));
   };
 
-  const emFalta = projecto.brutos.filter((b) => fontes[b.id]?.de === "nenhuma");
-  const daCopia = projecto.brutos.filter((b) => fontes[b.id]?.de === "copia");
-  const discos = [...new Set(emFalta.map((b) => b.original.disco).filter(Boolean))];
-
   return (
     <section className="cartao corte-pilha">
       <div className="corte-linha corte-entre">
@@ -138,25 +120,8 @@ function Brutos(props: { projecto: Projecto; caminho: string; alterar: (f: (p: P
         </Barra>
       )}
 
-      {emFalta.length > 0 && (
-        <p className="corte-aviso">
-          {emFalta.length} bruto{emFalta.length === 1 ? "" : "s"} não está{emFalta.length === 1 ? "" : "ão"} acessível
-          {emFalta.length === 1 ? "" : "is"}
-          {discos.length > 0 ? ` — liga o disco ${discos.join(", ")}.` : " — o disco onde estavam não está ligado?"}
-        </p>
-      )}
-
-      {daCopia.length > 0 && (
-        <p className="corte-aviso" role="status">
-          {daCopia.length === 1 ? "Um bruto está" : `${daCopia.length} brutos estão`} a usar a cópia comprimida, no visor e na
-          exportação: {daCopia.some((b) => fontes[b.id].trocado)
-            ? "no lugar do original está outro vídeo com o mesmo nome."
-            : "o original não está acessível."}{" "}
-          Quando ligares o disco{[...new Set(daCopia.map((b) => b.original.disco).filter(Boolean))].map((d) => ` ${d}`).join(",")}, o
-          editor volta ao original sozinho.
-          {daCopia.some((b) => fontes[b.id].curta) && " Para este destino, a cópia tem menos resolução do que devia."}
-        </p>
-      )}
+      {/* Na vista simples já está por cima do passo. */}
+      {aEditar && <FaltamVideos projecto={projecto} caminho={props.caminho} />}
 
       {projecto.brutos.length > 0 && (
         <details className="corte-definicoes" open={aberta} onToggle={(e) => setAberta(e.currentTarget.open)}>

@@ -390,6 +390,9 @@ pub struct Original {
     /// Data de modificação do ficheiro (RFC 3339), para reconhecer o mesmo ficheiro noutro caminho.
     #[serde(default)]
     pub modificado_em: Option<String>,
+    /// Resumo do conteúdo (`ia::guardado::chave`): é por ele que se sabe, noutro disco, que o ficheiro é o mesmo. `null` nos importados antes de haver.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumo: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

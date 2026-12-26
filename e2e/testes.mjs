@@ -985,6 +985,26 @@ async function testarCorte(browser, erros, pastaExportar, comMusica) {
     await browser.waitUntil(async () => !(await textoDoEcra(browser)).includes("a usar a cópia comprimida"), {
       timeout: 10_000, interval: 300, timeoutMsg: "com o original de volta, o Montar continuou na cópia",
     });
+
+    // Os originais noutra pasta: o editor não os acha sozinho, e com «Procurar numa pasta» volta a usá-los.
+    const outra = path.join(process.env.HN_TESTE_PASTA, "aula", "clips");
+    mkdirSync(outra, { recursive: true });
+    for (const o of r.originais) renameSync(o, path.join(outra, path.basename(o)));
+    try {
+      await browser.execute(() => window.dispatchEvent(new Event("focus")));
+      await esperarTexto(browser, "a usar a cópia comprimida", 20_000, "o Montar não deu pela falta dos originais");
+      await foto("961-procurar-numa-pasta");
+      const b = await clicarBotao(browser, "Procurar numa pasta");
+      if (b !== "ok") throw new Error(`«Procurar numa pasta»: ${b}`);
+      await esperarTexto(browser, "Encontrei", 30_000, "não encontrou os originais na pasta");
+      if ((await textoDoEcra(browser)).includes("a usar a cópia comprimida")) throw new Error("encontrou os originais e continuou na cópia");
+      await visor(browser);
+      await foto("962-encontrou-os-originais");
+    } finally {
+      for (const o of r.originais) renameSync(path.join(outra, path.basename(o)), o);
+    }
+    await browser.execute(() => window.dispatchEvent(new Event("focus")));
+    await browser.pause(1000);
   });
   // Cada grupo começa no projecto deste teste, com planos. Se o anterior deixou outro aberto, diz-se uma vez e volta-se a ele:
   // senão os grupos seguintes corriam todos no projecto errado e uma falha parecia oito.
@@ -2036,6 +2056,7 @@ async function main() {
     copyFileSync(comFala, brutoDoCorte);
     process.env.HN_TESTE_IMPORTAR = `${brutoDoCorte}|${outroBruto}`; // cada clique em «Importar» leva o seguinte
     process.env.HN_TESTE_EXPORTAR = pastaExportar;
+    process.env.HN_TESTE_PASTA = path.join(aqui, "outro-disco"); // onde se procuram os vídeos que mudaram de sítio
   }
   const musica = gerarMusica();
   if (musica) process.env.HN_TESTE_MUSICA = `${musica}|${gerarMusicaComBatida()}`; // a 2.ª é a de «Juntar do computador»

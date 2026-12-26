@@ -92,7 +92,7 @@ fn montado(largura: u32, altura: u32) -> (Projecto, Vec<Clip>) {
     p.objectivo.codigo = "produto".into();
     for id in ["a", "b", "c"] {
         p.brutos.push(Bruto {
-            id: id.into(), nome: format!("{id}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: id.into(), nome: format!("{id}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 10_000, largura: Some(largura), altura: Some(altura), ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         p.corte.transcricoes.push(serde_json::from_value(serde_json::json!({ "bruto_id": id, "motor": "scribe", "palavras": [] })).unwrap());

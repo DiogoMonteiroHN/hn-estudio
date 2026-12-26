@@ -26,6 +26,7 @@ import { ChegouDaPasta } from "../ritmo/PastaVigiada";
 import { jaMontado } from "./aSeguir";
 import { BrutosDoProjecto } from "./Brutos";
 import type { NoMontar } from "./contexto";
+import { FaltamVideos } from "./FaltamVideos";
 import { FazerOutraVez, MontarComIa } from "./MontarComIa";
 import { useMontagem } from "./montagem";
 import { estaPronto, oQueDiz, oQueLeva } from "./pronto";
@@ -39,6 +40,7 @@ export function UmClique({ montar }: { montar: NoMontar }) {
     <div className="um-clique">
       {SEMPRE.map((C, i) => <Protegido key={i}><C {...montar} /></Protegido>)}
       <DeOndeVem {...montar} />
+      <FaltamVideos projecto={montar.projecto} caminho={montar.caminho} comHub />
       <Protegido><Agora {...montar} /></Protegido>
     </div>
   );

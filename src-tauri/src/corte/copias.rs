@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
-use super::{arquivo, cor, exportar, ferramentas, pesado, placa};
+use super::{arquivo, cor, exportar, ferramentas, pesado, placa, sitios};
 use crate::projecto::{Bruto, Projecto};
 
 /// Lado menor da cópia, em píxeis.
@@ -163,13 +163,13 @@ fn segundos_de(data: Option<&str>) -> u64 {
 
 /// Tamanho e data (s) de um ficheiro. Com o disco desligado valem os que o projecto guardou: a cópia que já existir
 /// ainda serve. O terceiro valor diz se o ficheiro está lá.
-fn tamanho_e_data(caminho: &str, guardado: (u64, Option<&str>)) -> (u64, u64, bool) {
+fn tamanho_e_data(caminho: &Path, guardado: (u64, u64)) -> (u64, u64, bool) {
     match fs::metadata(caminho) {
         Ok(m) => {
             let s = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
             (m.len(), s, true)
         }
-        Err(_) => (guardado.0, segundos_de(guardado.1), false),
+        Err(_) => (guardado.0, guardado.1, false),
     }
 }
 
@@ -183,10 +183,12 @@ fn cor_do_bruto(b: &Bruto) -> (Option<&str>, Option<&str>) {
 /// Chave da cópia de um bruto, e se o original está no disco. A ler da cópia comprimida, a chave é a do original
 /// guardado no projecto: no caminho dele pode estar outro vídeo.
 pub(crate) fn chave_do_bruto(b: &Bruto) -> (String, bool) {
-    let guardado = (b.original.tamanho_bytes, b.original.modificado_em.as_deref());
+    // Num ficheiro que mudou de disco, a data é a do que se achou: é com ela que as cópias dele se fizeram.
+    let data = sitios::data_de(&b.original.caminho, b.original.tamanho_bytes).unwrap_or_else(|| segundos_de(b.original.modificado_em.as_deref()));
+    let guardado = (b.original.tamanho_bytes, data);
     let (tamanho, modificado, no_disco) = match arquivo::fonte(b) {
-        Ok(arquivo::Fonte::Copia(_)) => (guardado.0, segundos_de(guardado.1), false),
-        _ => tamanho_e_data(&b.original.caminho, guardado),
+        Ok(arquivo::Fonte::Original(f)) => tamanho_e_data(&f, guardado),
+        _ => (guardado.0, guardado.1, false),
     };
     let (curva, gamut) = cor_do_bruto(b);
     (chave(&b.original.caminho, tamanho, modificado, curva, gamut), no_disco)
@@ -371,7 +373,7 @@ pub(crate) fn marcar_uso(ficheiro: &Path) {
 pub fn nomes_do_projecto(p: &Projecto) -> HashSet<String> {
     let brutos = p.brutos.iter().flat_map(nomes_que_servem);
     let musicas = p.linha_do_tempo.faixas.iter().filter_map(|f| f.musica.as_ref()).map(|m| {
-        let (tamanho, modificado, _) = tamanho_e_data(&m.caminho, (0, None));
+        let (tamanho, modificado, _) = tamanho_e_data(&sitios::do_som(&m.caminho), (0, 0));
         format!("musica-{}.mp4", chave(&m.caminho, tamanho, modificado, None, None))
     });
     brutos.chain(musicas).chain(super::sons::nome_da_pista(p)).collect()
@@ -676,7 +678,7 @@ mod testes {
         }
         let b: Bruto = serde_json::from_value(serde_json::json!({
             "id": "b1", "nome": "C0001.MP4",
-            "original": { "caminho": bruto.display().to_string(), "tamanho_bytes": 1 },
+            "original": { "caminho": bruto.display().to_string(), "tamanho_bytes": 0 },
             "media": { "duracao_ms": i64::from(segundos) * 1000, "fps_num": 25, "fps_den": 1,
                        "cor": { "curva": "s-log3", "gamut": "s-gamut3.cine" } }
         }))

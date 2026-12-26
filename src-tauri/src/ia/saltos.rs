@@ -123,7 +123,7 @@ mod testes {
         p.objectivo.codigo = "falar".into();
         for b in ["b", "outro"] {
             p.brutos.push(Bruto {
-                id: b.into(), nome: format!("{b}.mp4"), original: Original { caminho: format!("/{b}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+                id: b.into(), nome: format!("{b}.mp4"), original: Original { caminho: format!("/{b}"), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
                 comprimido: None, media: Media { duracao_ms: 100_000, largura: Some(2160), altura: Some(3840), ..Default::default() }, claquete: None, ruido_da_sala: None,
             });
             p.ia.planos.push(PlanoVisto { id: format!("p-{b}"), bruto_id: b.into(), inicio_ms: 0, fim_ms: 100_000, papel: "fala".into(), foco: Some(cara), ..Default::default() });

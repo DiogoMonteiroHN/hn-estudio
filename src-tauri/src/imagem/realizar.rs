@@ -317,7 +317,7 @@ mod testes {
     fn projecto(l: u32, a: u32, foco: Option<[f64; 4]>) -> (Projecto, Clip) {
         let mut p = novo("x", None);
         p.brutos.push(Bruto {
-            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 9000, largura: Some(l), altura: Some(a), ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         p.ia.planos = foco.map(|f| PlanoVisto { bruto_id: "b".into(), inicio_ms: 0, fim_ms: 9000, foco: Some(f), ..Default::default() }).into_iter().collect();

@@ -133,7 +133,7 @@ pub async fn ferramentas_estado() -> EstadoFerramentas {
 }
 
 /// Para cada caminho, se o ficheiro existe agora (ex.: avisar que o disco externo não está ligado).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ficheiros_existem(caminhos: Vec<String>) -> Vec<bool> {
     caminhos.iter().map(|c| std::path::Path::new(c).is_file()).collect()
 }
@@ -649,7 +649,7 @@ pub fn corte_exportar_cancelar() {
 }
 
 /// O que impede exportar, em frases (vazio = pode exportar). O ecrã mostra-o antes de pedir onde guardar.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn corte_verificar(projecto: Projecto) -> Vec<String> {
     exportar::verificar(&projecto)
 }
@@ -670,6 +670,8 @@ pub struct GanchosDeTeste {
     pub exportar: Option<String>,
     /// `HN_TESTE_MUSICA`: ficheiro de música a escolher sem abrir a janela (F2).
     pub musica: Option<String>,
+    /// `HN_TESTE_PASTA`: pasta onde procurar os vídeos em falta, sem abrir a janela.
+    pub pasta: Option<String>,
     /// `HN_TESTE_ENVATO`: há uma Envato a fingir neste computador, e o cartão dela aparece (`hub::envato`).
     pub envato: bool,
 }
@@ -679,7 +681,7 @@ pub struct GanchosDeTeste {
 #[tauri::command]
 pub fn teste_ganchos() -> GanchosDeTeste {
     let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
-    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), envato: crate::hub::envato::em_teste() }
+    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), pasta: ler("HN_TESTE_PASTA"), envato: crate::hub::envato::em_teste() }
 }
 
 #[derive(Serialize)]
@@ -811,7 +813,7 @@ mod testes {
             p.brutos.push(Bruto {
                 id: format!("b{i}"),
                 nome: format!("C000{i}.MP4"),
-                original: crate::projecto::Original { caminho: "x".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+                original: crate::projecto::Original { caminho: "x".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
                 comprimido: None,
                 media: crate::projecto::Media { duracao_ms: 5000, ..Default::default() },
                 claquete: None,

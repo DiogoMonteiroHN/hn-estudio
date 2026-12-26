@@ -199,7 +199,7 @@ mod testes {
         Bruto {
             id: id.into(),
             nome: format!("{id}.MP4"),
-            original: Original { caminho: format!("E:/brutos/{id}.MP4"), disco: Some("DAVI".into()), tamanho_bytes: 10, modificado_em: None },
+            original: Original { caminho: format!("E:/brutos/{id}.MP4"), disco: Some("DAVI".into()), tamanho_bytes: 10, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media { duracao_ms: 10_000, ..Default::default() },
             claquete: None,

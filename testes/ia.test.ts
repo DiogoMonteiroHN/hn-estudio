@@ -341,7 +341,8 @@ test("reconhece o bruto que já está na peça, mesmo noutro sítio", () => {
   const b = (id: string, caminho: string, tamanho_bytes = 5) => ({ id, nome: "C1.MP4", original: { caminho, tamanho_bytes }, media: { duracao_ms: 9 } });
   const p = { brutos: [b("x", "D:/C1.MP4")] } as unknown as Projecto;
   const acha = (y: unknown) => jaNoProjecto(p, y as never)?.id;
-  assert.equal(acha(b("k", "D:/C1.MP4", 7)), "x");
+  assert.equal(acha(b("k", "D:/C1.MP4")), "x");
+  assert.equal(acha(b("k", "D:/C1.MP4", 7)), undefined, "o cartão foi formatado: é outro C1");
   assert.equal(acha(b("k", "E:/C1.MP4")), "x");
   assert.equal(acha(b("k", "E:/C1.MP4", 6)), undefined);
 });

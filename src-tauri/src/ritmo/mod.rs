@@ -60,6 +60,7 @@ fn onda(x: &[f32]) -> Vec<f32> {
 
 /// O som de um ficheiro, em mono, à taxa da contagem. O tempo zero é o mesmo da exportação e do visor.
 fn amostras(caminho: &Path) -> Result<Vec<f32>, String> {
+    let caminho = &crate::corte::sitios::do_som(&caminho.to_string_lossy());
     if !caminho.is_file() {
         return Err("não encontro esse ficheiro de música".into());
     }

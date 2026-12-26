@@ -56,9 +56,9 @@ Dono: frente F1 (primeiro corte). Código: `src-tauri/src/projecto/modelo.rs` (R
 |---|---|
 | `id` | id do bruto no projecto |
 | `nome` | nome do ficheiro original (`C0012.MP4`) |
-| `original.caminho` | caminho absoluto onde foi importado (disco externo do Davi) |
+| `original.caminho` | caminho absoluto onde foi importado (disco externo do Davi). Não muda: se o ficheiro mudar de disco, o sítio novo fica no computador onde se achou (`corte::sitios`), e quem o abre pergunta a `arquivo::original` |
 | `original.disco` | etiqueta do disco, para avisar «liga o disco X» (null se não se souber) |
-| `original.tamanho_bytes`, `original.modificado_em` | para reconhecer o mesmo ficheiro se mudar de caminho |
+| `original.tamanho_bytes`, `original.modificado_em`, `original.resumo` | para reconhecer o mesmo ficheiro se mudar de caminho. `resumo` é do conteúdo (`ia::guardado::chave`); falta nos importados antes de haver, e aí valem o nome e a data |
 | `comprimido` | null, ou a cópia comprimida que sobe ao Drive (só os brutos da linha do tempo, completos; `corte::arquivo`): `caminho` neste computador, `nome` do ficheiro (o mesmo em qualquer computador e no Drive), `drive_id` (null = falta subir), `largura`, `altura`, `tamanho_bytes`, `codec`, `bits`. A cor não é convertida: vale `media.cor`. Quem lê um bruto usa `arquivo::fonte`: o original se estiver acessível (e tiver o tamanho certo), senão a cópia |
 | `media` | o que o ffprobe leu: `duracao_ms`, `largura`, `altura`, `fps_num`/`fps_den`, `codec_video`, `bits`, `rotacao`, `audio` (`canais`, `taxa_hz`, `codec`) |
 | `media.cor` | `curva` (`s-log3`, `rec709`, `hlg`… ou null), `gamut` (`s-gamut3.cine`…), `fonte` (`xml-sony`, `xml-sony-embutido`, `ffprobe`, `manual`) |

@@ -21,6 +21,7 @@ import { mostrarTrecho, ouvirTrechos, useCursorDoVisor, type TrechoAVer } from "
 import { EscolherProjecto } from "../inicio/NoHub"; // F3
 import { useProjectoDaPeca } from "./abrirProjecto";
 import { ContextoPalco, type NoMontar } from "./contexto";
+import { useLigados, useProcurarSozinho } from "./ligados";
 import { PerguntarAntes, SemProjecto } from "./SemProjecto";
 import { Topo } from "./Topo";
 import { useMontagem } from "./montagem";
@@ -69,6 +70,8 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
   const [profissionais, setProfissionais] = useState<Partial<Record<Separador, boolean>>>({});
   const modo: Modo = aEditar && profissionais[separador] ? "profissional" : "simples";
   useRecuperarAnalise({ projecto, caminho, edicao });
+  useProcurarSozinho(projecto, caminho);
+  const { vez } = useLigados(projecto.id);
 
   const clips = clipsDeVideo(projecto);
   const montar: NoMontar = {
@@ -102,11 +105,12 @@ function Aberto({ a, projecto, caminho }: { a: ReturnType<typeof useProjectoDaPe
       <EscolherProjecto caminho={caminho} pecaId={a.pecaDoProjecto} antes={a.gravarAgora} abrir={(c) => void a.abrirCaminho(c)} />
       <Corpo
         simples={!aEditar}
-        semPalco={<CopiasSemVisor projecto={projecto} />}
+        semPalco={<CopiasSemVisor key={vez} projecto={projecto} />}
         ia={aEditar && <ColunaDaIa montar={montar} />}
         visor={
           <>
-            <Visor projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />
+            {/* Apareceu o que faltava: o visor começa de novo, sem o que lá ficou por não ter encontrado. */}
+            <Visor key={vez} projecto={projecto} vistaDaCor={vistaDaCor} profissional={modo === "profissional"} />
             {aEditar && <EscolherCamara projecto={projecto} edicao={edicao} />}
           </>
         }

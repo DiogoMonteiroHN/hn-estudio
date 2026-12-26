@@ -127,7 +127,7 @@ mod testes {
         let mut p = novo("x", None);
         p.brutos.push(Bruto {
             id: "b".into(), nome: "b".into(),
-            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: "b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 6000, ..Default::default() }, claquete: None,
             ruido_da_sala: None,
         });

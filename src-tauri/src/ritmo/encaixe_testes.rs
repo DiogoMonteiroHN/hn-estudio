@@ -6,7 +6,7 @@ fn bruto(id: &str, dura: i64) -> Bruto {
     Bruto {
         id: id.into(),
         nome: id.into(),
-        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         comprimido: None,
         media: Media { duracao_ms: dura, audio: Some(AudioInfo::default()), ..Default::default() },
         claquete: None,

@@ -3,8 +3,10 @@
 import { comCorDosVizinhos, semConversao } from "../corte/corDosVizinhos";
 import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
-import { alterarProjecto, esperarGravacao, projectoAbrir, type Projecto } from "../corte/projecto";
+import { alterarProjecto, esperarGravacao, projectoAbrir, type Bruto, type Projecto } from "../corte/projecto";
 import { calados, porConfirmar } from "../camaras/camaras";
+import { semRemedio } from "../montar/faltas";
+import { procurarSozinho } from "../montar/ligados";
 import { procurarAula } from "../camaras/procura";
 import { iaEstado, iaPerceber } from "./api";
 import { acabarOVideo } from "./acabarOVideo";
@@ -89,7 +91,13 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
   }
 
   const soImagem = calados(p);
-  if (p.brutos.some((b) => !soImagem.has(b.id) && !p.corte.transcricoes.some((t) => t.bruto_id === b.id))) {
+  const porOuvir = (b: Bruto) => !soImagem.has(b.id) && !p.corte.transcricoes.some((t) => t.bruto_id === b.id);
+  // Também antes de se pagar. Com o disco desligado e tudo ouvido, monta-se com as cópias de ver; só a exportação o pede.
+  const procura = await procurarSozinho(p, caminho);
+  const faltam = procura ? semRemedio(p, procura, porOuvir) : [];
+  if (faltam.length > 0) throw new Error(`Não encontro ${lista(faltam)}. Liga o disco, ou diz ao editor onde ${faltam.length === 1 ? "está" : "estão"}, em «Procurar numa pasta»`);
+
+  if (p.brutos.some(porOuvir)) {
     a.passo("a_ouvir");
     // Com a IA, só se ouve: ela lê o texto com as regras do objectivo, que ainda não se sabe qual é.
     const erros = await ouvirOQueFalta(p, mudarCorte, comIa ? "ouvir" : "novos");

@@ -45,7 +45,7 @@ pub fn a_tocar(p: &Projecto) -> Vec<(&SomSolto, i64)> {
 pub fn problemas(p: &Projecto) -> Vec<String> {
     a_tocar(p)
         .iter()
-        .filter(|(s, _)| !Path::new(&s.caminho).is_file())
+        .filter(|(s, _)| !super::sitios::do_som(&s.caminho).is_file())
         .map(|(s, _)| format!("Não encontro o som «{}» ({}): liga o disco ou tira-o, em Som.", s.nome, s.caminho))
         .collect()
 }
@@ -66,7 +66,7 @@ pub fn nome_da_pista(p: &Projecto) -> Option<String> {
     let que: Vec<String> = v
         .iter()
         .map(|(s, i)| {
-            let m = std::fs::metadata(&s.caminho).ok();
+            let m = std::fs::metadata(super::sitios::do_som(&s.caminho)).ok();
             let quando = m.as_ref().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
             format!("{}|{:?}|{quando:?}|{i}|{}|{}", s.caminho, m.map(|m| m.len()), s.tipo, s.volume_db)
         })
@@ -103,14 +103,15 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
     c.args(["-v", "error", "-nostdin", "-y"]);
     let (mut g, mut juntos) = (String::new(), String::new());
     for (k, (s, inicio)) in sons.iter().enumerate() {
-        let (volume, pico) = medidas(Path::new(&s.caminho)).map_err(|e| format!("som «{}»: {e}", s.nome))?;
+        let ficheiro = super::sitios::do_som(&s.caminho);
+        let (volume, pico) = medidas(&ficheiro).map_err(|e| format!("som «{}»: {e}", s.nome))?;
         let certo = match (s.tipo.as_str(), volume, pico) {
             ("voz", Some(v), _) => REFERENCIA_LUFS - v,
             (_, _, Some(t)) => PICO_DO_EFEITO_DB - t,
             _ => 0.0,
         };
         let ganho = certo.clamp(-40.0, 40.0) + if s.volume_db.is_finite() { s.volume_db.clamp(VOLUME.0, VOLUME.1) } else { 0.0 };
-        c.arg("-i").arg(&s.caminho);
+        c.arg("-i").arg(&ficheiro);
         g.push_str(&format!("[{k}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={ganho:.2}dB,adelay={inicio}:all=1[s{k}];"));
         juntos.push_str(&format!("[s{k}]"));
     }

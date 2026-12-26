@@ -74,7 +74,7 @@ fn numa_musica_a_serio_a_musica_anda_e_os_cortes_acertam_se_as_batidas_dela() {
     p.ritmo.fortes_ms = p.ritmo.batidas_ms.iter().copied().step_by(4).collect();
     p.brutos = (0..5).map(|i| crate::projecto::Bruto {
         id: format!("b{i}"), nome: format!("b{i}"),
-        original: crate::projecto::Original { caminho: format!("b{i}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: crate::projecto::Original { caminho: format!("b{i}"), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         comprimido: None, claquete: None, ruido_da_sala: None,
         media: crate::projecto::Media { duracao_ms: 6000, ..Default::default() },
     }).collect();

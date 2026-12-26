@@ -7,7 +7,7 @@ fn projecto(clips: &[(&str, i64, i64)], fala: &[(&str, &[(i64, i64)])]) -> Proje
     for id in ["a", "b"] {
         p.brutos.push(Bruto {
             id: id.into(), nome: id.into(),
-            original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: id.into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, claquete: None, ruido_da_sala: None,
             media: Media { duracao_ms: 8000, audio: Some(AudioInfo::default()), ..Default::default() },
         });

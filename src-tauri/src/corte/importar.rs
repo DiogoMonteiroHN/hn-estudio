@@ -42,11 +42,12 @@ pub fn importar_um(caminho: &Path) -> Result<Bruto, String> {
             disco: etiqueta_do_disco(caminho),
             tamanho_bytes: meta.len(),
             modificado_em,
+            resumo: crate::ia::guardado::chave(caminho).ok(),
         },
         comprimido: None,
         media,
         claquete: None,
-    ruido_da_sala: None,
+        ruido_da_sala: None,
     })
 }
 

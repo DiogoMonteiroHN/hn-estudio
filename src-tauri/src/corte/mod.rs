@@ -27,6 +27,7 @@ pub mod musica;
 pub mod scribe;
 pub mod guardadas;
 pub mod importar;
+pub mod sitios; // os ficheiros que mudaram de disco
 pub mod som; // F2 · limpar o ruído e realçar a voz
 pub mod sondar;
 pub mod sons; // Envato · efeitos e vozes por cima do vídeo

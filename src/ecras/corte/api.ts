@@ -95,11 +95,11 @@ export const corteRecuperar = (caminho: string, projecto: Projecto) =>
   invoke<Analise | null>("corte_recuperar", { caminho, projecto });
 
 
-export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null; envato: boolean }
+export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null; pasta: string | null; envato: boolean }
 let ganchos: Promise<GanchosDeTeste> | null = null;
-/** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR / HN_TESTE_MUSICA); null no uso normal. */
+/** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR / HN_TESTE_MUSICA / HN_TESTE_PASTA); null no uso normal. */
 export const testeGanchos = () =>
-  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null, envato: false })));
+  (ganchos ??= invoke<GanchosDeTeste>("teste_ganchos").catch(() => ({ importar: null, exportar: null, musica: null, pasta: null, envato: false })));
 export const corteSugerir = (projecto: Projecto) => invoke<Sugestao[]>("corte_sugerir", { projecto });
 export const corteMontar = (projecto: Projecto) => invoke<LinhaDoTempo>("corte_montar", { projecto });
 /** Os clips depois de uma decisão (`mudadas`) ou de brutos novos, sem deitar fora o que se editou à mão. */
@@ -152,6 +152,20 @@ export interface FonteDoBruto {
   /** a cópia tem menos resolução do que o destino pede */
   curta: boolean;
 }
-export const brutosFontes = (projecto: Projecto) => invoke<FonteDoBruto[]>("brutos_fontes", { projecto });
+/** O que não se encontra neste computador, e o que se achou agora noutro sítio (corte/sitios.rs). */
+export interface Procura {
+  fontes: FonteDoBruto[];
+  /** brutos sem fonte nenhuma que nem cópia de ver têm */
+  sem_nada: string[];
+  /** os caminhos da música e dos sons */
+  sons_em_falta: string[];
+  ligados: number;
+  /** nomes: há dois que servem e são diferentes */
+  em_duvida: string[];
+  /** não se viu tudo */
+  parou: boolean;
+}
+/** Sem `pasta`, só nos sítios óbvios: a mesma pasta noutro disco, onde estavam os outros, ao pé do projecto. */
+export const brutosProcurar = (projecto: Projecto, caminho: string, pasta: string | null) => invoke<Procura>("brutos_procurar", { projecto, caminho, pasta });
 /** Pasta das cópias neste computador: também é para aqui que se descarregam as do Drive. */
 export const arquivoPasta = () => invoke<string>("arquivo_pasta");

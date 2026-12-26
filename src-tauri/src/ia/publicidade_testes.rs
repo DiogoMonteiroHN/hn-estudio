@@ -15,7 +15,7 @@ fn material_de(codigo: &str, quantos: usize) -> (Projecto, Vec<Pedaco>) {
     for k in 0..quantos {
         let id = format!("b{k}");
         p.brutos.push(Bruto {
-            id: id.clone(), nome: format!("C{k:04}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: id.clone(), nome: format!("C{k:04}.MP4"), original: Original { caminho: format!("/{id}"), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 10_000, ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         p.corte.transcricoes.push(Transcricao { bruto_id: id.clone(), ..serde_json::from_value(serde_json::json!({ "bruto_id": id, "motor": "scribe", "palavras": [] })).unwrap() });

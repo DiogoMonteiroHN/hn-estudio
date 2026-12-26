@@ -41,20 +41,27 @@ impl Fonte {
     }
 }
 
+/// Onde está o original neste computador: no sítio em que se achou, se mudou, ou no que o projecto diz. Quem lê um original pergunta aqui.
+pub fn original(b: &Bruto) -> PathBuf {
+    super::sitios::de(&b.original.caminho, b.original.tamanho_bytes).unwrap_or_else(|| PathBuf::from(&b.original.caminho))
+}
+
 /// O ficheiro no caminho do original é outro? As câmaras repetem os nomes (C0001…): com outro disco ligado na mesma
 /// letra, o caminho existe e o vídeo é outro. Reconhece-se pelo tamanho.
 fn trocado(b: &Bruto) -> bool {
     let guardado = b.original.tamanho_bytes;
-    guardado > 0 && std::fs::metadata(&b.original.caminho).is_ok_and(|m| m.is_file() && m.len() != guardado)
+    guardado > 0 && std::fs::metadata(original(b)).is_ok_and(|m| m.is_file() && m.len() != guardado)
 }
 
 /// A regra única para ler um bruto (visor, análise, exportação): o original, se estiver acessível; senão a cópia
 /// comprimida. Decide-se de cada vez, por isso o original volta a usar-se mal o disco se ligue.
 pub fn fonte(b: &Bruto) -> Result<Fonte, String> {
-    let original = PathBuf::from(&b.original.caminho);
+    let original = original(b);
     let copia = b.comprimido.as_ref().and_then(|c| c.caminho.as_ref()).map(PathBuf::from).filter(|c| c.is_file());
     match copia {
         Some(c) if !original.is_file() || trocado(b) => Ok(Fonte::Copia(c)),
+        // Sem cópia, mostrar o outro era fazer o vídeo com o que não se escolheu.
+        _ if trocado(b) => Err(format!("no sítio do bruto {} está outro vídeo com o mesmo nome ({}): liga o disco certo, ou procura-o numa pasta", b.nome, b.original.caminho)),
         _ if original.is_file() => Ok(Fonte::Original(original)),
         _ => Err(format!(
             "não encontro o bruto {} ({}){}",
@@ -77,28 +84,20 @@ pub struct EstadoDaFonte {
     pub curta: bool,
 }
 
-pub fn estado_das_fontes(p: &Projecto) -> Vec<EstadoDaFonte> {
-    p.brutos
-        .iter()
-        .map(|b| {
-            let de = match fonte(b) {
-                Ok(Fonte::Original(_)) => "original",
-                Ok(Fonte::Copia(_)) => "copia",
-                Err(_) => "nenhuma",
-            };
-            let c = b.comprimido.as_ref();
-            let curta = de == "copia"
-                && medidas(b, &p.destino).zip(c.and_then(|c| c.largura.zip(c.altura))).is_some_and(|(pede, tem)| tem.0 < pede.0 || tem.1 < pede.1);
-            EstadoDaFonte { bruto_id: b.id.clone(), de, trocado: trocado(b), curta }
-        })
-        .collect()
+pub fn estado_da_fonte(b: &Bruto, destino: &Destino) -> EstadoDaFonte {
+    let de = match fonte(b) {
+        Ok(Fonte::Original(_)) => "original",
+        Ok(Fonte::Copia(_)) => "copia",
+        Err(_) => "nenhuma",
+    };
+    let c = b.comprimido.as_ref();
+    let curta = de == "copia" && medidas(b, destino).zip(c.and_then(|c| c.largura.zip(c.altura))).is_some_and(|(pede, tem)| tem.0 < pede.0 || tem.1 < pede.1);
+    EstadoDaFonte { bruto_id: b.id.clone(), de, trocado: trocado(b), curta }
 }
 
-/// De onde se lê cada bruto do projecto, para o ecrã o dizer.
-#[tauri::command]
-pub async fn brutos_fontes(projecto: Projecto) -> Result<Vec<EstadoDaFonte>, String> {
-    // Um disco externo adormecido pode demorar a responder.
-    tauri::async_runtime::spawn_blocking(move || estado_das_fontes(&projecto)).await.map_err(|e| e.to_string())
+#[cfg(test)]
+pub fn estado_das_fontes(p: &Projecto) -> Vec<EstadoDaFonte> {
+    p.brutos.iter().map(|b| estado_da_fonte(b, &p.destino)).collect()
 }
 
 /// Os brutos que estão na linha do tempo, pela ordem em que aparecem no projecto.
@@ -232,7 +231,7 @@ fn conferir(copia: &Path, b: &Bruto, medidas: (u32, u32), bits: u32) -> Result<(
     if m.audio.is_some() != b.media.audio.is_some() {
         return Err("o som não ficou como no bruto".into());
     }
-    let (de, para) = (imagens(Path::new(&b.original.caminho)), imagens(copia));
+    let (de, para) = (imagens(&original(b)), imagens(copia));
     if de != para {
         return Err(format!("saiu com {para:?} imagens e o bruto tem {de:?}"));
     }
@@ -273,7 +272,7 @@ pub fn fazer(pasta: &Path, b: &Bruto, d: &Destino, cancelar: &AtomicBool, progre
     if final_.is_file() {
         return Ok(Copia { bruto_id: b.id.clone(), comprimido: comprimido(&final_, b)?, em_cache: true, demorou_ms: 0 });
     }
-    let original = Path::new(&b.original.caminho);
+    let original = &original(b);
     if trocado(b) {
         return Err(format!("o ficheiro que está em {} não é o bruto deste projecto (tem outro tamanho)", b.original.caminho));
     }
@@ -462,7 +461,7 @@ mod testes {
         Bruto {
             id: "b".into(),
             nome: "C0012.MP4".into(),
-            original: Original { caminho: "/x/C0012.MP4".into(), disco: None, tamanho_bytes: 10, modificado_em: None },
+            original: Original { caminho: "/x/C0012.MP4".into(), disco: None, tamanho_bytes: 10, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media {
                 duracao_ms: 1000,

@@ -776,7 +776,8 @@ export interface Destino {
 export interface Bruto {
   id: string;
   nome: string;
-  original: { caminho: string; disco: string | null; tamanho_bytes: number; modificado_em: string | null };
+  /** `resumo`: do conteúdo, para o reconhecer noutro disco (falta nos importados antes de haver). */
+  original: { caminho: string; disco: string | null; tamanho_bytes: number; modificado_em: string | null; resumo?: string | null };
   comprimido: {
     caminho: string | null;
     drive_id: string | null;

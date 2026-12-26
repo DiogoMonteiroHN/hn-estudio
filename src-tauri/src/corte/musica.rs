@@ -47,12 +47,13 @@ pub fn musica_do_projecto(p: &Projecto) -> Option<&Musica> {
 
 /// Lê um ficheiro de música: confirma que tem som e mede a duração.
 pub fn ler(caminho: &Path) -> Result<Musica, String> {
-    if !caminho.is_file() {
+    let ficheiro = &super::sitios::do_som(&caminho.to_string_lossy());
+    if !ficheiro.is_file() {
         return Err("não encontro esse ficheiro de música".into());
     }
     let saida = ferramentas::comando("ffprobe")
         .args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type:format=duration", "-of", "json"])
-        .arg(caminho)
+        .arg(ficheiro)
         .output()
         .map_err(|e| format!("não consegui correr o ffprobe: {e}"))?;
     let j: serde_json::Value =
@@ -91,7 +92,7 @@ pub fn definir(p: &mut Projecto, musica: Option<Musica>) {
 /// O que impede a exportação com esta música (mensagens para o ecrã).
 pub fn problemas(m: &Musica) -> Vec<String> {
     let mut v = Vec::new();
-    if !Path::new(&m.caminho).is_file() {
+    if !super::sitios::do_som(&m.caminho).is_file() {
         v.push(format!("Não encontro a música «{}» ({}): liga o disco ou escolhe outra.", m.nome, m.caminho));
     }
     if m.inicio_no_ficheiro_ms < 0 || m.inicio_no_ficheiro_ms >= m.duracao_ms {
@@ -321,13 +322,12 @@ pub struct MusicaNoVisor {
 
 /// O ficheiro a tocar e a exportar: o do Davi ou, com o som profissional da música ligado, o tratado.
 pub fn a_tocar(pasta: &Path, m: &Musica, pista: &Pista, cancelar: &std::sync::atomic::AtomicBool) -> Result<std::path::PathBuf, String> {
-    Ok(super::som::musica_tratada(pasta, m, &chave(m)?, pista, cancelar)?.unwrap_or_else(|| m.caminho.clone().into()))
+    Ok(super::som::musica_tratada(pasta, m, &chave(m)?, pista, cancelar)?.unwrap_or_else(|| super::sitios::do_som(&m.caminho)))
 }
 
 /// Que ficheiro é: caminho, tamanho e data.
 fn chave(m: &Musica) -> Result<String, String> {
-    let original = Path::new(&m.caminho);
-    let meta = std::fs::metadata(original).map_err(|_| format!("não encontro a música «{}»", m.nome))?;
+    let meta = std::fs::metadata(super::sitios::do_som(&m.caminho)).map_err(|_| format!("não encontro a música «{}»", m.nome))?;
     let modificado = meta
         .modified()
         .ok()
@@ -341,7 +341,7 @@ fn chave(m: &Musica) -> Result<String, String> {
 pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path::PathBuf, String> {
     let original = &a_tocar(pasta, m, pista, &std::sync::atomic::AtomicBool::new(false))?;
     let nome = match original.file_stem() {
-        Some(n) if original != Path::new(&m.caminho) => format!("visor-{}", n.to_string_lossy()),
+        Some(n) if *original != super::sitios::do_som(&m.caminho) => format!("visor-{}", n.to_string_lossy()),
         _ => format!("musica-{}", chave(m)?),
     };
     let final_ = pasta.join(format!("{nome}.mp4"));
@@ -690,7 +690,7 @@ mod testes {
         p.brutos.push(Bruto {
             id: "b".into(),
             nome: "C0001.MP4".into(),
-            original: Original { caminho: bruto.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            original: Original { caminho: bruto.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media {
                 duracao_ms: 10_000,

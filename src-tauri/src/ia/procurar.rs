@@ -1,7 +1,6 @@
 //! Procurar nos brutos já vistos, de qualquer peça: «frasco», «pétala de perto». Só no que está guardado neste
 //! computador; não chama a IA e não custa nada.
 
-use std::path::Path;
 
 use serde::Serialize;
 
@@ -84,7 +83,13 @@ pub fn procurar(vistos: &[Guardado], texto: &str) -> Procura {
     let achados = v
         .into_iter()
         .take(NO_MAXIMO)
-        .map(|(_, _, g, x)| Achado { plano: PlanoVisto { bruto_id: g.chave.clone(), ..x.clone() }, bruto: bruto(g), existe: Path::new(&g.original.caminho).is_file() })
+        .map(|(_, _, g, x)| {
+            // Mudou de disco: junta-se à peça a partir do sítio onde está agora.
+            let mut b = bruto(g);
+            let onde = crate::corte::arquivo::original(&b);
+            b.original.caminho = onde.to_string_lossy().into_owned();
+            Achado { plano: PlanoVisto { bruto_id: g.chave.clone(), ..x.clone() }, bruto: b, existe: onde.is_file() }
+        })
         .collect();
     Procura { brutos, achados, mais }
 }
@@ -105,7 +110,7 @@ mod testes {
         let b = Bruto {
             id: "b".into(),
             nome: nome.into(),
-            original: Original { caminho: format!("/nao-ha/{nome}"), disco: Some("DAVI".into()), tamanho_bytes: 1, modificado_em: None },
+            original: Original { caminho: format!("/nao-ha/{nome}"), disco: Some("DAVI".into()), tamanho_bytes: 1, modificado_em: None, resumo: None },
             comprimido: None,
             media: Media::default(),
             claquete: None,

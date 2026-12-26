@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao, Cartao } from "../base/componentes";
-import { duracao, ficheirosExistem, testeGanchos } from "./api";
+import { duracao, testeGanchos } from "./api";
 import { mudarDeMusica } from "../ritmo/Batidas";
 import { entrarComAMusica } from "../ritmo/contar";
 import { semMusicaNenhuma } from "../ritmo/musicaNova";
 import type { NoMontar } from "../montar/contexto";
+import { useLigados } from "../montar/ligados";
 import { comMudo, faixaDaMusica, mudarMusica } from "./musicaDaPeca";
 import type { Musica as DadosDaMusica } from "./projecto";
 
@@ -53,21 +54,8 @@ export function Musica({ projecto, caminho: ficheiro, alterar, edicao }: NoMonta
   const musica = faixa?.musica ?? null;
   const [erro, setErro] = useState<string | null>(null);
   const [aLer, setALer] = useState(false);
-  const [emFalta, setEmFalta] = useState(false);
-
-  const caminho = musica?.caminho;
-  useEffect(() => {
-    let vivo = true;
-    setEmFalta(false);
-    if (caminho) {
-      ficheirosExistem([caminho])
-        .then(([existe]) => vivo && setEmFalta(!existe))
-        .catch(() => {});
-    }
-    return () => {
-      vivo = false;
-    };
-  }, [caminho]);
+  const { procura } = useLigados(projecto.id);
+  const emFalta = Boolean(musica && procura?.sons_em_falta.includes(musica.caminho));
 
   const escolher = async () => {
     setErro(null);
@@ -121,7 +109,7 @@ export function Musica({ projecto, caminho: ficheiro, alterar, edicao }: NoMonta
               </div>
             </div>
             {emFalta && (
-              <p className="corte-erro">Não encontro este ficheiro. Liga o disco onde está ou escolhe outra música.</p>
+              <p className="corte-erro">Não encontro este ficheiro. Liga o disco onde está, procura-o numa pasta (em Plano, nos brutos) ou escolhe outra música.</p>
             )}
             <div className="corte-linha">
               <Regua rotulo="Volume" valor={musica.volume_db} min={-30} max={0} passo={1} texto={(v) => distanciaAVoz(v, projecto.som.voz_db)} onMudar={(volume_db) => mudar({ volume_db })} />

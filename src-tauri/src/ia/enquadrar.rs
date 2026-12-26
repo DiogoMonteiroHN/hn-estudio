@@ -204,7 +204,7 @@ mod testes {
         for (n, (papel, foco)) in v.iter().enumerate() {
             let b = format!("b{n}");
             p.brutos.push(Bruto {
-                id: b.clone(), nome: format!("{b}.mp4"), original: Original { caminho: format!("/{b}"), disco: None, tamanho_bytes: 0, modificado_em: None },
+                id: b.clone(), nome: format!("{b}.mp4"), original: Original { caminho: format!("/{b}"), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
                 comprimido: None, media: Media { duracao_ms: 4000, largura: Some(medidas.0), altura: Some(medidas.1), ..Default::default() }, claquete: None, ruido_da_sala: None,
             });
             p.ia.planos.push(PlanoVisto { id: format!("p{n}"), bruto_id: b.clone(), inicio_ms: 0, fim_ms: 4000, papel: (*papel).into(), foco: Some(*foco), ..Default::default() });

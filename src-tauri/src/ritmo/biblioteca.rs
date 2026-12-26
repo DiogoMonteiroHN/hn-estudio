@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{disco, Contagem};
-use crate::corte::{copias, musica, sondar};
+use crate::corte::{copias, musica, sitios, sondar};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -73,9 +73,9 @@ pub fn id_de(caminho: &Path) -> String {
     format!("{:016x}", copias::fnv1a(&caminho.to_string_lossy()))
 }
 
-/// Tamanho e data (s) do ficheiro.
+/// Tamanho e data (s) do ficheiro, esteja ele onde estiver agora.
 pub fn medida(caminho: &Path) -> Option<(u64, u64)> {
-    let m = std::fs::metadata(caminho).ok().filter(|m| m.is_file())?;
+    let m = std::fs::metadata(sitios::do_som(&caminho.to_string_lossy())).ok().filter(|m| m.is_file())?;
     let s = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
     Some((m.len(), s))
 }
@@ -86,7 +86,7 @@ pub fn ler_item(caminho: &Path) -> Result<Item, String> {
     let (tamanho, modificado_s) = medida(caminho).ok_or("não encontro esse ficheiro")?;
     let duracao_ms = match tipo {
         Tipo::Musica => musica::ler(caminho)?.duracao_ms,
-        Tipo::Video => sondar::sondar(caminho)?.duracao_ms,
+        Tipo::Video => sondar::sondar(&sitios::do_som(&caminho.to_string_lossy()))?.duracao_ms,
     };
     Ok(Item {
         id: id_de(caminho),
@@ -161,7 +161,7 @@ pub struct NoEcra {
 }
 
 pub fn para_o_ecra(v: Vec<Item>) -> Vec<NoEcra> {
-    v.into_iter().map(|item| NoEcra { existe: Path::new(&item.caminho).is_file(), item }).collect()
+    v.into_iter().map(|item| NoEcra { existe: sitios::do_som(&item.caminho).is_file(), item }).collect()
 }
 
 #[tauri::command]

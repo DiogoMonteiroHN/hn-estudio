@@ -161,7 +161,7 @@ mod testes {
     fn projecto(vistos: &[(i64, i64, Option<[f64; 4]>)], clips: &[(i64, i64)]) -> Projecto {
         let mut p = novo("x", None);
         p.brutos.push(Bruto {
-            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 60_000, largura: Some(3840), altura: Some(2160), ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         p.ia.planos = vistos.iter().map(|&(de, ate, foco)| PlanoVisto { id: format!("p{de}"), bruto_id: "b".into(), inicio_ms: de, fim_ms: ate, papel: "fala".into(), foco, ..Default::default() }).collect();

@@ -472,7 +472,7 @@ mod testes {
     fn projecto(entrada: i64, saida: i64) -> Projecto {
         let mut p = novo("x", None);
         p.brutos.push(Bruto {
-            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 10_040, ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         let clip = |id: &str, posicao_ms| Clip { id: id.into(), bruto_id: "b".into(), entrada_ms: entrada, saida_ms: saida, posicao_ms, velocidade: 1.0, cor: None, camara: None, por_cima: None };

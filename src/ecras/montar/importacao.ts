@@ -4,7 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { brutosImportar } from "../corte/api";
 import { cadenciaAoImportar } from "../corte/cadencia";
 import { alterarProjecto, type Projecto } from "../corte/projecto";
+import { jaNoProjecto } from "../ia/juntar";
 import { quantoFalta } from "../inicio/hub";
+import { procurarNumaPasta } from "./ligados";
 
 export interface Importacao {
   aLer: { total: number; prontos: number; fraccao: number; nome: string; falta: string | null } | null;
@@ -55,15 +57,21 @@ export async function importarBrutos(projecto: Projecto, caminho: string, lista:
     const r = await brutosImportar(lista, projecto.peca.id_hub, pedido);
     const novos = r.flatMap((i) => (i.bruto ? [i.bruto] : []));
     // Pelo ficheiro: se entretanto se saiu ou se trocou de peça, os brutos entram à mesma no projecto certo.
+    let repetidos: typeof novos = [];
     if (novos.length) {
-      await alterarProjecto(caminho, id, (p) => cadenciaAoImportar({
-        ...p,
-        brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id))],
-      }));
+      const depois = await alterarProjecto(caminho, id, (p) => {
+        repetidos = novos.filter((n) => !p.brutos.some((b) => b.id === n.id) && jaNoProjecto(p, n));
+        return cadenciaAoImportar({ ...p, brutos: [...p.brutos, ...novos.filter((n) => !p.brutos.some((b) => b.id === n.id) && !repetidos.includes(n))] });
+      });
+      // Importar outra vez um que mudou de sítio é dizer onde ele está.
+      if (depois && repetidos.length) void procurarNumaPasta(depois, caminho, repetidos[0].original.caminho.replace(/[\\/][^\\/]*$/, ""));
     }
     mudar(id, {
       erros: r.flatMap((i) => (i.erro ? [{ caminho: i.caminho, erro: i.erro }] : [])),
-      avisos: r.flatMap((i) => (i.aviso ? [{ caminho: i.caminho, aviso: i.aviso }] : [])),
+      avisos: r.flatMap((i) => {
+        const aviso = i.bruto && repetidos.includes(i.bruto) ? "já está nesta peça." : i.aviso;
+        return aviso ? [{ caminho: i.caminho, aviso }] : [];
+      }),
       naRede: r.some((i) => i.bruto && i.na_rede),
     });
   } catch (e) {

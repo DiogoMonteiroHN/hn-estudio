@@ -160,7 +160,7 @@ mod testes {
         let mut p = novo("x", None);
         p.destino.fps = 25.0;
         p.brutos.push(Bruto {
-            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+            id: "b".into(), nome: "b.mp4".into(), original: Original { caminho: "/b".into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
             comprimido: None, media: Media { duracao_ms: 9000, fps_num: Some(fps), fps_den: Some(1), ..Default::default() }, claquete: None, ruido_da_sala: None,
         });
         p.imagem.clips = vec![ImagemDoClip { clip_id: "c".into(), velocidade: Some(velocidade), ..Default::default() }];

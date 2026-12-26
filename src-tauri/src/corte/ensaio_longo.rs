@@ -21,7 +21,7 @@ fn bruto(f: &Path) -> Bruto {
     Bruto {
         id: "b".into(),
         nome: "aula90.mp4".into(),
-        original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         comprimido: None,
         media: Media {
             duracao_ms: DURACAO_MS, largura: Some(1920), altura: Some(1080), fps_num: Some(25), fps_den: Some(1),

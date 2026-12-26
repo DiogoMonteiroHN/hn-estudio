@@ -24,7 +24,7 @@ fn filmar(d: &Path, id: &str, fps: u32, dura: f64, inicio: f64, relogio: f64, cb
     let a = format!("aevalsrc='0.2*sin(2*PI*(200+20*t)*t)':s=48000:d={dura}");
     ffmpeg(&["-f", "lavfi", "-i", &v, "-f", "lavfi", "-i", &a, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-qp", "4", "-c:a", "aac", f.to_str().unwrap()]);
     Bruto {
-        original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None },
+        original: Original { caminho: f.to_string_lossy().into(), disco: None, tamanho_bytes: 0, modificado_em: None, resumo: None },
         media: Media {
             duracao_ms: (dura * 1000.0) as i64, largura: Some(64), altura: Some(64), fps_num: Some(fps), fps_den: Some(1),
             cor: Cor { curva: Some("rec709".into()), gamut: None, fonte: None }, audio: Some(AudioInfo { canais: 1, taxa_hz: 48_000, codec: None }), ..Default::default()
