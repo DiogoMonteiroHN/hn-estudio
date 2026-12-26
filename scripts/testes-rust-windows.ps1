@@ -24,5 +24,7 @@ if ($LASTEXITCODE -ne 0 -or -not $programa) { throw 'os testes não compilaram' 
 # Corre-se o programa e não o `cargo test`: esse põe `target/release` à frente no PATH, e lá está o ffmpeg do instalador.
 $env:PATH = "$(Join-Path $pasta.FullName 'bin');$env:PATH"
 Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
-& $programa --ignored --nocapture ensaio_windows
-exit $LASTEXITCODE
+foreach ($k in 1..4) {
+  & $programa partes_guardadas
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}

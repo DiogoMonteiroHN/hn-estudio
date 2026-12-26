@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
-use super::{arquivo, cor, exportar, ferramentas, pesado, placa, sitios};
+use super::{arquivo, cor, exportar, ferramentas, pesado, placa, receita, sitios};
 use crate::projecto::{Bruto, Projecto};
 
 /// Lado menor da cópia, em píxeis.
@@ -270,7 +270,7 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
     let so_som = !crate::camaras::tem_imagem(b) && crate::camaras::de_som(b);
     let comprido = b.media.duracao_ms >= COMPRIDO_MS && !so_som;
 
-    placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
+    let copiar = || placa::com_volta(std::slice::from_ref(&original), "", |leitores| {
         vez.nota(&placa::quem_le(leitores, &original));
         if comprido {
             let _ = fs::remove_dir_all(&pasta_das_partes);
@@ -328,8 +328,12 @@ fn fazer_mostrando(pasta_cache: &Path, b: &Bruto, progresso: &dyn Fn(f64, Vec<Pa
         }
         let mbps = fs::metadata(&original).map_or(0.0, |m| m.len() as f64 * 8e-6) / inicio.elapsed().as_secs_f64().max(0.001);
         vez.nota(&format!("{}, gravado: {}, bruto a {mbps:.0} Mbps", placa::como_se_leu(leitores), placa::nome_do_codificador(exportar::codificador())));
-        Ok(())
-    })?;
+        Ok(receita::falhou_a_ler(&erros).is_some())
+    });
+    // Se a rede falhou a meio, a cópia ficava cortada para sempre: faz-se outra vez. Se falhar no mesmo sítio, é do disco, e serve até aí.
+    if copiar()? {
+        copiar()?;
+    }
     fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia: {e}"))?;
     progresso(1.0, vec![]);
     Ok(CopiaLeve {

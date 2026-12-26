@@ -66,6 +66,26 @@ pub fn queixa(dito: &str) -> Option<String> {
     dito.lines().map(str::trim).find(|l| !l.is_empty() && !SEM_MAL.iter().any(|x| l.contains(x))).map(str::to_string)
 }
 
+/// O disco falhou a meio desta leitura? O ffmpeg diz-se bem na mesma, com o que leu até aí. Um ficheiro que já está estragado não conta: lê-lo
+/// outra vez dava o mesmo. Serve também para o que o ffmpeg diz sem `-v error`.
+pub fn falhou_a_ler(dito: &str) -> Option<String> {
+    dito.lines().map(str::trim).find(|l| l.contains("demux") && !l.contains("Invalid data found")).map(str::to_string)
+}
+
+/// Onde quem só mede ou lê um bocado de som deixa dito que o disco lhe falhou: o que sai daí serve, mas não se guarda.
+#[derive(Default)]
+pub struct Falhas(std::cell::RefCell<Option<String>>);
+impl Falhas {
+    pub fn ver(&self, dito: &[u8]) {
+        if let Some(l) = falhou_a_ler(&String::from_utf8_lossy(dito)) {
+            self.0.borrow_mut().get_or_insert(l);
+        }
+    }
+    pub fn uma(&self) -> Option<String> {
+        self.0.borrow().clone()
+    }
+}
+
 /// O que se faz uma vez e fica na cache (o som tratado, a pista dos sons) também se pode ter lido mal. Serve na mesma, mas com este nome:
 /// é o que diz que se tem de fazer outra vez. Ao lado, num `.txt`, o que o ffmpeg disse.
 const MAL_LIDO: &str = "-mal";
@@ -77,13 +97,13 @@ fn de_mal(final_: &Path) -> PathBuf {
     final_.with_file_name(format!("{nome}{MAL_LIDO}.mp4"))
 }
 
-/// Já está feito? O bom ou, à falta dele, o que se leu mal desta vez.
-pub fn ja_feito(final_: &Path) -> Option<PathBuf> {
+/// Já está feito? O bom ou, à falta dele, o que se leu mal: o desta vez, ou um de antes que chega para o que faz falta.
+pub fn ja_feito(final_: &Path, chega: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     if final_.is_file() {
         return Some(final_.into());
     }
     let desde = *TENTAR_DESDE.lock().unwrap_or_else(|e| e.into_inner());
-    Some(de_mal(final_)).filter(|f| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t >= desde))
+    Some(de_mal(final_)).filter(|f| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t >= desde) || chega(f))
 }
 
 /// Põe na cache o que se acabou de fazer.
@@ -106,6 +126,15 @@ pub fn mal_lido(f: &Path) -> Option<String> {
     nome.ends_with(MAL_LIDO).then(|| std::fs::read_to_string(f.with_extension("txt")).unwrap_or_else(|_| "leu-se mal".into()))
 }
 
+/// Que ficheiro é, para o nome do que se faz dele: um mal lido que se tentou outra vez tem o mesmo nome e outro som.
+pub fn assinatura(f: &Path) -> String {
+    let nome = f.file_stem().unwrap_or_default().to_string_lossy();
+    match std::fs::metadata(f) {
+        Ok(m) if nome.ends_with(MAL_LIDO) => format!("{nome}-{}", m.len()),
+        _ => nome.into_owned(),
+    }
+}
+
 /// O disco pode já estar bom: o que se leu mal até agora volta a tentar-se.
 pub fn tentar_os_maus() {
     *TENTAR_DESDE.lock().unwrap_or_else(|e| e.into_inner()) = SystemTime::now();
@@ -121,6 +150,17 @@ pub fn guardar(feita: &Path, com_nome: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_o_disco_que_falha_e_que_pede_outra_leitura() {
+        let falhas = Falhas::default();
+        falhas.ver(b"[mov,mp4 @ 0x1] stream 1, offset 0x1: partial file\n[in#0/mov @ 0x2] Error during demuxing: Invalid data found when processing input\n");
+        falhas.ver(b"[aist#0:0/mp3 @ 0x2] Error submitting packet to decoder: Invalid data found\nsize=N/A time=00:00:06.00");
+        assert_eq!(falhas.uma(), None);
+        falhas.ver(b"size=N/A\n[in#0/mp3 @ 0x1] Error during demuxing: Invalid argument\n");
+        falhas.ver(b"[in#0/mp3 @ 0x1] Error during demuxing: Input/output error\n");
+        assert!(falhas.uma().is_some_and(|q| q.ends_with("Invalid argument")), "a primeira");
+    }
 
     #[test]
     fn a_receita_e_o_que_se_le_e_nao_onde_esta() {

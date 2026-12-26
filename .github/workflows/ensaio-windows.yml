@@ -2,11 +2,15 @@ name: Ensaio no Windows
 on:
   workflow_dispatch:
   push:
-    branches: [claude/ensaio-windows-nao]
+    branches: [claude/ensaio-windows]
 jobs:
   ensaio:
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

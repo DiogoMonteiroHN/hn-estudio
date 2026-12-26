@@ -5,7 +5,7 @@ import { gravacaoDe, imagensSeguidas } from "../camaras/camaras.ts";
 import { imagemDoClip } from "../imagem/doClip.ts";
 import { clipQueAbre } from "../ia/publicidade.ts";
 import { clipsDeVideo, comClips, comTrecho, duracaoDoClip, encostar, PEDACO_MINIMO_MS, planoPreso } from "./edicao.ts";
-import type { Clip, Decisao, ImagemDoClip, Projecto } from "./projecto";
+import type { Clip, Decisao, ImagemDoClip, PecaDoMotion, Projecto } from "./projecto";
 
 const entre = (x: number, min: number, max: number) => Math.round(Math.max(min, Math.min(Math.max(min, max), x)));
 const duracaoDoBruto = (p: Projecto, id: string) => p.brutos.find((b) => b.id === id)?.media.duracao_ms ?? 0;
@@ -44,6 +44,27 @@ function comEscritos(p: Projecto, q: Projecto, para: (clip: Clip, ms: number, du
   };
 }
 
+/**
+ * O que está preso a `c`, com o plano andado `anda` no bruto. Preso um pouco antes da entrada, no que um corte tirou, passava a ser do plano que
+ * agora mostre esse bocado: só aí se encosta à entrada, porque quem voltar a esticar o plano conta com ele no sítio.
+ */
+function noMesmoPlano(q: Projecto, c: Clip, ms: number, anda = 0): number {
+  const deQuem = planoPreso(clipsDeVideo(q), clipQueAbre(q), c.bruto_id, ms + anda);
+  return (deQuem?.id === c.id ? ms : Math.max(ms, c.entrada_ms)) + anda;
+}
+
+/**
+ * O que estava escrito num plano que já se tirou continua no projecto, sem se ver. Se este agora mostra esse bocado, não volta: calava o que o plano
+ * já tem escrito. Fica para lá do fim do ficheiro, que nenhum plano mostra.
+ */
+function semOsEscondidos(p: Projecto, q: Projecto): Projecto {
+  const ve = (x: Projecto, k: PecaDoMotion) => planoPreso(clipsDeVideo(x), clipQueAbre(x), k.bruto_id, k.no_bruto_ms) !== undefined;
+  const eram = new Map(p.motion?.pecas?.map((k) => [k.id, k]));
+  const volta = (k: PecaDoMotion) => k.ligado && eram.has(k.id) && !ve(p, eram.get(k.id)!) && ve(q, k);
+  if (!q.motion?.pecas?.some(volta)) return q;
+  return { ...q, motion: { ...q.motion, pecas: q.motion.pecas.map((k) => (volta(k) ? { ...k, no_bruto_ms: duracaoDoBruto(p, k.bruto_id) } : k)) } };
+}
+
 /** A escolha da IA que pôs este plano por cima passa a dizer o que lá está agora, e fica de quem a mudou: senão, desfazê-la não o tirava. */
 function comOutraImagem(p: Projecto, { clips, visto }: { clips: Clip[]; visto: Clip }, { bruto_id, inicio_ms }: Substituto): Projecto {
   const toca = (a: { inicio_ms: number; fim_ms: number }, i: number, f: number) => a.inicio_ms < f && a.fim_ms > i;
@@ -65,15 +86,22 @@ export function ondePodeComecar(p: Projecto, clipId: string): [number, number][]
   const x = ladosDoPlano(p, clipId);
   if (!x || naoSeTroca(p, x.clips[0])) return [];
   // Um trecho mais depressa gasta mais bruto do que o plano dura.
-  const v = imagemDoClip(p, clipId)?.velocidade;
-  const aMais = v && v.quanto > 1 ? (v.fim_ms - v.inicio_ms) * (v.quanto - 1) * x.visto.velocidade : 0;
-  const dura = x.visto.saida_ms - x.visto.entrada_ms + aMais;
-  // Por cima da voz não há perigo: o que está escrito prende-se ao que se ouve. Nem com o que abre o anúncio, que é um bocado de um destes.
+  const aMais = (id: string, velocidade: number) => {
+    const v = imagemDoClip(p, id)?.velocidade;
+    return v && v.quanto > 1 ? (v.fim_ms - v.inicio_ms) * (v.quanto - 1) * velocidade : 0;
+  };
+  const dura = x.visto.saida_ms - x.visto.entrada_ms + aMais(clipId, x.visto.velocidade);
+  // Conta o que se vê e o que se ouve; ao que está por cima da voz só o que se vê, porque o que está escrito se prende à voz. O que abre o anúncio
+  // não conta: é um bocado de um destes.
   const abre = clipQueAbre(p);
-  const outros = x.clips[0].por_cima ? [] : clipsDeVideo(p).filter((c) => c.bruto_id === x.visto.bruto_id && c.id !== abre && !x.clips.some((y) => y.id === c.id));
+  const outro = (c: Clip) => c.id !== abre && !x.clips.some((y) => y.id === c.id);
+  const seOuvem = x.clips[0].por_cima ? [] : clipsDeVideo(p).filter(outro);
+  const seVeem = imagensSeguidas(p).filter((y) => y.clips.every(outro)).map(({ visto: y }) => ({ ...y, saida_ms: y.saida_ms + aMais(y.id, y.velocidade) }));
+  const outros = [...seOuvem, ...seVeem].filter((c) => c.bruto_id === x.visto.bruto_id);
   const partido = ([i, f]: [number, number], c: Clip): [number, number][] => [[i, Math.min(f, Math.floor(c.entrada_ms - dura))], [Math.max(i, Math.ceil(c.saida_ms)), f]];
-  const tudo: [number, number][] = [[0, Math.floor(duracaoDoBruto(p, x.visto.bruto_id) - dura)]];
-  return outros.reduce((livres, c) => livres.flatMap((l) => partido(l, c)), tudo).filter(([i, f]) => f >= i);
+  // Os vazios saem a cada plano: deixados para o fim, a lista dobrava em cada um, e catorze planos do mesmo ficheiro paravam o ecrã um minuto.
+  const comLugar = (v: [number, number][]) => v.filter(([i, f]) => f >= i);
+  return outros.reduce((livres, c) => comLugar(livres.flatMap((l) => partido(l, c))), comLugar([[0, Math.floor(duracaoDoBruto(p, x.visto.bruto_id) - dura)]]));
 }
 
 /** À volta do plano, quando a IA não o viu ou ele não dá para mais nada. */
@@ -110,7 +138,7 @@ export function deslizar(p: Projecto, clipId: string, ms: number): Projecto {
   const q = comClips(p, clips, true);
   if (x.clips[0].por_cima) return comOutraImagem(q, x, { bruto_id: x.visto.bruto_id, inicio_ms: x.visto.entrada_ms + anda });
   const sons = q.sons?.map((s) => (ids.has(s.clip_id) ? { ...s, no_bruto_ms: s.no_bruto_ms + anda } : s));
-  return comEscritos(p, { ...q, ...(sons && { sons }) }, (c, no) => (ids.has(c.id) ? { bruto_id: c.bruto_id, ms: no + anda } : null));
+  return semOsEscondidos(p, comEscritos(p, { ...q, ...(sons && { sons }) }, (c, no) => ({ bruto_id: c.bruto_id, ms: noMesmoPlano(q, c, no, ids.has(c.id) ? anda : 0) })));
 }
 
 // ── O corte com o plano seguinte ──
@@ -232,8 +260,12 @@ export function trocarPlano(p: Projecto, clipId: string, novo: Substituto): Proj
   const [c] = x.clips;
   const noNovo = (ms: number) => inicio_ms + entre((ms - c.entrada_ms) / c.velocidade, 0, dura - 1);
   const sons = p.sons?.map((s) => (s.clip_id === c.id ? { ...s, no_bruto_ms: noNovo(s.no_bruto_ms) } : s));
-  // O nome é de quem se via: sai com ele.
-  return comEscritos(p, { ...comImagens, ...(sons && { sons }) }, (y, no, _, tipo) => (y.id === c.id && tipo !== "nome" ? { bruto_id: bruto.id, ms: noNovo(no) } : null));
+  const comTexto = comEscritos(p, { ...comImagens, ...(sons && { sons }) }, (y, no, _, tipo) => {
+    if (y.id !== c.id) return { bruto_id: y.bruto_id, ms: noMesmoPlano(comImagens, y, no) };
+    // O nome é de quem se via: sai com ele.
+    return tipo !== "nome" ? { bruto_id: bruto.id, ms: noNovo(no) } : null;
+  });
+  return semOsEscondidos(p, comTexto);
 }
 
 // ── Pôr no projecto de agora o que se mediu à parte ──

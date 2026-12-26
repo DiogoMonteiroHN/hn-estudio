@@ -1,7 +1,7 @@
 name: Ensaio do codificador
 on:
   push:
-    branches: [claude/ensaio-windows]
+    branches: [claude/ensaio-windows-nao]
 jobs:
   lento:
     runs-on: windows-latest

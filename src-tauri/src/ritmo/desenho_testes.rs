@@ -64,9 +64,9 @@ fn a_faixa_tem_o_tamanho_do_video_e_o_som_no_sitio() {
     }
     let p = projecto(&[("a", 1000, 3000), ("b", 2000, 4000)], &[]);
     let (clips, nao) = (exportar::clips_de_video(&p), AtomicBool::new(false));
-    assert!(sons_para_exportar(&p, &clips, 4000, &d, None, None, &nao).unwrap().ficheiro.is_none());
-    let ambiente = ambiente_para_exportar(&p, &clips, 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), &nao).unwrap();
-    let s = ler_trecho(&ambiente.unwrap(), 0, 9000).unwrap();
+    assert!(sons_para_exportar(&p, &clips, 4000, &d, None, None, &Falhas::default(), &nao).unwrap().ficheiro.is_none());
+    let ambiente = ambiente_para_exportar(&p, &clips, 4000, &d, &|id| Some(d.join(format!("{id}.wav"))), &Falhas::default(), &nao).unwrap();
+    let s = ler_trecho(&ambiente.unwrap(), 0, 9000, &Falhas::default()).unwrap();
     assert_eq!(s.len(), 4 * TAXA);
     let forca = |de: i64, ate: i64| (s[amostras(de) as usize..amostras(ate) as usize].iter().map(|x| x[0] * x[0]).sum::<f32>()).sqrt();
     assert_eq!((forca(0, 1755), forca(2245, 4000)), (0.0, 0.0));
@@ -131,7 +131,7 @@ fn sem_voz_o_som_da_transicao_acerta_se_pela_musica_so_na_publicidade() {
         let clips = exportar::clips_de_video(&p);
         let fala = onde_se_fala(&p, &clips, 4000);
         let plano = momentos::plano(&p, &clips, &fala, false);
-        let v = sons_por_cima(&p, &passagens(&p, &fala), &plano, Some(&f), &fala).unwrap();
+        let v = sons_por_cima(&p, &passagens(&p, &fala), &plano, Some(&f), &fala, &Falhas::default()).unwrap();
         20.0 * v.iter().map(|x| sons::mais_alto(&x.som)).fold(0f32, f32::max).log10()
     };
     let (alta, baixa) = (forca(0.3, 0.05, true), forca(0.05, 0.3, true));

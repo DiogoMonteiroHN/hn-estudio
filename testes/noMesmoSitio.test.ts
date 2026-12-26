@@ -202,8 +202,44 @@ test("outro bocado salta por cima dos planos que já estão no vídeo: a frase d
   // O que abre o anúncio é um bocado de um dos planos: não o prende.
   const decisoes = [{ id: "abre-1", area: "corte", estado: "feita", trancada: false, clip_ids: [], sugestao_ids: [], abre: { clip_id: "Z", trecho: {} } }];
   assert.deepEqual(ondePodeComecar({ ...p, ia: { ...p.ia, decisoes } } as unknown as Projecto, "K"), [[0, 18_500]]);
-  // Por cima de quem fala, o que está escrito prende-se à voz.
-  assert.deepEqual(ondePodeComecar(projecto([clip("K", "b0", 0, 1500, { por_cima: { bruto_id: "b1", inicio_ms: 3000 } }), clip("Z", "b1", 9000, 10_000)]), "K"), [[0, 18_500]]);
+  // Por cima de quem fala, o que está escrito prende-se à voz: o que não se pode é ver a mesma coisa duas vezes.
+  const porCima = (id: string, bruto_id: string, entrada_ms: number, inicio_ms: number) => clip(id, bruto_id, entrada_ms, entrada_ms + 1500, { por_cima: { bruto_id: "b1", inicio_ms } });
+  assert.deepEqual(ondePodeComecar(projecto([porCima("K", "b0", 0, 3000), clip("Z", "b1", 9000, 10_000)]), "K"), [[0, 7500], [10_000, 18_500]]);
+  assert.deepEqual(ondePodeComecar(projecto([clip("K", "b1", 3000, 4500), porCima("Z", "b0", 0, 9000)]), "K"), [[0, 7500], [10_500, 18_500]]);
+});
+
+test("uma frase presa um pouco antes da entrada anda com o plano dela, e a do plano seguinte não vem parar a este", () => {
+  // Um corte tirou o princípio de cada plano, e as frases ficaram presas ao que já não se vê.
+  const p = com(projecto([clip("K", "b1", 3000, 4500), clip("Z", "b1", 9000, 10_000)]), [peca("k", "frase", "b1", 2600), peca("z", "frase", "b1", 8600)]);
+  assert.deepEqual(escrito(p), [["k", 0], ["z", 1500]]);
+  for (const ms of [-1000, 500, 4400, 7000]) assert.deepEqual(escrito(deslizar(p, "K", ms)), escrito(p), String(ms));
+  // Outro plano no lugar, tirado do bocado mesmo antes do Z.
+  const t = com(projecto([clip("K", "b2", 3000, 4500), clip("Z", "b1", 9000, 10_000)]), [peca("z", "frase", "b1", 8600)]);
+  for (const inicio_ms of [7250, 7400, 7500]) assert.deepEqual(escrito(trocarPlano(t, "K", { bruto_id: "b1", inicio_ms })), [["z", 1500]]);
+});
+
+test("mexer num plano não prende ao plano seguinte a frase de um que se encurtou: ao esticá-lo, ela volta", () => {
+  const curto = (fim: number) => [clip("A", "b0", 0, fim), clip("K", "b1", 0, 1500), clip("Z", "b0", 3500, 5000)];
+  const p = com(projecto(curto(2000)), [peca("a", "frase", "b0", 2500)], { capitulos: [{ bruto_id: "b0", inicio_ms: 2500, titulo: "x" }] });
+  for (const q of [deslizar(p, "K", 4000), trocarPlano(p, "K", { bruto_id: "b2", inicio_ms: 0 })]) {
+    assert.deepEqual([q.motion.pecas![0].no_bruto_ms, q.ia.capitulos![0].inicio_ms], [2500, 2500]);
+  }
+});
+
+test("a frase de um plano que se tirou não volta para calar a do que vai para lá", () => {
+  const p = com(projecto([clip("K", "b1", 3000, 4500), TRES[0]]), [peca("k", "frase", "b1", 3000), peca("z", "frase", "b1", 9000)]);
+  for (const ms of [5500, 6000, 7000]) assert.deepEqual(escrito(deslizar(p, "K", ms)), [["k", 0]], String(ms));
+  assert.deepEqual(escrito(trocarPlano(p, "K", { bruto_id: "b1", inicio_ms: 8800 })), [["k", 0]]);
+});
+
+test("com muitos planos do mesmo ficheiro, a conta do que está livre não pára o ecrã", () => {
+  const muitos = Array.from({ length: 40 }, (_, k) => clip(`c${k}`, "b1", k * 400, k * 400 + 300, k % 2 ? {} : { por_cima: { bruto_id: "b1", inicio_ms: k * 400 } }));
+  const antes = performance.now();
+  assert.deepEqual(ondePodeComecar(projecto(muitos), "c39").at(-1), [15_500, 19_700]);
+  assert.ok(performance.now() - antes < 500);
+  // Um plano com um trecho mais depressa mostra o ficheiro para lá da saída dele.
+  const rapido = { imagem: { clips: [imagem("Z", { velocidade: { inicio_ms: 0, fim_ms: 2000, quanto: 2, por: "davi" } })], transicoes: [] } };
+  assert.deepEqual(ondePodeComecar(projecto([clip("K", "b1", 3000, 4500), clip("Z", "b1", 9000, 13_000)], rapido), "K"), [[0, 7500], [15_000, 18_500]]);
 });
 
 test("um plano partido em três: o do meio também anda, e a barra vai aonde há sítio", () => {

@@ -259,7 +259,10 @@ fn a_peca_de_antes_fica_com_a_musica_dela() {
     ligar(&[(c.clone(), novo.clone())]).unwrap();
     tom(&velho, 5);
     e_este_agora(&velho).unwrap();
-    assert_eq!((deste_som(&c, 3000), deste_som(&c, 5000)), (novo.clone(), velho));
+    assert_eq!((deste_som(&c, 3000), deste_som(&c, 5000)), (novo.clone(), velho.clone()));
+    // A que lá está é outra vez outra, sem ninguém o dizer: conta o que dura agora.
+    tom(&velho, 7);
+    assert_eq!((deste_som(&c, 3000), deste_som(&c, 7000)), (novo.clone(), velho));
     // O disco da antiga desligou-se: falta ela, e não se toca a outra.
     std::fs::remove_file(&novo).unwrap();
     assert_eq!(deste_som(&c, 3000), novo);

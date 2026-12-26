@@ -41,11 +41,6 @@ impl Drop for Par {
 /// `ler` escreve fotogramas crus no stdout; `gravar` lê-os do stdin e escreve o progresso no stdout (`linha`).
 /// Devolve o que os que lêem disseram no stderr: mesmo acabando bem, podem ter lido mal. Se algum falhar, o erro dele.
 pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command>, mut gravar: Command, motor: &Motor, cancelar: &AtomicBool, linha: &dyn Fn(&str)) -> Result<String, String> {
-    let onde = gravar.get_current_dir().unwrap().to_path_buf();
-    let nota = onde.parent().unwrap().join(format!("nota-{}.txt", onde.file_name().unwrap().to_string_lossy()));
-    let nota = std::sync::Arc::new(Mutex::new(std::fs::File::options().create(true).append(true).open(nota).unwrap()));
-    let bloco = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let nota_b = nota.clone();
     let mut a = arrancar(ler.stdin(Stdio::null()))?;
     let b = arrancar(gravar.stdin(Stdio::piped())).inspect_err(|_| {
         let _ = a.kill();
@@ -99,8 +94,6 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
                 };
                 let outro = ler(sobras.as_mut(), motor.passagem(n).map(|_| tamanho), &falta[0]);
                 let grande = ler(grandes.as_mut(), motor.grande(n), &falta[1]);
-                let h = crate::corte::copias::fnv1a_bytes;
-                let _ = std::io::Write::write_all(&mut *nota.lock().unwrap(), format!("{bloco} {n} entra {:x} outro {:x} grande {:x}\n", h(&f), outro.as_deref().map_or(0, h), grande.as_deref().map_or(0, h)).as_bytes());
                 if dar.send((n, f, [outro, grande])).is_err() {
                     break;
                 }
@@ -128,7 +121,6 @@ pub fn correr(mut ler: Command, sobras: Option<Command>, grandes: Option<Command
             for (k, f) in prontos {
                 a_espera.insert(k, f);
                 while let Some(f) = a_espera.remove(&n) {
-                    let _ = std::io::Write::write_all(&mut *nota_b.lock().unwrap(), format!("{bloco} {n} sai {:x}\n", crate::corte::copias::fnv1a_bytes(&f)).as_bytes());
                     if destino.write_all(&f).is_err() {
                         return;
                     }

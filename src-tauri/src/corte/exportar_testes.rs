@@ -345,11 +345,23 @@ fn a_voz_tratada_que_se_leu_mal_volta_a_fazer_se() {
     let mut p = novo("x", None);
     (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
     p.som.voz = crate::projecto::Pista { eq: [3.0, 0.0, 0.0, 0.0], ..Default::default() };
-    p.brutos.push(b);
-    p.linha_do_tempo.faixas[0].clips = planos(&[(0, 2000)]);
+    // Só a voz vem da parte que falta: a imagem é a de outro ficheiro, que está inteiro.
+    let inteiro = d.join("inteiro.mp4");
+    std::fs::write(&inteiro, &bytes).unwrap();
+    let mut outro = b.clone();
+    (outro.id, outro.original.caminho) = ("outro".into(), inteiro.to_string_lossy().into());
+    p.brutos = vec![b, outro];
+    p.linha_do_tempo.faixas[0].clips = planos(&[(9000, 11_000)]);
+    p.linha_do_tempo.faixas[0].clips[0].por_cima = serde_json::from_value(json!({ "bruto_id": "outro", "inicio_ms": 1000 })).unwrap();
     let sons = d.join("sons");
-    let fazer = || exportar_com(&p, &d.join("x.mp4"), &d.join("tmp"), &sons, None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let exportar = |p: &Projecto| exportar_com(p, &d.join("x.mp4"), &d.join("tmp"), &sons, None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let fazer = || exportar(&p);
     let nomes = |que: &str| std::fs::read_dir(&sons).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(que)).count();
+    // Num vídeo que não chega à parte que falta, não falta nada: não se avisa, e o som também não se volta a fazer.
+    let mut antes_disso = p.clone();
+    antes_disso.linha_do_tempo.faixas[0].clips = planos(&[(0, 2000)]);
+    assert_eq!((exportar(&antes_disso).aviso, nomes("-mal.mp4")), (None, 1));
+    assert_eq!(exportar(&antes_disso).refeitas, 0);
     let r = fazer();
     assert!(r.aviso.as_deref().is_some_and(|a| a.contains("o som")), "{:?} {}", r.aviso, r.feito_por);
     assert_eq!((r.refeitas, nomes("-mal.mp4")), (2, 1));
@@ -358,6 +370,36 @@ fn a_voz_tratada_que_se_leu_mal_volta_a_fazer_se() {
     std::fs::write(&f, &bytes).unwrap();
     assert_eq!(fazer().aviso, None);
     assert_eq!((fazer().refeitas, nomes("-mal.mp4")), (0, 1), "o mal lido não se apaga: o visor pode estar a tocá-lo");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// O gravador deu um MP3 com restos no fim, e o último plano vai até lá: o ffmpeg queixa-se, mas não falta som. De um bocado estragado no meio, avisa-se.
+#[test]
+fn o_mp3_do_gravador_so_da_aviso_quando_falta_som() {
+    let d = pasta("mp3-do-gravador");
+    let Some(b) = bruto_de_teste(&d, 25, 12) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let f = d.join("gravador.mp3");
+    ff(&["-f", "lavfi", "-i", "sine=f=300:d=12", "-b:a", "128k", f.to_str().unwrap()]);
+    let bytes = [std::fs::read(&f).unwrap(), vec![0; 2048]].concat();
+    std::fs::write(&f, &bytes).unwrap();
+    let mut voz = b.clone();
+    (voz.id, voz.original.caminho) = ("voz".into(), f.to_string_lossy().into());
+    voz.media.audio.as_mut().unwrap().codec = Some("mp3".into());
+    let mut p = novo("x", None);
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
+    p.brutos = vec![b, voz];
+    p.linha_do_tempo.faixas[0].clips = planos(&[(10_000, 12_000)]);
+    let c = &mut p.linha_do_tempo.faixas[0].clips[0];
+    (c.bruto_id, c.por_cima) = ("voz".into(), serde_json::from_value(json!({ "bruto_id": "b", "inicio_ms": 1000 })).unwrap());
+    let fazer = |p: &Projecto| exportar_com(p, &d.join("x.mp4"), &d.join("tmp"), &d.join("sons"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let r = fazer(&p);
+    assert_eq!(r.aviso, None, "{}", r.feito_por);
+    assert_eq!(fazer(&p).refeitas, 0);
+    let mut furado = bytes;
+    furado[80_000..110_000].fill(0);
+    std::fs::write(&f, furado).unwrap();
+    p.linha_do_tempo.faixas[0].clips = p.linha_do_tempo.faixas[0].clips.iter().map(|c| Clip { entrada_ms: 4000, saida_ms: 8000, ..c.clone() }).collect();
+    assert!(fazer(&p).aviso.is_some_and(|a| a.contains("o som")));
     std::fs::remove_dir_all(d).unwrap();
 }
 
@@ -383,104 +425,4 @@ fn um_plano_com_movimento_sem_imagens_nao_sai_preto() {
     p.imagem.clips = vec![mexer("c0")];
     fazer(&p).unwrap();
     std::fs::remove_dir_all(d).unwrap();
-}
-
-#[test]
-#[ignore]
-fn ensaio_windows() {
-    let d = pasta("ensaio");
-    let p = peca(&d).unwrap();
-    println!("codificador {} fios {:?}", codificador(), std::thread::available_parallelism());
-    let saida = |a: &[&str]| { let o = std::process::Command::new("ffmpeg").args(["-v", "error"]).args(a).output().unwrap(); print!("{}", String::from_utf8_lossy(&o.stderr)); String::from_utf8_lossy(&o.stdout).into_owned() };
-    let imagens = |f: &Path| saida(&["-i", f.to_str().unwrap(), "-map", "0:v:0", "-f", "framemd5", "-"]).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect::<Vec<_>>();
-    let quatro = |f: &(dyn Fn(usize) + Sync)| std::thread::scope(|s| { for i in 0..4 { s.spawn(move || for k in 0..3 { f(i * 3 + k) }); } });
-    let bruto = d.join("bruto.mp4");
-    let b = bruto.to_str().unwrap();
-    // 1. Ler. 2. Ler e passar por filtros. 3. Gravar.
-    let ver = |nome: &str, v: Vec<Vec<String>>| {
-        let maus: Vec<_> = v.iter().enumerate().filter(|(_, x)| **x != v[0]).map(|(i, x)| (i, x.iter().zip(&v[0]).enumerate().filter(|(_, (a, b))| a != b).map(|(n, _)| n).collect::<Vec<_>>())).collect();
-        println!("== {nome}: {} de {} diferentes; {} imagens; {:?}", maus.len(), v.len(), v[0].len(), maus.iter().map(|(i, m)| (*i, m.len(), m.first().copied(), m.last().copied())).collect::<Vec<_>>());
-    };
-    let varias = |nome: &str, f: &(dyn Fn(usize) -> Vec<String> + Sync)| {
-        let v = std::sync::Mutex::new(vec![vec![]; 12]);
-        quatro(&|i| { let r = f(i); v.lock().unwrap()[i] = r; });
-        ver(nome, v.into_inner().unwrap());
-    };
-    let quadros = |a: &[&str]| saida(a).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect::<Vec<_>>();
-    varias("ler", &|_| quadros(&["-i", b, "-map", "0:v", "-f", "framemd5", "-"]));
-    varias("ler a partir dos 7 s", &|_| quadros(&["-ss", "7", "-t", "5", "-i", b, "-map", "0:v", "-f", "framemd5", "-"]));
-    varias("medida", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180", "-f", "framemd5", "-"]));
-    varias("medida lanczos rgb", &|_| quadros(&["-i", b, "-map", "0:v", "-vf", "scale=320:180:flags=lanczos,format=gbrp", "-f", "framemd5", "-"]));
-    // De RGB para o vídeo, como no fim do motor da imagem: de um ficheiro, por um cano, e com as contas de várias maneiras.
-    let raw = d.join("x.rgb");
-    saida(&["-y", "-i", b, "-vf", "scale=320:180,noise=alls=12:allf=t:all_seed=4", "-pix_fmt", "gbrp", "-f", "rawvideo", raw.to_str().unwrap()]);
-    let entra = ["-f", "rawvideo", "-pix_fmt", "gbrp", "-video_size", "320x180", "-framerate", "25", "-i"];
-    let bt = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
-    for (nome, antes, filtro) in [("rgb para video", vec![], bt.to_string()), ("rgb para video, filtros com 1 fio", vec!["-filter_threads", "1"], bt.to_string()), ("rgb para video exacto", vec![], bt.replace("scale=", "scale=flags=bicubic+accurate_rnd+bitexact:")),
-        ("com legendas", vec![], format!("{bt},drawbox=x=20:y=20:w=60:h=30:c=red@0.5:t=fill"))] {
-        varias(nome, &|_| {
-            let mut a = antes.clone();
-            a.extend(entra);
-            a.extend([raw.to_str().unwrap(), "-vf", &filtro, "-f", "framemd5", "-"]);
-            quadros(&a)
-        });
-        varias(&format!("{nome}, pelo cano"), &|_| {
-            let mut a = vec!["-v", "error"];
-            a.extend(antes.clone());
-            a.extend(entra);
-            a.extend(["pipe:0", "-vf", &filtro, "-f", "framemd5", "-"]);
-            let o = std::process::Command::new("ffmpeg").args(&a).stdin(std::fs::File::open(&raw).unwrap()).output().unwrap();
-            String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.starts_with('#')).map(|l| l.rsplit(',').next().unwrap().trim().to_string()).collect()
-        });
-    }
-    type Muda = Box<dyn Fn(&mut Projecto) + Sync>;
-    let sem_motor = |p: &mut Projecto| { p.imagem.clips.clear(); p.imagem.acabamento = None; p.imagem.transicoes.clear(); };
-    let sem_titulos = |p: &mut Projecto| { p.motion.abertura.ligado = false; p.motion.fecho.ligado = false; p.motion.marca = None; };
-    let sem_legendas = |p: &mut Projecto| p.legendas.estilo.ligadas = false;
-    let casos: Vec<(&str, Muda)> = vec![
-        ("tudo", Box::new(|_| {})),
-        ("sem motor", Box::new(sem_motor)),
-        ("sem titulos", Box::new(sem_titulos)),
-        ("sem legendas", Box::new(sem_legendas)),
-        ("so planos", Box::new(move |p| { sem_motor(p); sem_titulos(p); sem_legendas(p); })),
-        ("so motor", Box::new(move |p| { sem_titulos(p); sem_legendas(p); })),
-        ("sem grao", Box::new(|p| p.imagem.acabamento = None)),
-        ("sem transicao", Box::new(|p| p.imagem.transicoes.clear())),
-        ("sem camara", Box::new(|p| { p.imagem.clips.remove(1); })),
-    ];
-    for (nome, muda) in &casos {
-        let mut q = p.clone();
-        muda(&mut q);
-        varias(nome, &|i| {
-            let f = d.join(format!("v{i}.mp4"));
-            let r = exportar_com(&q, &f, &d.join(format!("tmp-{i}")), &d.join(format!("sons-{}-{i}", nome.replace(' ', "-"))), None, &AtomicBool::new(false), &|_| {}).unwrap();
-            if r.aviso.is_some() { println!("{:?}", r.aviso); }
-            imagens(&f)
-        });
-        // Onde começa: no que entra no motor, no que sai dele, ou só depois.
-        let notas: Vec<std::collections::BTreeMap<(usize, usize, String), String>> = (0..12).map(|i| {
-            let f = d.join(format!("nota-tmp-{i}.txt"));
-            let t = std::fs::read_to_string(&f).unwrap_or_default();
-            let _ = std::fs::remove_file(&f);
-            let mut blocos: Vec<&str> = vec![];
-            t.lines().map(|l| {
-                let v: Vec<&str> = l.splitn(4, ' ').collect();
-                let k = blocos.iter().position(|b| *b == v[0]).unwrap_or_else(|| { blocos.push(v[0]); blocos.len() - 1 });
-                ((k, v[1].parse().unwrap(), v[2].to_string()), v[3].to_string())
-            }).collect()
-        }).collect();
-        for i in 1..12 {
-            for que in ["entra", "sai"] {
-                let maus: Vec<_> = notas[i].iter().filter(|(k, v)| k.2 == que && notas[0].get(*k) != Some(*v)).map(|(k, _)| (k.0, k.1)).collect();
-                if !maus.is_empty() { println!("   nota {i} {que}: {} de {} diferentes, primeiras {:?}", maus.len(), notas[i].len() / 2, &maus[..maus.len().min(12)]); }
-            }
-        }
-        // Quanto é a diferença, na pior imagem de cada um.
-        for i in 1..12 {
-            let o = saida(&["-i", d.join("v0.mp4").to_str().unwrap(), "-i", d.join(format!("v{i}.mp4")).to_str().unwrap(), "-lavfi", "[0:v][1:v]psnr=stats_file=-", "-f", "null", "-"]);
-            let mut piores: Vec<(f64, &str)> = o.lines().filter_map(|l| Some((l.split("mse_avg:").nth(1)?.split(' ').next()?.parse().ok()?, l))).filter(|x: &(f64, &str)| x.0 > 0.0).collect();
-            piores.sort_by(|a, b| b.0.total_cmp(&a.0));
-            if let Some(x) = piores.first() { println!("   v{i}: {} imagens, a pior: {}", piores.len(), x.1); }
-        }
-    }
 }

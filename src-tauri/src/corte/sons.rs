@@ -94,7 +94,7 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
     let final_ = pasta.join(&nome);
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(f) = receita::ja_feito(&final_) {
+    if let Some(f) = receita::ja_feito(&final_, |_| false) {
         return Ok(Some(f));
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
@@ -126,8 +126,9 @@ pub fn pista(pasta: &Path, p: &Projecto) -> Result<Option<PathBuf>, String> {
         let _ = std::fs::remove_file(&parcial);
         return Err("não consegui juntar os efeitos sonoros".into());
     }
-    let lidos: Vec<_> = sons.iter().map(|(s, _)| (super::sitios::deste_som(&s.caminho, s.duracao_ms), s.duracao_ms)).collect();
-    let queixa = receita::queixa(&super::som::sem_restos(&String::from_utf8_lossy(&r.stderr), &lidos));
+    let queixa = receita::queixa(&super::som::sem_restos(&String::from_utf8_lossy(&r.stderr), || {
+        sons.iter().all(|(s, _)| super::som::da_o_som_todo(&super::sitios::deste_som(&s.caminho, s.duracao_ms), s.duracao_ms))
+    }));
     receita::acabar(&parcial, &final_, queixa).map(Some).map_err(|e| format!("não consegui guardar os efeitos sonoros: {e}"))
 }
 

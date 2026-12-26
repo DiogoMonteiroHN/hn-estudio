@@ -168,7 +168,7 @@ async function trocar(m: Onde, { clip_id, entra }: Extract<Pronta, { que: "troca
     : planos.length > 0 ? { trecho: planos[0].trecho, viu: planos[0].descricao } : null;
   if (!escolhido) return so(`Não mudei nada. ${entra ? "Esse plano é curto de mais para este sítio." : falta}`);
   const { trecho, viu } = escolhido;
-  const avisos = await (tapa ? taparEAcertar(m, clip.id, aPartirDe(projecto, clip), trecho, viu) : trocarEAcertar(m, clip.id, trecho)).catch((e) => `Não mudei nada: ${dito(e)}.`);
+  const avisos = await (tapa ? taparEAcertar(m, clip.id, aPartirDe(projecto, clip), trecho, viu, projecto) : trocarEAcertar(m, clip.id, trecho, projecto)).catch((e) => `Não mudei nada: ${dito(e)}.`);
   if (typeof avisos === "string") return so(avisos);
   if (!avisos) return so(MUDASTE);
   const entrou = viu ? `Entrou: ${viu.replace(/\.$/, "")}.` : "";

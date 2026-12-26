@@ -344,16 +344,16 @@ fn chave(m: &Musica) -> Result<String, String> {
 /// Faz (ou reaproveita) a cópia da música em AAC estéreo, em `<cache>/copias/musica-<chave>.mp4`.
 pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path::PathBuf, String> {
     let original = &a_tocar(pasta, m, pista, &std::sync::atomic::AtomicBool::new(false))?;
-    let nome = match original.file_stem() {
-        Some(n) if *original != super::sitios::deste_som(&m.caminho, m.duracao_ms) => format!("visor-{}", n.to_string_lossy()),
-        _ => format!("musica-{}", chave(m)?),
+    let nome = match *original == super::sitios::deste_som(&m.caminho, m.duracao_ms) {
+        true => format!("musica-{}", chave(m)?),
+        false => format!("visor-{}", super::receita::assinatura(original)),
     };
     let final_ = pasta.join(format!("{nome}.mp4"));
     // Uma de cada vez: dois pedidos seguidos do ecrã não escrevem o mesmo ficheiro parcial.
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
-    if final_.is_file() {
-        return Ok(final_);
+    if let Some(f) = super::receita::ja_feito(&final_, |_| false) {
+        return Ok(f);
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
     let parcial = pasta.join(format!("{nome}.parcial.mp4"));
@@ -368,8 +368,8 @@ pub(crate) fn copia(pasta: &Path, m: &Musica, pista: &Pista) -> Result<std::path
         let _ = std::fs::remove_file(&parcial);
         return Err(format!("não consegui preparar a música «{}» para o visor", m.nome));
     }
-    std::fs::rename(&parcial, &final_).map_err(|e| format!("não consegui guardar a cópia da música: {e}"))?;
-    Ok(final_)
+    let queixa = super::receita::queixa(&super::som::sem_restos(&String::from_utf8_lossy(&r.stderr), || super::som::da_o_som_todo(&parcial, m.duracao_ms)));
+    super::receita::acabar(&parcial, &final_, queixa).map_err(|e| format!("não consegui guardar a cópia da música: {e}"))
 }
 
 /// Volume (LUFS) de um ficheiro depois de um filtro. Fica em memória: pergunta-se a cada corte decidido.

@@ -90,7 +90,14 @@ async function mudar({ caminho, projecto, edicao }: Onde, nome: string, f: (p: P
 /** O plano que ficou no lugar deste: os lados todos. */
 const noLugar = (p: Projecto, q: Projecto, clipId: string): Feita => (q === p ? null : { p: q, ids: new Set(ladosDoPlano(p, clipId)?.clips.map((c) => c.id)) });
 
-export const trocarEAcertar = (m: Onde, clipId: string, novo: TrechoDoBruto) => mudar(m, "Trocar o plano", (p) => noLugar(p, trocarPlano(p, clipId, novo), clipId));
+/** `era`: o vídeo para que a IA escolheu o plano. Se entretanto alguém mexeu nos planos, a escolha já não serve e fica o que essa pessoa fez. */
+const mexeram = (p: Projecto, era?: Projecto) => {
+  const planos = (q: Projecto) => JSON.stringify(clipsDeVideo(q).map((c) => [c.id, c.bruto_id, c.entrada_ms, c.saida_ms, c.por_cima?.bruto_id, c.por_cima?.inicio_ms]));
+  return era !== undefined && planos(p) !== planos(era);
+};
+
+export const trocarEAcertar = (m: Onde, clipId: string, novo: TrechoDoBruto, era?: Projecto) =>
+  mudar(m, "Trocar o plano", (p) => (mexeram(p, era) ? null : noLugar(p, trocarPlano(p, clipId, novo), clipId)));
 
 export const deslizarEAcertar = (m: Onde, clipId: string, ms: number) =>
   mudar(m, "Usar outro bocado do plano", (p) => {
@@ -101,8 +108,9 @@ export const deslizarEAcertar = (m: Onde, clipId: string, ms: number) =>
   });
 
 /** Por cima de quem fala, a partir de `aosMs` do vídeo: a voz fica, e a cara volta a seguir. */
-export const taparEAcertar = (m: Onde, clipId: string, aosMs: number, novo: TrechoDoBruto, viu: string) =>
+export const taparEAcertar = (m: Onde, clipId: string, aosMs: number, novo: TrechoDoBruto, viu: string, era?: Projecto) =>
   mudar(m, "Pôr outra imagem por cima da voz", async (p) => {
+    if (mexeram(p, era)) return null;
     const x = await iaPorCimaPor(p, clipId, aosMs, novo, viu);
     if (x.postos === 0) throw new Error((x.avisos[0] ?? "não cabia ali").replace(/\.$/, ""));
     const q = comPostos(p, x);
