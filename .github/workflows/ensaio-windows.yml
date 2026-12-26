@@ -1,7 +1,8 @@
 name: Ensaio no Windows
 on:
+  workflow_dispatch:
   push:
-    branches: [claude/ensaio-windows]
+    branches: [claude/ensaio-windows-nao]
 jobs:
   ensaio:
     runs-on: windows-latest
