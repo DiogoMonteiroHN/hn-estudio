@@ -364,7 +364,13 @@ pub(crate) fn args_codificador(c: &str) -> Vec<String> {
         "h264_amf" => &["-c:v", "h264_amf", "-quality", "quality", "-rc", "vbr_peak", "-b:v", "12M", "-maxrate", "16M"],
         _ => &["-c:v", "h264_mf", "-b:v", "12M", "-rate_control", "quality", "-quality", "90"],
     };
-    v.iter().map(|s| s.to_string()).collect()
+    let mut v: Vec<String> = v.iter().map(|s| s.to_string()).collect();
+    // Só há x264 nos testes: o ffmpeg do instalador não o traz. No Windows, com AVX-512, nem sempre escreve o mesmo de imagens iguais (26/12/2026:
+    // 14 vezes em 720, até com um fio só; sem AVX-512, 0 em 360), e há testes que comparam dois vídeos ao bit.
+    if cfg!(test) && c == "libx264" {
+        v.extend(["-x264-params", "asm=AVX2"].map(String::from));
+    }
+    v
 }
 
 #[derive(Deserialize)]
@@ -715,6 +721,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     }
     // Som de cada bruto: o dele ou, com «limpar» ou «realçar» ligados, o tratado, que entra a seguir aos brutos.
     let mut tratados: Vec<PathBuf> = Vec::new();
+    let mut mal_tratado = None;
     let mut onde_esta_o_som: Vec<Option<usize>> = Vec::new();
     for (k, id) in entradas.iter().enumerate() {
         let b = p.brutos.iter().find(|b| &b.id == id).ok_or("clip sem bruto")?;
@@ -722,8 +729,11 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
             onde_esta_o_som.push(None); // só dá imagem
             continue;
         }
-        onde_esta_o_som.push(match som::tratado(sons, b, &p.som, som::voz_de(p, b), cancelar)? {
+        // Até onde se vai ouvir este bruto, com a cauda que um corte pode levar (`ritmo/desenho.rs`).
+        let ate_ms = clips.iter().filter(|c| &c.bruto_id == id).map(|c| c.saida_ms).max().unwrap_or(0) + 500;
+        onde_esta_o_som.push(match som::tratado_ate(sons, b, &p.som, som::voz_de(p, b), ate_ms, cancelar)? {
             Some(f) => {
+                mal_tratado = mal_tratado.or_else(|| som::falta_som(&f, b, ate_ms));
                 tratados.push(f);
                 Some(entradas.len() + tratados.len() - 1)
             }
@@ -742,9 +752,15 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
     if em_blocos {
         // O som de cada bruto: o tratado, se houver, ou o dele. Sem som, cala-se. As durações são as mesmas da imagem.
         let partes = blocos::dividir(&clips, fps, blocos::BLOCO_MS);
-        mal_lido = som_em_blocos(&partes, &som_de, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
+        let inteiro = |id: &str| {
+            p.brutos.iter().find(|b| b.id == id).is_some_and(|b| {
+                let mp3 = b.media.audio.as_ref().and_then(|a| a.codec.as_deref()).is_none_or(|c| c == "mp3");
+                !mp3 || som_de(id).is_some_and(|f| som::da_o_som_todo(&f, b.media.duracao_ms))
+            })
+        };
+        mal_lido = som_em_blocos(&partes, &som_de, &inteiro, &legendas::calados(p), fecho_ms, pasta_tmp, cancelar)?;
         // Também o que se tratou antes, num ficheiro que está inteiro mas a que falta som.
-        mal_lido = mal_lido.or_else(|| tratados.iter().chain(&ficheiro_da_musica).chain(&pista_dos_sons).find_map(|f| receita::mal_lido(f)));
+        mal_lido = mal_lido.or(mal_tratado).or_else(|| ficheiro_da_musica.iter().chain(&pista_dos_sons).find_map(|f| receita::mal_lido(f)));
     }
     // Onde acabam os sons dos brutos, nas entradas de quem mede e mistura.
     let base = if em_blocos { 1 } else { entradas.len() + tratados.len() };
@@ -767,7 +783,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         }
     };
     // Ambiente entre planos e sons das transições (ritmo::desenho), do tamanho do vídeo.
-    let do_ambiente = desenho::ambiente_para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, cancelar)?;
+    let falhas = receita::Falhas::default();
+    let do_ambiente = desenho::ambiente_para_exportar(p, &clips, duracao_ms, pasta_tmp, &som_de, &falhas, cancelar)?;
     // São as últimas entradas; `primeira` é a posição delas, que muda da medição para a exportação.
     let ambiente = |primeira: usize| do_ambiente.as_ref().map(|_| desenho::juntar(primeira, "ambiente")).unwrap_or_default();
     let na_medicao = base + usize::from(musica_da_peca.is_some()) + usize::from(pista_dos_sons.is_some());
@@ -797,6 +814,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         if !bem {
             return Err(format!("a medição do volume falhou: {}", stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ")));
         }
+        // Medida só até onde o disco deu, a música entrava com outro volume.
+        falhas.ver(stderr.as_bytes());
         Ok(medida_do_loudnorm(&stderr).and_then(|m| Some((m.input_i.parse().ok()?, m.input_tp.parse().ok()?))))
     };
     let medir = |entrada: Option<&Path>, g: &str| medir_tudo(entrada, g).map(|m| m.map(|(i, _)| i));
@@ -806,7 +825,7 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         Some(so_fala) => musica::e_voz(medir_camara(&so_fala)?),
         None => None,
     };
-    let sons = desenho::sons_para_exportar(p, &clips, duracao_ms, pasta_tmp, musica_da_peca.map(|_| voz.is_some()), ficheiro_da_musica.as_deref(), cancelar)?;
+    let sons = desenho::sons_para_exportar(p, &clips, duracao_ms, pasta_tmp, musica_da_peca.map(|_| voz.is_some()), ficheiro_da_musica.as_deref(), &falhas, cancelar)?;
     let do_desenho: Vec<&PathBuf> = do_ambiente.iter().chain(&sons.ficheiro).collect();
     let transicoes = |primeira: usize| sons.ficheiro.as_ref().map(|_| format!("{}{}", sons.calar, desenho::juntar(primeira + usize::from(do_ambiente.is_some()), "transicoes"))).unwrap_or_default();
     let com_musica = match musica_da_peca {
@@ -881,8 +900,8 @@ fn exportar_assim(p: &Projecto, saida: &Path, pasta_tmp: &Path, sons: &Path, fon
         if !bem {
             return Err(format!("não consegui juntar o som: {}", ultimas(&erros)));
         }
-        let erros = musica_da_peca.map_or(erros.clone(), |m| som::sem_restos(&erros, &[(super::sitios::deste_som(&m.caminho, m.duracao_ms), m.duracao_ms)]));
-        let som = match mal_lido.or_else(|| receita::queixa(&erros)) {
+        let da_musica = || musica_da_peca.is_none_or(|m| som::da_o_som_todo(&super::sitios::deste_som(&m.caminho, m.duracao_ms), m.duracao_ms));
+        let som = match mal_lido.or_else(|| falhas.uma()).or_else(|| receita::queixa(&som::sem_restos(&erros, da_musica))) {
             None => som,
             Some(q) => {
                 feito.queixas.push(("o som".into(), q));
@@ -1056,7 +1075,8 @@ const SO_DESTA_VEZ: &str = "so-desta-vez-";
 
 /// O som da linha do tempo, bloco a bloco e sem perdas (WAV de 24 bits; o FLAC não se deixa juntar pela lista), com o silêncio do fecho no fim.
 /// Devolve a queixa do ffmpeg, se leu algum mal: o que falta sai em silêncio, com ele a dizer que correu bem.
-fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calados: &std::collections::BTreeSet<String>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<Option<String>, String> {
+/// `inteiro`: o ficheiro deste bruto dá o som todo (ver `som::sem_restos`).
+fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, inteiro: &dyn Fn(&str) -> bool, calados: &std::collections::BTreeSet<String>, fecho_ms: i64, pasta: &Path, cancelar: &AtomicBool) -> Result<Option<String>, String> {
     let (mut lista, mut queixa) = (Vec::new(), None);
     for (n, b) in partes.iter().enumerate() {
         let clips = b.clips();
@@ -1084,7 +1104,7 @@ fn som_em_blocos(partes: &[Bloco], som: &dyn Fn(&str) -> Option<PathBuf>, calado
         if !bem {
             return Err(format!("não consegui juntar o som: {}", ultimas(&erros)));
         }
-        queixa = queixa.or_else(|| receita::queixa(&erros));
+        queixa = queixa.or_else(|| receita::queixa(&som::sem_restos(&erros, || com.iter().all(|c| inteiro(&c.bruto_id)))));
         lista.push((nome, amostras as f64 / 48_000.0));
     }
     std::fs::write(pasta.join(SOM_JUNTO), blocos::lista(&lista)).map_err(|e| e.to_string())?;
@@ -1124,7 +1144,7 @@ impl Feito {
     }
     fn aviso(&self, outro: Option<String>) -> Option<String> {
         // Só quando de certeza falta imagem ou som; do resto não vale a pena assustar.
-        const FALTA: [&str; 8] = ["Decoding error", "Error during demuxing", "Error submitting packet", "Input/output error", "partial file", "Invalid NAL unit size", "camadas de um plano", "ficou sem imagens"];
+        const FALTA: [&str; 9] = ["Decoding error", "Error during demuxing", "Header missing", "Error submitting packet", "Input/output error", "partial file", "Invalid NAL unit size", "camadas de um plano", "ficou sem imagens"];
         let mau = self.queixas.iter().find(|(_, q)| FALTA.iter().any(|x| q.contains(x)));
         let mau = mau.map(|(que, _)| format!("Não consegui ler bem {que}: vê se o vídeo tem imagens paradas ou falta de som. Se tiver, vê se o disco está ligado e exporta outra vez."));
         outro.into_iter().chain(mau).reduce(|a, b| format!("{a} {b}"))

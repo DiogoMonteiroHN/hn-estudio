@@ -70,20 +70,22 @@ pub fn do_som(caminho: &str) -> PathBuf {
 /// O mesmo, sabendo quanto dura. Quando há duas com este caminho (mudou-se uma, e depois descarregou-se outra com o mesmo nome), é assim que se
 /// sabe qual é a desta peça. Se nenhuma das que se vêem é ela, é a que não se vê: antes dizer que falta do que tocar outra.
 pub fn deste_som(caminho: &str, duracao_ms: i64) -> PathBuf {
-    let com_este_nome: Vec<Sitio> = livro().iter().rev().filter(|x| x.de == caminho).cloned().collect();
+    let com_este_nome: Vec<PathBuf> = livro().iter().rev().filter(|x| x.de == caminho).map(|x| x.para.clone().into()).collect();
     if com_este_nome.len() < 2 {
         return do_som(caminho);
     }
-    let (ca_estao, faltam): (Vec<_>, Vec<_>) = com_este_nome.into_iter().partition(ainda_la_esta);
-    let e_ela = ca_estao.into_iter().find(|x| quanto_dura(x).is_some_and(|d| (d - duracao_ms).abs() <= 50));
-    e_ela.or(faltam.into_iter().next()).map_or_else(|| do_som(caminho), |x| x.para.into())
+    // Pára-se na primeira que serve: a outra pode estar num disco de rede desligado, que leva muito tempo a dizer que não.
+    let e_ela = com_este_nome.iter().find(|f| quanto_dura(f).is_some_and(|d| (d - duracao_ms).abs() <= 50));
+    e_ela.or_else(|| com_este_nome.iter().find(|f| !f.is_file())).cloned().unwrap_or_else(|| do_som(caminho))
 }
-fn quanto_dura(x: &Sitio) -> Option<i64> {
-    static MEDIDAS: Mutex<Vec<(Sitio, i64)>> = Mutex::new(Vec::new());
-    let ja = MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(y, _)| y == x).map(|y| y.1);
+fn quanto_dura(f: &Path) -> Option<i64> {
+    static MEDIDAS: Mutex<Vec<(String, i64)>> = Mutex::new(Vec::new());
+    let m = std::fs::metadata(f).ok()?;
+    let qual = format!("{}|{}|{:?}", f.display(), m.len(), m.modified().ok());
+    let ja = MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(y, _)| *y == qual).map(|y| y.1);
     ja.or_else(|| {
-        let d = super::musica::duracao(Path::new(&x.para)).ok()?;
-        MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).push((x.clone(), d));
+        let d = super::musica::duracao(f).ok()?;
+        MEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).push((qual, d));
         Some(d)
     })
 }

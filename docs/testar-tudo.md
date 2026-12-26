@@ -1,6 +1,6 @@
 # HN Estúdio: o teste final
 
-Instalador **#226** ou mais recente. São sete partes, cerca de duas horas de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
+Instalador **#227** ou mais recente. São sete partes, cerca de duas horas de atenção ao todo. Podes fazê-las em dias diferentes, **por esta ordem**.
 Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 
 **Quando algo falhar:** uma imagem do ecrã inteiro e o número do passo, por exemplo «2.3». Não apagues nada antes.

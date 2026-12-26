@@ -200,24 +200,52 @@ fn passo(mut args: Vec<std::ffi::OsString>, saida: &Path, cancelar: &AtomicBool)
     if bem { Ok(erros) } else { Err(format!("não consegui tratar o som: {}", erros.lines().last().unwrap_or("?"))) }
 }
 
-/// Um MP3 traz às vezes restos depois do último som, e o ffmpeg queixa-se deles sempre que lá chega. Se cada um dos que se leram (o ficheiro e
-/// quanto dura, ms) dá o som todo, não falta nenhum: essas linhas não contam. Só nos MP3: noutros formatos, um buraco no meio não encurta o som.
-pub(super) fn sem_restos(erros: &str, lidos: &[(PathBuf, i64)]) -> String {
-    let (do_mp3, outras): (Vec<&str>, Vec<&str>) = erros.lines().partition(|l| l.contains("/mp3 @") || l.contains("mp3float @"));
-    let inteiro = |(f, dura): &(PathBuf, i64)| momentos(f).is_ok_and(|v| v.len() as i64 * 100 + 300 >= *dura);
-    if do_mp3.is_empty() || !lidos.iter().all(inteiro) { erros.into() } else { outras.join("\n") }
+/// Um MP3 traz às vezes restos (uma etiqueta, zeros) depois do último som, e o ffmpeg queixa-se deles sempre que lá chega: são do ficheiro, e lê-lo
+/// outra vez não muda nada. De um buraco no meio queixa-se com as mesmas palavras, mas aí falta som: só não contam se veio todo (`inteiro`). Quando é
+/// o disco que falha, quem se queixa é o demuxer, e isso conta sempre.
+pub(super) fn sem_restos(erros: &str, inteiro: impl FnOnce() -> bool) -> String {
+    let resto = |l: &str| (l.contains("/mp3 @") || l.contains("mp3float @")) && !l.contains("demux");
+    if !erros.lines().any(resto) || !inteiro() {
+        return erros.into();
+    }
+    erros.lines().filter(|l| !resto(l)).collect::<Vec<_>>().join("\n")
+}
+/// Este ficheiro dá `dura_ms` de som?
+pub(super) fn da_o_som_todo(f: &Path, dura_ms: i64) -> bool {
+    momentos(f).is_ok_and(|v| chegam(&v, dura_ms))
+}
+fn chegam(v: &[f64], dura_ms: i64) -> bool {
+    v.len() as i64 * 100 + 300 >= dura_ms
+}
+
+/// Do som deste bruto falta só o fim, e depois de `ate_ms`? Quando a leitura falha, o demuxer é o primeiro a queixar-se e o som acaba ali. Se a
+/// primeira queixa é de quem descodifica, ou se dura o mesmo que o bruto, falta um bocado no meio, e não se sabe onde.
+fn so_falta_o_fim(f: &Path, b: &Bruto, ate_ms: i64) -> bool {
+    receita::mal_lido(f).is_some_and(|q| q.contains("partial file") || q.contains("demux")) && musica::duracao(f).is_ok_and(|d| d >= ate_ms && d + 300 < b.media.duracao_ms)
+}
+/// O que o ffmpeg disse deste som tratado, se se leu mal e pode faltar som antes de `ate_ms`.
+pub fn falta_som(f: &Path, b: &Bruto, ate_ms: i64) -> Option<String> {
+    receita::mal_lido(f).filter(|_| !so_falta_o_fim(f, b, ate_ms))
 }
 
 /// O som tratado de um bruto (48 kHz, estéreo, sem perdas, com os tempos do original). `None` = nada a tratar.
 pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+    tratado_ate(pasta, b, s, palavras, i64::MAX, cancelar)
+}
+
+/// O mesmo, quando só se vai usar até `ate_ms`: um estrago mais à frente no ficheiro não obriga a tratá-lo todo outra vez.
+pub fn tratado_ate(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], ate_ms: i64, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
     if !trata(s) || b.media.audio.is_none() {
         return Ok(None);
     }
     let so_a_voz = so_a_voz(b, palavras);
     let final_ = destino(pasta, b, s, so_a_voz.as_deref());
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(f) = receita::ja_feito(&final_) {
-        copias::marcar_uso(&f);
+    if let Some(f) = receita::ja_feito(&final_, |f| so_falta_o_fim(f, b, ate_ms)) {
+        // A data de um mal lido diz quando se leu, e é por ela que se volta a tentar.
+        if receita::mal_lido(&f).is_none() {
+            copias::marcar_uso(&f);
+        }
         return Ok(Some(f));
     }
     std::fs::create_dir_all(pasta).map_err(|e| format!("não consegui criar a cache: {e}"))?;
@@ -235,10 +263,14 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar:
     let mut a = os(&["-i"]);
     a.push(fonte.into());
     a.extend(os(&["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo", "-c:a", "alac"]));
-    let queixa = receita::queixa(&passo(a, &cru.0, cancelar)?);
+    let erros = passo(a, &cru.0, cancelar)?;
     // 2. Mede-se a sala e a voz.
     let antes = momentos(&cru.0)?;
-    let Some(sala) = ruido(&antes) else { return Ok(None) }; // silêncio digital: não há o que tratar
+    let queixa = receita::queixa(&sem_restos(&erros, || chegam(&antes, b.media.duracao_ms)));
+    let erro = |e: std::io::Error| format!("não consegui guardar o som tratado: {e}");
+    // Do que se leu mal não se sabe se não havia o que tratar: fica como está, para se voltar a tentar.
+    let nada_a_tratar = |queixa: Option<String>| if queixa.is_none() { Ok(None) } else { receita::acabar(&cru.0, &final_, queixa).map(Some).map_err(erro) };
+    let Some(sala) = ruido(&antes) else { return nada_a_tratar(queixa) }; // silêncio digital
     let fala: Vec<usize> = (0..antes.len()).filter(|i| db(antes[*i]) > sala + 10.0).collect();
     // Sem fala não há voz a realçar: o ganho do realce só levantava a sala (de −57 para −23 dB, 22/12/2026).
     let sem_fala = fala.is_empty();
@@ -246,7 +278,7 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar:
     let s = &Som { realcar: s.realcar && !sem_fala, voz: pista, ..s.clone() };
     // Com palavras ouvidas acerta-se na mesma o volume: é com ele que a música conta (`volume_da_voz`).
     if !trata(s) && so_a_voz.is_none() {
-        return Ok(None);
+        return nada_a_tratar(queixa);
     }
     let voz = nivel(&antes, &fala).unwrap_or(sala);
     // 3. Trata-se, e acerta-se o volume da voz (`volume_certo`).
@@ -272,7 +304,7 @@ pub fn tratado(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], cancelar:
     a.push(meio.0.clone().into());
     a.extend(os(&["-af", &format!("aformat=sample_fmts=fltp,volume={acerto:.2}dB{tecto}"), "-c:a", "alac", "-sample_fmt", "s32p", "-movflags", "+faststart"]));
     passo(a, &parcial.0, cancelar)?;
-    receita::acabar(&parcial.0, &final_, queixa).map(Some).map_err(|e| format!("não consegui guardar o som tratado: {e}"))
+    receita::acabar(&parcial.0, &final_, queixa).map(Some).map_err(erro)
 }
 
 /// A música com o equalizador, o compressor e o eco dela (48 kHz, estéreo, sem perdas, com os tempos do ficheiro). `None`
@@ -284,7 +316,7 @@ pub fn musica_tratada(pasta: &Path, m: &Musica, chave: &str, pista: &Pista, canc
     }
     let final_ = pasta.join(format!("som-musica-{chave}-{:08x}.mp4", copias::fnv1a(&format!("{RECEITA}|{p:?}")) as u32));
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(f) = receita::ja_feito(&final_) {
+    if let Some(f) = receita::ja_feito(&final_, |_| false) {
         copias::marcar_uso(&f);
         return Ok(Some(f));
     }
@@ -305,7 +337,7 @@ pub fn musica_tratada(pasta: &Path, m: &Musica, chave: &str, pista: &Pista, canc
     let mut a = os(&["-i"]);
     a.push(original.into());
     a.extend(os(&["-map", "0:a:0", "-af", &f.join(","), "-c:a", "alac", "-sample_fmt", "s32p", "-movflags", "+faststart"]));
-    let queixa = receita::queixa(&sem_restos(&passo(a, &parcial.0, cancelar)?, &[(parcial.0.clone(), m.duracao_ms)]));
+    let queixa = receita::queixa(&sem_restos(&passo(a, &parcial.0, cancelar)?, || da_o_som_todo(&parcial.0, m.duracao_ms)));
     receita::acabar(&parcial.0, &final_, queixa).map(Some).map_err(|e| format!("não consegui guardar a música tratada: {e}"))
 }
 
@@ -316,7 +348,7 @@ pub fn copia_do_visor(pasta: &Path, b: &Bruto, s: &Som, palavras: &[Palavra], ca
     let nome = |f: &Path| f.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     // A imagem é a da cópia: se ela mudou de conversão de cor, este também se refaz.
     let cor = nome(Path::new(&copia.caminho)).replacen(&copias::chave_do_bruto(b).0, "", 1);
-    let final_ = pasta.join(format!("visor-{}{cor}.mp4", nome(&som)));
+    let final_ = pasta.join(format!("visor-{}{cor}.mp4", receita::assinatura(&som)));
     let _guarda = TRANCA.lock().unwrap_or_else(|e| e.into_inner());
     if final_.is_file() {
         copias::marcar_uso(&final_);
@@ -622,10 +654,53 @@ pub(super) mod testes {
         let p = Pista { eq: [3.0, 0.0, 0.0, 0.0], ..Default::default() };
         let mal = |m: &Musica, chave: &str| receita::mal_lido(&musica_tratada(&pasta, m, chave, &p, &AtomicBool::new(false)).unwrap().unwrap());
         assert_eq!(mal(&musica(&f), "x"), None);
-        let comprida = Musica { duracao_ms: 9000, ..musica(&f) };
-        assert!(mal(&comprida, "y").is_some_and(|q| q.contains("Error submitting packet")), "durava 9 s e só há 6");
-        let de_disco = "[in#0/mp4 @ 0x1] Error during demuxing: Input/output error";
-        assert_eq!(sem_restos(de_disco, &[(f, 6000)]), de_disco);
+        // O gravador da sala também pode gravar em MP3.
+        let mut b = bruto_com_ruido(&pasta);
+        (b.original.caminho, b.media.duracao_ms) = (f.to_string_lossy().into(), 6000);
+        let so_eq = Som { voz: Pista { eq: [3.0, 0.0, 0.0, 0.0], ..Default::default() }, ..Default::default() };
+        assert_eq!(receita::mal_lido(&tratado(&pasta, &b, &so_eq, &[], &AtomicBool::new(false)).unwrap().unwrap()), None);
+        let visor = |m: &Musica| receita::mal_lido(&musica::copia(&pasta, m, &Pista::default()).unwrap());
+        assert_eq!(visor(&musica(&f)), None);
+        // Um bocado estragado no meio dá as mesmas queixas, e o som sai mais curto: tudo o que vem a seguir ficava adiantado.
+        let furado = pasta.join("furado.mp3");
+        let mut bytes = std::fs::read(&f).unwrap();
+        bytes[40_000..64_000].fill(0);
+        std::fs::write(&furado, bytes).unwrap();
+        let m = Musica { duracao_ms: 6000, ..musica(&furado) };
+        assert!(mal(&m, "y").is_some());
+        assert!(visor(&m).is_some());
+        b.original.caminho = furado.to_string_lossy().into();
+        let t = tratado(&pasta, &b, &so_eq, &[], &AtomicBool::new(false)).unwrap().unwrap();
+        assert!(falta_som(&t, &b, 1000).is_some(), "não é só o fim que falta");
+        // O disco que falha a meio diz-se, também num MP3.
+        for de_disco in ["[in#0/mp3 @ 0x1] Error during demuxing: Input/output error", "[in#0/mp4 @ 0x1] Error retrieving a packet from demuxer: Input/output error"] {
+            assert_eq!(sem_restos(&format!("[aist#0:0/mp3 @ 0x2] Error submitting packet to decoder: Invalid data\n{de_disco}"), || true), de_disco);
+        }
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// Lido só até ao meio, e com esse meio em silêncio, não se sabe se não há o que tratar.
+    #[test]
+    fn um_som_mal_lido_e_calado_nao_fica_por_nao_ter_o_que_tratar() {
+        let pasta = std::env::temp_dir().join(format!("hn-som-{}", crate::projecto::novo_id()));
+        let mut b = bruto_com_ruido(&pasta);
+        let f = pasta.join("calado.mp4");
+        ffmpeg(&["-f", "lavfi", "-i", "sine=f=300:d=12,volume='gt(t,8)':eval=frame", "-c:a", "pcm_s16le", "-f", "mov", "-movflags", "+faststart", f.to_str().unwrap()]);
+        (b.original.caminho, b.media.duracao_ms) = (f.to_string_lossy().into(), 12_000);
+        let bytes = std::fs::read(&f).unwrap();
+        std::fs::write(&f, &bytes[..bytes.len() / 2]).unwrap();
+        let tratar = |ate_ms: i64| tratado_ate(&pasta, &b, &Som { limpar: Limpeza::Pouco, ..Default::default() }, &[], ate_ms, &AtomicBool::new(false)).unwrap();
+        let mal = tratar(i64::MAX).expect("o que se leu guarda-se como mal lido");
+        assert!(receita::mal_lido(&mal).is_some());
+        // Quem só precisa do princípio usa-o assim, e a data dele não muda: é por ela que se sabe que ainda não se voltou a tentar.
+        let quando = || std::fs::metadata(&mal).unwrap().modified().unwrap();
+        let antes = quando();
+        assert_eq!((tratar(3000).as_ref(), quando()), (Some(&mal), antes));
+        // O disco voltou.
+        std::fs::write(&f, &bytes).unwrap();
+        receita::tentar_os_maus();
+        let bom = tratar(i64::MAX).unwrap();
+        assert_eq!(receita::mal_lido(&bom), None);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

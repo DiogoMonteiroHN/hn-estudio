@@ -345,11 +345,23 @@ fn a_voz_tratada_que_se_leu_mal_volta_a_fazer_se() {
     let mut p = novo("x", None);
     (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
     p.som.voz = crate::projecto::Pista { eq: [3.0, 0.0, 0.0, 0.0], ..Default::default() };
-    p.brutos.push(b);
-    p.linha_do_tempo.faixas[0].clips = planos(&[(0, 2000)]);
+    // Só a voz vem da parte que falta: a imagem é a de outro ficheiro, que está inteiro.
+    let inteiro = d.join("inteiro.mp4");
+    std::fs::write(&inteiro, &bytes).unwrap();
+    let mut outro = b.clone();
+    (outro.id, outro.original.caminho) = ("outro".into(), inteiro.to_string_lossy().into());
+    p.brutos = vec![b, outro];
+    p.linha_do_tempo.faixas[0].clips = planos(&[(9000, 11_000)]);
+    p.linha_do_tempo.faixas[0].clips[0].por_cima = serde_json::from_value(json!({ "bruto_id": "outro", "inicio_ms": 1000 })).unwrap();
     let sons = d.join("sons");
-    let fazer = || exportar_com(&p, &d.join("x.mp4"), &d.join("tmp"), &sons, None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let exportar = |p: &Projecto| exportar_com(p, &d.join("x.mp4"), &d.join("tmp"), &sons, None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let fazer = || exportar(&p);
     let nomes = |que: &str| std::fs::read_dir(&sons).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(que)).count();
+    // Num vídeo que não chega à parte que falta, não falta nada: não se avisa, e o som também não se volta a fazer.
+    let mut antes_disso = p.clone();
+    antes_disso.linha_do_tempo.faixas[0].clips = planos(&[(0, 2000)]);
+    assert_eq!((exportar(&antes_disso).aviso, nomes("-mal.mp4")), (None, 1));
+    assert_eq!(exportar(&antes_disso).refeitas, 0);
     let r = fazer();
     assert!(r.aviso.as_deref().is_some_and(|a| a.contains("o som")), "{:?} {}", r.aviso, r.feito_por);
     assert_eq!((r.refeitas, nomes("-mal.mp4")), (2, 1));
@@ -358,6 +370,36 @@ fn a_voz_tratada_que_se_leu_mal_volta_a_fazer_se() {
     std::fs::write(&f, &bytes).unwrap();
     assert_eq!(fazer().aviso, None);
     assert_eq!((fazer().refeitas, nomes("-mal.mp4")), (0, 1), "o mal lido não se apaga: o visor pode estar a tocá-lo");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// O gravador deu um MP3 com restos no fim, e o último plano vai até lá: o ffmpeg queixa-se, mas não falta som. De um bocado estragado no meio, avisa-se.
+#[test]
+fn o_mp3_do_gravador_so_da_aviso_quando_falta_som() {
+    let d = pasta("mp3-do-gravador");
+    let Some(b) = bruto_de_teste(&d, 25, 12) else { eprintln!("sem ffmpeg/libx264: ignorado"); return };
+    let f = d.join("gravador.mp3");
+    ff(&["-f", "lavfi", "-i", "sine=f=300:d=12", "-b:a", "128k", f.to_str().unwrap()]);
+    let bytes = [std::fs::read(&f).unwrap(), vec![0; 2048]].concat();
+    std::fs::write(&f, &bytes).unwrap();
+    let mut voz = b.clone();
+    (voz.id, voz.original.caminho) = ("voz".into(), f.to_string_lossy().into());
+    voz.media.audio.as_mut().unwrap().codec = Some("mp3".into());
+    let mut p = novo("x", None);
+    (p.destino.largura, p.destino.altura, p.destino.fps) = (320, 180, 25.0);
+    p.brutos = vec![b, voz];
+    p.linha_do_tempo.faixas[0].clips = planos(&[(10_000, 12_000)]);
+    let c = &mut p.linha_do_tempo.faixas[0].clips[0];
+    (c.bruto_id, c.por_cima) = ("voz".into(), serde_json::from_value(json!({ "bruto_id": "b", "inicio_ms": 1000 })).unwrap());
+    let fazer = |p: &Projecto| exportar_com(p, &d.join("x.mp4"), &d.join("tmp"), &d.join("sons"), None, &AtomicBool::new(false), &|_| {}).unwrap();
+    let r = fazer(&p);
+    assert_eq!(r.aviso, None, "{}", r.feito_por);
+    assert_eq!(fazer(&p).refeitas, 0);
+    let mut furado = bytes;
+    furado[80_000..110_000].fill(0);
+    std::fs::write(&f, furado).unwrap();
+    p.linha_do_tempo.faixas[0].clips = p.linha_do_tempo.faixas[0].clips.iter().map(|c| Clip { entrada_ms: 4000, saida_ms: 8000, ..c.clone() }).collect();
+    assert!(fazer(&p).aviso.is_some_and(|a| a.contains("o som")));
     std::fs::remove_dir_all(d).unwrap();
 }
 

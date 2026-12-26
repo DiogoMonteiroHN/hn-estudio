@@ -18,6 +18,7 @@ use serde::Serialize;
 use super::encaixe::{encostar, protegido};
 use super::momentos::{self, Plano};
 use super::sons::{self, amostras, Amostra, Passagem, Pedaco, TAXA};
+use crate::corte::receita::Falhas;
 use crate::corte::{copias, exportar, ferramentas, legendas, musica, som, sons as soltos};
 use crate::imagem::transicoes::{janelas, Codigo};
 use crate::motion;
@@ -153,11 +154,11 @@ fn seg(ms: i64) -> String {
     format!("{:.3}", ms as f64 / 1000.0)
 }
 
-fn ler_trecho(f: &Path, de_ms: i64, ate_ms: i64) -> Result<Vec<Amostra>, String> {
-    descodificar(f, &["-ss", &seg(de_ms), "-t", &seg(ate_ms - de_ms)], "anull")
+fn ler_trecho(f: &Path, de_ms: i64, ate_ms: i64, falhas: &Falhas) -> Result<Vec<Amostra>, String> {
+    descodificar(f, &["-ss", &seg(de_ms), "-t", &seg(ate_ms - de_ms)], "anull", falhas)
 }
 
-fn descodificar(f: &Path, antes: &[&str], filtro: &str) -> Result<Vec<Amostra>, String> {
+fn descodificar(f: &Path, antes: &[&str], filtro: &str, falhas: &Falhas) -> Result<Vec<Amostra>, String> {
     let r = ferramentas::comando("ffmpeg")
         .args(["-v", "error", "-nostdin"])
         .args(antes)
@@ -169,19 +170,20 @@ fn descodificar(f: &Path, antes: &[&str], filtro: &str) -> Result<Vec<Amostra>, 
     if !r.status.success() {
         return Err(format!("não consegui ler o som deste vídeo: {}", String::from_utf8_lossy(&r.stderr).trim()));
     }
+    falhas.ver(&r.stderr);
     let x = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
     Ok(r.stdout.chunks_exact(8).map(|b| [x(&b[..4]), x(&b[4..])]).collect())
 }
 
 /// O som das caudas, a nascer e a apagar-se. `som_de` diz de que ficheiro se lê cada bruto (o tratado, se o houver).
-fn pedacos_das_caudas(v: &[Cauda], som_de: &dyn Fn(&str) -> Option<PathBuf>, cancelar: &AtomicBool) -> Result<Vec<Pedaco>, String> {
+fn pedacos_das_caudas(v: &[Cauda], som_de: &dyn Fn(&str) -> Option<PathBuf>, falhas: &Falhas, cancelar: &AtomicBool) -> Result<Vec<Pedaco>, String> {
     let mut r = Vec::new();
     for c in v {
         if cancelar.load(Ordering::Relaxed) {
             return Err(exportar::CANCELADA.into());
         }
         let Some(f) = som_de(&c.bruto_id) else { continue };
-        let mut s = ler_trecho(&f, c.de_ms, c.ate_ms)?;
+        let mut s = ler_trecho(&f, c.de_ms, c.ate_ms, falhas)?;
         s.truncate(amostras(c.ate_ms - c.de_ms) as usize);
         let n = s.len().max(1) as f32;
         for (i, x) in s.iter_mut().enumerate() {
@@ -244,7 +246,7 @@ const SEM_PERDAS: [&str; 4] = ["-c:a", "flac", "-sample_fmt", "s32"];
 const PARA_O_VISOR: [&str; 6] = ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"];
 
 /// Os sons das transições e os momentos, já no volume final. `musica` = o ficheiro que toca neste vídeo.
-fn sons_por_cima(p: &Projecto, passagens: &[Passagem], plano: &Plano, musica: Option<&Path>, fala: &[(i64, i64)]) -> Result<Vec<Pedaco>, String> {
+fn sons_por_cima(p: &Projecto, passagens: &[Passagem], plano: &Plano, musica: Option<&Path>, fala: &[(i64, i64)], falhas: &Falhas) -> Result<Vec<Pedaco>, String> {
     if passagens.is_empty() && plano.vazio() {
         return Ok(vec![]);
     }
@@ -260,7 +262,7 @@ fn sons_por_cima(p: &Projecto, passagens: &[Passagem], plano: &Plano, musica: Op
     let ler = |de: i64, ate: i64| match m {
         Some((m, f)) => {
             let inicio = m.inicio_no_ficheiro_ms.max(0);
-            let mut s = descodificar(f, &[], &format!("atrim=start={}:end={},volume={ganho:.2}dB", seg(inicio + de), seg(inicio + ate)))?;
+            let mut s = descodificar(f, &[], &format!("atrim=start={}:end={},volume={ganho:.2}dB", seg(inicio + de), seg(inicio + ate)), falhas)?;
             let entra = amostras(m.entrada_ms).max(1) as f32;
             s.iter_mut().enumerate().for_each(|(i, x)| *x = x.map(|y| y * ((amostras(de) as f32 + i as f32) / entra).min(1.0)));
             Ok(s)
@@ -298,18 +300,18 @@ fn fazer(v: Vec<Pedaco>, total_ms: i64, f: PathBuf, cancelar: &AtomicBool) -> Re
 }
 
 /// O ambiente que passa de um plano para o outro. Faz-se antes dos sons por cima: a voz mede-se com ele.
-pub fn ambiente_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, som_de: &dyn Fn(&str) -> Option<PathBuf>, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
-    fazer(pedacos_das_caudas(&caudas(p, clips), som_de, cancelar)?, total_ms, pasta.join("ambiente.flac"), cancelar)
+pub fn ambiente_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, som_de: &dyn Fn(&str) -> Option<PathBuf>, falhas: &Falhas, cancelar: &AtomicBool) -> Result<Option<PathBuf>, String> {
+    fazer(pedacos_das_caudas(&caudas(p, clips), som_de, falhas, cancelar)?, total_ms, pasta.join("ambiente.flac"), cancelar)
 }
 
 /// `com_voz` = a música está por baixo de uma voz: diz-o a mistura, que a mediu. `None` = não há música, e vale haver palavras.
-pub fn sons_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, com_voz: Option<bool>, musica: Option<&Path>, cancelar: &AtomicBool) -> Result<Sons, String> {
+pub fn sons_para_exportar(p: &Projecto, clips: &[Clip], total_ms: i64, pasta: &Path, com_voz: Option<bool>, musica: Option<&Path>, falhas: &Falhas, cancelar: &AtomicBool) -> Result<Sons, String> {
     let fala = onde_se_fala(p, clips, total_ms);
     let passagens = passagens(p, &fala);
     let plano = momentos::plano(p, clips, &fala, com_voz.unwrap_or_else(|| ha_palavras(p, total_ms)));
     Ok(Sons {
         calar: calar(&silencios(&passagens)),
-        ficheiro: fazer(sons_por_cima(p, &passagens, &plano, musica, &fala)?, total_ms, pasta.join("transicoes.flac"), cancelar)?,
+        ficheiro: fazer(sons_por_cima(p, &passagens, &plano, musica, &fala, falhas)?, total_ms, pasta.join("transicoes.flac"), cancelar)?,
     })
 }
 
@@ -356,7 +358,8 @@ pub(super) fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoN
     // Os momentos fazem-se com a própria música, a que se ouve no visor.
     let da_musica = musica::musica_do_projecto(p).filter(|_| plano.pela_musica && ha_sons);
     let ficheiro_da_musica = da_musica.map(|m| musica::copia(pasta, m, &p.som.musica)).transpose()?;
-    let chave = serde_json::json!([3, total, caudas, fontes, format!("{passagens:?}"), (ganho * 10.0).round(), if ha_sons { fala.clone() } else { vec![] },
+    let assinaturas: Vec<_> = fontes.values().chain(&ficheiro_da_musica).map(|f| crate::corte::receita::assinatura(f)).collect();
+    let chave = serde_json::json!([3, total, caudas, fontes, assinaturas, format!("{passagens:?}"), (ganho * 10.0).round(), if ha_sons { fala.clone() } else { vec![] },
         format!("{plano:?}"), &ficheiro_da_musica, da_musica.map(|m| (m.inicio_no_ficheiro_ms, m.entrada_ms, m.volume_db, p.som.voz_db))]).to_string();
     let f = pasta.join(format!("cortes-{:016x}.mp4", copias::fnv1a(&chave)));
     static TRANCA: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -365,10 +368,12 @@ pub(super) fn para_o_visor(pasta: &Path, p: &Projecto) -> Result<Option<DesenhoN
         copias::marcar_uso(&f);
         return pronto(f);
     }
-    let mut v = sons_por_cima(p, &passagens, &plano, ficheiro_da_musica.as_deref(), &fala)?;
+    // Aqui lêem-se cópias, que estão neste computador, e não o disco dos brutos.
+    let falhas = Falhas::default();
+    let mut v = sons_por_cima(p, &passagens, &plano, ficheiro_da_musica.as_deref(), &fala, &falhas)?;
     let g = 10f64.powf(ganho / 20.0) as f32;
     v.iter_mut().flat_map(|x| &mut x.som).flatten().for_each(|x| *x *= g);
-    v.extend(pedacos_das_caudas(&caudas, &|id| fontes.get(id).cloned(), &nao)?);
+    v.extend(pedacos_das_caudas(&caudas, &|id| fontes.get(id).cloned(), &falhas, &nao)?);
     gravar(&v, total, &f, &PARA_O_VISOR, &nao)?;
     pronto(f)
 }
