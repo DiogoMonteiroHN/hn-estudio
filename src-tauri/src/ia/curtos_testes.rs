@@ -120,11 +120,13 @@ fn nao_ha_mais_de_sete_nem_titulos_que_prometam_o_que_nao_se_disse() {
 fn a_conta_inclui_o_que_falta_ouvir() {
     let mut p = aula();
     p.brutos.iter_mut().for_each(|b| b.media.audio = Some(Default::default()));
-    let ouvida = conta(&p);
+    let ouvida = conta(&p, |_| false);
     assert!(ouvida.ouvir == 0.0 && ouvida.ler > 0.01 && ouvida.ler < 0.2, "{ouvida:?}");
     p.corte.transcricoes.clear();
-    let por_ouvir = conta(&p);
+    let por_ouvir = conta(&p, |_| false);
     assert!((por_ouvir.ouvir - custo::transcrever(300_000)).abs() < 1e-9 && por_ouvir.ler > 0.01, "{por_ouvir:?}");
+    // Já se ouviu noutra peça: só se paga ler.
+    assert_eq!(conta(&p, |_| true), Conta { ouvir: 0.0, ..por_ouvir });
 }
 
 #[test]
@@ -136,7 +138,7 @@ fn hora_e_meia_de_fala_cabe_num_pedido() {
     p.corte.transcricoes = vec![fala("a", &refs, &[])];
     let t = pedido(&p, &linhas(&p));
     assert!(t.len() < 200_000, "{} letras", t.len());
-    let c = conta(&p);
+    let c = conta(&p, |_| false);
     assert!(c.ler < 0.6, "{c:?}");
 }
 

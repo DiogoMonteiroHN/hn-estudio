@@ -13,9 +13,9 @@ use anthropic::types::beta::messages::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::bocados::{self, Guarda};
+use super::bocados::{self, Guarda, Pago};
 
-use crate::ia::objectivo;
+use crate::ia::{ligacao, objectivo};
 use crate::projecto::{EstadoSugestao, Objectivo, Palavra, Sugestao, TipoSugestao};
 
 pub const MODELO: &str = "claude-opus-5-5";
@@ -141,17 +141,50 @@ pub fn aplicar(bruto_id: &str, palavras: &[Palavra], r: &Resposta, margem_ms: i6
     out
 }
 
-/// O bruto inteiro. Se for comprido vai por partes, guardadas em `raiz` logo que chegam; cada uma lê também o fim da anterior,
-/// para se achar uma frase repetida que ficou dos dois lados. `andar`: quantas de quantas.
-pub async fn analisar_tudo(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo, raiz: &std::path::Path, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
-    if objectivo::ficha(&o.codigo).por_partes {
-        return super::compacto::analisar(cliente, nome_bruto, palavras, o, raiz, andar).await;
+fn regras(o: &Objectivo) -> String {
+    objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte)
+}
+
+/// Tudo o que muda uma leitura: o modelo, as regras por inteiro e as palavras. O nome do ficheiro também vai no pedido, mas nada nas regras
+/// depende dele: o mesmo vídeo com outro nome lê-se igual.
+fn trabalho(palavras: &[Palavra], o: &Objectivo) -> String {
+    let regras = if objectivo::ficha(&o.codigo).por_partes { super::compacto::regras(o) } else { regras(o) };
+    format!("lido {MODELO}\n{regras}\n{}", texto_para_o_claude(palavras, 0))
+}
+
+/// Onde fica a leitura deste texto com este objectivo (uma `Resposta`), para outra peça não a pagar outra vez.
+pub fn leitura(raiz: &std::path::Path, palavras: &[Palavra], o: &Objectivo) -> Pago {
+    Pago::novo(raiz, &trabalho(palavras, o))
+}
+
+/// O bruto inteiro. Se for comprido vai por partes, guardadas em `raiz` logo que chegam. O que já se leu igual não volta a ir à IA, a não ser
+/// com `de_novo`. `andar`: quantas de quantas.
+pub async fn analisar_tudo(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo, raiz: &std::path::Path, de_novo: bool, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
+    let pago = leitura(raiz, palavras, o);
+    if de_novo {
+        // Já, e não só quando chegar a nova: se este pedido falhar, o seguinte recebia a leitura que se quis trocar.
+        pago.esquecer();
     }
+    if let Some(r) = pago.ler().filter(|_| !de_novo) {
+        return Ok(r);
+    }
+    let guarda = Guarda::nova(raiz, &trabalho(palavras, o));
+    let r = if objectivo::ficha(&o.codigo).por_partes {
+        super::compacto::analisar(cliente, nome_bruto, palavras, o, &guarda, andar).await?
+    } else {
+        por_partes(cliente, nome_bruto, palavras, o, &guarda, andar).await?
+    };
+    pago.guardar(&r);
+    guarda.acabou();
+    Ok(r)
+}
+
+/// Cada parte lê também o fim da anterior, para se achar uma frase repetida que ficou dos dois lados.
+async fn por_partes(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Palavra], o: &Objectivo, guarda: &Guarda, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
     let partes = bocados::do_texto(palavras, bocados::PALAVRAS_NO_MAXIMO);
     if partes.len() == 1 {
         return analisar(cliente, nome_bruto, palavras, 0, 0, o).await;
     }
-    let guarda = Guarda::nova(raiz, &format!("{MODELO}\n{}\n{}\n{}", o.codigo, o.texto, texto_para_o_claude(palavras, 0)));
     let mut tudo = Resposta::default();
     for (n, &(le, conta, fim)) in partes.iter().enumerate() {
         andar(n, partes.len());
@@ -159,7 +192,6 @@ pub async fn analisar_tudo(cliente: &anthropic::Client, nome_bruto: &str, palavr
             .map_err(|e| if n > 0 { format!("{e} (li {n} de {} partes; ao pedir outra vez, continua daí)", partes.len()) } else { e })?;
         juntar(&mut tudo, r, conta, fim);
     }
-    guarda.acabou();
     Ok(tudo)
 }
 
@@ -185,12 +217,12 @@ async fn analisar(cliente: &anthropic::Client, nome_bruto: &str, palavras: &[Pal
     };
     let pedido = format!("Ficheiro: {nome_bruto}\n{contexto}\n{}", texto_para_o_claude(palavras, primeira));
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido)], 16000)
-        .system(objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte))
+        .system(regras(o))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
     let espera = crate::corte::pesado::espera("A IA a ler o texto");
-    let resposta = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
+    let resposta = ligacao::com_segunda_vez(|| async { cliente.beta().messages().parse::<Resposta>(params.clone()).await.map_err(ligacao::frase) }).await?;
     drop(espera);
     resposta.parsed_output.map_err(|e| match e {
         anthropic::types::beta::messages::BetaOutputError::Refusal(_) => {
@@ -226,6 +258,58 @@ mod testes {
         assert_eq!(tudo.correccoes.iter().map(|c| c.palavra).collect::<Vec<_>>(), [5, 1300]);
         assert_eq!(tudo.inicios_de_legenda, [0, 1199, 1200]);
         assert!(texto_para_o_claude(&[w("olá", 0)], 1120).starts_with("1120|"));
+    }
+
+    /// A segunda peça com os mesmos vídeos pagava outra vez a leitura (28/12/2026). A IA é de mentira e numera as respostas.
+    #[tokio::test]
+    async fn o_mesmo_texto_para_o_mesmo_objectivo_so_se_le_uma_vez() {
+        use axum::{routing::post, Json, Router};
+        use std::sync::{atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}, Arc};
+        let (pedidos, sem_ia) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+        let (n, cai) = (pedidos.clone(), sem_ia.clone());
+        let app = Router::new().route("/v1/messages", post(move || async move {
+            if cai.load(SeqCst) {
+                return Json(serde_json::Value::Null);
+            }
+            let k = n.fetch_add(1, SeqCst);
+            let texto = serde_json::json!({"takes": [], "correccoes": [], "inicios_de_legenda": [k], "termos": []}).to_string();
+            Json(serde_json::json!({"id": "m", "type": "message", "role": "assistant", "model": MODELO, "stop_reason": "end_turn", "stop_sequence": null,
+                "content": [{"type": "text", "text": texto}], "usage": {"input_tokens": 1, "output_tokens": 1}}))
+        }));
+        let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cliente = anthropic::ClientBuilder::new().api_key("chave-de-teste").base_url(format!("http://{}", porta.local_addr().unwrap())).build().unwrap();
+        tokio::spawn(async move { axum::serve(porta, app).await.unwrap() });
+        let raiz = std::env::temp_dir().join(format!("hn-lido-{}", crate::projecto::novo_id()));
+        let p = vec![w("olá", 0), w("Davi", 1500)];
+        let o = |codigo: &str, texto: &str| Objectivo { codigo: codigo.into(), texto: texto.into(), por: String::new() };
+        let ler = async |nome: &str, p: &[Palavra], o: Objectivo, de_novo: bool| analisar_tudo(&cliente, nome, p, &o, &raiz, de_novo, |_, _| {}).await.unwrap().inicios_de_legenda;
+        let quantos = || pedidos.load(SeqCst);
+
+        assert_eq!(ler("C0001.MP4", &p, o("falar", ""), false).await, [0]);
+        assert_eq!(ler("outro nome.mp4", &p, o("falar", ""), false).await, [0], "noutra peça serve a mesma");
+        // O texto livre só vai no pedido no objectivo «outro».
+        assert_eq!(ler("x", &p, o("falar", "um rascunho"), false).await, [0]);
+        assert_eq!(quantos(), 1);
+        // Pedido de novo, vai mesmo à IA, e fica a resposta nova.
+        assert_eq!(ler("x", &p, o("falar", ""), true).await, [1]);
+        assert_eq!(ler("x", &p, o("falar", ""), false).await, [1]);
+        // Outras regras, ou outro texto, são outra leitura.
+        ler("x", &p, o("produto", ""), false).await;
+        ler("x", &p, o("outro", "um convite"), false).await;
+        ler("x", &p, o("outro", "um desafio"), false).await;
+        ler("x", &[w("olá", 0), w("Davi", 1600)], o("falar", ""), false).await;
+        assert_eq!(quantos(), 6);
+        // Uma aula lê-se noutra forma, e guarda-se da mesma maneira.
+        ler("x", &p, o("aula", ""), false).await;
+        ler("x", &p, o("aula", ""), false).await;
+        assert_eq!(quantos(), 7);
+        // Pedida de novo e sem resposta: ao insistir não volta a que se quis trocar.
+        sem_ia.store(true, SeqCst);
+        assert!(analisar_tudo(&cliente, "x", &p, &o("falar", ""), &raiz, true, |_, _| {}).await.is_err());
+        sem_ia.store(false, SeqCst);
+        assert_eq!(ler("x", &p, o("falar", ""), false).await, [7]);
+        assert!(!trabalho(&p, &o("falar", "")).contains("C0001"));
+        std::fs::remove_dir_all(raiz).unwrap();
     }
 
     #[test]

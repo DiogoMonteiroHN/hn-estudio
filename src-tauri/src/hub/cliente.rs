@@ -88,7 +88,7 @@ pub fn explicar_erro(estado: u16, corpo: &str) -> String {
 impl ClienteDoHub {
     /// Cliente com sessão contra um Hub simulado (testes; nunca toca no cofre do sistema).
     #[cfg(test)]
-    pub(super) fn de_teste(base: &str) -> Self {
+    pub(crate) fn de_teste(base: &str) -> Self {
         Self {
             base: base.into(),
             sessao: Mutex::new(Some(Sessao {

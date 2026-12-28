@@ -1,7 +1,7 @@
 // O passo seguinte no Montar: um de cada vez, pela ordem do trabalho.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aSeguir, cortesPorDecidir } from "../src/ecras/montar/aSeguir.ts";
+import { aMeio, aSeguir, cortesPorDecidir, oQueMudaAConta } from "../src/ecras/montar/aSeguir.ts";
 import { minutosDeMontar, ritmoDe } from "../src/ecras/montar/tempoDeMontar.ts";
 
 const projecto = (brutos: string[], ouvidos: string[], estados: string[], perguntas: string[][] = []) =>
@@ -22,6 +22,22 @@ test("importar, montar, ver: até haver montagem o caminho é um só", () => {
   assert.equal(aSeguir(projecto(["a"], ["a"], ["aceite", "recusada"])).passo, "ver");
   assert.match(aSeguir(projecto(["a"], [], []), true).texto, /«Fazer o vídeo»/);
   assert.match(aSeguir(projecto(["a"], [], []), false).texto, /«Fazer o vídeo sem a IA»/);
+  // Parou a meio e fechou-se o editor: o botão diz «Continuar». Um vídeo curto nasce ouvido, e ainda não se começou.
+  assert.match(aSeguir(projecto(["a"], ["a"], []), true).texto, /«Continuar»/);
+  assert.equal(aMeio({ ...projecto(["a"], ["a"], []), origem: {} } as unknown as Parameters<typeof aMeio>[0]), false);
+  // Os planos vistos noutra peça juntam-se sozinhos: ainda ninguém começou esta.
+  const vista = projecto(["a"], [], []);
+  (vista.ia.planos as unknown[]).push({ bruto_id: "a" });
+  assert.match(aSeguir(vista, true).texto, /«Fazer o vídeo»/);
+});
+
+test("a conta refaz-se quando muda o que falta pagar", () => {
+  const p = { ...projecto(["a"], ["a"], []), objectivo: { codigo: "outro", texto: "", por: "ia" } };
+  const antes = oQueMudaAConta(p);
+  assert.equal(oQueMudaAConta({ ...p, corte: { ...p.corte, sugestoes: [] } }), antes);
+  // Escrever o que é o «outro», ou escolher o que a IA propôs, muda se a leitura já feita serve.
+  for (const o of [{ texto: "um convite" }, { por: "davi" }]) assert.notEqual(oQueMudaAConta({ ...p, objectivo: { ...p.objectivo, ...o } }), antes);
+  assert.notEqual(oQueMudaAConta({ ...p, gravacoes: [{ confirmada: true }] } as unknown as typeof p), antes);
 });
 
 test("um vídeo juntado depois de montar não passa à frente do que está por decidir", () => {

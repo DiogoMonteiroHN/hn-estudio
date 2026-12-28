@@ -13,6 +13,14 @@ export function cortesPorDecidir(p: Projecto): Sugestao[] {
 /** O vídeo já tem montagem: da IA, ou feita à mão. Até lá a coluna da esquerda é um caminho só. */
 export const jaMontado = (p: Projecto) => p.linha_do_tempo.editada_a_mao || p.ia.decisoes.some((d) => d.area === "corte");
 
+/** Já se ouviu ou percebeu alguma coisa para este vídeo: o botão grande continua daí, mesmo depois de se fechar o editor. Um vídeo curto nasce
+ * ouvido, e os planos já vistos noutra peça juntam-se sozinhos: isso não é ter começado. */
+export const aMeio = (p: Projecto): boolean => Boolean(p.ia.percebido) || (!p.origem && p.corte.transcricoes.length > 0);
+
+/** Muda quando muda o que falta pagar: acabou um passo, escolheu-se outro objectivo ou disse-se que são câmaras da mesma aula. */
+export const oQueMudaAConta = (p: Projecto): string =>
+  JSON.stringify([p.objectivo, p.brutos.map((b) => b.id), p.gravacoes, p.ia.planos.length, p.corte.transcricoes.map((t) => Boolean(t.claude))]);
+
 /** `temIa`: a IA pode-se usar agora (`ia/disponivel.ts`). Sem ela os cortes decidem-se um a um. */
 export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: string; texto: string } {
   const ouvidos = new Set(p.corte.transcricoes.map((t) => t.bruto_id));
@@ -39,7 +47,7 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
     return {
       passo: "montar",
       titulo: temIa ? "Deixa a IA montar o vídeo" : "Monta o vídeo",
-      texto: `Escolhe a música, se o vídeo levar, e carrega em «${temIa ? "Fazer o vídeo" : "Fazer o vídeo sem a IA"}».`,
+      texto: `Escolhe a música, se o vídeo levar, e carrega em «${!temIa ? "Fazer o vídeo sem a IA" : aMeio(p) ? "Continuar" : "Fazer o vídeo"}».`,
     };
   }
   if (porDecidir > 0) {

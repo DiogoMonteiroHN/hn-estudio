@@ -86,6 +86,47 @@ pub fn do_texto(palavras: &[Palavra], maximo: usize) -> Vec<(usize, usize, usize
 
 // ───────────────────────── O que já se pagou ─────────────────────────
 
+fn resumo(trabalho: &str) -> String {
+    let h = trabalho.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{h:016x}")
+}
+
+/// Quantos se guardam. São ficheiros pequenos; os mais antigos saem.
+const PAGOS_NO_MAXIMO: usize = 500;
+
+/// Um trabalho acabado, que serve às outras peças deste computador: o que se ouviu de um ficheiro, o que a IA leu num texto.
+/// É a fala das pessoas: fica na pasta das transcrições, e nunca vai para o registo.
+pub struct Pago {
+    ficheiro: PathBuf,
+}
+
+impl Pago {
+    /// `trabalho` diz tudo o que muda o resultado, como na `Guarda`.
+    pub fn novo(raiz: &Path, trabalho: &str) -> Self {
+        Pago { ficheiro: raiz.join("pagos").join(format!("{}.json", resumo(trabalho))) }
+    }
+
+    /// `None` também quando está estragado: faz-se outra vez.
+    pub fn ler<T: DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_slice(&std::fs::read(&self.ficheiro).ok()?).ok()
+    }
+
+    pub fn esquecer(&self) {
+        let _ = std::fs::remove_file(&self.ficheiro);
+    }
+
+    /// Sem conseguir guardar, só se perde o poder servir a outra peça.
+    pub fn guardar(&self, x: &impl Serialize) {
+        let _ = crate::ia::guardado::escrever(&self.ficheiro, x);
+        let Some(lista) = self.ficheiro.parent().and_then(|p| std::fs::read_dir(p).ok()) else { return };
+        let mut v: Vec<_> = lista.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+        v.sort_unstable();
+        for (_, f) in v.iter().take(v.len().saturating_sub(PAGOS_NO_MAXIMO)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
 /// Os resultados das partes de um trabalho por acabar, em ficheiros. Acabado, apagam-se.
 pub struct Guarda {
     pasta: PathBuf,
@@ -94,8 +135,7 @@ pub struct Guarda {
 impl Guarda {
     /// `trabalho` diz tudo o que muda o resultado (o ficheiro, o modelo, o texto pedido): se mudar, é outro trabalho.
     pub fn nova(raiz: &Path, trabalho: &str) -> Self {
-        let h = trabalho.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-        Guarda { pasta: raiz.join("bocados").join(format!("{h:016x}")) }
+        Guarda { pasta: raiz.join("bocados").join(resumo(trabalho)) }
     }
 
     /// O resultado guardado desta parte ou, se não há, o de `fazer`, guardado logo.
@@ -213,6 +253,31 @@ mod testes {
         assert!(v.iter().all(|x| x.2 - x.1 <= PALAVRAS_NO_MAXIMO) && v.windows(2).all(|x| x[0].2 == x[1].1) && v.last().unwrap().2 == 4000);
         assert_eq!(do_texto(&p[..10], PALAVRAS_NO_MAXIMO), [(0, 0, 10)]);
         assert_eq!(do_texto(&[], PALAVRAS_NO_MAXIMO), [(0, 0, 0)]);
+    }
+
+    #[test]
+    fn os_pagos_nao_se_trocam_e_os_mais_antigos_saem() {
+        let raiz = std::env::temp_dir().join(format!("hn-pagos-{}", crate::projecto::novo_id()));
+        let um = Pago::novo(&raiz, "um");
+        assert!(um.ler::<String>().is_none());
+        um.guardar(&"olá");
+        assert_eq!(um.ler::<String>().as_deref(), Some("olá"));
+        assert!(Pago::novo(&raiz, "outro").ler::<String>().is_none());
+        // Estragado a meio de escrever: salta-se, e o seguinte põe-se por cima.
+        std::fs::write(&um.ficheiro, "\"ol").unwrap();
+        assert!(um.ler::<String>().is_none());
+        um.guardar(&"adeus");
+        assert_eq!(um.ler::<String>().as_deref(), Some("adeus"));
+        // Cheia, com este o mais antigo de todos: sai ele, e só ele.
+        std::fs::File::options().append(true).open(&um.ficheiro).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+        for i in 1..PAGOS_NO_MAXIMO {
+            std::fs::write(raiz.join("pagos").join(format!("{i}.json")), "1").unwrap();
+        }
+        let novo = Pago::novo(&raiz, "novo");
+        novo.guardar(&"novo");
+        assert!(!um.ficheiro.exists() && novo.ficheiro.exists());
+        assert_eq!(std::fs::read_dir(raiz.join("pagos")).unwrap().count(), PAGOS_NO_MAXIMO);
+        std::fs::remove_dir_all(raiz).unwrap();
     }
 
     /// Com o ffmpeg a sério: 31 minutos de som, a rede cai na segunda parte, e à segunda só se pede o que falta.

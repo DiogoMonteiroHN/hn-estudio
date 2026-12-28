@@ -148,7 +148,7 @@ use futures_util::stream::{self, StreamExt};
 use crate::hub::ia::Operacao;
 use crate::ia::{ligacao, objectivo};
 
-use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Objectivo, Projecto, Sugestao, Transcricao, TrechoProposto};
+use crate::projecto::{AnaliseClaude, Bruto, LinhaDoTempo, Objectivo, Palavra, Projecto, Sugestao, Transcricao, TrechoProposto};
 use tauri::{Emitter, Manager};
 
 #[derive(Serialize, Clone)]
@@ -239,10 +239,10 @@ fn transcricao_sem_som(b: &crate::projecto::Bruto) -> Option<Transcricao> {
     })
 }
 
-/// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda.
-async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao, o: &Objectivo, andar: impl Fn(usize, usize)) -> Result<(), String> {
+/// O Claude lê a transcrição e deixa nela os takes, as correcções e os inícios de legenda. `de_novo`: mesmo que já a tenha lido noutra peça.
+async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao, o: &Objectivo, de_novo: bool, andar: impl Fn(usize, usize)) -> Result<(), String> {
     let cliente = ligacao::cliente(app, Operacao::Texto).await?;
-    let resp = claude::analisar_tudo(&cliente, nome, &t.palavras, o, &pasta_guardadas(app)?, andar).await?;
+    let resp = claude::analisar_tudo(&cliente, nome, &t.palavras, o, &pasta_guardadas(app)?, de_novo, andar).await?;
     let ap = claude::aplicar(&t.bruto_id, &t.palavras, &resp, sugerir::Afinacao::default().margem_ms);
     t.palavras = ap.palavras_corrigidas;
     // Ao ler outra vez, o que já se tinha corrigido continua a poder ver-se.
@@ -260,7 +260,7 @@ async fn pedir_ao_claude(app: &tauri::AppHandle, nome: &str, t: &mut Transcricao
 }
 
 /// Pasta das transcrições guardadas (ver `guardadas`).
-fn pasta_guardadas(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+pub(crate) fn pasta_guardadas(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("transcricoes"))
 }
 
@@ -279,6 +279,8 @@ trait Motores {
         1
     }
 }
+
+const SCRIBE: &str = "ElevenLabs Scribe v2";
 
 /// Quase todo o tempo é à espera da resposta: três brutos de cada vez demoram pouco mais do que um.
 const PEDIDOS_AO_MESMO_TEMPO: usize = 3;
@@ -337,6 +339,8 @@ async fn transcrever_os_que_faltam(
 }
 
 struct MotoresDoEditor {
+    /// «Analisar de novo»: o que se ouviu e leu noutra peça não serve.
+    de_novo: bool,
     objectivo: Objectivo,
     app: tauri::AppHandle,
     tmp: std::path::PathBuf,
@@ -352,7 +356,7 @@ impl Motores for MotoresDoEditor {
         avisar(&self.app, "transcrever", format!("A ouvir {} ({} de {n})", b.nome, i + 1), Some(i as f64 / n as f64));
         let hub = self.app.state::<crate::hub::ClienteDoHub>();
         let scribe = (self.motor == Motor::Scribe).then_some(&*hub);
-        ouvir_bruto(b, &self.tmp, &super::copias::pasta(&self.app)?, &pasta_guardadas(&self.app)?, scribe, self.modelo, &self.caminho_modelo, |k, de| {
+        ouvir_bruto(b, &self.tmp, &super::copias::pasta(&self.app)?, &pasta_guardadas(&self.app)?, scribe, self.de_novo, self.modelo, &self.caminho_modelo, |k, de| {
             avisar(&self.app, "transcrever", format!("A ouvir {} (parte {} de {de})", b.nome, k + 1), Some((i as f64 + 0.5 * k as f64 / de as f64) / n as f64));
         })
         .await
@@ -362,7 +366,7 @@ impl Motores for MotoresDoEditor {
             return Ok(());
         }
         avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome}"), Some((i as f64 + 0.5) / n as f64));
-        pedir_ao_claude(&self.app, nome, t, &self.objectivo, |k, de| {
+        pedir_ao_claude(&self.app, nome, t, &self.objectivo, self.de_novo, |k, de| {
             avisar(&self.app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", k + 1), Some((i as f64 + 0.5 + 0.5 * k as f64 / de as f64) / n as f64));
         }).await
     }
@@ -383,13 +387,23 @@ fn tirar_a_voz(cache: &std::path::Path, b: &Bruto, original: &std::path::Path, s
     audio::extrair_voz(original, saida)
 }
 
-/// O som de um bruto passa a texto (Scribe, se `scribe` trouxer o Hub, ou whisper) e mede-se onde há silêncio.
+/// As palavras tal como vieram do Scribe, a língua, e onde há silêncio.
+pub(crate) type Ouvido = (Vec<Palavra>, Option<String>, Vec<(i64, i64)>);
+
+/// Onde fica o que se ouviu de um ficheiro (um `Ouvido`), para outra peça não o pagar outra vez. `conteudo`: a chave dele (`guardado::conteudo`).
+pub(crate) fn ouvido(raiz: &std::path::Path, conteudo: &str) -> bocados::Pago {
+    bocados::Pago::novo(raiz, &format!("scribe_v2 {conteudo} {}", sugerir::Afinacao::default().pausa_minima_ms))
+}
+
+/// O som de um bruto passa a texto (Scribe, se `scribe` trouxer o Hub, ou whisper) e mede-se onde há silêncio. O que o Scribe já ouviu
+/// noutra peça não se paga outra vez, a não ser com `de_novo`.
 async fn ouvir_bruto(
     b: &Bruto,
     tmp: &std::path::Path,
     cache: &std::path::Path,
     raiz: &std::path::Path,
     scribe: Option<&crate::hub::ClienteDoHub>,
+    de_novo: bool,
     modelo: modelos::Modelo,
     caminho_modelo: &std::path::Path,
     andar: impl Fn(usize, usize),
@@ -397,8 +411,20 @@ async fn ouvir_bruto(
     if let Some(t) = transcricao_sem_som(b) {
         return Ok(t);
     }
-    let fonte = super::arquivo::fonte(b)?.caminho();
-    let conteudo = crate::ia::guardado::chave(&fonte)?;
+    let transcricao = |motor: String, (palavras, lingua, silencios): Ouvido| Transcricao {
+        bruto_id: b.id.clone(),
+        motor,
+        feita_em: crate::projecto::agora(),
+        lingua,
+        palavras,
+        silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
+        claude: None,
+    };
+    let (fonte, conteudo) = crate::ia::guardado::conteudo(b)?;
+    let (fonte, pago) = (fonte.caminho(), ouvido(raiz, &conteudo));
+    if let Some(x) = pago.ler().filter(|_| scribe.is_some() && !de_novo) {
+        return Ok(transcricao(SCRIBE.into(), x));
+    }
     let audio_path = tmp.join(format!("{}.{}", crate::projecto::novo_id(), if scribe.is_some() { "flac" } else { "wav" }));
     let r = async {
         let (a2, b2, c2) = (audio_path.clone(), b.clone(), cache.to_path_buf());
@@ -410,15 +436,17 @@ async fn ouvir_bruto(
         let silencios: Vec<(i64, i64)> = guarda_silencios
             .parte(0, || async move { tauri::async_runtime::spawn_blocking(move || audio::silencios(&a2, dur, minima)).await.map_err(|e| e.to_string())? })
             .await?;
-        let (palavras, lingua, motor) = match scribe {
+        let t = match scribe {
             Some(hub) => {
                 let guarda = bocados::Guarda::nova(raiz, &format!("scribe_v2 {conteudo} {silencios:?}"));
                 let (p, l) = bocados::ouvir(&audio_path, b.media.duracao_ms, &silencios, &guarda, andar, |som| async move {
-                    scribe::interpretar(&crate::hub::ia::transcrever(hub, &som).await?)
+                    scribe::interpretar(&ligacao::com_segunda_vez(|| crate::hub::ia::transcrever(hub, &som)).await?)
                 })
                 .await?;
+                let x = (p, l, silencios);
+                pago.guardar(&x);
                 guarda.acabou();
-                (p, l, "ElevenLabs Scribe v2".to_string())
+                transcricao(SCRIBE.into(), x)
             }
             None => {
                 let linhas = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
@@ -429,19 +457,11 @@ async fn ouvir_bruto(
                 })
                     .await
                     .map_err(|e| e.to_string())??;
-                (p, l, format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")))
+                transcricao(format!("whisper.cpp {}", modelo.ficheiro().trim_end_matches(".bin")), (p, l, silencios))
             }
         };
         guarda_silencios.acabou();
-        Ok(Transcricao {
-            bruto_id: b.id.clone(),
-            motor,
-            feita_em: crate::projecto::agora(),
-            lingua,
-            palavras,
-            silencios_ms: silencios.into_iter().map(|(a, b)| [a, b]).collect(),
-            claude: None,
-        })
+        Ok(t)
     }
     .await;
     let _ = std::fs::remove_file(&audio_path);
@@ -486,9 +506,11 @@ pub async fn corte_analisar(
             .map(|(k, i)| {
                 let (mut t, app, pasta, id) = (p.corte.transcricoes[i].clone(), &app, &pasta, &p.id);
                 let nome = nomes.get(&t.bruto_id).cloned().unwrap_or_default();
+                // Um texto já lido só chega aqui por se ter pedido para o ler outra vez.
+                let de_novo = t.claude.is_some();
                 async move {
                     avisar(app, "claude", format!("O Claude a ler o texto de {nome}"), Some(k as f64 / n as f64));
-                    let r = pedir_ao_claude(app, &nome, &mut t, o, |x, de| {
+                    let r = pedir_ao_claude(app, &nome, &mut t, o, de_novo, |x, de| {
                         avisar(app, "claude", format!("O Claude a ler o texto de {nome} (parte {} de {de})", x + 1), Some((k as f64 + x as f64 / de as f64) / n as f64))
                     })
                     .await;
@@ -525,7 +547,7 @@ pub async fn corte_analisar(
     if let Some(porque) = &sem_claude {
         avisos.push(format!("{porque} Sem a IA, as frases repetidas vêm das regras automáticas e não há correcção de ortografia."));
     }
-    let motores = MotoresDoEditor { objectivo: p.objectivo.clone(), app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none() && modo != Modo::Ouvir, modelo, caminho_modelo };
+    let motores = MotoresDoEditor { de_novo: modo == Modo::DeNovo, objectivo: p.objectivo.clone(), app: app.clone(), tmp: tmp.clone(), motor, com_claude: sem_claude.is_none() && modo != Modo::Ouvir, modelo, caminho_modelo };
     let (erros, mais) = transcrever_os_que_faltam(&mut p, modo, &pasta, &motores).await;
     avisos.extend(mais);
     let _ = std::fs::remove_dir_all(&tmp);
@@ -805,6 +827,60 @@ mod testes {
         // Uma cópia estragada não impede de ouvir: tenta-se o original (que aqui já não se lê).
         std::fs::write(crate::corte::copias::ja_feita(&cache, &b).unwrap(), b"x").unwrap();
         assert!(ouvir("c.flac").is_err());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// A segunda peça com os mesmos vídeos pagava outra vez o Scribe (28/12/2026). O Hub é de mentira e numera as respostas.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn o_mesmo_ficheiro_noutra_peca_nao_se_ouve_outra_vez() {
+        use axum::{routing::post, Json, Router};
+        let pedidos = std::sync::Arc::new(AtomicUsize::new(0));
+        let n = pedidos.clone();
+        let app = Router::new()
+            .route("/rest/v1/rpc/editor_ia_estado", post(|| async { Json(serde_json::json!({"pode": true, "ligada": true, "transcrever": true})) }))
+            .route("/functions/v1/editor-ia/transcrever", post(move || async move {
+                let texto = format!("ouvido{}", n.fetch_add(1, Ordering::SeqCst));
+                Json(serde_json::json!({"language_code": "por", "words": [{"text": texto, "start": 0.2, "end": 0.6}]}))
+            }));
+        let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hub = crate::hub::ClienteDoHub::de_teste(&format!("http://{}", porta.local_addr().unwrap()));
+        tokio::spawn(async move { axum::serve(porta, app).await.unwrap() });
+
+        let pasta = pasta_nova("ouvido");
+        std::fs::create_dir_all(&pasta).unwrap();
+        let (a, noutra, mudado) = (pasta.join("C0001.MP4"), pasta.join("outro nome.mp4"), pasta.join("C0002.MP4"));
+        let r = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "aevalsrc='0.4*sin(2*PI*440*t)*(lt(t,1)+gt(t,2))':s=48000:d=3", "-c:a", "aac"])
+            .arg(&a)
+            .status();
+        if !matches!(r, Ok(s) if s.success()) {
+            eprintln!("ffmpeg indisponível: teste ignorado");
+            return;
+        }
+        std::fs::copy(&a, &noutra).unwrap();
+        // O mesmo tamanho e outro conteúdo.
+        let mut bytes = std::fs::read(&a).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(&mudado, bytes).unwrap();
+
+        let ouvir = async |b: Bruto, de_novo: bool| {
+            let t = ouvir_bruto(&b, &pasta, &pasta.join("copias"), &pasta.join("transcricoes"), Some(&hub), de_novo, modelos::Modelo::Small, std::path::Path::new(""), |_, _| {}).await.unwrap();
+            assert_eq!((t.bruto_id.as_str(), t.motor.as_str(), t.lingua.as_deref(), t.silencios_ms.len(), t.claude.is_none()), (b.id.as_str(), SCRIBE, Some("por"), 1, true));
+            t.palavras[0].texto.clone()
+        };
+        let bruto = |f: &std::path::Path| importar::importar_um(f).unwrap();
+        assert_eq!(ouvir(bruto(&a), false).await, "ouvido0");
+        assert_eq!(ouvir(bruto(&noutra), false).await, "ouvido0");
+        assert_eq!(ouvir(bruto(&mudado), false).await, "ouvido1", "outro conteúdo não apanha o texto deste");
+        // «Analisar de novo» vai mesmo ao Scribe, e fica o que ele disse agora.
+        assert_eq!(ouvir(bruto(&a), true).await, "ouvido2");
+        assert_eq!(ouvir(bruto(&noutra), false).await, "ouvido2");
+        // Com o disco desligado, a cópia leve é do mesmo vídeo.
+        let mut desligado = bruto(&noutra);
+        std::fs::remove_file(&noutra).unwrap();
+        desligado.comprimido = Some(crate::projecto::Comprimido { caminho: Some(mudado.display().to_string()), ..Default::default() });
+        assert_eq!(ouvir(desligado, false).await, "ouvido2");
+        assert_eq!(pedidos.load(Ordering::SeqCst), 3);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

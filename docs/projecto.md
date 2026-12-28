@@ -277,6 +277,10 @@ bruto noutra peça, ou com outro nome, não se paga outra vez. É também aí qu
 objectivo (`visto_para`) e com que regras dele (`regras`, o `regras_de_ver` da ficha) foi visto. Quando as regras de um objectivo mudam, sobe-se esse
 número: o editor oferece ver outra vez, com o custo, e nunca o faz sozinho. Subir a `RECEITA` (`ia/guardado.rs`) paga-se em todos os objectivos sem perguntar.
 
+O que o Scribe ouviu e o que a IA leu também servem às outras peças deste computador: estão em `transcricoes/pagos/` (`Pago`, em `corte/bocados.rs`).
+O ouvido procura-se pelo conteúdo do ficheiro; a leitura, pelas palavras, pelas regras do objectivo e pelo modelo. Mudar qualquer destes é outra
+leitura. «Analisar de novo» e ler outra vez vão sempre à IA. Ficam os 500 mais novos. O que se corrige à mão está só no projecto.
+
 ### `motion`
 `abertura` (título por cima do vídeo), `nome` (nome e função, por cima das legendas) e `fecho` (cartão com o logo). Cada um:
 `ligado` (não), `texto`, `texto_2` (função; chamada do fecho), `inicio_ms` (na linha do tempo; sem uso no fecho),

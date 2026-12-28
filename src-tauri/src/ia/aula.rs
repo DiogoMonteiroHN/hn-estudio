@@ -156,7 +156,7 @@ pub async fn montar<F: std::future::Future<Output = Result<Paga2, String>>>(
         let agora = std::sync::Mutex::new(None);
         let paga: Paga = guarda
             .parte(n, || async {
-                let r = pedir_parte(texto(p, v, quais, &resumo)).await?.0;
+                let r = super::ligacao::com_segunda_vez(|| pedir_parte(texto(p, v, quais, &resumo))).await?.0;
                 *agora.lock().unwrap() = Some(r.gasto);
                 Ok(r)
             })
@@ -258,6 +258,10 @@ mod testes {
                     if cai && n == 2 {
                         return Err("sem rede".to_string());
                     }
+                    // Recusado pelo que outra peça tinha reservado: pede-se outra vez, e não se pára.
+                    if n == 3 {
+                        return Err("Hoje já se gastou o limite da IA".to_string());
+                    }
                     let parte = Parte { fora: vec![fora(&[if n == 1 { 3 } else { 150 }])], resumo: format!("resumo {n}"), ..Default::default() };
                     Ok(Paga2(Paga { parte, gasto: Gasto { dolares: 0.1, ..Default::default() } }))
                 }
@@ -267,7 +271,7 @@ mod testes {
         assert!(e.starts_with("sem rede. Montei 1 de 3 partes"), "{e}");
         let (m, g) = vai(false).await.unwrap();
         let t = pedidos.lock().unwrap().clone();
-        assert_eq!(t.len(), 4, "a primeira só se pagou uma vez");
+        assert_eq!((t.len(), &t[2] == &t[3]), (5, true), "a primeira só se pagou uma vez");
         assert!(t[2].contains("Até aqui: resumo 1") && t[2].contains("antes: 130 |"));
         assert!((g.dolares - 0.2).abs() < 1e-9, "conta só o de agora: {g:?}");
         assert_eq!(m.ordem.len(), 398);

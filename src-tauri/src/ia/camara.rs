@@ -315,7 +315,7 @@ pub async fn perguntar<F: std::future::Future<Output = Result<Paga, String>>>(
         let agora = Mutex::new(None);
         let paga: Paga = guarda
             .parte(n, || async {
-                let r = pedir_parte(texto(p, m, quais, em_uso)).await?;
+                let r = super::ligacao::com_segunda_vez(|| pedir_parte(texto(p, m, quais, em_uso))).await?;
                 *agora.lock().unwrap() = Some(r.gasto);
                 Ok(r)
             })

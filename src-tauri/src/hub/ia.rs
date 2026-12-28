@@ -136,6 +136,7 @@ async fn transcrever_no_hub(hub: &ClienteDoHub, audio: &Path) -> Result<String, 
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::ia::ligacao::{acabou_o_dia, frase};
     use axum::{extract::State, http::HeaderMap, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
     use std::sync::{Arc, Mutex};
 
@@ -191,6 +192,7 @@ mod testes {
             let (hub, p) = hub_a_fingir(estado, f.to_string()).await;
             let e = cliente_do_hub(&hub, Operacao::Texto).await.unwrap().beta().messages().create(pedido()).await.unwrap_err();
             assert!(e.to_string().contains(LIMITE), "{e}");
+            assert!(acabou_o_dia(&frase(e)), "{estado}");
             assert_eq!(p.lock().unwrap().len(), 1, "{estado}: um pedido, um pagamento");
         }
     }
@@ -207,6 +209,7 @@ mod testes {
         for estado in [StatusCode::OK, StatusCode::FORBIDDEN] {
             let (hub, _) = hub_a_fingir(estado, f.clone()).await;
             assert_eq!(transcrever_no_hub(&hub, &som).await.unwrap_err(), LIMITE);
+            assert!(acabou_o_dia(LIMITE));
         }
         std::fs::remove_file(som).unwrap();
     }

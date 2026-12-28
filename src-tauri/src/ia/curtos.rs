@@ -15,7 +15,7 @@ use super::ver::etiqueta;
 use crate::corte::excerto;
 use crate::corte::sugerir::{self, Afinacao};
 use crate::projecto::ia::Curto;
-use crate::projecto::{novo_id, EstadoSugestao, Palavra, Projecto, Sugestao, TipoSugestao};
+use crate::projecto::{novo_id, Bruto, EstadoSugestao, Palavra, Projecto, Sugestao, TipoSugestao};
 
 /// Quantos se propõem de cada vez, no máximo.
 pub const NO_MAXIMO: usize = 7;
@@ -255,16 +255,18 @@ pub struct Conta {
 /// Letras por minuto de fala, com o número e a hora de cada frase. Medido na conta de uma aula: 140 palavras por minuto.
 const LETRAS_POR_MINUTO: i64 = 950;
 
-pub fn conta(p: &Projecto) -> Conta {
+/// `ja_ouvido`: já se pagou para ouvir este ficheiro noutra peça.
+pub fn conta(p: &Projecto, ja_ouvido: impl Fn(&Bruto) -> bool) -> Conta {
     let calados = crate::camaras::calados(p);
-    let por_ouvir: i64 = p
+    let falta: Vec<&Bruto> = p
         .brutos
         .iter()
         .filter(|b| !calados.contains(&b.id) && b.media.audio.is_some() && !p.corte.transcricoes.iter().any(|t| t.bruto_id == b.id))
-        .map(|b| b.media.duracao_ms)
-        .sum();
+        .collect();
+    let por_ouvir: i64 = falta.iter().map(|b| b.media.duracao_ms).sum();
+    let por_pagar = falta.iter().filter(|b| !ja_ouvido(b)).map(|b| b.media.duracao_ms).sum();
     let letras = pedido(p, &linhas(p)).len() + sistema().len() + (por_ouvir * LETRAS_POR_MINUTO / 60_000) as usize;
-    Conta { ouvir: custo::transcrever(por_ouvir), ler: custo::estimar_texto(letras, NO_MAXIMO * 6) }
+    Conta { ouvir: custo::transcrever(por_pagar), ler: custo::estimar_texto(letras, NO_MAXIMO * 6) }
 }
 
 #[cfg(test)]

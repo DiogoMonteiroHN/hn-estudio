@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::bocados::{self, Guarda};
 use super::claude::{Correccao, Resposta, TakeProposto, MODELO};
 use super::sugerir::{normalizar, semelhanca};
-use crate::ia::objectivo;
+use crate::ia::{ligacao, objectivo};
 use crate::projecto::{Objectivo, Palavra};
 
 /// Uns 20 minutos de fala por pedido.
@@ -211,14 +211,18 @@ pub fn inicios_de_legenda(palavras: &[Palavra]) -> Vec<u32> {
     v
 }
 
+pub fn regras(o: &Objectivo) -> String {
+    objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte)
+}
+
 async fn pedir(cliente: &anthropic::Client, pedido: String, o: &Objectivo) -> Result<Lido, String> {
     let params = MessageCreateParams::new(MODELO, [BetaMessageParam::user(pedido)], 16000)
-        .system(objectivo::instrucoes(SISTEMA, o, &objectivo::ficha(&o.codigo).corte))
+        .system(regras(o))
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
     let espera = super::pesado::espera("O Claude a ler o texto");
-    let r = cliente.beta().messages().parse::<Lido>(params).await.map_err(crate::ia::ligacao::frase)?;
+    let r = ligacao::com_segunda_vez(|| async { cliente.beta().messages().parse::<Lido>(params.clone()).await.map_err(ligacao::frase) }).await?;
     drop(espera);
     r.parsed_output.map_err(|e| match e {
         BetaOutputError::Refusal(_) => "o Claude recusou ler este texto; ficam as sugestões automáticas".to_string(),
@@ -226,12 +230,11 @@ async fn pedir(cliente: &anthropic::Client, pedido: String, o: &Objectivo) -> Re
     })
 }
 
-pub async fn analisar(cliente: &anthropic::Client, nome: &str, palavras: &[Palavra], o: &Objectivo, raiz: &std::path::Path, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
+pub async fn analisar(cliente: &anthropic::Client, nome: &str, palavras: &[Palavra], o: &Objectivo, guarda: &Guarda, andar: impl Fn(usize, usize)) -> Result<Resposta, String> {
     if palavras.is_empty() {
         return Ok(Resposta::default());
     }
     let partes = bocados::do_texto(palavras, PALAVRAS_POR_PARTE);
-    let guarda = Guarda::nova(raiz, &format!("compacto {MODELO}\n{}\n{}", o.codigo, texto(palavras, 0)));
     let (mut tudo, mut termos) = (Resposta::default(), Vec::<Termo>::new());
     for (n, &(le, conta, fim)) in partes.iter().enumerate() {
         andar(n, partes.len());
@@ -255,7 +258,6 @@ pub async fn analisar(cliente: &anthropic::Client, nome: &str, palavras: &[Palav
     }
     aplicar_termos(palavras, &termos, &mut tudo);
     tudo.inicios_de_legenda = inicios_de_legenda(palavras);
-    guarda.acabou();
     Ok(tudo)
 }
 

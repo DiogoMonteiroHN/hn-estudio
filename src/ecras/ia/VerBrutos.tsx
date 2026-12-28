@@ -10,6 +10,7 @@ import type { NoMontar } from "../montar/contexto";
 import { iaCancelar, iaEstado, iaImagem, iaPreparar, iaVer, type EstadoDoBruto, type ProgressoDaIa } from "./api";
 import { useDisponivel } from "./disponivel";
 import { fichaDe } from "./fichas";
+import { acabouODia } from "./limite";
 import { comPlanos, dolares, notas, passouDoDito, porJuntar, porPagar } from "./planos";
 import "./ia.css";
 
@@ -75,6 +76,7 @@ export async function verTudo(projecto: Projecto, caminho: string, dito: number,
         custou += r.custou;
         if (r.aviso) avisos.push(`${b.nome}: ${r.aviso}`);
         await juntar(r.estado);
+        if (acabouODia(r.aviso)) break;
       } catch (e) {
         avisos.push(`${b.nome}: ${String(e)}`);
         break; // sem rede ou sem chave, os outros davam o mesmo

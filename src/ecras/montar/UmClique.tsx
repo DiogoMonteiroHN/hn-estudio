@@ -10,6 +10,7 @@ import { clipsDeVideo } from "../corte/edicao";
 import { AnalisarBrutos, SugestoesDoCorte } from "../corte/PrimeiroCorte";
 import { EscolhasDaIa } from "../ia/EscolhasDaIa";
 import { fichaDe } from "../ia/fichas";
+import { porTerParado } from "../ia/limite";
 import { useLote } from "../ia/lote";
 import { ObjectivoDoVideo } from "../ia/ObjectivoDoVideo";
 import { PedirMudancas } from "../ia/PedirMudancas";
@@ -127,7 +128,7 @@ function ConversaDeFundo({ projecto: p, edicao }: NoMontar) {
 function Pronto({ verCurtos, ...montar }: NoMontar & { verCurtos: () => void }) {
   const { projecto: p, edicao } = montar;
   const nav = useNavegacao();
-  const { notas, erro } = useMontagem(p.id);
+  const { notas, erro, dia } = useMontagem(p.id);
   const leva = oQueLeva(p);
   const temFrases = (p.motion.pecas ?? []).some((x) => x.ligado);
   const vazio = clipsDeVideo(p).length === 0;
@@ -136,7 +137,7 @@ function Pronto({ verCurtos, ...montar }: NoMontar & { verCurtos: () => void }) 
     <>
       <Titulo {...oQueDiz(p, j)} />
       {j && <VistoNoFim {...montar} juizo={j} mudarAEditar={nav.mudarAEditar} />}
-      {erro && <p className="corte-aviso" role="alert">Não fiz outra vez: {erro} O vídeo de antes ficou como estava.</p>}
+      {erro && <p className="corte-aviso" role="alert">Não fiz outra vez: {porTerParado(erro, dia)[0]} O vídeo de antes ficou como estava.</p>}
       {notas.map((x) => <p key={x} className="corte-aviso">{x.replace(/\.$/, "")}.</p>)}
       {leva.length > 0 && <ul className="um-clique-leva" aria-label="O que o vídeo leva">{leva.map((x) => <li key={x}>{x}</li>)}</ul>}
       <ConversaDeFundo {...montar} />

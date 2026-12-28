@@ -5,6 +5,7 @@ import { edicaoDe } from "../corte/edicaoDoProjecto";
 import { ouvirOQueFalta } from "../corte/PrimeiroCorte";
 import { alterarProjecto, esperarGravacao, projectoAbrir, type Bruto, type Projecto } from "../corte/projecto";
 import { calados, porConfirmar } from "../camaras/camaras";
+import { jaMontado } from "../montar/aSeguir";
 import { semRemedio } from "../montar/faltas";
 import { procurarSozinho } from "../montar/ligados";
 import { procurarAula } from "../camaras/procura";
@@ -14,6 +15,7 @@ import { montarProjecto } from "./EscolhasDaIa";
 import { comPercebido } from "./doObjectivo";
 import { FICHAS, fichaDe } from "./fichas";
 import { PARADO } from "./fila";
+import { acabouODia, pareiNoLimite } from "./limite";
 import { objectivoProposto } from "./objectivos";
 import { dolares } from "./planos";
 import { prepararMontagem } from "./prepararMontagem";
@@ -38,12 +40,20 @@ const lista = (v: string[]) => v.join(", ").replace(/, ([^,]*)$/, " e $1");
 /** Ficou por ouvir ou por ver parte do material: quem pediu decide se tenta outra vez ou se monta sem isso. */
 export class FicouPorFazer extends Error {}
 
-/** `dito`: o custo de ver e montar que a pessoa aceitou. `tudo`: em vez de montar sem o que falhou, pára e diz. `rever`: ver outra vez o que
- * se viu antes das regras de agora, com esse custo já em `dito`.
+/** Se um passo falhar: «para» e diz; «fila» monta sem isso, com uma nota; «segue» também, porque alguém o pediu. O limite do dia pára também a
+ * fila: o vídeo saía sem a IA, com a primeira montagem já gasta, e no dia seguinte não continuava. */
+export type SeFalhar = "para" | "fila" | "segue";
+
+/** `dito`: o custo de ver e montar que a pessoa aceitou. `rever`: ver outra vez o que se viu antes das regras de agora, com esse custo já em `dito`.
  * `notas` é o que se tem de saber; `feito`, o que se acrescentou à montagem; `visto`, o que a IA disse do vídeo acabado. */
-export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, tudo = false, rever = false): Promise<{ notas: string[]; feito: string[]; custou: number; visto: Juizo | null }> {
+export async function montarPeca(caminho: string, dito: number, comIa: boolean, a: AndamentoDaMontagem, seFalhar: SeFalhar, rever = false): Promise<{ notas: string[]; feito: string[]; custou: number; visto: Juizo | null }> {
   const seParou = () => {
     if (a.parou()) throw new Error(PARADO);
+  };
+  const seAcabouODia = (falhas: unknown[], aFazer: string) => {
+    if (seFalhar === "segue" || !falhas.some(acabouODia)) return;
+    // Sem nada ouvido não há o que montar: não se propõe montar sem o que falta.
+    throw p.corte.transcricoes.length > 0 ? new FicouPorFazer(pareiNoLimite(aFazer)) : new Error(pareiNoLimite(aFazer));
   };
   const notas: string[] = [];
   let custou = 0;
@@ -68,9 +78,11 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
 
   // Antes de se pagar: com um ficheiro de cor por saber, a IA no fim não via o vídeo nem ele se exportava.
   const cor = comCorDosVizinhos(p);
-  if (cor.quais.length > 0) {
-    p = (await alterarProjecto(caminho, id, (x) => comCorDosVizinhos(x).projecto)) ?? p;
-    notas.push(`Não se vê se ${lista(cor.quais)} ${cor.quais.length === 1 ? "foi filmado" : "foram filmados"} em log: a cor ficou normal, como nos outros vídeos. Se sair deslavado, escolhe S-Log3 na lista dos brutos`);
+  if (cor.quais.length > 0) p = (await alterarProjecto(caminho, id, (x) => comCorDosVizinhos(x).projecto)) ?? p;
+  // Até haver montagem diz-se sempre: decidiu-se numa vez que parou a meio, e ninguém o chegou a ler.
+  const semCerteza = jaMontado(p) ? cor.quais : p.brutos.filter((b) => b.media.cor.fonte === "vizinhos").map((b) => b.nome);
+  if (semCerteza.length > 0) {
+    notas.push(`Não se vê se ${lista(semCerteza)} ${semCerteza.length === 1 ? "foi filmado" : "foram filmados"} em log: a cor ficou normal, como nos outros vídeos. Se sair deslavado, escolhe S-Log3 na lista dos brutos`);
   }
 
   // Uma aula com várias câmaras: sem resposta, ouvia-se e pagava-se a mesma aula mais do que uma vez.
@@ -102,8 +114,9 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
     // Com a IA, só se ouve: ela lê o texto com as regras do objectivo, que ainda não se sabe qual é.
     const erros = await ouvirOQueFalta(p, mudarCorte, comIa ? "ouvir" : "novos");
     p = await deAgora();
+    seAcabouODia(erros.map(([, e]) => e), "ouvir os vídeos");
     if (p.corte.transcricoes.length === 0) throw new Error(erros[0]?.[1] ?? "não se ouviu nenhum vídeo");
-    if (tudo && erros.length > 0) throw new FicouPorFazer(erros.map(([nome, e]) => `${nome}: ${e}`).join(" "));
+    if (seFalhar === "para" && erros.length > 0) throw new FicouPorFazer(erros.map(([nome, e]) => `${nome}: ${e}`).join(" "));
     notas.push(...erros.map(([nome, e]) => `${nome} ficou de fora: ${e}`));
   }
   seParou();
@@ -116,24 +129,28 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
       p = (await alterarProjecto(caminho, id, (x) => comPercebido(x, percebido, fichaDe(x.objectivo.codigo)))) ?? p;
       await propor();
     } catch (e) {
+      seAcabouODia([e], "perceber para que é o vídeo");
       notas.push(`A IA não percebeu para que é o vídeo (${String(e).replace(/\.$/, "")}): vê se o objectivo está certo`);
     }
     seParou();
     if (p.corte.transcricoes.some((t) => t.claude === null && t.palavras.length > 0)) {
       a.dizer?.("A ler o que se diz");
-      notas.push(...(await ouvirOQueFalta(p, mudarCorte, "claude")).map(([nome, e]) => `${nome}: a IA não leu o texto (${e.replace(/\.$/, "")})`));
+      const erros = await ouvirOQueFalta(p, mudarCorte, "claude");
+      seAcabouODia(erros.map(([, e]) => e), "ler o que se diz");
+      notas.push(...erros.map(([nome, e]) => `${nome}: a IA não leu o texto (${e.replace(/\.$/, "")})`));
       p = await deAgora();
     }
     seParou();
     a.dizer?.("");
     const v = await verTudo(p, caminho, dito, rever);
     if (v.custou) a.custou((custou += v.custou));
+    seAcabouODia(v.avisos, "ver os vídeos");
     if (v.confirmar !== null) {
-      if (tudo) throw new FicouPorFazer(`Há mais para ver do que parecia: custa cerca de ${dolares(v.confirmar)}.`);
+      if (seFalhar === "para") throw new FicouPorFazer(`Há mais para ver do que parecia: custa cerca de ${dolares(v.confirmar)}.`);
       throw new Error(`custava mais do que o previsto (${dolares(v.confirmar)}): abre a peça e confirma`);
     }
     p = await deAgora();
-    if (tudo && !a.parou() && v.avisos.length > 0 && (await iaEstado(p)).some((e) => e.por_ver > 0)) throw new FicouPorFazer(v.avisos.join(" "));
+    if (seFalhar === "para" && !a.parou() && v.avisos.length > 0 && (await iaEstado(p)).some((e) => e.por_ver > 0)) throw new FicouPorFazer(v.avisos.join(" "));
     notas.push(...v.avisos);
     await propor();
   }
@@ -149,7 +166,12 @@ export async function montarPeca(caminho: string, dito: number, comIa: boolean, 
     a.dizer?.("");
     seParou();
   }
-  const m = await montarProjecto(p, mudarCorte, comIa);
+  const m = await montarProjecto(p, mudarCorte, comIa).catch((e) => {
+    if (!acabouODia(e)) throw e;
+    seAcabouODia([e], "montar");
+    notas.push("Hoje já não há IA para montar: montei só com as regras do corte");
+    return montarProjecto(p, mudarCorte, false);
+  });
   a.custou((custou += m.custou));
   a.passo("a_acabar");
   const fim = await acabarOVideo({ id, caminho, comIa, primeira, parou: a.parou, dizer: a.dizer });

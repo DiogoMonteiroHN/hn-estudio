@@ -1,5 +1,6 @@
 // Chamadas à parte Rust que vê os brutos (src-tauri/src/ia/comandos.rs).
 import { invoke } from "@tauri-apps/api/core";
+import type { Motor } from "../corte/api";
 import type { Bruto, Clip, Curto, Critica, Decisao, Defeito, Ia, Percebido, PlanoVisto, Projecto, Proposta, Sugestao, TrechoDoBruto } from "../corte/projecto";
 import type { RecorteDoPlano, Saltos } from "./enquadrarPlanos";
 import type { Pronta } from "./outras";
@@ -76,9 +77,11 @@ export interface CustoTotal {
   se_vir_no_fim: number;
   /** O que ainda se pode gastar hoje, de todos; `null` se não se sabe. */
   resta_hoje: number | null;
+  /** Algum destes vídeos já se ouviu ou viu neste computador: isto demora menos do que com vídeos novos. */
+  ja_guardado: boolean;
 }
-/** A conta toda do que falta, antes de começar. */
-export const iaCustoTotal = (projecto: Projecto) => invoke<CustoTotal>("ia_custo_total", { projecto });
+/** A conta toda do que falta, antes de começar. `motor`: com qual se vai ouvir. */
+export const iaCustoTotal = (projecto: Projecto, motor: Motor) => invoke<CustoTotal>("ia_custo_total", { projecto, motor });
 export const iaMontarCusto = (projecto: Projecto) => invoke<number>("ia_montar_custo", { projecto });
 /** Com `comIa` PAGA-SE (poucos cêntimos). `duracaoS` é a faixa do destino, em segundos. */
 export const iaMontar = (projecto: Projecto, duracaoS: [number, number] | null, comIa: boolean) =>

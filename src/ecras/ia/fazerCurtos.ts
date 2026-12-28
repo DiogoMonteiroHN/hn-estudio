@@ -9,6 +9,7 @@ import { alterarProjecto, projectoAbrir, projectoCaminhoPorOmissao, projectoGrav
 import { lembrarProjectoDaPeca } from "../inicio/guardado";
 import { curtoCriar, iaCurtos, iaCurtosCusto } from "./api";
 import { comCadenciaDaCamara, comCaminho, comCurtos, porOuvir } from "./curtos";
+import { acabouODia, pareiNoLimite } from "./limite";
 import { montarLote, pararSo, quantasParagens, type Peca } from "./lote";
 
 export interface Trabalho {
@@ -65,6 +66,8 @@ export async function procurarCurtos(caminho: string, id: string): Promise<void>
       mudar(id, { agora: "A ouvir o que se diz. Numa gravação de uma hora demora uns minutos" });
       if (lerMotor() === "scribe") ouvir = (await iaCurtosCusto(p)).ouvir;
       const maus = await ouvirOQueFalta(p, edicaoDe(caminho, id).mudarCorte, "ouvir");
+      // Escolher só pelo que se ouviu a tempo gastava a procura com meia gravação.
+      if (maus.some(([, e]) => acabouODia(e))) throw new Error(pareiNoLimite("ouvir"));
       erros.push(...maus.map(([nome, e]) => `${nome} ficou de fora: ${e.replace(/\.$/, "")}`));
       p = await deAgora(caminho, id);
       if (p.corte.transcricoes.length === 0) throw new Error(erros.length > 0 ? "não se ouviu nenhum vídeo" : "não há nada para ouvir");

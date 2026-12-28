@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::custo::Gasto;
 use super::objectivo::Ficha;
+use crate::corte::arquivo::{self, Fonte};
 use crate::projecto::ia::PlanoVisto;
 use crate::projecto::{Bruto, Media, Original};
 
@@ -168,10 +169,26 @@ pub fn todos(pasta: &Path) -> Vec<Guardado> {
     lista.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).filter_map(|p| ler_ficheiro(&p)).collect()
 }
 
+/// De onde se lê este bruto agora, e a chave do conteúdo. Lê um megabyte do ficheiro: quem precisar dela duas vezes guarda-a.
+pub fn conteudo(b: &Bruto) -> Result<(Fonte, String), String> {
+    let fonte = arquivo::fonte(b)?;
+    let k = match (&fonte, &b.original.resumo) {
+        // Sem o original à mão, vale a que se tirou dele ao importar.
+        (Fonte::Copia(_), Some(r)) => r.clone(),
+        (Fonte::Original(f) | Fonte::Copia(f), _) => chave(f)?,
+    };
+    Ok((fonte, k))
+}
+
 /// O guardado deste bruto: pelo conteúdo ou, sem o original à mão, por ser o mesmo ficheiro (nome, tamanho e duração).
 pub fn do_bruto(pasta: &Path, b: &Bruto) -> Option<Guardado> {
-    if let Ok(crate::corte::arquivo::Fonte::Original(f)) = crate::corte::arquivo::fonte(b) {
-        let mut g = ler(pasta, &chave(&f).ok()?)?;
+    com_conteudo(pasta, b, conteudo(b).ok().as_ref())
+}
+
+/// O mesmo, para quem já sabe o `conteudo`.
+pub fn com_conteudo(pasta: &Path, b: &Bruto, c: Option<&(Fonte, String)>) -> Option<Guardado> {
+    if let Some((Fonte::Original(_), k)) = c {
+        let mut g = ler(pasta, k)?;
         // Mudou de pasta ou de disco: fica o sítio novo, para a procura o achar.
         if g.original.caminho != b.original.caminho && !Path::new(&g.original.caminho).is_file() {
             g.original = b.original.clone();

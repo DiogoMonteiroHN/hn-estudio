@@ -7,6 +7,7 @@ use anthropic::types::beta::messages::{BetaEffortLevel, BetaFallbacksParam, Beta
 use serde::Deserialize;
 
 use crate::corte::claude::MODELO;
+use crate::ia::ligacao;
 use crate::projecto::Objectivo;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -97,7 +98,7 @@ pub async fn traduzir(cliente: &anthropic::Client, objectivo: &Objectivo, lingua
             .add_beta("server-side-fallback-2026-07-01")
             .fallbacks(BetaFallbacksParam::Default);
         let espera = crate::corte::pesado::espera("A IA a traduzir");
-        let r = cliente.beta().messages().parse::<Resposta>(params).await.map_err(crate::ia::ligacao::frase)?;
+        let r = ligacao::com_segunda_vez(|| async { cliente.beta().messages().parse::<Resposta>(params.clone()).await.map_err(ligacao::frase) }).await?;
         drop(espera);
         gasto.juntar(r.message.model.as_ref(), &r.message.usage);
         let resposta = r.parsed_output.map_err(|e| match e {

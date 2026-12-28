@@ -9,11 +9,12 @@ import { lerMotor } from "../corte/PrimeiroCorte";
 import { iaCustoTotal, type CustoTotal } from "../ia/api";
 import { useDisponivel } from "../ia/disponivel";
 import { fichaDe } from "../ia/fichas";
+import { diaDeHoje, porTerParado } from "../ia/limite";
 import { useLote } from "../ia/lote";
 import type { PassoDaMontagem } from "../ia/montarPeca";
 import { dolares } from "../ia/planos";
 import type { NoMontar } from "./contexto";
-import { jaMontado } from "./aSeguir";
+import { aMeio, jaMontado, oQueMudaAConta } from "./aSeguir";
 import { montar, pararMontagem, useMontagem } from "./montagem";
 import { useASeguir } from "./useASeguir";
 import { LONGO_MS } from "../aula/aula";
@@ -27,7 +28,7 @@ const PASSOS: { id: PassoDaMontagem; nome: string }[] = [
 ];
 /** Nos objectivos em que a IA vê o vídeo no fim, o último passo é esse (`ia/verECorrigir.ts`). */
 const passosDe = (codigo: string) => (fichaDe(codigo).ver_no_fim ? PASSOS.map((x) => (x.id === "a_acabar" ? { ...x, nome: "Acabar, ver o vídeo inteiro e corrigir" } : x)) : PASSOS);
-const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_vir_no_fim">, string][] = [["ouvir", "Ouvir"], ["perceber", "Perceber para que é o vídeo"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
+const CONTA: [Exclude<keyof CustoTotal, "total" | "resta_hoje" | "por_rever" | "se_vir_no_fim" | "ja_guardado">, string][] = [["ouvir", "Ouvir"], ["perceber", "Perceber para que é o vídeo"], ["ler", "Ler o que se diz"], ["ver", "Ver os vídeos"], ["montar", "Montar e acabar"], ["ver_no_fim", "Ver o vídeo acabado"], ["rever", "Ver outra vez os que já se viram"]];
 
 export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { id, brutos } = projecto;
@@ -40,22 +41,31 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   const { passo } = useASeguir(projecto);
   const esperaPelaAula = useEsperaPelaAula(projecto);
 
+  const motor = lerMotor();
   const soImagem = calados(projecto);
   const porOuvir = brutos.filter((b) => !soImagem.has(b.id) && !projecto.corte.transcricoes.some((t) => t.bruto_id === b.id));
-  const semOuvir = porOuvir.length > 0 && lerMotor() === "scribe" ? (disponivel?.ouvir ?? null) : null;
+  const semOuvir = porOuvir.length > 0 && motor === "scribe" ? (disponivel?.ouvir ?? null) : null;
 
-  // A conta do que falta: muda quando um passo acaba.
+  // De um dia para o outro com o editor aberto: ao voltar à janela, a conta e o que se diz do limite são os de hoje.
+  const [, verODia] = useState(diaDeHoje);
+  useEffect(() => {
+    const ver = () => verODia(diaDeHoje());
+    window.addEventListener("focus", ver);
+    return () => window.removeEventListener("focus", ver);
+  }, []);
+
+  // A conta do que falta.
   const [conta, setC] = useState<CustoTotal | null>(null);
   // Ver outra vez o que se viu antes das regras de agora: só se se pedir.
   const [rever, setRever] = useState(false);
   const c = conta && (rever ? { ...conta, total: conta.total + conta.rever } : { ...conta, rever: 0 });
-  const quando = [projecto.objectivo.codigo, ...brutos.map((b) => b.id), projecto.ia.planos.length, ...projecto.corte.transcricoes.map((t) => (t.claude ? 2 : 1))].join();
+  const quando = [diaDeHoje(), motor, oQueMudaAConta(projecto)].join();
   const contar = temIa && !feito && brutos.length > 0 && !m.passo;
   useEffect(() => {
     if (!contar) return;
     let vivo = true;
     setC(null);
-    void iaCustoTotal(projecto).then((x) => vivo && setC(x)).catch(() => undefined);
+    void iaCustoTotal(projecto, motor).then((x) => vivo && setC(x)).catch(() => undefined);
     return () => {
       vivo = false;
     };
@@ -68,8 +78,11 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
   if (m.passo || noLote) return <Andamento passos={passosDe(projecto.objectivo.codigo)} passo={m.passo ?? noLote!.estado} texto={m.texto} aParar={m.aParar} parar={m.passo ? () => pararMontagem(id) : null} />;
 
   const videoMs = brutos.reduce((s, b) => s + b.media.duracao_ms, 0);
+  // Só assim o que demorar serve de medida para os seguintes.
+  const inteira = porOuvir.length === brutos.length && c?.ja_guardado === false;
   const comecar = (semOResto = false) =>
-    void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0) + (c?.rever ?? 0), comIa: temIa, semOResto, videoMs, inteira: porOuvir.length === brutos.length && projecto.ia.planos.length === 0, rever: rever && c !== null && c.rever > 0 });
+    void montar({ id, caminho, dito: (c?.ver ?? 0) + (c?.montar ?? 0) + (c?.rever ?? 0), comIa: temIa, semOResto, videoMs, inteira, rever: rever && c !== null && c.rever > 0 });
+  const comecado = m.erro !== null || aMeio(projecto);
   const naoChega = c !== null && c.resta_hoje !== null && c.total > c.resta_hoje;
   const pronto = !esperaPelaAula && brutos.length > 0 && disponivel !== null && !semOuvir && (!temIa || c !== null);
 
@@ -77,12 +90,11 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
     <section className="cartao corte-pilha montar-com-ia" aria-label="Fazer o vídeo">
       {m.erro && (
         <div className="corte-aviso corte-pilha-curta" role="alert">
-          <span>{m.erro}</span>
-          <span>O que já está feito fica feito, e não se paga outra vez.</span>
+          {porTerParado(m.erro, m.dia).map((t) => <span key={t}>{t}</span>)}
         </div>
       )}
       <Botao variante={passo === "ver" ? "secundario" : "principal"} grande disabled={!pronto} onClick={() => comecar()}>
-        {m.erro ? "Continuar" : disponivel && !temIa ? "Fazer o vídeo sem a IA" : "Fazer o vídeo"}
+        {m.erro ? "Continuar" : disponivel && !temIa ? "Fazer o vídeo sem a IA" : comecado ? "Continuar" : "Fazer o vídeo"}
       </Botao>
       {m.erro && m.semOResto && <Botao disabled={!pronto} onClick={() => comecar(true)}>Montar sem o que falta</Botao>}
       {brutos.length === 0 ? (
@@ -103,7 +115,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
       ) : (
         <>
           <span className="mut pequeno">
-            {m.erro ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{m.erro || porOuvir.length < brutos.length ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo(), fichaDe(projecto.objectivo.codigo).ver_no_fim)} min.`}
+            {comecado ? "O que falta custa" : "Ouve, vê, monta e acaba o vídeo todo. Custa"} cerca de {dolares(c.total)}{comecado || !inteira ? "." : ` e demora à volta de ${minutosDeMontar(videoMs, lerRitmo(), fichaDe(projecto.objectivo.codigo).ver_no_fim)} min.`}
           </span>
           {c.se_vir_no_fim > 0 && projecto.objectivo.codigo !== "aula" && <span className="mut pequeno">Se não for uma aula, a IA vê-o também depois de acabado: mais cerca de {dolares(c.se_vir_no_fim)}.</span>}
           {conta !== null && conta.por_rever > 0 && (
@@ -120,7 +132,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
                 <li key={k} className="ia-plano ia-linha"><span>{nome}</span><span className="mut ia-quando">{dolares(c[k])}</span></li>
               ))}
             </ul>
-            <p className="mut pequeno">É uma estimativa. O som vai para o ElevenLabs; o texto e uns fotogramas de cada plano vão para a Anthropic. Cada vídeo só se paga uma vez.</p>
+            <p className="mut pequeno">É uma estimativa. O som vai para o ElevenLabs; o texto e uns fotogramas de cada plano vão para a Anthropic. Neste computador, ouvir, ver e ler o mesmo vídeo não se paga outra vez noutra peça com o mesmo objectivo; perceber e montar, sim.</p>
           </details>
         </>
       )}
@@ -138,11 +150,11 @@ export function FazerOutraVez({ projecto, caminho }: NoMontar) {
   useEffect(() => {
     if (!temIa || aMao) return;
     let vivo = true;
-    void iaCustoTotal(projecto).then((x) => vivo && setC(x)).catch(() => undefined);
+    void iaCustoTotal(projecto, lerMotor()).then((x) => vivo && setC(x)).catch(() => undefined);
     return () => {
       vivo = false;
     };
-  }, [id, temIa, aMao, projecto.objectivo.codigo, brutos.length, projecto.ia.planos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, temIa, aMao, oQueMudaAConta(projecto)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (aMao) return <p className="mut pequeno">Já mexeste nos cortes à mão, por isso a IA não os refaz. Em «Editar», «Voltar ao corte automático» deixa-a fazer outra vez.</p>;
   const videoMs = brutos.reduce((s, b) => s + b.media.duracao_ms, 0);
   return (

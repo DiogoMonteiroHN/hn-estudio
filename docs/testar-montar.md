@@ -46,6 +46,8 @@ Para mudar um vídeo já feito (trocar um plano, pedir por palavras, exportar s�
 1. Num projecto novo, carrega em «Fazer o vídeo» e desliga a internet quando estiver em «Ver os vídeos».
 2. **Certo:** diz o que falhou e o botão passa a «Continuar».
 3. Liga a internet e carrega em «Continuar». **Certo:** não volta a «Ouvir», e o custo do que falta é menor do que o do princípio.
+4. Se um dia se gastar o limite da IA a meio: **certo:** pára e di-lo, e no dia seguinte «Continuar» segue daí, com o editor fechado pelo meio ou aberto de um dia para o outro.
+5. Importa os mesmos vídeos noutro projecto. **Certo:** em «Ver a conta» já não há «Ouvir» nem «Ver os vídeos».
 
 ## 4. Uma aula com várias câmaras (10 minutos de atenção)
 Bastam uns 10 minutos gravados ao mesmo tempo por duas câmaras, de preferência a mexer as mãos e a falar.

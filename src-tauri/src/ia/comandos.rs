@@ -12,7 +12,8 @@ use tauri::{Emitter, Manager};
 use super::guardado::{self, Guardado, Plano};
 use super::ver::{AVer, Fotograma};
 use super::{acabado, aprender, aula, camara, conferir, curtos, custo, enquadrar, espectador, ligacao, medir, montar, objectivo, outras, passagens, pedir, perceber, planos, propostas, publicidade, recortar, saltos, ver};
-use crate::corte::{copias, ferramentas, pesado};
+use crate::corte::comandos::{ouvido, pasta_guardadas, Motor, Ouvido};
+use crate::corte::{claude, copias, ferramentas, pesado};
 use crate::hub::ia::Operacao;
 use crate::projecto::ia::{PlanoVisto, TrechoDoBruto};
 use crate::projecto::{Bruto, Palavra, Projecto};
@@ -325,10 +326,7 @@ async fn ver_o_que_falta<F: std::future::Future<Output = Result<anthropic::Clien
             .map(|(x, fotogramas)| AVer { plano: &x.plano, fotogramas, ouve: ver::ouve(ouvido, x.plano.inicio_ms, x.plano.fim_ms) })
             .collect();
         let antes = grupo[0].checked_sub(1).map(|i| g.planos[i].plano.descricao.clone()).filter(|d| !d.is_empty());
-        let resposta = match cliente().await {
-            Ok(c) => ver::ver(&c, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref(), &p.objectivo).await,
-            Err(e) => Err(e),
-        };
+        let resposta = ligacao::com_segunda_vez(|| async { ver::ver(&cliente().await?, &b.nome, &a_ver, antes.as_deref(), p.peca.marca.as_deref(), &p.objectivo).await }).await;
         let r = match resposta {
             Ok(r) => r,
             Err(e) if k == 0 => return Err(e),
@@ -444,8 +442,7 @@ pub async fn ia_perceber(app: tauri::AppHandle, projecto: Projecto) -> Result<Re
     .await
     .map_err(|e| e.to_string())??;
     avisar(&app, &projecto.id, "A IA está a perceber para que é o vídeo", 0.9);
-    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
-    let (r, gasto) = perceber::perguntar(&cliente, &projecto, &escrito, &mostrar, &fotos).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { perceber::perguntar(&ligacao::cliente(&app, Operacao::Ver).await?, &projecto, &escrito, &mostrar, &fotos).await }).await?;
     let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(ResultadoDePerceber { percebido: perceber::aplicar(&projecto, &escrito, &mostrar, &r), custou: gasto.dolares })
 }
@@ -535,17 +532,24 @@ pub struct CustoTotal {
     pub se_vir_no_fim: f64,
     /// O que ainda se pode gastar hoje, de todos; `null` se não se sabe.
     pub resta_hoje: Option<f64>,
+    /// Algum destes vídeos já se ouviu ou viu neste computador: isto demora menos do que com vídeos novos.
+    pub ja_guardado: bool,
 }
 
-fn contas(projecto: Projecto, pasta: &Path) -> CustoTotal {
+/// `transcricoes`: a pasta onde está o que já se ouviu e leu neste computador. `motor`: com qual se vai ouvir o que falta.
+fn contas(projecto: Projecto, pasta: &Path, transcricoes: &Path, motor: Motor) -> CustoTotal {
     // Com brutos novos paga-se outra vez. Se o que mudou foi o que está escrito no Hub também, mas isso aqui não se sabe: são cêntimos.
     let mut c = CustoTotal { perceber: if perceber::ja_se_percebeu(&projecto) { 0.0 } else { perceber::custo(&projecto) }, ..Default::default() };
     let compacta = objectivo::do_projecto(&projecto).por_partes;
+    // Lê-se com as regras do objectivo: se ele ainda pode mudar, não se sabe se o que já se leu vai servir.
+    let decidido = projecto.objectivo.por == "davi" || c.perceber == 0.0;
     // Todas as câmaras se vêem, mas só uma se ouve.
     let calados = crate::camaras::calados(&projecto);
     for b in &projecto.brutos {
-        let e = estado(&projecto, b, guardado::do_bruto(pasta, b).as_ref());
+        let conteudo = guardado::conteudo(b).ok();
+        let e = estado(&projecto, b, guardado::com_conteudo(pasta, b, conteudo.as_ref()).as_ref());
         c.ver += e.custo + if e.antigo { e.custo_de_rever } else { 0.0 };
+        c.ja_guardado |= !e.planos.is_empty();
         if e.regras_antigas {
             c.rever += e.custo_de_rever;
             c.por_rever += 1;
@@ -554,13 +558,24 @@ fn contas(projecto: Projecto, pasta: &Path) -> CustoTotal {
             continue;
         }
         let t = projecto.corte.transcricoes.iter().find(|t| t.bruto_id == b.id);
-        if t.is_none() && b.media.audio.is_some() {
+        if b.media.audio.is_none() || t.is_some_and(|t| t.claude.is_some()) {
+            continue;
+        }
+        let palavras = match t {
+            Some(t) => Some(t.palavras.clone()),
+            None if motor == Motor::Scribe => conteudo.and_then(|(_, k)| ouvido(transcricoes, &k).ler::<Ouvido>()).map(|x| x.0),
+            // O whisper não custa nada, mas ouve sempre: as palavras dele podem não ser as que já se leram.
+            None => None,
+        };
+        c.ja_guardado |= palavras.is_some();
+        if palavras.is_none() && motor == Motor::Scribe {
             c.ouvir += custo::transcrever(b.media.duracao_ms);
         }
-        if t.is_none_or(|t| t.claude.is_none()) && b.media.audio.is_some() {
-            let palavras = t.map_or((b.media.duracao_ms / 1000) as usize * 140 / 60, |t| t.palavras.len());
-            c.ler += if compacta { custo::estimar_leitura_compacta(palavras) } else { custo::estimar_leitura(palavras) };
+        if decidido && palavras.as_ref().is_some_and(|v| claude::leitura(transcricoes, v, &projecto.objectivo).ler::<claude::Resposta>().is_some()) {
+            continue;
         }
+        let quantas = palavras.map_or((b.media.duracao_ms / 1000) as usize * 140 / 60, |v| v.len());
+        c.ler += if compacta { custo::estimar_leitura_compacta(quantas) } else { custo::estimar_leitura(quantas) };
     }
     c.montar = if projecto.corte.transcricoes.is_empty() {
         let ms = projecto.brutos.iter().filter(|b| !calados.contains(&b.id)).map(|b| b.media.duracao_ms).sum::<i64>();
@@ -594,15 +609,22 @@ async fn resta_hoje(app: &tauri::AppHandle) -> Option<f64> {
 
 /// A conta toda antes de começar. O que ainda não se ouviu é um palpite pela duração.
 #[tauri::command]
-pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto) -> Result<CustoTotal, String> {
-    let pasta = pasta(&app)?;
-    let mut c = tauri::async_runtime::spawn_blocking(move || contas(projecto, &pasta)).await.map_err(|e| e.to_string())?;
+pub async fn ia_custo_total(app: tauri::AppHandle, projecto: Projecto, motor: Motor) -> Result<CustoTotal, String> {
+    let (vistos, transcricoes) = (pasta(&app)?, pasta_guardadas(&app)?);
+    let mut c = tauri::async_runtime::spawn_blocking(move || contas(projecto, &vistos, &transcricoes, motor)).await.map_err(|e| e.to_string())?;
     c.resta_hoje = resta_hoje(&app).await;
     Ok(c)
 }
 
+/// A IA não respondeu à montagem: monta-se só com as regras do corte, com este aviso. Com o limite do dia gasto pára-se: amanhã ela monta-o,
+/// e um vídeo feito já pelas regras saía pior sem ninguém o ter pedido.
+fn so_com_as_regras(e: &str) -> Result<String, String> {
+    let e = maiuscula(e.trim_end_matches('.'));
+    if ligacao::acabou_o_dia(&e) { Err(format!("{e}.")) } else { Ok(format!("Montei só com as regras do corte. {e}.")) }
+}
+
 /// A primeira montagem, ou outra: devolve os cortes e as escolhas, que o ecrã junta ao projecto. `duracao_s` é a faixa do
-/// destino. Sem chave, sem rede ou com recusa da IA, monta-se com as regras do corte e diz-se porquê.
+/// destino. Sem chave, sem rede ou com recusa da IA, monta-se com as regras do corte e diz-se porquê. Com o limite do dia gasto não se monta.
 #[tauri::command]
 pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Option<(u32, u32)>, com_ia: bool) -> Result<ResultadoDeMontar, String> {
     let _eu = Ocupado::novo(&format!("montar {}", projecto.id)).map_err(|_| "a IA já está a montar esta peça".to_string())?;
@@ -645,7 +667,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 gasto = g;
                 Ok(m)
             }
-            Ok(cliente) => montar::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await.and_then(|(r, g)| {
+            Ok(_) => ligacao::com_segunda_vez(|| async { montar::pedir(&ligacao::cliente(&app, Operacao::Montar).await?, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await }).await.and_then(|(r, g)| {
                 gasto = g;
                 r
             }),
@@ -670,7 +692,7 @@ pub async fn ia_montar(app: tauri::AppHandle, projecto: Projecto, duracao_s: Opt
                 montado.avisos.extend(por_conferir.into_iter().chain(falta_filmar));
                 return Ok(ResultadoDeMontar { montado, mal_filmado, custou: gasto.dolares, com_ia: true, menos_mau });
             }
-            Err(e) => aviso = Some(format!("Montei só com as regras do corte. {}.", maiuscula(e.trim_end_matches('.')))),
+            Err(e) => aviso = Some(so_com_as_regras(&e)?),
         }
     }
     let mut sem_ia = montar::sem_ia(&v);
@@ -710,7 +732,7 @@ async fn conferir_escolhidos(app: &tauri::AppHandle, p: &Projecto, v: &[montar::
         }
     };
     avisar(app, &p.id, "A IA está a ver de perto os planos que escolheu", 0.75);
-    let pedidos = grupos.iter().zip(&fotos).map(|(g, f)| async move { conferir::olhar(&ligacao::cliente(app, Operacao::Ver).await?, &p.objectivo, v, g, f).await });
+    let pedidos = grupos.iter().zip(&fotos).map(|(g, f)| ligacao::com_segunda_vez(move || async move { conferir::olhar(&ligacao::cliente(app, Operacao::Ver).await?, &p.objectivo, v, g, f).await }));
     let mut respostas = Vec::new();
     for resposta in futures_util::future::join_all(pedidos).await {
         let resposta = resposta.and_then(|(x, g)| {
@@ -842,8 +864,7 @@ pub async fn ia_espectador(app: tauri::AppHandle, projecto: Projecto) -> Result<
     .await?;
     let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
     // A exportação pode ter demorado: a sessão do Hub pede-se agora.
-    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
-    let (r, gasto) = espectador::perguntar(&cliente, &projecto.objectivo, espectador::texto(&projecto, &m), &imagens).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { espectador::perguntar(&ligacao::cliente(&app, Operacao::Ver).await?, &projecto.objectivo, espectador::texto(&projecto, &m), &imagens).await }).await?;
     let r = r.map_err(|e| format!("{} (custou {:.2} $).", maiuscula(&e), gasto.dolares))?;
     Ok(ResultadoDoEspectador { critica: espectador::fazer(&projecto, &m, r, total), custou: gasto.dolares })
 }
@@ -910,8 +931,7 @@ pub async fn ia_ver_acabado(app: tauri::AppHandle, projecto: Projecto, so: Vec<S
     .await?;
     avisar(&app, &projecto.id, "A IA está a ver o vídeo acabado", 0.8);
     // A exportação pode ter demorado: a sessão do Hub pede-se agora.
-    let cliente = ligacao::cliente(&app, Operacao::Ver).await?;
-    let (r, gasto) = acabado::olhar(&cliente, &projecto.objectivo, &planos, &fotos).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { acabado::olhar(&ligacao::cliente(&app, Operacao::Ver).await?, &projecto.objectivo, &planos, &fotos).await }).await?;
     Ok(do_acabado(&planos, r, gasto.dolares))
 }
 
@@ -949,9 +969,8 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
     let p = montar::sem_o_que_a_ia_pode_refazer(&projecto, &a);
     let v = montar::pedacos(&p, &a);
     propostas::chega(&v)?;
-    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
     let duracao_s = publicidade::duracao_s(&p, &v, duracao_s.filter(|_| !objectivo::do_projecto(&p).sem_limite));
-    let (r, gasto) = propostas::pedir(&cliente, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { propostas::pedir(&ligacao::cliente(&app, Operacao::Montar).await?, &p.objectivo, montar::pedido(&p, &v, duracao_s)).await }).await?;
     // Uma resposta que não serve também se pagou: diz-se quanto.
     let regras = aprender::regras(&app, &objectivo::do_projecto(&p).codigo);
     let feitas = r.and_then(|r| propostas::fazer(&p, &v, r, &regras, &a)).map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
@@ -962,8 +981,10 @@ pub async fn ia_propostas(app: tauri::AppHandle, projecto: Projecto, duracao_s: 
 
 /// Quanto custa procurá-los, em dólares; `ouvir` conta o que falta transcrever.
 #[tauri::command]
-pub async fn ia_curtos_custo(projecto: Projecto) -> Result<curtos::Conta, String> {
-    tauri::async_runtime::spawn_blocking(move || curtos::conta(&projecto)).await.map_err(|e| e.to_string())
+pub async fn ia_curtos_custo(app: tauri::AppHandle, projecto: Projecto) -> Result<curtos::Conta, String> {
+    let transcricoes = pasta_guardadas(&app)?;
+    let ja_ouvido = move |b: &Bruto| guardado::conteudo(b).is_ok_and(|(_, k)| ouvido(&transcricoes, &k).ler::<Ouvido>().is_some());
+    tauri::async_runtime::spawn_blocking(move || curtos::conta(&projecto, ja_ouvido)).await.map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -981,8 +1002,7 @@ pub async fn ia_curtos(app: tauri::AppHandle, projecto: Projecto) -> Result<Resu
     if v.is_empty() {
         return Err("não se ouve ninguém a falar nesta gravação".into());
     }
-    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
-    let (r, gasto) = curtos::pedir(&cliente, curtos::pedido(&projecto, &v)).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { curtos::pedir(&ligacao::cliente(&app, Operacao::Montar).await?, curtos::pedido(&projecto, &v)).await }).await?;
     // Uma resposta que não serve também se pagou: diz-se quanto.
     let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(ResultadoDosCurtos { escolhidos: curtos::escolher(&projecto, &v, r), custou: gasto.dolares })
@@ -1008,12 +1028,13 @@ pub struct ContaDeUm {
 /// O que custa e ocupa cada um, antes de se escolherem, e os que já não se podem fazer.
 #[tauri::command]
 pub async fn ia_curtos_conta(app: tauri::AppHandle, projecto: Projecto) -> Result<ContaDosCurtos, String> {
-    let (vistos, no_disco) = (pasta(&app)?, crate::corte::excerto::pasta(&app)?);
+    let (vistos, transcricoes, no_disco) = (pasta(&app)?, pasta_guardadas(&app)?, crate::corte::excerto::pasta(&app)?);
     let (curtos, livre) = tauri::async_runtime::spawn_blocking(move || {
         let um = |c: &crate::projecto::ia::Curto| {
             let id = c.id.clone();
             match crate::corte::excerto::faz_de_conta(&projecto, &id).and_then(|q| Ok((q, crate::corte::excerto::ocupa(&projecto, &id)?))) {
-                Ok((q, bytes)) => ContaDeUm { id, dolares: contas(q, &vistos).total, bytes, erro: None },
+                // Um vídeo curto nasce ouvido: o motor não conta.
+                Ok((q, bytes)) => ContaDeUm { id, dolares: contas(q, &vistos, &transcricoes, Motor::Scribe).total, bytes, erro: None },
                 Err(e) => ContaDeUm { id, dolares: 0.0, bytes: 0, erro: Some(e) },
             }
         };
@@ -1058,8 +1079,7 @@ pub async fn ia_passagens(app: tauri::AppHandle, projecto: Projecto) -> Result<p
     if !passagens::ha_que_escolher(&m) {
         return Ok(passagens::Feito { projecto: None, transicoes: 0, movimentos: 0, faltas: 0, custou: 0.0 });
     }
-    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
-    let (r, gasto) = passagens::pedir(&cliente, &p.objectivo, passagens::texto(&p, &m), passagens::partes(&m)).await?;
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { passagens::pedir(&ligacao::cliente(&app, Operacao::Montar).await?, &p.objectivo, passagens::texto(&p, &m), passagens::partes(&m)).await }).await?;
     let r = r.map_err(|e| format!("{e} (custou {:.2} $)", gasto.dolares))?;
     Ok(passagens::contar(passagens::aplicar(&p, &m, &r), gasto.dolares))
 }
@@ -1148,13 +1168,12 @@ pub async fn ia_pedir_custo(app: tauri::AppHandle, projecto: Projecto) -> Result
 #[tauri::command]
 pub async fn ia_pedir(app: tauri::AppHandle, projecto: Projecto, pedido: String, cursor: Option<pedir::NoCursor>, antes: Vec<pedir::Troca>) -> Result<ResultadoDoPedido, String> {
     let _eu = Ocupado::novo(&format!("pedir {}", projecto.id)).map_err(|_| "a IA ainda está a fazer o pedido anterior".to_string())?;
-    let cliente = ligacao::cliente(&app, Operacao::Montar).await?;
     let m = pedir::mesa(&projecto, &objectivo::afinacao(&projecto));
     if m.clips.is_empty() {
         return Err("Ainda não há vídeo montado para mudar.".into());
     }
-    let resto = outras::Resto::de(&projecto, crate::ritmo::biblioteca::biblioteca_ler(app).await.unwrap_or_default(), &pedido);
-    let (r, gasto) = pedir::perguntar(&cliente, &projecto.objectivo, pedir::texto(&projecto, &m, &resto, &pedido, cursor.as_ref(), &antes)).await?;
+    let resto = outras::Resto::de(&projecto, crate::ritmo::biblioteca::biblioteca_ler(app.clone()).await.unwrap_or_default(), &pedido);
+    let (r, gasto) = ligacao::com_segunda_vez(|| async { pedir::perguntar(&ligacao::cliente(&app, Operacao::Montar).await?, &projecto.objectivo, pedir::texto(&projecto, &m, &resto, &pedido, cursor.as_ref(), &antes)).await }).await?;
     let feito = match r {
         Ok(r) => outras::tudo(&projecto, &m, &resto, &r, &pedido, cursor.as_ref(), &antes),
         Err(e) => outras::Feito { projecto: None, outras: vec![], resposta: format!("Não mudei nada: {e}."), faltou: String::new() },
@@ -1267,6 +1286,14 @@ mod testes {
         let f = tirar(&v, g.planos[0].fotogramas_ms[0], medidas_da_imagem(640, 360)).unwrap();
         assert_eq!((f.largura, f.altura), (640, 360), "não se aumenta");
         assert!(f.jpeg.starts_with(&[0xff, 0xd8]));
+        // Recusado pelo que outra peça tinha reservado: tenta outra vez, com um cliente novo.
+        let vezes = std::sync::atomic::AtomicUsize::new(0);
+        let cliente = || {
+            let n = vezes.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(Err(if n == 0 { "Hoje já se gastou o limite da IA. Volta a haver amanhã." } else { "sem rede" }.to_string()))
+        };
+        let falhou = tauri::async_runtime::block_on(ver_o_que_falta(&vistos, &v, &p, &p.brutos[0], g.clone(), vec![0], &cliente, &|_| ()));
+        assert_eq!((falhou.unwrap_err().as_str(), vezes.into_inner()), ("sem rede", 2));
 
         for x in &mut g.planos {
             x.plano.papel = "processo".into();
@@ -1294,6 +1321,60 @@ mod testes {
         assert!(!e.antigo && e.regras_antigas && e.rever > 0 && e.custo_de_rever > 0.0 && (e.por_ver, e.custo) == (0, 0.0));
         let (so_o_que_falta, rever) = (a_mostrar(&produto, objectivo::ficha("produto"), false), a_mostrar(&produto, objectivo::ficha("produto"), true));
         assert!(so_o_que_falta.is_empty() && !rever.is_empty());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    /// 28/12/2026: com o limite do dia gasto, montava-se só com as regras e no dia seguinte já não continuava.
+    #[test]
+    fn com_o_limite_do_dia_gasto_nao_se_monta_sem_a_ia() {
+        let e = so_com_as_regras("Hoje já se gastou o limite da IA. Volta a haver amanhã").unwrap_err();
+        assert_eq!(e, "Hoje já se gastou o limite da IA. Volta a haver amanhã.");
+        assert!(ligacao::acabou_o_dia(&e), "o ecrã também o reconhece");
+        assert_eq!(so_com_as_regras("a IA recusou montar isto.").unwrap(), "Montei só com as regras do corte. A IA recusou montar isto.");
+    }
+
+    /// A conta de uma segunda peça com os mesmos vídeos.
+    #[test]
+    fn o_que_ja_se_ouviu_vale_zero_e_a_leitura_so_quando_se_sabe_que_serve() {
+        let pasta = std::env::temp_dir().join(format!("hn-conta-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let (vistos, transcricoes) = (pasta.join("vistos"), pasta.join("transcricoes"));
+        let mut p = crate::projecto::novo("x", None);
+        p.objectivo.codigo = "falar".into();
+        for (id, bytes) in [("a", "um vídeo"), ("b", "outro vídeo")] {
+            let f = pasta.join(id);
+            std::fs::write(&f, bytes).unwrap();
+            let mut b = crate::camaras::testes::bruto_de(id, 600_000, true);
+            b.original.caminho = f.display().to_string();
+            p.brutos.push(b);
+        }
+        let conta = |p: &Projecto| contas(p.clone(), &vistos, &transcricoes, Motor::Scribe);
+        let nada = conta(&p);
+        assert!((nada.ouvir - custo::transcrever(1_200_000)).abs() < 1e-9 && nada.ler > 0.0 && !nada.ja_guardado);
+
+        // O «a» já se ouviu e leu noutra peça: 2 palavras, e não o palpite dos 10 minutos.
+        let palavras: Vec<Palavra> = ["olá", "Davi"].iter().zip([0, 500]).map(|(t, i)| Palavra { texto: t.to_string(), inicio_ms: i, fim_ms: i + 300, confianca: None }).collect();
+        let (_, k) = guardado::conteudo(&p.brutos[0]).unwrap();
+        ouvido(&transcricoes, &k).guardar(&(&palavras, None::<String>, Vec::<(i64, i64)>::new()));
+        claude::leitura(&transcricoes, &palavras, &p.objectivo).guardar(&claude::Resposta::default());
+        let palpite = custo::estimar_leitura(1400);
+        let c = conta(&p);
+        assert!((c.ouvir - custo::transcrever(600_000)).abs() < 1e-9);
+        assert!((c.ler - palpite - custo::estimar_leitura(2)).abs() < 1e-9, "o objectivo ainda pode mudar: conta-se");
+        // Escolhido por uma pessoa, já não muda sozinho.
+        p.objectivo.por = "davi".into();
+        assert!((conta(&p).ler - palpite).abs() < 1e-9 && conta(&p).ja_guardado);
+        // Com o whisper ouve-se outra vez, sem custo, e o que ele disser ainda ninguém leu.
+        let c = contas(p.clone(), &vistos, &transcricoes, Motor::Whisper);
+        assert!(c.ouvir == 0.0 && (c.ler - 2.0 * palpite).abs() < 1e-9 && !c.ja_guardado);
+        // Para outro objectivo a leitura não serve; o que se ouviu serve sempre.
+        p.objectivo.codigo = "produto".into();
+        let c = conta(&p);
+        assert!((c.ler - palpite - custo::estimar_leitura(2)).abs() < 1e-9 && (c.ouvir - custo::transcrever(600_000)).abs() < 1e-9);
+        // Já nesta peça, por ler: vale o mesmo.
+        p.objectivo.codigo = "falar".into();
+        p.corte.transcricoes = ["a", "b"].iter().map(|id| crate::projecto::Transcricao { bruto_id: id.to_string(), palavras: palavras.clone(), ..Default::default() }).collect();
+        assert_eq!((conta(&p).ouvir, conta(&p).ler), (0.0, 0.0));
         std::fs::remove_dir_all(pasta).unwrap();
     }
 

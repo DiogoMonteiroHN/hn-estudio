@@ -1,5 +1,6 @@
 // Montar em lote: várias peças numa fila, uma de cada vez. Uma que falhe não pára as outras. Vive fora do ecrã.
 import { useSyncExternalStore } from "react";
+import { lerMotor } from "../corte/PrimeiroCorte";
 import { projectoAbrir, type Projecto } from "../corte/projecto";
 import { iaCustoTotal, iaEstado, iaMontarCusto } from "./api";
 import { RESERVA_DO_HUB } from "./curtos";
@@ -107,11 +108,11 @@ export function pararSo(caminhos: string[]) {
   }
 }
 
-/** Um vídeo curto não se começa sem dinheiro que chegue até ao fim: ficava montado só com as regras. Uma peça grande pode custar mais do que
- * o dia todo, e essa continua no dia seguinte de onde ficou. */
+/** Um vídeo curto não se começa sem dinheiro que chegue até ao fim: ficava a meio até ao dia seguinte. Uma peça grande pode custar mais do que o
+ * dia todo, e essa continua no dia seguinte de onde ficou. */
 async function seChega(caminho: string) {
   const p = await projectoAbrir(caminho).catch(() => null);
-  const c = p?.origem ? await iaCustoTotal(p).catch(() => null) : null;
+  const c = p?.origem ? await iaCustoTotal(p, lerMotor()).catch(() => null) : null;
   if (c && c.resta_hoje !== null && c.total + RESERVA_DO_HUB > c.resta_hoje) {
     throw new Error(`Custa cerca de ${dolares(c.total)}, com uma folga de ${dolares(RESERVA_DO_HUB)}, e hoje só restam ${dolares(c.resta_hoje)} para todos. Amanhã está aqui para continuares`);
   }
@@ -128,7 +129,7 @@ async function montarUma({ caminho, dito, comIa }: PorFazer) {
       if (!porMontar(p)) throw new Error("já alguém mexeu nesta peça");
       actual = p.id;
     },
-  });
+  }, "fila");
   // «Feita» quer dizer montada; se falta decidir ou ninguém a viu, diz-se primeiro.
   const porVer = visto && visto.estado !== "bom" ? [visto.porque ? `${visto.titulo}: ${visto.porque}` : visto.titulo] : [];
   mudar(caminho, { estado: "feita", nota: [...new Set([...porVer, ...notas, ...feito].map((x) => x.replace(/\.$/, "")))].join(". "), custou });
