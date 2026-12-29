@@ -5,6 +5,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ResultadoDaSubida } from "./hub";
+import { ENSAIO } from "../base/ensaio";
 import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../corte/projecto";
 
 /**
@@ -12,6 +13,11 @@ import { esperarGravacao, ouvirGravacoes, porNaFila, type Projecto } from "../co
  * com `x-acesso: equipa` e só contam como guardados se o Hub confirmar que ficaram fechados (`drive.rs`).
  */
 export const GUARDAR_NO_HUB = import.meta.env.VITE_GUARDAR_NO_HUB !== "0";
+/**
+ * Guardar sem ninguém carregar em nada. A versão de ensaio não o faz: o que lá se experimenta não pode substituir na pasta da
+ * peça o projecto do editor de sempre. O que se pede num botão continua a ir.
+ */
+const SOZINHO = GUARDAR_NO_HUB && !ENSAIO;
 /** Abrir o que está no Hub (`marketing-ficheiro-da-peca`, 22/12/2026, com o OK do Bruno). Desligado, o ecrã diz que não dá. */
 export const ABRIR_DO_HUB = import.meta.env.VITE_ABRIR_DO_HUB !== "0";
 export const AINDA_NAO_ABRE = "Abrir neste computador o que está guardado no Hub ainda não dá.";
@@ -111,8 +117,14 @@ function mudar(f: Ficheiro, estado: EstadoNoHub) {
   f.estado = estado;
   ouvintes.forEach((o) => o());
 }
+/** No ensaio ninguém compara com o Hub sozinho: do que já não se sabe não se diz nada. */
+function esquecer(caminho: string) {
+  ficheiros.delete(caminho);
+  ouvintes.forEach((o) => o());
+}
 function marcar(caminho: string, f: Ficheiro, ms: number) {
   clearTimeout(f.relogio);
+  if (!SOZINHO) return;
   f.relogio = setTimeout(() => {
     if (ficheiros.get(caminho) === f) void enviar(caminho, f);
   }, ms);
@@ -154,9 +166,12 @@ function enviar(caminho: string, f: Ficheiro, porCimaDe: string | null = null): 
     } finally {
       f.emCurso = undefined;
       if (f.outraVez && (f.estado.tipo === "guardado" || f.estado.tipo === "por_comecar")) {
-        f.desde = Date.now();
-        mudar(f, { tipo: "por_enviar" });
-        marcar(caminho, f, SOSSEGO_MS);
+        if (!SOZINHO) esquecer(caminho);
+        else {
+          f.desde = Date.now();
+          mudar(f, { tipo: "por_enviar" });
+          marcar(caminho, f, SOSSEGO_MS);
+        }
       }
     }
   })();
@@ -165,12 +180,14 @@ function enviar(caminho: string, f: Ficheiro, porCimaDe: string | null = null): 
 
 ouvirGravacoes((caminho, p) => {
   if (!GUARDAR_NO_HUB || !ePecaDoHub(p.peca.id_hub)) return;
+  if (!SOZINHO && !ficheiros.has(caminho)) return;
   const f = ficheiro(caminho, p.peca.id_hub);
   if (f.estado.tipo === "diferentes") return;
   if (f.emCurso) {
     f.outraVez = true;
     return;
   }
+  if (!SOZINHO) return esquecer(caminho);
   if (p.brutos.length === 0 && (f.estado.tipo === "a_ver" || f.estado.tipo === "por_comecar")) return;
   f.desde ??= Date.now();
   if (f.estado.tipo !== "erro") mudar(f, { tipo: "por_enviar" });
@@ -179,7 +196,7 @@ ouvirGravacoes((caminho, p) => {
 
 /** Ao sair do Corte: envia já o que falta (não espera; se falhar, repete-se sozinho). */
 export function enviarAoSair(caminho: string, pecaId: string | null) {
-  if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return;
+  if (!SOZINHO || !ePecaDoHub(pecaId)) return;
   const f = ficheiro(caminho, pecaId);
   void esperarGravacao(caminho).then(() => {
     if (f.estado.tipo === "por_enviar" || f.estado.tipo === "erro") void enviar(caminho, f);
@@ -197,7 +214,7 @@ export async function guardarJa(caminho: string, pecaId: string): Promise<void> 
 
 /** Ao abrir um projecto: vê se o do Hub é o mesmo. Se não for, o estado fica `diferentes` e o ecrã pergunta. */
 export async function verificarNoHub(caminho: string, pecaId: string | null): Promise<void> {
-  if (!GUARDAR_NO_HUB || !ePecaDoHub(pecaId)) return;
+  if (!SOZINHO || !ePecaDoHub(pecaId)) return;
   const f = ficheiro(caminho, pecaId);
   if (f.emCurso) return;
   try {
@@ -222,7 +239,7 @@ export async function verificarNoHub(caminho: string, pecaId: string | null): Pr
 /** Ao arrancar: o que ficou por enviar da última vez (sem rede, ou o editor fechou-se logo) segue agora. */
 let retomado = false;
 export function retomarEnvios() {
-  if (!GUARDAR_NO_HUB || retomado) return;
+  if (!SOZINHO || retomado) return;
   retomado = true;
   setTimeout(async () => {
     for (const [pecaId, caminho] of Object.entries(mapaDasPecas())) {
@@ -253,7 +270,8 @@ export async function trazerDoHub(
   const f = ficheiro(t.caminho, pecaId);
   f.falhas = 0;
   f.desde = undefined;
-  mudar(f, { tipo: "a_ver" }); // o Corte verifica ao abrir
+  if (SOZINHO) mudar(f, { tipo: "a_ver" }); // o Corte verifica ao abrir
+  else esquecer(t.caminho);
   return t;
 }
 
@@ -355,7 +373,7 @@ export function useTextoNoHub(caminho: string | null): { texto: string; motivo: 
     case "a_enviar":
       return { texto: "A guardar no Hub…", motivo: null, ok: true };
     case "erro":
-      return { texto: "Não está no Hub", motivo: `${estado.mensagem} Está guardado neste computador e tenta outra vez sozinho.`, ok: false };
+      return { texto: "Não está no Hub", motivo: `${estado.mensagem} Está guardado neste computador${SOZINHO ? " e tenta outra vez sozinho" : ""}.`, ok: false };
     case "diferentes":
       return { texto: "Hub: falta escolheres o projecto", motivo: "O projecto do Hub é diferente deste.", ok: false, escolher: true };
   }

@@ -60,5 +60,5 @@ export function aSeguir(p: Projecto, temIa = false): { passo: Passo; titulo: str
   if (porOuvir > 0) {
     return { passo: "analisar", titulo: porOuvir === 1 ? "Há 1 vídeo novo por ouvir" : `Há ${porOuvir} vídeos novos por ouvir`, texto: "Abre «Passo a passo», em baixo, e carrega em «Analisar»." };
   }
-  return { passo: montada ? "rever" : "ver", titulo: montada && temIa ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Rever e entregar»." };
+  return { passo: montada ? "rever" : "ver", titulo: montada && temIa ? "Vê o que a IA montou" : "Vê o vídeo até ao fim", texto: "Se estiver bem, carrega em «Entregar», no topo." };
 }

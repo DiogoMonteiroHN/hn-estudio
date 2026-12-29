@@ -27,6 +27,9 @@ pub fn criar_janela_principal(app: &App) -> tauri::Result<()> {
     };
     #[allow(unused_mut)]
     let mut construtor = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    if crate::ensaio::ligado() {
+        construtor = construtor.initialization_script("window.__hnEnsaio = true;"); // src/ecras/base/ensaio.ts
+    }
     #[cfg(windows)]
     if let Some(args) = argumentos(std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok().as_deref()) {
         construtor = construtor.additional_browser_args(&args);

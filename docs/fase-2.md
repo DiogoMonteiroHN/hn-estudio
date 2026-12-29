@@ -4,7 +4,7 @@ Aprovada pelo Diogo a 22/12/2026. A maquete é a referência do ecrã; o endere�
 `bruno-88/claude` (`editor-de-video-proprio-plano-21dez2026.md`).
 
 ## Regras do produto
-- Quatro sítios: **Hoje · Filmar · Montar · Entregar**. Em Montar: Plano, Luz, Cor, Som, Efeitos, Texto, Capa.
+- Quatro sítios, hoje dentro dos módulos do Estúdio (`docs/funcoes.md`, no fim): **O meu trabalho** (era Hoje) **· Filmar · Montar · Entregar**. Em Montar: Plano, Luz, Cor, Som, Efeitos, Texto, Capa.
 - Abre sempre em **Simples**; as ferramentas pesadas só aparecem em **Profissional**, por separador.
 - **Tema claro** por omissão; o escuro é escolha do utilizador.
 - A IA monta sozinha, mas **a palavra final é do Davi**: cada escolha diz o que viu, ouviu e fez, e desfaz-se ou
@@ -17,7 +17,7 @@ Aprovada pelo Diogo a 22/12/2026. A maquete é a referência do ecrã; o endere�
 | Frente | Trata de | Ficheiros dela |
 |---|---|---|
 | **olhos** | ver os brutos, decisões, pedidos por palavras, conferir antes de desmontar, montar em lote, aprender, procurar, verificação final | `src-tauri/src/ia/`, `projecto/ia.rs`, `src/ecras/ia/` |
-| **ecrã** | a moldura nova e os quatro sítios, com os ecrãs que já existem lá dentro | `src/App.tsx`, `src/ecras/base/`, `src/ecras/montar/`, `src/tema/` |
+| **ecrã** | a moldura dos módulos e os sítios, com os ecrãs que já existem lá dentro | `src/App.tsx`, `src/ecras/base/`, `src/ecras/montar/`, `src/tema/` |
 | **ritmo** | música primeiro, batidas, receitas, pasta vigiada (Envato e outros ficheiros), som profissional, aberturas e línguas | `src-tauri/src/ritmo/`, `projecto/ritmo.rs`, `src/ecras/ritmo/`, `corte/musica.rs`, `corte/som.rs` |
 | **Envato** | procurar, ouvir, licenciar e gerar na Envato, e os efeitos e vozes por cima do vídeo | `src/ecras/envato/`, `hub/envato.rs`, `corte/sons.rs`, `docs/hub.md` |
 | **imagem** | cor profissional e gráficos, luz, efeitos com camadas e keyframes, no visor e na exportação | `src-tauri/src/imagem/`, `projecto/imagem.rs`, `src/ecras/imagem/`, `corte/cor.rs` |
@@ -60,7 +60,7 @@ Uma linha em `src/ecras/base/registo.tsx`; na moldura (`src/App.tsx`, `src/ecras
   outra coisa no lugar dele enquanto o separador está aberto (como a Capa), embrulha-se em `<NoPalco>`.
 - A coluna tem entre 300 e 360 px. Os testes falham se alguma coisa sair para o lado.
 
-**Em Hoje, Filmar e Entregar**, na lista `NOS_SITIOS`: `{ onde: "hoje", Componente: MontarEmLote }`. No Entregar recebe
+**Em «O meu trabalho» (`hoje`), Filmar e Entregar**, na lista `NOS_SITIOS`: `{ onde: "hoje", Componente: MontarEmLote }`. No Entregar recebe
 `projecto` e `caminho`; a peça escolhida lê-se de `useNavegacao()`.
 
 **Ir para um sítio:** `useNavegacao().ir("montar/cor", peca)`. Os nomes antigos (`corte`, `audio`, `motion`…) ainda servem.

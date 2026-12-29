@@ -29,10 +29,10 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
       <div className="ecra">
         <Cabecalho titulo="Para onde vai este vídeo" />
         <Cartao>
-          <p className="mut">Abre uma peça em Hoje para ver o destino que vem do criativo.</p>
+          <p className="mut">Escolhe uma peça na lista para ver o destino que vem do criativo.</p>
           <div>
-            <Botao variante="principal" onClick={() => nav.ir("hoje", null)}>
-              Ir para Hoje
+            <Botao variante="principal" onClick={() => nav.ir("pecas", null)}>
+              Ir para as peças
             </Botao>
           </div>
         </Cartao>
@@ -54,7 +54,7 @@ export function Destino({ destinos = DESTINOS_EXEMPLO }: { destinos?: TipoDestin
         sobre={`${peca.tipo} · ${peca.titulo}`}
         titulo="Para onde vai este vídeo"
       >
-        <Botao onClick={() => nav.ir("hoje")}>Voltar a Hoje</Botao>
+        <Botao onClick={() => nav.ir("pecas")}>Voltar às peças</Botao>
         <Botao variante="principal" grande onClick={() => nav.ir("montar", peca)}>
           {escolhidos.length ? "Confirmar e montar" : "Montar"}
         </Botao>

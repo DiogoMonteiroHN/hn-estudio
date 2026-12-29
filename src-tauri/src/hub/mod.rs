@@ -38,18 +38,25 @@ use sessao::QuemEntrou;
 #[derive(Deserialize)]
 struct Perfil {
     full_name: Option<String>,
+    #[serde(default)]
+    idioma: Option<String>,
 }
 
 async fn quem(hub: &ClienteDoHub) -> Result<QuemEntrou, String> {
     let s = hub.sessao_valida().await?;
-    // O nome vem do perfil do Hub; se não se puder ler, fica só o e-mail.
-    let nome = hub
-        .ler_tabela::<Vec<Perfil>>(&format!("profiles?select=full_name&id=eq.{}", s.utilizador_id))
-        .await
-        .ok()
-        .and_then(|v| v.into_iter().next())
-        .and_then(|p| p.full_name);
-    Ok(QuemEntrou { utilizador_id: s.utilizador_id, email: s.email, nome })
+    // O nome e a língua vêm do perfil do Hub (só se lê); se não se puderem ler, fica só o e-mail. Um Hub sem a coluna da
+    // língua recusa o pedido inteiro: aí pede-se só o nome.
+    let (mut nome, mut idioma) = (None, None);
+    for campos in ["full_name,idioma", "full_name"] {
+        if let Ok(v) = hub.ler_tabela::<Vec<Perfil>>(&format!("profiles?select={campos}&id=eq.{}", s.utilizador_id)).await {
+            if let Some(p) = v.into_iter().next() {
+                nome = p.full_name;
+                idioma = campos.contains("idioma").then_some(p.idioma);
+            }
+            break;
+        }
+    }
+    Ok(QuemEntrou { utilizador_id: s.utilizador_id, email: s.email, nome, idioma })
 }
 
 #[tauri::command]
@@ -196,8 +203,7 @@ pub async fn hub_marca_ficheiro(hub: tauri::State<'_, ClienteDoHub>, id: String)
 // ── O projecto guardado com a peça e as versões (ver `guardado.rs`) ──
 
 fn pasta_dos_projectos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    use tauri::Manager;
-    Ok(app.path().document_dir().map_err(|e| e.to_string())?.join("HN Estúdio").join("Projectos"))
+    Ok(crate::ensaio::pasta_nos_documentos(app)?.join("Projectos"))
 }
 
 /// Compara o projecto deste computador com o da pasta da peça. Não muda nada no Hub.

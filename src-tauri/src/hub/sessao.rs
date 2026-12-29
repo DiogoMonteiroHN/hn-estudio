@@ -32,6 +32,10 @@ pub struct QuemEntrou {
     pub utilizador_id: String,
     pub email: String,
     pub nome: Option<String>,
+    /// `profiles.idioma`: pt, en, fr, it ou es; `Some(None)` se nunca a escolheu no Hub. `None` (nem vai para o ecrã) se não
+    /// se conseguiu ler: aí o ecrã fica com a que já sabia.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub idioma: Option<Option<String>>,
 }
 
 #[derive(Deserialize)]
@@ -194,11 +198,10 @@ pub async fn terminar(http: &reqwest::Client, token: &str) {
 
 // ---- Cofre do sistema (só a chave de renovação) ----
 
-const SERVICO_DO_COFRE: &str = "HN Estúdio · Hub";
 const CONTA_DO_COFRE: &str = "sessao";
 
 fn entrada_do_cofre() -> Option<keyring::Entry> {
-    keyring::Entry::new(SERVICO_DO_COFRE, CONTA_DO_COFRE).ok()
+    keyring::Entry::new(&crate::ensaio::no_cofre("Hub"), CONTA_DO_COFRE).ok()
 }
 
 pub fn guardar_renovacao(renovacao: &str) {
@@ -220,6 +223,14 @@ pub fn apagar_renovacao() {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_lingua_que_nao_se_leu_nao_e_o_mesmo_que_nao_ter() {
+        let com = |idioma| serde_json::to_value(QuemEntrou { utilizador_id: "u".into(), email: "e".into(), nome: None, idioma }).unwrap();
+        assert!(com(None).get("idioma").is_none()); // o ecrã fica com a que já sabia
+        assert!(com(Some(None))["idioma"].is_null()); // nunca escolheu: português
+        assert_eq!(com(Some(Some("fr".into())))["idioma"], "fr");
+    }
 
     #[test]
     fn le_a_resposta_do_token_com_expires_at() {

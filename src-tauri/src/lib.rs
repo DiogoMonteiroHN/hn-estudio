@@ -7,6 +7,7 @@ pub mod claquete;
 pub mod camaras;
 pub mod capa;
 pub mod entregar;
+pub mod ensaio;
 pub mod janela;
 pub mod motion;
 mod hub;
@@ -29,6 +30,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
         .setup(|app| {
+            ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             camadas::arrancar(app.handle());
             corte::sitios::arrancar(app.handle());
@@ -44,6 +46,7 @@ pub fn run() {
             // F1 · projecto
             projecto::comandos::projecto_novo,
             projecto::comandos::projecto_abrir,
+            ensaio::projecto_a_abrir,
             projecto::comandos::projecto_gravar,
             projecto::comandos::projecto_caminho_por_omissao,
             // F2 · claquete

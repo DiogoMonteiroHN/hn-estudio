@@ -1,6 +1,6 @@
 // REGISTO DOS COMPONENTES — cada frente põe o seu aqui, numa linha, e não mexe na moldura (docs/fase-2.md).
 //  • Em Montar: uma linha em NO_MONTAR. Vários no mesmo sítio aparecem pela ordem da lista.
-//  • Em Hoje, Filmar e Entregar: uma linha em NOS_SITIOS.
+//  • Em «O meu trabalho» (`hoje`), Filmar e Entregar: uma linha em NOS_SITIOS.
 // Um sítio sem ninguém mostra um lugar vazio. Um componente que rebente fica sozinho: o resto do editor continua.
 import type { ComponentType } from "react";
 import { AnalisarBrutos, LegendasDoCorte, SugestoesDoCorte } from "../corte/PrimeiroCorte";

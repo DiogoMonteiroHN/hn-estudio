@@ -181,7 +181,7 @@ export default function Entregar() {
                     ? "A abrir o projecto…"
                     : nav.peca
                       ? "Esta peça ainda não tem projecto. Começa no Montar: importa os brutos e decide os cortes."
-                      : "Nenhum projecto aberto. Escolhe uma peça em Hoje, ou começa uma no Montar."}
+                      : "Nenhum projecto aberto. Escolhe uma peça em «O meu trabalho», ou começa uma no Montar."}
                 </p>
               )}
               {!aLer && (
@@ -419,7 +419,7 @@ function Texto({ daFila, ligado, pecaId }: { daFila: PecaNaFila | null; ligado: 
         daFila
           ? textos.length ? "Do calendário do Hub. Muda-se lá." : "Sem publicações no calendário do Hub para esta peça."
           : !pecaId ? "Este projecto não está ligado a uma peça do Hub."
-          : ligado ? "A peça não está na tua fila do Hub." : "Entra no Hub, em Hoje, para o ler."
+          : ligado ? "A peça não está na tua fila do Hub." : "Entra no Hub, em «O meu trabalho», para o ler."
       }
     >
       {textos.map((t) => (
@@ -460,8 +460,8 @@ function Subir({ projecto, e, pecaId, noHub, pronto }: {
       titulo="Subir para a peça"
       feito={pronto && tudo}
       nota={
-        !pecaId ? "Este projecto não está ligado a uma peça do Hub. Escolhe a peça em Hoje para o ligar."
-        : !noHub.ligado ? "Entra no Hub, em Hoje, para subir."
+        !pecaId ? "Este projecto não está ligado a uma peça do Hub. Escolhe a peça em «O meu trabalho» para o ligar."
+        : !noHub.ligado ? "Entra no Hub, em «O meu trabalho», para subir."
         : !noHub.estado ? (noHub.erro ?? "A ler a peça no Hub…")
         : tudo ? "Está tudo na pasta da peça, no Drive."
         : fechada ? fechada
@@ -646,8 +646,8 @@ function NoHub({ pecaId, noHub }: { pecaId: string | null; noHub: NoHubAgora }) 
   const nota = estado?.nota ?? daFila?.nota ?? null;
   return (
     <Cartao titulo="No Hub">
-      {!pecaId && <p className="mut pequeno">Projecto sem peça do Hub. Escolhe a peça em Hoje para o ligar.</p>}
-      {pecaId && !ligado && <p className="mut pequeno">Sem sessão: entra no Hub, em Hoje.</p>}
+      {!pecaId && <p className="mut pequeno">Projecto sem peça do Hub. Escolhe a peça em «O meu trabalho» para o ligar.</p>}
+      {pecaId && !ligado && <p className="mut pequeno">Sem sessão: entra no Hub, em «O meu trabalho».</p>}
       {pecaId && ligado && !estado && <p className="mut pequeno">{erro ?? "A ler a peça…"}</p>}
       {estado && (
         <>

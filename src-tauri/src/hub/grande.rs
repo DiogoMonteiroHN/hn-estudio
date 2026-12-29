@@ -53,7 +53,7 @@ pub(super) struct AMeio {
 
 #[cfg(not(test))]
 fn entrada(chave: &str) -> Option<keyring::Entry> {
-    keyring::Entry::new("HN Estúdio · subida", chave).ok()
+    keyring::Entry::new(&crate::ensaio::no_cofre("subida"), chave).ok()
 }
 /// Se o cofre não deixar guardar, a subida segue na mesma; só não continua depois de fechar o editor.
 fn guardar(_hub: &ClienteDoHub, chave: &str, a: &AMeio) {

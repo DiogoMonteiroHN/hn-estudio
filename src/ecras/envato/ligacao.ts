@@ -1,4 +1,4 @@
-// Envato · A ligação da conta de quem entrou no Hub, a mesma em Hoje, Som e Plano.
+// Envato · A ligação da conta de quem entrou no Hub, a mesma em «O meu trabalho», Som e Plano.
 import { useEffect, useSyncExternalStore } from "react";
 import { useSessaoDoHub } from "../inicio/hub";
 import { envatoDesligar, envatoEstado, envatoLigar, falhaDe, useInterruptor, type EstadoDaEnvato, type Falha } from "./api";

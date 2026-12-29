@@ -127,7 +127,7 @@ export async function testarEnvato(browser, passo, foto, e) {
     await ir("hoje");
   });
 
-  await passo("envato: ligar a conta em Hoje", async () => {
+  await passo("envato: ligar a conta em «O meu trabalho»", async () => {
     await diz(HOJE, "Ligar a minha conta");
     await carregar(HOJE, "Ligar a minha conta");
     await diz(HOJE, "Só tu usas esta conta");

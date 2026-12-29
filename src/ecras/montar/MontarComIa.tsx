@@ -104,7 +104,7 @@ export function MontarComIa({ projecto, caminho }: NoMontar) {
       ) : semOuvir ? (
         <>
           <span className="pequeno">{semOuvir}</span>
-          <Botao onClick={() => nav.ir("hoje")}>Ir para Hoje</Botao>
+          <Botao onClick={() => nav.ir("hoje")}>Ir para «O meu trabalho»</Botao>
         </>
       ) : disponivel === null ? (
         <span className="mut pequeno">A ver se a IA está pronta…</span>
@@ -182,7 +182,7 @@ function Andamento({ passos, passo, texto, aParar, parar }: { passos: typeof PAS
   const n = passos.findIndex((x) => x.id === passo);
   return (
     <section className="cartao corte-pilha montar-com-ia" aria-label="Fazer o vídeo">
-      {n < 0 && <h2>À espera da vez, em Hoje</h2>}
+      {n < 0 && <h2>À espera da vez, em «O meu trabalho»</h2>}
       <ol className="montar-passos">
         {passos.map((x, i) => (
           <li key={x.id} className={i < n ? "feito" : i === n ? "agora" : ""} aria-current={i === n ? "step" : undefined}>

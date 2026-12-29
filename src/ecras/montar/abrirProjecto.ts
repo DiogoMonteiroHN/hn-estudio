@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ficheirosExistem } from "../corte/api";
 import { destinoDoProjecto } from "../corte/destino";
-import { esperarGravacao, projectoAbrir, projectoCaminhoPorOmissao, projectoNovo, useProjecto, type Projecto } from "../corte/projecto";
+import { esperarGravacao, projectoAAbrir, projectoAbrir, projectoCaminhoPorOmissao, projectoNovo, useProjecto, type Projecto } from "../corte/projecto";
 import { useNavegacao, type Navegacao } from "../base/navegacao";
+import { ENSAIO } from "../base/ensaio";
 import type { PecaNaFila } from "../base/tipos";
 import {
   ABRIR_DO_HUB,
@@ -58,11 +59,12 @@ export function useProjectoDaPeca() {
   const pedido = useRef(0);
   const [aAbrir, setAAbrir] = useState(() => !!(nav.peca || lerUltimo())); // o efeito de entrada abre já a seguir
 
-  const abrirCaminho = async (c: string) => {
+  const abrirCaminho = async (pedida: string) => {
     const vez = ++pedido.current;
     setAAbrir(true);
     setErro(null);
     try {
+      const c = ENSAIO ? await projectoAAbrir(pedida) : pedida;
       // Uma gravação ainda a acabar (saiu-se do Montar e voltou-se logo) daria a versão antiga.
       await esperarGravacao(c);
       const p = await projectoAbrir(c);

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { aplicarTema, escolherTema, temaInicial, type NomeTema } from "./tema/tokens";
 import { Moldura } from "./ecras/base/Moldura";
 import { Protegido } from "./ecras/base/Lugar";
-import { ContextoNavegacao, paraOnde, type Navegacao, type Sitio } from "./ecras/base/navegacao";
+import { ContextoNavegacao, paraOnde, type Navegacao } from "./ecras/base/navegacao";
 import type { Separador } from "./ecras/base/separadores";
 import type { LigacaoHub, PecaNaFila } from "./ecras/base/tipos";
 import { Destino } from "./ecras/base/Destino";
-import { Filmar, Hoje } from "./ecras/base/Sitios";
+import { Definicoes } from "./ecras/base/Definicoes";
+import { Inicio } from "./ecras/base/Inicio";
+import { Filmar, Hoje, Pecas } from "./ecras/base/Sitios";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
@@ -15,19 +17,23 @@ import { exporNavegacao, recolherErros } from "./ecras/base/teste";
 
 recolherErros(); // testes e2e: erros da consola desde o arranque
 
-// Os quatro sítios. Para pôr um componente num deles não se mexe aqui: ver ecras/base/registo.tsx.
-const ECRAS: Record<string, { ecra: ComponentType; sitio: Sitio }> = {
-  hoje: { ecra: Hoje, sitio: "hoje" },
-  destino: { ecra: Destino, sitio: "hoje" },
-  filmar: { ecra: Filmar, sitio: "filmar" },
-  montar: { ecra: Montar, sitio: "montar" },
-  entregar: { ecra: Entregar, sitio: "entregar" },
+// Os ecrãs. O módulo de cada um está em ecras/base/modulos.ts; para pôr um componente num deles, ver ecras/base/registo.tsx.
+const ECRAS: Record<string, ComponentType> = {
+  inicio: Inicio,
+  hoje: Hoje, // «O meu trabalho»
+  pecas: Pecas,
+  destino: Destino,
+  filmar: Filmar,
+  montar: Montar,
+  entregar: Entregar,
+  definicoes: Definicoes,
 };
 
 export default function App() {
-  const [ecra, setEcra] = useState("hoje");
+  const [ecra, setEcra] = useState("inicio");
   const [separador, setSeparador] = useState<Separador>("plano");
   const [aEditar, mudarAEditar] = useState(false);
+  const [prontoParaEntregar, mudarProntoParaEntregar] = useState(false);
   const [peca, setPeca] = useState<PecaNaFila | null>(null);
   const aberta = useRef(peca);
   aberta.current = peca;
@@ -41,7 +47,7 @@ export default function App() {
 
   const ir = useCallback((destino: string, novaPeca?: PecaNaFila | null) => {
     const onde = paraOnde(destino);
-    setEcra(onde.ecra in ECRAS ? onde.ecra : "hoje");
+    setEcra(onde.ecra in ECRAS ? onde.ecra : "inicio");
     if (onde.separador) {
       setSeparador(onde.separador);
       mudarAEditar(true);
@@ -61,14 +67,14 @@ export default function App() {
   useEffect(() => exporNavegacao(ir, mudarTema, () => onde), [ir, mudarTema, onde]);
 
   const nav = useMemo<Navegacao>(
-    () => ({ ecra, separador, mudarSeparador: setSeparador, aEditar, mudarAEditar, peca, ir, tema, mudarTema, ligacaoHub }),
-    [ecra, separador, aEditar, peca, ir, tema, mudarTema, ligacaoHub],
+    () => ({ ecra, separador, mudarSeparador: setSeparador, aEditar, mudarAEditar, peca, ir, tema, mudarTema, ligacaoHub, prontoParaEntregar, mudarProntoParaEntregar }),
+    [ecra, separador, aEditar, peca, ir, tema, mudarTema, ligacaoHub, prontoParaEntregar],
   );
-  const { ecra: Ecra, sitio } = ECRAS[ecra];
+  const Ecra = ECRAS[ecra];
 
   return (
     <ContextoNavegacao.Provider value={nav}>
-      <Moldura sitio={sitio}>
+      <Moldura>
         <Protegido key={ecra}>
           <Ecra />
         </Protegido>

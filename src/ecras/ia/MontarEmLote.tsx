@@ -1,4 +1,4 @@
-// Hoje · «Deixar a montar»: escolhem-se as peças, vê-se quanto custa, e o editor monta-as uma a uma.
+// O meu trabalho · «Deixar a montar»: escolhem-se as peças, vê-se quanto custa, e o editor monta-as uma a uma.
 import { useEffect, useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import { custoDaPeca, montarLote, pararLote, pecasPorMontar, useLote, type EstadoNaFila, type NaFila, type Peca } from "./lote";

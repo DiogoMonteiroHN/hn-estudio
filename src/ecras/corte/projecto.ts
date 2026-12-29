@@ -952,6 +952,8 @@ export interface Capa {
 export const projectoNovo = (titulo: string, destino?: Destino) =>
   invoke<Projecto>("projecto_novo", { titulo, destino: destino ?? null });
 export const projectoAbrir = (caminho: string) => invoke<Projecto>("projecto_abrir", { caminho });
+/** Na versão de ensaio, um projecto do editor de sempre abre como cópia (`src-tauri/src/ensaio.rs`). Senão devolve o mesmo caminho. */
+export const projectoAAbrir = (caminho: string) => invoke<string>("projecto_a_abrir", { caminho });
 export const projectoGravar = async (caminho: string, projecto: Projecto) => {
   const gravado = await invoke<Projecto>("projecto_gravar", { caminho, projecto });
   aoGravar.forEach((f) => f(caminho, gravado));

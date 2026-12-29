@@ -1,7 +1,8 @@
-// F3 · Entrar com a conta do Hub, e a lista de Hoje: cada peça abre no Montar (ou no Filmar) e mostra o roteiro, a nota
+// F3 · Entrar com a conta do Hub, e a lista das peças: cada peça abre no Montar (ou no Filmar) e mostra o roteiro, a nota
 // e o cronómetro em «Ver mais».
 // Subir para a peça, o texto da publicação e «Para aprovar» são do ecrã Entregar (F4).
 import { useEffect, useState, type ReactNode } from "react";
+import { useLingua } from "../../lingua/lingua";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { paraOInicio } from "./paraOInicio";
@@ -23,6 +24,7 @@ import {
 } from "./hub";
 
 export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) => Promise<boolean>; erro: string | null }) {
+  const { t } = useLingua();
   const [email, setEmail] = useState("");
   const [palavraPasse, setPalavraPasse] = useState("");
   const [aEntrar, setAEntrar] = useState(false);
@@ -37,14 +39,14 @@ export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) =>
         if (ok) setPalavraPasse("");
       }}
     >
-      <h2>Entrar com a conta do Hub</h2>
-      <p className="mut">O mesmo e-mail e palavra-passe com que entras no Hub.</p>
+      <h2>{t("entrar.titulo")}</h2>
+      <p className="mut">{t("entrar.sobre")}</p>
       <label>
-        E-mail
+        {t("entrar.email")}
         <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
       </label>
       <label>
-        Palavra-passe
+        {t("entrar.palavra_passe")}
         <input
           type="password"
           autoComplete="current-password"
@@ -55,7 +57,7 @@ export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) =>
       </label>
       {erro && <p className="hub-erro" role="alert">{erro}</p>}
       <button className="hub-botao principal" type="submit" disabled={aEntrar}>
-        {aEntrar ? "A entrar…" : "Entrar"}
+        {t(aEntrar ? "entrar.a_entrar" : "entrar.entrar")}
       </button>
     </form>
   );
@@ -296,15 +298,18 @@ export function PecasNoHub({
   quem,
   fila,
   sair,
+  soVideos: soOsVideos = false,
   children,
 }: {
   quem: QuemEntrou;
   fila: { pecas: PecaNaFila[]; aCarregar: boolean; erro: string | null; lidaEm: Date | null; recarregar: () => void };
   sair: () => void;
-  /** O que as outras frentes põem em Hoje, a seguir às peças. */
+  /** No módulo Vídeo: só vídeos, sem escolha, e sem o teste da subida (está em «O meu trabalho»). */
+  soVideos?: boolean;
+  /** O que as outras frentes põem em «O meu trabalho», a seguir às peças. */
   children?: ReactNode;
 }) {
-  const [soVideos, setSoVideos] = useState(true);
+  const [soVideos, setSoVideos] = useState(soOsVideos); // «O meu trabalho» abre com tudo: é o que o número no Início conta
   // Por prazo; as peças sem prazo vão para o fim.
   const pecas = fila.pecas
     .filter((p) => p.e_video || !soVideos)
@@ -319,9 +324,9 @@ export function PecasNoHub({
           {fila.lidaEm ? `. Lidas do Hub às ${fila.lidaEm.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}.
         </span>
         <span className="hub-espaco" />
-        <label className="mut">
+        {!soOsVideos && <label className="mut">
           <input type="checkbox" checked={soVideos} onChange={(e) => setSoVideos(e.target.checked)} /> só vídeos
-        </label>
+        </label>}
         <Botao onClick={fila.recarregar} disabled={fila.aCarregar}>{fila.aCarregar ? "A ler…" : "Actualizar"}</Botao>
       </header>
       {fila.erro && <p className="hub-erro" role="alert">{fila.erro}</p>}
@@ -339,7 +344,7 @@ export function PecasNoHub({
         <a className="botao botao-secundario" href={`${HUB_NO_NAVEGADOR}/marketing`} target="_blank" rel="noreferrer">Abrir o Hub</a>
         <Botao variante="fantasma" onClick={sair}>Sair do Hub</Botao>
       </footer>
-      <TestarSubida />
+      {!soOsVideos && <TestarSubida />}
     </section>
   );
 }

@@ -20,14 +20,18 @@ const APP = process.env.HN_APP ?? path.join(aqui, "..", "src-tauri", "target", "
 const PORTA = 4444;
 
 /**
- * Ecrãs a percorrer ainda sem projecto: como se chega lá, o título (h1) e outro texto que tem de aparecer. Os separadores
+ * Ecrãs a percorrer ainda sem projecto: como se chega lá (`cliques`: os botões da moldura, por ordem, a partir do ecrã
+ * anterior; sem eles, vai-se directo), o título (h1) e outro texto que tem de aparecer. Os separadores
  * do Montar percorrem-se depois, com um projecto aberto (`percorrerSeparadores`).
  */
 const ECRAS = [
-  { id: "hoje", barra: "Hoje", titulo: "Hoje", tambem: "Entrar com a conta do Hub" },
-  { id: "filmar", barra: "Filmar", titulo: "Filmar", tambem: "Telemóvel do Davi" },
-  { id: "montar", barra: "Montar", titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
-  { id: "entregar", barra: "Entregar", titulo: "Entregar", tambem: "Fazer a capa" },
+  { id: "inicio", titulo: "HN Estúdio", tambem: "Em breve" },
+  { id: "hoje", cliques: ["O meu trabalho"], titulo: "O meu trabalho", tambem: "Entrar com a conta do Hub" },
+  { id: "filmar", cliques: ["Voltar ao Estúdio", "Filmar"], titulo: "Filmar", tambem: "Telemóvel do Davi" },
+  { id: "definicoes", cliques: ["Voltar ao Estúdio", "Definições"], titulo: "Definições", tambem: "Ligação ao Hub" },
+  { id: "pecas", cliques: ["Voltar ao Estúdio", "Vídeo"], titulo: "Peças", tambem: "Entrar com a conta do Hub" },
+  { id: "montar", cliques: ["Montar"], titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
+  { id: "entregar", cliques: ["Entregar"], titulo: "Entregar", tambem: "Fazer a capa" },
   { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
 ];
@@ -1055,7 +1059,7 @@ async function testarOlhos(browser, passo, foto) {
     if (!r.guardado) throw new Error("o que se mediu não ficou guardado");
     if (!r.semChave.includes("Entra no Hub")) throw new Error(`sem chave disse: ${r.semChave}`);
     await esperarTexto(browser, "O que a IA viu", 5_000, "falta o cartão «O que a IA viu»");
-    await esperarTexto(browser, "Entra no Hub, em «Hoje», para usar a IA", 10_000, "não diz que falta entrar no Hub");
+    await esperarTexto(browser, "Entra no Hub, em «O meu trabalho», para usar a IA", 10_000, "não diz que falta entrar no Hub");
     await foto("96-o-que-a-ia-viu");
   });
 
@@ -1172,7 +1176,7 @@ async function testarOlhos(browser, passo, foto) {
  * teria guardado de um bruto e o que o Davi teria mudado em três vídeos. No fim fica tudo como estava.
  */
 async function testarProcurarEAprender(browser, passo, foto) {
-  const dados = path.join(process.env.APPDATA ?? "", "com.hnhitnails.estudio");
+  const dados = path.join(process.env.APPDATA ?? "", process.env.HN_IDENTIFICADOR ?? "com.hnhitnails.estudio");
   const vistos = path.join(dados, "vistos");
   const aprendido = path.join(dados, "aprendido.json");
   const invocar = (comando, args) => browser.executeAsync((c, a, feito) => {
@@ -1537,8 +1541,51 @@ async function percorrerSeparadores(browser, erros) {
   await separador(browser, "Plano");
 }
 
+/** Um botão da moldura (barra do módulo ou topo) ou um módulo do Início, pelo nome inteiro. */
+async function clicarNaMoldura(browser, rotulo) {
+  await browser.waitUntil(() => browser.execute((r) => {
+    const b = [...document.querySelectorAll("nav.barra button, .topo button, button.inicio-modulo")]
+      .find((x) => (x.getAttribute("title") ?? x.textContent ?? "").trim() === r);
+    b?.click();
+    return Boolean(b);
+  }, rotulo), { timeout: 5000, interval: 200, timeoutMsg: `não há botão «${rotulo}» na moldura` });
+}
+
+/** A língua muda na hora e fica guardada; e a versão de ensaio não usa a pasta do editor de sempre. */
+async function testarLinguaEPastas(browser) {
+  {
+    const nome = "língua: escolhe-se no topo, muda a moldura e volta";
+    try {
+      const vistos = [];
+      for (const [lingua, trabalho] of [["en", "My work"], ["fr", "Mon travail"], ["it", "Il mio lavoro"], ["es", "Mi trabajo"], ["pt", "O meu trabalho"]]) {
+        await (await browser.$(".topo-lingua")).selectByAttribute("value", lingua);
+        await esperarTexto(browser, trabalho, 5000, `em ${lingua} não aparece «${trabalho}»`);
+        vistos.push(await browser.execute(() => `${document.documentElement.lang}/${localStorage.getItem("hn-estudio.lingua-escolhida")}`));
+      }
+      if (vistos.join() !== "en/en,fr/fr,it/it,es/es,pt-PT/pt") throw new Error(`ficou ${vistos.join()}`);
+      passar(nome);
+    } catch (err) {
+      falhar(nome, err.message);
+    }
+  }
+  {
+    const nome = "pasta dos projectos: a do ensaio só no ensaio";
+    try {
+      const ensaio = (process.env.HN_IDENTIFICADOR ?? "").endsWith(".ensaio");
+      const { pasta, marca } = await browser.executeAsync((feito) => {
+        window.__TAURI_INTERNALS__.invoke("projecto_caminho_por_omissao", { id: "x" })
+          .then((c) => feito({ pasta: c.split(/[\\/]/).at(-3), marca: window.__hnEnsaio === true }), (e) => feito({ pasta: String(e) }));
+      });
+      if (pasta !== (ensaio ? "HN Estúdio (ensaio)" : "HN Estúdio") || marca !== ensaio) throw new Error(`pasta «${pasta}», marca ${marca}`);
+      passar(nome);
+    } catch (err) {
+      falhar(nome, err.message);
+    }
+  }
+}
+
 async function irParaEntregar(browser) {
-  if ((await clicarBotao(browser, "Rever e entregar")) !== "ok") throw new Error("botão «Rever e entregar» indisponível");
+  await clicarNaMoldura(browser, "Entregar");
   await esperarTexto(browser, "Ver o vídeo final", 15_000, "o Entregar não abriu o projecto");
 }
 
@@ -2126,6 +2173,8 @@ async function main() {
     if (temaDoArranque === "claro" && escolhido === "escuro,escuro") passar("tema claro ao arrancar, escuro só por escolha");
     else falhar("tema claro ao arrancar, escuro só por escolha", `arrancou em «${temaDoArranque}»; depois do botão: «${escolhido}»`);
 
+    await testarLinguaEPastas(browser);
+
     for (const tema of ["claro", "escuro"]) {
       await browser.execute((t) => window.__hnTeste.tema(t), tema);
       const aplicado = await browser.execute(() => document.documentElement.dataset.tema);
@@ -2138,14 +2187,8 @@ async function main() {
         n += 1;
         const nome = `${tema} · ${e.id}`;
         try {
-          if (e.barra) {
-            // Clique a sério no botão da barra lateral.
-            const clicou = await browser.execute((rotulo) => {
-              const b = [...document.querySelectorAll("nav.barra button")].find((x) => x.getAttribute("title") === rotulo);
-              b?.click();
-              return Boolean(b);
-            }, e.barra);
-            if (!clicou) throw new Error(`não há botão «${e.barra}» na barra lateral`);
+          if (e.cliques) {
+            for (const rotulo of e.cliques) await clicarNaMoldura(browser, rotulo);
           } else {
             await browser.execute((id) => window.__hnTeste.ir(id), e.id);
           }

@@ -30,7 +30,7 @@ function erroEmTexto(e: unknown): string {
 }
 
 export default function Claquete({ children }: { children?: ReactNode }) {
-  const daFila = useNavegacao().peca?.id ?? null; // «Filmar» em Hoje abre já a lista da peça escolhida
+  const daFila = useNavegacao().peca?.id ?? null; // «Filmar» em «O meu trabalho» abre já a lista da peça escolhida
   const [dados, setDados] = useState<Dados | null>(null);
   const [falta, setFalta] = useState<FaltaFilmar[]>([]);
   const [pecaId, setPecaId] = useState<string | null>(daFila);
@@ -233,7 +233,7 @@ export default function Claquete({ children }: { children?: ReactNode }) {
             {doHub === "a_ler"
               ? "A ler a fila do Hub…"
               : doHub === "sem_hub"
-                ? "Sem ligação ao Hub: entra no Hub, em Hoje, para ver as tuas peças. "
+                ? "Sem ligação ao Hub: entra no Hub, em «O meu trabalho», para ver as tuas peças. "
                 : "As cenas saem do roteiro da peça no Hub, uma por parágrafo; acrescenta ou corrige à mão. "}
             {lista?.peca_id.startsWith("exemplo-") && "Esta peça é um exemplo inventado. "}
             {doHub !== "a_ler" && (
