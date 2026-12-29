@@ -113,8 +113,129 @@ devolve. Ainda não foi usado num trabalho a sério, e nada disto está dado com
 A tabela escreve-se sozinha a partir desse teste (`scripts/vetor-tabela.mjs`): nenhuma linha passa por parecer igual a outra.
 
 <!-- vetor:tabela -->
-Por correr em Windows.
+Total: 115 ferramentas na barra; 115 passaram, 0 falharam, 0 não testadas.
+
+| Ferramenta | Gesto com o rato | Teclas auxiliares e outros gestos | Opções mexidas | Desfazer e refazer | Gravar e reabrir igual | Captura | Resultado |
+|---|---|---|---|---|---|---|---|
+| Selecção | passou | Shift junta à escolha; Alt a arrastar faz uma cópia; o rectângulo de escolha apanha os dois; a pega do canto muda o tamanho | não tem | passou | passou | vista | **passou** |
+| Selecção directa | passou | — | não tem | passou | passou | vista | **passou** |
+| Selecção de grupo | passou | — | não tem | passou | passou | vista | **passou** |
+| Pontos partilhados | passou | — | não tem | passou | passou | vista | **passou** |
+| Seleccionar por caminho | passou | — | Ignorar os preenchimentos | não se aplica | não se aplica | vista | **passou** |
+| Varinha mágica | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Laço | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Laço envolvente | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Laço poligonal | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Caneta | passou | fecha ao clicar no primeiro ponto; Shift prende a direcção | não tem | passou | passou | vista | **passou** |
+| Juntar ponto de âncora | passou | — | não tem | passou | passou | vista | **passou** |
+| Tirar ponto de âncora | passou | — | não tem | passou | passou | vista | **passou** |
+| Ponto de âncora | passou | — | não tem | passou | passou | vista | **passou** |
+| Caneta rápida | passou | — | Traço seguinte, Volta | passou | passou | vista | **passou** |
+| Caneta inteligente | passou | — | Troço seguinte | passou | passou | vista | **passou** |
+| Curvatura | passou | — | não tem | passou | passou | vista | **passou** |
+| Texto | passou | arrastar faz uma caixa de texto | não tem | passou | passou | vista | **passou** |
+| Texto em área | passou | — | não tem | passou | passou | vista | **passou** |
+| Texto em caminho | passou | — | não tem | passou | passou | vista | **passou** |
+| Texto vertical | passou | — | não tem | passou | passou | vista | **passou** |
+| Texto vertical em área | passou | — | não tem | passou | passou | vista | **passou** |
+| Texto vertical em caminho | passou | — | não tem | passou | passou | vista | **passou** |
+| Retocar letras | passou | — | não tem | passou | passou | vista | **passou** |
+| Linha | passou | Shift prende a 45 graus | Encher a linha, Unir às pontas | passou | passou | vista | **passou** |
+| Arco | passou | — | Base ao longo de, Fechado, Encher o arco, Unir às pontas, Comprimento em X, Comprimento em Y, Inclinação | passou | passou | vista | **passou** |
+| Arco por três pontos | passou | — | Direcção, Unir às pontas, Encaixar em tangente | passou | passou | vista | **passou** |
+| Espiral | passou | — | Sentido dos ponteiros, Redução por volta, Segmentos | passou | passou | vista | **passou** |
+| Grelha rectangular | passou | — | Inclinar as colunas, Colunas, Com preenchimento, Moldura à volta, Altura, Inclinar as linhas, Linhas, Largura | passou | passou | vista | **passou** |
+| Grelha polar | passou | — | Caminho composto, Anéis, Inclinar os anéis, Com preenchimento, Altura, Divisões, Inclinar as divisões, Largura | passou | passou | vista | **passou** |
+| Rectângulo | passou | Shift faz um quadrado; Alt desenha a partir do centro | não tem | passou | passou | vista | **passou** |
+| Rectângulo arredondado | passou | Shift faz um quadrado | Raio dos cantos | passou | passou | vista | **passou** |
+| Elipse | passou | Shift faz um círculo | Pontos | passou | passou | vista | **passou** |
+| Polígono | passou | a seta para cima junta um lado | Lados | passou | passou | vista | **passou** |
+| Estrela | passou | — | Pontas, Raio de dentro | passou | passou | vista | **passou** |
+| Brilho de lente | passou | — | Brilho, Diâmetro, Direcção, Desfoque, Crescimento, Maior, Mais comprido, Opacidade, Comprimento do caminho, Desfoque dos raios, Raios, Com raios, Anéis, Com anéis | passou | passou | vista | **passou** |
+| Círculo por pontos | passou | — | Mostrar o centro, Medir pelo, Cor, Diâmetro, Arrastar o terceiro ponto, Desenhar a partir do centro, Mostrar os raios, Medidas redondas, Quatro pontos certos, Tangente ao caminho de partida | passou | passou | vista | **passou** |
+| Círculo de curvatura | passou | — | Mostrar o raio, Raio constante, Distância de encaixe, Encaixar sem guias, Quatro pontos certos | passou | passou | vista | **passou** |
+| Pincel | passou | — | Fechar a menos de, Emendar a menos de, Suavidade do traço, Com preenchimento, Unir às pontas, Deixar escolhido | passou | passou | vista | **passou** |
+| Pincel de mancha | passou | — | Ângulo, Variar o ângulo, Variação do ângulo, Suavidade do traço, Deixar escolhido, Unir só ao que está escolhido, Arredondamento, Variar o arredondamento, Variação do arredondamento, Tamanho, Variar o tamanho, Variação do tamanho | passou | passou | vista | **passou** |
+| Desenhar formas à mão | passou | — | não tem | passou | passou | vista | **passou** |
+| Lápis | passou | — | Alt suaviza, Fechar a menos de, Emendar a menos de, Suavidade do traço, Com preenchimento, Unir às pontas, Deixar escolhido, Ajustar enquanto se desenha, Mostrar enquanto se faz | passou | passou | vista | **passou** |
+| Suavizar | passou | — | Suavidade do traço, Suavidade | passou | passou | vista | **passou** |
+| Borracha de caminho | passou | — | não tem | passou | passou | vista | **passou** |
+| Unir | passou | — | não tem | passou | passou | vista | **passou** |
+| Borracha | passou | — | Ângulo, Variar o ângulo, Variação do ângulo, Arredondamento, Variar o arredondamento, Variação do arredondamento, Tamanho, Variar o tamanho, Variação do tamanho | passou | passou | vista | **passou** |
+| Tesoura | passou | — | não tem | passou | passou | vista | **passou** |
+| Faca | passou | — | não tem | passou | passou | vista | **passou** |
+| Aparar nos cruzamentos | passou | — | Unir às pontas | passou | passou | vista | **passou** |
+| Espelhar e cortar | passou | — | Eixo, Ficar com o lado | passou | passou | vista | **passou** |
+| Corte em linha | passou | — | não tem | passou | passou | vista | **passou** |
+| Corte em rectângulo | passou | — | não tem | passou | passou | vista | **passou** |
+| Rodar | passou | Shift prende a 45 graus; Alt deixa uma cópia | não tem | passou | passou | vista | **passou** |
+| Reflectir | passou | — | não tem | passou | passou | vista | **passou** |
+| Escalar | passou | Shift mantém a proporção | não tem | passou | passou | vista | **passou** |
+| Inclinar | passou | — | não tem | passou | passou | vista | **passou** |
+| Remodelar | passou | — | não tem | passou | passou | vista | **passou** |
+| Largura do traço | passou | — | não tem | passou | passou | vista | **passou** |
+| Deformar | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Remoinho | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Encolher | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Inchar | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Recortes em concha | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Cristalizar | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Enrugar | passou | — | Mexer nos pontos, Mexer nas pegas de entrada, Mexer nas pegas de saída, Ângulo, Complexidade, Pormenor, Altura, Horizontal, Intensidade, Ritmo, Mostrar o pincel, Simplificar, Simplificar no fim, Usar a pressão da caneta, Vertical, Largura | passou | passou | vista | **passou** |
+| Transformação livre | passou | — | Manter as proporções, Modo | passou | passou | vista | **passou** |
+| Marioneta | passou | — | Alargar a malha, Mostrar a malha | passou | passou | vista | **passou** |
+| Construtor de formas | passou | Alt tira uma parte | Clicar no traço parte o caminho, Mostrar as amostras no cursor, Detectar falhas, Tamanho da falha, Cor do realce, Realçar o preenchimento, Realçar o traço, Contar os abertos como fechados, Ir buscar a cor a, Gesto | passou | passou | vista | **passou** |
+| Balde de pintura dinâmica | passou | — | Cor do realce, Mostrar as amostras no cursor, Realçar, Pintar os preenchimentos, Pintar os traços, Largura | passou | passou | vista | **passou** |
+| Preencher área | passou | — | Detectar falhas, Tamanho da falha, Contar os abertos como fechados | passou | passou | vista | **passou** |
+| Selecção de pintura dinâmica | passou | — | Cor do realce, Escolher preenchimentos, Escolher traços, Largura | passou | passou | vista | **passou** |
+| Grelha de perspectiva | passou | — | não tem | passou | passou | vista | **passou** |
+| Selecção em perspectiva | passou | — | não tem | passou | passou | vista | **passou** |
+| Malha | passou | — | não tem | passou | passou | vista | **passou** |
+| Gradiente | passou | — | não tem | passou | passou | vista | **passou** |
+| Conta-gotas | passou | — | não tem | passou | passou | vista | **passou** |
+| Medir | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Mistura | passou | — | não tem | passou | passou | vista | **passou** |
+| Objectos no caminho | passou | — | Rodar | passou | passou | vista | **passou** |
+| Cota | passou | — | Modo | passou | passou | vista | **passou** |
+| Ligação entre objectos | passou | — | Seta, Caminho | passou | passou | vista | **passou** |
+| Pulverizar símbolos | passou | — | Densidade, Diâmetro, Intensidade, Mostrar o pincel, Transparência, Juntar, Tamanho, Rodar, Tinta, Estilo, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Deslocar símbolos | passou | — | Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Juntar símbolos | passou | — | Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Tamanho dos símbolos | passou | — | Mudar a densidade, Densidade, Diâmetro, Intensidade, Método, Manter as proporções, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Rodar símbolos | passou | — | Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Tingir símbolos | passou | — | Cor, Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Transparência dos símbolos | passou | — | Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Estilo dos símbolos | passou | — | Densidade, Diâmetro, Intensidade, Método, Mostrar o pincel, Usar a pressão da caneta | passou | passou | vista | **passou** |
+| Gráfico de colunas | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de colunas empilhadas | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de barras | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de barras empilhadas | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de linhas | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de área | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de dispersão | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico circular | passou | — | não tem | passou | passou | vista | **passou** |
+| Gráfico de radar | passou | — | não tem | passou | passou | vista | **passou** |
+| Prancheta | passou | — | Levar o desenho com a prancheta, Escalar o desenho com a prancheta | passou | passou | vista | **passou** |
+| Fatia | passou | — | não tem | passou | passou | vista | **passou** |
+| Selecção de fatia | passou | — | não tem | passou | passou | vista | **passou** |
+| Mão | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Rodar a vista | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Mosaico de impressão | passou | — | não tem | passou | passou | vista | **passou** |
+| Zoom | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Apagar pontos de âncora | passou | — | Pressão da caneta, Tamanho, Tolerância | passou | passou | vista | **passou** |
+| Prolongar caminho | passou | — | Modo | passou | passou | vista | **passou** |
+| Medir e inspeccionar | passou | — | não tem | não se aplica | não se aplica | vista | **passou** |
+| Forma paramétrica | passou | — | Quantos, Altura, Tipo, Raio, Rotação, Fim da fatia, Fatia aberta, Início da fatia, Largura | passou | passou | vista | **passou** |
+| Cantos | passou | — | Tipo, Raio, Usar o último raio | passou | passou | vista | **passou** |
+| Deslizar ponto de âncora | passou | — | não tem | passou | passou | vista | **passou** |
+| Juntar arestas partilhadas | passou | — | Diâmetro, Mover as duas arestas, Tolerância | passou | passou | vista | **passou** |
+| Círculo tangente | passou | — | Juntar pontos aos caminhos, Guardar o último raio, Mostrar o centro, Cor, Mostrar os raios, Raio, Distância de encaixe, Encaixar sem guias | passou | passou | vista | **passou** |
+| Paralela | passou | — | Quantos, Apagar o original, Distância, Cantos, Mostrar enquanto se faz, Limite do bico | passou | passou | vista | **passou** |
+| Contornos sucessivos | passou | — | Cantos, Limite do bico | passou | passou | vista | **passou** |
+| Caixa 3D | passou | — | Rodar em X, Rodar em Y, Rodar em Z, Paralelas em X, Paralelas em Y, Paralelas em Z | passou | passou | vista | **passou** |
 <!-- /vetor:tabela -->
+
+**Resposta à mão (Windows, 29/12/2026):** a arrastar um objecto entre 300, com a tela de 950 × 717, cada movimento demora 5,4 ms pela
+memória partilhada e 26,3 ms sem ela (o valor do meio de 60 movimentos, na máquina de testes do GitHub).
 
 **O resto, provado da mesma maneira:** os comandos dos menus, os efeitos, as opções de cada ferramenta e os botões dos painéis (cada um
 tem de mudar alguma coisa, sem erro); abrir e exportar SVG, PDF, AI, EPS e PNG e voltar a abri-los; PDF com sangria, marcas de corte e
