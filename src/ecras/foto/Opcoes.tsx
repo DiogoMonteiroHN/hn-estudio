@@ -16,6 +16,14 @@ import type { Documento, Passo } from "./tipos";
 import { fazer } from "./trabalho";
 import type { ComandosDaTela } from "./Tela";
 
+/** Um menu que abre debaixo do botão dele e, perto da borda, chega-se para dentro em vez de sair do ecrã. */
+const caberNoEcra = (e: HTMLElement | null) => {
+  if (!e) return;
+  e.style.marginLeft = "";
+  const fora = e.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+  if (fora > 0) e.style.marginLeft = `${-fora}px`;
+};
+
 export function Opcoes({ doc, fontes, daMarca, comandos }: { doc: Documento; fontes: string[]; daMarca: CorDaMarca[]; comandos: { current: ComandosDaTela | null } }) {
   const { t } = useLingua();
   const mesa = useMesa();
@@ -89,7 +97,7 @@ export function Opcoes({ doc, fontes, daMarca, comandos }: { doc: Documento; fon
       {(escondidas.length > 0 || comDinamica) && (
         <div className="foto-mais-op">
           <BotaoIc n="ajustes" nome={t("f.mais_opcoes")} aria-expanded={mais} onClick={() => setMais(!mais)} />
-          {mais && <><div className="foto-fora" onPointerDown={() => setMais(false)} /><div className="foto-menu foto-menu-op" role="dialog" aria-label={t("f.mais_opcoes")} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setMais(false))}>{escondidas.map(campo)}{comDinamica && <Dinamica />}</div></>}
+          {mais && <><div className="foto-fora" onPointerDown={() => setMais(false)} /><div ref={caberNoEcra} className="foto-menu foto-menu-op" role="dialog" aria-label={t("f.mais_opcoes")} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setMais(false))}>{escondidas.map(campo)}{comDinamica && <Dinamica />}</div></>}
         </div>
       )}
       {def.cor && !doc.alvoMascara && !doc.mascaraRapida && <EscolherCor nome={t("f.cor")} cor={mesa.frente} daMarca={daMarca} onMudar={(c) => mudarMesa({ frente: c.toUpperCase() })} />}
@@ -148,7 +156,7 @@ function Biblioteca({ o, livros, valor, cores, mudar }: { o: Extract<Opcao, { t:
       {aberta && (
         <>
           <div className="foto-fora" onPointerDown={() => setAberta(false)} />
-          <div className="foto-menu foto-menu-op foto-degrades" role="dialog" aria-label={t(o.nome)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAberta(false))}>
+          <div ref={caberNoEcra} className="foto-menu foto-menu-op foto-degrades" role="dialog" aria-label={t(o.nome)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setAberta(false))}>
             {livros.degrades.map((g) => (
               <section key={g.grupo}><h3>{nomeDaBiblioteca(g.grupo)}</h3><div>
                 {g.itens.map((d) => <button key={d.name} type="button" className="foto-degrade" title={nomeDaBiblioteca(d.name)} aria-label={nomeDaBiblioteca(d.name)} aria-pressed={valor === d.name} data-valor={d.name} style={{ backgroundImage: pintura(d, cores.frente, cores.fundo) }} onClick={() => { mudar(d.name === "Foreground to Background" ? null : d.name); setAberta(false); }} />)}
