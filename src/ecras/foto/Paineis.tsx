@@ -4,7 +4,7 @@ import { useLingua } from "../../lingua/lingua";
 import type { Chave } from "../../lingua/textos";
 import { Botao } from "../base/componentes";
 import type { CorDaMarca } from "../capa/marca";
-import { ACCOES } from "./accoes";
+import { ACCOES, nomeLivre } from "./accoes";
 import { AJUSTES } from "./ajustes";
 import { BotaoIc } from "./campos";
 import { EFEITOS } from "./efeitos";
@@ -32,10 +32,10 @@ export function Amostras({ daMarca, comMarca }: { daMarca: CorDaMarca[]; comMarc
     setMinhas(c);
     try { localStorage.setItem(ONDE, JSON.stringify(c)); } catch { /* sem sítio para guardar, ficam até fechar */ }
   };
-  const botao = (hex: string, nome: string, tirar?: () => void) => (
+  const botao = (hex: string, nome: string) => (
     <button
       key={hex + nome} type="button" title={nome} aria-label={nome} aria-pressed={frente === hex} style={{ background: hex }} data-cor={hex}
-      onClick={(e) => mudarMesa(e.altKey ? { fundo: hex } : { frente: hex })} onKeyDown={(e) => { if (tirar && e.key === "Delete") { e.stopPropagation(); tirar(); } }}
+      onClick={(e) => mudarMesa(e.altKey ? { fundo: hex } : { frente: hex })}
     />
   );
   return (
@@ -44,8 +44,8 @@ export function Amostras({ daMarca, comMarca }: { daMarca: CorDaMarca[]; comMarc
       <div className="foto-amostras">{daMarca.map((c) => botao(c.hex.toUpperCase(), c.nome))}</div>
       {!comMarca && <p className="mut pequeno sem-espaco">{t("f.am.sem_marca")}</p>}
       <b>{t("f.am.minhas")}</b>
-      <div className="foto-amostras">{minhas.map((c) => botao(c, c, () => guardar(minhas.filter((x) => x !== c))))}</div>
-      <div className="foto-linha"><Botao disabled={minhas.includes(frente)} onClick={() => guardar([...minhas, frente].slice(-60))}>{t("f.am.guardar")}</Botao></div>
+      <div className="foto-amostras">{minhas.map((c) => botao(c, c))}</div>
+      <div className="foto-linha"><Botao disabled={minhas.includes(frente)} onClick={() => guardar([...minhas, frente].slice(-60))}>{t("f.am.guardar")}</Botao><Botao disabled={!minhas.includes(frente)} onClick={() => guardar(minhas.filter((x) => x !== frente))}>{t("f.apagar")}</Botao></div>
       <p className="mut pequeno sem-espaco">{t("f.am.como")}</p>
     </section>
   );
@@ -72,15 +72,15 @@ export function Canais({ doc }: { doc: Documento }) {
       <ul className="foto-lista" role="listbox" aria-label={t("f.pn.canais")}>
         {linha("composite", t("f.cn.tudo"), c.compositeVisible, /composite/i.test(alvo))}
         {c.colors.map((x) => { const id = x.name.toLowerCase(); return linha(id, NATIVOS[id] ? t(NATIVOS[id]) : x.name, x.visible, c.target?.kind !== "alpha" && !/composite/i.test(alvo) && new RegExp(`"${x.name}"`, "i").test(alvo)); })}
-        {alfas.map((x) => linha(x.name, x.name, x.visible, c.target?.kind === "alpha" && c.target.index === x.index, (
+        {alfas.map((x) => linha(x.index, x.name, x.visible, c.target?.kind === "alpha" && c.target.index === x.index, (
           <>
-            <BotaoIc n="sel_rect" nome={t("f.cn.carregar")} onClick={() => void fazer({ id: "select.loadSelection", params: { channel: x.name } })} />
-            <BotaoIc n="lixo" nome={`${t("f.apagar")}: ${x.name}`} onClick={() => void fazer({ id: "channel.delete", params: { channel: x.name } })} />
+            <BotaoIc n="sel_rect" nome={t("f.cn.carregar")} onClick={() => void fazer({ id: "select.loadSelection", params: { channel: x.index } })} />
+            <BotaoIc n="lixo" nome={`${t("f.apagar")}: ${x.name}`} onClick={() => void fazer({ id: "channel.delete", params: { channel: x.index } })} />
           </>
         )))}
       </ul>
       {!alfas.length && <p className="mut pequeno sem-espaco">{t("f.cn.nenhum")}</p>}
-      <footer><Botao disabled={!doc.seleccao} onClick={() => void fazer({ id: "select.saveSelection", params: { name: `${t("f.ac.re.seleccao")} ${alfas.length + 1}` } })}>{t("f.cn.guardar")}</Botao></footer>
+      <footer><Botao disabled={!doc.seleccao} onClick={() => void fazer({ id: "select.saveSelection", params: { name: nomeLivre(alfas.map((x) => x.name), (i) => `${t("f.ac.re.seleccao")} ${i}`) } })}>{t("f.cn.guardar")}</Botao></footer>
     </section>
   );
 }
@@ -112,7 +112,7 @@ export function Caminhos({ doc }: { doc: Documento }) {
           {passo("f.cam.forma", "path.toShape", { fill: frente })}
           {passo("f.cm.encher", "path.fill", { color: frente }, !activa)}
           {passo("f.cm.tracar", "path.stroke", { tool: "brush", color: frente, size: Math.max(1, Number(mesaAgora().valores.pincel?.tamanho ?? 8)) }, !activa)}
-          {escolhido === "work" ? passo("f.cm.guardar", "path.rename", { to: t("f.cm.nome", { n: doc.caminhos.length + 1 }) })
+          {escolhido === "work" ? passo("f.cm.guardar", "path.rename", { to: nomeLivre(doc.caminhos, (n) => t("f.cm.nome", { n })) })
             : <Botao onClick={() => void motorMostrar(escolhido)}>{t("f.cm.usar")}</Botao>}
         </footer>
       )}

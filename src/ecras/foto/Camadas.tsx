@@ -71,9 +71,9 @@ export function Camadas({ doc, marca, porImagem, porLogotipo }: {
   }
 
   /** Um efeito ou um filtro da camada: liga-se, regula-se outra vez e tira-se. */
-  const extra = (chave: string, nome: string, visivel: boolean, ligar: Passo, editar: (() => void) | null, tirar: Passo) => (
+  const extra = (chave: string, nome: string, visivel: boolean, ligar: Passo[], editar: (() => void) | null, tirar: Passo) => (
     <li key={chave} data-extra={chave} className={visivel ? "" : "escondida"}>
-      <BotaoIc n={visivel ? "olho" : "olho_fechado"} nome={t("f.fx.ligar", { nome })} onClick={() => void fazer(ligar)} />
+      <BotaoIc n={visivel ? "olho" : "olho_fechado"} nome={t("f.fx.ligar", { nome })} onClick={() => void fazer(...ligar)} />
       <button type="button" className="foto-extra-nome" disabled={!editar} title={editar ? t("f.fx.editar", { nome }) : undefined} onClick={() => editar?.()}>{nome}</button>
       <BotaoIc n="fechar" nome={`${t("f.apagar")}: ${nome}`} onClick={() => void fazer(tirar)} />
     </li>
@@ -111,13 +111,17 @@ export function Camadas({ doc, marca, porImagem, porLogotipo }: {
         <ul className="foto-extras" style={{ paddingLeft: 30 + nivel * 16 }}>
           {c.filtros?.map((f, i) => {
             const nome = t(filtroDe(f.command)?.nome ?? "f.tipo.filtro");
-            return extra(`f${i}`, nome, f.visible, { id: "layer.smartFilter.setVisible", params: { layer: c.id, index: i, visible: !f.visible } }, filtroDe(f.command)?.campos.length ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirFiltro(c.id, i, f.command, f.params)) : null, { id: "layer.smartFilter.delete", params: { layer: c.id, index: i } });
+            return extra(`f${i}`, nome, f.visible, [{ id: "layer.smartFilter.setVisible", params: { layer: c.id, index: i, visible: !f.visible } }], filtroDe(f.command)?.campos.length ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirFiltro(c.id, i, f.command, f.params)) : null, { id: "layer.smartFilter.delete", params: { layer: c.id, index: i } });
           }).reverse()}
           {c.efeitos?.lista.map((e, i) => {
             const [tipo, dados] = Object.entries(e)[0];
             const def = efeitoDoTipo(tipo);
             const visivel = ((dados.common as { enabled?: boolean } | undefined)?.enabled ?? (dados.enabled as boolean | undefined) ?? true) && c.efeitos!.ligados;
-            return extra(`e${i}`, def ? t(def.nome) : tipo, visivel, { id: "layer.setEffectsVisible", params: { layer: c.id, index: i, visible: !visivel } }, def ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirEfeitos(def.id)) : null, { id: "layer.layerStyle.clear", params: { layer: c.id, effect: i } });
+            return extra(`e${i}`, def ? t(def.nome) : tipo, visivel, [
+              // Num PSD os efeitos podem vir desligados todos juntos: ligar um é ligar também esse interruptor.
+              ...(c.efeitos!.ligados ? [] : [{ id: "layer.setEffectsVisible", params: { layer: c.id, visible: true } }]),
+              { id: "layer.setEffectsVisible", params: { layer: c.id, index: i, visible: !visivel } },
+            ], def ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirEfeitos(def.id)) : null, { id: "layer.layerStyle.clear", params: { layer: c.id, effect: i } });
           })}
         </ul>
       )}

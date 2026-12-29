@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
 import { CASOS as DAS_FERRAMENTAS, ensaiarFerramentas, gerarAmostra } from "./foto-ferramentas.mjs";
 import { DOS_MENUS } from "./foto-menus.mjs";
+import { DOS_PAINEIS } from "./foto-paineis.mjs";
 
-const CASOS = { ...DAS_FERRAMENTAS, ...DOS_MENUS };
+const CASOS = { ...DAS_FERRAMENTAS, ...DOS_MENUS, ...DOS_PAINEIS };
 const [parte, partes] = (process.env.HN_PARTE ?? "1/1").split("/").map(Number);
 const previstas = process.env.HN_SO?.split(",") ?? Object.keys(CASOS).filter((_, i) => i % partes === parte - 1);
 

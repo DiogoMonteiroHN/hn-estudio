@@ -125,7 +125,7 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
   await servidor.listen();
   const endereco = servidor.resolvedUrls.local[0];
   const browser = await chromium.launch();
-  const pagina = await browser.newPage({ viewport: { width: largura, height: altura } });
+  const pagina = await browser.newPage({ viewport: { width: largura, height: altura + 1 } });
   await pagina.addInitScript(() => {
     let n = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -166,6 +166,7 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { CASOS, ensaiarFerramentas, gerarAmostra } = await import("./foto-ferramentas.mjs");
   const { DOS_MENUS } = await import("./foto-menus.mjs");
+  const { DOS_PAINEIS } = await import("./foto-paineis.mjs");
   const valor = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
   const pasta = process.env.HN_PASTA;
   const capturas = valor("--capturas") ?? pasta;
@@ -175,10 +176,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   chmodSync(b.ganchos.foto, 0o666);
   const daConsola = [];
   b.pagina.on("console", (m) => m.type() === "error" && daConsola.push(m.text()));
-  b.pagina.on("pageerror", (e) => daConsola.push(String(e)));
+  b.pagina.on("pageerror", (e) => daConsola.push(String(e.stack ?? e).split("\n").slice(0, 4).join(" ")));
   await b.pagina.waitForTimeout(500);
   const linhas = await ensaiarFerramentas(b.mao, {
-    casos: { ...CASOS, ...DOS_MENUS },
+    casos: { ...CASOS, ...DOS_MENUS, ...DOS_PAINEIS },
     capturas, so: valor("--so")?.split(",") ?? null, erros: async () => daConsola.splice(0),
     dizer: (l) => console.log(`${l.falhas.length ? "FALHOU" : "passou"} ${l.ferramenta} (${l.ms} ms)${l.falhas.map((x) => `\n    ${x}`).join("")}`),
   });

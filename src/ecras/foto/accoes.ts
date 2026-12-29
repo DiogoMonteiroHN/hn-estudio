@@ -41,7 +41,7 @@ export interface Menu { id: string; nome: Chave; itens: Entrada[] }
 
 const n = (k: string, nome: Chave, min: number, max: number, base = 0, un = "", passo = 1): Campo => ({ t: "barra", k, nome, min, max, base, un, passo });
 const s = (k: string, nome: Chave, base: boolean): Campo => ({ t: "sim", k, nome, base });
-const l = (k: string, nome: Chave, base: string, itens: [string, Chave | null][]): Campo => ({ t: "lista", k, nome, base, itens });
+const l = (k: string, nome: Chave, base: string, itens: [string, Chave | null, string?][]): Campo => ({ t: "lista", k, nome, base, itens });
 const cor = (k: string, base: string): Campo => ({ t: "cor", k, nome: "f.cor", base });
 const MISTURA = l("mode", "f.mistura", "Normal", MISTURAS.map((m) => [m.id, m.nome]));
 const OPA = n("opacity", "f.opacidade", 1, 100, 100, "%");
@@ -60,6 +60,13 @@ const semMascara = (x: Situacao) => !!x.a && x.a.mascara === null && !x.a.fundo;
 const comVectorial = (x: Situacao) => !!x.a?.mascaraVectorial;
 const estilizavel = (x: Situacao) => !!x.a && !x.a.fundo && !["ajuste", "filtro"].includes(x.a.tipo);
 const alfas = (x: Situacao) => (x.doc.canais?.alpha ?? []).filter((c) => c.name !== "Quick Mask");
+
+/** O primeiro «Selecção 1», «Caminho 2»… que ainda não existe: contar os que há repetia nomes depois de se apagar um. */
+export function nomeLivre(ha: string[], nome: (n: number) => string): string {
+  let i = 1;
+  while (ha.includes(nome(i))) i++;
+  return nome(i);
+}
 
 const a = (id: string, nome: Chave, m: Partial<Accao> = {}): Accao => ({ id, nome, ...m });
 
@@ -220,10 +227,12 @@ const SELECCIONAR: Entrada[] = [
   a("select.editInQuickMaskMode", "f.mascara_rapida", { ligada: (x) => x.doc.mascaraRapida }),
   a("select.toWorkPath", "f.ac.sel_caminho", { pode: seleccao, campos: [n("tolerance", "f.op.ajuste_curva", 0.5, 10, 2, "px", 0.5)] }),
   null,
-  a("select.saveSelection", "f.ac.guardar_sel", { semPrevia: true, pode: seleccao, campos: (x) => [{ t: "texto", k: "name", nome: "f.ac.nome", base: `${x.nome("f.ac.re.seleccao")} ${alfas(x).length + 1}` }] }),
+  a("select.saveSelection", "f.ac.guardar_sel", { semPrevia: true, pode: seleccao, campos: (x) => [{ t: "texto", k: "name", nome: "f.ac.nome", base: nomeLivre(alfas(x).map((c) => c.name), (i) => `${x.nome("f.ac.re.seleccao")} ${i}`) }] }),
   a("select.loadSelection", "f.ac.carregar_sel", {
     pode: (x) => alfas(x).length > 0,
-    campos: (x) => [l("channel", "f.ac.re.seleccao", alfas(x)[0]?.name ?? "", alfas(x).map((c) => [c.name, null])), l("operation", "f.op.operacao_sel", "new", [["new", "f.op.nova"], ["add", "f.op.somar"], ["subtract", "f.op.tirar"], ["intersect", "f.op.cruzar"]]), s("invert", "f.sel.inverter", false)],
+    campos: (x) => [l("channel", "f.ac.re.seleccao", String(alfas(x)[0]?.index ?? 0), alfas(x).map((c) => [String(c.index), null, c.name])), l("operation", "f.op.operacao_sel", "new", [["new", "f.op.nova"], ["add", "f.op.somar"], ["subtract", "f.op.tirar"], ["intersect", "f.op.cruzar"]]), s("invert", "f.sel.inverter", false)],
+    // Pelo número: dois canais podem ter o mesmo nome.
+    passos: (v) => [{ id: "select.loadSelection", params: { ...v, channel: Number(v.channel) } }],
   }),
 ];
 

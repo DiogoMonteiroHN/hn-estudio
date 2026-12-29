@@ -31,7 +31,7 @@ import { Amostras, Caminhos, Canais, Historico } from "./Paineis";
 import { Painel } from "./Painel";
 import { Histograma } from "./Quadros";
 import { Tela, type ComandosDaTela } from "./Tela";
-import { calarAvisos, calarErro, colocar, colocarBytes, desfazer, emCurso, fazer, fotoAgora, guardarJa, novoGesto, previa, reabrir, refazer, useFoto } from "./trabalho";
+import { calarAvisos, calarErro, colocar, colocarBytes, desfazer, emCurso, fazer, fotoAgora, guardarJa, novoGesto, previa, reabrir, refazer, sair, useFoto } from "./trabalho";
 import "./foto.css";
 
 export const IMAGENS = ["jpg", "jpeg", "png", "webp", "psd", "psb"];
@@ -41,6 +41,9 @@ window.__hnFoto = () => ({ doc: fotoAgora().doc, guardado: fotoAgora().guardado,
 
 const EM_CIMA = ["propriedades", "amostras", "histograma"] as const;
 const EM_BAIXO = ["camadas", "canais", "caminhos", "historico"] as const;
+
+/** O que só muda a vista não fecha o que está a meio: aproxima-se para acertar o recorte. */
+const SO_DE_VER = ["aproximar", "afastar", "ajustar", "igual", "vista_direita", "reguas", "guias", "grelha", "encaixe"];
 
 export function Editor() {
   const { t } = useLingua();
@@ -111,7 +114,7 @@ function Aberto() {
 
   useEffect(() => {
     motor.fontes().then(({ families }) => setFontes([...new Set(["Montserrat", ...families])]), () => undefined);
-    return () => void guardarJa(); // sair do ecrã grava já
+    return () => void sair(); // sair do ecrã grava já
   }, []);
   useEffect(() => {
     if (!dica) return;
@@ -138,7 +141,8 @@ function Aberto() {
   /** O que os menus e as teclas mandam: o que é do ecrã faz-se aqui, o resto vai para o motor ou abre a janela dele. */
   const executar = (x: Accao) => {
     if (mesaAgora().accao || (x.pode && !x.pode(situacao()))) return;
-    if (haPorAplicar()) void aplicar();
+    // O recorte ou a transformação a meio fecham-se primeiro; recusados, fica tudo como está. Só depois se olha para a imagem.
+    if (haPorAplicar() && !SO_DE_VER.includes(x.id)) return void aplicar().then(() => setTimeout(() => !haPorAplicar() && executarAgora.current(x)));
     const m = mesaAgora();
     const doEcra: Record<string, () => unknown> = {
       transformar: () => comecarTransformar(), deformar: () => comecarTransformar(true), duplicar: () => activa && (doc.seleccao && activa.tipo === "pixeis" ? fazer({ id: "layer.new.layerViaCopy" }) : duplicar(activa, t)),
@@ -150,6 +154,8 @@ function Aberto() {
     if (["edit.copy", "edit.copyMerged", "edit.cut"].includes(x.id)) return copiarCom(x.id);
     abrirAccao(x);
   };
+  const executarAgora = useRef(executar);
+  executarAgora.current = executar;
   // O que se copia daqui fica no motor. Escreve-se também na área de transferência, para um Ctrl+V a seguir saber que o último foi este.
   const aCopiar = useRef("edit.copy");
   const copiarCom = (id: string) => {
@@ -176,15 +182,23 @@ function Aberto() {
       e.preventDefault();
       e.clipboardData?.setData("text/plain", "HN Estúdio");
       const id = e.type === "cut" ? "edit.cut" : aCopiar.current;
-      void fazer({ id }).then((r) => r && mudarMesa({ copiado: true }));
+      void (async () => {
+        if (haPorAplicar()) await aplicar();
+        if (!haPorAplicar() && (await fazer({ id }))) mudarMesa({ copiado: true });
+      })();
     };
     const colar = (e: ClipboardEvent) => {
       // Numa caixa de escrita cola-se o texto: o Excel e o PowerPoint copiam também uma imagem dele.
       if (noutroSitio(e)) return;
       const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
       e.preventDefault();
-      if (!f) return void (mesaAgora().copiado ? fazer({ id: "edit.paste" }) : setDica("f.ac.nada_copiado"));
-      void f.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), f.type.slice(6), nomeDaColada.current));
+      if (!f && !mesaAgora().copiado) return setDica("f.ac.nada_copiado");
+      void (async () => {
+        if (haPorAplicar()) await aplicar();
+        if (haPorAplicar()) return;
+        if (!f) await fazer({ id: "edit.paste" });
+        else await colocarBytes(new Uint8Array(await f.arrayBuffer()), f.type.slice(6), nomeDaColada.current);
+      })();
     };
     window.addEventListener("paste", colar);
     window.addEventListener("copy", copiar);
@@ -311,8 +325,8 @@ function Aberto() {
           <button type="button" className="foto-ic foto-zoom-valor" title={t("f.ajustar_ao_ecra")} onClick={() => comandos.current?.ajustar()}>{Math.round(zoom * 100)}%</button>
           <button type="button" className="foto-ic" aria-label={t("f.aproximar")} title={t("f.aproximar")} onClick={() => comandos.current?.aproximar(1.25)}>+</button>
         </div>
-        <Botao onClick={() => setJanela("exportar")}>{t("f.exportar")}</Botao>
-        {dados.peca && <Botao variante="principal" disabled={!quem} title={quem ? undefined : t("f.ent.sem_hub")} onClick={() => setJanela("entregar")}>{t("f.entregar")}</Botao>}
+        <Botao disabled={comJanela} onClick={() => setJanela("exportar")}>{t("f.exportar")}</Botao>
+        {dados.peca && <Botao variante="principal" disabled={!quem || comJanela} title={quem ? undefined : t("f.ent.sem_hub")} onClick={() => setJanela("entregar")}>{t("f.entregar")}</Botao>}
       </header>
 
       <Opcoes doc={doc} fontes={fontes} daMarca={daMarca} comandos={comandos} />

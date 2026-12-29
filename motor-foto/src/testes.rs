@@ -632,3 +632,66 @@ fn passar_a_linhas_com_a_caixa_crescida_nao_perde_texto() {
     assert_eq!(c["texto"]["texto"].as_str().unwrap().split_whitespace().collect::<Vec<_>>().join(" "), frase);
     assert!(c["limites"][0].as_i64().unwrap().abs_diff(203) < 3 && c["limites"][1].as_i64().unwrap().abs_diff(43) < 3, "saiu do sítio: {}", c["limites"]);
 }
+
+#[test]
+fn os_canais_escondidos_nao_se_veem_e_a_exportacao_nao_muda() {
+    let mut b = Banco::com(40, 40, "#c86432");
+    b.fazer("select.rect", json!({"x": 0, "y": 0, "width": 20, "height": 40}));
+    b.fazer("select.saveSelection", json!({"name": "metade"}));
+    b.fazer("select.deselect", json!({}));
+    let r = b.fazer("channel.setVisible", json!({"channel": "red", "visible": false}));
+    assert!(r["dano"].is_null(), "a imagem toda tem de se desenhar outra vez: {}", r["dano"]);
+    assert_eq!(b.pixel(5, 5), [0, 100, 50, 255]);
+    b.fazer("channel.target", json!({"channel": "green"}));
+    assert_eq!(b.pixel(5, 5), [100, 100, 100, 255]);
+    b.fazer("channel.target", json!({"channel": 0}));
+    assert_eq!((b.pixel(5, 5), b.pixel(35, 5)), ([255; 4], [0, 0, 0, 255]));
+    let f = b.em("s.png");
+    b.pedir(json!({"pedido": "exportar", "caminho": f, "largura": 40, "altura": 40}));
+    b.fazer("channel.target", json!({"channel": "composite"}));
+    b.fazer("channel.setVisible", json!({"channel": 0, "visible": true}));
+    assert_eq!((b.pixel(5, 5), b.pixel(35, 5)), ([200, 100, 50, 255], [228, 50, 25, 255]));
+    b.pedir(json!({"pedido": "abrir", "caminho": f}));
+    assert_eq!(b.pixel(5, 5), [200, 100, 50, 255]);
+}
+
+#[test]
+fn o_que_nasce_sem_nome_fica_na_lingua_do_ecra_e_num_so_passo() {
+    let mut b = Banco::com(40, 40, "#c86432");
+    let nomes = json!({"Layer": "Imagem", "copy": "{nome} (cópia)", "Background": "Fundo"});
+    b.fazer("select.rect", json!({"x": 0, "y": 0, "width": 20, "height": 40}));
+    let quantos = |b: &mut Banco| b.estado()["historico"]["agora"].as_u64();
+    let antes = quantos(&mut b);
+    let e = b.pedir(json!({"pedido": "fazer", "passos": [{"id": "layer.stampVisible"}], "nomes": nomes}))["estado"].clone();
+    assert_eq!(e["camadas"][0]["nome"], "Imagem 1");
+    assert_eq!(quantos(&mut b), antes.map(|n| n + 1));
+    // O que a pessoa escreveu fica como ela escreveu.
+    let e = b.pedir(json!({"pedido": "fazer", "passos": [{"id": "layer.setProps", "params": {"name": "Layer 1"}}], "nomes": nomes}))["estado"].clone();
+    assert_eq!(e["camadas"][0]["nome"], "Layer 1");
+    b.pedir(json!({"pedido": "desfazer"}));
+    b.pedir(json!({"pedido": "desfazer"}));
+    assert_eq!(b.estado()["camadas"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn o_que_uma_janela_so_mostrava_nao_vai_para_o_disco() {
+    for (aceite, espera) in [(false, 1), (true, 2)] {
+        let mut b = Banco::com(32, 32, "#ffffff");
+        let c = b.em("a.hnfoto");
+        b.pedir(json!({"pedido": "guardar", "caminho": c}));
+        b.pedir(json!({"pedido": "fazer", "previa": "janela#1", "passos": [{"id": "layer.new.layer"}]}));
+        if aceite {
+            b.pedir(json!({"pedido": "aceitar", "previa": "janela#1"}));
+        }
+        b.m.ultima_vontade();
+        let v = b.pedir(json!({"pedido": "abrir", "caminho": c}));
+        assert_eq!(v["estado"]["camadas"].as_array().map(Vec::len), Some(espera));
+    }
+}
+
+#[test]
+fn uma_camada_de_texto_fica_com_o_nome_do_que_se_escreveu() {
+    let mut b = Banco::com(32, 32, "#ffffff");
+    let e = b.pedir(json!({"pedido": "fazer", "passos": [{"id": "type.create", "params": {"text": "Shape", "x": 2, "y": 20, "size": 10}}], "nomes": {"Shape": "Forma"}}))["estado"].clone();
+    assert_eq!(e["camadas"][0]["nome"], "Shape");
+}

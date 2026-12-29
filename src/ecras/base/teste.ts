@@ -22,7 +22,7 @@ export function recolherErros() {
     erros.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(" "));
     original(...args);
   };
-  window.addEventListener("error", (e) => erros.push(`erro: ${e.message}`));
+  window.addEventListener("error", (e) => erros.push(`erro: ${e.message} ${String((e.error as Error | undefined)?.stack ?? "").split("\n").slice(1, 4).join(" ")}`));
   window.addEventListener("unhandledrejection", (e) => erros.push(`promessa rejeitada: ${String(e.reason)}`));
 }
 

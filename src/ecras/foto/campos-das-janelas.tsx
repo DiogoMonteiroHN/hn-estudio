@@ -14,7 +14,8 @@ export type Campo = { k: string; nome: Chave; quando?: (v: Valores) => boolean }
   | { t: "barra"; min: number; max: number; passo?: number; un?: string; base: number }
   /** `leva`: o que muda ao mesmo tempo, quando o visto troca o que os outros campos querem dizer. */
   | { t: "sim"; base: boolean; leva?: (sim: boolean) => Valores }
-  | { t: "lista"; base: string; itens: [string, Chave | null][] }
+  /** O terceiro é um nome que não se traduz: o que a pessoa lhe deu. */
+  | { t: "lista"; base: string; itens: [string, Chave | null, string?][] }
   | { t: "cor"; base: string }
   | { t: "texto"; base: string }
   | { t: "degrade"; base: Paragem[] }
@@ -50,7 +51,7 @@ export function Campos({ campos, valores, daMarca, mudar, agora = () => valores 
           case "sim":
             return <label key={c.k} className="foto-visto" data-opcao={c.k}><input type="checkbox" checked={!!x} onChange={(e) => mudar({ ...por(agora(), c.k, e.target.checked), ...c.leva?.(e.target.checked) }, novoGesto(c.k))} />{t(c.nome)}</label>;
           case "lista":
-            return <label key={c.k} className="foto-campo"><span>{t(c.nome)}</span><select data-opcao={c.k} value={String(x)} onChange={(e) => vai(e.target.value)}>{c.itens.map(([id, nome]) => <option key={id} value={id}>{nome ? t(nome) : id}</option>)}</select></label>;
+            return <label key={c.k} className="foto-campo"><span>{t(c.nome)}</span><select data-opcao={c.k} value={String(x)} onChange={(e) => vai(e.target.value)}>{c.itens.map(([id, nome, dado]) => <option key={id} value={id}>{nome ? t(nome) : dado ?? id}</option>)}</select></label>;
           case "cor":
             return <div key={c.k} data-opcao={c.k}><EscolherCor nome={t(c.nome)} cor={String(x)} daMarca={daMarca} onMudar={vai} /></div>;
           case "texto":

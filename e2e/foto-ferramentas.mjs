@@ -219,6 +219,9 @@ function fazerMaos(mao, { capturas }) {
     await k.espera(() => js(() => { const f = window.__hnFoto?.(); return !!document.querySelector("canvas.foto-imagem")?.width && f?.doc?.largura === 600 && f.doc.camadas.length === 1 && !f.ocupado; }), "a imagem de ensaio não abriu", 40_000);
     await js(naPagina);
     await k.sossego();
+    // Pequenas diferenças de altura da janela não podem pôr a imagem a meio de um píxel.
+    const [x, y] = await k.ecra(0, 0);
+    k.certo(Math.abs(x - Math.round(x)) < 0.01 && Math.abs(y - Math.round(y)) < 0.01, `a imagem está a meio de um píxel: ${x}, ${y}`);
   };
   k.gravarEReabrir = async () => {
     await k.sossego();
@@ -509,10 +512,10 @@ export const CASOS = {
     extra: async (k) => { await k.opcao("opacidade", 50); await k.clicar(120, 120); await k.tirar("a"); const c = await k.px("a", 120, 120); k.certo(!perto(c, ROSA, 20), `a 50% deu ${c}`); },
   },
   gradiente: {
-    gesto: async (k) => { await k.corDaFrente("#000000"); await k.arrastar([[0, 200], [600, 200]], { teclas: ["Shift"] }); },
+    gesto: async (k) => { await k.tecla("d"); await k.arrastar([[0, 200], [600, 200]], { teclas: ["Shift"] }); },
     confere: async (k) => { const [a, b, c] = [luz(await k.px("depois", 10, 200)), luz(await k.px("depois", 300, 200)), luz(await k.px("depois", 590, 200))]; k.certo(a < 20 && b > 80 && b < 175 && c > 235, `da esquerda para a direita: ${a}, ${b}, ${c}`); },
     extra: async (k) => {
-      await k.corDaFrente("#000000"); await k.opcoes({ estilo: "radial", inverter: true }); await k.arrastar([[300, 225], [300, 25]]); await k.tirar("a"); k.certo(luz(await k.px("a", 300, 225)) > 235 && luz(await k.px("a", 300, 30)) < 30, "radial ao contrário: claro ao centro");
+      await k.tecla("d"); await k.opcoes({ estilo: "radial", inverter: true }); await k.arrastar([[300, 225], [300, 25]]); await k.tirar("a"); k.certo(luz(await k.px("a", 300, 225)) > 235 && luz(await k.px("a", 300, 30)) < 30, "radial ao contrário: claro ao centro");
       await k.opcoes({ estilo: "linear", inverter: false, degrade: "Red_01" }); await k.arrastar([[0, 200], [600, 200]]); await k.tirar("b"); const c = await k.px("b", 300, 200); k.certo(c[0] > c[2] && c[0] - Math.min(c[1], c[2]) > 20, `o degradê da biblioteca não é vermelho: ${c}`);
     },
   },
@@ -691,6 +694,9 @@ export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dize
       await estado("depois");
       await k.captura(linha.captura);
       await c.confere(k);
+      // Uma camada que nasce com o nome de fábrica do motor aparece em inglês no ecrã.
+      const alheios = (function nomes(l) { return l.flatMap((x) => [x.nome, ...nomes(x.filhos ?? [])]); })((await k.doc()).camadas).filter((n) => /\b(Layer|Group|Shape|copy|Artboard|Frame|Background|Fill|Merged|Smart|Rectangle|Ellipse|Adjustment)\b/.test(n));
+      k.certo(!alheios.length, `camadas com nome em inglês: ${alheios.join(", ")}`);
     });
     if (feito && !c.soVista) {
       const feitos = ((await k.doc()).historico?.agora ?? 0) - k.passosAntes;

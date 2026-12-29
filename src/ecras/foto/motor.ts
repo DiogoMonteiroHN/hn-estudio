@@ -61,11 +61,14 @@ export const motor = {
   novo: (p: { largura: number; altura: number; cor: string | null; nome: string; nomeDoFundo: string }) => pedir<Resposta>({ pedido: "novo", ...p }),
   abrir: (caminho: string, nomeDaCamada: string) => pedir<Resposta<{ avisos: Aviso[] }>>({ pedido: "abrir", caminho, nomeDaCamada }),
   estado: () => pedir<Resposta>({ pedido: "estado" }),
-  fazer: (passos: Passo[], previa?: string) => pedir<Resposta>({ pedido: "fazer", passos, previa }),
+  /** `nomes`: como se chama, na língua do ecrã, o que nasce sem nome dado por nós. */
+  fazer: (passos: Passo[], previa?: string, nomes?: Record<string, string>) => pedir<Resposta>({ pedido: "fazer", passos, previa, nomes }),
   colocar: (caminho: string, nome: string) => pedir<Resposta>({ pedido: "colocar", caminho, nome }),
   colocarBytes: (bytes: Uint8Array, extensao: string, nome: string) =>
     naFila(() => chamar<Resposta>("foto_colocar_bytes", { bytes: Array.from(bytes), extensao, pedido: { nome } })),
   desfazer: () => pedir<Resposta>({ pedido: "desfazer" }),
+  /** «Aplicar»: a prévia passa a ser um gesto como os outros. */
+  aceitar: (previa: string) => pedir<Resposta>({ pedido: "aceitar", previa }),
   largar: (previa: string) => pedir<Resposta>({ pedido: "largar", previa }),
   refazer: () => pedir<Resposta>({ pedido: "refazer" }),
   exportar: (p: { caminho: string; qualidade?: number; largura?: number; altura?: number; sobrepor?: boolean; abertura?: string; revisao?: number }) => pedir<Exportado>({ pedido: "exportar", ...p }),

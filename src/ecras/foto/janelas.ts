@@ -6,7 +6,7 @@ import { accaoDe, passosDa, temJanela, valoresDaAccao, type Accao, type Situacao
 import { encontrar } from "./geometria";
 import { mesaAgora, mudarMesa } from "./mesa";
 import type { Documento, Passo } from "./tipos";
-import { esperarPrevia, fazer, fotoAgora, largarPrevia, novoGesto, previa } from "./trabalho";
+import { aceitarPrevia, fazer, ficaPorDecidir, fotoAgora, largarPrevia, novoGesto, previa } from "./trabalho";
 
 export function situacao(doc: Documento = fotoAgora().doc!): Situacao {
   const m = mesaAgora();
@@ -35,6 +35,7 @@ export function abrirAccao(x: Accao, valores?: Record<string, unknown>) {
   if (x.pode && !x.pode(st)) return;
   if (!temJanela(x)) return void fazer(...passosDa(x, {}, st));
   mudarMesa({ accao: { id: x.id, valores: valores ?? valoresDaAccao(x, st), antes: st.doc, chave: novoGesto("janela"), previa: !x.semPrevia } });
+  ficaPorDecidir(cancelarAccao);
   mostrar();
 }
 /** Regular outra vez um filtro que a camada já tem. */
@@ -43,6 +44,7 @@ export function abrirFiltro(layer: number, index: number, comando: string, param
   if (!x || !temJanela(x)) return;
   const st = situacao();
   mudarMesa({ accao: { id: x.id, valores: { ...valoresDaAccao(x, st), ...params }, antes: st.doc, chave: novoGesto("filtro"), previa: true, filtro: { layer, index } } });
+  ficaPorDecidir(cancelarAccao);
 }
 export function mudarAccao(v: Record<string, unknown>) {
   const j = mesaAgora().accao;
@@ -67,15 +69,17 @@ export async function aplicarAccao() {
   const j = janelaAgora();
   if (!j) return;
   mudarMesa({ accao: null });
-  if (j.previa) return esperarPrevia();
-  const p = j.passos();
-  if (p.length) await fazer(...p);
+  const p = j.previa ? [] : j.passos();
+  if (j.previa) await aceitarPrevia(j.chave);
+  else if (p.length) await fazer(...p);
+  if (!mesaAgora().accao) ficaPorDecidir(null);
 }
 export async function cancelarAccao() {
   const j = mesaAgora().accao;
   if (!j) return;
   mudarMesa({ accao: null });
   if (j.previa) await largarPrevia(j.chave);
+  if (!mesaAgora().accao) ficaPorDecidir(null);
 }
 /** Ctrl+Z com a janela aberta: tira o último traço ou o último pino; sem nenhum, fecha-a. */
 export function recuarAccao() {

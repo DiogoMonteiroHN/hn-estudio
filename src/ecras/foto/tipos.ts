@@ -23,10 +23,11 @@ export interface TextoDaCamada {
   riscado: boolean;
   falsoNegrito: boolean;
   falsoItalico: boolean;
-  /** Os nomes do motor: Normal, Small, All; Normal, Superscript, Subscript. */
+  /** Os nomes do motor: Normal, SmallCaps, AllCaps; Normal, Superscript, Subscript. */
   maiusculas: string;
   linhaDeBase: string;
   subida: number;
+  /** 1 é o normal. */
   larguraDaLetra: number;
   alturaDaLetra: number;
   paragrafo: { alinhar: string; primeira: number; esquerda: number; direita: number; antes: number; depois: number; hifenizar: boolean };

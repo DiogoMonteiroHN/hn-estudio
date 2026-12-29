@@ -351,7 +351,7 @@ export const TEXTOS_DOS_MENUS = {
   "f.am.marca": ["Da marca", "Brand", "De la marque", "Del marchio", "De la marca"],
   "f.am.minhas": ["As minhas", "Mine", "Les miennes", "Le mie", "Las mías"],
   "f.am.guardar": ["Guardar a cor da frente", "Save foreground colour", "Enregistrer la couleur", "Salva colore", "Guardar color"],
-  "f.am.como": ["Clica para a cor da frente, com Alt para a do fundo. Delete tira uma tua.", "Click for foreground, Alt for background. Delete removes one of yours.", "Clic pour le premier plan, Alt pour l’arrière-plan. Suppr retire une des vôtres.", "Clic per il primo piano, Alt per lo sfondo. Canc toglie una delle tue.", "Clic para el frente, Alt para el fondo. Supr quita una de las tuyas."],
+  "f.am.como": ["Clica para a cor da frente, com Alt para a do fundo.", "Click for foreground, Alt for background.", "Clic pour le premier plan, Alt pour l’arrière-plan.", "Clic per il primo piano, Alt per lo sfondo.", "Clic para el frente, Alt para el fondo."],
   "f.am.sem_marca": ["Entra no Hub e abre uma peça para teres aqui as cores da marca.", "Sign in to the Hub and open a piece to see the brand colours here.", "Connectez-vous au Hub et ouvrez une pièce pour voir les couleurs de la marque.", "Accedi all’Hub e apri un contenuto per vedere i colori del marchio.", "Entra en el Hub y abre una pieza para ver aquí los colores de la marca."],
   "f.tk.transparencia": ["Trancar o transparente", "Lock transparency", "Verrouiller la transparence", "Blocca trasparenza", "Bloquear transparencia"],
   "f.tk.pixeis": ["Trancar a imagem", "Lock pixels", "Verrouiller les pixels", "Blocca pixel", "Bloquear píxeles"],

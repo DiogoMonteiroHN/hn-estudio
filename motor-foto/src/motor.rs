@@ -48,11 +48,80 @@ pub struct Motor {
     feitos: Vec<Gesto>,
     refazer: Vec<Gesto>,
     revisao_dita: u64,
+    /// Que canais estavam à vista da última vez: ligar ou desligar um muda a imagem toda sem mudar o documento.
+    canais_ditos: (Vec<bool>, Vec<bool>),
     /// Que documento está aberto. A revisão recomeça em cada um, por isso sozinha não diz que imagem é.
     abertura: String,
     aberturas: u64,
     /// Onde está guardado o trabalho aberto, e a revisão que lá está.
     guardado: Option<(PathBuf, u64)>,
+}
+
+/// O painel dos canais: um só canal de cor vê-se em cinzentos, dois ficam sem o terceiro. Um canal guardado sozinho vê-se em
+/// cinzentos; com a imagem à vista, fica por cima dela, na cor que ele tem.
+fn so_os_canais_a_vista(doc: &Document, vista: &photocraft_engine::channel_cmds::ChannelView, canto: (i32, i32), f: i32, largura: usize, pixeis: &mut [u8]) {
+    let cores: [bool; 3] = std::array::from_fn(|i| !vista.color_hidden.get(i).copied().unwrap_or(false));
+    let quantas = cores.iter().filter(|c| **c).count();
+    let alfas: Vec<_> = doc.channels.iter().enumerate().filter(|(i, _)| vista.alpha_visible.get(*i).copied().unwrap_or(false)).map(|(_, c)| c).collect();
+    if (quantas == 3 && alfas.is_empty()) || (quantas == 0 && alfas.is_empty()) || largura == 0 {
+        return;
+    }
+    for (n, p) in pixeis.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (canto.0 + (n % largura) as i32 * f + f / 2, canto.1 + (n / largura) as i32 * f + f / 2);
+        if quantas == 1 {
+            let v = (0..3).find(|i| cores[*i]).map_or(0, |i| p[i]);
+            p[..3].fill(v);
+        } else {
+            for i in (0..3).filter(|i| !cores[*i]) {
+                p[i] = 0;
+            }
+        }
+        for c in &alfas {
+            let v = c.surface.sample_channel(x, y, 0).clamp(0.0, 1.0);
+            if quantas == 0 && alfas.len() == 1 {
+                p.copy_from_slice(&[(v * 255.0) as u8, (v * 255.0) as u8, (v * 255.0) as u8, 255]);
+                continue;
+            }
+            let tapa = c.opacity * if c.indicates == photocraft_doc::ColorIndicates::MaskedAreas { 1.0 - v } else { v };
+            let cor = c.color.in_mode(photocraft_color::ColorMode::Rgb).c;
+            for i in 0..3 {
+                p[i] = (f32::from(p[i]) * (1.0 - tapa) + cor[i].clamp(0.0, 1.0) * 255.0 * tapa + 0.5) as u8;
+            }
+            p[3] = p[3].max((tapa * 255.0) as u8);
+        }
+    }
+}
+
+fn nomes_das_camadas(s: &Session) -> Vec<(LayerId, String)> {
+    fn juntar(l: &[photocraft_doc::Layer], v: &mut Vec<(LayerId, String)>) {
+        for c in l {
+            // Uma camada de texto chama-se como o que lá está escrito.
+            if !matches!(c.content, photocraft_doc::LayerContent::Text(_)) {
+                v.push((c.id, c.name.clone()));
+            }
+            if let photocraft_doc::LayerContent::Group(g) = &c.content {
+                juntar(&g.children, v);
+            }
+        }
+    }
+    let mut v = Vec::new();
+    if let Some(d) = s.active() {
+        juntar(&d.doc().layers, &mut v);
+    }
+    v
+}
+
+/// O motor chama «Layer 3» ou «Fotografia copy 2» ao que cria sem nome: passa para o nome que o ecrã der.
+fn na_lingua_do_ecra(nome: &str, nomes: &serde_json::Map<String, Value>) -> Option<String> {
+    let base = nome.trim_end_matches(|c: char| c.is_ascii_digit());
+    let numero = &nome[base.len()..];
+    let base = base.strip_suffix(' ').unwrap_or(base);
+    if let Some(de) = base.strip_suffix(" copy") {
+        let feito = nomes.get("copy")?.as_str()?.replace("{nome}", &na_lingua_do_ecra(de, nomes).unwrap_or_else(|| de.to_owned()));
+        return Some(if numero.is_empty() { feito } else { format!("{feito} {numero}") });
+    }
+    let novo = nomes.get(base).filter(|_| base != "copy")?.as_str()?;
+    Some(if numero.is_empty() { novo.to_owned() } else { format!("{novo} {numero}") })
 }
 
 fn texto<'a>(p: &'a Value, chave: &str) -> Result<&'a str, Erro> {
@@ -80,7 +149,7 @@ impl Motor {
         if let Some(pasta) = fontes {
             registar_fontes(pasta);
         }
-        Self { sessao: Session::new(), origem: None, escritor: PcraftWriter::new(), feitos: Vec::new(), refazer: Vec::new(), revisao_dita: 0, abertura: String::new(), aberturas: 0, guardado: None }
+        Self { sessao: Session::new(), origem: None, escritor: PcraftWriter::new(), feitos: Vec::new(), refazer: Vec::new(), revisao_dita: 0, canais_ditos: Default::default(), abertura: String::new(), aberturas: 0, guardado: None }
     }
 
     pub fn responder(&mut self, p: &Value) -> Feito {
@@ -100,6 +169,7 @@ impl Motor {
             "desfazer" => self.andar(true),
             "refazer" => self.andar(false),
             "largar" => self.largar_previa(p),
+            "aceitar" => self.aceitar_previa(p),
             "ir_para" => self.ir_para(p),
             "consultar" => self.consultar(p),
             "histograma" => self.histograma(),
@@ -137,7 +207,8 @@ impl Motor {
         let d = self.doc()?;
         let revisao = d.revision;
         let limites = d.doc().bounds();
-        let dano = d.damage_since(self.revisao_dita).map(|r| r.intersect(&limites));
+        let canais = (d.channel_view.color_hidden.clone(), d.channel_view.alpha_visible.clone());
+        let dano = if canais == self.canais_ditos { d.damage_since(self.revisao_dita).map(|r| r.intersect(&limites)) } else { None };
         let mut v = estado::documento(d);
         v["revisao"] = json!(revisao);
         v["abertura"] = json!(self.abertura);
@@ -149,6 +220,7 @@ impl Motor {
             "agora": self.feitos.len(),
         });
         self.revisao_dita = revisao;
+        self.canais_ditos = canais;
         so(json!({
             "estado": v,
             "dano": dano.map(|r| if r.is_empty() { json!([0, 0, 0, 0]) } else { json!([r.x0, r.y0, r.x1, r.y1]) }),
@@ -289,11 +361,24 @@ impl Motor {
         }
         let passos = passos.clone();
         let nome = p["nome"].as_str().or_else(|| passos.last().and_then(|x| x["id"].as_str())).unwrap_or_default().to_owned();
+        let nomes = p["nomes"].as_object().cloned().unwrap_or_default();
         self.gesto(p["previa"].as_str(), nome, move |s| {
+            let havia: Vec<(LayerId, String)> = if nomes.is_empty() { Vec::new() } else { nomes_das_camadas(s) };
             let mut resultado = Value::Null;
             for passo in &passos {
                 let params = if passo["params"].is_null() { json!({}) } else { passo["params"].clone() };
                 resultado = s.execute(passo["id"].as_str().unwrap_or_default(), params)?;
+            }
+            if !nomes.is_empty() {
+                let dados: Vec<&str> = passos.iter().filter_map(|x| x["params"]["name"].as_str()).collect();
+                for (id, nome) in nomes_das_camadas(s) {
+                    if dados.contains(&nome.as_str()) || havia.iter().any(|(i, n)| *i == id && *n == nome) {
+                        continue;
+                    }
+                    if let Some(novo) = na_lingua_do_ecra(&nome, &nomes) {
+                        s.execute("layer.setProps", json!({"layer": id.0, "name": novo}))?;
+                    }
+                }
             }
             Ok(resultado)
         })
@@ -381,6 +466,15 @@ impl Motor {
         self.dizer(Value::Null)
     }
 
+    /// «Aplicar» numa janela: o que ela mostrava fica, e já não há quem o largue.
+    fn aceitar_previa(&mut self, p: &Value) -> Feito {
+        let previa = texto(p, "previa")?;
+        if let Some(g) = self.feitos.last_mut().filter(|g| g.previa.as_deref() == Some(previa)) {
+            g.previa = None;
+        }
+        self.dizer(Value::Null)
+    }
+
     fn andar(&mut self, para_tras: bool) -> Feito {
         self.doc()?;
         self.um_passo(para_tras);
@@ -438,7 +532,8 @@ impl Motor {
         }
         let doc = d.doc().clone();
         let bruto = photocraft_compose::viewport::render_page(&doc, zona, factor, Interrupt::NONE).map_err(de_ficheiro)?;
-        let imagem = self.sessao.color().canvas_display(&doc)?.to_rgba8(&bruto);
+        let mut imagem = self.sessao.color().canvas_display(&doc)?.to_rgba8(&bruto);
+        so_os_canais_a_vista(&doc, &self.doc()?.channel_view, (zona.x0, zona.y0), factor as i32, imagem.width as usize, &mut imagem.pixels);
         Ok(Resposta { valor: json!({"largura": imagem.width, "altura": imagem.height}), dados: imagem.pixels })
     }
 
@@ -520,6 +615,10 @@ impl Motor {
 
     /// O editor fechou sem se despedir: o que se fez desde a última gravação ainda está aqui, e grava-se.
     pub fn ultima_vontade(&mut self) {
+        // Uma janela que ficou aberta mostrava o que faria: ninguém o aceitou.
+        if self.feitos.last().is_some_and(|g| g.previa.as_deref().is_some_and(|c| c.starts_with("janela#") || c.starts_with("filtro#"))) {
+            self.um_passo(true);
+        }
         if let Some((caminho, revisao)) = self.guardado.clone()
             && self.doc().is_ok_and(|d| d.revision != revisao)
         {

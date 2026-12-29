@@ -125,6 +125,22 @@ export function Tela({
   }, [largura, altura, mudarZoom]);
   useLayoutEffect(ajustar, [ajustar]); // abre ajustada, e volta a ajustar quando a medida muda
 
+  // Assenta a folha em píxeis inteiros do ecrã: a meio de um, a 100% a imagem perde nitidez e o rato cai em meios píxeis.
+  useLayoutEffect(() => {
+    const assentar = () => {
+      const f = folha.current;
+      if (!f) return;
+      f.style.marginLeft = f.style.marginTop = "0px";
+      if (mesa.angulo) return;
+      const r = f.getBoundingClientRect();
+      const falta = (v: number) => `${Math.round(v * devicePixelRatio) / devicePixelRatio - v}px`;
+      [f.style.marginLeft, f.style.marginTop] = [falta(r.left), falta(r.top)];
+    };
+    assentar();
+    const o = new ResizeObserver(assentar);
+    o.observe(janela.current!);
+    return () => o.disconnect();
+  }, [zoom, largura, altura, mesa.angulo, mesa.reguas]);
   useLayoutEffect(() => {
     // O ponto que estava debaixo do rato continua debaixo do rato.
     const a = ancora.current;

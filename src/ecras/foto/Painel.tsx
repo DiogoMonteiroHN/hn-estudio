@@ -11,7 +11,7 @@ import { Campos, valoresDosCampos, type Campo, type Valores } from "./campos-das
 import { Quadros } from "./Quadros";
 import type { Camada, Documento, TextoDaCamada } from "./tipos";
 import { motor } from "./motor";
-import { emCurso, fazer, previa } from "./trabalho";
+import { emCurso, esperarPrevia, fazer, previa } from "./trabalho";
 
 const TRANCAS = [["transparency", "transparencia", "f.tk.transparencia"], ["pixels", "pixeis", "f.tk.pixeis"], ["position", "posicao", "f.tk.posicao"], ["all", "tudo", "f.tk.tudo"]] as const;
 const ESTILOS_DO_DEGRADE: [string, Chave][] = [["linear", "f.op.deg.linear"], ["radial", "f.op.deg.radial"], ["angle", "f.op.deg.angular"], ["reflected", "f.op.deg.reflectido"], ["diamond", "f.op.deg.losango"]];
@@ -109,11 +109,11 @@ export function Painel({ camada: c, doc, fontes, daMarca, focoNoTexto, aoFocar }
 /** As cores de um degradê não vêm no estado: num PSD são centenas. Pedem-se quando ele está escolhido. */
 function DegradeDaCamada({ layer, revisao, daMarca }: { layer: number; revisao: number; daMarca: CorDaMarca[] }) {
   const [v, setV] = useState<Valores | null>(null);
-  const vivo = useRef(true);
   useEffect(() => {
-    vivo.current = true;
-    if (!emCurso()) motor.consultar<Valores>("gradient.fill.get", { layer }).then((x) => vivo.current && setV({ ...x, stops: (x.stops as [number, string][]).map(([em, c]) => [em, c.slice(0, 7).toUpperCase()]) }), () => undefined);
-    return () => { vivo.current = false; };
+    let vivo = true;
+    // O estado chega antes de a fila do motor acabar. Se entretanto entrou outro gesto, a revisão dele volta a pedir.
+    void esperarPrevia().then(() => (vivo && !emCurso() ? motor.consultar<Valores>("gradient.fill.get", { layer }) : null)).then((x) => x && vivo && setV({ ...x, stops: (x.stops as [number, string][]).map(([em, c]) => [em, c.slice(0, 7).toUpperCase()]) }), () => undefined);
+    return () => { vivo = false; };
   }, [layer, revisao]);
   if (!v) return null;
   return <Campos campos={DO_DEGRADE} valores={v} daMarca={daMarca} mudar={(m, k) => { setV({ ...v, ...m }); void previa(k, [{ id: "gradient.fill.set", params: { layer, ...m, ...(m.stops ? { method: "classic", smoothness: 0 } : {}) } }]); }} />;
@@ -203,11 +203,11 @@ function Texto({ layer, texto: x, fontes, daMarca, foco, aoFocar }: { layer: num
       <details><summary>{t("f.pr.caracter")}</summary>
         <div className="foto-painel-campos">
           {([["fauxBold", x.falsoNegrito, "f.pr.negrito"], ["fauxItalic", x.falsoItalico, "f.pr.italico"], ["underline", x.sublinhado, "f.pr.sublinhado"], ["strikethrough", x.riscado, "f.pr.riscado"]] as const).map(([k, ligado, nome]) => <label key={k} className="foto-visto"><input type="checkbox" data-opcao={k} checked={ligado} onChange={(e) => estilo({ [k]: e.target.checked })} />{t(nome)}</label>)}
-          <label className="foto-visto"><input type="checkbox" data-opcao="caps" checked={x.maiusculas === "All"} onChange={(e) => estilo({ caps: e.target.checked ? "all" : "normal" })} />{t("f.pr.maiusculas")}</label>
-          <label className="foto-visto"><input type="checkbox" data-opcao="smallcaps" checked={x.maiusculas === "Small"} onChange={(e) => estilo({ caps: e.target.checked ? "small" : "normal" })} />{t("f.pr.versaletes")}</label>
+          <label className="foto-visto"><input type="checkbox" data-opcao="caps" checked={x.maiusculas === "AllCaps"} onChange={(e) => estilo({ caps: e.target.checked ? "all" : "normal" })} />{t("f.pr.maiusculas")}</label>
+          <label className="foto-visto"><input type="checkbox" data-opcao="smallcaps" checked={x.maiusculas === "SmallCaps"} onChange={(e) => estilo({ caps: e.target.checked ? "small" : "normal" })} />{t("f.pr.versaletes")}</label>
           <Barra id="subida" nome={t("f.pr.subida")} valor={Math.round(x.subida)} min={-200} max={200} base={0} unidade=" px" onMudar={(v, k) => estilo({ baselineShift: v / x.escala }, k)} />
-          <Barra id="larguraDaLetra" nome={t("f.pr.largura")} valor={Math.round(x.larguraDaLetra)} min={10} max={300} base={100} unidade="%" onMudar={(v, k) => estilo({ horizontalScale: v }, k)} />
-          <Barra id="alturaDaLetra" nome={t("f.pr.altura")} valor={Math.round(x.alturaDaLetra)} min={10} max={300} base={100} unidade="%" onMudar={(v, k) => estilo({ verticalScale: v }, k)} />
+          <Barra id="larguraDaLetra" nome={t("f.pr.largura")} valor={Math.round(x.larguraDaLetra * 100)} min={10} max={300} base={100} unidade="%" onMudar={(v, k) => estilo({ horizontalScale: v }, k)} />
+          <Barra id="alturaDaLetra" nome={t("f.pr.altura")} valor={Math.round(x.alturaDaLetra * 100)} min={10} max={300} base={100} unidade="%" onMudar={(v, k) => estilo({ verticalScale: v }, k)} />
         </div>
       </details>
       <details><summary>{t("f.pr.paragrafo")}</summary>

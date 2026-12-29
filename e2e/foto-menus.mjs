@@ -108,12 +108,13 @@ async function atePegar(k) {
 const aplicar = async (k) => { await k.carregarEm(`${NA_JANELA} .botao-principal`); await k.espera(async () => !(await k.ha(NA_JANELA)), "a janela não fechou"); await k.sossego(); };
 const cancelar = async (k) => { await k.tecla("Escape"); await k.espera(async () => !(await k.ha(NA_JANELA)), "Esc não fechou a janela"); await k.sossego(); };
 
-const PREPARAR = {
+export { menu, regular, aplicar, texto, folha };
+export const PREPARAR = {
   seleccao: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[40, 40], [240, 200]]); },
   elipse: async (k) => { await k.escolher("sel_elipse"); await k.arrastar([[40, 40], [240, 200]]); },
   forma: (k) => k.forma(200, 60, 120, 100),
   forma2: (k) => k.forma(260, 120, 140, 120),
-  forma3: (k) => k.forma(430, 20, 60, 60),
+  forma3: (k) => k.forma(430, 32, 60, 60),
   duas: (k) => camadas(k, 0, 1),
   tres: (k) => camadas(k, 0, 1, 2),
   imagem: async (k) => { await menu(k, "layer.new.layer"); await k.escolher("pincel"); await k.opcoes({ tamanho: 60 }); await k.arrastar([[220, 60], [340, 160]]); },
@@ -268,7 +269,7 @@ const TABELA = {
   "layer.removeBackground": { ver: async (k) => { k.certo((await px(k, 20, 430))[3] < 60, `o fundo ficou: ${await px(k, 20, 430)}`); } },
   "layer.arrange.bringToFront": { prep: ["forma", "forma2", "baixo"], so: "estado", ver: subiu(0) }, "layer.arrange.bringForward": { prep: ["forma", "forma2", "baixo"], so: "estado", ver: subiu(0) }, "layer.arrange.sendBackward": { prep: ["forma", "forma2"], so: "estado", ver: subiu(1) }, "layer.arrange.sendToBack": { prep: ["forma", "forma2"] }, "layer.arrange.reverse": { prep: ["forma", "forma2", "duas"], so: "estado" },
   ...Object.fromEntries([["leftEdges", (a, b) => a[0] === b[0]], ["horizontalCenters", (a, b) => Math.abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) <= 1], ["rightEdges", (a, b) => a[0] + a[2] === b[0] + b[2]], ["topEdges", (a, b) => a[1] === b[1]], ["verticalCenters", (a, b) => Math.abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) <= 1], ["bottomEdges", (a, b) => a[1] + a[3] === b[1] + b[3]]].map(([n, f]) => [`layer.align.${n}`, { prep: ["forma", "forma2", "duas"], ver: async (k) => { const [a, b] = [await caixaDa(k, 0), await caixaDa(k, 1)]; k.certo(f(a, b), `ficaram em ${a} e ${b}`); } }])),
-  ...Object.fromEntries(["horizontally", "vertically", "leftEdges", "horizontalCenters", "rightEdges", "topEdges", "verticalCenters", "bottomEdges"].map((n) => [`layer.distribute.${n}`, { prep: ["forma", "forma2", "forma3", "tres"] }])),
+  ...Object.fromEntries(["horizontally", "vertically", "leftEdges", "horizontalCenters", "rightEdges", "topEdges", "verticalCenters", "bottomEdges"].map((n) => [`layer.distribute.${n}`, { prep: ["forma", "forma2", "forma3", "tres"], pouco: 0.1 }])),
   "layer.combineShapes.unite": { prep: ["forma", "forma2", "duas"], so: "estado", ver: quantas(2) },
   "layer.combineShapes.subtractFrontShape": { prep: ["forma", "forma2", "duas"], ver: async (k) => { await igualA(k, 380, 150, corDaAmostra(380, 150), 8); } },
   "layer.combineShapes.intersectShapeAreas": { prep: ["forma", "forma2", "duas"], ver: async (k) => { await igualA(k, 210, 70, corDaAmostra(210, 70), 8); } },

@@ -83,14 +83,28 @@ let noDisco = -1;
 function marcarPorGuardar() {
   if (relogioDeGuardar) clearTimeout(relogioDeGuardar);
   porGuardarDesde ||= Date.now();
-  relogioDeGuardar = setTimeout(() => void guardarJa(), Math.min(1500, Math.max(0, porGuardarDesde + 15_000 - Date.now())));
   if (e.guardado !== "a_guardar") mudar({ guardado: "por_guardar" });
+  if (porDecidir) return;
+  relogioDeGuardar = setTimeout(() => void guardarJa(), Math.min(1500, Math.max(0, porGuardarDesde + 15_000 - Date.now())));
+}
+
+/** Há uma janela aberta a mostrar o que faria: enquanto não se aplica nem se cancela, não vai para o disco. Isto cancela-a. */
+let porDecidir: (() => Promise<void>) | null = null;
+export function ficaPorDecidir(cancelar: (() => Promise<void>) | null) {
+  porDecidir = cancelar;
+  if (!cancelar && e.fase === "aberto" && e.doc && e.doc.revisao !== noDisco) marcarPorGuardar();
+}
+/** Sair do ecrã com uma janela aberta: o que ela mostrava não fica. */
+export async function sair() {
+  await porDecidir?.();
+  await guardarJa();
 }
 
 let aGuardar: Promise<void> | null = null;
 export function guardarJa(): Promise<void> {
   if (relogioDeGuardar) clearTimeout(relogioDeGuardar);
   relogioDeGuardar = null;
+  if (porDecidir) return Promise.resolve();
   // Um de cada vez; se entretanto se mexeu, o que está a correr volta a marcar.
   return (aGuardar ??= (async () => {
     const { caminho, dados, doc, fase } = e;
@@ -279,15 +293,17 @@ async function pedirMudanca(f: () => Promise<Resposta>): Promise<Feito> {
   }
 }
 
+const nomesDeFabrica = () => ({ Layer: t("f.tipo.pixeis"), Group: t("f.tipo.grupo"), Shape: t("f.fer.forma"), Background: t("f.camada.fundo"), copy: t("f.copia_de") });
+
 /** Um gesto: os passos fazem-se todos ou nenhum, e desfazem-se de uma vez. */
-export const fazer = (...passos: Passo[]) => mexer(() => motor.fazer(passos), passos);
+export const fazer = (...passos: Passo[]) => mexer(() => motor.fazer(passos, undefined, nomesDeFabrica()), passos);
 
 /**
  * Enquanto se arrasta: cada chamada com a mesma chave substitui a anterior, na imagem e no «Desfazer». As que chegam mais
  * depressa do que o motor desenha saltam-se; a última de cada chave faz-se sempre.
  */
 export function previa(chave: string, passos: Passo[]): Promise<void> {
-  const f = () => motor.fazer(passos, chave);
+  const f = () => motor.fazer(passos, chave, nomesDeFabrica());
   const ultimo = fila[fila.length - 1];
   if (ultimo?.chave !== chave || !aFazer) return pedir({ chave, f, passos });
   Object.assign(ultimo, { f, passos });
@@ -304,6 +320,7 @@ const andar = (f: () => Promise<Resposta>) => mexer(f, null);
 export const andarPara = (passo: number) => andar(() => motor.irPara(passo));
 export const desfazer = () => andar(motor.desfazer);
 export const refazer = () => andar(motor.refazer);
+export const aceitarPrevia = (chave: string) => andar(() => motor.aceitar(chave));
 /** Desiste do gesto com esta chave: sai da imagem e do «Desfazer», se lá chegou a estar. */
 export const largarPrevia = (chave: string) => andar(() => motor.largar(chave));
 export const colocar = (caminho: string) => andar(() => motor.colocar(caminho, nomeSemExtensao(caminho)));
@@ -318,6 +335,7 @@ export async function anotar(m: Partial<DadosDoTrabalho>) {
 }
 /** Espera pelo que estiver a correr e grava: antes de exportar, entregar ou abrir outra coisa. */
 export async function emDia() {
+  await porDecidir?.();
   // A gravação que já ia a meio pode ser de antes da última mudança: repete-se até nada faltar.
   for (let i = 0; i < 5; i++) {
     while (aFazer) await aFazer;
