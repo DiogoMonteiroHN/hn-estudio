@@ -76,8 +76,8 @@ function naPagina() {
 }
 
 /** Quase a mesma cor. Meio transparente nunca é a cor cheia. */
-const perto = (a, b, f = 12) => Math.abs((a[3] ?? 255) - (b[3] ?? 255)) <= f && a.slice(0, 3).every((x, i) => Math.abs(x - b[i]) <= f);
-const luz = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+export const perto = (a, b, f = 12) => Math.abs((a[3] ?? 255) - (b[3] ?? 255)) <= f && a.slice(0, 3).every((x, i) => Math.abs(x - b[i]) <= f);
+export const luz = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
 
 /** As mãos de quem ensaia: as mesmas palavras nos dois sítios. */
 function fazerMaos(mao, { capturas }) {
@@ -97,7 +97,7 @@ function fazerMaos(mao, { capturas }) {
   k.sossego = async () => {
     let antes = null, iguais = 0;
     await k.espera(async () => {
-      const [o, s] = await js(() => [window.__hnFoto().ocupado, window.__ensaio.soma()]);
+      const [o, s] = await js(() => [window.__hnFoto().ocupado || document.querySelector("canvas.foto-imagem").hasAttribute("data-a-desenhar"), window.__ensaio.soma()]);
       iguais = !o && s === antes ? iguais + 1 : 0;
       antes = s;
       return iguais >= 2;
@@ -205,7 +205,6 @@ function fazerMaos(mao, { capturas }) {
   };
   k.opcoes = async (o) => { for (const [n, x] of Object.entries(o)) await k.opcao(n, x); };
   k.corDaFrente = async (hex) => {
-    await js((h) => { const e = document.querySelector(".foto-opcoes .foto-hex"); e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, ""); }, hex);
     await k.carregarEm(".foto-opcoes .foto-hex");
     await k.tecla("a", ["Control"]);
     await mao.escrever(hex);
@@ -647,7 +646,7 @@ const contraste = async (k, n) => { let s = 0; for (let x = 422; x < 518; x += 5
 const media = async (k, n) => { let s = 0; for (let x = 422; x < 518; x += 8) s += luz(await k.px(n, x, 210)); return s / 12; };
 const rolar = (k) => k.js(() => { const j = document.querySelector(".foto-janela"); return [j.scrollLeft, j.scrollTop]; });
 const larguraNoEcra = (k) => k.js(() => document.querySelector(".foto-folha").getBoundingClientRect().width);
-async function escreverNoPainel(k, texto) {
+export async function escreverNoPainel(k, texto) {
   await k.espera(() => k.ha("textarea.foto-texto"), "o painel do texto não apareceu");
   await k.carregarEm("textarea.foto-texto");
   await k.tecla("a", ["Control"]);
@@ -657,19 +656,20 @@ async function escreverNoPainel(k, texto) {
 }
 
 /** Corre os casos e diz, por ferramenta, o que passou. `so`: só estas. */
-export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dizer = () => undefined, fechoRapido = false }) {
+export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dizer = () => undefined, fechoRapido = false, casos = CASOS }) {
   const k = fazerMaos(mao, { capturas });
   k.arrastarNoEcra = async (de, ate) => { await mao.ir(...de); await mao.baixar(); await mao.ir(...ate, 5); await mao.largar(); await k.sossego(); };
   const linhas = [];
   await k.js(() => window.__hnTeste.tema("claro"));
-  for (const [f, c] of Object.entries(CASOS)) {
+  for (const [f, c] of Object.entries(casos)) {
     if (so && !so.includes(f)) continue;
-    const linha = { ferramenta: f, gesto: "não testado", opcoes: c.extra ? "não testado" : "não tem", desfazer: c.soVista ? "não se aplica" : "não testado", gravar: c.soVista ? "não se aplica" : "não testado", captura: `foto-${f}.png`, falhas: [] };
+    const linha = { ferramenta: f, gesto: "não testado", opcoes: c.extra ? "não testado" : "não tem", desfazer: c.soVista ? "não se aplica" : "não testado", gravar: c.soVista ? "não se aplica" : "não testado", captura: `foto-${f.replace(":", "-")}.png`, falhas: [] };
     linhas.push(linha);
     const parte = async (nome, faz) => {
-      try { await faz(); linha[nome] = "passou"; return true; } catch (e) { linha[nome] = "falhou"; linha.falhas.push(`${nome}: ${e.message.split("\n")[0]}`); await k.captura(`FALHOU-${f}-${nome}.png`).catch(() => undefined); return false; }
+      try { await faz(); linha[nome] = "passou"; return true; } catch (e) { linha[nome] = "falhou"; linha.falhas.push(`${nome}: ${e.message.split("\n")[0]}`); await k.captura(`FALHOU-${f.replace(":", "-")}-${nome}.png`).catch(() => undefined); return false; }
     };
     const comeco = Date.now();
+    const pegar = () => (c.doMenu ? undefined : k.escolher(f));
     const estado = async (n) => { await k.tirar(n); if (c.soEstado) linha[`_${n}`] = JSON.stringify(await c.soEstado(k)); };
     const iguais = async (a, b, msg) => {
       const d = await k.dif(a, b, 3);
@@ -679,12 +679,12 @@ export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dize
     const feito = await parte("gesto", async () => {
       await k.abrirAmostra();
       if (c.preparar) {
-        await k.escolher(c.comecaEm);
+        if (c.comecaEm) await k.escolher(c.comecaEm);
         await c.preparar(k);
         await c.antesDoGesto?.(k);
         if (c.camadaDeImagem) { await k.escolher("borracha"); await k.arrastar([[210, 50], [212, 50]]); if (await k.ha(".foto-recado button")) { await k.carregarEm(".foto-recado button", "Transformar a camada em imagem"); await k.sossego(); } }
       }
-      await k.escolher(f);
+      await pegar();
       await estado("antes");
       k.passosAntes = (await k.doc()).historico?.agora ?? 0;
       await c.gesto(k);
@@ -706,12 +706,12 @@ export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dize
       });
       if (!fechoRapido) await parte("gravar", async () => {
         await k.gravarEReabrir();
-        await k.escolher(f);
+        await pegar();
         await estado("reaberto");
         await iguais("depois", "reaberto", "ao abrir outra vez não está igual");
       });
     }
-    if (c.extra) await parte("opcoes", async () => { await k.abrirAmostra(); await k.escolher(f); await c.extra(k); });
+    if (c.extra) await parte("opcoes", async () => { await k.abrirAmostra(); await pegar(); await c.extra(k); });
     const novos = (await erros?.()) ?? [];
     if (novos.length) linha.falhas.push(`erros na consola: ${novos.join(" | ").slice(0, 400)}`);
     for (const x of Object.keys(linha)) if (x.startsWith("_")) delete linha[x];

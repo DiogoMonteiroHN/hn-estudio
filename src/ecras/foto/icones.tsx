@@ -2,7 +2,7 @@
 import type { Ferramenta } from "./catalogo";
 import type { TipoDeCamada } from "./tipos";
 
-type Nome = Ferramenta | TipoDeCamada | "desfazer" | "refazer" | "olho" | "olho_fechado" | "cadeado" | "mais" | "lixo" | "duplicar" | "subir" | "descer" | "mascara" | "fechar" | "aviso" | "trocar" | "ajustes" | "certo";
+type Nome = Ferramenta | TipoDeCamada | "desfazer" | "refazer" | "olho" | "olho_fechado" | "cadeado" | "mais" | "lixo" | "duplicar" | "subir" | "descer" | "mascara" | "fechar" | "aviso" | "trocar" | "ajustes" | "certo" | "tranca_transparencia" | "tranca_pixeis" | "tranca_posicao" | "tranca_tudo" | "efeitos" | "seta" | "al_esquerda" | "al_centro_h" | "al_direita" | "al_cima" | "al_centro_v" | "al_baixo" | "di_horizontal" | "di_vertical";
 const CAMINHOS: Record<Nome, string> = {
   mover: "M6 3l12 9-6 1-3 6z",
   recortar: "M7 2v15h15M2 7h15v15",
@@ -95,6 +95,20 @@ const CAMINHOS: Record<Nome, string> = {
   descer: "M6 10l6 6 6-6",
   mascara: "M4 5h16v14H4zM8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   fechar: "M6 6l12 12M18 6L6 18",
+  tranca_transparencia: "M4 4h16v16H4zM4 12h16M12 4v16M6 6l4 4M14 14l4 4",
+  tranca_pixeis: "M20 4L10 14M10 14c-3 0-4 2-4 6 4 0 6-1 6-4zM16 18h5",
+  tranca_posicao: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+  tranca_tudo: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
+  efeitos: "M9 19c2 0 2-2 2.500-5L13 7c.4-2 1.500-3 3-3M7 11h7M15 13l5 6M20 13l-5 6",
+  seta: "M9 6l6 6-6 6",
+  al_esquerda: "M4 3v18M8 7h12M8 7v3h12V7M8 14h7v3H8z",
+  al_centro_h: "M12 3v18M5 7h14v3H5zM8 14h8v3H8z",
+  al_direita: "M20 3v18M4 7h12v3H4zM9 14h7v3H9z",
+  al_cima: "M3 4h18M7 8v12h3V8zM14 8v7h3V8z",
+  al_centro_v: "M3 12h18M7 5v14h3V5zM14 8v8h3V8z",
+  al_baixo: "M3 20h18M7 4v12h3V4zM14 9v7h3V9z",
+  di_horizontal: "M4 3v18M20 3v18M10 7h4v10h-4z",
+  di_vertical: "M3 4h18M3 20h18M7 10h10v4H7z",
   aviso: "M12 4l9 16H3zM12 10v4M12 17v.1",
 };
 export function Ic({ n, tamanho = 18 }: { n: Nome; tamanho?: number }) {

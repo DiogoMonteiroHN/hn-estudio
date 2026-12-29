@@ -40,10 +40,15 @@ export interface Mesa {
   transformar: Transformacao | null;
   /** O texto provisório que vai passar a selecção. */
   textoParaSeleccao: number | null;
+  /** A janela aberta por um menu: o que está regulado, e como estava o trabalho quando se abriu. */
+  accao: AccaoAberta | null;
+  /** Já se copiou alguma coisa daqui. */
+  copiado: boolean;
 }
+export interface AccaoAberta { id: string; valores: Record<string, unknown>; antes: Documento; chave: string; previa: boolean; /** O filtro inteligente que se está a regular, em vez de um novo. */ filtro?: { layer: number; index: number } }
 const VAZIA: Mesa = {
   ferramenta: "mover", ultimas: {}, valores: {}, dinamica: {}, frente: "#E60F7D", fundo: "#FFFFFF", angulo: 0,
-  reguas: false, guias: true, grelha: false, passoDaGrelha: 54, encaixe: true, recorte: null, endireitar: false, perspectiva: null, transformar: null, textoParaSeleccao: null,
+  reguas: false, guias: true, grelha: false, passoDaGrelha: 54, encaixe: true, recorte: null, endireitar: false, perspectiva: null, transformar: null, textoParaSeleccao: null, accao: null, copiado: false,
 };
 let m: Mesa = VAZIA;
 const ouvintes = new Set<() => void>();
@@ -54,7 +59,7 @@ export function mudarMesa(x: Partial<Mesa>) {
 export const mesaAgora = () => m;
 export const useMesa = () => useSyncExternalStore((f) => (ouvintes.add(f), () => void ouvintes.delete(f)), mesaAgora);
 /** Outro trabalho: fica o que a pessoa regulou, sai o que estava a meio. */
-export const arrumarMesa = () => mudarMesa({ recorte: null, perspectiva: null, transformar: null, textoParaSeleccao: null, endireitar: false, angulo: 0, ...(m.recorte || m.perspectiva ? { ferramenta: "mover" as const } : {}) });
+export const arrumarMesa = () => mudarMesa({ recorte: null, perspectiva: null, transformar: null, textoParaSeleccao: null, accao: null, endireitar: false, angulo: 0, ...(m.recorte || m.perspectiva ? { ferramenta: "mover" as const } : {}) });
 
 export const valoresDe = (f: Ferramenta): Valores => ({ ...deBase(f), ...m.valores[f] });
 export const mudarValor = (k: string, v: Valor, f: Ferramenta = m.ferramenta) => mudarMesa({ valores: { ...m.valores, [f]: { ...m.valores[f], [k]: v } } });

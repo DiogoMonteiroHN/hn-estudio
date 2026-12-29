@@ -300,6 +300,8 @@ let numeroDoGesto = 0;
 export const novoGesto = (nome: string) => `${nome}#${++numeroDoGesto}`;
 
 const andar = (f: () => Promise<Resposta>) => mexer(f, null);
+/** Salta para um passo do histórico; 0 é como se abriu. */
+export const andarPara = (passo: number) => andar(() => motor.irPara(passo));
 export const desfazer = () => andar(motor.desfazer);
 export const refazer = () => andar(motor.refazer);
 /** Desiste do gesto com esta chave: sai da imagem e do «Desfazer», se lá chegou a estar. */

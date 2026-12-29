@@ -164,7 +164,8 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
 
 // Pela linha de comandos: corre os casos de foto-ferramentas.mjs e escreve o que passou.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { ensaiarFerramentas, gerarAmostra } = await import("./foto-ferramentas.mjs");
+  const { CASOS, ensaiarFerramentas, gerarAmostra } = await import("./foto-ferramentas.mjs");
+  const { DOS_MENUS } = await import("./foto-menus.mjs");
   const valor = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
   const pasta = process.env.HN_PASTA;
   const capturas = valor("--capturas") ?? pasta;
@@ -177,6 +178,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   b.pagina.on("pageerror", (e) => daConsola.push(String(e)));
   await b.pagina.waitForTimeout(500);
   const linhas = await ensaiarFerramentas(b.mao, {
+    casos: { ...CASOS, ...DOS_MENUS },
     capturas, so: valor("--so")?.split(",") ?? null, erros: async () => daConsola.splice(0),
     dizer: (l) => console.log(`${l.falhas.length ? "FALHOU" : "passou"} ${l.ferramenta} (${l.ms} ms)${l.falhas.map((x) => `\n    ${x}`).join("")}`),
   });

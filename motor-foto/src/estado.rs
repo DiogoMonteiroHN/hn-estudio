@@ -132,6 +132,7 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 "vertical": t.orientation == photocraft_doc::text::Orientation::Vertical,
                 "suavizar": t.antialias,
                 "caixa": t.shape,
+                "matriz": t.transform.m,
                 "deformado": t.warp,
                 "italico": letra.as_ref().map(|s| s.italic),
                 "sublinhado": letra.as_ref().map(|s| s.underline),
@@ -155,6 +156,9 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
             });
         }
         LayerContent::Fill(photocraft_doc::Fill::Solid(c)) => v["cor"] = json!(cor_hex(c)),
+        // As cores do degradê pedem-se à parte («gradient.fill.get»): num PSD vêm desfeitas em centenas.
+        LayerContent::Fill(photocraft_doc::Fill::Gradient { .. }) => v["preenchimento"] = json!({"tipo": "degrade"}),
+        LayerContent::Fill(photocraft_doc::Fill::Pattern { name, scale, angle, .. }) => v["preenchimento"] = json!({"tipo": "padrao", "nome": name, "escala": scale, "angulo": angle}),
         LayerContent::Shape(s) => {
             v["cor"] = json!(match &s.fill {
                 Some(photocraft_doc::Fill::Solid(c)) => Some(cor_hex(c)),

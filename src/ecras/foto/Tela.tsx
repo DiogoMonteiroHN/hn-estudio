@@ -8,7 +8,9 @@ import { CATALOGO, type Ferramenta } from "./catalogo";
 import { curvar, bicos, dentroDoTroco, desenho, ladoPerto, manipuloPerto, no, noPerto, simplificar, type Caminho, type No } from "./caminhos";
 import { alvosDe, anguloDaLinha, anguloDe, cantos, encaixarPonto, encontrar, esticar, girar, limitesDe, juntar, maisUmPonto, meioDe, mexerNaMalha, mexerNoQuadro, mover, novoRecorte, quadroDe, raizes, rectangulo, rodar, rodarQuadro, todas, type Alvos, type Pega, type Ponto, type Quadro, type Recorte } from "./geometria";
 import { QUADRADO, quadrados, reducao } from "./medidas";
-import { aplicar, contexto, mesaAgora, mudarMesa, mudarTransformacao, proporcaoDe, useMesa, valoresDe, type Transformacao } from "./mesa";
+import { aplicar, contexto, mesaAgora, mudarMesa, mudarTransformacao, proporcaoDe, useMesa, valoresDe, type AccaoAberta, type Transformacao } from "./mesa";
+import { accaoDe } from "./accoes";
+import { apanharCor, mudarAccao, origemDoPino, type Pino } from "./janelas";
 import { motor } from "./motor";
 import { Notas } from "./Notas";
 import { contornoDoGesto, passoDaSeleccao, passoDoCaminho, passoDoRemendo, passosDaArea, passosDaForma, passosDoCaminhoAcabado, passosDoClique, passosDoDegrade, passosDoTexto, passosDoTraco, naMascara, type Clonagem, type Contexto, type Degrade, type Modo } from "./passos";
@@ -34,6 +36,8 @@ type Accao =
   | { tipo: "transformar"; pega: Pega | "dentro" | "rodar" | number; antes: Transformacao; de: Ponto }
   | { tipo: "caneta"; base: Caminho; sub: number; de: Ponto; fecha: boolean; chave: string; novo: Caminho }
   | { tipo: "nos"; de: Ponto; chave: string; passo: ((p: Ponto, alt: boolean) => Passo) | null; mexeu: boolean; clique: (() => Passo) | null; area: boolean }
+  | { tipo: "dissolver"; antes: unknown[]; traco: Record<string, unknown>; pontos: Ponto[] }
+  | { tipo: "pino"; i: number }
   | { tipo: "guia"; deitada: boolean; indice: number; em: number };
 
 export const ZOOM_MIN = 0.03;
@@ -71,6 +75,7 @@ export function Tela({
   const mesa = useMesa();
   const { ferramenta } = mesa;
   const def = CATALOGO[ferramenta];
+  const janelaDaImagem = mesa.accao && accaoDe(mesa.accao.id);
   const v = valoresDe(ferramenta);
   const janela = useRef<HTMLDivElement>(null);
   const folha = useRef<HTMLDivElement>(null);
@@ -154,7 +159,14 @@ export function Tela({
     return true;
   }, []);
 
+  const aPedir = useRef(0);
+  /** Diz na própria tela que ainda há quadrados a caminho: os ensaios esperam por eles. */
+  const contar = (n: 1 | -1) => { aPedir.current += n; canvas.current?.toggleAttribute("data-a-desenhar", aPedir.current > 0); };
   const pedirQuadrados = useCallback(async (quais: string[]) => {
+    contar(1);
+    try { await trazerQuadrados(quais); } finally { contar(-1); }
+  }, []);
+  const trazerQuadrados = async (quais: string[]) => {
     const { l: L, a: A, f, serie } = forma.current;
     for (const k of quais) velhos.current.delete(k);
     const feitos = await Promise.all(
@@ -173,7 +185,7 @@ export function Tela({
     const g = canvas.current?.getContext("2d");
     if (!g || forma.current.serie !== serie) return;
     for (const { i, j, img } of feitos) if (img.largura && img.altura) g.putImageData(new ImageData(img.pixeis, img.largura, img.altura), i * QUADRADO, j * QUADRADO);
-  }, []);
+  };
 
   const aVista = useCallback((): string[] => {
     const c = canvas.current;
@@ -542,6 +554,23 @@ export function Tela({
     gesto.current = { tipo: "area", cru: p, de: s, ate: s, caixa: [s[0], s[1], 0, 0], modo, preso: { shift: e.shiftKey && modo !== "replace", alt: e.altKey && modo !== "replace" }, chave: novoGesto("area"), vivo: false, mostrou: false };
   };
 
+  /** Com uma janela aberta, a imagem é só dela: dá cores, leva traços de dissolver ou pinos, ou não faz nada. */
+  function baixarNaJanela(j: AccaoAberta, p: Ponto, e: Ponteiro) {
+    const x = accaoDe(j.id);
+    if (x?.pontos) return apanharCor([Math.floor(p[0]), Math.floor(p[1])], e);
+    if (x?.gestos === "tracos") {
+      const { tool, size, density, pressure, strokes } = j.valores as { strokes: unknown[]; [k: string]: unknown };
+      gesto.current = { tipo: "dissolver", antes: strokes, traco: { tool, size, density, pressure }, pontos: [p] };
+      return mudarAccao({ strokes: [...strokes, { tool, size, density, pressure, points: [p] }] });
+    }
+    if (x?.gestos !== "pinos") return;
+    const pinos = j.valores.pins as Pino[];
+    const este = (e.target as Element).getAttribute("data-pino");
+    if (este !== null && e.altKey) return mudarAccao({ pins: pinos.filter((_, i) => i !== Number(este)) });
+    if (este === null) mudarAccao({ pins: [...pinos, { src: origemDoPino(p, pinos), dst: p }] });
+    gesto.current = { tipo: "pino", i: este === null ? pinos.length : Number(este) };
+  }
+
   function baixar(e: Ponteiro<HTMLDivElement>) {
     const j = janela.current;
     if (!j || gesto.current) return;
@@ -554,6 +583,7 @@ export function Tela({
     }
     if (e.button !== 0) return;
     const p = noDocumento(e);
+    if (mesa.accao) return baixarNaJanela(mesa.accao, p, e);
     const pega = (e.target as Element).getAttribute("data-pega") as Pega | "rodar" | "dentro" | null;
     if (mesa.transformar) {
       const malha = (e.target as Element).getAttribute("data-malha");
@@ -724,7 +754,7 @@ export function Tela({
   function mexer(e: Ponteiro<HTMLDivElement>) {
     if (!folha.current || !zoomRef.current) return;
     const p = noDocumento(e);
-    if (def.gesto === "traco" || rascunhoRef.current.pontos.length || mesa.reguas) setCursor(p);
+    if (def.gesto === "traco" || mesa.accao || rascunhoRef.current.pontos.length || mesa.reguas) setCursor(p);
     const { pontos: marcados } = rascunhoRef.current;
     if (ferramenta === "laco_magnetico" && marcados.length && !gesto.current) {
       // O magnético vai marcando sozinho por onde se passa; a frequência diz de quanto em quanto.
@@ -735,6 +765,16 @@ export function Tela({
     const j = janela.current;
     if (!g || !j) return;
     switch (g.tipo) {
+      case "dissolver": {
+        const u = g.pontos[g.pontos.length - 1];
+        if (Math.hypot(p[0] - u[0], p[1] - u[1]) * zoomRef.current < 2) return;
+        g.pontos.push(p);
+        mudarAccao({ strokes: [...g.antes, { ...g.traco, points: [...g.pontos] }] });
+        break;
+      }
+      case "pino":
+        mudarAccao({ pins: (mesaAgora().accao?.valores.pins as Pino[]).map((x, i) => (i === g.i ? { ...x, dst: p } : x)) });
+        break;
       case "arrastar_vista":
         j.scrollLeft = g.sl - (e.clientX - g.x);
         j.scrollTop = g.st - (e.clientY - g.y);
@@ -1026,7 +1066,7 @@ export function Tela({
     <>
       <div
         ref={janela}
-        className={`foto-janela cur-${espaco ? "mao" : def.gesto}${mesa.reguas ? " com-reguas" : ""}`}
+        className={`foto-janela cur-${espaco ? "mao" : janelaDaImagem ? (janelaDaImagem.gestos === "tracos" ? "traco" : janelaDaImagem.pontos ? "clique" : "mover") : def.gesto}${mesa.reguas ? " com-reguas" : ""}`}
         onPointerDown={baixar}
         onPointerMove={mexer}
         onPointerUp={(e) => void largar(e)}
@@ -1041,7 +1081,7 @@ export function Tela({
             <canvas ref={contorno} className="foto-contorno" aria-hidden="true" style={vivo?.desvio && { transform: `translate(${px(vivo.desvio[0])}px, ${px(vivo.desvio[1])}px)` }} />
             {zona && <GuiaZonaSegura rosto={false} />}
             <PorCima
-              doc={doc} mesa={mesa} zoom={zoom} vivo={vivo} caixa={caixa} ferramenta={ferramenta} cursor={cursor} ponta={ponta} origem={cruz}
+              doc={doc} mesa={mesa} zoom={zoom} vivo={vivo} caixa={mesa.accao ? null : caixa} ferramenta={ferramenta} cursor={cursor} ponta={mesa.accao ? (janelaDaImagem?.gestos === "tracos" ? Number(mesa.accao.valores.size) : 0) : ponta} origem={cruz}
               rascunho={rascunho} caminho={verCaminho ? caminho?.caminho ?? null : null} nos={nos} pontosMedidos={medidos} contados={ferramenta === "contagem" ? doc.contagem : []}
             />
             <Notas doc={doc} zoom={zoom} aberta={nota} abrir={mudarNota} />

@@ -344,7 +344,7 @@ impl Motor {
     /// Perguntas ao motor que não mexem no documento: um caminho, os pincéis, onde fica o cursor num texto.
     fn consultar(&mut self, p: &Value) -> Feito {
         let id = texto(p, "id")?;
-        if !CONSULTAS.contains(&id) {
+        if !CONSULTAS.contains(&id) || fala_de_ficheiros(&p["params"]) {
             return Err(Erro::novo("pedido_invalido", id));
         }
         let params = if p["params"].is_null() { json!({}) } else { p["params"].clone() };
@@ -375,7 +375,10 @@ impl Motor {
         if self.feitos.last().is_none_or(|g| g.previa.as_deref() != Some(previa)) {
             return self.dizer(Value::Null);
         }
-        self.andar(true)
+        // O que se largou não volta com «Refazer»: quem cancelou uma janela não a quer aplicada.
+        self.um_passo(true);
+        self.refazer.pop();
+        self.dizer(Value::Null)
     }
 
     fn andar(&mut self, para_tras: bool) -> Feito {

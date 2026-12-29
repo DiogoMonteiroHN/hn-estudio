@@ -1,6 +1,9 @@
 // Os textos das ferramentas da Foto, uma linha por frase, nas cinco línguas: português, inglês, francês, italiano, espanhol.
 // Entram em `textos.ts` por `daFoto(coluna)`, e contam como os outros: usam-se com `t("f.…")`.
-const T = {
+import { TEXTOS_DOS_FILTROS } from "./textos-foto-filtros.ts";
+import { TEXTOS_DOS_MENUS } from "./textos-foto-menus.ts";
+
+const DAS_FERRAMENTAS = {
   // ── Ferramentas ──
   "f.fer.prancheta": ["Prancheta", "Artboard", "Plan de travail", "Tavola da disegno", "Mesa de trabajo"],
   "f.fer.sel_rect": ["Selecção rectangular", "Rectangular Marquee", "Sélection rectangulaire", "Selezione rettangolare", "Selección rectangular"],
@@ -291,5 +294,6 @@ const T = {
   "f.din.repor": ["Repor", "Reset", "Réinitialiser", "Ripristina", "Restablecer"],
 } satisfies Record<string, readonly [string, string, string, string, string]>;
 
+const T = { ...DAS_FERRAMENTAS, ...TEXTOS_DOS_MENUS, ...TEXTOS_DOS_FILTROS };
 export type ChaveDaFoto = keyof typeof T;
 export const daFoto = (coluna: 0 | 1 | 2 | 3 | 4) => Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v[coluna]])) as Record<ChaveDaFoto, string>;

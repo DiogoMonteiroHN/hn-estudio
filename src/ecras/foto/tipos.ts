@@ -32,6 +32,8 @@ export interface TextoDaCamada {
   paragrafo: { alinhar: string; primeira: number; esquerda: number; direita: number; antes: number; depois: number; hifenizar: boolean };
   /** "Point", {Paragraph…} ou {Path…}. */
   caixa: unknown;
+  /** Onde o texto está e como foi esticado ou rodado: a, b, c, d, x, y. */
+  matriz: number[];
   deformado: unknown;
 }
 
@@ -71,7 +73,9 @@ export interface Camada {
   prancheta?: Limites;
   efeitos?: { ligados: boolean; lista: Record<string, Record<string, unknown>>[] };
   forma?: { viva: Record<string, unknown> | null; semCor: boolean; traco: { largura: number; cor: string | null; alinhar: string; tracejado: number[] } | null };
-  filtros?: Record<string, unknown>[];
+  /** O de baixo primeiro. */
+  filtros?: { command: string; params: Record<string, unknown>; visible: boolean }[];
+  preenchimento?: { tipo: "degrade" } | { tipo: "padrao"; nome: string; escala: number; angulo: number };
   filtrosLigados?: boolean;
 }
 
@@ -95,7 +99,7 @@ export interface Documento {
   /** `agora`: quantos dos `nomes` estão feitos; os seguintes podem refazer-se. */
   historico: { nomes: string[]; agora: number };
   mascaraRapida: boolean;
-  canais: { colors: { name: string; visible: boolean }[]; alpha: { name: string; visible?: boolean }[]; composite: string; target: unknown } | null;
+  canais: { colors: { name: string; visible: boolean }[]; alpha: { index: number; name: string; visible: boolean }[]; compositeVisible: boolean; target: { kind?: string; index?: number } | null } | null;
   caminhos: string[];
   caminhoDeTrabalho: boolean;
   guias: { h: number[]; v: number[] };

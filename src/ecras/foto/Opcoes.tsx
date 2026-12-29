@@ -16,6 +16,12 @@ import type { Documento, Passo } from "./tipos";
 import { fazer } from "./trabalho";
 import type { ComandosDaTela } from "./Tela";
 
+const ALINHAR_CAMADAS = [
+  ["al_esquerda", "layer.align.leftEdges", "f.ac.al.esquerda"], ["al_centro_h", "layer.align.horizontalCenters", "f.ac.al.centro_h"], ["al_direita", "layer.align.rightEdges", "f.ac.al.direita"],
+  ["al_cima", "layer.align.topEdges", "f.ac.al.cima"], ["al_centro_v", "layer.align.verticalCenters", "f.ac.al.centro_v"], ["al_baixo", "layer.align.bottomEdges", "f.ac.al.baixo"],
+  ["di_horizontal", "layer.distribute.horizontally", "f.ac.di.horizontal"], ["di_vertical", "layer.distribute.vertically", "f.ac.di.vertical"],
+] as const;
+
 /** Um menu que abre debaixo do botão dele e, perto da borda, chega-se para dentro em vez de sair do ecrã. */
 const caberNoEcra = (e: HTMLElement | null) => {
   if (!e) return;
@@ -104,6 +110,11 @@ export function Opcoes({ doc, fontes, daMarca, comandos }: { doc: Documento; fon
       {doc.mascaraRapida ? <span className="chip foto-na-mascara">{t("f.na_mascara_rapida")}</span> : doc.alvoMascara && def.gesto === "traco" && <span className="chip foto-na-mascara">{t("f.na_mascara")}</span>}
 
       {f === "mover" && <><Botao disabled={!activa} onClick={() => void fazer({ id: "edit.transform.flipHorizontal" })}>{t("f.espelhar")}</Botao><Botao disabled={!activa} onClick={() => void fazer({ id: "edit.transform.rotate90Cw" })}>{t("f.rodar90")}</Botao></>}
+      {f === "mover" && doc.seleccionadas.length > 1 && (
+        <span className="foto-alinhar" role="group" aria-label={t("f.ac.alinhar")}>
+          {ALINHAR_CAMADAS.map(([n, id, nome]) => <BotaoIc key={id} n={n} nome={t(nome)} disabled={id.includes("distribute") && doc.seleccionadas.length < 3} onClick={() => void fazer({ id })} />)}
+        </span>
+      )}
       {mesa.recorte && (
         <>
           <Botao aria-pressed={mesa.endireitar} onClick={() => mudarMesa({ endireitar: !mesa.endireitar })}>{t("f.endireitar")}</Botao>

@@ -1,13 +1,18 @@
 // A Foto, ferramenta a ferramenta, na app instalada em Windows: os casos de foto-ferramentas.mjs com o rato e o teclado do
 // WebDriver. Escreve e2e/capturas/ferramentas.md (e .json) e uma captura por ferramenta. Sai com 1 se alguma falhar.
-// HN_SO: só estas, separadas por vírgulas.
+// HN_SO: só estas, separadas por vírgulas. HN_PARTE=2/4: a segunda de quatro partes iguais, para as correr em máquinas diferentes.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
-import { CASOS, ensaiarFerramentas, gerarAmostra } from "./foto-ferramentas.mjs";
+import { CASOS as DAS_FERRAMENTAS, ensaiarFerramentas, gerarAmostra } from "./foto-ferramentas.mjs";
+import { DOS_MENUS } from "./foto-menus.mjs";
+
+const CASOS = { ...DAS_FERRAMENTAS, ...DOS_MENUS };
+const [parte, partes] = (process.env.HN_PARTE ?? "1/1").split("/").map(Number);
+const previstas = process.env.HN_SO?.split(",") ?? Object.keys(CASOS).filter((_, i) => i % partes === parte - 1);
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURAS = path.join(aqui, "capturas", "ferramentas");
@@ -57,7 +62,7 @@ try {
   await browser.waitUntil(() => browser.execute(() => Boolean(window.__hnTeste)), { timeout: 30_000, timeoutMsg: "a app não arrancou" });
   await browser.execute(() => (window.__hnErros ?? []).splice(0));
   await ensaiarFerramentas(maoDoWebdriver(browser), {
-    capturas: CAPTURAS, so: process.env.HN_SO?.split(",") ?? null, erros: () => browser.execute(() => (window.__hnErros ?? []).splice(0)),
+    casos: CASOS, capturas: CAPTURAS, so: previstas, erros: () => browser.execute(() => (window.__hnErros ?? []).splice(0)),
     dizer: (l) => { linhas.push(l); console.log(`${l.falhas.length ? "✗" : "✓"} ${l.ferramenta} (${Math.round(l.ms / 100) / 10} s)${l.falhas.map((x) => `\n    ${x}`).join("")}`); },
   });
 } catch (e) {
@@ -67,7 +72,6 @@ try {
   await browser?.deleteSession().catch(() => undefined);
   driver.kill();
 }
-const previstas = process.env.HN_SO?.split(",") ?? Object.keys(CASOS);
 const porCorrer = previstas.filter((f) => !linhas.some((l) => l.ferramenta === f));
 const mal = linhas.filter((l) => l.falhas.length);
 const texto = `# A Foto, ferramenta a ferramenta (Windows)\n\n${linhas.length - mal.length} passaram, ${mal.length} falharam, ${porCorrer.length} não corridas, em ${previstas.length}.${quebrou ? ` A sessão parou: ${quebrou}` : ""}\n\n| Ferramenta | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | O que falhou |\n|---|---|---|---|---|---|\n${linhas.map((l) => `| ${l.ferramenta} | ${l.gesto} | ${l.opcoes} | ${l.desfazer} | ${l.gravar} | ${l.falhas.join("; ").replaceAll("|", "/")} |`).join("\n")}\n${porCorrer.map((f) => `| ${f} | não corrida | | | | |`).join("\n")}\n`;

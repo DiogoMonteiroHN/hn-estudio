@@ -10,6 +10,7 @@ import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { coresDeDestaque, useMarcaDaPeca } from "../capa/marca";
 import { useSessaoDoHub } from "../inicio/hub";
+import { accaoDaTecla, escreverTecla, type Accao } from "./accoes";
 import { BotaoIc } from "./campos";
 import { Camadas, duplicar } from "./Camadas";
 import { Avisos, EntregaFalhada, Entregar, Exportar } from "./Dialogos";
@@ -23,7 +24,12 @@ import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import { aplicar, arrumarMesa, cancelar, escolherFerramenta, escreverProporcao, haPorAplicar, mesaAgora, mudouOAlvo, mudarMesa, mudarValor, transformar, trocarCores, useMesa, valoresDe } from "./mesa";
 import { motor } from "./motor";
 import { Opcoes } from "./Opcoes";
+import { abrirAccao, aplicarAccao, cancelarAccao, recuarAccao, situacao } from "./janelas";
+import { JanelaDaAccao } from "./JanelaDaAccao";
+import { Menus } from "./Menus";
+import { Amostras, Caminhos, Canais, Historico } from "./Paineis";
 import { Painel } from "./Painel";
+import { Histograma } from "./Quadros";
 import { Tela, type ComandosDaTela } from "./Tela";
 import { calarAvisos, calarErro, colocar, colocarBytes, desfazer, emCurso, fazer, fotoAgora, guardarJa, novoGesto, previa, reabrir, refazer, useFoto } from "./trabalho";
 import "./foto.css";
@@ -32,6 +38,9 @@ export const IMAGENS = ["jpg", "jpeg", "png", "webp", "psd", "psb"];
 /** Para os ensaios (e2e/foto-ferramentas.mjs): o que está aberto, só para ler. Não muda nada para quem usa. */
 declare global { interface Window { __hnFoto?: () => { doc: ReturnType<typeof fotoAgora>["doc"]; guardado: string; ocupado: boolean; mesa: ReturnType<typeof mesaAgora> } } }
 window.__hnFoto = () => ({ doc: fotoAgora().doc, guardado: fotoAgora().guardado, ocupado: emCurso(), mesa: mesaAgora() });
+
+const EM_CIMA = ["propriedades", "amostras", "histograma"] as const;
+const EM_BAIXO = ["camadas", "canais", "caminhos", "historico"] as const;
 
 export function Editor() {
   const { t } = useLingua();
@@ -50,6 +59,15 @@ export function Editor() {
         </>
       )}
       {foto.aTrabalhar && <Demora />}
+    </div>
+  );
+}
+
+function Separadores<T extends string>({ itens, qual, escolher }: { itens: readonly T[]; qual: T; escolher: (x: T) => void }) {
+  const { t } = useLingua();
+  return (
+    <div className="foto-separadores" role="tablist">
+      {itens.map((x) => <button key={x} type="button" role="tab" data-painel={x} aria-selected={qual === x} onClick={() => escolher(x)}>{t(x === "camadas" ? "f.camadas" : (`f.pn.${x}` as Chave))}</button>)}
     </div>
   );
 }
@@ -80,6 +98,8 @@ function Aberto() {
   const [fontes, setFontes] = useState<string[]>(["Montserrat"]);
   const [focoNoTexto, setFoco] = useState(0);
   const [dica, setDica] = useState<Chave | null>(null);
+  const [emCima, setEmCima] = useState<(typeof EM_CIMA)[number]>("propriedades");
+  const [emBaixo, setEmBaixo] = useState<(typeof EM_BAIXO)[number]>("camadas");
   const comandos = useRef<ComandosDaTela | null>(null);
   const activa = encontrar(doc.camadas, doc.activa);
   const story = eStory(doc.largura, doc.altura);
@@ -115,6 +135,29 @@ function Aberto() {
     escolherFerramenta("mover");
   };
 
+  /** O que os menus e as teclas mandam: o que é do ecrã faz-se aqui, o resto vai para o motor ou abre a janela dele. */
+  const executar = (x: Accao) => {
+    if (mesaAgora().accao || (x.pode && !x.pode(situacao()))) return;
+    if (haPorAplicar()) void aplicar();
+    const m = mesaAgora();
+    const doEcra: Record<string, () => unknown> = {
+      transformar: () => comecarTransformar(), deformar: () => comecarTransformar(true), duplicar: () => activa && (doc.seleccao && activa.tipo === "pixeis" ? fazer({ id: "layer.new.layerViaCopy" }) : duplicar(activa, t)),
+      transformar_seleccao: () => doc.seleccao && transformar(doc.seleccao, "seleccao"),
+      aproximar: () => comandos.current?.aproximar(1.25), afastar: () => comandos.current?.aproximar(0.8), ajustar: () => comandos.current?.ajustar(), igual: () => comandos.current?.igual(), vista_direita: () => mudarMesa({ angulo: 0 }),
+      reguas: () => mudarMesa({ reguas: !m.reguas }), guias: () => mudarMesa({ guias: !m.guias }), grelha: () => mudarMesa({ grelha: !m.grelha }), encaixe: () => mudarMesa({ encaixe: !m.encaixe }),
+    };
+    if (x.doEcra) return void doEcra[x.id]();
+    if (["edit.copy", "edit.copyMerged", "edit.cut"].includes(x.id)) return copiarCom(x.id);
+    abrirAccao(x);
+  };
+  // O que se copia daqui fica no motor. Escreve-se também na área de transferência, para um Ctrl+V a seguir saber que o último foi este.
+  const aCopiar = useRef("edit.copy");
+  const copiarCom = (id: string) => {
+    aCopiar.current = id;
+    document.execCommand("copy");
+    aCopiar.current = "edit.copy";
+  };
+
   // Largar ficheiros em cima da janela, e colar uma imagem.
   const nomeDaColada = useRef("");
   nomeDaColada.current = t("f.camada.colada");
@@ -122,24 +165,36 @@ function Aberto() {
     let largar: (() => void) | undefined;
     let fora = false;
     getCurrentWebview().onDragDropEvent((ev) => {
-      if (ev.payload.type !== "drop") return;
+      if (ev.payload.type !== "drop" || mesaAgora().accao) return;
       const bons = ev.payload.paths.filter((p) => IMAGENS.includes(p.split(".").pop()?.toLowerCase() ?? ""));
       if (!bons.length) return setDica("f.erro.formato_desconhecido");
       void (async () => { for (const p of bons) await colocar(p); })();
     }).then((f) => (fora ? f() : (largar = f)), () => undefined);
+    const noutroSitio = (e: ClipboardEvent) => !!(e.target as HTMLElement | null)?.closest?.("input, textarea") || !!document.querySelector("dialog[open]") || mesaAgora().accao !== null;
+    const copiar = (e: ClipboardEvent) => {
+      if (noutroSitio(e) || getSelection()?.toString()) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", "HN Estúdio");
+      const id = e.type === "cut" ? "edit.cut" : aCopiar.current;
+      void fazer({ id }).then((r) => r && mudarMesa({ copiado: true }));
+    };
     const colar = (e: ClipboardEvent) => {
       // Numa caixa de escrita cola-se o texto: o Excel e o PowerPoint copiam também uma imagem dele.
-      if ((e.target as HTMLElement | null)?.closest?.("input, textarea") || document.querySelector("dialog[open]")) return;
+      if (noutroSitio(e)) return;
       const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
-      if (!f) return;
       e.preventDefault();
+      if (!f) return void (mesaAgora().copiado ? fazer({ id: "edit.paste" }) : setDica("f.ac.nada_copiado"));
       void f.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), f.type.slice(6), nomeDaColada.current));
     };
     window.addEventListener("paste", colar);
+    window.addEventListener("copy", copiar);
+    window.addEventListener("cut", copiar);
     return () => {
       fora = true;
       largar?.();
       window.removeEventListener("paste", colar);
+      window.removeEventListener("copy", copiar);
+      window.removeEventListener("cut", copiar);
     };
   }, []);
 
@@ -159,6 +214,15 @@ function Aberto() {
       e.preventDefault();
       void f();
     };
+    const zooms = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? { "+": 1.25, "=": 1.25, "-": 0.8 }[k] : undefined;
+    if (zooms) return fazerEste(() => comandos.current?.aproximar(zooms));
+    // Com uma janela aberta só há aplicar, desistir e recuar.
+    if (mesa.accao) {
+      if (k === "escape") return fazerEste(cancelarAccao);
+      if (k === "enter" && !(e.target as HTMLElement).closest?.("button")) return fazerEste(aplicarAccao);
+      if (k === "z" && (e.ctrlKey || e.metaKey)) return fazerEste(recuarAccao);
+      return;
+    }
     const v = valoresDe(ferramenta);
     const noBotao = (e.target as HTMLElement).closest?.("button, [role=option], [role=menu]");
     // Antes do Ctrl: num teclado português escrevem-se com AltGr, que o Windows dá como Ctrl e Alt juntos. Com Shift o mesmo
@@ -169,20 +233,15 @@ function Aberto() {
       if (k === "z") return fazerEste(e.shiftKey ? refazer : mesa.transformar ? cancelar : desfazer);
       if (k === "y") return fazerEste(refazer);
       if (k === "s") return fazerEste(e.shiftKey ? () => setJanela("exportar") : guardarJa);
-      if (k === "a") return fazerEste(() => fazer({ id: "select.all" }));
-      if (k === "i" && e.shiftKey && doc.seleccao) return fazerEste(() => fazer({ id: "select.inverse" }));
-      if (k === "d" && doc.seleccao) return fazerEste(() => fazer({ id: "select.deselect" }));
-      if (k === "j" && activa) return fazerEste(() => (doc.seleccao ? fazer({ id: "layer.new.layerViaCopy" }) : duplicar(activa, t)));
-      if (k === "t" && !mesa.transformar) return fazerEste(comecarTransformar);
-      if (k === "r" && !e.shiftKey) return fazerEste(() => mudarMesa({ reguas: !mesa.reguas }));
-      if (k === "'") return fazerEste(() => mudarMesa({ grelha: !mesa.grelha }));
-      if (k === "+" || k === "=") return fazerEste(() => comandos.current?.aproximar(1.25));
-      if (k === "-") return fazerEste(() => comandos.current?.aproximar(0.8));
-      if (k === "0") return fazerEste(() => comandos.current?.ajustar());
-      if (k === "1") return fazerEste(() => comandos.current?.igual());
+      if (e.shiftKey && k === "+") return fazerEste(() => comandos.current?.aproximar(1.25));
+      if (["c", "x", "v"].includes(k) && !e.shiftKey && !e.altKey) return; // o navegador diz «copiar», «cortar» e «colar» a seguir
+      // Num teclado português o AltGr chega como Ctrl e Alt juntos: aí só contam as letras e os números.
+      const x = accaoDaTecla(escreverTecla(e));
+      if (x && !mesa.transformar) return fazerEste(() => executar(x));
       return;
     }
     if (e.altKey) return;
+    if (k === "f5" && e.shiftKey) return fazerEste(() => executar(accaoDaTecla("Shift+F5")!));
     if (k === "escape") return fazerEste(() => {
       if (comandos.current?.largar()) return;
       if (haPorAplicar()) return cancelar();
@@ -216,17 +275,21 @@ function Aberto() {
   const algarismo = useRef({ em: 0, n: 0 });
   const escolhidas = `${doc.activa}|${doc.seleccionadas.join()}`;
   useEffect(() => mudouOAlvo, [escolhidas]);
-  const comecarTransformar = () => {
+  const comecarTransformar = (malha = false) => {
     if (!activa) return setDica("f.sem_camada");
     const caixa = juntar(raizes(doc.camadas, doc.seleccionadas).map((c) => (c.trancada ? null : limitesDe(c))));
     if (!caixa) return setDica("f.erro.camada_bloqueada");
-    transformar(doc.seleccao && activa.tipo === "pixeis" ? doc.seleccao : caixa, "camada");
+    transformar(doc.seleccao && activa.tipo === "pixeis" ? doc.seleccao : caixa, "camada", "livre", malha);
   };
   useEffect(() => {
     const f = (e: KeyboardEvent) => tecla.current(e);
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, []);
+
+  // Com uma janela aberta, o resto do ecrã espera por ela.
+  const comJanela = mesa.accao !== null;
+  useEffect(() => { document.querySelectorAll<HTMLElement>(".foto > :not(.foto-meio-ecra)").forEach((x) => { x.inert = comJanela; }); }, [comJanela]);
 
   const pede = dados.peca && !semForma(dados.peca.destinos) && medidaDaPeca(dados.peca.destinos);
 
@@ -237,6 +300,7 @@ function Aberto() {
         <BotaoIc n="desfazer" nome={t("f.desfazer")} disabled={!doc.podeDesfazer} onClick={() => void (mesa.transformar ? cancelar() : desfazer())} />
         <BotaoIc n="refazer" nome={t("f.refazer")} disabled={!doc.podeRefazer} onClick={() => void refazer()} />
         <b className="foto-titulo" title={dados.titulo}>{dados.titulo}</b>
+        <Menus fazer={executar} />
         <span className="chip foto-medida">{pede ? `${t(pede.nome)}, ` : ""}{doc.largura} × {doc.altura}</span>
         <span className={`foto-guardado ${foto.guardado}`} role="status">{t(`f.guardado.${foto.guardado}`)}</span>
         {foto.guardado === "falhou" && <Botao onClick={() => void guardarJa()}>{t("f.tentar")}</Botao>}
@@ -257,7 +321,7 @@ function Aberto() {
       <div className="foto-meio-ecra">
         <Tela
           doc={doc} zona={zona && story && !mesa.recorte} degrade={degradeDe(valoresDe("gradiente").degrade)} nota={nota} mudarNota={setNota}
-          aoEscolherTexto={() => setFoco((n) => n + 1)} comandos={comandos} aoMudarZoom={setZoom} avisar={setDica}
+          aoEscolherTexto={() => { setEmCima("propriedades"); setFoco((n) => n + 1); }} comandos={comandos} aoMudarZoom={setZoom} avisar={setDica}
         />
         <div className="foto-recados">
           {janela !== "entregar" && <EntregaFalhada />}
@@ -266,11 +330,20 @@ function Aberto() {
           {avisos.length > 0 && <div className="foto-recado foto-recado-avisos"><Avisos titulo={t("f.avisos.abrir")} frases={avisos} /><BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarAvisos} /></div>}
         </div>
         {foto.aTrabalhar && <Demora />}
+        <JanelaDaAccao daMarca={daMarca} />
       </div>
 
       <aside className="foto-lado">
-        {activa ? <Painel camada={activa} doc={doc} fontes={fontes} daMarca={daMarca} focoNoTexto={focoNoTexto} aoFocar={() => setFoco(0)} /> : <section className="foto-cartao foto-painel"><p className="mut sem-espaco"><Ic n="outra" /> {t("f.sem_camada")}</p></section>}
-        <Camadas doc={doc} marca={marca} cor={mesa.frente} porImagem={() => void porImagem()} porLogotipo={(id, f, n) => void porLogotipo(id, f, n)} />
+        <div className="foto-cartao foto-cartao-cima">
+          <Separadores itens={EM_CIMA} qual={emCima} escolher={setEmCima} />
+          {emCima === "amostras" ? <Amostras daMarca={daMarca} comMarca={!!marca} /> : emCima === "histograma" ? <Histograma />
+            : activa ? <Painel camada={activa} doc={doc} fontes={fontes} daMarca={daMarca} focoNoTexto={focoNoTexto} aoFocar={() => setFoco(0)} /> : <section className="foto-painel"><p className="mut sem-espaco"><Ic n="outra" /> {t("f.sem_camada")}</p></section>}
+        </div>
+        <div className="foto-cartao foto-cartao-baixo">
+          <Separadores itens={EM_BAIXO} qual={emBaixo} escolher={setEmBaixo} />
+          {emBaixo === "canais" ? <Canais doc={doc} /> : emBaixo === "caminhos" ? <Caminhos doc={doc} /> : emBaixo === "historico" ? <Historico doc={doc} />
+            : <Camadas doc={doc} marca={marca} porImagem={() => void porImagem()} porLogotipo={(id, f, n) => void porLogotipo(id, f, n)} />}
+        </div>
       </aside>
 
       {janela === "exportar" && <Exportar doc={doc} dados={dados} fechar={() => setJanela(null)} />}

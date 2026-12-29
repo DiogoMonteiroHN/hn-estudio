@@ -2,7 +2,7 @@
 // conta: nada sai daqui. O motor verdadeiro tem os testes dele em motor-foto/src/testes.rs.
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
@@ -31,7 +31,7 @@ before(async () => {
   await build({
     stdin: {
       resolveDir: join(raiz, "src/ecras/foto"),
-      contents: ["medidas", "geometria", "ferramentas", "passos", "catalogo", "caminhos", "mensagens", "entregar", "trabalho", "Curvas", "Camadas"].map((m) => `export * from "./${m}";`).join("\n") + '\nexport * as mesa from "./mesa";\nexport { traduzir } from "../../lingua/lingua";',
+      contents: ["medidas", "geometria", "ajustes", "efeitos", "accoes", "janelas", "passos", "catalogo", "caminhos", "mensagens", "entregar", "trabalho", "Curvas", "Camadas"].map((m) => `export * from "./${m}";`).join("\n") + '\nexport * as mesa from "./mesa";\nexport { traduzir } from "../../lingua/lingua";',
     },
     bundle: true, format: "esm", platform: "node", outfile: saida, logLevel: "error", jsx: "automatic",
     define: { "import.meta.env": "{}" }, loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "dataurl" },
@@ -412,4 +412,20 @@ test("a lista das licenças é a das dependências de agora", () => {
 
 test("o nome de quem fez o motor não aparece no ecrã", () => {
   assert.doesNotMatch(readFileSync(join(raiz, "src/lingua/textos.ts"), "utf8") + readFileSync(join(raiz, "src/lingua/textos-foto.ts"), "utf8"), /artcraft|photocraft/i);
+});
+
+test("o motor só aceita o que o ecrã usa, e o ecrã só pede o que ele aceita", async () => {
+  const lista = readFileSync(join(raiz, "motor-foto/src/permitidos.rs"), "utf8");
+  const da = (nome: string) => [...lista.split(`pub const ${nome}: &[&str] = &[`)[1].split("];")[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const aceites = [...da("PERMITIDOS"), ...da("CONSULTAS")];
+  const pasta = join(raiz, "src/ecras/foto");
+  const codigo = readdirSync(pasta).filter((x) => /\.tsx?$/.test(x)).map((x) => readFileSync(join(pasta, x), "utf8")).join("\n");
+  const menus = [...JSON.stringify(f.MENUS).matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
+  // O que o código monta aos bocados: cada efeito tem o comando com o nome dele.
+  const efeitos = f.EFEITOS.map((e: { id: string }) => `layer.layerStyle.${e.id}`);
+  const usado = (id: string) => menus.includes(id) || efeitos.includes(id) || codigo.includes(`"${id}"`);
+  assert.deepEqual(aceites.filter((id) => !usado(id)), [], "o motor aceita o que ninguém usa");
+  const doEcra = new Set([...JSON.stringify(f.MENUS).matchAll(/"id":"([^"]+)"[^{}]*?"doEcra":true/g)].map((m) => m[1]));
+  const pedidosDoCodigo = [...codigo.matchAll(/\bid: "([a-z][A-Za-z]*\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set([...pedidosDoCodigo, ...efeitos, ...menus.filter((id) => id.includes(".") && !doEcra.has(id))])].filter((id) => !aceites.includes(id)), [], "o ecrã pede o que o motor recusa");
 });

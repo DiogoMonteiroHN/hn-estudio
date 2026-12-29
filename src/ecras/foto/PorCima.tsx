@@ -51,6 +51,7 @@ export function PorCima({ doc, mesa, zoom, vivo, caixa, ferramenta, cursor, pont
   const espera = mesa.recorte || mesa.perspectiva || t;
   const cruz = ([x, y]: Ponto, r = 7) => `M${px(x) - r} ${px(y)}h${r * 2}M${px(x)} ${px(y) - r}v${r * 2}`;
 
+  const pinos = mesa.accao?.valores.pins as { dst: Ponto }[] | undefined;
   let sobre: ReactNode = null;
   if (mesa.recorte) {
     const q = cantosDoRecorte(mesa.recorte);
@@ -76,6 +77,8 @@ export function PorCima({ doc, mesa, zoom, vivo, caixa, ferramenta, cursor, pont
         {m.map(([x, y], i) => <circle key={i} data-malha={i} className="foto-pega foto-no" cx={px(x)} cy={px(y)} r={(i % 4) % 3 === 0 && Math.floor(i / 4) % 3 === 0 ? 6 : 4.5} />)}
       </>
     );
+  } else if (pinos) {
+    sobre = pinos.map(({ dst }, i) => <circle key={i} data-pino={i} className="foto-pega foto-pino" cx={px(dst[0])} cy={px(dst[1])} r={6.5} />);
   } else if (t) sobre = quadro(t.quadro, true, true);
 
   const linhaDoCaminho = caminho && desenho(caminho, zoom);

@@ -553,3 +553,82 @@ fn um_grupo_move_se_e_estica_se_inteiro() {
     b.fazer("edit.transform", json!({"matrix": [2, 0, 0, 2, 0, 0]}));
     assert!(perto(b.pixel(30, 70), [255, 0, 0, 255], 2) && perto(b.pixel(90, 70), [0, 0, 255, 255], 2), "não esticou inteiro");
 }
+
+#[test]
+fn nenhum_comando_leva_o_caminho_de_um_ficheiro() {
+    for mau in [json!({"file": "x"}), json!({"a": [{"url": "http://x"}]}), json!({"path": "/etc/passwd"}), json!({"profile": "C:\\a.icc"}), json!({"savePath": "x"}), json!({"folder": "x"})] {
+        assert!(fala_de_ficheiros(&mau), "{mau}");
+    }
+    // Um caminho desenhado também se chama «path», e esse é dele.
+    for bom in [json!({"path": "work"}), json!({"points": [[1, 2]]}), json!({"text": "a/b"}), Value::Null] {
+        assert!(!fala_de_ficheiros(&bom), "{bom}");
+    }
+    let mut b = Banco::com(10, 10, "#ffffff");
+    assert_eq!(b.erro(json!({"pedido": "fazer", "passos": [{"id": "layer.new.layer", "params": {"file": "/etc/passwd"}}]})), "pedido_invalido");
+    assert_eq!(b.erro(json!({"pedido": "consultar", "id": "path.list", "params": {"folder": "/etc"}})), "pedido_invalido");
+}
+
+#[test]
+fn o_historico_anda_para_qualquer_passo() {
+    let mut b = Banco::com(20, 20, "#ffffff");
+    for i in 0..3 {
+        b.fazer("layer.new.layer", json!({"name": format!("c{i}")}));
+    }
+    let quantas = |e: &Value| e["estado"]["camadas"].as_array().unwrap().len();
+    for (passo, camadas) in [(1, 2), (3, 4), (0, 1), (2, 3)] {
+        assert_eq!(quantas(&b.pedir(json!({"pedido": "ir_para", "passo": passo}))), camadas, "passo {passo}");
+    }
+    assert_eq!(b.erro(json!({"pedido": "ir_para", "passo": 4})), "pedido_invalido");
+    assert_eq!(b.erro(json!({"pedido": "ir_para", "passo": -1})), "pedido_invalido");
+}
+
+#[test]
+fn cancelar_uma_previa_nao_a_deixa_em_refazer() {
+    let mut b = Banco::com(20, 20, "#ffffff");
+    b.pedir(json!({"pedido": "fazer", "previa": "j1", "passos": [{"id": "layer.new.layer"}]}));
+    let e = b.pedir(json!({"pedido": "largar", "previa": "j1"}));
+    assert_eq!((e["estado"]["podeRefazer"].as_bool(), e["estado"]["camadas"].as_array().unwrap().len()), (Some(false), 1));
+}
+
+#[test]
+fn perguntar_nao_mexe_no_trabalho() {
+    let mut b = Banco::com(20, 20, "#c2185b");
+    let antes = b.estado();
+    b.pedir(json!({"pedido": "consultar", "id": "document.sampleColor", "params": {"x": 5, "y": 5}}));
+    assert_eq!(b.estado(), antes);
+    assert_eq!(b.erro(json!({"pedido": "consultar", "id": "layer.new.layer"})), "pedido_invalido");
+}
+
+#[test]
+fn o_histograma_conta_os_tons_que_se_veem() {
+    let mut b = Banco::com(64, 64, "#c80000");
+    let h = b.pedir(json!({"pedido": "histograma"}));
+    let em = |c: usize, tom: usize| h[c][tom].as_u64().unwrap();
+    assert!(em(0, 200) > 0 && em(0, 200) == em(1, 0) && em(1, 0) == em(2, 0) && em(3, 60) == em(0, 200), "{h}");
+}
+
+#[test]
+fn a_miniatura_da_mascara_mostra_o_que_ela_esconde() {
+    let mut b = Banco::com(40, 40, "#ffffff");
+    let id = b.fazer("layer.new.layer", json!({}))["estado"]["activa"].as_u64().unwrap();
+    b.fazer("edit.fill", json!({"contents": "foreground", "color": "#c2185b"}));
+    b.fazer("select.rect", json!({"x": 0, "y": 0, "width": 20, "height": 40}));
+    b.fazer("layer.layerMask.revealSelection", json!({}));
+    let r = b.tentar(json!({"pedido": "miniatura", "camada": id, "mascara": true, "lado": 40})).unwrap_or_else(|e| panic!("{e:?}"));
+    let l = r.valor["largura"].as_u64().unwrap() as usize;
+    let em = |x: usize, y: usize| r.dados[(y * l + x) * 4];
+    assert_eq!((em(5, 20), em(35, 20)), (255, 0));
+}
+
+#[test]
+fn passar_a_linhas_com_a_caixa_crescida_nao_perde_texto() {
+    let mut b = Banco::com(600, 450, "#ffffff");
+    let frase = "um texto que dobra dentro da caixa dele";
+    let e = b.fazer("type.create", json!({"text": frase, "box": [200, 40, 300, 160], "size": 60}));
+    let q = &e["estado"]["camadas"][0]["texto"];
+    b.fazer("type.edit", json!({"box": [0, 0, q["caixa"]["Box"]["width"], 9000], "transform": q["matriz"]}));
+    let e = b.fazer("type.convertToPointText", json!({}));
+    let c = &e["estado"]["camadas"][0];
+    assert_eq!(c["texto"]["texto"].as_str().unwrap().split_whitespace().collect::<Vec<_>>().join(" "), frase);
+    assert!(c["limites"][0].as_i64().unwrap().abs_diff(203) < 3 && c["limites"][1].as_i64().unwrap().abs_diff(43) < 3, "saiu do sítio: {}", c["limites"]);
+}
