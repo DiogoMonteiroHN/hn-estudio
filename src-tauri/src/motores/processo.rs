@@ -13,8 +13,8 @@ use tauri::Manager;
 
 use super::{Erro, Resultado};
 
-/// Uma resposta maior do que isto não é do nosso motor: a maior tela tem 1024×1024 píxeis.
-const RESPOSTA_MAX: usize = 64 << 20;
+/// Uma resposta maior do que isto não é dos nossos motores: a maior tela é a do Vetor, um ecrã de 8192×8192.
+const RESPOSTA_MAX: usize = (8192 * 8192 * 4) + (16 << 20);
 
 struct Ligado {
     entrada: ChildStdin,

@@ -304,7 +304,7 @@ ef.stylize.feather|Esbater as bordas|Feather
 ef.stylize.roundCorners|Arredondar cantos|Round Corners
 ef.stylize.scribble|Rabisco|Scribble
 ef.distort.roughen|Enrugar|Roughen
-ef.distort.zigzag|Ziguezague|Zig Zag
+ef.distort.zigZag|Ziguezague|Zig Zag
 ef.distort.twist|Torcer|Twist
 ef.distort.puckerBloat|Encolher e inchar|Pucker & Bloat
 ef.distort.tweak|Desarrumar|Tweak
@@ -412,3 +412,313 @@ seta.Diamond|Losango|Diamond|Losange|Rombo|Rombo
 seta.Bar|Barra|Bar|Barre|Barra|Barra
 seta.Star|Estrela|Star|Étoile|Stella|Estrella
 g.sem_passos|Ainda não há passos.|No steps yet.|Aucune étape.|Ancora nessun passo.|Aún no hay pasos.
+# As opções das ferramentas e dos efeitos: o nome depois do ponto é o do motor
+o.action|Traço seguinte|Next stroke|Trait suivant|Tratto successivo|Trazo siguiente
+o.addPoints|Juntar pontos aos caminhos|Add points to paths|Ajouter des points aux tracés|Aggiungi punti ai tracciati|Añadir puntos a los trazados
+o.affectAnchors|Mexer nos pontos|Affect anchors|Agir sur les points|Agisci sui punti|Afectar a los puntos
+o.affectIn|Mexer nas pegas de entrada|Affect in handles|Agir sur les poignées entrantes|Agisci sulle maniglie in entrata|Afectar a los manejadores de entrada
+o.affectOut|Mexer nas pegas de saída|Affect out handles|Agir sur les poignées sortantes|Agisci sulle maniglie in uscita|Afectar a los manejadores de salida
+o.affectsDensity|Mudar a densidade|Affect density|Modifier la densité|Modifica la densità|Cambiar la densidad
+o.altSmooth|Alt suaviza|Alt smooths|Alt lisse|Alt smussa|Alt suaviza
+o.amount|Quantidade|Amount|Quantité|Quantità|Cantidad
+o.anchors|Pontos|Anchors
+o.angle|Ângulo|Angle
+o.angleMode|Variar o ângulo|Vary the angle|Varier l'angle|Varia l'angolo|Variar el ángulo
+o.angleVariation|Variação do ângulo|Angle variation|Variation d'angle|Variazione dell'angolo|Variación del ángulo
+o.angleX|Rodar em X|Rotate X|Rotation X|Rotazione X|Rotar X
+o.angleY|Rodar em Y|Rotate Y|Rotation Y|Rotazione Y|Rotar Y
+o.angleZ|Rodar em Z|Rotate Z|Rotation Z|Rotazione Z|Rotar Z
+o.annotateRadius|Mostrar o raio|Show the radius|Afficher le rayon|Mostra il raggio|Mostrar el radio
+o.arrow|Seta|Arrow
+o.autoUpdateDefault|Guardar o último raio|Keep the last radius|Garder le dernier rayon|Mantieni l'ultimo raggio|Guardar el último radio
+o.axis|Eixo|Axis
+o.baseAlong|Base ao longo de|Base along|Base le long de|Base lungo|Base a lo largo de
+o.blur|Desfoque|Blur
+o.brightness|Brilho|Brightness
+o.center|Mostrar o centro|Show the center|Afficher le centre|Mostra il centro|Mostrar el centro
+o.centerSize|Medir pelo|Measure by|Mesurer par|Misura con|Medir por
+o.clickStrokeSplitsPath|Clicar no traço parte o caminho|Clicking a stroke splits the path|Un clic sur le contour coupe le tracé|Un clic sulla traccia divide il tracciato|Clic en el trazo divide el trazado
+o.clockwise|Sentido dos ponteiros|Clockwise
+o.closeWithin|Fechar a menos de|Close within|Fermer à moins de|Chiudi entro|Cerrar a menos de
+o.closed|Fechado|Closed
+o.color|Cor|Color
+o.columnSkew|Inclinar as colunas|Skew columns|Décaler les colonnes|Inclina le colonne|Sesgar columnas
+o.columns|Colunas|Columns
+o.complexity|Complexidade|Complexity|Complexité|Complessità|Complejidad
+o.compound|Caminho composto|Compound path|Tracé transparent|Tracciato composto|Trazado compuesto
+o.concentric|Anéis|Rings
+o.concentricSkew|Inclinar os anéis|Skew rings|Décaler les anneaux|Inclina gli anelli|Sesgar anillos
+o.constantRadius|Raio constante|Constant radius|Rayon constant|Raggio costante|Radio constante
+o.constrain|Manter as proporções|Constrain|Conserver les proportions|Mantieni proporzioni|Mantener proporciones
+o.copies|Cópias|Copies|Copies|Copie|Copias
+o.cornerRadius|Raio dos cantos|Corner Radius
+o.corners|Cantos|Corners|Angles|Angoli|Esquinas
+o.count|Quantos|Count
+o.curviness|Curvatura|Curviness|Courbure|Curvatura|Curvatura
+o.curvinessVariation|Variação da curvatura|Curviness variation|Variation de courbure|Variazione della curvatura|Variación de curvatura
+o.cursorSwatchPreview|Mostrar as amostras no cursor|Show swatches at the cursor|Afficher les nuances au curseur|Mostra i campioni al cursore|Mostrar muestras en el cursor
+o.darkness|Escuridão|Darkness
+o.decay|Redução por volta|Decay|Réduction par tour|Riduzione per giro|Reducción por vuelta
+o.deleteOriginal|Apagar o original|Delete the original|Supprimer l'original|Elimina l'originale|Eliminar el original
+o.density|Densidade|Density|Densité|Densità|Densidad
+o.detail|Pormenor|Detail
+o.diameter|Diâmetro|Diameter
+o.direction|Direcção|Direction
+o.distance|Distância|Distance
+o.dragThird|Arrastar o terceiro ponto|Drag the third point|Glisser le troisième point|Trascina il terzo punto|Arrastrar el tercer punto
+o.editWithin|Emendar a menos de|Edit within|Modifier à moins de|Modifica entro|Editar a menos de
+o.expand|Alargar a malha|Expand mesh|Étendre le maillage|Espandi trama|Expandir malla
+o.fidelity|Suavidade do traço|Stroke smoothing|Lissage du trait|Attenuazione del tratto|Suavizado del trazo
+o.fill|Com preenchimento|Fill new shapes|Remplir|Riempi|Con relleno
+o.fillArc|Encher o arco|Fill Arc
+o.fillLine|Encher a linha|Fill Line
+o.frame|Moldura à volta|Outer frame|Cadre extérieur|Cornice esterna|Marco exterior
+o.fromCenter|Desenhar a partir do centro|Draw from the center|Tracer depuis le centre|Disegna dal centro|Dibujar desde el centro
+o.fuzziness|Desfoque|Fuzziness|Flou|Sfocatura|Desenfoque
+o.gapDetection|Detectar falhas|Gap Detection
+o.gapLength|Tamanho da falha|Gap length|Longueur des espaces|Lunghezza spazi|Longitud del hueco
+o.growth|Crescimento|Growth|Croissance|Crescita|Crecimiento
+o.h|Horizontal|Horizontal
+o.height|Altura|Height
+o.highlight|Realçar|Highlight
+o.highlightColor|Cor do realce|Highlight color|Couleur de surbrillance|Colore evidenziazione|Color de resaltado
+o.highlightFill|Realçar o preenchimento|Highlight fill|Surligner le fond|Evidenzia riempimento|Resaltar relleno
+o.highlightStroke|Realçar o traço|Highlight stroke|Surligner le contour|Evidenzia traccia|Resaltar trazo
+o.horizontal|Horizontal|Horizontal
+o.ignoreFillAreas|Ignorar os preenchimentos|Ignore fills|Ignorer les fonds|Ignora riempimenti|Ignorar rellenos
+o.in|Pegas de entrada|In handles|Poignées entrantes|Maniglie in entrata|Manejadores de entrada
+o.intensity|Intensidade|Intensity
+o.join|Unir às pontas|Join to ends|Joindre aux extrémités|Unisci alle estremità|Unir a los extremos
+o.joins|Cantos|Joins
+o.keep|Ficar com o lado|Keep side|Garder le côté|Mantieni il lato|Conservar el lado
+o.keepSelected|Deixar escolhido|Keep selected|Garder sélectionné|Mantieni selezionato|Mantener seleccionado
+o.kind|Tipo|Kind|Type|Tipo|Tipo
+o.largest|Maior|Largest|Le plus grand|Più grande|Más grande
+o.lengthX|Comprimento em X|Length X|Longueur X|Lunghezza X|Longitud X
+o.lengthY|Comprimento em Y|Length Y|Longueur Y|Lunghezza Y|Longitud Y
+o.liveFit|Ajustar enquanto se desenha|Fit while drawing|Ajuster en traçant|Adatta mentre disegni|Ajustar al dibujar
+o.livePreview|Mostrar enquanto se faz|Live preview|Aperçu en direct|Anteprima dal vivo|Vista previa en vivo
+o.longest|Mais comprido|Longest|Le plus long|Più lungo|Más largo
+o.mergeOnlySelection|Unir só ao que está escolhido|Merge only with selection|Fusionner avec la sélection seule|Unisci solo alla selezione|Combinar solo con la selección
+o.method|Método|Method
+o.miterLimit|Limite do bico|Miter Limit
+o.mode|Modo|Mode
+o.moveArt|Levar o desenho com a prancheta|Move artwork with artboard|Déplacer l'illustration avec le plan de travail|Sposta la grafica con la tavola|Mover el arte con la mesa
+o.moveH|Mover na horizontal|Move horizontally|Déplacement horizontal|Sposta in orizzontale|Mover en horizontal
+o.moveV|Mover na vertical|Move vertically|Déplacement vertical|Sposta in verticale|Mover en vertical
+o.next|Troço seguinte|Next segment|Segment suivant|Segmento successivo|Segmento siguiente
+o.objects|Aplicar aos objectos|Apply to objects|Appliquer aux objets|Applica agli oggetti|Aplicar a los objetos
+o.offset|Distância|Offset
+o.opacity|Opacidade|Opacity
+o.openFilledAsClosed|Contar os abertos como fechados|Treat open filled paths as closed|Traiter les tracés ouverts comme fermés|Tratta i tracciati aperti come chiusi|Tratar los abiertos como cerrados
+o.out|Pegas de saída|Out handles|Poignées sortantes|Maniglie in uscita|Manejadores de salida
+o.overlap|Passar para fora|Path overlap|Chevauchement|Sovrapposizione|Superposición
+o.overlapVariation|Variação da passagem|Overlap variation|Variation du chevauchement|Variazione sovrapposizione|Variación de superposición
+o.paintFills|Pintar os preenchimentos|Paint Fills
+o.paintStrokes|Pintar os traços|Paint Strokes
+o.parallelX|Paralelas em X|Parallel X|Parallèles en X|Parallele in X|Paralelas en X
+o.parallelY|Paralelas em Y|Parallel Y|Parallèles en Y|Parallele in Y|Paralelas en Y
+o.parallelZ|Paralelas em Z|Parallel Z|Parallèles en Z|Parallele in Z|Paralelas en Z
+o.pathLength|Comprimento do caminho|Path length|Longueur du tracé|Lunghezza tracciato|Longitud del trazado
+o.patterns|Aplicar aos padrões|Apply to patterns|Appliquer aux motifs|Applica ai pattern|Aplicar a los motivos
+o.pickColorFrom|Ir buscar a cor a|Pick color from|Prendre la couleur dans|Prendi il colore da|Tomar el color de
+o.points|Pontas|Points
+o.pressure|Pressão da caneta|Pen pressure|Pression du stylet|Pressione penna|Presión del lápiz
+o.proportional|Manter as proporções|Proportional|Conserver les proportions|Mantieni proporzioni|Mantener proporciones
+o.radial|Divisões|Radial dividers|Divisions radiales|Divisori radiali|Divisiones radiales
+o.radialSkew|Inclinar as divisões|Skew dividers|Décaler les divisions|Inclina i divisori|Sesgar divisiones
+o.radii|Mostrar os raios|Show radii|Afficher les rayons|Mostra i raggi|Mostrar radios
+o.radius|Raio|Radius
+o.random|Ao acaso|Random
+o.rate|Ritmo|Rate|Vitesse|Velocità|Velocidad
+o.rayFuzziness|Desfoque dos raios|Ray fuzziness|Flou des rayons|Sfocatura dei raggi|Desenfoque de rayos
+o.rays|Raios|Rays
+o.raysOn|Com raios|With rays|Avec rayons|Con raggi|Con rayos
+o.reflectX|Reflectir em X|Reflect X
+o.reflectY|Reflectir em Y|Reflect Y
+o.relative|Em relação ao tamanho|Relative to size|Relatif à la taille|Relativo alla dimensione|Relativo al tamaño
+o.rings|Anéis|Rings
+o.ringsOn|Com anéis|With rings|Avec anneaux|Con anelli|Con anillos
+o.rotate|Rodar|Rotate
+o.rotation|Rotação|Rotation
+o.roundSizes|Medidas redondas|Round sizes|Tailles arrondies|Misure tonde|Medidas redondas
+o.roundness|Arredondamento|Roundness
+o.roundnessMode|Variar o arredondamento|Vary roundness|Varier l'arrondi|Varia la rotondità|Variar redondez
+o.roundnessVariation|Variação do arredondamento|Roundness variation|Variation d'arrondi|Variazione rotondità|Variación de redondez
+o.route|Caminho|Route|Trajet|Percorso|Recorrido
+o.rowSkew|Inclinar as linhas|Skew rows|Décaler les lignes|Inclina le righe|Sesgar filas
+o.rows|Linhas|Rows
+o.scaleArt|Escalar o desenho com a prancheta|Scale artwork with artboard|Mettre l'illustration à l'échelle|Scala la grafica con la tavola|Escalar el arte con la mesa
+o.scaleH|Escala horizontal|Horizontal Scale
+o.scaleV|Escala vertical|Vertical Scale
+o.seed|Variante|Variant|Variante|Variante|Variante
+o.segments|Segmentos|Segments
+o.selectFills|Escolher preenchimentos|Select Fills
+o.selectStrokes|Escolher traços|Select Strokes
+o.selection|Gesto|Gesture|Geste|Gesto|Gesto
+o.shade|Sombra|Shade|Ombre|Ombra|Sombra
+o.showBrush|Mostrar o pincel|Show brush size|Afficher la taille du pinceau|Mostra il pennello|Mostrar el pincel
+o.showMesh|Mostrar a malha|Show Mesh
+o.sides|Lados|Sides|Côtés|Lati|Lados
+o.simplify|Simplificar|Simplify
+o.simplifyOn|Simplificar no fim|Simplify at the end|Simplifier à la fin|Semplifica alla fine|Simplificar al final
+o.size|Tamanho|Size
+o.sizeMode|Variar o tamanho|Vary the size|Varier la taille|Varia la dimensione|Variar el tamaño
+o.sizeVariation|Variação do tamanho|Size variation|Variation de taille|Variazione dimensione|Variación de tamaño
+o.sliceEnd|Fim da fatia|Slice end|Fin de la part|Fine spicchio|Fin del corte
+o.sliceOpen|Fatia aberta|Open slice|Part ouverte|Spicchio aperto|Corte abierto
+o.sliceStart|Início da fatia|Slice start|Début de la part|Inizio spicchio|Inicio del corte
+o.slope|Inclinação|Slope|Pente|Pendenza|Pendiente
+o.smoothness|Suavidade|Smoothness
+o.snapTolerance|Distância de encaixe|Snap distance|Distance de magnétisme|Distanza di aggancio|Distancia de ajuste
+o.snapWithoutGuides|Encaixar sem guias|Snap without guides|Magnétisme sans repères|Aggancia senza guide|Ajustar sin guías
+o.spacing|Espaço entre linhas|Line spacing|Espacement des lignes|Spaziatura linee|Espacio entre líneas
+o.spacingVariation|Variação do espaço|Spacing variation|Variation d'espacement|Variazione spaziatura|Variación de espacio
+o.sprayScreen|Transparência|Transparency
+o.sprayScrunch|Juntar|Scrunch|Resserrer|Avvicina|Agrupar
+o.spraySize|Tamanho|Size
+o.spraySpin|Rodar|Spin|Rotation|Rotazione|Girar
+o.sprayStain|Tinta|Stain|Teinte|Tinta|Tinte
+o.sprayStyle|Estilo|Style
+o.standardAnchors|Quatro pontos certos|Four standard anchors|Quatre points standard|Quattro punti standard|Cuatro puntos estándar
+o.starRatio|Raio de dentro|Inner radius|Rayon intérieur|Raggio interno|Radio interior
+o.strokeWidth|Espessura do traço|Stroke width|Épaisseur du trait|Spessore del tratto|Grosor del trazo
+o.strokes|Escalar os traços|Scale strokes|Mettre les contours à l'échelle|Scala le tracce|Escalar trazos
+o.tangentSnap|Encaixar em tangente|Snap to tangent|Magnétisme tangent|Aggancia alla tangente|Ajustar a la tangente
+o.tangentToStartPath|Tangente ao caminho de partida|Tangent to the start path|Tangent au tracé de départ|Tangente al tracciato iniziale|Tangente al trazado inicial
+o.together|Mover as duas arestas|Move both edges|Déplacer les deux bords|Sposta entrambi i bordi|Mover ambos bordes
+o.tolerance|Tolerância|Tolerance
+o.turn|Volta|Turn|Rotation|Giro|Giro
+o.useLastRadius|Usar o último raio|Use the last radius|Utiliser le dernier rayon|Usa l'ultimo raggio|Usar el último radio
+o.usePressure|Usar a pressão da caneta|Use pen pressure|Utiliser la pression|Usa la pressione|Usar la presión
+o.v|Vertical|Vertical
+o.vertical|Vertical|Vertical
+o.width|Largura|Width
+o.x|Horizontal|Horizontal
+o.y|Vertical|Vertical
+o.source|Origem|Source|Source|Origine|Origen
+# Os valores dessas opções
+v.line|Recta|Line|Ligne|Linea|Línea
+v.continuousArc|Arco contínuo|Continuous arc|Arc continu|Arco continuo|Arco continuo
+v.sharpArc|Arco com canto|Arc with a corner|Arc avec angle|Arco con angolo|Arco con esquina
+v.fixed|Fixo|Fixed
+v.random|Ao acaso|Random
+v.pressure|Pressão|Pressure
+v.stylusWheel|Roda da caneta|Stylus wheel|Molette du stylet|Rotella della penna|Rueda del lápiz
+v.tilt|Inclinação|Tilt|Inclinaison|Inclinazione|Inclinación
+v.bearing|Direcção da caneta|Bearing|Orientation|Orientamento|Orientación
+v.rotation|Rotação da caneta|Pen rotation|Rotation du stylet|Rotazione della penna|Rotación del lápiz
+v.radius|Raio|Radius
+v.diameter|Diâmetro|Diameter
+v.red|Vermelho|Red|Rouge|Rosso|Rojo
+v.blue|Azul|Blue|Bleu|Blu|Azul
+v.magenta|Magenta|Magenta|Magenta|Magenta|Magenta
+v.green|Verde|Green|Vert|Verde|Verde
+v.black|Preto|Black|Noir|Nero|Negro
+v.gray|Cinzento|Gray|Gris|Grigio|Gris
+v.sharp|Em bico|Sharp|Pointus|Vivi|Vivos
+v.round|Redondo|Round
+v.square|Quadrado|Square|Carrés|Quadrati|Cuadrados
+v.invertedRound|Redondo para dentro|Inverted Round
+v.chamfer|Chanfro|Chamfer
+v.miter|Em bico|Miter
+v.bevel|Cortado|Bevel
+v.linear|Linear|Linear
+v.angular|Ângulo|Angular|Angulaire|Angolare|Angular
+v.radial|Raio|Radius
+v.straight|A direito|Straight|Droit|Dritto|Recto
+v.bezier|Em curva|Curved|Courbe|Curvo|Curvo
+v.curved|Em curva|Curved
+v.elbow|Em ângulo recto|Right angles|À angle droit|Ad angolo retto|En ángulo recto
+v.arc|Em arco|Arc|En arc|Ad arco|En arco
+v.vertical|Vertical|Vertical
+v.horizontal|Horizontal|Horizontal
+v.free|Livre|Free
+v.perspective|Perspectiva|Perspective|Perspective|Prospettiva|Perspectiva
+v.distort|Distorção livre|Free Distort
+v.left|Esquerda|Left
+v.right|Direita|Right
+v.top|Cima|Top
+v.bottom|Baixo|Bottom
+v.rectangle|Rectângulo|Rectangle
+v.ellipse|Elipse|Ellipse
+v.polygon|Polígono|Polygon
+v.star|Estrela|Star
+v.ring|Anel|Ring
+v.arrow|Seta|Arrow
+v.cross|Cruz|Cross
+v.heart|Coração|Heart
+v.gear|Roda dentada|Gear
+v.bubble|Balão|Speech bubble|Bulle|Fumetto|Bocadillo
+v.artwork|Desenho|Artwork
+v.swatches|Amostras|Swatches
+v.freeform|À mão livre|Freeform
+v.straightLine|A direito|Straight Line
+v.userDefined|À escolha|User Defined
+v.average|Média|Average
+v.x|Eixo X|X axis|Axe X|Asse X|Eje X
+v.y|Eixo Y|Y axis|Axe Y|Asse Y|Eje Y
+v.smooth|Suaves|Smooth|Lisses|Morbidi|Suaves
+v.corner|Em bico|Corner|Pointus|Ad angolo|En esquina
+v.edge|Da borda|Edge|Depuis le bord|Dal bordo|Desde el borde
+v.center|Do centro|Center|Depuis le centre|Dal centro|Desde el centro
+v.color|Cor|Color
+v.darkness|Escurecer|Darkness
+v.columns|Colunas|Columns
+# As formas do envelope
+env.arc|Arco|Arc
+env.arcLower|Arco em baixo|Arc Lower
+env.arcUpper|Arco em cima|Arc Upper
+env.arch|Arcada|Arch
+env.bulge|Bojo|Bulge
+env.shellLower|Concha em baixo|Shell Lower
+env.shellUpper|Concha em cima|Shell Upper
+env.flag|Bandeira|Flag
+env.wave|Onda|Wave
+env.fish|Peixe|Fish
+env.rise|Subida|Rise
+env.fisheye|Olho de peixe|Fisheye
+env.inflate|Encher|Inflate
+env.squeeze|Apertar|Squeeze
+env.twist|Torcer|Twist
+# As janelas que uma ferramenta abre
+j.tamanho|Tamanho certo|Exact size|Taille exacte|Dimensione esatta|Tamaño exacto
+j.lados|Lados|Sides|Côtés|Lati|Lados
+j.pontas|Pontas|Points
+j.raio|Raio|Radius
+j.raio_fora|Raio de fora|Outer radius|Rayon extérieur|Raggio esterno|Radio exterior
+j.raio_dentro|Raio de dentro|Inner radius|Rayon intérieur|Raggio interno|Radio interior
+j.comprimento|Comprimento|Length
+j.dados|Dados do gráfico|Graph data|Données du graphe|Dati del grafico|Datos del gráfico
+j.dados_como|Uma linha por categoria; os valores separados por vírgulas.|One line per category; values separated by commas.|Une ligne par catégorie ; valeurs séparées par des virgules.|Una riga per categoria; valori separati da virgole.|Una línea por categoría; valores separados por comas.
+j.largura_do_traco|Largura do traço neste ponto|Stroke width at this point|Largeur du contour à ce point|Larghezza della traccia in questo punto|Anchura del trazo en este punto
+j.lado_um|De um lado|One side|D'un côté|Da un lato|De un lado
+j.lado_outro|Do outro lado|Other side|De l'autre côté|Dall'altro lato|Del otro lado
+j.fatia|Fatia|Slice
+j.ligacao|Endereço|Link|Lien|Collegamento|Enlace
+j.plano|Mover o plano|Move plane|Déplacer le plan|Sposta il piano|Mover el plano
+j.raios|Raios|Rays
+j.aneis|Anéis|Rings
+# O que o motor diz enquanto se trabalha
+s.fora_da_malha|Os pinos põem-se em cima do desenho.|Pins go on the artwork.|Les épingles se placent sur l'illustration.|Le puntine vanno sulla grafica.|Las chinchetas van sobre el dibujo.
+s.pincel_certo|O pincel deste traço tem tamanho próprio. Tira o pincel para lhe mudares a largura.|This stroke's brush keeps its own size. Remove the brush to change its width.|Le pinceau de ce contour garde sa taille. Retirez-le pour changer la largeur.|Il pennello di questa traccia mantiene la sua dimensione. Rimuovilo per cambiarne la larghezza.|El pincel de este trazo conserva su tamaño. Quítalo para cambiar la anchura.
+s.escolher_caminhos|Primeiro escolhe os caminhos que queres juntar.|First select the paths to combine.|Sélectionnez d'abord les tracés à combiner.|Prima seleziona i tracciati da unire.|Primero selecciona los trazados que quieres combinar.
+s.sem_regiao|Aí não há nenhuma área para juntar.|There is no region there.|Aucune zone à cet endroit.|Lì non c'è nessuna area.|Ahí no hay ninguna zona.
+s.falhas_demais|Os caminhos têm troços a mais para fechar todas as falhas.|The paths have too many segments to close every gap.|Trop de segments pour fermer tous les espaces.|Troppi segmenti per chiudere tutti gli spazi.|Hay demasiados segmentos para cerrar todos los huecos.
+s.sem_pressao|A caneta não mandou pressão, por isso o traço ficou por igual.|No pen pressure arrived, so the stroke is even.|Aucune pression reçue : le trait est uniforme.|Nessuna pressione ricevuta: il tratto è uniforme.|No llegó presión del lápiz: el trazo es uniforme.
+s.pdf_ligado|Esta página está só ligada. Abre o PDF no Vetor para lhe mexeres nos caminhos.|This page is only linked. Open the PDF in Vector to edit its paths.|Cette page est seulement liée. Ouvrez le PDF dans Vecteur pour modifier ses tracés.|Questa pagina è solo collegata. Apri il PDF in Vettore per modificarne i tracciati.|Esta página solo está vinculada. Abre el PDF en Vector para editar sus trazados.
+s.ferramenta_parou|A ferramenta parou. Escolhe-a outra vez.|The tool stopped. Choose it again.|L'outil s'est arrêté. Choisissez-le à nouveau.|Lo strumento si è fermato. Sceglilo di nuovo.|La herramienta se detuvo. Elígela otra vez.
+s.clica_no_caminho|Clica num caminho.|Click a path.|Cliquez sur un tracé.|Fai clic su un tracciato.|Haz clic en un trazado.
+s.nao_acompanha|O texto não consegue seguir este caminho a essa distância.|Text cannot follow this path at that distance.|Le texte ne peut pas suivre ce tracé à cette distance.|Il testo non può seguire questo tracciato a quella distanza.|El texto no puede seguir este trazado a esa distancia.
+s.escolher_texto|Primeiro escolhe um texto, depois clica no caminho.|First select a text, then click the path.|Sélectionnez d'abord un texte, puis cliquez sur le tracé.|Prima seleziona un testo, poi fai clic sul tracciato.|Primero selecciona un texto y luego haz clic en el trazado.
+s.escolher_objectos|Primeiro escolhe os objectos, depois clica no caminho.|First select the objects, then click the path.|Sélectionnez d'abord les objets, puis cliquez sur le tracé.|Prima seleziona gli oggetti, poi fai clic sul tracciato.|Primero selecciona los objetos y luego haz clic en el trazado.
+s.clica_num_objecto|Clica num caminho, texto ou imagem para o encher com as formas escolhidas.|Click a path, text or image to fill it with the selected shapes.|Cliquez sur un tracé, un texte ou une image pour le remplir avec les formes sélectionnées.|Fai clic su un tracciato, testo o immagine per riempirlo con le forme selezionate.|Haz clic en un trazado, texto o imagen para llenarlo con las formas seleccionadas.
+s.malha|Essa linha da malha não se pode deslizar assim.|That mesh line cannot slide that way.|Cette ligne de filet ne peut pas glisser ainsi.|Quella linea della trama non può scorrere così.|Esa línea de la malla no puede deslizarse así.
+g.formato_desconhecido|Esse formato não se abre aqui. Servem SVG, AI, EPS, PDF, PNG, JPG e WebP.|That format can't be opened here. SVG, AI, EPS, PDF, PNG, JPG and WebP work.|Ce format ne s'ouvre pas ici. SVG, AI, EPS, PDF, PNG, JPG et WebP conviennent.|Quel formato non si apre qui. Vanno bene SVG, AI, EPS, PDF, PNG, JPG e WebP.|Ese formato no se abre aquí. Sirven SVG, AI, EPS, PDF, PNG, JPG y WebP.
+g.motor_nao_abre|O Vetor não arrancou neste computador. Volta a instalar o editor.|Vector did not start on this computer. Reinstall the editor.|Vecteur n'a pas démarré sur cet ordinateur. Réinstallez l'éditeur.|Vettore non si è avviato su questo computer. Reinstalla l'editor.|Vector no arrancó en este ordenador. Vuelve a instalar el editor.
+g.grande_de_mais|Esse desenho é grande de mais para abrir aqui.|That drawing is too large to open here.|Ce dessin est trop grand pour s'ouvrir ici.|Quel disegno è troppo grande per aprirsi qui.|Ese dibujo es demasiado grande para abrirse aquí.
+g.pedido_invalido|Isso não se conseguiu fazer. O desenho ficou como estava.|That could not be done. The drawing is unchanged.|Impossible. Le dessin est inchangé.|Non è stato possibile. Il disegno è invariato.|No se pudo hacer. El dibujo quedó igual.
+g.ja_existem|Já lá estão ficheiros com estes nomes. Se gravares por cima, os que lá estão perdem-se.|Files with these names already exist. Saving over them loses the existing ones.|Des fichiers portent déjà ces noms. Les remplacer les perd.|Esistono già file con questi nomi. Sovrascrivendoli si perdono.|Ya hay archivos con estos nombres. Si los sobrescribes, se pierden.
+g.letra_em_falta|Este texto usa letras que não estão neste computador ({detalhe}). Muda-lhe o tipo de letra no painel antes de escreveres.|This text uses fonts missing from this computer ({detalhe}). Change its font in the panel before typing.|Ce texte utilise des polices absentes de cet ordinateur ({detalhe}). Changez la police dans le panneau avant d'écrire.|Questo testo usa font assenti da questo computer ({detalhe}). Cambia il font nel pannello prima di scrivere.|Este texto usa fuentes que no están en este ordenador ({detalhe}). Cambia la fuente en el panel antes de escribir.
+g.no_painel|Regula-se no painel da direita.|Adjust it in the panel on the right.|Réglez-le dans le panneau de droite.|Si regola nel pannello a destra.|Se ajusta en el panel de la derecha.
+ver.repor_rotacao|Endireitar a vista|Reset view rotation|Redresser la vue|Raddrizza la vista|Enderezar la vista

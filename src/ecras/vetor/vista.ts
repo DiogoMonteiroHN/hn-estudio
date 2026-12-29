@@ -27,6 +27,14 @@ export const arrastada = (v: Vista, dx: number, dy: number): Vista => {
   const [x, y] = rodado(v, dx, dy);
   return { ...v, x: v.x - x, y: v.y - y };
 };
+/** Roda a vista à volta do centro do ecrã. */
+export function rodada(v: Vista, graus: number): Vista {
+  const rotacao = ((((graus + 180) % 360) + 360) % 360) - 180;
+  const [cx, cy] = [v.largura / 2, v.altura / 2];
+  const [px, py] = aoDocumento(v, cx, cy);
+  const [dx, dy] = rodado({ ...v, rotacao }, cx, cy);
+  return { ...v, rotacao, x: px - dx, y: py - dy };
+}
 /** Aproxima ou afasta; o ponto do documento em (x, y) fica no mesmo sítio do ecrã. */
 export function aproximada(v: Vista, zoom: number, x = v.largura / 2, y = v.altura / 2): Vista {
   const novo = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));

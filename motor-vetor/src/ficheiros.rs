@@ -17,6 +17,8 @@ pub const EXTENSAO: &str = "hnvetor";
 const FORMATOS: &[(&str, &str)] = &[("svg", "svg"), ("pdf", "pdf"), ("ai", "ai"), ("eps", "eps"), ("png", "png"), ("jpg", "jpg"), ("webp", "webp")];
 /// O que se abre como documento.
 const ABRIR: &[&str] = &["ai", "eps", "pdf", "svg", "svgz"];
+/// As imagens que se abrem: ficam numa folha da medida delas.
+const IMAGENS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 /// O que se põe dentro de um documento.
 const POR: &[&str] = &["ai", "eps", "pdf", "svg", "svgz", "png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp", "gif", "psd"];
 /// O lado maior de uma miniatura.
@@ -62,7 +64,8 @@ impl Motor {
         let caminho = PathBuf::from(texto(p, "caminho")?);
         let ext = extensao(&caminho);
         let nosso = ext == EXTENSAO;
-        if !nosso && !ABRIR.contains(&ext.as_str()) {
+        let imagem = IMAGENS.contains(&ext.as_str());
+        if !nosso && !imagem && !ABRIR.contains(&ext.as_str()) {
             return Err(Erro::novo("formato_desconhecido", ext));
         }
         let (nome, bytes) = ler(&caminho)?;
@@ -77,7 +80,11 @@ impl Motor {
         // As imagens ligadas procuram-se só ao lado do ficheiro.
         let pasta = caminho.canonicalize().ok().and_then(|c| c.parent().map(AutomationRoots::reading)).unwrap_or_else(AutomationRoots::none);
         let antes: Vec<u64> = self.sessao.documents().iter().map(|d| d.uid).collect();
-        let r = file_access::confine(Some(&pasta), || fileio::open_bytes_with(&mut self.sessao, &nome, &bytes, None, &opcoes))?;
+        let r = if imagem {
+            self.folha_da_imagem(&nome, &bytes)?
+        } else {
+            file_access::confine(Some(&pasta), || fileio::open_bytes_with(&mut self.sessao, &nome, &bytes, None, &opcoes))?
+        };
         while let Some(i) = self.sessao.documents().iter().position(|d| antes.contains(&d.uid)) {
             self.sessao.close_document(i);
         }
@@ -85,6 +92,22 @@ impl Motor {
         self.origem = (!nosso).then(|| caminho.clone());
         self.guardado = nosso.then(|| Guardado { caminho, revisao: self.sessao.active().map_or(0, |d| d.revision) });
         self.quadro(Vec::new(), json!({"avisos": avisos(&os_avisos(&r))}))
+    }
+
+    /// Uma folha nova com a imagem dentro, do tamanho dela. Se a imagem não se ler, a folha desfaz-se.
+    fn folha_da_imagem(&mut self, nome: &str, bytes: &[u8]) -> Result<Value, Erro> {
+        self.executar("file.new", &json!({"width": 100, "height": 100}))?;
+        let posta = (|| {
+            let r = self.executar("file.place", &json!({"name": nome, "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes), "link": false, "x": 0, "y": 0}))?;
+            let k = self.executar("document.inspect", &json!({}))?["selectionBounds"].clone();
+            self.executar("artboard.setProps", &json!({"index": 0, "x": k["x"], "y": k["y"], "width": k["width"], "height": k["height"]}))?;
+            Ok(r)
+        })();
+        if posta.is_err() {
+            let i = self.sessao.documents().len().saturating_sub(1);
+            self.sessao.close_document(i);
+        }
+        posta
     }
 
     /// Grava o trabalho, com tudo o que o motor sabe dele, no nosso formato.
@@ -115,16 +138,17 @@ impl Motor {
         }
     }
 
-    /// Nunca por cima do que se abriu, nem de um ficheiro que já lá esteja, sem `sobrepor`.
-    fn pode_escrever(&self, caminho: &Path, sobrepor: bool) -> Result<(), Erro> {
-        if sobrepor {
-            return Ok(());
+    /// Nunca por cima do que se abriu, nem de um ficheiro que já lá esteja, sem alguém ter dito que sim a esse ficheiro.
+    fn pode_escrever(&self, destinos: &[&Path], sobrepor: &[PathBuf]) -> Result<(), Erro> {
+        let por_dizer = |c: &&&Path| !sobrepor.iter().any(|s| s == **c);
+        let lista = |v: Vec<&&Path>| v.iter().map(|c| c.display().to_string()).collect::<Vec<_>>().join("\n");
+        let original: Vec<_> = destinos.iter().filter(por_dizer).filter(|c| self.origem.as_deref().is_some_and(|o| mesmo_ficheiro(o, c))).collect();
+        if !original.is_empty() {
+            return Err(Erro::novo("e_o_original", lista(original)));
         }
-        if self.origem.as_deref().is_some_and(|o| mesmo_ficheiro(o, caminho)) {
-            return Err(Erro::novo("e_o_original", caminho.display().to_string()));
-        }
-        if caminho.exists() {
-            return Err(Erro::novo("ja_existe", caminho.display().to_string()));
+        let ja: Vec<_> = destinos.iter().filter(por_dizer).filter(|c| c.exists()).collect();
+        if !ja.is_empty() {
+            return Err(Erro::novo("ja_existe", lista(ja)));
         }
         Ok(())
     }
@@ -135,8 +159,8 @@ impl Motor {
         let caminho = PathBuf::from(texto(p, "caminho")?);
         let ext = extensao(&caminho);
         let Some((_, formato)) = FORMATOS.iter().find(|(e, _)| *e == ext) else { return Err(Erro::novo("formato_desconhecido", ext)) };
-        let sobrepor = p["sobrepor"].as_bool() == Some(true);
-        self.pode_escrever(&caminho, sobrepor)?;
+        // Os ficheiros por cima dos quais já se disse que sim, um a um.
+        let sobrepor: Vec<PathBuf> = p["sobrepor"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(PathBuf::from)).collect();
         let mut opcoes: Map<String, Value> = p["opcoes"].as_object().cloned().unwrap_or_default();
         opcoes.remove("path");
         let comando = if *formato == "pdf" {
@@ -158,9 +182,7 @@ impl Motor {
             None => saida.push((caminho, de_base64(&r["dataBase64"])?)),
         }
         // Todos ou nenhum: não fica metade das pranchetas exportada por uma já lá estar.
-        for (c, _) in &saida {
-            self.pode_escrever(c, sobrepor)?;
-        }
+        self.pode_escrever(&saida.iter().map(|(c, _)| c.as_path()).collect::<Vec<_>>(), &sobrepor)?;
         let mut bytes = 0;
         for (c, b) in &saida {
             fileio::write_atomic(c, b).map_err(de_texto)?;

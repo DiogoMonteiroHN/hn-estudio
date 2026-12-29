@@ -52,9 +52,10 @@ export const calarPedidos = () => mudar({ pedidos: [] });
 // ── Desenhar ──
 type Desenhar = (q: Quadro, vista: Vista) => void;
 let desenhar: Desenhar | null = null;
-/** O último quadro: quem liga a tela a meio desenha-o logo. */
+/** Quem liga a tela a meio pede-a logo inteira: o motor só a manda sozinho quando ela muda. */
 export function ligarTela(d: Desenhar) {
   desenhar = d;
+  if (e.fase === "aberto") void pedir(() => motor.quadro(e.vista, true));
   return () => {
     if (desenhar === d) desenhar = null;
   };
@@ -64,10 +65,14 @@ let escolhida = "";
 /** Está-se a escrever num texto: as letras e o colar são para lá. */
 let aEscrever = false;
 export const estaAEscrever = () => aEscrever;
+/** A ferramenta está a meio de um gesto: uma letra pode ser para ela. */
+let aMeio = false;
+export const estaAMeio = () => aMeio;
 /** Todas as respostas com desenho passam por aqui. */
 function chegou(q: Quadro, vista: Vista) {
   desenhar?.(q, vista);
   aEscrever = q.escreve;
+  aMeio = q.ocupada;
   const selec = q.seleccao.join();
   const m: Partial<EstadoDoVetor> = {};
   if (q.ferramenta !== e.ferramenta) m.ferramenta = q.ferramenta;
@@ -174,6 +179,14 @@ export function mudarVista(vista: Vista) {
     }
   })();
 }
+/** O desenho abriu antes de se saber o tamanho do ecrã. */
+let porAjustar = false;
+export function mudarMedida(vista: Vista) {
+  if (!porAjustar || e.fase !== "aberto") return mudarVista(vista);
+  porAjustar = false;
+  mudar({ vista });
+  ajustarAoEcra();
+}
 export function ajustarAoEcra() {
   const r = rectanguloDasPranchetas(e.estado);
   if (r) mudarVista(ajustada(e.vista, r));
@@ -258,6 +271,7 @@ async function abrirCom(f: () => Promise<{ q: Quadro; trabalho: Trabalho; avisos
     noDisco = q.revisao;
     const estado = await motor.estado<Estado>();
     mudar({ ...VAZIO, vista: { ...VISTA, largura: e.vista.largura, altura: e.vista.altura, densidade: e.vista.densidade, fundo: e.vista.fundo }, fase: "aberto", estado, caminho: trabalho.caminho, dados: trabalho.dados, avisos: avisos ?? [], ferramenta: q.ferramenta });
+    porAjustar = !desenhar;
     ajustarAoEcra();
     return true;
   } catch (x) {

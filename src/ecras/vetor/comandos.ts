@@ -6,12 +6,16 @@ import type { Chave } from "../../lingua/textos";
 export type Campo =
   | { id: string; nome: Chave; tipo: "mm" | "graus" | "pct" | "numero"; valor: number; min?: number; max?: number }
   | { id: string; nome: Chave; tipo: "sim_nao"; valor: boolean }
+  | { id: string; nome: Chave; tipo: "texto"; valor: string }
+  | { id: string; nome: Chave; tipo: "tabela"; valor: string }
   | { id: string; nome: Chave; tipo: "escolha"; valor: string; de: { valor: string; nome: Chave | { diz: string } }[] };
 export interface Entrada {
   nome: Chave;
   id: string;
   p?: Record<string, unknown>;
   tecla?: string;
+  /** Outra tecla para o mesmo: o que um programa de desenho costuma ter, mas que nem todos os teclados têm. */
+  tambem?: string;
   /** Quantos objectos têm de estar escolhidos. */
   precisa?: number;
   campos?: Campo[];
@@ -32,11 +36,11 @@ const COPIAR = sim("copy", "x.copiar");
 const JUNCOES = escolha("joins", "x.cantos", "miter", [["miter", "vt.join.miter"], ["round", "vt.join.round"], ["bevel", "vt.join.bevel"]]);
 const EIXO = (valor: string) => escolha("axis", "x.eixo", valor, [["horizontal", "vt.x.horizontal"], ["vertical", "vt.x.vertical"]]);
 const caixa = (k: string): Entrada => ({ nome: `vt.caixa.${k}` as Chave, id: "type.changeCase", p: { case: k }, precisa: 1 });
-/** As formas do envelope: os nomes são os do motor, que só os dá em inglês. */
+/** As formas do envelope. */
 const ENVELOPES = ["arc", "arcLower", "arcUpper", "arch", "bulge", "shellLower", "shellUpper", "flag", "wave", "fish", "rise", "fisheye", "inflate", "squeeze", "twist"];
 export const VECTORIZAR = um("imageTrace.makeAndExpand", undefined, { campos: [escolha("preset", "x.predefinicao", "", [])] });
 
-export const EFEITOS = ["stylize.dropShadow", "stylize.innerGlow", "stylize.outerGlow", "stylize.feather", "stylize.roundCorners", "stylize.scribble", "distort.roughen", "distort.zigzag", "distort.twist", "distort.puckerBloat", "distort.tweak", "distort.transform", "path.offsetPath", "path.outlineStroke", "blur.gaussian"];
+export const EFEITOS = ["stylize.dropShadow", "stylize.innerGlow", "stylize.outerGlow", "stylize.feather", "stylize.roundCorners", "stylize.scribble", "distort.roughen", "distort.zigZag", "distort.twist", "distort.puckerBloat", "distort.tweak", "distort.transform", "path.offsetPath", "path.outlineStroke", "blur.gaussian"];
 export const nomeDoEfeito = (id: string) => (EFEITOS.includes(id) ? (`vt.ef.${id}` as Chave) : null);
 
 export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
@@ -57,7 +61,7 @@ export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
       um("object.transformEach", "Ctrl+Alt+Shift+D", { p: { relative: true }, campos: [num("scaleH", "x.largura", 100, -10000, 10000, "pct"), num("scaleV", "x.altura", 100, -10000, 10000, "pct"), num("rotate", "x.angulo", 0, -360, 360, "graus"), COPIAR] }), null,
       um("object.resetBoundingBox"),
     ]),
-    sub("sub.dispor", [um("object.arrange.bringToFront", "Ctrl+Shift+]"), um("object.arrange.bringForward", "Ctrl+]"), um("object.arrange.sendBackward", "Ctrl+["), um("object.arrange.sendToBack", "Ctrl+Shift+["), null, um("object.arrange.sendToCurrentLayer")]),
+    sub("sub.dispor", [um("object.arrange.bringToFront", "Ctrl+Shift+PageUp", { tambem: "Ctrl+Shift+]" }), um("object.arrange.bringForward", "Ctrl+PageUp", { tambem: "Ctrl+]" }), um("object.arrange.sendBackward", "Ctrl+PageDown", { tambem: "Ctrl+[" }), um("object.arrange.sendToBack", "Ctrl+Shift+PageDown", { tambem: "Ctrl+Shift+[" }), null, um("object.arrange.sendToCurrentLayer")]),
     null,
     um("object.group", "Ctrl+G"), um("object.ungroup", "Ctrl+Shift+G"),
     sub("sub.trancar", [um("object.lock", "Ctrl+2"), um("object.lock.above"), um("object.lock.otherLayers")]), c("object.unlockAll", "Ctrl+Alt+2"),
@@ -79,7 +83,7 @@ export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
       { nome: "vt.object.clippingMask.release", id: "object.blend.release", tecla: "Ctrl+Alt+Shift+B", precisa: 1 }, { nome: "vt.object.expand", id: "object.blend.expand", precisa: 1 },
     ]),
     sub("sub.envelope", [
-      um("object.envelope.makeWithWarp", "Ctrl+Alt+Shift+W", { campos: [escolha("style", "x.forma", "arc", ENVELOPES.map((v) => [v, { diz: v }])), num("bend", "x.curvatura", 50, -100, 100, "pct"), escolha("orientation", "x.eixo", "horizontal", [["horizontal", "vt.x.horizontal"], ["vertical", "vt.x.vertical"]])] }),
+      um("object.envelope.makeWithWarp", "Ctrl+Alt+Shift+W", { campos: [escolha("style", "x.forma", "arc", ENVELOPES.map((v) => [v, `vt.env.${v}` as Chave])), num("bend", "x.curvatura", 50, -100, 100, "pct"), escolha("orientation", "x.eixo", "horizontal", [["horizontal", "vt.x.horizontal"], ["vertical", "vt.x.vertical"]])] }),
       um("object.envelope.makeWithMesh", "Ctrl+Alt+M", { campos: [num("rows", "x.linhas", 4, 1, 50), num("cols", "x.colunas", 4, 1, 50)] }), c("object.envelope.makeWithTopObject", "Ctrl+Alt+C", 2), null,
       { nome: "vt.object.clippingMask.release", id: "object.envelope.release", precisa: 1 }, { nome: "vt.object.expand", id: "object.envelope.expand", precisa: 1 },
     ]),
@@ -94,7 +98,7 @@ export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
   ] },
   { nome: "vt.menu.seleccionar", dentro: [
     c("select.all", "Ctrl+A"), c("select.allOnArtboard", "Ctrl+Alt+A"), c("select.none", "Ctrl+Shift+A"), c("select.reselect", "Ctrl+6"), c("select.inverse"), null,
-    um("select.nextAbove", "Ctrl+Alt+]"), um("select.nextBelow", "Ctrl+Alt+["), null,
+    um("select.nextAbove", "Ctrl+Alt+PageUp", { tambem: "Ctrl+Alt+]" }), um("select.nextBelow", "Ctrl+Alt+PageDown", { tambem: "Ctrl+Alt+[" }), null,
     sub("sub.igual", ["appearance", "fillAndStroke", "fillColor", "strokeColor", "strokeWeight", "opacity", "blendingMode", "fontFamily", "symbolInstance"].map((k) => um(`select.same.${k}`))),
     sub("menu.objecto", ["openPaths", "strayPoints", "textObjects", "clippingMasks"].map((k) => c(`select.object.${k}`))),
   ] },
@@ -112,9 +116,4 @@ export const DAS_GUIAS: Entrada[] = [c("view.guides.make", "Ctrl+5", 1), c("view
 const entradas = (v: NoDoMenu[]): Entrada[] => v.flatMap((n) => (!n ? [] : "dentro" in n ? entradas(n.dentro) : [n]));
 export const TODAS = [...MENUS.flatMap((m) => entradas(m.dentro)), ...DAS_GUIAS];
 
-/** «Ctrl+Shift+G» a partir do teclado. Pela tecla física quando a letra muda com o Shift ou com o Alt. */
-export function atalhoDe(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): string {
-  const deCodigo = /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
-  const k = deCodigo ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-  return [(e.ctrlKey || e.metaKey) && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
-}
+export const teclasDe = (e: Entrada) => [e.tecla, e.tambem].filter((x): x is string => !!x);

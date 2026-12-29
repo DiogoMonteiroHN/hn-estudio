@@ -38,7 +38,7 @@ export const motor = {
   abrir: (caminho: string, vista: Vista, p: { senha?: string; paginas?: string } = {}) => pedir<Aberto>("abrir", { caminho, vista, ...p }),
   estado: <T>() => pedir<T>("estado"),
   ler: <T>(id: string, p?: unknown) => pedir<T>("ler", { id, p }),
-  quadro: (vista: Vista) => pedir<Quadro>("quadro", { vista }),
+  quadro: (vista: Vista, tudo = false) => pedir<Quadro>("quadro", { vista, tudo }),
   ponteiro: (eventos: Evento[], vista: Vista) => pedir<Quadro>("ponteiro", { eventos, vista }),
   tecla: (tecla: string, m: string, so = false) => pedir<Quadro<{ apanhada: boolean }>>("tecla", { tecla, m, so }),
   texto: (texto: string) => pedir<Quadro>("texto", { texto }),
@@ -47,7 +47,8 @@ export const motor = {
   opcao: (p: unknown) => pedir<Quadro>("opcao", { p }),
   fazer: <T = unknown>(id: string, p?: unknown) => pedir<Quadro<T>>("fazer", { id, p }),
   colocar: (caminho: string) => pedir<Aberto>("colocar", { caminho }),
-  exportar: (p: { caminho: string; opcoes?: Record<string, unknown>; sobrepor?: boolean }) => pedir<Exportado>("exportar", p),
+  /** `sobrepor`: os ficheiros, um a um, por cima dos quais a pessoa disse que sim. */
+  exportar: (p: { caminho: string; opcoes?: Record<string, unknown>; sobrepor?: string[] }) => pedir<Exportado>("exportar", p),
   miniatura: (lado: number) => pedir<{ largura: number; altura: number }>("miniatura", { lado }),
   bytes: (pedido: "abrir" | "colocar", bytes: Uint8Array, extensao: string, vista: Vista) =>
     naFila(async () => abrirResposta<Aberto>(await chamar("vetor_bytes", { bytes: Array.from(bytes), extensao, pedido: { pedido, vista } }))),

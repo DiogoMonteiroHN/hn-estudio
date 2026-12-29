@@ -191,13 +191,17 @@ function Alinhar({ n, chave, escolhidos }: { n: number; chave: number | null; es
   const [espaco, setEspaco] = useState(5);
   // Sem objecto-chave o espaço que há reparte-se por igual; com ele, os outros afastam-se dele a esta distância.
   const certo = chave === null ? {} : { spacing: emPt(espaco) };
-  const alinhar = (p: Record<string, string>) => void fazer("object.align", { ...p, to: a });
+  // O objecto-chave perde-se ao escolher outra coisa: marca-se de novo antes de alinhar por ele.
+  const alinhar = async (p: Record<string, string>) => {
+    if (a === "key" && chave === null) await fazer("select.key", { id: escolhidos[0] });
+    void fazer("object.align", { ...p, to: a === "key" && n < 2 ? "auto" : a });
+  };
   return (
     <Seccao id="alinhar" nome={t("vt.p.alinhar")}>
-      <Escolha nome={t("vt.x.alinhar_a")} valor={a} de={[["auto", t("vt.x.auto")], ["selection", t("vt.x.selecao")], ["artboard", t("vt.x.prancheta")], ...(n > 1 ? [["key", t("vt.x.objecto_chave")] as [string, string]] : [])]} onMudar={(v) => { setA(v); if (v === "key" && chave === null) void fazer("select.key", { id: escolhidos[0] }); }} />
+      <Escolha nome={t("vt.x.alinhar_a")} valor={a === "key" && n < 2 ? "auto" : a} de={[["auto", t("vt.x.auto")], ["selection", t("vt.x.selecao")], ["artboard", t("vt.x.prancheta")], ...(n > 1 ? [["key", t("vt.x.objecto_chave")] as [string, string]] : [])]} onMudar={(v) => { setA(v); if (v === "key" && chave === null) void fazer("select.key", { id: escolhidos[0] }); }} />
       <div className="vetor-botoes">
-        {(["left", "center", "right"] as const).map((k) => <Desenho key={k} id={k} nome={t(`vt.a.${k}`)} onClick={() => alinhar({ horizontal: k })} />)}
-        {(["top", "middle", "bottom"] as const).map((k) => <Desenho key={k} id={k} nome={t(`vt.a.${k}`)} onClick={() => alinhar({ vertical: k === "middle" ? "center" : k })} />)}
+        {(["left", "center", "right"] as const).map((k) => <Desenho key={k} id={k} nome={t(`vt.a.${k}`)} onClick={() => void alinhar({ horizontal: k })} />)}
+        {(["top", "middle", "bottom"] as const).map((k) => <Desenho key={k} id={k} nome={t(`vt.a.${k}`)} onClick={() => void alinhar({ vertical: k === "middle" ? "center" : k })} />)}
       </div>
       <div className="vetor-botoes">
         <Desenho id="dh" nome={t("vt.d.horizontal")} disabled={n < 3} onClick={() => void fazer("object.distribute", { horizontal: "center" })} />

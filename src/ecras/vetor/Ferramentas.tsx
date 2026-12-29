@@ -2,6 +2,7 @@
 // com um toque demorado ou na seta do canto.
 import { useEffect, useRef, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
+import { deAtalho } from "./atalhos";
 import { GRUPOS, type FerramentaDoMotor } from "./ferramentas.gerado";
 import { escolherFerramenta, useVetor } from "./trabalho";
 
@@ -9,8 +10,7 @@ import { escolherFerramenta, useVetor } from "./trabalho";
 export const FORA = new Set<string>([]);
 export const NO_ECRA = GRUPOS.map((g) => g.filter((f) => !FORA.has(f.id))).filter((g) => g.length);
 export const ferramenta = (id: string) => NO_ECRA.flat().find((f) => f.id === id);
-/** «Shift+M» como o motor a escreve. */
-export const porAtalho = (k: string) => NO_ECRA.flat().find((f) => f.atalho?.toUpperCase() === k.toUpperCase());
+export const porAtalho = (leituras: string[]) => deAtalho(leituras, NO_ECRA.flat(), (f) => f.atalho);
 
 // Os ícones vêm do guião que os gera a partir do motor, na revisão fixa, e que recusa scripts e ligações.
 export const Icone = ({ f, tamanho = 20 }: { f: FerramentaDoMotor; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" dangerouslySetInnerHTML={{ __html: f.icone }} />;

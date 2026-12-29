@@ -185,7 +185,56 @@ fn nunca_por_cima_do_original_sem_perguntar() {
     let outro = pasta.path().join("b.svg");
     pedir(&mut m, json!({"pedido": "exportar", "caminho": outro}));
     assert_eq!(erro(&mut m, json!({"pedido": "exportar", "caminho": outro})), "ja_existe");
-    pedir(&mut m, json!({"pedido": "exportar", "caminho": outro, "sobrepor": true}));
+    pedir(&mut m, json!({"pedido": "exportar", "caminho": outro, "sobrepor": [outro]}));
+    // Dizer que sim a um não vale para o original.
+    assert_eq!(erro(&mut m, json!({"pedido": "exportar", "caminho": c, "sobrepor": [outro]})), "e_o_original");
+}
+
+/// Com várias pranchetas saem vários ficheiros: nenhum que já lá esteja se perde sem se dizer qual é.
+#[test]
+fn varias_pranchetas_nao_apagam_o_que_ja_la_estava() {
+    let pasta = tempfile::tempdir().unwrap();
+    let (c, um) = (pasta.path().join("logo.svg"), pasta.path().join("logo-1.svg"));
+    std::fs::write(&um, "de outro trabalho").unwrap();
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "fazer", "id": "artboard.new", "p": {"side": "right"}}));
+    assert_eq!(erro(&mut m, json!({"pedido": "exportar", "caminho": c, "sobrepor": [c], "opcoes": {"range": "all"}})), "ja_existe");
+    assert_eq!(std::fs::read_to_string(&um).unwrap(), "de outro trabalho");
+    let r = pedir(&mut m, json!({"pedido": "exportar", "caminho": c, "sobrepor": [um], "opcoes": {"range": "all"}}));
+    assert_eq!(r["caminhos"].as_array().unwrap().len(), 2);
+}
+
+/// Com a Selecção parada, as setas deslocam e Delete apaga.
+#[test]
+fn as_setas_e_o_delete_sao_para_o_que_esta_escolhido() {
+    let mut m = com_rectangulo();
+    ferramenta(&mut m, "selection");
+    let caixa = |m: &mut Motor| pedir(m, json!({"pedido": "ler", "id": "document.inspect"}))["selectionBounds"].clone();
+    let antes = caixa(&mut m);
+    pedir(&mut m, json!({"pedido": "tecla", "tecla": "ArrowRight", "m": ""}));
+    pedir(&mut m, json!({"pedido": "tecla", "tecla": "ArrowDown", "m": "s"}));
+    let depois = caixa(&mut m);
+    let andou = |k: &str| depois[k].as_f64().unwrap() - antes[k].as_f64().unwrap();
+    assert!((andou("x") - 1.0).abs() < 1e-6 && (andou("y") - 10.0).abs() < 1e-6, "{antes} {depois}");
+    pedir(&mut m, json!({"pedido": "tecla", "tecla": "Delete", "m": ""}));
+    assert!(objectos(&m).is_empty());
+}
+
+/// Uma imagem abre-se numa folha da medida dela.
+#[test]
+fn um_png_abre_se_numa_folha_da_medida_dele() {
+    let pasta = tempfile::tempdir().unwrap();
+    let c = pasta.path().join("a.png");
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "exportar", "caminho": c, "opcoes": {"ppi": 72}}));
+    pedir(&mut m, json!({"pedido": "abrir", "caminho": c}));
+    assert_eq!((objectos(&m).len(), m.sessao.documents().len()), (1, 1));
+    let folha = m.documento().artboards[0].rect;
+    let k = pedir(&mut m, json!({"pedido": "ler", "id": "document.inspect"}))["layers"][0]["children"][0]["bounds"].clone();
+    assert!((folha.width() - k["width"].as_f64().unwrap()).abs() < 0.01 && folha.width() > 10.0, "{folha:?} {k}");
+    std::fs::write(&c, "isto não é uma imagem").unwrap();
+    erro(&mut m, json!({"pedido": "abrir", "caminho": c}));
+    assert_eq!((objectos(&m).len(), m.sessao.documents().len()), (1, 1));
 }
 
 /// Um ficheiro estragado diz-se, e o que estava aberto continua aberto.
@@ -229,4 +278,27 @@ fn todas_as_ferramentas_do_catalogo_se_escolhem() {
     for t in vectorcraft_tools::catalog::groups().iter().flatten() {
         ferramenta(&mut m, t.id);
     }
+}
+
+/// Uma opção que se muda no ecrã muda mesmo o que a ferramenta faz.
+#[test]
+fn as_opcoes_chegam_a_ferramenta() {
+    let mut m = aberto();
+    ferramenta(&mut m, "polygon");
+    pedir(&mut m, json!({"pedido": "opcao", "p": {"sides": 8}}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "estado"}))["opcoes"]["sides"], 8);
+    gesto(&mut m, &[(200.0, 200.0), (230.0, 200.0), (260.0, 200.0)], "");
+    let NodeKind::Path { path, .. } = &m.documento().layers[0].drawn_children().next().unwrap().kind else { panic!() };
+    assert_eq!(path.subpaths[0].anchors.len(), 8);
+    assert!(!erro(&mut m, json!({"pedido": "opcao", "p": {"sides": "muitos"}})).is_empty());
+}
+
+/// Quem sai do ecrã e volta recebe a tela outra vez.
+#[test]
+fn voltar_ao_ecra_traz_a_tela() {
+    let mut m = com_rectangulo();
+    let tela = |m: &mut Motor, tudo: bool| m.responder(&json!({"pedido": "quadro", "tudo": tudo})).map(|r| r.dados.len()).unwrap_or(0);
+    tela(&mut m, false);
+    assert_eq!(tela(&mut m, false), 0);
+    assert!(tela(&mut m, true) > 0);
 }

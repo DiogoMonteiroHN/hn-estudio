@@ -85,8 +85,10 @@ export function Valores({ entrada, fechar }: { entrada: Entrada; fechar: () => v
                 <select value={String(v[c.id] ?? "")} onChange={(e) => mudar(c.id, e.target.value)}>{c.de.map((o) => <option key={o.valor} value={o.valor}>{typeof o.nome === "string" ? t(o.nome) : o.nome.diz}</option>)}</select>
               </label>
             );
+          if (c.tipo === "texto") return <label key={c.id} className="foto-campo"><span>{nome}</span><input value={String(v[c.id] ?? "")} onChange={(e) => mudar(c.id, e.target.value)} /></label>;
+          if (c.tipo === "tabela") return <label key={c.id} className="vetor-tabela"><span className="mut">{nome}</span><textarea rows={10} spellCheck={false} value={String(v[c.id] ?? "")} onChange={(e) => mudar(c.id, e.target.value)} /></label>;
           const pt = c.tipo === "mm";
-          return <Numero key={c.id} nome={nome} unidade={UNIDADE[c.tipo]} valor={pt ? emMm(v[c.id] as number) : (v[c.id] as number)} min={c.min} max={c.max} onMudar={(n) => mudar(c.id, pt ? emPt(n) : n)} />;
+          return <Numero key={c.id} nome={nome} unidade={UNIDADE[c.tipo]} valor={pt ? emMm(v[c.id] as number) : (v[c.id] as number)} min={pt && c.min !== undefined ? emMm(c.min) : c.min} max={pt && c.max !== undefined ? emMm(c.max) : c.max} onMudar={(n) => mudar(c.id, pt ? emPt(n) : n)} />;
         })}
         <div className="foto-linha foto-fim">
           <Botao type="button" onClick={fechar}>{t("vt.x.cancelar")}</Botao>
@@ -100,7 +102,7 @@ export function Valores({ entrada, fechar }: { entrada: Entrada; fechar: () => v
 
 const FORMATOS = [["pdf", "PDF"], ["svg", "SVG"], ["ai", "AI"], ["eps", "EPS"], ["png", "PNG"]] as const;
 type Formato = (typeof FORMATOS)[number][0];
-const igual = (a: string | null, b: string) => !!a && a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
+const igual = (a: string, b: string) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
 
 export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: DadosDoTrabalho; fechar: () => void }) {
   const { t } = useLingua();
@@ -115,7 +117,9 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
   const [aGravar, setAGravar] = useState(false);
   const [erro, setErro] = useState<ErroDoMotor | null>(null);
   const [feito, setFeito] = useState<Exportado | null>(null);
-  const [original, setOriginal] = useState<string | null>(null);
+  /** O que ficou à espera de um sim: para onde, os ficheiros que se perdiam, e se um deles é o que se abriu. */
+  const [porCima, setPorCima] = useState<{ caminho: string; ficheiros: string[]; original: boolean; ditos: string[] } | null>(null);
+  const pranchetas = (estado.documento.artboards as unknown[]).length;
 
   const opcoes = (): Record<string, unknown> => {
     if (formato === "pdf") {
@@ -126,25 +130,23 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
         ...(cmyk && { output: { conversion: "convertToDestination" } }),
       };
     }
-    if (formato === "png") return { ppi, transparent: transparente };
+    if (formato === "png") return { ppi, transparent: transparente, ...(pranchetas > 1 && { useArtboards: true }) };
     return {};
   };
-  async function gravar(caminho: string, porCima: boolean) {
+  /** `ditos`: os ficheiros por cima dos quais já se disse que sim. */
+  async function gravar(caminho: string, ditos: string[]) {
     setErro(null);
-    setOriginal(null);
-    if (!porCima && igual(dados.origem, caminho)) return setOriginal(caminho);
+    setPorCima(null);
     setAGravar(true);
     try {
       await emDia();
-      const pedido = { caminho, opcoes: opcoes() };
-      // Se já existe outro com este nome, a janela do sistema já perguntou. O original é outra conversa.
-      setFeito(await motor.exportar({ ...pedido, sobrepor: porCima }).catch((e) => {
-        if (paraErro(e).codigo === "ja_existe") return motor.exportar({ ...pedido, sobrepor: true });
-        throw e;
-      }));
+      setFeito(await motor.exportar({ caminho, opcoes: opcoes(), sobrepor: ditos }));
     } catch (e) {
       const x = paraErro(e);
-      if (x.codigo === "e_o_original") setOriginal(caminho);
+      const ficheiros = (x.detalhe ?? "").split("\n").filter(Boolean);
+      // Com várias pranchetas saem vários ficheiros, e a janela do sistema só perguntou pelo que se escreveu.
+      if (x.codigo === "ja_existe" && ficheiros.length === 1 && igual(ficheiros[0], caminho) && !ditos.length) return await gravar(caminho, ficheiros);
+      if (x.codigo === "e_o_original" || x.codigo === "ja_existe") setPorCima({ caminho, ficheiros, original: x.codigo === "e_o_original", ditos });
       else setErro(x);
     } finally {
       setAGravar(false);
@@ -154,14 +156,14 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
     const nome = `${nomeDeFicheiro(dados.titulo)}.${formato}`;
     const pasta = (await testeGanchos()).exportar; // só nos testes automáticos
     const caminho = pasta ? `${pasta.replace(/[\\/]+$/, "")}/${nome}` : await save({ defaultPath: nome, filters: [{ name: formato.toUpperCase(), extensions: [formato] }] });
-    if (caminho) await gravar(caminho, false);
+    if (caminho) await gravar(caminho, []);
   }
   const visto = (nome: Chave, v: boolean, por: (b: boolean) => void) => <label className="foto-visto"><input type="checkbox" checked={v} onChange={(e) => por(e.target.checked)} />{t(nome)}</label>;
   const avisos = feito ? frasesDosAvisos(t, feito.avisos) : [];
   return (
     <Janela titulo={t("f.exportar")} fechar={fechar}>
       <div className="segmentos" role="group" aria-label={t("f.formato")}>
-        {FORMATOS.map(([id, nome]) => <button key={id} type="button" aria-pressed={formato === id} onClick={() => { setFormato(id); setFeito(null); setErro(null); setOriginal(null); }}>{nome}</button>)}
+        {FORMATOS.map(([id, nome]) => <button key={id} type="button" aria-pressed={formato === id} onClick={() => { setFormato(id); setFeito(null); setErro(null); setPorCima(null); }}>{nome}</button>)}
       </div>
       <p className="mut sem-espaco">{t(`vt.g.${formato}`)}</p>
       {formato === "pdf" && (
@@ -174,10 +176,11 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
         </div>
       )}
       {formato === "png" && <div className="vetor-valores"><Numero nome={t("vt.x.resolucao")} unidade="ppi" valor={ppi} min={36} max={1200} onMudar={setPpi} />{visto("vt.g.fundo_transparente", transparente, setTransparente)}</div>}
-      {original && (
+      {porCima && (
         <div className="foto-pergunta" role="alert">
-          <p className="sem-espaco">{t("f.original.sobre")}</p>
-          <div className="foto-linha"><Botao variante="principal" onClick={() => void escolher()}>{t("f.original.outro")}</Botao><Botao onClick={() => void gravar(original, true)}>{t("f.original.por_cima")}</Botao></div>
+          <p className="sem-espaco">{t(porCima.original ? "f.original.sobre" : "vt.g.ja_existem")}</p>
+          {porCima.ficheiros.map((f) => <span key={f} className="mut foto-caminho">{f}</span>)}
+          <div className="foto-linha"><Botao variante="principal" onClick={() => void escolher()}>{t("f.original.outro")}</Botao><Botao onClick={() => void gravar(porCima.caminho, [...porCima.ditos, ...porCima.ficheiros])}>{t("f.original.por_cima")}</Botao></div>
         </div>
       )}
       {erro && <p className="aviso-erro sem-espaco" role="alert">{fraseDoErro(t, erro)}</p>}
@@ -188,7 +191,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
           {avisos.length > 0 && <Avisos titulo={t("f.avisos.gravar")} frases={avisos} />}
         </div>
       )}
-      {!original && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
+      {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
     </Janela>
   );
 }

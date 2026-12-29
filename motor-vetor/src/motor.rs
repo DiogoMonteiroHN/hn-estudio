@@ -102,7 +102,13 @@ impl Atende for Motor {
             "miniatura" => self.miniatura(p),
             "estado" => so(self.estado()?),
             "ler" => self.ler(p),
-            "quadro" => self.quadro(Vec::new(), Value::Null),
+            "quadro" => {
+                // Quem volta ao ecrã precisa da tela, mesmo que nada tenha mudado.
+                if p["tudo"].as_bool() == Some(true) {
+                    self.desenhado = None;
+                }
+                self.quadro(Vec::new(), Value::Null)
+            }
             "ponteiro" => self.ponteiro(p),
             "tecla" => self.tecla(p),
             "texto" => {
@@ -122,7 +128,7 @@ impl Atende for Motor {
                 self.quadro(Vec::new(), Value::Null)
             }
             "opcao" => {
-                let r = self.sessao.set_tool_option_cmd(&p["p"]).map_err(crate::avisos::de_texto)?;
+                let r = self.sessao.set_tool_option_cmd(&json!({"values": p["p"]})).map_err(crate::avisos::de_texto)?;
                 self.quadro(Vec::new(), r)
             }
             "fazer" => self.fazer(p),
@@ -249,6 +255,23 @@ impl Motor {
                 || (matches!(k, ToolKey::Backspace | ToolKey::Delete) && self.sessao.tool_wants_text()));
         if !sua && p["so"].as_bool() == Some(true) {
             return self.quadro(Vec::new(), json!({"apanhada": false}));
+        }
+        // Com a ferramenta parada, apagar e as setas são para o que está escolhido.
+        let ha_escolha = self.sessao.active().is_some_and(|d| !d.selection.objects.is_empty());
+        if !sua && ha_escolha {
+            let passo = |dx: i8, dy: i8| Some(("object.nudge", json!({"dx": dx, "dy": dy, "big": m.shift, "copy": m.alt})));
+            let comando = match k {
+                ToolKey::Backspace | ToolKey::Delete => Some(("edit.clear", json!({}))),
+                ToolKey::Left => passo(-1, 0),
+                ToolKey::Right => passo(1, 0),
+                ToolKey::Up => passo(0, -1),
+                ToolKey::Down => passo(0, 1),
+                _ => None,
+            };
+            if let Some((id, p)) = comando {
+                self.executar(id, &p)?;
+                return self.quadro(Vec::new(), json!({"apanhada": true}));
+            }
         }
         let pedidos = self.sessao.tool_key(k, m, vista)?;
         let mut saida = Vec::new();

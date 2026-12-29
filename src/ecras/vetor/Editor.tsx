@@ -15,15 +15,17 @@ import { Ferramentas, porAtalho } from "./Ferramentas";
 import { Exportar, Valores } from "./Janelas";
 import { ABRE, lerLogotipo, Marca } from "./Marca";
 import { Menus } from "./Menus";
-import { atalhoDe, INTERRUPTORES, TODAS, type Entrada, type Interruptor } from "./comandos";
+import { deAtalho, leiturasDe, lerTeclado } from "./atalhos";
+import { INTERRUPTORES, teclasDe, TODAS, type Entrada, type Interruptor } from "./comandos";
+import { fraseDoRecado, janelaDoMotor } from "./doMotor";
 import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import { motor } from "./motor";
 import { Opcoes } from "./Opcoes";
 import { Painel } from "./Painel";
 import { Reguas } from "./Reguas";
 import { Tela } from "./Tela";
-import { ajustarAoEcra, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, vetorAgora } from "./trabalho";
-import { aproximada } from "./vista";
+import { ajustarAoEcra, carregarTecla, estaAMeio, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, vetorAgora } from "./trabalho";
+import { aoDocumento, aproximada, rodada } from "./vista";
 import "../foto/foto.css";
 import "./vetor.css";
 
@@ -69,6 +71,7 @@ function Aberto() {
 
   useEffect(() => { if (window.__hnTeste) window.__hnTeste.vetor = vetorAgora; }, []);
   useEffect(() => () => void guardarJa(), []); // sair do ecrã grava já
+  useEffect(lerTeclado, []);
   useEffect(() => {
     if (!dica) return;
     const r = setTimeout(() => setDica(null), 5000);
@@ -78,13 +81,23 @@ function Aberto() {
   useEffect(() => {
     if (!v.pedidos.length) return;
     for (const p of v.pedidos) {
-      if ("dialogo" in p) {
-        const e = TODAS.find((x) => x.id === p.dialogo && x.campos);
-        if (e) setJanela({ ...e, p: { ...e.p, ...(p.p as Record<string, unknown> | null) } });
+      if ("painel" in p) setSeparador("aspecto");
+      else if ("recado" in p) {
+        const k = fraseDoRecado(p.recado);
+        if (p.recado) setDica(k ? t(k) : t("vt.g.nao_deu", { detalhe: p.recado }));
+      } else if (p.dialogo === "missingFontEdit") {
+        const { missing, style } = p.p as { missing: string[]; style: string[] };
+        setDica(t("vt.g.letra_em_falta", { detalhe: [...missing, ...style].join(", ") }));
+      } else {
+        void janelaDoMotor(p.dialogo, (p.p ?? {}) as Record<string, any>, vetorAgora().estado!).catch(() => null).then((e) => {
+          if (e) return setJanela(e);
+          setSeparador("aspecto");
+          setDica(t("vt.g.no_painel"));
+        });
       }
     }
     calarPedidos();
-  }, [v.pedidos]);
+  }, [v.pedidos, t]);
 
   const correr = (e: Entrada) => {
     if (escolhidos < (e.precisa ?? 0)) return setDica(t("vt.g.sem_seleccao"));
@@ -127,7 +140,10 @@ function Aberto() {
       const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
       if (f) return void f.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), f.type.slice(6)));
       if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(texto)) return void colocarBytes(new TextEncoder().encode(texto), "svg");
-      void fazer("edit.paste");
+      // Texto de outro programa: um texto novo, ao meio do que se está a ver.
+      const { vista } = vetorAgora();
+      const [x, y] = aoDocumento(vista, vista.largura / 2, vista.altura / 2);
+      if (texto.trim()) void fazer("text.create", { x, y, text: texto.replace(/\r\n?/g, "\n") });
     };
     window.addEventListener("paste", colar);
     return () => {
@@ -141,30 +157,34 @@ function Aberto() {
   const tecla = useRef<(e: KeyboardEvent) => void>(() => undefined);
   tecla.current = (e) => {
     if (janela || document.querySelector("dialog[open]") || (e.target as HTMLElement).closest?.("textarea, select, input:not([type=checkbox])")) return;
-    const k = atalhoDe(e);
+    const k = leiturasDe(e);
+    const e_ = (...x: string[]) => x.some((y) => k.includes(y));
     const isto = (f: () => unknown) => { e.preventDefault(); void f(); };
     if (e.ctrlKey || e.metaKey) {
-      if (k === "Ctrl+V") return; // quem trata é o «paste», que sabe o que lá está
-      if (k === "Ctrl+S") return isto(guardarJa);
-      if (k === "Ctrl+Alt+E" || k === "Ctrl+Shift+S") return isto(() => setJanela("exportar"));
-      if (k === "Ctrl+Shift+P") return isto(porFicheiro);
-      if (k === "Ctrl+R") return isto(trocarReguas);
+      if (e_("Ctrl+V")) return; // quem trata é o «paste», que sabe o que lá está
+      if (e_("Ctrl+S")) return isto(guardarJa);
+      if (e_("Ctrl+Alt+E", "Ctrl+Shift+S")) return isto(() => setJanela("exportar"));
+      if (e_("Ctrl+Shift+P")) return isto(porFicheiro);
+      if (e_("Ctrl+R")) return isto(trocarReguas);
       if (e.key === "+" || e.key === "=") return isto(() => zoom(v.vista.zoom * 1.25));
       if (e.key === "-") return isto(() => zoom(v.vista.zoom * 0.8));
-      if (k === "Ctrl+0") return isto(ajustarAoEcra);
-      if (k === "Ctrl+1") return isto(() => zoom(96 / 72));
-      const i = INTERRUPTORES.find((x) => x.tecla === k);
+      if (e_("Ctrl+0")) return isto(ajustarAoEcra);
+      if (e_("Ctrl+1")) return isto(() => zoom(96 / 72));
+      const i = deAtalho(k, INTERRUPTORES, (x) => x.tecla);
       if (i) return isto(() => trocar(i.id));
-      const entrada = TODAS.find((x) => x.tecla === k);
+      const entrada = deAtalho(k, TODAS, teclasDe);
       if (entrada) return isto(() => correr(entrada));
       return;
     }
     if (estaAEscrever() || e.repeat) return;
-    if (k === "X" || k === "Shift+X") return isto(() => fazer(k === "X" ? "paint.toggleActive" : "paint.swap"));
-    if (k === "D") return isto(() => fazer("paint.default"));
-    if (k === "/") return isto(() => fazer(estado.tintas.fillActive ? "paint.setFill" : "paint.setStroke", { none: true }));
     const f = porAtalho(k);
-    if (f) isto(() => escolherFerramenta(f.id));
+    const atalho = e_("X", "Shift+X") ? () => fazer(e_("X") ? "paint.toggleActive" : "paint.swap")
+      : e_("D") ? () => fazer("paint.default")
+      : e_("/") ? () => fazer(estado.tintas.fillActive ? "paint.setFill" : "paint.setStroke", { none: true })
+      : f ? () => escolherFerramenta(f.id) : null;
+    // A meio de um gesto a letra pode ser para a ferramenta. Se ela não a quiser, é o atalho.
+    if (estaAMeio() && /^[a-z0-9]$/i.test(e.key)) return isto(async () => { if (!(await carregarTecla(e.key, e.shiftKey ? "s" : "", true) as { resultado?: { apanhada?: boolean } } | null)?.resultado?.apanhada) void atalho?.(); });
+    if (atalho) isto(atalho);
   };
   useEffect(() => {
     const f = (e: KeyboardEvent) => tecla.current(e);
@@ -181,6 +201,7 @@ function Aberto() {
   const ver = [
     { nome: "vt.ver.mais", tecla: "Ctrl++", fazer: () => zoom(v.vista.zoom * 1.25) } as const, { nome: "vt.ver.menos", tecla: "Ctrl+-", fazer: () => zoom(v.vista.zoom * 0.8) } as const,
     { nome: "vt.ver.ajustar", tecla: "Ctrl+0", fazer: ajustarAoEcra } as const, { nome: "vt.ver.real", tecla: "Ctrl+1", fazer: () => zoom(96 / 72) } as const,
+    { nome: "vt.ver.repor_rotacao", fazer: () => mudarVista(rodada(vetorAgora().vista, 0)) } as const,
   ];
 
   return (

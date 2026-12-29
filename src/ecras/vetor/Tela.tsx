@@ -2,9 +2,9 @@
 // escrita aqui: quem sabe o que um arrasto faz é o motor.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ponteiro } from "react";
 import { cursorDe, desenharMarca } from "./desenhar";
-import { carregarTecla, escrever, ligarTela, mudarVista, ponteiro, useVetor, vetorAgora } from "./trabalho";
+import { carregarTecla, escrever, estaAMeio, ligarTela, mudarMedida, mudarVista, ponteiro, useVetor, vetorAgora } from "./trabalho";
 import type { Quadro, TipoDeEvento, Vista } from "./tipos";
-import { aproximada, arrastada } from "./vista";
+import { aproximada, arrastada, rodada } from "./vista";
 
 const DO_MOTOR = new Set(["Enter", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Home", "End", "[", "]"]);
 type Teclas = { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
@@ -19,6 +19,8 @@ export function Tela() {
   const [cursor, setCursor] = useState("default");
   const [espaco, setEspaco] = useState(false);
   const arrasto = useRef<{ x: number; y: number } | null>(null);
+  /** A meio de um arrasto que é da vista e não do desenho: rodar, ou aproximar puxando para os lados. */
+  const daVista = useRef<{ tipo: "rodar" | "zoom"; x: number; y: number; de: Vista; angulo: number; andou: boolean } | null>(null);
   const baixo = useRef(false);
   const cliques = useRef({ n: 0, x: 0, y: 0, em: 0 });
 
@@ -65,7 +67,7 @@ export function Tela() {
     const medir = () => {
       const cor = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.slice(0, 3).map(Number) as [number, number, number] | undefined;
       const v = vetorAgora().vista;
-      mudarVista({ ...v, largura: Math.max(1, el.clientWidth), altura: Math.max(1, el.clientHeight), densidade: window.devicePixelRatio, fundo: cor ?? v.fundo });
+      mudarMedida({ ...v, largura: Math.max(1, el.clientWidth), altura: Math.max(1, el.clientHeight), densidade: window.devicePixelRatio, fundo: cor ?? v.fundo });
     };
     medir();
     const o = new ResizeObserver(medir);
@@ -90,6 +92,40 @@ export function Tela() {
     };
   }, []);
 
+  // As teclas do desenho ouvem-se na janela toda: quem carregou num botão da barra não tem de voltar a clicar na folha.
+  useEffect(() => {
+    const tecla = (ev: KeyboardEvent) => {
+      const alvo = ev.target as HTMLElement;
+      if (document.querySelector("dialog[open], [role=menu]") || alvo.closest?.("textarea, select, input:not([type=checkbox])")) return;
+      const naTela = caixa.current?.contains(alvo);
+      if (!naTela && ["Enter", " ", "Tab"].includes(ev.key) && alvo.closest?.("button, input, [role=tab], a")) return; // são do botão
+      const q = quadro.current?.q;
+      const isto = (f: () => unknown) => {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        void f();
+      };
+      // AltGr chega como Ctrl e Alt juntos: num teclado português é escrever, não é um atalho.
+      const letra = [...ev.key].length === 1 && (!(ev.ctrlKey || ev.metaKey) || ev.getModifierState("AltGraph"));
+      if (q?.escreve && letra) return isto(() => escrever(ev.key));
+      if (ev.key === " ") return isto(() => setEspaco(true));
+      // A caixa que mostra a medida enquanto se desenha também se escreve.
+      if (letra && /[\d.,+*/-]/.test(ev.key) && q?.guias.some((g) => g.k === "valores")) return isto(() => carregarTecla(ev.key, teclas(ev), true));
+      if (!DO_MOTOR.has(ev.key) || ((ev.ctrlKey || ev.metaKey) && /^[[\]]$/.test(ev.key) && !letra)) return;
+      if (ev.key === "Tab" && !estaAMeio() && !q?.escreve) return;
+      isto(() => carregarTecla(ev.key, teclas(ev)));
+    };
+    const largarEspaco = (ev: Event) => (!(ev instanceof KeyboardEvent) || ev.key === " ") && setEspaco(false);
+    window.addEventListener("keydown", tecla);
+    window.addEventListener("keyup", largarEspaco);
+    window.addEventListener("blur", largarEspaco);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("keyup", largarEspaco);
+      window.removeEventListener("blur", largarEspaco);
+    };
+  }, []);
+
   const mandar = (t: TipoDeEvento, ev: Ponteiro | PointerEvent) => {
     const r = caixa.current!.getBoundingClientRect();
     ponteiro({ t, x: ev.clientX - r.left, y: ev.clientY - r.top, m: teclas(ev, espaco && baixo.current), ...(ev.pointerType === "pen" ? { p: ev.pressure } : {}) });
@@ -101,9 +137,9 @@ export function Tela() {
     if (ev.button === 1 || (ev.button === 0 && naMao)) return void (arrasto.current = { x: ev.clientX, y: ev.clientY });
     if (ev.button !== 0) return;
     const r = caixa.current!.getBoundingClientRect();
-    if (ferramenta === "zoom") {
-      const v = vetorAgora().vista;
-      return mudarVista(aproximada(v, v.zoom * (ev.altKey ? 0.5 : 2), ev.clientX - r.left, ev.clientY - r.top));
+    if (ferramenta === "zoom" || ferramenta === "rotateView") {
+      const [x, y] = [ev.clientX - r.left, ev.clientY - r.top];
+      return void (daVista.current = { tipo: ferramenta === "zoom" ? "zoom" : "rodar", x, y, de: vetorAgora().vista, angulo: Math.atan2(y - r.height / 2, x - r.width / 2), andou: false });
     }
     const c = cliques.current;
     const perto = Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < 5 && ev.timeStamp - c.em < 400;
@@ -117,6 +153,16 @@ export function Tela() {
       arrasto.current = { x: ev.clientX, y: ev.clientY };
       return acompanhar();
     }
+    const k = daVista.current;
+    if (k) {
+      const r = caixa.current!.getBoundingClientRect();
+      const [x, y] = [ev.clientX - r.left, ev.clientY - r.top];
+      k.andou ||= Math.hypot(x - k.x, y - k.y) > 3;
+      if (!k.andou) return;
+      const graus = k.de.rotacao + ((Math.atan2(y - r.height / 2, x - r.width / 2) - k.angulo) * 180) / Math.PI;
+      mudarVista(k.tipo === "zoom" ? aproximada(k.de, k.de.zoom * Math.exp((x - k.x) * 0.008), k.x, k.y) : rodada(k.de, ev.shiftKey ? Math.round(graus / 15) * 15 : graus));
+      return acompanhar();
+    }
     if (!baixo.current) return mandar("passa", ev);
     // Os pontos que o sistema juntou num só: à mão livre contam todos.
     const todos = ev.nativeEvent.getCoalescedEvents?.() ?? [];
@@ -124,6 +170,9 @@ export function Tela() {
   };
   const aoLargar = (ev: Ponteiro) => {
     arrasto.current = null;
+    const k = daVista.current;
+    daVista.current = null;
+    if (k?.tipo === "zoom" && !k.andou) return mudarVista(aproximada(k.de, k.de.zoom * (ev.altKey ? 0.5 : 2), k.x, k.y));
     if (!baixo.current) return;
     baixo.current = false;
     mandar("cima", ev);
@@ -135,28 +184,6 @@ export function Tela() {
     <div
       ref={caixa} className="vetor-tela" tabIndex={0} data-ferramenta={ferramenta} style={{ cursor: naMao ? (arrasto.current ? "grabbing" : "grab") : ferramenta === "zoom" ? "zoom-in" : cursor }}
       onPointerDown={aoCarregar} onPointerMove={aoMexer} onPointerUp={aoLargar} onPointerCancel={aoLargar} onContextMenu={(ev) => ev.preventDefault()}
-      onKeyDown={(ev) => {
-        const escreve = quadro.current?.q.escreve;
-        const m = teclas(ev);
-        // AltGr chega como Ctrl e Alt juntos: num teclado português é escrever, não é um atalho.
-        const letra = [...ev.key].length === 1 && (!(ev.ctrlKey || ev.metaKey) || ev.getModifierState("AltGraph"));
-        if (escreve && letra) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          return void escrever(ev.key);
-        }
-        if (ev.key === " ") {
-          ev.preventDefault();
-          return setEspaco(true);
-        }
-        if (DO_MOTOR.has(ev.key)) {
-          if (ev.key === "Tab" && !quadro.current?.q.ocupada && !escreve) return;
-          ev.preventDefault();
-          ev.stopPropagation();
-          void carregarTecla(ev.key, m);
-        }
-      }}
-      onKeyUp={(ev) => ev.key === " " && setEspaco(false)} onBlur={() => setEspaco(false)}
     >
       <canvas ref={fundo} />
       <canvas ref={cima} />

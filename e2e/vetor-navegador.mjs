@@ -105,6 +105,7 @@ const consola = [];
 pagina.on("pageerror", (e) => consola.push(String(e)));
 await pagina.addInitScript(() => {
   let n = 0;
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     transformCallback: () => ++n,
