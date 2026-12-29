@@ -35,13 +35,14 @@ type Aberto = Quadro<{ avisos: Aviso[] }>;
 
 export const motor = {
   novo: (p: { largura: number; altura: number; vista: Vista }) => pedir<Quadro>("novo", p),
-  abrir: (caminho: string, vista: Vista, p: { senha?: string; paginas?: string } = {}) => pedir<Aberto>("abrir", { caminho, vista, ...p }),
+  abrir: (caminho: string, vista: Vista, p: { senha?: string; paginas?: string; origem?: string | null } = {}) => pedir<Aberto>("abrir", { caminho, vista, ...p }),
   estado: <T>() => pedir<T>("estado"),
   ler: <T>(id: string, p?: unknown) => pedir<T>("ler", { id, p }),
   quadro: (vista: Vista, tudo = false) => pedir<Quadro>("quadro", { vista, tudo }),
   ponteiro: (eventos: Evento[], vista: Vista) => pedir<Quadro>("ponteiro", { eventos, vista }),
   tecla: (tecla: string, m: string, so = false) => pedir<Quadro<{ apanhada: boolean }>>("tecla", { tecla, m, so }),
   texto: (texto: string) => pedir<Quadro>("texto", { texto }),
+  letras: (cortar: boolean) => pedir<Quadro<{ texto: string | null }>>("letras", { cortar }),
   tique: (dt: number) => pedir<Quadro>("tique", { dt }),
   ferramenta: (id: string) => pedir<Quadro>("ferramenta", { id }),
   opcao: (p: unknown) => pedir<Quadro>("opcao", { p }),

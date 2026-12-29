@@ -1,5 +1,6 @@
 // O que se desenha por cima do documento: as guias da ferramenta e as marcas da selecção. Vem do motor já em píxeis de ecrã.
-import type { Cor, Marca, Ponto } from "./tipos";
+import type { Cor, Marca, Ponto, Vista } from "./tipos";
+import { aoDocumento, aoEcra, GRELHA } from "./vista";
 
 const AZUL = "#1f55e0";
 const VERMELHO = "#c62828";
@@ -164,4 +165,22 @@ export function cursorDe(c: unknown): string {
   if (/Type|Text/.test(nome)) return "text";
   if (/Forbidden|NotAllowed|Blocked/.test(nome)) return "not-allowed";
   return "crosshair";
+}
+
+/** A grelha: os riscos que se vejam a pelo menos 5 píxeis uns dos outros. */
+export function desenharGrelha(g: CanvasRenderingContext2D, v: Vista) {
+  const cantos = [aoDocumento(v, 0, 0), aoDocumento(v, v.largura, 0), aoDocumento(v, 0, v.altura), aoDocumento(v, v.largura, v.altura)];
+  const [x0, x1, y0, y1] = [Math.min(...cantos.map((c) => c[0])), Math.max(...cantos.map((c) => c[0])), Math.min(...cantos.map((c) => c[1])), Math.max(...cantos.map((c) => c[1]))];
+  let passo = GRELHA.espaco / GRELHA.partes;
+  let forte = GRELHA.partes; // de quantos em quantos riscos vem um mais carregado
+  while (passo * v.zoom < 5) { passo *= 10; forte = 10; }
+  g.lineWidth = 1;
+  for (const carregado of [false, true]) {
+    g.strokeStyle = `rgb(120 130 150 / ${carregado ? 0.5 : 0.22})`;
+    g.beginPath();
+    const risco = (i: number, a: Ponto, b: Ponto) => { if ((i % forte === 0) === carregado) { g.moveTo(...a); g.lineTo(...b); } };
+    for (let i = Math.ceil(x0 / passo); i * passo <= x1; i++) risco(i, aoEcra(v, i * passo, y0), aoEcra(v, i * passo, y1));
+    for (let i = Math.ceil(y0 / passo); i * passo <= y1; i++) risco(i, aoEcra(v, x0, i * passo), aoEcra(v, x1, i * passo));
+    g.stroke();
+  }
 }

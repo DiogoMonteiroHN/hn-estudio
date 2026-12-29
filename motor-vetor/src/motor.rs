@@ -117,6 +117,7 @@ impl Atende for Motor {
                 let pedidos = self.sessao.tool_typed_text(texto(p, "texto")?, self.vista.do_motor())?;
                 self.quadro_de(pedidos)
             }
+            "letras" => self.letras(p["cortar"].as_bool() == Some(true)),
             "tique" => {
                 let pedidos = self.sessao.tool_tick(numero(p, "dt")?.clamp(0.0, 1.0), self.vista.do_motor())?;
                 self.quadro_de(pedidos)
@@ -183,7 +184,11 @@ impl Motor {
     /// O documento aberto passa a ler-se em milímetros: só muda o que o motor escreve nas etiquetas, nunca o desenho.
     pub fn em_milimetros(&mut self) {
         if let Some(d) = self.sessao.active_mut() {
-            std::sync::Arc::make_mut(&mut d.doc).units = vectorcraft_doc::Unit::Millimeters;
+            let doc = std::sync::Arc::make_mut(&mut d.doc);
+            doc.units = vectorcraft_doc::Unit::Millimeters;
+            // A grelha é a mesma que o ecrã desenha (`vista.ts`, GRELHA): um risco por centímetro, dividido em milímetros.
+            doc.grid.spacing = 720.0 / 25.4;
+            doc.grid.subdivisions = 10;
         }
     }
 
@@ -264,6 +269,26 @@ impl Motor {
         self.quadro(saida, Value::Null)
     }
 
+    /// As letras marcadas no texto em que se está a escrever. Cortar é copiá-las e apagá-las.
+    fn letras(&mut self, cortar: bool) -> Feito {
+        if self.sessao.tool_options()["typing"].as_bool() == Some(true) {
+            self.sessao.set_tool_option("commitTyping", &json!(true));
+            self.sessao.commit_interaction()?;
+        }
+        let marcado = self.sessao.proxy_text_selection().and_then(|(id, de, ate, historia)| {
+            let vectorcraft_doc::NodeKind::Text(t) = &self.sessao.active()?.doc.node(id)?.kind else { return None };
+            let tudo: String = t.runs.iter().map(|r| r.text.as_str()).collect();
+            if historia { Some(tudo) } else { tudo.get(de..ate).map(Into::into) }
+        });
+        if !cortar || marcado.is_none() {
+            return self.quadro(Vec::new(), json!({"texto": marcado}));
+        }
+        let pedidos = self.sessao.tool_key(ToolKey::Backspace, Mods::default(), self.vista.do_motor())?;
+        let mut saida = Vec::new();
+        self.atender(pedidos, &mut saida)?;
+        self.quadro(saida, json!({"texto": marcado}))
+    }
+
     fn tecla(&mut self, p: &Value) -> Feito {
         let nome = texto(p, "tecla")?;
         let m = mods(p);
@@ -279,7 +304,8 @@ impl Motor {
         let sua = !(e_letra && (m.cmd || m.alt))
             && (self.sessao.tool_claims_key_with(k, m, vista)
                 || (!e_letra && self.sessao.tool_busy())
-                || (matches!(k, ToolKey::Backspace | ToolKey::Delete) && self.sessao.tool_wants_text()));
+                // A escrever, as setas andam com o cursor: não empurram o texto pela folha.
+                || (!e_letra && self.sessao.tool_wants_text()));
         if !sua && p["so"].as_bool() == Some(true) {
             return self.quadro(Vec::new(), json!({"apanhada": false}));
         }

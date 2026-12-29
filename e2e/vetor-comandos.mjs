@@ -235,6 +235,61 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
     }
   }
 
+  // O que uma pessoa faz sem pensar, e que já esteve errado.
+  if (so === "mao") {
+    const passo = async (id, f) => { try { await b.nova(); await f(); await semErros(); dizer(id, true); } catch (e) { await c.tirar(`FALHOU-${id.replace(/\W+/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); } };
+    const verdade = (x, porque) => { if (!x) throw new Error(porque); };
+    const larguras = async () => (await b.caixas()).sort((x, y) => x.bounds.x - y.bounds.x).map((k) => Math.round(k.bounds.width)); // da esquerda para a direita
+    const noCampo = (f) => c.js(f);
+    const prancheta = (id) => c.js((k) => { const s = document.querySelector(`[data-painel="${k}"] > header > button`); if (s?.getAttribute("aria-expanded") === "false") s.click(); }, id);
+    await passo("um número no painel é para o objecto que estava escolhido", async () => {
+      await b.rect(30, 30, 40, 40); await b.rect(150, 150, 40, 40); await b.usar("selection"); await b.clicar([50, 50]); await b.painel("aspecto"); await prancheta("transformar");
+      const antes = await larguras();
+      await noCampo(() => { const i = [...document.querySelectorAll(".vetor-lado .vetor-numero")].find((x) => x.innerText.startsWith("Largura")).querySelector("input"); i.focus(); i.select(); });
+      await b.escrever("30");
+      await b.clicar([170, 170]);
+      const depois = await larguras();
+      verdade(depois[0] === Math.round(30 * 72 / 25.4) && depois[1] === antes[1], `antes ${antes}, depois ${depois}`);
+    });
+    await passo("cortar uma palavra não corta o título", async () => {
+      await b.usar("type"); await b.clicar([60, 100]); await b.escrever("Um dois");
+      for (let i = 0; i < 4; i++) await b.tecla("Shift+ArrowLeft");
+      await b.tecla("Control+x"); await b.quieto();
+      verdade((await c.js(() => navigator.clipboard.readText())) === "dois", "a palavra não foi para a área de transferência");
+      await b.tecla("Home"); await b.tecla("Control+v"); await b.quieto(); await b.tecla("Escape");
+      verdade(j(await b.doc()).includes("doisUm "), "a palavra não se colou onde estava o cursor");
+    });
+    await passo("«Colar» do menu traz o que se copiou noutro programa", async () => {
+      await c.js(() => navigator.clipboard.writeText("Vim de fora"));
+      await b.comando("edit.paste"); await b.quieto();
+      await b.ate(async () => j(await b.doc()).includes("Vim de fora"), "não colou");
+    });
+    await passo("os atalhos respondem depois de mexer numa lista ou num número", async () => {
+      await b.rect(30, 30, 60, 60); await b.usar("selection"); await b.clicar([60, 60]);
+      await c.js(() => document.querySelector(".vetor-lado select").focus());
+      await b.tecla("Delete"); await b.quieto();
+      verdade((await b.caixas()).length === 0, "o apagar não chegou ao desenho");
+      await b.tecla("Control+z"); await b.quieto();
+      verdade((await b.caixas()).length === 1, "o Ctrl+Z não chegou ao desenho");
+    });
+    await passo("a grelha vê-se", async () => {
+      const riscos = () => c.js(() => { const k = document.querySelectorAll(".vetor-tela canvas")[1]; const d = k.getContext("2d").getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+      const sem = await riscos(); await c.js(() => document.querySelector(".vetor-tela").focus()); await b.tecla("Control+'"); await b.quieto();
+      verdade((await riscos()) > sem + 5000, "não se desenhou"); await c.tirar("mao-grelha.png"); await b.tecla("Control+'"); await b.quieto();
+      verdade((await riscos()) <= sem, "não se apagou");
+    });
+    await passo("uma prancheta nova fica à vista", async () => {
+      await b.painel("camadas"); await b.carregar("[data-painel=pranchetas] header .foto-linha button", "pranchetas"); await b.espera(200);
+      const v = await b.vetor(); const d = await b.ler("document.inspect", {}); const p = d.artboards[1];
+      verdade((p.x + p.width - v.vista.x) * v.vista.zoom < (await c.js(() => document.querySelector(".vetor-tela").clientWidth)), "ficou fora do ecrã");
+    });
+    await passo("carregar duas vezes numa medida cria um só desenho", async () => {
+      await b.rect(30, 30, 60, 60); await c.js(() => window.__hnTeste.ir("vetor")); await b.ate(() => c.js(() => Boolean(document.querySelector("[data-medida=a4]:not(:disabled)"))), "a página não abriu");
+      const n = () => c.js(async () => (await window.__TAURI_INTERNALS__.invoke("vetor_trabalhos")).length);
+      const antes = await n(); await c.js(() => { const x = document.querySelector("[data-medida=a4]"); x.click(); x.click(); }); await b.ate(b.vetor, "não abriu"); await b.espera(500);
+      verdade((await n()) === antes + 1, `criou ${(await n()) - antes}`);
+    });
+  }
   if (so === "ficheiros") {
     const passo = async (id, f) => { try { const r = await f(); await semErros(); dizer(id, true, typeof r === "string" ? r : ""); } catch (e) { await c.tirar(`FALHOU-${id.replace(/\W+/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); } };
     const inicio = async () => { await c.js(() => window.__hnTeste.ir("vetor")); await b.ate(() => c.js(() => Boolean(document.querySelector("[data-medida=a4]:not(:disabled)"))), "a página não abriu"); };

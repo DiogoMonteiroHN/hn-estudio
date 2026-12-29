@@ -113,3 +113,7 @@
 .vetor-tabela textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
 /* Apanha o que se escreve num texto do desenho; o texto vê-se no desenho. */
 .vetor-escrita { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+
+/* Fora da folha, o «A trabalhar» com o «Parar» fica na linha onde está. */
+.vetor-a-abrir { display: flex; align-items: center; gap: 12px; }
+.vetor-a-abrir .foto-demora, dialog .foto-demora { position: static; transform: none; width: fit-content; }

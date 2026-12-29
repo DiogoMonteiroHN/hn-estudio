@@ -7,24 +7,32 @@ export function juntar(espera: Evento[], e: Evento): Evento[] {
   return e.t === "passa" && ultimo?.t === "passa" ? [...espera.slice(0, -1), e] : [...espera, e];
 }
 
-export function criarPonteiro(mandar: (eventos: Evento[]) => Promise<void>) {
-  let espera: Evento[] = [];
+/** Cada movimento vai com a vista em que se fez: se ela mudar entretanto, o clique não muda de sítio. */
+export function criarPonteiro<V>(mandar: (eventos: Evento[], vista: V) => Promise<void>) {
+  type Passo = { eventos: Evento[]; vista: V } | { fazer: () => void };
+  const espera: Passo[] = [];
   let aMandar: Promise<void> | null = null;
   const volta = async () => {
     try {
-      while (espera.length) {
-        const agora = espera;
-        espera = [];
-        await mandar(agora);
+      for (let p = espera.shift(); p; p = espera.shift()) {
+        if ("fazer" in p) p.fazer();
+        else await mandar(p.eventos, p.vista);
       }
     } finally {
       aMandar = null; // no mesmo instante em que a espera se esgota
     }
   };
   return {
-    por(e: Evento) {
-      espera = juntar(espera, e);
+    por(e: Evento, vista: V) {
+      const ultimo = espera[espera.length - 1];
+      if (ultimo && "eventos" in ultimo && ultimo.vista === vista) ultimo.eventos = juntar(ultimo.eventos, e);
+      else espera.push({ eventos: [e], vista });
       return (aMandar ??= volta());
+    },
+    /** Na ordem em que se pediu: depois do que o rato já fez, e antes do que ele fizer a seguir. */
+    depois<T>(f: () => Promise<T>): Promise<T> {
+      if (!aMandar) return f();
+      return new Promise<T>((ok, nao) => espera.push({ fazer: () => void f().then(ok, nao) }));
     },
     /** Até o motor ter visto tudo o que o rato fez. */
     emDia: () => aMandar ?? Promise.resolve(),

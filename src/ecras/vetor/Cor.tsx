@@ -60,7 +60,7 @@ export function EscreverCor({ cor, onMudar }: { cor: CorDoMotor; onMudar: (c: un
     <div className="vetor-escrever-cor">
       <Amostra nome={t("vt.p.cor")} hex={hex} onMudar={onMudar} />
       <select value={modelo} aria-label={t("vt.x.modelo")} onChange={(e) => setModelo(e.target.value as Modelo)}><option value="hex">HEX</option><option value="rgb">RGB</option><option value="cmyk">CMYK</option></select>
-      {modelo === "hex" && <input className="vetor-hex" aria-label="HEX" value={escrito ?? hex.toUpperCase()} maxLength={7} onChange={(e) => setEscrito(e.target.value)} onBlur={escrever} onKeyDown={(e) => e.key === "Enter" && escrever()} />}
+      {modelo === "hex" && <input className="vetor-hex" aria-label="HEX" value={escrito ?? hex.toUpperCase()} maxLength={7} onChange={(e) => setEscrito(e.target.value)} onBlur={escrever} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />}
       {modelo === "rgb" && <div className="vetor-canais">{["R", "G", "B"].map((n, i) => <Numero key={n} nome={n} valor={rgb[i]} min={0} max={255} onMudar={(v) => onMudar(emHex(rgb.map((x, j) => (j === i ? v : x))))} />)}</div>}
       {modelo === "cmyk" && cmyk && (
         <div className="vetor-canais">

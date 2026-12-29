@@ -13,7 +13,8 @@ import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import type { Campo, Entrada } from "./comandos";
 import { motor, type Exportado } from "./motor";
 import type { DadosDoTrabalho } from "./tipos";
-import { calarErro, emDia, fazer, vetorAgora, type Estado } from "./trabalho";
+import { Demora } from "./Demora";
+import { calarErro, emDia, exportar, fazer, vetorAgora, type Estado } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
 const UNIDADE: Partial<Record<Campo["tipo"], string>> = { mm: "mm", graus: "°", pct: "%" };
@@ -39,7 +40,8 @@ export function Numero({ nome, valor, unidade = "", min, max, varios, onMudar, d
       <input
         inputMode="decimal" value={escrito ?? mostrado} disabled={disabled} aria-label={nome} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setEscrito(e.target.value)} onBlur={acabar}
         onKeyDown={(e) => {
-          if (e.key === "Enter") acabar();
+          // No painel, o Enter acaba e o teclado volta ao desenho; numa janela, o Enter é o «Aplicar» dela.
+          if (e.key === "Enter") { if (e.currentTarget.closest("dialog")) acabar(); else e.currentTarget.blur(); }
           if (e.key === "Escape") setEscrito(null);
           if ((e.key === "ArrowUp" || e.key === "ArrowDown") && valor !== null) {
             e.preventDefault();
@@ -150,7 +152,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
     setAGravar(true);
     try {
       await emDia();
-      setFeito(await motor.exportar({ caminho, opcoes: opcoes(), sobrepor: ditos }));
+      setFeito(await exportar({ caminho, opcoes: opcoes(), sobrepor: ditos }));
     } catch (e) {
       const x = paraErro(e);
       const ficheiros = (x.detalhe ?? "").split("\n").filter(Boolean);
@@ -201,6 +203,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
           {avisos.length > 0 && <Avisos titulo={t("f.avisos.gravar")} frases={avisos} />}
         </div>
       )}
+      {aGravar && <Demora />}
       {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
     </Janela>
   );

@@ -3,7 +3,8 @@
 import { useLingua } from "../../lingua/lingua";
 import { fraseDaGuia } from "./nomes";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ponteiro } from "react";
-import { cursorDe, desenharMarca } from "./desenhar";
+import { eDoCampo } from "./atalhos";
+import { cursorDe, desenharGrelha, desenharMarca } from "./desenhar";
 import { carregarTecla, escrever, estaAMeio, ligarTela, mudarMedida, mudarVista, ponteiro, useVetor, vetorAgora } from "./trabalho";
 import type { Quadro, TipoDeEvento, Vista } from "./tipos";
 import { aproximada, arrastada, rodada } from "./vista";
@@ -69,6 +70,7 @@ export function Tela() {
     const g = c.getContext("2d")!;
     g.setTransform(vista.densidade, 0, 0, vista.densidade, 0, 0);
     g.clearRect(0, 0, vista.largura, vista.altura);
+    if (vista.grelha) desenharGrelha(g, vista);
     for (const m of [...q.marcas, ...q.guias]) desenharMarca(g, m, (x) => fraseDaGuia(lingua.current, x));
     setCursor(cursorDe(q.cursor));
     acompanhar();
@@ -116,7 +118,7 @@ export function Tela() {
   useEffect(() => {
     const tecla = (ev: KeyboardEvent) => {
       const alvo = ev.target as HTMLElement;
-      if (document.querySelector("dialog[open], [role=menu]") || alvo.closest?.("textarea:not(.vetor-escrita), select, input:not([type=checkbox])")) return;
+      if (document.querySelector("dialog[open], [role=menu]") || eDoCampo(ev)) return;
       const naTela = caixa.current?.contains(alvo);
       if (!naTela && ["Enter", " ", "Tab"].includes(ev.key) && alvo.closest?.("button, input, [role=tab], a")) return; // são do botão
       const q = quadro.current?.q;

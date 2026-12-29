@@ -90,7 +90,8 @@ impl Motor {
         }
         self.esquecer();
         self.em_milimetros();
-        self.origem = (!nosso).then(|| caminho.clone());
+        // Um trabalho nosso lembra-se do ficheiro de onde veio: também não se grava por cima dele sem perguntar.
+        self.origem = if nosso { p["origem"].as_str().map(PathBuf::from) } else { Some(caminho.clone()) };
         self.guardado = nosso.then(|| Guardado { caminho, revisao: self.sessao.active().map_or(0, |d| d.revision) });
         self.quadro(Vec::new(), json!({"avisos": avisos(&os_avisos(&r))}))
     }

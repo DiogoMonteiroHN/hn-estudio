@@ -130,9 +130,8 @@ function contar(n: 1 | -1) {
   demora = null;
   if (e.ocupado) mudar({ ocupado: false });
 }
-async function pedir<T>(f: () => Promise<Quadro<T>>): Promise<Quadro<T> | null> {
+async function pedir<T>(f: () => Promise<Quadro<T>>, vista = e.vista): Promise<Quadro<T> | null> {
   if (e.fase !== "aberto") return null;
-  const vista = e.vista;
   contar(1);
   try {
     const q = await f();
@@ -146,8 +145,8 @@ async function pedir<T>(f: () => Promise<Quadro<T>>): Promise<Quadro<T> | null> 
   }
 }
 
-const rato = criarPonteiro(async (eventos) => void (await pedir(() => motor.ponteiro(eventos, e.vista))));
-export const ponteiro = (ev: Evento) => void rato.por(ev);
+const rato = criarPonteiro(async (eventos, vista: Vista) => void (await pedir(() => motor.ponteiro(eventos, vista), vista)));
+export const ponteiro = (ev: Evento) => void rato.por(ev, e.vista);
 /** Só para os testes: até o motor ter feito, e o ecrã mostrado, tudo o que se lhe pediu até agora. */
 export async function tudoFeito() {
   do {
@@ -155,11 +154,21 @@ export async function tudoFeito() {
     await lerEstado();
   } while (entreMaos || relogioDoEstado);
 }
-/** O que se manda fazer vai depois do que o rato já fez. */
-const depoisDoRato = async <T>(f: () => Promise<Quadro<T>>) => {
-  await rato.emDia();
-  return pedir(f);
-};
+/** O que se manda fazer vai depois do que o rato já fez, e antes do clique seguinte: um número acabado de escrever no
+ * painel é para o objecto que estava escolhido, não para aquele em que se carregou para sair do campo. */
+const depoisDoRato = <T>(f: () => Promise<Quadro<T>>) => rato.depois(() => pedir(f));
+/** Um pedido demorado que não é um gesto: conta para o «A trabalhar» e para o «Parar». */
+async function contado<T>(f: () => Promise<T>): Promise<T> {
+  contar(1);
+  try {
+    return await f();
+  } finally {
+    contar(-1);
+  }
+}
+export const exportar = (p: Parameters<typeof motor.exportar>[0]) => contado(() => motor.exportar(p));
+/** Copia ou corta as letras marcadas no texto em que se está a escrever; `null` se não houver nenhuma. */
+export const letrasMarcadas = async (cortar: boolean) => (await depoisDoRato(() => motor.letras(cortar)))?.resultado.texto ?? null;
 export const fazer = <T = unknown>(id: string, p?: unknown) => depoisDoRato(() => motor.fazer<T>(id, p));
 export const escolherFerramenta = (id: string) => depoisDoRato(() => motor.ferramenta(id));
 export const mudarOpcao = async (p: Record<string, unknown>) => {
@@ -273,11 +282,19 @@ export async function emDia() {
 }
 
 // ── Abrir ──
+let aAbrir = false;
 /** Abre qualquer coisa, uma de cada vez. Se falhar, o que estava aberto continua. */
-async function abrirCom(f: () => Promise<{ q: Quadro; trabalho: Trabalho; avisos?: Aviso[] }>): Promise<boolean> {
-  if (e.fase === "a_abrir") return false;
-  const antes = e;
-  if (antes.fase === "aberto") {
+async function abrirCom(f: Parameters<typeof abrirUma>[0]): Promise<boolean> {
+  if (aAbrir) return false;
+  aAbrir = true;
+  try {
+    return await contado(() => abrirUma(f));
+  } finally {
+    aAbrir = false;
+  }
+}
+async function abrirUma(f: () => Promise<{ q: Quadro; trabalho: Trabalho; avisos?: Aviso[] }>): Promise<boolean> {
+  if (e.fase === "aberto") {
     await emDia();
     if (e.guardado !== "guardado") {
       mudar({ erro: new ErroDoMotor("por_guardar", e.erro?.detalhe ?? "") });
@@ -302,7 +319,7 @@ async function abrirCom(f: () => Promise<{ q: Quadro; trabalho: Trabalho; avisos
       const la = await motor.estado<Estado>().catch(() => null);
       if (la?.abertura === guardada.estado?.abertura) volta = { ...guardada, estado: la };
       else {
-        const q = await motor.abrir(guardada.caminho, guardada.vista).catch(() => null);
+        const q = await motor.abrir(guardada.caminho, guardada.vista, { origem: guardada.dados?.origem }).catch(() => null);
         if (q) {
           noDisco = q.revisao;
           volta = { ...guardada, estado: await motor.estado<Estado>().catch(() => guardada.estado) };
@@ -338,7 +355,7 @@ export const abrirBytes = (bytes: Uint8Array, extensao: string, titulo: string) 
 export function abrirTrabalho(tr: Trabalho) {
   if (e.fase === "aberto" && e.caminho === tr.caminho) return Promise.resolve(true);
   return abrirCom(async () => {
-    const q = await motor.abrir(tr.caminho, e.vista);
+    const q = await motor.abrir(tr.caminho, e.vista, { origem: tr.dados?.origem });
     return { q, trabalho: { ...tr, dados: tr.dados ?? novos(nomeSemExtensao(tr.caminho), null) }, avisos: q.resultado.avisos };
   });
 }

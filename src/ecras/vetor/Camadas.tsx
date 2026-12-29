@@ -5,7 +5,7 @@ import { BotaoIc } from "../foto/campos";
 import { Numero } from "./Janelas";
 import { nomeVisivel, passoVisivel } from "./nomes";
 import { Seccao } from "./Painel";
-import { ajustarAoEcra, fazer, mudarVista, vetorAgora, type Estado } from "./trabalho";
+import { ajustarAoEcra, fazer, lerEstado, mudarVista, vetorAgora, type Estado } from "./trabalho";
 import { ajustada, emMm, emPt } from "./vista";
 
 interface No { id: number; name: string; kind: string; visible: boolean; locked: boolean; color?: string; children?: No[]; childCount?: number }
@@ -112,7 +112,7 @@ function Pranchetas({ estado }: { estado: Estado }) {
   return (
     <Seccao id="pranchetas" nome={t("vt.p.pranchetas")} aberta={false} accao={
       <span className="foto-linha">
-        <BotaoIc n="mais" nome={t("vt.x.novo")} onClick={() => void fazer("artboard.new", { side: "right", beside: k }).then((q) => { if (q) { setI(v.length); ajustarAoEcra(); } })} />
+        <BotaoIc n="mais" nome={t("vt.x.novo")} onClick={() => void fazer("artboard.new", { side: "right", beside: k }).then(async (q) => { if (q) { setI(v.length); await lerEstado(); ajustarAoEcra(); } })} />
         <BotaoIc n="lixo" nome={t("vt.x.apagar")} disabled={v.length < 2} onClick={() => void fazer("artboard.delete", { index: k })} />
       </span>
     }>

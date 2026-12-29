@@ -7,6 +7,7 @@ import { Botao, Cabecalho, Cartao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import type { LogoDaMarca } from "../capa/marca";
 import { testeGanchos } from "../corte/api";
+import { Demora } from "./Demora";
 import { Escolha } from "./Painel";
 import { Ic } from "../foto/icones";
 import { Numero } from "./Janelas";
@@ -68,7 +69,7 @@ export function Pagina() {
     <div className="ecra foto-pagina">
       <Cabecalho titulo={t("m.vetor")}><Botao variante="principal" disabled={ocupado} onClick={() => void trazer()}>{t("f.trazer")}</Botao></Cabecalho>
       {v.erro && <p className="aviso-erro sem-espaco" role="alert">{fraseDoErro(t, v.erro)}</p>}
-      {ocupado && <p className="mut sem-espaco" role="status">{t("f.a_abrir")}</p>}
+      {ocupado && <div className="vetor-a-abrir"><p className="mut sem-espaco" role="status">{t("f.a_abrir")}</p><Demora /></div>}
       <Cartao titulo={t("f.comecar")}>
         <div className="foto-medidas">
           {MEDIDAS.map((m) => (

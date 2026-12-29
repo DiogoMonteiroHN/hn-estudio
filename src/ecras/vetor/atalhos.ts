@@ -31,3 +31,11 @@ export function deAtalho<T>(leituras: string[], lista: readonly T[], atalho: (x:
   }
   return undefined;
 }
+
+/** Se a tecla é do campo em que se está. Numa lista ou numa cor não se escreve: os atalhos com Ctrl e o apagar são do desenho. */
+export function eDoCampo(ev: KeyboardEvent): boolean {
+  const c = (ev.target as Element | null)?.closest?.("textarea:not(.vetor-escrita), select, input:not([type=checkbox])");
+  if (!c) return false;
+  const semLetras = c.matches("select, [type=color], [type=range], [type=radio]");
+  return !(semLetras && (ev.ctrlKey || ev.metaKey || ev.key === "Delete" || ev.key === "Backspace"));
+}

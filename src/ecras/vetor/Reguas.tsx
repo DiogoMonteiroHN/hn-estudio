@@ -22,6 +22,7 @@ export function Reguas() {
       const d = vista.densidade;
       Object.assign(c, { width: (vertical ? LARGURA : tam) * d, height: (vertical ? tam : LARGURA) * d });
       const g = c.getContext("2d")!;
+      if (vista.rotacao) return; // rodadas, as medidas não caem em sítio nenhum da régua: fica em branco
       g.scale(d, d);
       const cor = getComputedStyle(c);
       g.strokeStyle = g.fillStyle = cor.color;
@@ -49,7 +50,7 @@ export function Reguas() {
     riscar(lado.current, true);
   }, [vista, p.x, p.y]);
   const puxar = (vertical: boolean) => ({
-    onPointerDown: (e: React.PointerEvent) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); setGuia({ vertical, em: -1 }); } },
+    onPointerDown: (e: React.PointerEvent) => { if (e.button === 0 && !vista.rotacao) { e.currentTarget.setPointerCapture(e.pointerId); setGuia({ vertical, em: -1 }); } },
     onPointerMove: (e: React.PointerEvent) => {
       if (!guia) return;
       const r = cima.current!.parentElement!.getBoundingClientRect();

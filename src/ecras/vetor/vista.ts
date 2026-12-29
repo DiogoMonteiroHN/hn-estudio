@@ -14,6 +14,9 @@ export const VISTA: Vista = {
   encaixarNoPonto: true, encaixarNoTexto: false, previsaoEmPixeis: false, caixa: true, cantos: true, contornosDaSeleccao: true, soAPrancheta: false, prancheta: 0,
 };
 
+/** Um risco por centímetro, dividido em milímetros: o mesmo a que o motor encaixa (motor-vetor/src/motor.rs). */
+export const GRELHA = { espaco: 10 * PT_POR_MM, partes: 10 };
+
 const rodado = (v: Vista, x: number, y: number): Ponto => {
   const r = (-v.rotacao * Math.PI) / 180;
   return [(x * Math.cos(r) - y * Math.sin(r)) / v.zoom, (x * Math.sin(r) + y * Math.cos(r)) / v.zoom];
@@ -21,6 +24,11 @@ const rodado = (v: Vista, x: number, y: number): Ponto => {
 export const aoDocumento = (v: Vista, x: number, y: number): Ponto => {
   const [dx, dy] = rodado(v, x, y);
   return [v.x + dx, v.y + dy];
+};
+export const aoEcra = (v: Vista, x: number, y: number): Ponto => {
+  const r = (v.rotacao * Math.PI) / 180;
+  const [dx, dy] = [(x - v.x) * v.zoom, (y - v.y) * v.zoom];
+  return [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
 };
 /** Arrasta a vista: o que está debaixo do rato vai com ele. */
 export const arrastada = (v: Vista, dx: number, dy: number): Vista => {

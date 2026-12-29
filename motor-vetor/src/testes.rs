@@ -284,6 +284,35 @@ fn o_png_sai_com_e_sem_fundo() {
     }
 }
 
+/// Reaberto noutro dia, o trabalho ainda sabe de que ficheiro veio.
+#[test]
+fn um_trabalho_reaberto_nao_grava_por_cima_do_original() {
+    let pasta = tempfile::tempdir().unwrap();
+    let (original, trabalho) = (pasta.path().join("logotipo.svg"), pasta.path().join("logotipo.hnvetor"));
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "exportar", "caminho": original}));
+    pedir(&mut m, json!({"pedido": "guardar", "caminho": trabalho}));
+    pedir(&mut m, json!({"pedido": "abrir", "caminho": trabalho, "origem": original}));
+    assert_eq!(erro(&mut m, json!({"pedido": "exportar", "caminho": original})), "e_o_original");
+}
+
+/// Ctrl+C e Ctrl+X a escrever são para as letras marcadas, não para o objecto de texto.
+#[test]
+fn cortar_letras_deixa_o_resto_do_texto() {
+    let mut m = aberto();
+    ferramenta(&mut m, "type");
+    gesto(&mut m, &[(262.0, 224.0)], "");
+    pedir(&mut m, json!({"pedido": "texto", "texto": "Um dois"}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "letras"}))["resultado"]["texto"], Value::Null);
+    for _ in 0..4 {
+        pedir(&mut m, json!({"pedido": "tecla", "tecla": "ArrowLeft", "m": "s"}));
+    }
+    assert_eq!(pedir(&mut m, json!({"pedido": "letras"}))["resultado"]["texto"], "dois");
+    assert_eq!(pedir(&mut m, json!({"pedido": "letras", "cortar": true}))["resultado"]["texto"], "dois");
+    let d = serde_json::to_string(&*m.documento()).unwrap();
+    assert!(d.contains("\"Um \"") && !d.contains("dois"), "{d}");
+}
+
 /// Duplo clique num texto com a selecção: passa a escrever nele, no sítio onde se carregou.
 #[test]
 fn duplo_clique_num_texto_edita_o() {

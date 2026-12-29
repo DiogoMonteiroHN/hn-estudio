@@ -1,7 +1,7 @@
 // O Vetor num navegador, com o motor verdadeiro atrás e sem o Tauri: para provar as ferramentas com o rato sem esperar por um
 // instalador. O que conta é a prova em Windows (vetor.mjs), com o mesmo guião (vetor-ferramentas.mjs).
 //
-//   HN_MOTOR="/caminho/hn-vetor" HN_PASTA=/pasta/dos/trabalhos node e2e/vetor-navegador.mjs [ferramenta… | comandos | efeitos | opcoes | paineis | ficheiros [0/4]]
+//   HN_MOTOR="/caminho/hn-vetor" HN_PASTA=/pasta/dos/trabalhos node e2e/vetor-navegador.mjs [ferramenta… | comandos | efeitos | opcoes | paineis | ficheiros | mao [0/4]]
 //
 // HN_MOTOR pode ser um comando com argumentos (uma caixa isolada): o motor é código de terceiros.
 import { spawn } from "node:child_process";
@@ -115,7 +115,7 @@ await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
 
 const { chromium } = (await import("node:module")).createRequire(import.meta.url)("playwright");
 const navegador = await chromium.launch();
-const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
+const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
 const consola = [];
 pagina.on("pageerror", (e) => consola.push(String(e)));
 await pagina.addInitScript(() => {
@@ -158,7 +158,7 @@ const so = process.argv.slice(2);
 const aoAcabar = (x) => console.log(`${x.ok ? "passou" : "FALHOU"}  ${x.id}${x.motivo ? `  ${x.motivo}` : ""}`);
 // «comandos 0/4»: a primeira de quatro partes, para correr as quatro ao mesmo tempo.
 const parte = (so[1]?.includes("/") ? so[1] : "0/1").split("/").map(Number);
-const OUTRAS = ["comandos", "efeitos", "opcoes", "paineis", "ficheiros"];
+const OUTRAS = ["comandos", "efeitos", "opcoes", "paineis", "ficheiros", "mao"];
 const nomes = so.slice(1).filter((x) => !x.includes("/"));
 const r = OUTRAS.includes(so[0]) ? await testarComandos(condutor, { so: so[0], parte, nomes, aoAcabar }) : await testarFerramentas(condutor, { so, aoAcabar });
 console.log(`${r.filter((x) => x.ok).length} passaram, ${r.filter((x) => !x.ok).length} falharam`);

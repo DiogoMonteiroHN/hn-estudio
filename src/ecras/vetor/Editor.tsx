@@ -15,16 +15,16 @@ import { Ferramentas, porAtalho } from "./Ferramentas";
 import { Exportar, Valores } from "./Janelas";
 import { ABRE, lerLogotipo, Marca } from "./Marca";
 import { Menus } from "./Menus";
-import { deAtalho, leiturasDe, lerTeclado } from "./atalhos";
+import { Demora } from "./Demora";
+import { deAtalho, eDoCampo, leiturasDe, lerTeclado } from "./atalhos";
 import { INTERRUPTORES, teclasDe, TODAS, type Entrada, type Interruptor } from "./comandos";
 import { fraseDoRecado, janelaDoMotor } from "./doMotor";
 import { fraseDoErro, frasesDosAvisos } from "./mensagens";
-import { motor } from "./motor";
 import { Opcoes } from "./Opcoes";
 import { Painel } from "./Painel";
 import { Reguas } from "./Reguas";
 import { Tela } from "./Tela";
-import { ajustarAoEcra, carregarTecla, estaAMeio, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, tudoFeito, vetorAgora } from "./trabalho";
+import { ajustarAoEcra, carregarTecla, estaAMeio, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, letrasMarcadas, mudarVista, reabrir, refazer, useVetor, tudoFeito, vetorAgora } from "./trabalho";
 import { aoDocumento, aproximada, rodada } from "./vista";
 import "../foto/foto.css";
 import "./vetor.css";
@@ -36,7 +36,7 @@ export function Editor() {
   if (v.fase === "aberto" && v.estado && v.dados) return <Aberto />;
   return (
     <div className="ecra foto-vazio">
-      {v.fase === "a_abrir" ? <p className="mut" role="status">{t("f.a_abrir")}</p> : (
+      {v.fase === "a_abrir" ? <><p className="mut" role="status">{t("f.a_abrir")}</p><Demora /></> : (
         <>
           <p role={v.erro ? "alert" : undefined}>{v.erro ? fraseDoErro(t, v.erro) : t("vt.g.nada_aberto")}</p>
           <div className="foto-linha">
@@ -101,6 +101,9 @@ function Aberto() {
   }, [v.pedidos, t]);
 
   const correr = (e: Entrada) => {
+    if (e.id === "edit.paste") return void colarDoSistema();
+    // A escrever num texto, copiar e cortar são para as letras marcadas.
+    if (estaAEscrever() && (e.id === "edit.copy" || e.id === "edit.cut")) return void letrasMarcadas(e.id === "edit.cut").then(async (x) => { if (x) await navigator.clipboard.writeText(x); }).catch(() => undefined);
     if (escolhidos < (e.precisa ?? 0)) return setDica(t("vt.g.sem_seleccao"));
     if (e.campos) return setJanela(e);
     if (e.id === "edit.undo") return void desfazer();
@@ -122,6 +125,29 @@ function Aberto() {
     await colocarBytes(b, l.formato.toLowerCase());
   };
 
+  const colar = (texto: string, imagem: Blob | null | undefined) => {
+    if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
+    if (estaAEscrever()) return void (texto && escrever(texto));
+    if (imagem) return void imagem.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), imagem.type.slice(6)));
+    if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(texto)) return void colocarBytes(new TextEncoder().encode(texto), "svg");
+    // Texto de outro programa: um texto novo, ao meio do que se está a ver.
+    const { vista } = vetorAgora();
+    const [x, y] = aoDocumento(vista, vista.largura / 2, vista.altura / 2);
+    if (texto.trim()) void fazer("text.create", { x, y, text: texto.replace(/\r\n?/g, "\n") });
+  };
+  /** O «Colar» do menu. O Ctrl+V traz o que lá está; aqui tem de se pedir, e o Windows pode perguntar se deixa. */
+  const colarDoSistema = async () => {
+    try {
+      const itens = await navigator.clipboard.read();
+      const de = async (tipo: string) => (await itens.find((i) => i.types.includes(tipo))?.getType(tipo)) ?? null;
+      colar((await (await de("text/plain"))?.text()) ?? "", await de("image/png"));
+    } catch {
+      setDica(t("vt.g.colar_com_teclas"));
+    }
+  };
+  const colarAgora = useRef(colar);
+  colarAgora.current = colar;
+
   // Largar ficheiros em cima da janela, e colar.
   useEffect(() => {
     let largar: (() => void) | undefined;
@@ -132,32 +158,23 @@ function Aberto() {
       if (!bons.length) return setDica(t("vt.g.formato_desconhecido"));
       void (async () => { for (const p of bons) await colocar(p); })();
     }).then((f) => (fora ? f() : (largar = f)), () => undefined);
-    const colar = (e: ClipboardEvent) => {
+    const aoColar = (e: ClipboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest?.("input, textarea:not(.vetor-escrita)") || document.querySelector("dialog[open]")) return;
       e.preventDefault();
-      const texto = e.clipboardData?.getData("text/plain") ?? "";
-      if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
-      if (estaAEscrever()) return void (texto && escrever(texto));
-      const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
-      if (f) return void f.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), f.type.slice(6)));
-      if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(texto)) return void colocarBytes(new TextEncoder().encode(texto), "svg");
-      // Texto de outro programa: um texto novo, ao meio do que se está a ver.
-      const { vista } = vetorAgora();
-      const [x, y] = aoDocumento(vista, vista.largura / 2, vista.altura / 2);
-      if (texto.trim()) void fazer("text.create", { x, y, text: texto.replace(/\r\n?/g, "\n") });
+      colarAgora.current(e.clipboardData?.getData("text/plain") ?? "", [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type)));
     };
-    window.addEventListener("paste", colar);
+    window.addEventListener("paste", aoColar);
     return () => {
       fora = true;
       largar?.();
-      window.removeEventListener("paste", colar);
+      window.removeEventListener("paste", aoColar);
     };
   }, [t]);
 
   // Os atalhos. Uma referência, para não ligar e desligar a cada mudança.
   const tecla = useRef<(e: KeyboardEvent) => void>(() => undefined);
   tecla.current = (e) => {
-    if (janela || document.querySelector("dialog[open]") || (e.target as HTMLElement).closest?.("textarea:not(.vetor-escrita), select, input:not([type=checkbox])")) return;
+    if (janela || document.querySelector("dialog[open]") || eDoCampo(e)) return;
     const k = leiturasDe(e);
     const e_ = (...x: string[]) => x.some((y) => k.includes(y));
     const isto = (f: () => unknown) => { e.preventDefault(); void f(); };
@@ -246,19 +263,4 @@ function Aberto() {
       {janela === "exportar" ? <Exportar estado={estado} dados={dados} fechar={() => setJanela(null)} /> : janela && <Valores key={janela.id} entrada={janela} fechar={() => setJanela(null)} />}
     </div>
   );
-}
-
-/** Quando o motor demora mais do que é razoável, há como o parar. */
-function Demora() {
-  const { t } = useLingua();
-  const { ocupado } = useVetor();
-  const [muito, setMuito] = useState(0);
-  useEffect(() => {
-    setMuito(0);
-    if (!ocupado) return;
-    const r = [setTimeout(() => setMuito(1), 600), setTimeout(() => setMuito(2), 15_000)];
-    return () => r.forEach(clearTimeout);
-  }, [ocupado]);
-  if (!muito) return null;
-  return <div className="foto-demora" role="status"><span>{t(muito === 2 ? "f.demora" : "f.a_trabalhar")}</span>{muito === 2 && <Botao onClick={() => void motor.parar()}>{t("f.parar")}</Botao>}</div>;
 }
