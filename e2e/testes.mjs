@@ -29,6 +29,7 @@ const ECRAS = [
   { id: "hoje", cliques: ["O meu trabalho"], titulo: "O meu trabalho", tambem: "Entrar com a conta do Hub" },
   { id: "filmar", cliques: ["Voltar ao Estúdio", "Filmar"], titulo: "Filmar", tambem: "Telemóvel do Davi" },
   { id: "definicoes", cliques: ["Voltar ao Estúdio", "Definições"], titulo: "Definições", tambem: "Ligação ao Hub" },
+  { id: "marcas", cliques: ["Voltar ao Estúdio", "Marcas"], titulo: "Marcas", tambem: "Entrar com a conta do Hub" },
   { id: "pecas", cliques: ["Voltar ao Estúdio", "Vídeo"], titulo: "Peças", tambem: "Entrar com a conta do Hub" },
   { id: "montar", cliques: ["Montar"], titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
   { id: "entregar", cliques: ["Entregar"], titulo: "Entregar", tambem: "Fazer a capa" },

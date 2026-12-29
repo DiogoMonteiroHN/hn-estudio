@@ -139,3 +139,17 @@ subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 Pôr alguém na lista: `insert into public.editor_envato_pessoas (user_id) values ('<id>');` (o id é o do Hub; não se escreve neste repositório).
 Para desligar tudo de repente: `editor_envato_config.ligada = false`. Para tirar alguém: primeiro essa pessoa
 desliga a conta em «O meu trabalho» (fora da lista deixa de ver o cartão), e só depois se apaga a linha dela.
+
+## Módulo Marcas (29/12/2026)
+
+Só lê. A lista vem de `marketing_marcas_resumo`; a ficha, de `marketing_marcas`, `marketing_marca_cores`,
+`marketing_marca_ficheiros` e `marketing_marca_voz_campos`. Sem acesso ao Marketing o Hub devolve zero linhas, sem erro: por isso,
+quando a lista vem vazia, pergunta-se `has_module_permission` para não dizer «não há» a quem não pode ver.
+
+- Comandos: `hub_marcas_lista`, `hub_marcas_ficha`, `hub_marcas_amostra`, `hub_marcas_descarregar` e `hub_marcas_parar`
+  (`src-tauri/src/hub/marcas.rs`). O ramo do Vetor tem um `hub_marcas`, só com código e nome; são comandos diferentes. O Vídeo, a
+  capa e as legendas continuam em `hub/marca.rs`.
+- Os ficheiros vêm do Drive pela ligação partilhada, sem a conta da pessoa. Nos grandes, o Drive responde com uma página
+  «descarregar mesmo assim», que se segue.
+- Cada ficheiro escreve-se primeiro em `.<lote>-<n>.hn-parcial`, na pasta escolhida, e só no fim ganha o nome. O registo do que
+  vai a meio está em `marcas-a-meio`, na pasta de cache da aplicação, e limpa-se da próxima vez que se abrem as Marcas.

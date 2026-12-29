@@ -11,6 +11,7 @@ import { Inicio } from "./ecras/base/Inicio";
 import { Filmar, Hoje, Pecas } from "./ecras/base/Sitios";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
+import { Marcas } from "./ecras/marcas/Marcas";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
 import { retomarEnvios } from "./ecras/inicio/guardado"; // F3
 import { exporNavegacao, recolherErros } from "./ecras/base/teste";
@@ -27,6 +28,7 @@ const ECRAS: Record<string, ComponentType> = {
   montar: Montar,
   entregar: Entregar,
   definicoes: Definicoes,
+  marcas: Marcas,
 };
 
 export default function App() {

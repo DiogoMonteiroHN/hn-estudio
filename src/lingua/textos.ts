@@ -2,7 +2,10 @@
 // compilar enquanto faltar nas outras. `{nome}` é trocado por `t("…", { nome: … })`.
 // O que ainda não passou para aqui conta-se com `node scripts/textos-por-traduzir.mjs`.
 
+import { dasMarcas } from "./textos-marcas.ts"; // Marcas
+
 export const PT = {
+  ...dasMarcas(0),
   "estudio": "Estúdio",
   "voltar": "Voltar ao Estúdio",
   "em_breve": "Em breve",
@@ -63,6 +66,7 @@ export type Chave = keyof typeof PT;
 export type Textos = Record<Chave, string>;
 
 const EN: Textos = {
+  ...dasMarcas(1),
   "estudio": "Studio",
   "voltar": "Back to Studio",
   "em_breve": "Coming soon",
@@ -114,6 +118,7 @@ const EN: Textos = {
 };
 
 const FR: Textos = {
+  ...dasMarcas(2),
   "estudio": "Studio",
   "voltar": "Retour au Studio",
   "em_breve": "Bientôt",
@@ -165,6 +170,7 @@ const FR: Textos = {
 };
 
 const IT: Textos = {
+  ...dasMarcas(3),
   "estudio": "Studio",
   "voltar": "Torna allo Studio",
   "em_breve": "In arrivo",
@@ -216,6 +222,7 @@ const IT: Textos = {
 };
 
 const ES: Textos = {
+  ...dasMarcas(4),
   "estudio": "Estudio",
   "voltar": "Volver al Estudio",
   "em_breve": "Próximamente",
