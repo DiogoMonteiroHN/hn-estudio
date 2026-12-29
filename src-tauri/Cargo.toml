@@ -52,3 +52,6 @@ sha2 = "0.11" # conferir os modelos descarregados
 # F1 · nome do disco dos brutos (Windows)
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+# A memória partilhada da Foto. As mesmas versões que o Tauri já traz.
+webview2-com = "0.39"
+windows-core = "0.62"

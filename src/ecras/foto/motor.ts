@@ -41,12 +41,41 @@ export interface Imagem {
   altura: number;
   pixeis: Uint8ClampedArray<ArrayBuffer>;
 }
+// ── A memória partilhada (só no Windows) ──
+/** `undefined`: ainda não se pediu; `null`: não há. */
+let partilhada: ArrayBuffer | null | undefined;
+async function pedirMemoria(): Promise<ArrayBuffer | null> {
+  const w = (window as { chrome?: { webview?: EventTarget } }).chrome?.webview;
+  if (!w) return null;
+  let prazo: ReturnType<typeof setTimeout> | undefined;
+  let ouvir: ((e: Event) => void) | undefined;
+  try {
+    const veio = new Promise<ArrayBuffer | null>((r) => {
+      ouvir = (e) => (e as Event & { additionalData?: { de?: string } }).additionalData?.de === "foto" && r((e as Event & { getBuffer(): ArrayBuffer }).getBuffer());
+      w.addEventListener("sharedbufferreceived", ouvir);
+      prazo = setTimeout(() => r(null), 6000);
+    });
+    return (await invoke<boolean>("foto_partilhar")) ? await veio : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(prazo);
+    if (ouvir) w.removeEventListener("sharedbufferreceived", ouvir);
+  }
+}
+/** Por onde vêm os píxeis: para os ensaios saberem o que mediram. */
+export const viaDosPixeis = () => (partilhada ? "memória partilhada" : "mensagem");
+
 const pixeis = (pedido: Record<string, unknown>) =>
   naFila(async (): Promise<Imagem> => {
-    const r = await chamar<ArrayBuffer | number[]>("foto_pixeis", { pedido });
+    if (partilhada === undefined) partilhada = await pedirMemoria();
+    const r = await chamar<ArrayBuffer | number[]>("foto_pixeis", { pedido: partilhada ? { ...pedido, partilha: true } : pedido });
     const b = r instanceof ArrayBuffer ? r : new Uint8Array(r).buffer;
     const v = new DataView(b);
-    return { largura: v.getUint32(0, true), altura: v.getUint32(4, true), pixeis: new Uint8ClampedArray(b, 8) };
+    const [largura, altura] = [v.getUint32(0, true), v.getUint32(4, true)];
+    // Só o cabeçalho: os píxeis estão na memória partilhada, e copiam-se já porque o pedaço seguinte escreve no mesmo sítio.
+    if (partilhada && b.byteLength === 8 && largura * altura > 0) return { largura, altura, pixeis: new Uint8ClampedArray(partilhada.slice(0, largura * altura * (pedido.pedido === "seleccao" ? 1 : 4))) };
+    return { largura, altura, pixeis: new Uint8ClampedArray(b, 8) };
   });
 
 export interface Exportado {
@@ -75,7 +104,8 @@ export const motor = {
   fontes: () => pedir<{ families: string[] }>({ pedido: "fontes" }),
   /** Os pesos que essa letra tem mesmo neste computador. */
   pesos: (familia: string) => pedir<{ pesos: number[] }>({ pedido: "fontes", familia }),
-  tela: (x: number, y: number, l: number, a: number, f: number) => pixeis({ pedido: "tela", x, y, l, a, f }),
+  /** `rapida`: um píxel por célula, para enquanto se arrasta. */
+  tela: (x: number, y: number, l: number, a: number, f: number, rapida = false) => pixeis({ pedido: "tela", x, y, l, a, f, rapida }),
   miniatura: (camada: number, lado: number, mascara = false) => pixeis({ pedido: "miniatura", camada, lado, mascara }),
   /** Quatro vezes 256 contagens: vermelho, verde, azul e luminosidade. */
   histograma: () => pedir<number[][]>({ pedido: "histograma" }),

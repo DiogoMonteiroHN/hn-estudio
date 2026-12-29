@@ -38,7 +38,7 @@ export function gerarAmostra(ficheiro) {
 }
 
 /** O que corre dentro da página: tira fotografias da tela e compara-as, para não as trazer cá para fora. */
-function naPagina() {
+export function naPagina() {
   const F = (window.__ensaio = { fotos: {} });
   const ler = () => {
     const c = document.querySelector("canvas.foto-imagem");
@@ -80,7 +80,7 @@ export const perto = (a, b, f = 12) => Math.abs((a[3] ?? 255) - (b[3] ?? 255)) <
 export const luz = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
 
 /** As mãos de quem ensaia: as mesmas palavras nos dois sítios. */
-function fazerMaos(mao, { capturas }) {
+export function fazerMaos(mao, { capturas }) {
   const js = mao.js;
   const k = { js, mao, L, A };
   k.certo = (x, msg) => { if (!x) throw new Error(msg); };
@@ -722,6 +722,8 @@ export async function ensaiarFerramentas(mao, { capturas, erros, so = null, dize
     if (novos.length) linha.falhas.push(`erros na consola: ${novos.join(" | ").slice(0, 400)}`);
     for (const x of Object.keys(linha)) if (x.startsWith("_")) delete linha[x];
     linha.ms = Date.now() - comeco;
+    if (k.nota) linha.nota = k.nota;
+    delete k.nota;
     dizer(linha);
   }
   return linhas;

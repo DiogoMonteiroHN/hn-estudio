@@ -35,7 +35,7 @@ export const useFoto = () => useSyncExternalStore((f) => (ouvintes.add(f), () =>
 
 export type Dano = Resposta["dano"];
 /** Quem desenha a tela: recebe o que mudou e diz quando o que se vê já está em dia. */
-type Tela = { refazer: (dano: Dano, passos: Passo[] | null) => Promise<void>; miniatura: () => string | null };
+type Tela = { /** `rapida`: a meio de um gesto; a certa vem quando ele parar. */ refazer: (dano: Dano, passos: Passo[] | null, rapida?: boolean) => Promise<void>; miniatura: () => string | null; /** Troca já a versão rápida pela certa. */ certa: () => Promise<void> };
 let tela: Tela | null = null;
 export function ligarTela(t: Tela) {
   tela = t;
@@ -107,6 +107,8 @@ export function guardarJa(): Promise<void> {
   if (porDecidir) return Promise.resolve();
   // Um de cada vez; se entretanto se mexeu, o que está a correr volta a marcar.
   return (aGuardar ??= (async () => {
+    await tela?.certa(); // a miniatura tira-se da tela
+    if (porDecidir) return; // abriu-se uma janela entretanto: grava-se quando ela fechar
     const { caminho, dados, doc, fase } = e;
     if (fase !== "aberto" || !caminho || !dados || !doc) return;
     if (doc.revisao === noDisco) {
@@ -260,14 +262,14 @@ function pedir(p: Pedido): Promise<void> {
         const x = await pedirMudanca(q.f);
         q.fim?.(x);
         // Numa prévia espera-se pelo desenho: é o que faz saltar as que chegam depressa de mais.
-        if (q.chave !== null) await desenhar(x, q.passos);
+        if (q.chave !== null) await desenhar(x, q.passos, true);
       }
     } finally {
       aFazer = null; // no mesmo instante em que a fila se esgota: o pedido seguinte já não apanha esta volta
     }
   })());
 }
-const desenhar = async (x: Feito, passos: Passo[] | null) => void ((x.tudo || x.r) && (await tela?.refazer(x.r?.dano ?? null, passos).catch(() => undefined)));
+const desenhar = async (x: Feito, passos: Passo[] | null, rapida = false) => void ((x.tudo || x.r) && (await tela?.refazer(x.r?.dano ?? null, passos, rapida).catch(() => undefined)));
 
 async function mexer(f: () => Promise<Resposta>, passos: Passo[] | null): Promise<Resposta | null> {
   const x = await new Promise<Feito>((fim) => void pedir({ chave: null, f, passos, fim }));

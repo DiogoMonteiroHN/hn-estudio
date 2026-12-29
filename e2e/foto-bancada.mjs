@@ -181,7 +181,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const linhas = await ensaiarFerramentas(b.mao, {
     casos: { ...CASOS, ...DOS_MENUS, ...DOS_PAINEIS },
     capturas, so: valor("--so")?.split(",") ?? null, erros: async () => daConsola.splice(0),
-    dizer: (l) => console.log(`${l.falhas.length ? "FALHOU" : "passou"} ${l.ferramenta} (${l.ms} ms)${l.falhas.map((x) => `\n    ${x}`).join("")}`),
+    dizer: (l) => console.log(`${l.falhas.length ? "FALHOU" : "passou"} ${l.ferramenta} (${l.ms} ms)${l.nota ? ` ${l.nota}` : ""}${l.falhas.map((x) => `\n    ${x}`).join("")}`),
   });
   console.log(`${linhas.filter((l) => !l.falhas.length).length} de ${linhas.length} sem falhas`);
   if (b.semResposta.size) console.log(`sem resposta na bancada: ${[...b.semResposta].join(", ")}`);

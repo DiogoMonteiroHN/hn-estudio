@@ -109,6 +109,45 @@ export const DOS_PAINEIS = Object.fromEntries(Object.entries({
     await menu(k, "filter.pixelate.mosaic"); await k.sossego(); await aplicar(k);
     await k.espera(() => k.js(() => window.__hnFoto().guardado === "guardado"), "depois de aplicar não gravou", 8000);
   }, confere: async (k) => { k.certo(k.estava !== "guardado", "gravou o que só se estava a ver"); } }),
+  /** Com a imagem reduzida, o arrasto mostra uma versão rápida; ao parar fica a certa, igual à de quem não arrastou. */
+  arrastar_reduzida: caso({ soVista: true, preparar: preparar("forma"), gesto: async (k) => {
+    for (let i = 0; i < 5; i++) await menu(k, "afastar");
+    const tela = () => k.js(() => { const c = document.querySelector("canvas.foto-imagem"); return { l: c.width, p: [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data] }; });
+    await k.escolher("mover"); await k.arrastar([[260, 110], [330, 260]], { passos: 20 }); await k.sossego();
+    k.depoisDoGesto = await tela();
+    // Aproximar logo depois de arrastar, com quadrados rápidos já fora da vista: não pode ficar a desenhar para sempre.
+    await k.arrastar([[330, 260], [260, 110]], { passos: 8 }); await k.arrastar([[260, 110], [330, 260]], { passos: 8 });
+    await menu(k, "igual"); await k.sossego();
+    for (let i = 0; i < 5; i++) await menu(k, "afastar");
+    await k.sossego();
+    k.deNovo = await tela();
+  }, confere: async (k) => {
+    k.certo(k.deNovo.l < 600 && k.deNovo.l === k.depoisDoGesto.l, `a tela tem ${k.deNovo.l} píxeis de largura`);
+    const d = k.deNovo.p.filter((v, i) => v !== k.depoisDoGesto.p[i]).length;
+    k.certo(d === 0, `ficou a versão rápida: ${d} valores diferentes`);
+    await menu(k, "igual");
+  } }),
+  /** Quantas vezes por segundo a camada anda na imagem enquanto se arrasta, a 27 MP. Mede e diz; não tem um mínimo. */
+  velocidade: caso({ soVista: true, gesto: async (k) => {
+    await menu(k, "image.imageSize"); await regular(k, { width: 6000 }); await aplicar(k); await k.sossego();
+    const d = await k.doc();
+    k.certo(d.largura === 6000, `ficou com ${d.largura} de largura`);
+    await k.escolher("f_rect"); await k.arrastar([[2000, 600], [3200, 1600]]); await k.escolher("mover"); await k.sossego();
+    const [x, y] = await k.ecra(2600, 1100);
+    await k.mao.ir(x, y); await k.mao.baixar();
+    await k.js(() => { const v = (window.__voltas = { n: 0, de: performance.now(), r: 0 }); const ver = () => { if (!window.__voltas) return; const r = window.__hnFoto().doc.revisao; if (r !== v.r) { v.r = r; v.n++; } requestAnimationFrame(ver); }; ver(); });
+    for (let i = 1; i <= 12; i++) await k.mao.ir(x + 90 * Math.sin(i / 2), y + 50 * Math.cos(i / 2), 12);
+    const v = await k.js(() => { const { n, de } = window.__voltas; delete window.__voltas; return { n, ms: performance.now() - de, via: window.__hnFoto().via }; });
+    await k.mao.largar(); await k.sossego();
+    k.voltas = v;
+    // Ainda em reduzido mas maior do que a janela: arrasta-se e desloca-se logo a vista, com quadrados rápidos a ficarem de fora.
+    while ((await k.js(() => document.querySelector(".foto-folha").getBoundingClientRect().width)) < 2400) await menu(k, "aproximar");
+    const [x2, y2] = await k.js(() => { const r = document.querySelector(".foto-janela").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await k.mao.ir(x2, y2); await k.mao.baixar(); await k.mao.ir(x2 + 60, y2 + 40, 6); await k.mao.largar();
+    k.rolou = await k.js(() => { const j = document.querySelector(".foto-janela"); const de = j.scrollLeft; j.scrollLeft = 0; j.scrollTop = 0; return { de, reducao: window.__hnFoto().doc.largura / document.querySelector("canvas.foto-imagem").width }; });
+    await k.sossego(); // falha se ficar a desenhar para sempre
+    k.nota = `${((v.n * 1000) / v.ms).toFixed(1)} imagens por segundo a ${d.largura} × ${d.altura}, por ${v.via}`;
+  }, confere: async (k) => { k.certo(k.voltas.n > 3, `a camada só andou ${k.voltas.n} vezes`); k.certo(k.rolou.de > 0 && k.rolou.reducao >= 2, `a vista não se deslocou em reduzido: ${JSON.stringify(k.rolou)}`); } }),
   /** Aproximar e pôr réguas com um recorte a meio não corta a imagem. */
   ver_a_meio: caso({ soVista: true, gesto: async (k) => {
     await k.escolher("recortar"); await k.arrastar([[0, 0], [60, 60]]); await menu(k, "reguas"); await k.tecla("0", ["Control"]); await k.sossego();

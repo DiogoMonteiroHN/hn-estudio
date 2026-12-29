@@ -128,6 +128,7 @@ pub fn run() {
             motion::motion_guardar, // F4
             foto::foto_pedir,
             foto::foto_pixeis,
+            foto::foto_partilhar,
             foto::foto_parar,
             foto::foto_trabalhos,
             foto::foto_criar,

@@ -531,7 +531,9 @@ impl Motor {
             return Err(Erro::novo("pedido_invalido", "zona"));
         }
         let doc = d.doc().clone();
-        let bruto = photocraft_compose::viewport::render_page(&doc, zona, factor, Interrupt::NONE).map_err(de_ficheiro)?;
+        // Enquanto se arrasta, uma redução rápida: lê um píxel por célula em vez de os compor todos. A certa vem a seguir.
+        let desenhar = if p["rapida"].as_bool() == Some(true) { photocraft_compose::viewport::preview_page } else { photocraft_compose::viewport::render_page };
+        let bruto = desenhar(&doc, zona, factor, Interrupt::NONE).map_err(de_ficheiro)?;
         let mut imagem = self.sessao.color().canvas_display(&doc)?.to_rgba8(&bruto);
         so_os_canais_a_vista(&doc, &self.doc()?.channel_view, (zona.x0, zona.y0), factor as i32, imagem.width as usize, &mut imagem.pixels);
         Ok(Resposta { valor: json!({"largura": imagem.width, "altura": imagem.height}), dados: imagem.pixels })

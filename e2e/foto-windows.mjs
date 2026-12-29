@@ -64,7 +64,7 @@ try {
   await browser.execute(() => (window.__hnErros ?? []).splice(0));
   await ensaiarFerramentas(maoDoWebdriver(browser), {
     casos: CASOS, capturas: CAPTURAS, so: previstas, erros: () => browser.execute(() => (window.__hnErros ?? []).splice(0)),
-    dizer: (l) => { linhas.push(l); console.log(`${l.falhas.length ? "✗" : "✓"} ${l.ferramenta} (${Math.round(l.ms / 100) / 10} s)${l.falhas.map((x) => `\n    ${x}`).join("")}`); },
+    dizer: (l) => { linhas.push(l); console.log(`${l.falhas.length ? "✗" : "✓"} ${l.ferramenta} (${Math.round(l.ms / 100) / 10} s)${l.nota ? ` ${l.nota}` : ""}${l.falhas.map((x) => `\n    ${x}`).join("")}`); },
   });
 } catch (e) {
   quebrou = e.message;

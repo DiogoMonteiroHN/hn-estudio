@@ -695,3 +695,15 @@ fn uma_camada_de_texto_fica_com_o_nome_do_que_se_escreveu() {
     let e = b.pedir(json!({"pedido": "fazer", "passos": [{"id": "type.create", "params": {"text": "Shape", "x": 2, "y": 20, "size": 10}}], "nomes": {"Shape": "Forma"}}))["estado"].clone();
     assert_eq!(e["camadas"][0]["nome"], "Shape");
 }
+
+#[test]
+fn a_reducao_rapida_tem_a_mesma_medida_e_a_certa_nao_muda() {
+    let mut b = Banco::com(90, 70, "#c86432");
+    b.fazer("shape.create", json!({"kind": "ellipse", "rect": [10, 10, 50, 40], "fill": "#1e50c8"}));
+    let pedido = |rapida: bool| json!({"pedido": "tela", "x": 0, "y": 0, "l": 90, "a": 70, "f": 4, "rapida": rapida});
+    let certa = b.tentar(pedido(false)).ok().unwrap();
+    let rapida = b.tentar(pedido(true)).ok().unwrap();
+    assert_eq!(rapida.valor, certa.valor);
+    assert_eq!(rapida.dados.len(), certa.dados.len());
+    assert!(b.tentar(pedido(false)).ok().unwrap().dados == certa.dados);
+}

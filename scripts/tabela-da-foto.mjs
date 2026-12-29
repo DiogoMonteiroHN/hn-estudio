@@ -20,7 +20,7 @@ const PAINEIS = {
   opacidade: "Opacidade", enchimento: "Enchimento", mistura: "Mistura", trancas: "Trancar a posição", mascara: "Força e esbater da máscara", degrade: "Camada de degradê", forma: "Contorno da forma", caracter: "Carácter", paragrafo: "Parágrafo",
   camadas_ajuste: "Regular uma camada de ajuste", editar_efeito: "Regular um efeito outra vez", editar_filtro: "Regular um filtro outra vez", esconder_efeito: "Esconder um efeito", cores: "Cores guardadas", histograma: "Histograma",
   canais_esconder: "Canais: ver um a um", canais_guardar: "Canais: guardar a selecção", caminhos_guardar: "Caminhos: guardar e apagar", historico: "Histórico: saltar para um passo", alinhar: "Alinhar com a ferramenta Mover",
-  teclas: "Atalhos dos menus", copiar_colar: "Copiar e colar", cortar_a_meio: "Cortar a meio de uma transformação", recorte_e_menu: "Abrir um menu com um recorte por aplicar", janela_por_decidir: "Janela aberta não se grava sozinha", ver_a_meio: "Aproximar com um recorte por aplicar",
+  teclas: "Atalhos dos menus", copiar_colar: "Copiar e colar", cortar_a_meio: "Cortar a meio de uma transformação", recorte_e_menu: "Abrir um menu com um recorte por aplicar", janela_por_decidir: "Janela aberta não se grava sozinha", velocidade: "Arrastar numa imagem de 27 MP", arrastar_reduzida: "Arrastar com a imagem reduzida", ver_a_meio: "Aproximar com um recorte por aplicar",
 };
 const linhas = JSON.parse(readFileSync(ficheiro, "utf8"));
 const seVista = new Set(vistas ? readFileSync(vistas, "utf8").split("\n").map((x) => x.trim()).filter(Boolean) : []);
@@ -33,8 +33,8 @@ let s = `**De onde vem:** ${corrida}. ${linhas.length} linhas: ${linhas.length -
 for (const [titulo, e] of grupos) {
   const l = linhas.filter((x) => e(x.ferramenta));
   if (!l.length) continue;
-  s += `\n### ${titulo} (${l.length})\n\n| O quê | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | Captura | O que falhou |\n|---|---|---|---|---|---|---|\n`;
-  for (const x of l) s += `| ${cel(nome(x.ferramenta))} | ${x.gesto} | ${x.opcoes} | ${x.desfazer} | ${x.gravar} | ${seVista.has(x.ferramenta) ? "vista" : "por ver"} | ${cel(x.falhas.join("; "))} |\n`;
+  s += `\n### ${titulo} (${l.length})\n\n| O quê | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | Captura | O que falhou, ou se mediu |\n|---|---|---|---|---|---|---|\n`;
+  for (const x of l) s += `| ${cel(nome(x.ferramenta))} | ${x.gesto} | ${x.opcoes} | ${x.desfazer} | ${x.gravar} | ${seVista.has(x.ferramenta) ? "vista" : "por ver"} | ${cel([x.nota, ...x.falhas].filter(Boolean).join("; "))} |\n`;
 }
 const doc = "docs/funcoes.md";
 const [DE, ATE] = ["<!-- tabela-da-foto -->", "<!-- /tabela-da-foto -->"];

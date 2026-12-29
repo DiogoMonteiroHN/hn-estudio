@@ -155,6 +155,8 @@ export function Tela({
   // ── Os quadrados ──
   const velhos = useRef(new Set<string>());
   const forma = useRef({ l: 0, a: 0, f: 1, serie: 0 });
+  /** Os que têm a redução rápida, de enquanto se arrastava: falta-lhes a imagem certa. */
+  const provisorios = useRef(new Set<string>());
 
   const preparar = useCallback(() => {
     const c = canvas.current;
@@ -171,25 +173,30 @@ export function Tela({
     c.height = a;
     if (antes) c.getContext("2d")?.drawImage(antes, 0, 0, l, a);
     forma.current = { l: d.largura, a: d.altura, f, serie: v.serie + 1 };
+    provisorios.current.clear();
     velhos.current = new Set(quadrados([0, 0, d.largura, d.altura], f, d.largura, d.altura).map(String));
     return true;
   }, []);
 
   const aPedir = useRef(0);
   /** Diz na própria tela que ainda há quadrados a caminho: os ensaios esperam por eles. */
-  const contar = (n: 1 | -1) => { aPedir.current += n; canvas.current?.toggleAttribute("data-a-desenhar", aPedir.current > 0); };
-  const pedirQuadrados = useCallback(async (quais: string[]) => {
+  const contar = (n: 1 | -1 | 0) => { aPedir.current += n; canvas.current?.toggleAttribute("data-a-desenhar", aPedir.current > 0 || provisorios.current.size > 0); };
+  const pedirQuadrados = useCallback(async (quais: string[], rapida = false) => {
     contar(1);
-    try { await trazerQuadrados(quais); } finally { contar(-1); }
+    try { await trazerQuadrados(quais, rapida); } finally { contar(-1); }
   }, []);
-  const trazerQuadrados = async (quais: string[]) => {
+  const trazerQuadrados = async (quais: string[], rapida: boolean) => {
     const { l: L, a: A, f, serie } = forma.current;
-    for (const k of quais) velhos.current.delete(k);
+    for (const k of quais) {
+      velhos.current.delete(k);
+      if (rapida) provisorios.current.add(k);
+      else provisorios.current.delete(k);
+    }
     const feitos = await Promise.all(
       quais.map(async (k) => {
         const [i, j] = k.split(",").map(Number);
         const [x, y] = [i * QUADRADO * f, j * QUADRADO * f];
-        const img = await motor.tela(x, y, Math.min(QUADRADO * f, L - x), Math.min(QUADRADO * f, A - y), f);
+        const img = await motor.tela(x, y, Math.min(QUADRADO * f, L - x), Math.min(QUADRADO * f, A - y), f, rapida);
         return { i, j, img };
       }),
     ).catch((x) => {
@@ -215,13 +222,27 @@ export function Tela({
   }, [noDocumento]);
 
   const relogioDoResto = useRef<ReturnType<typeof setTimeout>>();
-  const acabar = useCallback(async () => {
+  const relogioDaCerta = useRef<ReturnType<typeof setTimeout>>();
+  const acabar = useCallback(async (rapida = false) => {
     clearTimeout(relogioDoResto.current);
+    clearTimeout(relogioDaCerta.current);
+    // A 100% não há nada para reduzir: a rápida seria a mesma.
+    const depressa = rapida && forma.current.f > 1;
     try {
-      for (let v = aVista(); v.length; v = aVista()) await pedirQuadrados(v);
+      for (let v = aVista(); v.length; v = aVista()) await pedirQuadrados(v, depressa);
     } catch {
       return; // já está dito no ecrã, e estes quadrados voltam a pedir-se
     }
+    // Só depois de as rápidas cá estarem: assim a certa nunca é tapada por uma que se atrasou.
+    clearTimeout(relogioDaCerta.current);
+    if (provisorios.current.size)
+      relogioDaCerta.current = setTimeout(() => {
+        // Passam todos a velhos: os que estão à vista pedem-se já, os que entretanto saíram dela ficam para o resto.
+        for (const k of provisorios.current) velhos.current.add(k);
+        provisorios.current.clear();
+        contar(0);
+        void acabar();
+      }, 160);
     const resto = () => {
       const [k] = velhos.current;
       if (k) pedirQuadrados([k]).then(() => (relogioDoResto.current = setTimeout(resto, 40)), () => undefined);
@@ -230,19 +251,24 @@ export function Tela({
     relogioDoResto.current = setTimeout(resto, 250);
   }, [aVista, pedirQuadrados]);
 
-  const refazer = useCallback(async (dano: Dano) => {
+  const certa = useCallback(async () => {
+    if (provisorios.current.size) await pedirQuadrados([...provisorios.current]).catch(() => undefined);
+  }, [pedirQuadrados]);
+
+  const refazer = useCallback(async (dano: Dano, _passos: unknown, rapida = false) => {
     if (!preparar()) return;
     const { l, a, f } = forma.current;
     for (const q of quadrados(dano ?? [0, 0, l, a], f, l, a)) velhos.current.add(String(q));
-    await acabar();
+    await acabar(rapida);
   }, [preparar, acabar]);
 
   useEffect(() => {
     const largar = ligarTela({
       refazer,
+      certa,
       miniatura: () => {
         const c = canvas.current;
-        if (!c?.width || velhos.current.size) return null;
+        if (!c?.width || velhos.current.size || provisorios.current.size) return null;
         const e = Math.min(1, 320 / Math.max(c.width, c.height));
         const m = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(c.width * e)), height: Math.max(1, Math.round(c.height * e)) });
         const g = m.getContext("2d");
@@ -256,8 +282,9 @@ export function Tela({
     return () => {
       largar();
       clearTimeout(relogioDoResto.current);
+      clearTimeout(relogioDaCerta.current);
     };
-  }, [refazer]);
+  }, [refazer, certa]);
   useEffect(() => {
     if (zoom && preparar()) void acabar();
   }, [zoom, mesa.angulo, preparar, acabar]);

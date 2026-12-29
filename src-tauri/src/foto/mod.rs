@@ -2,6 +2,7 @@
 //! a lançar se cair. Aqui está a conversa com ele e a pasta dos trabalhos; o que se pede e o que se mostra é do ecrã
 //! (`src/ecras/foto/`).
 
+mod partilha;
 mod processo;
 mod trabalhos;
 
@@ -68,6 +69,7 @@ pub async fn foto_pedir(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHand
 #[tauri::command]
 pub async fn foto_pixeis(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, pedido: Value) -> Result<tauri::ipc::Response, Erro> {
     conferir(&pedido, COM_PIXEIS)?;
+    let pedido_com_partilha = pedido["partilha"].as_bool() == Some(true);
     let motor = motor.inner().clone();
     a_parte(move || {
         let (v, dados) = motor.pedir(&app, pedido)?;
@@ -75,10 +77,20 @@ pub async fn foto_pixeis(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHan
         let mut tudo = Vec::with_capacity(8 + dados.len());
         tudo.extend_from_slice(&lado("largura"));
         tudo.extend_from_slice(&lado("altura"));
+        // Só com o cabeçalho, a resposta diz ao ecrã que os píxeis estão na memória partilhada.
+        if pedido_com_partilha && !dados.is_empty() && partilha::escrever(&dados) {
+            return Ok(tauri::ipc::Response::new(tudo));
+        }
         tudo.extend_from_slice(&dados);
         Ok(tauri::ipc::Response::new(tudo))
     })
     .await
+}
+
+/// Pede a memória partilhada com o ecrã. `false`: não há, e os píxeis vão nas respostas.
+#[tauri::command]
+pub async fn foto_partilhar(janela: tauri::WebviewWindow) -> bool {
+    a_parte(move || Ok(partilha::abrir(&janela))).await.unwrap_or(false)
 }
 
 /// Pára o motor a meio do que está a fazer. O próximo pedido lança outro, sem nenhum documento aberto.

@@ -22,7 +22,7 @@ import { Ic } from "./icones";
 import { eStory, medidaDaPeca, semForma } from "./medidas";
 import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import { aplicar, arrumarMesa, cancelar, escolherFerramenta, escreverProporcao, haPorAplicar, mesaAgora, mudouOAlvo, mudarMesa, mudarValor, transformar, trocarCores, useMesa, valoresDe } from "./mesa";
-import { motor } from "./motor";
+import { motor, viaDosPixeis } from "./motor";
 import { Opcoes } from "./Opcoes";
 import { abrirAccao, aplicarAccao, cancelarAccao, recuarAccao, situacao } from "./janelas";
 import { JanelaDaAccao } from "./JanelaDaAccao";
@@ -36,8 +36,8 @@ import "./foto.css";
 
 export const IMAGENS = ["jpg", "jpeg", "png", "webp", "psd", "psb"];
 /** Para os ensaios (e2e/foto-ferramentas.mjs): o que está aberto, só para ler. Não muda nada para quem usa. */
-declare global { interface Window { __hnFoto?: () => { doc: ReturnType<typeof fotoAgora>["doc"]; guardado: string; ocupado: boolean; mesa: ReturnType<typeof mesaAgora> } } }
-window.__hnFoto = () => ({ doc: fotoAgora().doc, guardado: fotoAgora().guardado, ocupado: emCurso(), mesa: mesaAgora() });
+declare global { interface Window { __hnFoto?: () => { doc: ReturnType<typeof fotoAgora>["doc"]; guardado: string; ocupado: boolean; mesa: ReturnType<typeof mesaAgora>; via: string } } }
+window.__hnFoto = () => ({ doc: fotoAgora().doc, guardado: fotoAgora().guardado, ocupado: emCurso(), mesa: mesaAgora(), via: viaDosPixeis() });
 
 const EM_CIMA = ["propriedades", "amostras", "histograma"] as const;
 const EM_BAIXO = ["camadas", "canais", "caminhos", "historico"] as const;
