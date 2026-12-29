@@ -262,7 +262,7 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
       }, v.vista, partilhada);
       const [a, p] = [await medir(false), await medir(true)];
       if (!a.tela) throw new Error("não veio tela nenhuma: não se mediu nada");
-      if (c.partilha && !p.veio) throw new Error("a memória partilhada não ligou");
+      if (c.partilha && !p.veio) throw new Error(`a memória partilhada não ligou: ${await c.js(() => window.__hnTeste.vetorSemMemoria ?? "sem razão dita")}; tela ${a.tela.join(" × ")}, por resposta ${a.tudo} ms (motor ${a.motor})`);
       dizer("arrasto", true, `tela ${a.tela.join(" × ")}; por resposta ${a.tudo} ms (motor ${a.motor}); ${p.veio ? `memória partilhada ${p.tudo} ms (motor ${p.motor})` : "sem memória partilhada aqui"}`);
     } catch (e) { dizer("arrasto", false, e.message); }
   }
@@ -303,6 +303,22 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
       verdade((await b.caixas()).length === 0, "o apagar não chegou ao desenho");
       await b.tecla("Control+z"); await b.quieto();
       verdade((await b.caixas()).length === 1, "o Ctrl+Z não chegou ao desenho");
+    });
+    await passo("um arrasto que acaba em cima do painel conclui-se", async () => {
+      // Sem prender o rato, que é o que se viu no Windows.
+      await c.js(() => { window.__prender = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = () => undefined; });
+      try { await b.usar("rectangle"); await b.arrastar([[200, 100], [500, 200]]); } finally { await c.js(() => { Element.prototype.setPointerCapture = window.__prender; }); }
+      const k = await larguras();
+      verdade(k.length === 1 && Math.abs(k[0] - 300) <= 2, `larguras ${k}`);
+    });
+    await passo("uma guia puxa-se de cada régua", async () => {
+      const v = await b.vetor(); const antes = await b.doc();
+      const puxar = async (de, ate) => { await c.mover(...de); await c.baixo(); for (const k of [0.3, 0.7, 1]) await c.mover(de[0] + (ate[0] - de[0]) * k, de[1] + (ate[1] - de[1]) * k); await c.cima(); await b.quieto(); };
+      const [x, y] = [v.x + (100 - v.vista.x) * v.vista.zoom, v.y + (100 - v.vista.y) * v.vista.zoom];
+      await puxar([x, v.y - 8], [x, y]); await puxar([v.x - 8, y], [x, y]);
+      const depois = j(await b.doc());
+      const n = (depois.match(/"vertical":/g) ?? []).length - (j(antes).match(/"vertical":/g) ?? []).length;
+      verdade(n === 2, `ficaram ${n} guias`); await c.tirar("mao-guias.png");
     });
     await passo("a grelha vê-se", async () => {
       const riscos = () => c.js(() => { const k = document.querySelectorAll(".vetor-tela canvas")[1]; const d = k.getContext("2d").getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });

@@ -151,6 +151,17 @@ export function Tela() {
     };
   }, []);
 
+  // Um arrasto pode acabar fora da folha, em cima dos painéis: enquanto dura, o rato ouve-se na janela toda. Prendê-lo
+  // (setPointerCapture) devia bastar, mas no teste em Windows o que se fez lá fora não chegou cá.
+  const qual = useRef(-1); // só conta o ponteiro que começou o arrasto: com a caneta a desenhar, um dedo no painel não o acaba
+  const deFora = useRef<(ev: PointerEvent) => void>(() => undefined);
+  useEffect(() => {
+    const ouvir = (ev: PointerEvent) => { if (ev.pointerId === qual.current && !caixa.current?.contains(ev.target as Node)) deFora.current(ev); };
+    const tipos = ["pointermove", "pointerup", "pointercancel"] as const;
+    tipos.forEach((t) => window.addEventListener(t, ouvir));
+    return () => tipos.forEach((t) => window.removeEventListener(t, ouvir));
+  }, []);
+
   const mandar = (t: TipoDeEvento, ev: Ponteiro | PointerEvent) => {
     const r = caixa.current!.getBoundingClientRect();
     ponteiro({ t, x: ev.clientX - r.left, y: ev.clientY - r.top, m: teclas(ev, espaco && baixo.current), ...(ev.pointerType === "pen" ? { p: ev.pressure } : {}) });
@@ -159,6 +170,7 @@ export function Tela() {
   const aoCarregar = (ev: Ponteiro) => {
     caixa.current!.focus({ preventScroll: true });
     caixa.current!.setPointerCapture(ev.pointerId);
+    qual.current = ev.pointerId;
     if (ev.button === 1 || (ev.button === 0 && naMao)) return void (arrasto.current = { x: ev.clientX, y: ev.clientY });
     if (ev.button !== 0) return;
     const r = caixa.current!.getBoundingClientRect();
@@ -172,7 +184,7 @@ export function Tela() {
     baixo.current = true;
     mandar("baixo", ev);
   };
-  const aoMexer = (ev: Ponteiro) => {
+  const aoMexer = (ev: Ponteiro | PointerEvent) => {
     if (arrasto.current) {
       mudarVista(arrastada(vetorAgora().vista, ev.clientX - arrasto.current.x, ev.clientY - arrasto.current.y));
       arrasto.current = { x: ev.clientX, y: ev.clientY };
@@ -190,10 +202,11 @@ export function Tela() {
     }
     if (!baixo.current) return mandar("passa", ev);
     // Os pontos que o sistema juntou num só: à mão livre contam todos.
-    const todos = ev.nativeEvent.getCoalescedEvents?.() ?? [];
-    (todos.length ? todos : [ev.nativeEvent]).forEach((x) => mandar("arrasta", x));
+    const nativo = "nativeEvent" in ev ? ev.nativeEvent : ev;
+    const todos = nativo.getCoalescedEvents?.() ?? [];
+    (todos.length ? todos : [nativo]).forEach((x) => mandar("arrasta", x));
   };
-  const aoLargar = (ev: Ponteiro) => {
+  const aoLargar = (ev: Ponteiro | PointerEvent) => {
     arrasto.current = null;
     const k = daVista.current;
     daVista.current = null;
@@ -206,6 +219,7 @@ export function Tela() {
     if (cliques.current.n === 2) mandar("duplo", ev);
     if (cliques.current.n === 3) mandar("triplo", ev);
   };
+  deFora.current = (ev) => { if (baixo.current || arrasto.current || daVista.current) (ev.type === "pointermove" ? aoMexer : aoLargar)(ev); };
 
   return (
     <div

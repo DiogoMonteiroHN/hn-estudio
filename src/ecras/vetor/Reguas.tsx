@@ -1,7 +1,7 @@
 // As réguas, em milímetros a contar do canto da prancheta. Arrastar de uma para dentro do desenho põe uma guia.
 import { useEffect, useRef, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
-import { fazer, useVetor } from "./trabalho";
+import { fazer, useVetor, vetorAgora } from "./trabalho";
 import { aoDocumento, PT_POR_MM } from "./vista";
 
 export const LARGURA = 20;
@@ -49,26 +49,35 @@ export function Reguas() {
     riscar(cima.current, false);
     riscar(lado.current, true);
   }, [vista, p.x, p.y]);
-  const puxar = (vertical: boolean) => ({
-    onPointerDown: (e: React.PointerEvent) => { if (e.button === 0 && !vista.rotacao) { e.currentTarget.setPointerCapture(e.pointerId); setGuia({ vertical, em: -1 }); } },
-    onPointerMove: (e: React.PointerEvent) => {
-      if (!guia) return;
+  // A guia puxa-se da régua para a folha: enquanto dura, o rato ouve-se na janela toda (ver Tela.tsx).
+  const puxar = (vertical: boolean) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || vista.rotacao) return;
+    e.preventDefault();
+    const onde = (ev: PointerEvent) => {
       const r = cima.current!.parentElement!.getBoundingClientRect();
-      setGuia({ vertical, em: vertical ? e.clientX - r.left - LARGURA : e.clientY - r.top - LARGURA });
-    },
-    onPointerUp: () => {
-      if (guia && guia.em > 0) {
-        const [x, y] = aoDocumento(vista, vertical ? guia.em : 0, vertical ? 0 : guia.em);
-        void fazer("guide.add", { vertical, pos: vertical ? x : y });
-      }
+      return vertical ? ev.clientX - r.left - LARGURA : ev.clientY - r.top - LARGURA;
+    };
+    const deste = e.pointerId;
+    const mexer = (ev: PointerEvent) => { if (ev.pointerId === deste) setGuia({ vertical, em: onde(ev) }); };
+    const acabar = (ev: PointerEvent) => {
+      if (ev.pointerId !== deste) return;
+      window.removeEventListener("pointermove", mexer);
+      window.removeEventListener("pointerup", acabar);
+      window.removeEventListener("pointercancel", acabar);
       setGuia(null);
-    },
-    onPointerCancel: () => setGuia(null),
-  });
+      const em = onde(ev);
+      if (ev.type !== "pointerup" || em <= 0) return;
+      const [x, y] = aoDocumento(vetorAgora().vista, vertical ? em : 0, vertical ? 0 : em);
+      void fazer("guide.add", { vertical, pos: vertical ? x : y });
+    };
+    window.addEventListener("pointermove", mexer);
+    window.addEventListener("pointerup", acabar);
+    window.addEventListener("pointercancel", acabar);
+  };
   return (
     <>
-      <canvas ref={cima} className="vetor-regua cima" aria-label={t("vt.ver.reguas")} {...puxar(false)} />
-      <canvas ref={lado} className="vetor-regua lado" aria-label={t("vt.ver.reguas")} {...puxar(true)} />
+      <canvas ref={cima} className="vetor-regua cima" aria-label={t("vt.ver.reguas")} onPointerDown={puxar(false)} />
+      <canvas ref={lado} className="vetor-regua lado" aria-label={t("vt.ver.reguas")} onPointerDown={puxar(true)} />
       <span className="vetor-regua canto">mm</span>
       {guia && guia.em > 0 && <span className={`vetor-guia-nova ${guia.vertical ? "em-pe" : ""}`} style={guia.vertical ? { left: guia.em + LARGURA } : { top: guia.em + LARGURA }} />}
     </>

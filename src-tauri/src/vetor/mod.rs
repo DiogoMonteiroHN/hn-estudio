@@ -54,10 +54,10 @@ pub async fn vetor_pedir(motor: tauri::State<'_, MotorDoVetor>, app: tauri::AppH
     .await
 }
 
-/// Entrega ao ecrã a memória por onde passam as telas. `false` onde não houver: vão na resposta.
+/// Entrega ao ecrã a memória por onde passam as telas. Onde não houver, diz porquê, e elas vão na resposta.
 #[tauri::command]
-pub async fn vetor_partilhar(janela: tauri::WebviewWindow) -> bool {
-    tauri::async_runtime::spawn_blocking(move || partilha::ligar(&janela)).await.unwrap_or(false)
+pub async fn vetor_partilhar(janela: tauri::WebviewWindow) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || partilha::ligar(&janela)).await.map_err(|e| e.to_string())?
 }
 
 /// Pára o motor a meio do que está a fazer. O próximo pedido lança outro, sem nenhum documento aberto.

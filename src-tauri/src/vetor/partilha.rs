@@ -27,9 +27,9 @@ mod sistema {
     }
 
     /// Entrega a memória à página. Uma página recarregada pede-a outra vez e recebe a mesma.
-    pub fn ligar(janela: &tauri::WebviewWindow) -> bool {
+    pub fn ligar(janela: &tauri::WebviewWindow) -> Result<(), String> {
         let (diz, ouve) = std::sync::mpsc::channel();
-        let pedido = janela.with_webview(move |v| {
+        janela.with_webview(move |v| {
             let feito = || -> windows_core::Result<()> {
                 // SAFETY: chamadas COM no fio da janela, com objectos que o próprio WebView2 deu e que vivem durante a chamada.
                 unsafe {
@@ -50,9 +50,10 @@ mod sistema {
                     })
                 }
             };
-            let _ = diz.send(feito().is_ok());
-        });
-        pedido.is_ok() && ouve.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false)
+            let _ = diz.send(feito().map_err(|e| e.to_string()));
+        })
+        .map_err(|e| e.to_string())?;
+        ouve.recv_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?
     }
 
     /// Escreve a tela num dos dois lugares e diz onde começa; `None` se não couber ou não houver memória.
@@ -71,8 +72,8 @@ mod sistema {
 
 #[cfg(not(windows))]
 mod sistema {
-    pub fn ligar(_: &tauri::WebviewWindow) -> bool {
-        false
+    pub fn ligar(_: &tauri::WebviewWindow) -> Result<(), String> {
+        Err("só há no Windows".into())
     }
     pub fn escrever(_: &[u8]) -> Option<usize> {
         None

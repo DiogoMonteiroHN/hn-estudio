@@ -426,7 +426,7 @@ prova("hand", { naoMudaODesenho: true, gesto: (b) => b.arrastar([[100, 100], [13
 prova("zoom", { naoMudaODesenho: true, gesto: (b) => b.clicar([100, 100]), prova: (x, y) => perto(y.vetor.vista.zoom / x.vetor.vista.zoom, 2, 0.01) });
 prova("rotateView", { naoMudaODesenho: true, gesto: (b) => b.arrastar([[240, 140], [140, 240]]), prova: (x, y) => Math.abs(y.vetor.vista.rotacao) > 30 || `rotação ${y.vetor.vista.rotacao}` });
 prova("printTiling", { gesto: (b) => b.arrastar([[60, 60], [90, 90]]), prova: (x, y) => !iguais(x.doc, y.doc) });
-prova("slice", { gesto: (b) => b.arrastar([[60, 60], [160, 120]]), prova: async (x, y, b) => { const v = JSON.stringify(await b.ler("slice.list")); return /100/.test(v) && /60/.test(v) || v; } });
+prova("slice", { gesto: (b) => b.arrastar([[60, 60], [160, 120]]), prova: async (x, y, b) => { const v = (await b.ler("slice.list")).slices ?? []; return v.some((k) => k.source !== "auto" && mede(k, 100, 60) && em(k, 60, 60)) || JSON.stringify(v); } });
 prova("sliceSelection", { antes: async (b) => { await b.usar("slice"); await b.arrastar([[60, 60], [160, 120]]); }, gesto: async (b) => { await b.clicar([100, 90]); await b.arrastar([[100, 90], [140, 130]]); }, prova: (x, y) => !iguais(x.doc, y.doc) });
 
 // ── Cotas, ligações e precisão ──
