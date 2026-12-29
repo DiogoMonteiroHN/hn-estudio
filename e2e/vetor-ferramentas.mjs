@@ -381,9 +381,9 @@ prova("eraser", { antes: comRect, gesto: (b) => b.arrastar([[130, 60], [130, 180
 prova("scissors", { antes: comRect, gesto: async (b) => { await b.clicar([130, 80]); await b.clicar([130, 160]); }, prova: (x, y) => y.nos.length === 2 || `${y.nos.length} caminhos` });
 prova("knife", { antes: comRect, gesto: (b) => b.arrastar([[130, 60], [130, 180]]), prova: (x, y) => y.caixas.length >= 2 });
 prova("trimAtCrossings", { antes: async (b) => { await b.linha([60, 100], [200, 100]); await b.linha([130, 50], [130, 180]); }, gesto: (b) => b.clicar([180, 100]), prova: (x, y) => y.caixas.some((k) => perto(k.bounds.width, 70, 1)) || JSON.stringify(y.caixas.map((k) => k.bounds)) });
-prova("mirrorCut", { antes: comRect, gesto: (b) => b.arrastar([[110, 60], [110, 180]]), prova: (x, y) => !iguais(x.nos, y.nos) });
+prova("mirrorCut", { antes: comRect, gesto: (b) => b.arrastar([[110, 60], [110, 180]]), prova: (x, y) => y.caixas.length === 1 && mede(y.caixas[0].bounds, 60, 80) && em(y.caixas[0].bounds, 80, 80) || JSON.stringify(y.caixas.map((k) => k.bounds)) }); // fica a parte da esquerda (30) e o espelho dela
 prova("lineCut", { antes: comRect, gesto: (b) => b.arrastar([[130, 60], [130, 180]]), prova: (x, y) => y.caixas.length >= 2 });
-prova("rectCut", { antes: comRect, gesto: (b) => b.arrastar([[110, 60], [150, 100]]), prova: (x, y) => !iguais(x.nos, y.nos) });
+prova("rectCut", { antes: comRect, gesto: (b) => b.arrastar([[110, 60], [150, 100]]), prova: (x, y) => y.caixas.length === 1 && mede(y.caixas[0].bounds, 40, 20) && em(y.caixas[0].bounds, 110, 80) || JSON.stringify(y.caixas.map((k) => k.bounds)) }); // fica o que está dentro do rectângulo
 
 // ── Transformar ──
 prova("rotate", { antes: comRect, gesto: (b) => b.arrastar([[230, 120], [130, 220]]), prova: (x, y) => mede(y.caixas[0].bounds, 80, 100, 2),
@@ -404,7 +404,7 @@ prova("shapeBuilder", { antes: cruzados, gesto: (b) => b.arrastar([[80, 80], [12
   variantes: [{ nome: "Alt tira uma parte", antes: cruzados, gesto: (b) => b.clicar([125, 125], ["Alt"]), prova: (x, y) => y.caixas.length === 2 && !iguais(x.nos, y.nos) }] });
 prova("livePaintBucket", { antes: async (b) => { await cruzados(b); await b.cor("#1f55e0"); await b.tudo(); }, gesto: async (b) => { await b.clicar([125, 125]); await b.clicar([80, 80]); }, prova: (x, y) => y.nos.some((n) => n.pontos.length >= 4 && Math.abs(Math.max(...n.pontos.map((p) => p.p[0])) - Math.min(...n.pontos.map((p) => p.p[0])) - 30) < 2 && perto((n.appearance?.items.find((i) => i.kind === "fill")?.paint.color?.b ?? 0) * 255, 224, 1)) });
 prova("fillArea", { antes: async (b) => { await cruzados(b); await b.nada(); }, gesto: (b) => b.clicar([125, 125]), prova: (x, y) => y.caixas.length === 3 || `${y.caixas.length} objectos` });
-prova("livePaintSelection", { antes: async (b) => { await cruzados(b); await b.usar("livePaintBucket"); await b.clicar([125, 125]); }, gesto: async (b) => { await b.clicar([80, 80]); await b.tecla("Delete"); }, prova: (x, y) => !iguais(x.doc, y.doc) });
+prova("livePaintSelection", { antes: async (b) => { await cruzados(b); await b.usar("livePaintBucket"); await b.clicar([125, 125]); }, gesto: async (b) => { await b.clicar([80, 80]); await b.tecla("Delete"); }, prova: (x, y) => { const cheios = (v) => v.caixas.filter((k) => k.kind === "Path" && k.fill !== "None").length; return cheios(x) === 3 && cheios(y) === 2 || `partes pintadas: ${cheios(x)} e depois ${cheios(y)}`; } });
 prova("gradient", { antes: comRect, gesto: (b) => b.arrastar([[80, 120], [180, 120]]), prova: (x, y) => /gradient/i.test(JSON.stringify(y.nos[0].appearance)) });
 prova("mesh", { antes: comRect, gesto: (b) => b.clicar([130, 120]), prova: (x, y) => /mesh/i.test(JSON.stringify(y.nos[0].kind)) });
 prova("eyedropper", { antes: async (b) => { await b.rect(50, 50, 60, 60); await b.cor("#d92d20"); await b.nada(); await b.tecla("d"); await b.rect(150, 150, 60, 60); }, gesto: (b) => b.clicar([80, 80]), prova: (x, y) => iguais(y.nos[0].appearance, y.nos[1].appearance) && !iguais(x.nos[0].appearance, x.nos[1].appearance) });
@@ -419,7 +419,7 @@ prova("areaType", { antes: comRect, gesto: async (b) => { await b.clicar([80, 10
 prova("verticalAreaType", { antes: comRect, gesto: async (b) => { await b.clicar([80, 100]); await b.escrever("Dentro"); await b.tecla("Escape"); }, prova: (x, y) => tem(y, "Dentro") });
 prova("typeOnPath", { antes: (b) => b.linha([60, 140], [200, 140]), gesto: async (b) => { await b.clicar([70, 140]); await b.escrever("No caminho"); await b.tecla("Escape"); }, prova: (x, y) => tem(y, "No caminho") });
 prova("verticalTypeOnPath", { antes: (b) => b.linha([60, 140], [200, 140]), gesto: async (b) => { await b.clicar([70, 140]); await b.escrever("ABC"); await b.tecla("Escape"); }, prova: (x, y) => tem(y, "ABC") });
-prova("touchType", { antes: async (b) => { await b.usar("type"); await b.clicar([60, 140]); await b.escrever("MMM"); await b.tecla("Escape"); }, gesto: async (b) => { await b.clicar([64, 136]); await b.arrastar([[64, 136], [64, 116]]); }, prova: (x, y) => !iguais(x.nos, y.nos) && tem(y, "M") });
+prova("touchType", { antes: async (b) => { await b.usar("type"); await b.clicar([60, 140]); await b.escrever("MMM"); await b.tecla("Escape"); }, gesto: async (b) => { await b.clicar([64, 136]); await b.arrastar([[64, 136], [64, 116]]); }, prova: (x, y) => { const [a, d] = [x, y].map((v) => v.caixas[0].bounds); return tem(y, "M") && perto(a.y - d.y, 16, 6) && perto(a.x, d.x, 1) || JSON.stringify([a, d]); } }); // só uma letra sobe: a caixa cresce para cima
 
 // ── Folhas, medidas e vista ──
 prova("artboard", { gesto: (b) => b.arrastar([[300, 20], [380, 120]]), prova: async (x, y, b) => { const v = (await b.ler("document.inspect", {})).artboards; return v.length === 2 && mede(v[1], 80, 100, 2) || JSON.stringify(v); } });
@@ -427,9 +427,9 @@ prova("measure", { naoMudaODesenho: true, antes: comRect, gesto: (b) => b.arrast
 prova("hand", { naoMudaODesenho: true, gesto: (b) => b.arrastar([[100, 100], [130, 120]]), prova: (x, y) => perto(x.vetor.vista.x - y.vetor.vista.x, 30, 1.5) && perto(x.vetor.vista.y - y.vetor.vista.y, 20, 1.5) });
 prova("zoom", { naoMudaODesenho: true, gesto: (b) => b.clicar([100, 100]), prova: (x, y) => perto(y.vetor.vista.zoom / x.vetor.vista.zoom, 2, 0.01) });
 prova("rotateView", { naoMudaODesenho: true, gesto: (b) => b.arrastar([[240, 140], [140, 240]]), prova: (x, y) => Math.abs(y.vetor.vista.rotacao) > 30 || `rotação ${y.vetor.vista.rotacao}` });
-prova("printTiling", { gesto: (b) => b.arrastar([[60, 60], [90, 90]]), prova: (x, y) => !iguais(x.doc, y.doc) });
+prova("printTiling", { gesto: (b) => b.arrastar([[60, 60], [90, 90]]), prova: (x, y) => { const o = y.doc.print_setup?.tileOrigin; return !x.doc.print_setup && o?.placed && perto(o.x, 90) && perto(o.y, 90) || JSON.stringify(o); } });
 prova("slice", { gesto: (b) => b.arrastar([[60, 60], [160, 120]]), prova: async (x, y, b) => { const v = (await b.ler("slice.list")).slices ?? []; return v.some((k) => k.source !== "auto" && mede(k, 100, 60) && em(k, 60, 60)) || JSON.stringify(v); } });
-prova("sliceSelection", { antes: async (b) => { await b.usar("slice"); await b.arrastar([[60, 60], [160, 120]]); }, gesto: async (b) => { await b.clicar([100, 90]); await b.arrastar([[100, 90], [140, 130]]); }, prova: (x, y) => !iguais(x.doc, y.doc) });
+prova("sliceSelection", { antes: async (b) => { await b.usar("slice"); await b.arrastar([[60, 60], [160, 120]]); }, gesto: async (b) => { await b.clicar([100, 90]); await b.arrastar([[100, 90], [140, 130]]); }, prova: async (x, y, b) => { const v = (await b.ler("slice.list")).slices.filter((k) => k.source !== "auto"); return v.length === 1 && v[0].selected && mede(v[0], 100, 60) && em(v[0], 100, 100) || JSON.stringify(v); } });
 
 // ── Cotas, ligações e precisão ──
 const mudou = (x, y) => !iguais(x.doc, y.doc);
@@ -444,7 +444,12 @@ prova("extendPath", { antes: (b) => b.linha([60, 200], [140, 200]), gesto: (b) =
 prova("parametricShape", { gesto: (b) => b.arrastar([[140, 140], [190, 140]]), prova: (x, y) => y.caixas.length === 1 && y.caixas[0].bounds.width > 60 });
 prova("cornerTool", { antes: comRect, gesto: (b) => b.arrastar([[80, 80], [100, 100]]), prova: (x, y) => mudou(x, y) && mede(y.caixas[0].bounds, 100, 80) });
 prova("slideAnchor", { antes: comPontoAMais, gesto: (b) => b.arrastar([[130, 80], [155, 80]]), prova: (x, y) => y.nos.at(-1).pontos.some((p) => perto(p.p[0], 155, 1.5) && perto(p.p[1], 80)) || JSON.stringify(y.nos.at(-1).pontos) });
-prova("sharedEdge", { antes: async (b) => { await b.usar("pen"); for (const p of [[60, 60], [140, 60], [150, 110], [140, 160], [60, 160], [60, 60]]) await b.clicar(p); await b.nada(); await b.usar("pen"); for (const p of [[140, 60], [220, 60], [220, 160], [140, 160], [130, 110], [140, 60]]) await b.clicar(p); }, gesto: (b) => b.clicar([140, 110]), prova: mudou });
+prova("sharedEdge", { antes: async (b) => { await b.usar("pen"); for (const p of [[60, 60], [140, 60], [150, 110], [140, 160], [60, 160], [60, 60]]) await b.clicar(p); await b.nada(); await b.usar("pen"); for (const p of [[140, 60], [220, 60], [220, 160], [140, 160], [130, 110], [140, 60]]) await b.clicar(p); }, gesto: (b) => b.clicar([140, 110]), prova: (x, y) => {
+  // A aresta do meio tem de ficar uma só: os pontos dos dois desenhos entre as pontas passam a ser os mesmos.
+  const meio = (v) => v.nos.filter((n) => n.pontos.length).map((n) => JSON.stringify(n.pontos.map((q) => (q.p ?? q.point ?? q.anchor ?? [q.x, q.y])).filter(([a, d]) => a > 125 && a < 155 && d > 65 && d < 155).map((q) => q.map(Math.round)).sort()));
+  const [a, d] = [meio(x), meio(y)];
+  return a[0] !== a[1] && d[0] === d[1] || `antes ${a.join(" / ")}; depois ${d.join(" / ")}`;
+} });
 prova("tangentCircle", { antes: async (b) => { await b.linha([60, 60], [220, 60]); await b.linha([60, 160], [220, 160]); await b.nada(); }, gesto: async (b) => { await b.clicar([100, 60]); await b.clicar([100, 160]); }, prova: (x, y) => { const k = y.caixas.find((c) => !x.caixas.some((d) => d.id === c.id)); return Boolean(k) && mede(k.bounds, 100, 100, 2) || JSON.stringify(y.caixas.map((c) => c.bounds)); } });
 prova("parallelOffset", { antes: (b) => b.linha([60, 140], [200, 140]), gesto: async (b) => { await b.clicar([130, 140]); await b.passar([130, 110]); await b.clicar([130, 110]); }, prova: (x, y) => y.caixas.length === 2 });
 prova("contour", { antes: comRect, gesto: (b) => b.arrastar([[180, 120], [200, 120]]), prova: (x, y) => mudou(x, y) && y.caixas.length > x.caixas.length });
@@ -454,9 +459,20 @@ prova("box3d", { gesto: (b) => b.arrastar([[80, 80], [180, 180]]), prova: (x, y)
 const comSimbolo = async (b, cor) => { await b.rect(20, 20, 14, 14); if (cor) await b.cor(cor); await b.comando("symbol.new"); await b.tecla("Delete"); await b.nada(); };
 const pulverizado = async (b, cor) => { await comSimbolo(b, cor); await b.usar("symbolSprayer"); await b.arrastar([[100, 140], [140, 140], [180, 140]], [], { passos: 8 }); };
 prova("symbolSprayer", { antes: comSimbolo, gesto: (b) => b.arrastar([[100, 140], [140, 140], [180, 140]], [], { passos: 8 }), prova: (x, y) => y.caixas.length > x.caixas.length && /symbol/i.test(JSON.stringify(y.doc.layers)) });
-for (const id of ["symbolShifter", "symbolScruncher", "symbolSizer", "symbolSpinner", "symbolScreener"]) prova(id, { antes: pulverizado, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: mudou });
+// Cada uma tem de fazer aos símbolos o que o nome diz, e não só «mudar alguma coisa».
+const simbolos = (v) => v.nos.filter((n) => n.kind?.type === "symbolinstance").map((n) => ({ ...n, onde: n.kind.xf.slice(4), escala: Math.hypot(n.kind.xf[0], n.kind.xf[1]), volta: Math.abs(Math.atan2(n.kind.xf[1], n.kind.xf[0])) }));
+const espalhados = (v) => { const s = simbolos(v); const m = [0, 1].map((i) => s.reduce((a, k) => a + k.onde[i], 0) / s.length); return s.reduce((a, k) => a + Math.hypot(k.onde[0] - m[0], k.onde[1] - m[1]), 0); };
+const eram = (x, k) => simbolos(x).find((n) => n.id === k.id);
+const DOS_SIMBOLOS = {
+  symbolShifter: (x, y) => simbolos(y).some((k) => k.onde[0] - eram(x, k).onde[0] > 2),
+  symbolScruncher: (x, y) => espalhados(y) < espalhados(x) - 0.5,
+  symbolSizer: (x, y) => simbolos(y).some((k) => k.escala > eram(x, k).escala * 1.03) && simbolos(y).every((k) => k.volta < 0.001),
+  symbolSpinner: (x, y) => simbolos(y).some((k) => k.volta > 0.03) && simbolos(y).every((k) => Math.abs(k.escala - eram(x, k).escala) < 0.001),
+  symbolScreener: (x, y) => simbolos(x).every((k) => (k.opacity ?? 1) === 1) && simbolos(y).some((k) => (k.opacity ?? 1) < 0.98),
+};
+for (const [id, fez] of Object.entries(DOS_SIMBOLOS)) prova(id, { antes: pulverizado, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: (x, y) => fez(x, y) || JSON.stringify([simbolos(x), simbolos(y)]).slice(0, 900) });
 prova("symbolStainer", { antes: (b) => pulverizado(b, "#cc3333"), opcoes: { cor: "#1f55e0" }, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: (x, y) => mudou(x, y) && ([...JSON.stringify(y.doc).matchAll(/"color":\{"b":([\d.]+),"g":[\d.]+,"model":"rgb","r":([\d.]+)/g)].some(([, a, v]) => Number(a) > Number(v) + 0.1) || "nenhum símbolo ficou azul") }); // o branco não se tinge
-prova("symbolStyler", { antes: pulverizado, gesto: async (b) => { await b.painel("marca"); await b.carregar("[data-estilo=Sunshine]", "estilos"); await b.painel("aspecto"); await b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }); }, prova: mudou });
+prova("symbolStyler", { antes: pulverizado, gesto: async (b) => { await b.painel("marca"); await b.carregar("[data-estilo=Sunshine]", "estilos"); await b.painel("aspecto"); await b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }); }, prova: (x, y) => simbolos(y).some((k, i) => { const cor = (n) => JSON.stringify(n.appearance ?? n.kind).includes('"g":0.69019'); return cor(k) && !cor(simbolos(x)[i]); }) || JSON.stringify(simbolos(y)).slice(0, 700) });
 
 // ── Gráficos ──
 for (const id of ["columnGraph", "stackedColumnGraph", "barGraph", "stackedBarGraph", "lineGraph", "areaGraph", "scatterGraph", "pieGraph", "radarGraph"]) {
@@ -464,5 +480,5 @@ for (const id of ["columnGraph", "stackedColumnGraph", "barGraph", "stackedBarGr
 }
 
 // ── Perspectiva ──
-prova("perspectiveGrid", { antes: (b) => b.usar("perspectiveGrid"), gesto: async (b) => { const g = (await b.ler("perspective.grid.get")).grid; await b.arrastar([[g.vpLeft, g.horizon], [g.vpLeft + 30, g.horizon]]); }, prova: mudou });
-prova("perspectiveSelection", { antes: async (b) => { await b.usar("perspectiveGrid"); await b.rect(170, 100, 30, 30); }, gesto: async (b) => { await b.arrastar([[185, 115], [200, 130]]); }, prova: mudou });
+prova("perspectiveGrid", { antes: (b) => b.usar("perspectiveGrid"), gesto: async (b) => { const g = (await b.ler("perspective.grid.get")).grid; await b.arrastar([[g.vpLeft, g.horizon], [g.vpLeft + 30, g.horizon]]); }, prova: (x, y) => { const g = (v) => JSON.stringify(v.doc).match(/"vpLeft":(-?[\d.]+)/)?.[1]; return Math.abs(g(y) - g(x) - 30) < 2 || `o ponto de fuga foi de ${g(x)} para ${g(y)}`; } });
+prova("perspectiveSelection", { antes: async (b) => { await b.usar("perspectiveGrid"); await b.rect(170, 100, 30, 30); }, gesto: async (b) => { await b.arrastar([[185, 115], [200, 130]]); }, prova: (x, y) => { const [a, d] = [x, y].map((v) => v.caixas.at(-1).bounds); return d.x - a.x > 8 && d.y - a.y > 5 && Math.abs(d.height - a.height) > 0.1 || JSON.stringify([a, d]); } }); // em perspectiva, quem anda muda de tamanho
