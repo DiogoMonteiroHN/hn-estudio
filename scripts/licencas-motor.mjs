@@ -1,17 +1,47 @@
-// Escreve motor-foto/LICENCAS.txt: os avisos de tudo o que vai compilado dentro do hn-foto.
+// Escreve o LICENCAS.txt de um motor: os avisos de tudo o que vai compilado dentro do programa.
 //
-//   cd motor-foto
+//   cd motor-foto   (ou motor-vetor)
 //   cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > /tmp/meta.json
-//   node ../scripts/licencas-foto.mjs /tmp/meta.json
+//   node ../scripts/licencas-motor.mjs foto /tmp/meta.json   (ou vetor)
 //
-// Corre-se quando o motor-foto/Cargo.lock muda; testes/foto.test.ts reclama se ficar para trás.
+// Corre-se quando o Cargo.lock do motor muda; testes/foto.test.ts e testes/vetor.test.ts reclamam se ficar para trás.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const aqui = join(dirname(fileURLToPath(import.meta.url)), "../motor-foto");
-const m = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const qual = process.argv[2];
+/** De cada motor: o componente por onde se acha o repositório dele, o que é, e o que leva dentro e não é código. */
+const MOTORES = {
+  foto: {
+    raiz: "photocraft-text", en: "the image engine of HN Estúdio's Photo module", pt: "o motor de imagem do módulo Foto do HN Estúdio",
+    leva: [
+      ["Inter (letra)", "assets/fonts/OFL-Inter.txt"],
+      ["JetBrains Mono (letra)", "assets/fonts/OFL-JetBrainsMono.txt"],
+      ["SCOWL (dicionário inglês)", "assets/dict/LICENSE-SCOWL.txt"],
+      ["german-pos-dict / Morphy (dicionário alemão, CC BY-SA 4.0)", "assets/dict/LICENSE-DE-MORPHY.txt"],
+      ["libfacedetection (rede de rostos)", "crates/algo/data/LICENSE-libfacedetection.txt"],
+    ],
+  },
+  vetor: {
+    raiz: "vectorcraft-text", en: "the drawing engine of HN Estúdio's Vector module", pt: "o motor de desenho do módulo Vetor do HN Estúdio",
+    leva: [
+      ["Avisos do motor, com os padrões de partir palavras", "NOTICE"],
+      ["Origem dos padrões de partir palavras", "ATTRIBUTION.md"],
+      ["Inter (letra)", "assets/fonts/OFL-Inter.txt"],
+      ["JetBrains Mono (letra)", "assets/fonts/OFL-JetBrainsMono.txt"],
+      ["Source Sans 3 (letra)", "assets/fonts/OFL-SourceSans3.txt"],
+      ["Source Serif 4 (letra)", "assets/fonts/OFL-SourceSerif4.txt"],
+      ["Lucide (ícones da barra de ferramentas)", "assets/icons/LICENSE-lucide.txt"],
+    ],
+    // Os ícones da barra que não são do Lucide (scripts/vetor-ferramentas.py).
+    icones: [["Carbon (ícones da barra de ferramentas)", "carbon/LICENSE"], ["Phosphor (ícones da barra de ferramentas)", "phosphor/LICENSE"]],
+  },
+};
+const este = MOTORES[qual];
+if (!este) throw new Error("diz qual é o motor: foto ou vetor");
+const aqui = join(dirname(fileURLToPath(import.meta.url)), `../motor-${qual}`);
+const m = JSON.parse(readFileSync(process.argv[3], "utf8"));
 const pacotes = new Map(m.packages.map((p) => [p.id, p]));
 const nos = new Map(m.resolve.nodes.map((n) => [n.id, n]));
 
@@ -47,19 +77,16 @@ for (const p of lista) {
     let acima = dirname(pasta);
     while (acima !== dirname(acima) && !(ficheiros = avisosDe(acima)).length) acima = dirname(acima);
   }
-  if (p.name === "photocraft-text") motor = join(pasta, "../..");
+  if (p.name === este.raiz) motor = join(pasta, "../..");
   if (!ficheiros.length) semTexto.push(p);
   for (const f of ficheiros) juntar(`${p.name} ${p.version}`, f);
 }
 if (!motor) throw new Error("não encontrei o repositório do motor");
-// O que vai dentro do motor e não é código: letras, dicionários, rede de rostos, letras dos PDF.
+// O que vai dentro do motor e não é código: letras, dicionários, padrões, letras dos PDF.
 const hayro = dirname(pacotes.get([...dentro].find((id) => pacotes.get(id).name === "hayro-interpret")).manifest_path);
 for (const [quem, f] of [
-  ["Inter (letra)", join(motor, "assets/fonts/OFL-Inter.txt")],
-  ["JetBrains Mono (letra)", join(motor, "assets/fonts/OFL-JetBrainsMono.txt")],
-  ["SCOWL (dicionário inglês)", join(motor, "assets/dict/LICENSE-SCOWL.txt")],
-  ["german-pos-dict / Morphy (dicionário alemão, CC BY-SA 4.0)", join(motor, "assets/dict/LICENSE-DE-MORPHY.txt")],
-  ["libfacedetection (rede de rostos)", join(motor, "crates/algo/data/LICENSE-libfacedetection.txt")],
+  ...este.leva.map(([quem, f]) => [quem, join(motor, f)]),
+  ...(este.icones ?? []).map(([quem, f]) => [quem, join(dirname(lista.find((p) => p.name === "craft-geom").manifest_path), "../ui-contract/icons", f)]),
   ["Letras Foxit para PDF", join(hayro, "assets/LICENSE_FOXIT")],
   ["Perfil CMYK para PDF", join(hayro, "assets/CGATS_LICENSE.txt")],
 ]) juntar(quem, f);
@@ -70,8 +97,8 @@ const mpl = lista.filter((p) => /MPL/.test(p.license ?? ""));
 const regua = "=".repeat(78);
 const lock = createHash("sha256").update(readFileSync(join(aqui, "Cargo.lock"), "utf8").replace(/\r\n?/g, "\n")).digest("hex");
 const saida = [
-  "Third-party notices for hn-foto.exe, the image engine of HN Estúdio's Photo module.",
-  "Avisos de terceiros do hn-foto.exe, o motor de imagem do módulo Foto do HN Estúdio.",
+  `Third-party notices for hn-${qual}.exe, ${este.en}.`,
+  `Avisos de terceiros do hn-${qual}.exe, ${este.pt}.`,
   "",
   `Cargo.lock sha256: ${lock}`,
   "",

@@ -14,22 +14,12 @@ use serde_json::{Value, json};
 
 use crate::avisos::{Erro, avisos};
 use crate::estado;
+use crate::protocolo::{Atende, Feito, Resposta, so};
 
 /// A extensão dos nossos trabalhos de Foto.
 pub const EXTENSAO: &str = "hnfoto";
 /// O lado máximo de um pedaço da tela, em píxeis de saída (é também o limite do motor).
 const PEDACO_MAX: u32 = 1024;
-
-pub struct Resposta {
-    pub valor: Value,
-    pub dados: Vec<u8>,
-}
-
-type Feito = Result<Resposta, Erro>;
-
-fn so(valor: Value) -> Feito {
-    Ok(Resposta { valor, dados: Vec::new() })
-}
 
 /// Os comandos do motor que o ecrã pode mandar. Nenhum lê nem escreve ficheiros: abrir, colocar, gravar e exportar têm
 /// pedidos próprios, com as nossas regras.
@@ -146,15 +136,8 @@ fn mesmo_ficheiro(a: &Path, b: &Path) -> bool {
     }
 }
 
-impl Motor {
-    pub fn novo(fontes: Option<&Path>) -> Self {
-        if let Some(pasta) = fontes {
-            registar_fontes(pasta);
-        }
-        Self { sessao: Session::new(), origem: None, escritor: PcraftWriter::new(), feitos: Vec::new(), refazer: Vec::new(), revisao_dita: 0, abertura: String::new(), aberturas: 0, guardado: None }
-    }
-
-    pub fn responder(&mut self, p: &Value) -> Feito {
+impl Atende for Motor {
+    fn responder(&mut self, p: &Value) -> Feito {
         match texto(p, "pedido")? {
             "novo" => self.novo_documento(p),
             "abrir" => self.abrir(p),
@@ -178,6 +161,24 @@ impl Motor {
             "fontes" => self.fontes(p),
             outro => Err(Erro::novo("pedido_invalido", outro)),
         }
+    }
+
+    /// O editor fechou sem se despedir: o que se fez desde a última gravação ainda está aqui, e grava-se.
+    fn ultima_vontade(&mut self) {
+        if let Some((caminho, revisao)) = self.guardado.clone()
+            && self.doc().is_ok_and(|d| d.revision != revisao)
+        {
+            let _ = self.gravar_em(&caminho);
+        }
+    }
+}
+
+impl Motor {
+    pub fn novo(fontes: Option<&Path>) -> Self {
+        if let Some(pasta) = fontes {
+            registar_fontes(pasta);
+        }
+        Self { sessao: Session::new(), origem: None, escritor: PcraftWriter::new(), feitos: Vec::new(), refazer: Vec::new(), revisao_dita: 0, abertura: String::new(), aberturas: 0, guardado: None }
     }
 
     fn doc(&self) -> Result<&photocraft_engine::DocState, Erro> {
@@ -500,15 +501,6 @@ impl Motor {
         // Sem miniatura: a do ecrã já lá está, e fazê-la aqui custava tanto como gravar.
         self.escritor.save_path(&doc, caminho, &SaveOptions::default()).map_err(de_ficheiro)?;
         Ok(revisao)
-    }
-
-    /// O editor fechou sem se despedir: o que se fez desde a última gravação ainda está aqui, e grava-se.
-    pub fn ultima_vontade(&mut self) {
-        if let Some((caminho, revisao)) = self.guardado.clone()
-            && self.doc().is_ok_and(|d| d.revision != revisao)
-        {
-            let _ = self.gravar_em(&caminho);
-        }
     }
 
     /// PSD, JPG, PNG ou WebP. Nunca por cima do que se abriu, nem de um ficheiro que já lá esteja, sem `sobrepor`.

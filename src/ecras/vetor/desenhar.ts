@@ -1,0 +1,141 @@
+// O que se desenha por cima do documento: as guias da ferramenta e as marcas da selecção. Vem do motor já em píxeis de ecrã.
+import type { Cor, Marca, Ponto } from "./tipos";
+
+const AZUL = "#1f55e0";
+const cor = (c: Cor | null | undefined, falta = AZUL) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${c.length > 3 ? (c as number[])[3] / 255 : 1})` : falta);
+
+function quadrado(g: CanvasRenderingContext2D, [x, y]: Ponto, lado: number, c: string, cheia: boolean) {
+  const m = lado / 2;
+  g.fillStyle = cheia ? c : "#fff";
+  g.strokeStyle = c;
+  g.lineWidth = 1;
+  g.fillRect(x - m, y - m, lado, lado);
+  g.strokeRect(x - m, y - m, lado, lado);
+}
+function bola(g: CanvasRenderingContext2D, [x, y]: Ponto, raio: number, dentro: string, fora: string) {
+  g.beginPath();
+  g.arc(x, y, raio, 0, Math.PI * 2);
+  g.fillStyle = dentro;
+  g.fill();
+  g.strokeStyle = fora;
+  g.lineWidth = 1;
+  g.stroke();
+}
+function etiqueta(g: CanvasRenderingContext2D, [x, y]: Ponto, texto: string, fundo: string, letra: string) {
+  g.font = "600 11px Montserrat, sans-serif";
+  g.textBaseline = "middle";
+  const linhas = texto.split("\n");
+  const l = Math.max(...linhas.map((s) => g.measureText(s).width)) + 12;
+  const a = linhas.length * 15 + 5;
+  g.fillStyle = fundo;
+  g.beginPath();
+  g.roundRect(x, y, l, a, 4);
+  g.fill();
+  g.fillStyle = letra;
+  linhas.forEach((s, i) => g.fillText(s, x + 6, y + 10 + i * 15));
+}
+function linha(g: CanvasRenderingContext2D, a: Ponto, b: Ponto, c: string, tracejada = false, largura = 1) {
+  g.setLineDash(tracejada ? [4, 3] : []);
+  g.strokeStyle = c;
+  g.lineWidth = largura;
+  g.beginPath();
+  g.moveTo(...a);
+  g.lineTo(...b);
+  g.stroke();
+  g.setLineDash([]);
+}
+function traco(g: CanvasRenderingContext2D, d: string, c: string, largura = 1, tracejado = false) {
+  g.setLineDash(tracejado ? [4, 3] : []);
+  g.strokeStyle = c;
+  g.lineWidth = largura;
+  g.stroke(new Path2D(d));
+  g.setLineDash([]);
+}
+
+/** As oito pegas de uma caixa: os cantos e o meio de cada lado. */
+export function pegasDaCaixa(q: Ponto[]): Ponto[] {
+  return q.flatMap((p, i) => {
+    const s = q[(i + 1) % q.length];
+    return [p, [(p[0] + s[0]) / 2, (p[1] + s[1]) / 2] as Ponto];
+  });
+}
+
+export function desenharMarca(g: CanvasRenderingContext2D, m: Marca) {
+  const c = cor(m.c);
+  const p = m.p as Ponto;
+  switch (m.k) {
+    case "contorno": return traco(g, m.d!, c, m.chave ? 3 : m.passar ? 1.5 : 1);
+    case "caminho": return traco(g, m.d!, c, m.w || 1, m.t);
+    case "faixa": return traco(g, m.d!, c, m.w || 1);
+    case "laco": {
+      g.fillStyle = "rgb(31 85 224 / 0.08)";
+      g.fill(new Path2D(m.d!));
+      return traco(g, m.d!, AZUL, 1, !m.dentro);
+    }
+    case "linha": return linha(g, m.a!, m.b!, c, m.t);
+    case "cursor": {
+      linha(g, m.a!, m.b!, "#fff", false, 3); // para se ver sobre qualquer cor
+      return linha(g, m.a!, m.b!, "#17171c", m.t, 1.25);
+    }
+    case "ancora": return quadrado(g, p, m.w || 6, c, !!m.cheia);
+    case "bola": return bola(g, p, (m.w || 7) / 2, m.cheia ? c : "#fff", c);
+    case "pega": return bola(g, p, 3, c, c);
+    case "canto": {
+      bola(g, p, 5, "#fff", c);
+      return bola(g, p, 2, c, c);
+    }
+    case "caixa": {
+      const q = m.p as Ponto[];
+      traco(g, `M${q.map((v) => v.join(" ")).join("L")}Z`, c);
+      return pegasDaCaixa(q).forEach((v) => quadrado(g, v, 7, c, false));
+    }
+    case "etiqueta": return etiqueta(g, p, m.texto ?? "", c, "#fff");
+    case "medida":
+    case "dica": return m.texto ? etiqueta(g, [p[0] + 14, p[1] + 14], m.texto, "#17171ce6", "#fff") : undefined;
+    case "distancia": {
+      linha(g, m.a!, m.b!, c);
+      return etiqueta(g, [(m.a![0] + m.b![0]) / 2 + 6, (m.a![1] + m.b![1]) / 2 + 6], m.texto ?? "", c, "#fff");
+    }
+    case "mancha":
+    case "texto": {
+      g.save();
+      g.globalAlpha = 0.3;
+      g.fillStyle = c;
+      g.fill(new Path2D(m.d!));
+      return g.restore();
+    }
+    case "amostra": {
+      g.fillStyle = c;
+      g.fillRect(p[0] - 6, p[1] - 6, 12, 12);
+      g.strokeStyle = m.cheia ? AZUL : "#fff";
+      g.lineWidth = 2;
+      return g.strokeRect(p[0] - 6, p[1] - 6, 12, 12);
+    }
+    case "valores": {
+      let x = Math.max(m.a![0], m.b![0]) + 14;
+      const y = Math.max(m.a![1], m.b![1]) + 14;
+      for (const v of m.celulas ?? []) {
+        const texto = `${v.nome} ${v.texto}`;
+        etiqueta(g, [x, y], texto, v.errada ? "#c62828" : v.activa ? AZUL : "#17171ce6", "#fff");
+        x += g.measureText(texto).width + 16;
+      }
+      return;
+    }
+  }
+}
+
+/** O cursor do motor, no que o sistema tem de mais parecido. */
+export function cursorDe(c: unknown): string {
+  const nome = typeof c === "string" ? c : c && typeof c === "object" ? Object.keys(c)[0] : "";
+  if (nome === "ResizeH") return "ew-resize";
+  if (nome === "ResizeV") return "ns-resize";
+  if (nome === "ResizeNwSe") return "nwse-resize";
+  if (nome === "ResizeNeSw") return "nesw-resize";
+  if (/^(Move|SelectionMove|SharedPointsMove)$/.test(nome)) return "move";
+  if (/Copy$/.test(nome)) return "copy";
+  if (/^Rotate/.test(nome)) return "grab";
+  if (/^(Arrow|ArrowHollow|Direct|Group|Shared|SelectBy|Reshape)/.test(nome) || !nome) return "default";
+  if (/Type|Text/.test(nome)) return "text";
+  if (/Forbidden|NotAllowed|Blocked/.test(nome)) return "not-allowed";
+  return "crosshair";
+}

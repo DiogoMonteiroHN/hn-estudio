@@ -11,6 +11,8 @@ import { Inicio } from "./ecras/base/Inicio";
 import { Filmar, Hoje, Pecas } from "./ecras/base/Sitios";
 import { Editor as FotoEditor } from "./ecras/foto/Editor";
 import { Pagina as FotoPagina } from "./ecras/foto/Pagina";
+import { Editor as VetorEditor } from "./ecras/vetor/Editor";
+import { Pagina as VetorPagina } from "./ecras/vetor/Pagina";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
@@ -30,6 +32,8 @@ const ECRAS: Record<string, ComponentType> = {
   entregar: Entregar,
   foto: FotoPagina,
   fotoEditar: FotoEditor,
+  vetor: VetorPagina,
+  vetorEditar: VetorEditor,
   definicoes: Definicoes,
 };
 

@@ -1,0 +1,60 @@
+[package]
+name = "hn-vetor"
+version = "0.1.0"
+description = "HN Estúdio — o motor do Vetor, num processo à parte"
+edition = "2024"
+publish = false
+
+# Fora do editor de propósito, como o motor-foto/: as dependências do motor não mexem nas do vídeo nem nas da Foto.
+[workspace]
+
+[dependencies]
+vectorcraft-engine = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+vectorcraft-tools = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+vectorcraft-doc = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+vectorcraft-color = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+vectorcraft-render = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+vectorcraft-text = { git = "https://github.com/storytold/vectorcraft", rev = "59c76c6d8c0726c620a4981b8473fdaa8f737a35" }
+craft-geom = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+debug = false
+lto = false
+codegen-units = 16
+strip = true
+
+# Os remendos do motor, na revisão dele: só valem se estiverem no topo.
+[patch.crates-io]
+kurbo = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+skrifa = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+usvg = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+simplecss = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+jxl-color = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+jxl-frame = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+jxl-oxide = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+jxl-render = { git = "https://github.com/storytold/craft-libs", rev = "92f3dc5c393621f16432eea5116dbdb8844350b2" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "b760984a9ed185e0ad3458b5f958f03a05a4cc61" }

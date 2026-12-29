@@ -1,23 +1,10 @@
 // A conversa com o motor da Foto (src-tauri/src/foto). O motor faz uma coisa de cada vez e a ordem conta: os pedidos entram
 // todos na mesma fila, aqui, porque do lado do Rust a ordem de chegada não é certa.
 import { invoke } from "@tauri-apps/api/core";
+import { ErroDoMotor, paraErro } from "../../motores/erro";
 import type { Aviso, DadosDoTrabalho, Passo, Resposta, Trabalho } from "./tipos";
 
-export class ErroDaFoto extends Error {
-  codigo: string;
-  detalhe: string;
-  constructor(codigo: string, detalhe: string) {
-    super(detalhe || codigo);
-    this.codigo = codigo;
-    this.detalhe = detalhe;
-  }
-}
-export function paraErro(e: unknown): ErroDaFoto {
-  if (e instanceof ErroDaFoto) return e;
-  const o = e as { codigo?: unknown; detalhe?: unknown } | null;
-  if (o && typeof o === "object" && typeof o.codigo === "string") return new ErroDaFoto(o.codigo, String(o.detalhe ?? ""));
-  return new ErroDaFoto("outro", e instanceof Error ? e.message : String(e));
-}
+export { ErroDoMotor as ErroDaFoto, paraErro };
 
 const chamar = async <T>(comando: string, args?: Record<string, unknown>): Promise<T> => {
   try {

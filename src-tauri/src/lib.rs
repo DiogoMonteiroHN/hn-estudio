@@ -11,6 +11,7 @@ pub mod foto;
 pub mod ensaio;
 pub mod janela;
 pub mod motion;
+mod motores;
 mod hub;
 pub mod ia; // olhos · a IA vê os brutos
 // Fase 2 · ritmo: batidas, receitas, pasta vigiada, som
@@ -19,6 +20,7 @@ pub mod ritmo;
 pub mod imagem;
 // Camadas: pessoa, fundo e distância de um plano
 pub mod camadas;
+pub mod vetor;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
 #[tauri::command]
@@ -30,7 +32,8 @@ fn versao_do_editor() -> String {
 pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
-        .manage(std::sync::Arc::new(foto::Motor::default()))
+        .manage(foto::MotorDaFoto::default())
+        .manage(vetor::MotorDoVetor::default())
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
@@ -135,6 +138,13 @@ pub fn run() {
             foto::foto_anotar,
             foto::foto_colocar_bytes,
             foto::foto_para_entregar,
+            vetor::vetor_pedir,
+            vetor::vetor_parar,
+            vetor::vetor_trabalhos,
+            vetor::vetor_criar,
+            vetor::vetor_guardar,
+            vetor::vetor_anotar,
+            vetor::vetor_bytes,
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
             ritmo::encaixe::ritmo_acabar, // ritmo
@@ -225,6 +235,8 @@ pub fn run() {
             hub::hub_gravar_video,
             hub::hub_testar_subida,
             hub::hub_marca,
+            hub::hub_marcas,
+            hub::hub_placas,
             hub::hub_marca_ficheiro,
             hub::hub_projecto_situacao,
             hub::hub_projecto_enviar,

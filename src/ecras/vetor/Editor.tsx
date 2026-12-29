@@ -1,0 +1,241 @@
+// O ecrã de desenhar: menus e opções em cima, ferramentas à esquerda, a folha ao meio, e à direita o que se regula.
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLingua } from "../../lingua/lingua";
+import { Botao } from "../base/componentes";
+import { useNavegacao } from "../base/navegacao";
+import { coresDeDestaque, type LogoDaMarca } from "../capa/marca";
+import { testeGanchos } from "../corte/api";
+import { BotaoIc } from "../foto/campos";
+import { Avisos } from "../foto/Dialogos";
+import { Camadas } from "./Camadas";
+import { useMarcas } from "./doHub";
+import { Ferramentas, porAtalho } from "./Ferramentas";
+import { Exportar, Valores } from "./Janelas";
+import { ABRE, lerLogotipo, Marca } from "./Marca";
+import { Menus } from "./Menus";
+import { atalhoDe, INTERRUPTORES, TODAS, type Entrada, type Interruptor } from "./comandos";
+import { fraseDoErro, frasesDosAvisos } from "./mensagens";
+import { motor } from "./motor";
+import { Opcoes } from "./Opcoes";
+import { Painel } from "./Painel";
+import { Reguas } from "./Reguas";
+import { Tela } from "./Tela";
+import { ajustarAoEcra, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, vetorAgora } from "./trabalho";
+import { aproximada } from "./vista";
+import "../foto/foto.css";
+import "./vetor.css";
+
+export function Editor() {
+  const { t } = useLingua();
+  const nav = useNavegacao();
+  const v = useVetor();
+  if (v.fase === "aberto" && v.estado && v.dados) return <Aberto />;
+  return (
+    <div className="ecra foto-vazio">
+      {v.fase === "a_abrir" ? <p className="mut" role="status">{t("f.a_abrir")}</p> : (
+        <>
+          <p role={v.erro ? "alert" : undefined}>{v.erro ? fraseDoErro(t, v.erro) : t("vt.g.nada_aberto")}</p>
+          <div className="foto-linha">
+            {v.caminho && <Botao variante="principal" onClick={() => void reabrir()}>{t("f.reabrir")}</Botao>}
+            <Botao variante={v.caminho ? "secundario" : "principal"} onClick={() => nav.ir("vetor")}>{t("vt.g.escolher")}</Botao>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const SEPARADORES = ["aspecto", "camadas", "marca"] as const;
+/** O que se copia cá dentro fica no motor. Isto fica na área de transferência do sistema, para se saber qual foi a última. */
+const MARCA_DE_COPIA = "HN Estúdio Vetor";
+
+function Aberto() {
+  const { t } = useLingua();
+  const nav = useNavegacao();
+  const v = useVetor();
+  const estado = v.estado!;
+  const dados = v.dados!;
+  const [separador, setSeparador] = useState<(typeof SEPARADORES)[number]>("aspecto");
+  const [janela, setJanela] = useState<Entrada | "exportar" | null>(null);
+  const [reguas, setReguas] = useState(() => localStorage.getItem("vetor.reguas") !== "0");
+  const [dica, setDica] = useState<string | null>(null);
+  const marcas = useMarcas();
+  const estadoDaMarca = marcas.marca;
+  const daMarca = useMemo(() => coresDeDestaque(estadoDaMarca.tipo === "lida" ? estadoDaMarca.marca : null).slice(0, 12), [estadoDaMarca]);
+  const escolhidos = estado.documento.selection.length as number;
+  const avisos = frasesDosAvisos(t, v.avisos);
+
+  useEffect(() => () => void guardarJa(), []); // sair do ecrã grava já
+  useEffect(() => {
+    if (!dica) return;
+    const r = setTimeout(() => setDica(null), 5000);
+    return () => clearTimeout(r);
+  }, [dica]);
+  // O que o motor pede: um duplo clique na ferramenta de rodar, por exemplo, abre os valores dela.
+  useEffect(() => {
+    if (!v.pedidos.length) return;
+    for (const p of v.pedidos) {
+      if ("dialogo" in p) {
+        const e = TODAS.find((x) => x.id === p.dialogo && x.campos);
+        if (e) setJanela({ ...e, p: { ...e.p, ...(p.p as Record<string, unknown> | null) } });
+      }
+    }
+    calarPedidos();
+  }, [v.pedidos]);
+
+  const correr = (e: Entrada) => {
+    if (escolhidos < (e.precisa ?? 0)) return setDica(t("vt.g.sem_seleccao"));
+    if (e.campos) return setJanela(e);
+    if (e.id === "edit.undo") return void desfazer();
+    if (e.id === "edit.redo") return void refazer();
+    if (e.id === "edit.copy" || e.id === "edit.cut") void navigator.clipboard?.writeText(MARCA_DE_COPIA).catch(() => undefined);
+    void fazer(e.id, e.p);
+  };
+  const trocar = (i: Interruptor) => mudarVista({ ...vetorAgora().vista, [i]: !vetorAgora().vista[i] });
+  const trocarReguas = () => setReguas((r) => { localStorage.setItem("vetor.reguas", r ? "0" : "1"); return !r; });
+  const zoom = (z: number) => mudarVista(aproximada(vetorAgora().vista, z));
+  const porFicheiro = async () => {
+    const pasta = await testeGanchos();
+    const c = pasta.vetor_colocar ? [pasta.vetor_colocar] : await open({ multiple: true, filters: [{ name: t("vt.g.ficheiros"), extensions: ABRE }] });
+    for (const x of c ?? []) await colocar(x);
+  };
+  const porLogotipo = async (l: LogoDaMarca) => {
+    const b = await lerLogotipo(l).catch(() => null);
+    if (!b) return setDica(t("f.logotipo.falhou"));
+    await colocarBytes(b, l.formato.toLowerCase());
+  };
+
+  // Largar ficheiros em cima da janela, e colar.
+  useEffect(() => {
+    let largar: (() => void) | undefined;
+    let fora = false;
+    getCurrentWebview().onDragDropEvent((ev) => {
+      if (ev.payload.type !== "drop") return;
+      const bons = ev.payload.paths.filter((p) => ABRE.includes(p.split(".").pop()?.toLowerCase() ?? ""));
+      if (!bons.length) return setDica(t("f.erro.formato_desconhecido"));
+      void (async () => { for (const p of bons) await colocar(p); })();
+    }).then((f) => (fora ? f() : (largar = f)), () => undefined);
+    const colar = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea") || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      const texto = e.clipboardData?.getData("text/plain") ?? "";
+      if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
+      if (estaAEscrever()) return void (texto && escrever(texto));
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
+      if (f) return void f.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), f.type.slice(6)));
+      if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(texto)) return void colocarBytes(new TextEncoder().encode(texto), "svg");
+      void fazer("edit.paste");
+    };
+    window.addEventListener("paste", colar);
+    return () => {
+      fora = true;
+      largar?.();
+      window.removeEventListener("paste", colar);
+    };
+  }, [t]);
+
+  // Os atalhos. Uma referência, para não ligar e desligar a cada mudança.
+  const tecla = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  tecla.current = (e) => {
+    if (janela || document.querySelector("dialog[open]") || (e.target as HTMLElement).closest?.("textarea, select, input:not([type=checkbox])")) return;
+    const k = atalhoDe(e);
+    const isto = (f: () => unknown) => { e.preventDefault(); void f(); };
+    if (e.ctrlKey || e.metaKey) {
+      if (k === "Ctrl+V") return; // quem trata é o «paste», que sabe o que lá está
+      if (k === "Ctrl+S") return isto(guardarJa);
+      if (k === "Ctrl+Alt+E" || k === "Ctrl+Shift+S") return isto(() => setJanela("exportar"));
+      if (k === "Ctrl+Shift+P") return isto(porFicheiro);
+      if (k === "Ctrl+R") return isto(trocarReguas);
+      if (e.key === "+" || e.key === "=") return isto(() => zoom(v.vista.zoom * 1.25));
+      if (e.key === "-") return isto(() => zoom(v.vista.zoom * 0.8));
+      if (k === "Ctrl+0") return isto(ajustarAoEcra);
+      if (k === "Ctrl+1") return isto(() => zoom(96 / 72));
+      const i = INTERRUPTORES.find((x) => x.tecla === k);
+      if (i) return isto(() => trocar(i.id));
+      const entrada = TODAS.find((x) => x.tecla === k);
+      if (entrada) return isto(() => correr(entrada));
+      return;
+    }
+    if (estaAEscrever() || e.altKey || e.repeat) return;
+    if (k === "X" || k === "Shift+X") return isto(() => fazer(k === "X" ? "paint.toggleActive" : "paint.swap"));
+    if (k === "D") return isto(() => fazer("paint.default"));
+    if (k === "/") return isto(() => fazer(estado.tintas.fillActive ? "paint.setFill" : "paint.setStroke", { none: true }));
+    const f = porAtalho(k);
+    if (f) isto(() => escolherFerramenta(f.id));
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => tecla.current(e);
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, []);
+
+  const ficheiro = [
+    { nome: "vt.g.ficheiros", fazer: () => nav.ir("vetor") } as const,
+    { nome: "vt.g.colocar", tecla: "Ctrl+Shift+P", fazer: () => void porFicheiro() } as const, null,
+    { nome: "vt.g.guardar", tecla: "Ctrl+S", fazer: () => void emDia() } as const,
+    { nome: "vt.g.exportar", tecla: "Ctrl+Shift+S", fazer: () => setJanela("exportar") } as const,
+  ];
+  const ver = [
+    { nome: "vt.ver.mais", tecla: "Ctrl++", fazer: () => zoom(v.vista.zoom * 1.25) } as const, { nome: "vt.ver.menos", tecla: "Ctrl+-", fazer: () => zoom(v.vista.zoom * 0.8) } as const,
+    { nome: "vt.ver.ajustar", tecla: "Ctrl+0", fazer: ajustarAoEcra } as const, { nome: "vt.ver.real", tecla: "Ctrl+1", fazer: () => zoom(96 / 72) } as const,
+  ];
+
+  return (
+    // Depois de carregar num botão com o rato, o teclado volta ao desenho: senão o Espaço, que arrasta a vista, carregava-o outra vez.
+    <div className="foto vetor" onClick={(e) => e.detail > 0 && !(e.target as Element).closest("dialog, [role=menu]") && (e.target as Element).closest("button")?.blur()}>
+      <header className="foto-topo">
+        <BotaoIc n="desfazer" nome={t("f.desfazer")} disabled={!estado.documento.history.length} onClick={() => void desfazer()} />
+        <BotaoIc n="refazer" nome={t("f.refazer")} disabled={!estado.documento.redo.length} onClick={() => void refazer()} />
+        <Menus escolhidos={escolhidos} vista={v.vista} reguas={reguas} ficheiro={ficheiro} ver={ver} correr={correr} trocar={trocar} trocarReguas={trocarReguas} />
+        <b className="foto-titulo" title={dados.titulo}>{dados.titulo}</b>
+        <span className={`foto-guardado ${v.guardado}`} role="status">{t(`f.guardado.${v.guardado}`)}</span>
+        {v.guardado === "falhou" && <Botao onClick={() => void guardarJa()}>{t("f.tentar")}</Botao>}
+        <span className="cresce" />
+        <div className="foto-zoom">
+          <button type="button" className="foto-ic" aria-label={t("vt.ver.menos")} title={t("vt.ver.menos")} onClick={() => zoom(v.vista.zoom * 0.8)}>−</button>
+          <button type="button" className="foto-ic foto-zoom-valor" title={t("vt.ver.ajustar")} onClick={ajustarAoEcra}>{Math.round((v.vista.zoom * 7200) / 96)}%</button>
+          <button type="button" className="foto-ic" aria-label={t("vt.ver.mais")} title={t("vt.ver.mais")} onClick={() => zoom(v.vista.zoom * 1.25)}>+</button>
+        </div>
+        <Botao variante="principal" onClick={() => setJanela("exportar")}>{t("f.exportar")}</Botao>
+      </header>
+      <Opcoes />
+      <Ferramentas />
+      <div className={`foto-meio-ecra vetor-meio ${reguas ? "com-reguas" : ""}`}>
+        {reguas && <Reguas />}
+        <Tela />
+        <div className="foto-recados">
+          {v.erro && <div className="aviso-erro foto-recado" role="alert"><span className="cresce">{fraseDoErro(t, v.erro)}</span><BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarErro} /></div>}
+          {dica && <div className="foto-recado" role="status">{dica}</div>}
+          {avisos.length > 0 && <div className="foto-recado foto-recado-avisos"><Avisos titulo={t("f.avisos.abrir")} frases={avisos} /><BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarAvisos} /></div>}
+        </div>
+        <Demora />
+      </div>
+      <aside className="foto-lado vetor-lado">
+        <div className="segmentos" role="tablist">{SEPARADORES.map((s) => <button key={s} type="button" role="tab" aria-selected={separador === s} aria-pressed={separador === s} onClick={() => setSeparador(s)}>{t(`vt.p.${s}`)}</button>)}</div>
+        <div className="vetor-painel" role="tabpanel">
+          {separador === "aspecto" && <Painel estado={estado} daMarca={daMarca} />}
+          {separador === "camadas" && <Camadas estado={estado} />}
+          {separador === "marca" && <Marca estado={estado} marcas={marcas} porLogotipo={(l) => void porLogotipo(l)} />}
+        </div>
+      </aside>
+      {janela === "exportar" ? <Exportar estado={estado} dados={dados} fechar={() => setJanela(null)} /> : janela && <Valores key={janela.id} entrada={janela} fechar={() => setJanela(null)} />}
+    </div>
+  );
+}
+
+/** Quando o motor demora mais do que é razoável, há como o parar. */
+function Demora() {
+  const { t } = useLingua();
+  const { ocupado } = useVetor();
+  const [muito, setMuito] = useState(0);
+  useEffect(() => {
+    setMuito(0);
+    if (!ocupado) return;
+    const r = [setTimeout(() => setMuito(1), 600), setTimeout(() => setMuito(2), 15_000)];
+    return () => r.forEach(clearTimeout);
+  }, [ocupado]);
+  if (!muito) return null;
+  return <div className="foto-demora" role="status"><span>{t(muito === 2 ? "f.demora" : "f.a_trabalhar")}</span>{muito === 2 && <Botao onClick={() => void motor.parar()}>{t("f.parar")}</Botao>}</div>;
+}

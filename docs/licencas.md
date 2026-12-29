@@ -85,7 +85,7 @@ Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma
   à parte, sem as variáveis de ambiente do editor, e só aceita os pedidos da lista `PERMITIDOS` (`motor-foto/src/motor.rs`).
 - **Os avisos:** `licencas\foto-LICENCAS.txt` na instalação (`motor-foto/LICENCAS.txt` no repositório): os 465 componentes
   que vão compilados no programa, com a licença, o endereço do código e o texto de cada uma. Faz-se com
-  `scripts/licencas-foto.mjs`; um teste (`testes/foto.test.ts`) falha se o `Cargo.lock` mudar e a lista não.
+  `scripts/licencas-motor.mjs`; um teste (`testes/foto.test.ts`) falha se o `Cargo.lock` mudar e a lista não.
   12 componentes não trazem ficheiro de licença: ficam com a que declaram e com o nome dos autores.
 - **MPL-2.0:** só o `option-ext` 0.2.0, sem alterações. Pede que se diga onde está o código dele: está no ficheiro dos avisos.
 - **CC BY-SA 4.0:** o motor traz lá dentro um dicionário alemão (german-pos-dict/Morphy), que a Foto não usa. Pode
@@ -94,3 +94,15 @@ Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma
 - **Letras e dados que vão dentro do motor:** Inter e JetBrains Mono (OFL 1.1), as letras de substituição dos PDF
   (BSD-3-Clause), o dicionário inglês SCOWL e a rede de rostos libfacedetection (BSD-3-Clause). Os textos vão nos avisos.
 - **O nome e os logótipos** de quem fez o motor são marcas deles e não estão na licença: não aparecem no ecrã (há um teste).
+
+## O motor do Vetor (hn-vetor.exe) — MIT ou Apache-2.0, com componentes de outras licenças abertas
+- **O quê:** o programa que desenha, abre e grava no módulo Vetor, ao lado de `hn-estudio.exe`. O editor chama-o como
+  programa separado, sem as variáveis de ambiente do editor. O código que o liga é nosso (`motor-vetor/`, `motor-comum/`).
+- **De onde:** `github.com/storytold/vectorcraft`, sempre a revisão `59c76c6d8c0726c620a4981b8473fdaa8f737a35`. É código de
+  terceiros que não foi auditado: compila-se num trabalho do GitHub sem segredos nem a credencial do repositório.
+- **Os avisos:** `licencas\vetor-LICENCAS.txt` na instalação (`motor-vetor/LICENCAS.txt` no repositório): 494 componentes,
+  com letras, ícones e padrões de partir palavras. Gera-se com `scripts/licencas-motor.mjs vetor`; um teste falha se o
+  `Cargo.lock` mudar e a lista não.
+- **MPL-2.0:** um componente (`acadrust`), usado sem alterações; o endereço do código está na lista.
+- O nome e os logótipos de quem fez o motor são marcas deles e não aparecem no produto.
+

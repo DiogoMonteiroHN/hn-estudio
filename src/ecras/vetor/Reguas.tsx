@@ -1,0 +1,75 @@
+// As réguas, em milímetros a contar do canto da prancheta. Arrastar de uma para dentro do desenho põe uma guia.
+import { useEffect, useRef, useState } from "react";
+import { useLingua } from "../../lingua/lingua";
+import { fazer, useVetor } from "./trabalho";
+import { aoDocumento, PT_POR_MM } from "./vista";
+
+export const LARGURA = 20;
+/** De quantos em quantos milímetros há um número, para não se atropelarem. */
+export const passoDaRegua = (pixeisPorMm: number) => [0.1, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((p) => p * pixeisPorMm >= 45) ?? 5000;
+
+export function Reguas() {
+  const { t } = useLingua();
+  const { vista, estado } = useVetor();
+  const cima = useRef<HTMLCanvasElement>(null);
+  const lado = useRef<HTMLCanvasElement>(null);
+  const [guia, setGuia] = useState<{ vertical: boolean; em: number } | null>(null);
+  const p = estado?.documento?.artboards?.[0] ?? { x: 0, y: 0 };
+  useEffect(() => {
+    const riscar = (c: HTMLCanvasElement | null, vertical: boolean) => {
+      if (!c) return;
+      const tam = vertical ? vista.altura : vista.largura;
+      const d = vista.densidade;
+      Object.assign(c, { width: (vertical ? LARGURA : tam) * d, height: (vertical ? tam : LARGURA) * d });
+      const g = c.getContext("2d")!;
+      g.scale(d, d);
+      const cor = getComputedStyle(c);
+      g.strokeStyle = g.fillStyle = cor.color;
+      g.font = `9px ${cor.fontFamily}`;
+      const porMm = vista.zoom * PT_POR_MM;
+      const passo = passoDaRegua(porMm);
+      const zero = ((vertical ? p.y - vista.y : p.x - vista.x) as number) * vista.zoom;
+      g.beginPath();
+      for (let i = Math.floor(-zero / porMm / passo) * 10; ; i++) {
+        const x = zero + (i * passo * porMm) / 10;
+        if (x > tam) break;
+        const alto = i % 10 === 0 ? LARGURA : i % 5 === 0 ? 7 : 4;
+        const r = Math.round(x) + 0.5;
+        if (vertical) { g.moveTo(LARGURA, r); g.lineTo(LARGURA - alto, r); } else { g.moveTo(r, LARGURA); g.lineTo(r, LARGURA - alto); }
+        if (i % 10) continue;
+        const n = String(Math.round((i / 10) * passo * 10) / 10).replace(".", ",");
+        g.save();
+        if (vertical) { g.translate(9, r + 3); g.rotate(Math.PI / 2); g.fillText(n, 0, 0); } else g.fillText(n, r + 3, 9);
+        g.restore();
+      }
+      g.globalAlpha = 0.6;
+      g.stroke();
+    };
+    riscar(cima.current, false);
+    riscar(lado.current, true);
+  }, [vista, p.x, p.y]);
+  const puxar = (vertical: boolean) => ({
+    onPointerDown: (e: React.PointerEvent) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); setGuia({ vertical, em: -1 }); } },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!guia) return;
+      const r = cima.current!.parentElement!.getBoundingClientRect();
+      setGuia({ vertical, em: vertical ? e.clientX - r.left - LARGURA : e.clientY - r.top - LARGURA });
+    },
+    onPointerUp: () => {
+      if (guia && guia.em > 0) {
+        const [x, y] = aoDocumento(vista, vertical ? guia.em : 0, vertical ? 0 : guia.em);
+        void fazer("guide.add", { vertical, pos: vertical ? x : y });
+      }
+      setGuia(null);
+    },
+    onPointerCancel: () => setGuia(null),
+  });
+  return (
+    <>
+      <canvas ref={cima} className="vetor-regua cima" aria-label={t("vt.ver.reguas")} {...puxar(false)} />
+      <canvas ref={lado} className="vetor-regua lado" aria-label={t("vt.ver.reguas")} {...puxar(true)} />
+      <span className="vetor-regua canto">mm</span>
+      {guia && guia.em > 0 && <span className={`vetor-guia-nova ${guia.vertical ? "em-pe" : ""}`} style={guia.vertical ? { left: guia.em + LARGURA } : { top: guia.em + LARGURA }} />}
+    </>
+  );
+}

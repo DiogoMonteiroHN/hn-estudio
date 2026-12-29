@@ -22,6 +22,7 @@ pub mod grande;
 pub mod guardado;
 pub mod ia;
 pub mod marca;
+pub mod placas;
 pub mod sessao;
 pub mod teste;
 
@@ -198,6 +199,18 @@ pub async fn hub_marca(hub: tauri::State<'_, ClienteDoHub>, codigo: String) -> R
 #[tauri::command]
 pub async fn hub_marca_ficheiro(hub: tauri::State<'_, ClienteDoHub>, id: String) -> Result<tauri::ipc::Response, String> {
     marca::ler_ficheiro_da_marca(&hub, &id).await.map(tauri::ipc::Response::new)
+}
+
+/// As marcas activas, para se escolher uma no Vetor.
+#[tauri::command]
+pub async fn hub_marcas(hub: tauri::State<'_, ClienteDoHub>) -> Result<Vec<placas::MarcaNaLista>, String> {
+    placas::listar_marcas(&hub).await
+}
+
+/// Os pedidos de placa que quem entrou pode ver.
+#[tauri::command]
+pub async fn hub_placas(hub: tauri::State<'_, ClienteDoHub>) -> Result<Vec<placas::PedidoDePlaca>, String> {
+    placas::listar_placas(&hub).await
 }
 
 // ── O projecto guardado com a peça e as versões (ver `guardado.rs`) ──

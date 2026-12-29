@@ -1,0 +1,414 @@
+# chave | português | inglês (como está no motor) [| francês | italiano | espanhol, se o motor não os tiver]
+# Menus
+menu.ficheiro|Ficheiro|File
+menu.editar|Editar|Edit
+menu.objecto|Objecto|Object
+menu.texto|Texto|Type
+menu.seleccionar|Seleccionar|Select
+menu.efeito|Efeito|Effect
+menu.ver|Ver|View
+sub.transformar|Transformar|Transform
+sub.dispor|Dispor|Arrange
+sub.trancar|Trancar|Lock
+sub.esconder|Esconder|Hide
+sub.caminho|Caminho|Path
+sub.mascara|Máscara de recorte|Clipping Mask
+sub.composto|Caminho composto|Compound Path
+sub.forma_composta|Forma composta|Compound Shape
+sub.mistura|Mistura|Blend
+sub.envelope|Deformar com envelope|Envelope Distort
+sub.repetir|Repetir|Repeat
+sub.padrao|Padrão|Pattern
+sub.vectorizar|Vectorizar imagem|Image Trace
+sub.igual|Igual|Same
+sub.guias|Guias|Guides
+sub.caixa|Maiúsculas e minúsculas|Change Case
+sub.simbolos|Símbolos|Symbols
+sub.pincel|Pincéis|Brushes
+# Comandos
+edit.undo|Desfazer|Undo
+edit.redo|Refazer|Redo
+edit.cut|Cortar|Cut
+edit.copy|Copiar|Copy
+edit.paste|Colar|Paste
+edit.pasteInFront|Colar à frente|Paste in Front
+edit.pasteInBack|Colar atrás|Paste in Back
+edit.pasteInPlace|Colar no mesmo sítio|Paste in Place
+edit.pasteOnAllArtboards|Colar em todas as pranchetas|Paste on All Artboards
+edit.duplicate|Duplicar|Duplicate
+edit.clear|Apagar|Clear
+edit.colors.toCMYK|Passar cores a CMYK|Convert to CMYK
+edit.colors.toRGB|Passar cores a RGB|Convert to RGB
+edit.colors.toGrayscale|Passar a cinzentos|Convert to Grayscale
+edit.colors.invert|Inverter cores|Invert Colors
+object.transformAgain|Transformar outra vez|Transform Again
+object.move|Mover…|Move…
+object.rotate|Rodar…|Rotate…
+object.reflect|Reflectir…|Reflect…
+object.scale|Escalar…|Scale…
+object.shear|Inclinar…|Shear…
+object.transformEach|Transformar cada um…|Transform Each…
+object.resetBoundingBox|Repor a caixa|Reset Bounding Box
+object.arrange.bringToFront|Trazer para a frente de tudo|Bring to Front
+object.arrange.bringForward|Trazer para a frente|Bring Forward
+object.arrange.sendBackward|Mandar para trás|Send Backward
+object.arrange.sendToBack|Mandar para trás de tudo|Send to Back
+object.arrange.sendToCurrentLayer|Mandar para a camada actual|Send to Current Layer
+object.group|Agrupar|Group
+object.ungroup|Desagrupar|Ungroup
+object.lock|A selecção|Selection
+object.lock.above|Tudo o que está por cima|All Artwork Above
+object.lock.otherLayers|As outras camadas|Other Layers
+object.unlockAll|Destrancar tudo|Unlock All
+object.showAll|Mostrar tudo|Show All
+object.hide.above|Tudo o que está por cima|All Artwork Above
+object.expand|Expandir|Expand
+object.rasterize|Passar a imagem…|Rasterize…
+object.createTrimMarks|Pôr marcas de corte|Create Trim Marks
+object.isolate|Entrar em isolamento|Enter Isolation Mode
+object.exitIsolation|Sair do isolamento|Exit Isolation Mode
+object.path.outlineStroke|Contorno do traço|Outline Stroke
+object.path.offsetPath|Deslocar caminho…|Offset Path…
+object.path.simplify|Simplificar…|Simplify…
+object.path.smooth|Suavizar…|Smooth…
+object.path.addAnchorPoints|Juntar pontos de âncora|Add Anchor Points
+object.path.divideObjectsBelow|Dividir os objectos por baixo|Divide Objects Below
+object.path.splitIntoGrid|Dividir em grelha…|Split Into Grid…
+object.path.cleanUp|Limpar|Clean Up…
+path.join|Unir pontas|Join
+path.average|Alinhar pontos|Average…
+path.close|Fechar caminho|Close Path
+path.reverse|Inverter o sentido|Reverse Path Direction
+object.clippingMask.make|Fazer|Make
+object.clippingMask.release|Soltar|Release
+object.clippingMask.editContents|Editar o conteúdo|Edit Contents
+object.compoundShape.expand|Expandir|Expand
+object.blend.make|Fazer|Make
+object.blend.options|Opções…|Options…
+object.blend.reverseFrontToBack|Inverter a ordem|Reverse Front to Back
+object.envelope.makeWithWarp|Com uma forma…|Make with Warp…
+object.envelope.makeWithMesh|Com uma malha…|Make with Mesh…
+object.envelope.makeWithTopObject|Com o objecto de cima|Make with Top Object
+object.repeat.radial|Em roda|Radial
+object.repeat.grid|Em grelha|Grid
+object.repeat.mirror|Em espelho|Mirror
+imageTrace.makeAndExpand|Vectorizar e expandir|Make and Expand
+type.createOutlines|Converter em contornos|Create Outlines
+type.convertToAreaType|Passar a texto em área|Convert to Area Type|Convertir en texte captif|Converti in testo in area|Convertir en texto de área
+type.convertToPointType|Passar a texto de ponto|Convert to Point Type|Convertir en texte de point|Converti in testo indipendente|Convertir en texto de punto
+type.orientation.horizontal|Horizontal|Horizontal
+type.orientation.vertical|Vertical|Vertical
+type.fitHeadline|Ajustar o título à largura|Fit Headline
+type.smartPunctuation|Pontuação tipográfica|Smart Punctuation…
+caixa.upper|MAIÚSCULAS|UPPERCASE
+caixa.lower|minúsculas|lowercase
+caixa.title|Primeira De Cada Palavra|Title Case
+caixa.sentence|Primeira da frase|Sentence case
+select.all|Tudo|All
+select.allOnArtboard|Tudo na prancheta|All on Active Artboard
+select.none|Nada|Deselect
+select.reselect|Repetir a selecção|Reselect
+select.inverse|Inverter|Inverse
+select.nextAbove|O objecto acima|Next Object Above
+select.nextBelow|O objecto abaixo|Next Object Below
+select.same.appearance|Aspecto|Appearance
+select.same.fillColor|Cor do preenchimento|Fill Color
+select.same.strokeColor|Cor do traço|Stroke Color
+select.same.strokeWeight|Espessura do traço|Stroke Weight
+select.same.fillAndStroke|Preenchimento e traço|Fill & Stroke
+select.same.opacity|Opacidade|Opacity
+select.same.blendingMode|Modo de fusão|Blending Mode
+select.same.fontFamily|Tipo de letra|Font Family
+select.same.symbolInstance|Símbolo|Symbol Instance
+select.object.openPaths|Caminhos abertos|Open Paths
+select.object.strayPoints|Pontos soltos|Stray Points
+select.object.textObjects|Textos|All Text Objects
+select.object.clippingMasks|Máscaras de recorte|Clipping Masks
+view.guides.make|Fazer guias com a selecção|Make Guides
+view.guides.release|Soltar guias|Release Guides
+view.guides.clear|Apagar guias|Clear Guides
+view.guides.lock|Trancar guias|Lock Guides
+symbol.new|Novo símbolo|New Symbol
+symbol.breakLink|Desligar do símbolo|Break Link to Symbol
+symbol.place|Pôr no desenho|Place Symbol Instance
+object.pattern.make|Fazer padrão|Make
+object.expandBrush|Expandir pincel|Expand Brush Strokes
+# Ver
+ver.contornos|Só contornos|Outline
+ver.reguas|Réguas|Rulers
+ver.guias|Guias|Guides
+ver.inteligentes|Guias inteligentes|Smart Guides
+ver.grelha|Grelha|Grid
+ver.na_grelha|Encaixar na grelha|Snap to Grid
+ver.no_ponto|Encaixar nos pontos|Snap to Point
+ver.no_pixel|Encaixar no pixel|Snap to Pixel
+ver.caixa|Caixa da selecção|Bounding Box|Cadre de sélection|Riquadro di selezione|Cuadro delimitador
+ver.pranchetas|Pranchetas|Artboards
+ver.ajustar|Ajustar à janela|Fit All in Window
+ver.real|Tamanho real|Actual Size
+ver.mais|Aproximar|Zoom In
+ver.menos|Afastar|Zoom Out
+# Painéis
+p.aspecto|Aspecto|Appearance
+p.camadas|Camadas|Layers
+p.marca|Marca|Brand|Marque|Marchio|Marca
+p.cor|Cor|Color
+p.amostras|Amostras|Swatches
+p.traco|Traço|Stroke
+p.preenchimento|Preenchimento|Fill
+p.gradiente|Gradiente|Gradient
+p.transparencia|Transparência|Transparency
+p.transformar|Transformar|Transform
+p.alinhar|Alinhar|Align
+p.distribuir|Distribuir|Distribute
+p.formas|Combinar formas|Pathfinder
+p.letra|Caracteres|Character
+p.paragrafo|Parágrafo|Paragraph
+p.pranchetas|Pranchetas|Artboards
+p.simbolos|Símbolos|Symbols
+p.pinceis|Pincéis|Brushes
+p.efeitos|Efeitos|Effects
+p.historico|Histórico|History
+p.opcoes|Opções|Options
+# Palavras
+x.largura|Largura|Width
+x.altura|Altura|Height
+x.angulo|Ângulo|Angle
+x.horizontal|Horizontal|Horizontal
+x.vertical|Vertical|Vertical
+x.distancia|Distância|Distance
+x.eixo|Eixo|Axis
+x.copiar|Fazer uma cópia|Copy
+x.opacidade|Opacidade|Opacity
+x.fusao|Modo de fusão|Blending Mode
+x.espessura|Espessura|Weight
+x.pontas|Pontas|Cap
+x.cantos|Cantos|Corner
+x.limite|Limite do bico|Miter Limit
+x.alinhar_traco|Alinhar o traço|Align Stroke|Aligner le contour|Allinea traccia|Alinear trazo
+x.tracejado|Tracejado|Dashed Line
+x.traco_um|Traço|dash
+x.intervalo|Intervalo|gap
+x.setas|Setas|Arrowheads
+x.inicio|Início|Start|Début|Inizio|Inicio
+x.fim|Fim|End|Fin|Fine|Fin
+x.nenhum|Nenhum|None
+x.nenhuma|Nenhuma|None
+x.cor_lisa|Cor lisa|Solid Color|Couleur unie|Colore pieno|Color sólido
+x.linear|Linear|Linear
+x.radial|Radial|Radial
+x.posicao|Posição|Location
+x.inverter_gradiente|Inverter o gradiente|Reverse Gradient
+x.juntar_cor|Juntar cor|Add Color Stop|Ajouter une couleur|Aggiungi colore|Añadir color
+x.tirar_cor|Tirar cor|Delete Color Stop|Supprimer la couleur|Rimuovi colore|Quitar color
+x.tipo_de_letra|Tipo de letra|Font Family
+x.estilo|Estilo|Style
+x.tamanho|Tamanho|Size
+x.entrelinha|Entrelinha|Leading
+x.espaco_letras|Espaço entre letras|Tracking
+x.escala_h|Escala horizontal|Horizontal Scale
+x.escala_v|Escala vertical|Vertical Scale
+x.linha_base|Linha de base|Baseline Shift
+x.sublinhado|Sublinhado|Underline
+x.riscado|Riscado|Strikethrough
+x.esquerda|À esquerda|Align Left|À gauche|A sinistra|A la izquierda
+x.centro|Ao centro|Align Center
+x.direita|À direita|Align Right|À droite|A destra|A la derecha
+x.justificar|Justificar|Justify|Justifier|Giustifica|Justificar
+x.antes|Espaço antes|Space Before|Espace avant|Spazio prima|Espacio antes
+x.depois|Espaço depois|Space After|Espace après|Spazio dopo|Espacio después
+x.recuo_e|Recuo à esquerda|Left Indent
+x.recuo_d|Recuo à direita|Right Indent
+x.recuo_1|Recuo da primeira linha|First Line Indent|Retrait de première ligne|Rientro prima riga|Sangría de primera línea
+x.nome|Nome|Name
+x.linhas|Linhas|Rows
+x.colunas|Colunas|Columns
+x.precisao|Precisão|Precision
+x.resolucao|Resolução|Resolution
+x.passos|Passos|Steps|Étapes|Passaggi|Pasos
+x.auto|Automático|Auto
+x.unidades|Unidades|Units
+x.selecao|Selecção|Selection
+x.prancheta|Prancheta|Artboard
+x.objecto_chave|Objecto-chave|Key Object|Objet clé|Oggetto chiave|Objeto clave
+x.espacamento|Espaço certo entre eles|Distribute Spacing
+x.novo|Novo|New
+x.apagar|Apagar|Delete
+x.aplicar|Aplicar|Apply
+x.cancelar|Cancelar|Cancel
+x.mostrar|Mostrar|Show
+x.trancar|Trancar|Lock
+x.proporcoes|Manter as proporções|Constrain Proportions|Conserver les proportions|Mantieni proporzioni|Mantener proporciones
+x.global|Cor global|Global
+x.directa|Cor directa|Spot Color
+x.registo|Registo|Registration|Repérage|Registro|Registro
+x.ref|Ponto de referência|Reference Point
+x.forma|Forma|Style
+x.curvatura|Curvatura|Bend|Inflexion|Curva|Curvar
+x.predefinicao|Predefinição|Preset|Préréglage|Predefinito|Ajuste preestablecido
+x.raio|Raio dos cantos|Corner Radius
+# Pontas, cantos e alinhamento do traço
+cap.butt|Cortada|Butt Cap
+cap.round|Redonda|Round Cap
+cap.square|Saliente|Projecting Cap
+join.miter|Em bico|Miter Join
+join.round|Redondo|Round Join
+join.bevel|Chanfrado|Bevel Join
+al.center|Ao centro|Align Stroke to Center
+al.inside|Por dentro|Align Stroke to Inside
+al.outside|Por fora|Align Stroke to Outside
+# Alinhar
+a.left|Alinhar à esquerda|Horizontal Align Left
+a.center|Centrar na horizontal|Horizontal Align Center
+a.right|Alinhar à direita|Horizontal Align Right
+a.top|Alinhar em cima|Vertical Align Top
+a.middle|Centrar na vertical|Vertical Align Center
+a.bottom|Alinhar em baixo|Vertical Align Bottom
+d.horizontal|Distribuir na horizontal|Horizontal Distribute Center
+d.vertical|Distribuir na vertical|Vertical Distribute Center
+e.horizontal|Mesmo espaço na horizontal|Horizontal Distribute Space
+e.vertical|Mesmo espaço na vertical|Vertical Distribute Space
+# Combinar formas
+pf.unite|Juntar|Unite
+pf.minusFront|Tirar a de cima|Minus Front
+pf.intersect|Cruzar|Intersect
+pf.exclude|Excluir o comum|Exclude
+pf.divide|Dividir|Divide
+pf.trim|Aparar|Trim
+pf.merge|Fundir as da mesma cor|Merge
+pf.crop|Recortar|Crop
+pf.outline|Contornos|Outline
+pf.minusBack|Tirar a de trás|Minus Back
+# Modos de fusão
+f.Normal|Normal|Normal
+f.Darken|Escurecer|Darken
+f.Multiply|Multiplicar|Multiply
+f.ColorBurn|Queimar cor|Color Burn
+f.Lighten|Clarear|Lighten
+f.Screen|Ecrã|Screen
+f.ColorDodge|Subexpor cor|Color Dodge
+f.Overlay|Sobrepor|Overlay
+f.SoftLight|Luz suave|Soft Light
+f.HardLight|Luz forte|Hard Light
+f.Difference|Diferença|Difference
+f.Exclusion|Exclusão|Exclusion
+f.Hue|Tonalidade|Hue
+f.Saturation|Saturação|Saturation
+f.Color|Cor|Color
+f.Luminosity|Luminosidade|Luminosity
+# Efeitos
+ef.stylize.dropShadow|Sombra|Drop Shadow
+ef.stylize.innerGlow|Brilho por dentro|Inner Glow
+ef.stylize.outerGlow|Brilho por fora|Outer Glow
+ef.stylize.feather|Esbater as bordas|Feather
+ef.stylize.roundCorners|Arredondar cantos|Round Corners
+ef.stylize.scribble|Rabisco|Scribble
+ef.distort.roughen|Enrugar|Roughen
+ef.distort.zigzag|Ziguezague|Zig Zag
+ef.distort.twist|Torcer|Twist
+ef.distort.puckerBloat|Encolher e inchar|Pucker & Bloat
+ef.distort.tweak|Desarrumar|Tweak
+ef.distort.transform|Transformar|Transform
+ef.path.offsetPath|Deslocar caminho|Offset Path
+ef.path.outlineStroke|Contorno do traço|Outline Stroke
+ef.blur.gaussian|Desfocar|Gaussian Blur
+# Frases do Estúdio (o motor não as tem)
+g.nada_aberto|Não há nenhum desenho aberto.|No drawing is open.|Aucun dessin n'est ouvert.|Nessun disegno aperto.|No hay ningún dibujo abierto.
+g.escolher|Escolher um desenho|Choose a drawing|Choisir un dessin|Scegli un disegno|Elegir un dibujo
+g.ficheiros|Desenhos|Drawings|Dessins|Disegni|Dibujos
+g.tamanho_seu|À medida|Custom size|Sur mesure|Su misura|A medida
+g.medidas|Medidas em milímetros|Size in millimetres|Dimensions en millimètres|Misure in millimetri|Medidas en milímetros
+g.criar|Criar|Create|Créer|Crea|Crear
+g.a4|Folha A4|A4 sheet|Feuille A4|Foglio A4|Hoja A4
+g.cartao|Cartão|Business card|Carte de visite|Biglietto|Tarjeta
+g.placa|Placa|Plaque|Plaque|Targa|Placa
+g.quadrado|Logótipo|Logo|Logo|Logo|Logotipo
+g.colocar|Pôr um ficheiro aqui…|Place a file…|Importer un fichier…|Inserisci un file…|Colocar un archivo…
+g.exportar|Exportar…|Export…|Exporter…|Esporta…|Exportar…
+g.guardar|Guardar já|Save now|Enregistrer maintenant|Salva ora|Guardar ahora
+g.todas|Todas as ferramentas do grupo|All tools in this group|Tous les outils du groupe|Tutti gli strumenti del gruppo|Todas las herramientas del grupo
+g.nada_escolhido|Escolhe um objecto para o regular.|Select an object to adjust it.|Sélectionnez un objet pour le régler.|Seleziona un oggetto per regolarlo.|Selecciona un objeto para ajustarlo.
+g.varios|{n} objectos|{n} objects|{n} objets|{n} oggetti|{n} objetos
+g.sem_opcoes|Usa-se directamente no desenho.|Use it directly on the drawing.|S'utilise directement sur le dessin.|Si usa direttamente sul disegno.|Se usa directamente en el dibujo.
+g.sangria|Sangria|Bleed|Fond perdu|Abbondanza|Sangrado
+g.marcas_de_corte|Marcas de corte|Trim marks|Traits de coupe|Segni di taglio|Marcas de corte
+g.marcas_de_registo|Marcas de registo|Registration marks|Repères de montage|Crocini di registro|Marcas de registro
+g.barras_de_cor|Barras de cor|Color bars|Barres de couleur|Barre di colore|Barras de color
+g.passar_cmyk|Passar as cores a CMYK|Convert colors to CMYK|Convertir les couleurs en CMJN|Converti i colori in CMYK|Convertir los colores a CMYK
+g.para_grafica|Pronto para a gráfica|Ready for print|Prêt pour l'impression|Pronto per la stampa|Listo para imprenta
+g.contornar_texto|Texto em contornos|Text as outlines|Texte vectorisé|Testo in tracciati|Texto en contornos
+g.fundo_transparente|Fundo transparente|Transparent background|Fond transparent|Sfondo trasparente|Fondo transparente
+g.svg|Para ecrã e site. Abre em qualquer programa de desenho.|For screen and web. Opens in any drawing program.|Pour l'écran et le web. S'ouvre dans tout logiciel de dessin.|Per schermo e web. Si apre in qualsiasi programma di disegno.|Para pantalla y web. Se abre en cualquier programa de dibujo.
+g.pdf|Para a gráfica, com sangria e marcas de corte.|For the print shop, with bleed and trim marks.|Pour l'imprimeur, avec fond perdu et traits de coupe.|Per la tipografia, con abbondanza e segni di taglio.|Para la imprenta, con sangrado y marcas de corte.
+g.ai|Para continuar noutro programa de desenho.|To continue in another drawing program.|Pour continuer dans un autre logiciel de dessin.|Per continuare in un altro programma di disegno.|Para seguir en otro programa de dibujo.
+g.eps|Formato antigo de gráfica. As cores passam a CMYK e podem mudar.|Older print format. Colors become CMYK and may shift.|Ancien format d'impression. Les couleurs passent en CMJN et peuvent changer.|Vecchio formato di stampa. I colori passano a CMYK e possono cambiare.|Formato antiguo de imprenta. Los colores pasan a CMYK y pueden cambiar.
+g.png|Imagem para mostrar ou publicar.|Image to show or publish.|Image à montrer ou à publier.|Immagine da mostrare o pubblicare.|Imagen para mostrar o publicar.
+g.motor_caiu|O Vetor parou. Podes voltar à última gravação.|Vector stopped. You can go back to the last save.|Vecteur s'est arrêté. Vous pouvez revenir au dernier enregistrement.|Vettore si è fermato. Puoi tornare all'ultimo salvataggio.|Vector se detuvo. Puedes volver al último guardado.
+g.tem_senha|Este ficheiro tem palavra-passe.|This file has a password.|Ce fichier a un mot de passe.|Questo file ha una password.|Este archivo tiene contraseña.
+g.sem_seleccao|Primeiro escolhe um ou mais objectos.|First select one or more objects.|Sélectionnez d'abord un ou plusieurs objets.|Prima seleziona uno o più oggetti.|Primero selecciona uno o más objetos.
+g.nao_deu|Não deu para fazer: {detalhe}|It could not be done: {detalhe}|Impossible : {detalhe}|Impossibile: {detalhe}|No se pudo hacer: {detalhe}
+g.camada_nova|Camada nova|New layer|Nouveau calque|Nuovo livello|Capa nueva
+g.arrastar|Arrasta para mudar a ordem|Drag to reorder|Glissez pour réordonner|Trascina per riordinare|Arrastra para reordenar
+g.mais_objectos|Mais {n} objectos|{n} more objects|{n} objets de plus|Altri {n} oggetti|{n} objetos más
+g.camada_actual|É nesta camada que se desenha|New art goes on this layer|Le dessin se fait sur ce calque|Si disegna su questo livello|Se dibuja en esta capa
+g.varias_cores|Várias|Mixed|Plusieurs|Varie|Varias
+g.logotipos|Logótipos da marca|Brand logos|Logos de la marque|Loghi del marchio|Logotipos de la marca
+g.sem_marca|Entra no Hub para ver as cores e os logótipos das marcas.|Sign in to the Hub to see brand colors and logos.|Connectez-vous au Hub pour voir les couleurs et logos des marques.|Accedi all'Hub per vedere colori e loghi dei marchi.|Entra en el Hub para ver los colores y logotipos de las marcas.
+g.placas|Pedidos de placa|Plaque requests|Demandes de plaque|Richieste di targa|Pedidos de placa
+g.placas_vazio|Não vês nenhum pedido de placa no Hub. Só aparecem os que estão em teu nome ou que pediste.|You see no plaque requests in the Hub. Only those assigned to you or that you requested appear.|Vous ne voyez aucune demande de plaque dans le Hub. Seules celles à votre nom ou que vous avez faites apparaissent.|Non vedi richieste di targa nell'Hub. Compaiono solo quelle a tuo nome o che hai chiesto.|No ves ningún pedido de placa en el Hub. Solo aparecen los que están a tu nombre o que has pedido.
+g.placa_feita|Já feita|Done|Déjà faite|Già fatta|Ya hecha
+g.placa_prazo|Para {dia}|Due {dia}|Pour le {dia}|Per il {dia}|Para el {dia}
+g.placa_parceiro|Nome do parceiro|Partner name|Nom du partenaire|Nome del partner|Nombre del socio
+g.placa_escalao|Escalão|Tier|Palier|Livello|Nivel
+g.placa_ano|Ano|Year|Année|Anno|Año
+g.placa_aviso|EXEMPLO: apagar esta linha. Não é o modelo nem a medida da placa verdadeira.|SAMPLE: delete this line. Not the real plaque template or size.|EXEMPLE : supprimer cette ligne. Ni le modèle ni la taille de la vraie plaque.|ESEMPIO: cancellare questa riga. Non è il modello né la misura della targa vera.|EJEMPLO: borrar esta línea. No es la plantilla ni la medida de la placa real.
+g.so_imagem|Imagem|Image|Image|Immagine|Imagen
+g.recentes_vazio|O que fizeres aqui guarda-se sozinho e aparece nesta lista.|What you make here saves itself and appears in this list.|Ce que vous faites ici s'enregistre seul et apparaît dans cette liste.|Ciò che fai qui si salva da solo e appare in questo elenco.|Lo que hagas aquí se guarda solo y aparece en esta lista.
+g.modelo_exemplo|Modelo de exemplo: não tem as medidas da placa verdadeira.|Sample template: not the real plaque size.|Modèle d'exemple : pas les mesures de la vraie plaque.|Modello di esempio: non ha le misure della targa vera.|Plantilla de ejemplo: no tiene las medidas de la placa real.
+aviso.fonte_em_falta|Há letras que não estão neste computador: {detalhe}|Some fonts are not on this computer: {detalhe}|Des polices manquent sur cet ordinateur : {detalhe}|Alcuni caratteri non sono su questo computer: {detalhe}|Hay fuentes que no están en este equipo: {detalhe}
+aviso.texto_em_contornos|Há texto que passou a contornos: já não se escreve.|Some text became outlines and can no longer be edited.|Du texte a été vectorisé et ne peut plus être modifié.|Del testo è diventato tracciato e non si può più modificare.|Hay texto que pasó a contornos y ya no se puede editar.
+aviso.ficou_de_fora|Há partes que ficaram de fora: {detalhe}|Some parts were left out: {detalhe}|Des parties ont été laissées de côté : {detalhe}|Alcune parti sono rimaste fuori: {detalhe}|Hay partes que quedaron fuera: {detalhe}
+aviso.passou_a_pixeis|Há partes que passaram a imagem.|Some parts became images.|Des parties sont devenues des images.|Alcune parti sono diventate immagini.|Hay partes que pasaron a imagen.
+aviso.transparencia|A transparência pode ficar diferente.|Transparency may look different.|La transparence peut changer.|La trasparenza può cambiare.|La transparencia puede verse distinta.
+aviso.sangria|A sangria pode não ir como está aqui.|The bleed may not carry over as set.|Le fond perdu peut différer.|L'abbondanza può cambiare.|El sangrado puede variar.
+aviso.cores_convertidas|As cores foram convertidas e podem mudar um pouco.|Colors were converted and may shift slightly.|Les couleurs ont été converties et peuvent changer légèrement.|I colori sono stati convertiti e possono cambiare un po'.|Los colores se convirtieron y pueden cambiar un poco.
+aviso.texto_diferente|Há texto que pode ficar um pouco diferente.|Some text may look slightly different.|Du texte peut être légèrement différent.|Del testo può risultare un po' diverso.|Hay texto que puede verse un poco distinto.
+aviso.outro|Há mais uma diferença: {detalhe}|One more difference: {detalhe}|Une autre différence : {detalhe}|Un'altra differenza: {detalhe}|Hay otra diferencia: {detalhe}
+x.modelo|Modelo de cor|Color model|Modèle de couleur|Modello di colore|Modelo de color
+x.outro|Outro|Other|Autre|Altro|Otro
+x.peso|Estilo da letra|Font style|Style de police|Stile del carattere|Estilo de fuente
+x.x|X|X|X|X|X
+x.y|Y|Y|Y|Y|Y
+x.juntar_preenchimento|Juntar preenchimento|Add fill|Ajouter un fond|Aggiungi riempimento|Añadir relleno
+x.juntar_traco|Juntar traço|Add stroke|Ajouter un contour|Aggiungi traccia|Añadir trazo
+x.juntar_efeito|Juntar efeito|Add effect|Ajouter un effet|Aggiungi effetto|Añadir efecto
+x.alinhar_a|Alinhar a|Align to|Aligner sur|Allinea a|Alinear con
+x.novo_simbolo|Fazer símbolo|Make symbol|Créer un symbole|Crea simbolo|Crear símbolo
+x.guardar_amostra|Guardar a cor como amostra|Save color as swatch|Enregistrer la couleur|Salva colore come campione|Guardar color como muestra
+x.guardar_marca|Pôr as cores da marca nas amostras|Add brand colors to swatches|Ajouter les couleurs de la marque|Aggiungi i colori del marchio|Añadir los colores de la marca
+x.fechar_grupo|Fechar|Collapse|Réduire|Comprimi|Contraer
+x.abrir_grupo|Abrir|Expand|Développer|Espandi|Expandir
+x.marca|Marca|Brand|Marque|Marchio|Marca
+x.maiusculas|Maiúsculas|All caps|Capitales|Maiuscole|Mayúsculas
+x.versaletes|Versaletes|Small caps|Petites capitales|Maiuscoletto|Versalitas
+x.acertar_tracos|Acertar os traços aos cantos|Align dashes to corners|Aligner les tirets aux angles|Allinea i tratti agli angoli|Ajustar los trazos a las esquinas
+just.left|À esquerda|Left|À gauche|A sinistra|A la izquierda
+just.center|Ao centro|Center|Au centre|Al centro|Al centro
+just.right|À direita|Right|À droite|A destra|A la derecha
+just.justifyLeft|Justificado, última à esquerda|Justified, last line left|Justifié, dernière à gauche|Giustificato, ultima a sinistra|Justificado, última a la izquierda
+just.justifyAll|Justificado em todas|Justify all lines|Tout justifier|Giustifica tutto|Justificar todas
+seta.Arrow|Seta|Arrow|Flèche|Freccia|Flecha
+seta.ArrowOpen|Seta aberta|Open arrow|Flèche ouverte|Freccia aperta|Flecha abierta
+seta.Triangle|Triângulo|Triangle|Triangle|Triangolo|Triángulo
+seta.TriangleOpen|Triângulo vazio|Open triangle|Triangle vide|Triangolo vuoto|Triángulo vacío
+seta.Barbed|Farpada|Barbed|Barbelée|Uncinata|Con púas
+seta.Concave|Côncava|Concave|Concave|Concava|Cóncava
+seta.Chevron|Divisa|Chevron|Chevron|Gallone|Galón
+seta.Circle|Círculo|Circle|Cercle|Cerchio|Círculo
+seta.CircleOpen|Círculo vazio|Open circle|Cercle vide|Cerchio vuoto|Círculo vacío
+seta.Square|Quadrado|Square|Carré|Quadrato|Cuadrado
+seta.SquareOpen|Quadrado vazio|Open square|Carré vide|Quadrato vuoto|Cuadrado vacío
+seta.Diamond|Losango|Diamond|Losange|Rombo|Rombo
+seta.Bar|Barra|Bar|Barre|Barra|Barra
+seta.Star|Estrela|Star|Étoile|Stella|Estrella
+g.sem_passos|Ainda não há passos.|No steps yet.|Aucune étape.|Ancora nessun passo.|Aún no hay pasos.

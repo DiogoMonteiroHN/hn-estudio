@@ -20,12 +20,17 @@ env:
   IDENTIFICADOR: ${{ github.ref != 'refs/heads/main' && 'com.hnhitnails.estudio.ensaio' || 'com.hnhitnails.estudio' }}
 
 jobs:
-  # O motor da Foto é código de terceiros: compila-se à parte, sem segredos nem a credencial do repositório, na revisão e com
-  # as dependências fixas. Demora perto de meia hora, por isso guarda-se o programa já compilado e testado (perto de 110 MB)
-  # enquanto o motor-foto/ não mudar. As peças da compilação não se guardam: empurravam para fora a cache do editor.
-  motor-foto:
+  # Os motores da Foto e do Vetor são código de terceiros: compilam-se à parte, sem segredos nem a credencial do repositório,
+  # na revisão e com as dependências fixas. Demoram perto de meia hora cada um, por isso guarda-se o programa já compilado e
+  # testado enquanto a pasta do motor e a motor-comum/ não mudarem. As peças da compilação não se guardam: empurravam para
+  # fora a cache do editor.
+  motores:
+    strategy:
+      fail-fast: false
+      matrix:
+        motor: [foto, vetor]
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
@@ -38,30 +43,30 @@ jobs:
       - id: guardado
         uses: actions/cache@v4
         with:
-          path: hn-foto.exe
-          key: motor-foto-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'motor-foto/Cargo.toml', 'motor-foto/Cargo.lock', 'motor-foto/src/**') }}
+          path: hn-${{ matrix.motor }}.exe
+          key: motor-${{ matrix.motor }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'motor-comum/**', format('motor-{0}/Cargo.toml', matrix.motor), format('motor-{0}/Cargo.lock', matrix.motor), format('motor-{0}/src/**', matrix.motor)) }}
       - name: Compilar e testar o motor
         if: steps.guardado.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           rustup toolchain install
-          Set-Location motor-foto
+          Set-Location motor-${{ matrix.motor }}
           cargo fetch --locked --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE) { exit 1 }
           cargo test --release --locked --offline --target-dir D:/motor
           if ($LASTEXITCODE) { exit 1 }
           cargo build --release --locked --offline --target-dir D:/motor
           if ($LASTEXITCODE) { exit 1 }
-          Copy-Item D:/motor/release/hn-foto.exe ../hn-foto.exe
+          Copy-Item D:/motor/release/hn-${{ matrix.motor }}.exe ../hn-${{ matrix.motor }}.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: motor-foto
-          path: hn-foto.exe
+          name: motor-${{ matrix.motor }}
+          path: hn-${{ matrix.motor }}.exe
           if-no-files-found: error
           retention-days: 3
 
   windows:
-    needs: motor-foto
+    needs: motores
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,12 +94,13 @@ jobs:
       - name: ONNX Runtime e DirectML para o instalador (camadas)
         shell: pwsh
         run: ./scripts/camadas-windows.ps1
-      - name: O motor da Foto
+      - name: Os motores da Foto e do Vetor
         uses: actions/download-artifact@v4
         with:
-          name: motor-foto
+          pattern: motor-*
+          merge-multiple: true
           path: src-tauri/binaries
-      - run: mv src-tauri/binaries/hn-foto.exe src-tauri/binaries/hn-foto-x86_64-pc-windows-msvc.exe
+      - run: for m in foto vetor; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
         shell: bash
       # A Envato vem em todos os instaladores; quem a vê decide-o o Hub (docs/hub.md, «Envato no editor»).
       - run: npx tauri build ${{ env.CONFIG }}
@@ -170,7 +176,7 @@ jobs:
   # Os testes do Rust, ao lado do instalador para não o atrasarem. Optimizados como ele: um defeito do compilador pode só
   # aparecer assim. Um teste que falhe põe a corrida vermelha; o instalador sai na mesma.
   testes-rust:
-    needs: motor-foto
+    needs: motores
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -194,16 +200,18 @@ jobs:
           ./scripts/ffmpeg-windows.ps1
           ./scripts/whisper-windows.ps1
           ./scripts/camadas-windows.ps1
-      - name: O motor da Foto
+      - name: Os motores da Foto e do Vetor
         uses: actions/download-artifact@v4
         with:
-          name: motor-foto
+          pattern: motor-*
+          merge-multiple: true
           path: src-tauri/binaries
-      - run: mv src-tauri/binaries/hn-foto.exe src-tauri/binaries/hn-foto-x86_64-pc-windows-msvc.exe
+      - run: for m in foto vetor; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
         shell: bash
       - name: Testes do Rust
         shell: pwsh
         env:
           HN_HN_FOTO: ${{ github.workspace }}\src-tauri\binaries\hn-foto-x86_64-pc-windows-msvc.exe
+          HN_HN_VETOR: ${{ github.workspace }}\src-tauri\binaries\hn-vetor-x86_64-pc-windows-msvc.exe
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/testes-rust-windows.ps1

@@ -1,0 +1,54 @@
+// O Vetor: a conversa com o motor. O motor verdadeiro tem os testes dele em motor-vetor/src/testes.rs.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { modeloDaPlaca } from "../src/ecras/vetor/placa.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { criarPonteiro, juntar } from "../src/ecras/vetor/ponteiro.ts";
+
+const e = (t: string, x: number) => ({ t, x, y: 0, m: "" }) as Parameters<typeof juntar>[1];
+
+test("ao passar só fica o último; a arrastar ficam todos", () => {
+  assert.deepEqual([e("passa", 1), e("passa", 2), e("baixo", 3), e("arrasta", 4), e("arrasta", 5), e("cima", 6)].reduce(juntar, []).map((x) => x.x), [2, 3, 4, 5, 6]);
+});
+
+test("um pedido de cada vez, pela ordem, sem perder nenhum ponto", async () => {
+  const idas: number[][] = [];
+  let aoMesmoTempo = 0;
+  const p = criarPonteiro(async (ev) => {
+    assert.equal(++aoMesmoTempo, 1);
+    idas.push(ev.map((x) => x.x));
+    await new Promise((f) => setTimeout(f, 5));
+    aoMesmoTempo--;
+  });
+  void p.por(e("baixo", 0));
+  for (let i = 1; i < 50; i++) void p.por(e("arrasta", i));
+  await p.emDia();
+  await p.por(e("cima", 50));
+  assert.deepEqual(idas.flat(), Array.from({ length: 51 }, (_, i) => i));
+  assert.equal(idas.length, 3);
+});
+
+test("um pedido falhado não prende os seguintes", async () => {
+  let falha = true;
+  const p = criarPonteiro(async () => { if (falha) throw new Error("caiu"); });
+  await assert.rejects(p.por(e("baixo", 0)));
+  falha = false;
+  await p.por(e("baixo", 1));
+});
+
+test("a placa de exemplo diz que é exemplo, e um nome com sinais não a parte", () => {
+  const frases = { parceiro: "P", escalao: "E", ano: "A", aviso: "EXEMPLO" };
+  const s = modeloDaPlaca({ parceiro: `A & B <"x">`, escalao: "Ouro", ano: 2026 }, frases);
+  assert.match(s, /EXEMPLO/);
+  assert.match(s, /A &#38; B &#60;&#34;x&#34;&#62;/);
+  assert.match(s, />2026</);
+  assert.match(modeloDaPlaca({ parceiro: null, escalao: null, ano: null }, frases), />P</);
+});
+
+test("a lista das licenças é a das dependências de agora, e o nome de quem fez o motor não aparece", () => {
+  const ler = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
+  const lock = createHash("sha256").update(ler("motor-vetor/Cargo.lock")).digest("hex");
+  assert.ok(ler("motor-vetor/LICENCAS.txt").includes(lock), "o Cargo.lock mudou: correr scripts/licencas-motor.mjs vetor");
+  assert.doesNotMatch(ler("src/lingua/vetor.gerado.ts"), /artcraft|vectorcraft/i);
+});
