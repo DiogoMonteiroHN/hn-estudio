@@ -122,6 +122,8 @@ CMYK; várias pranchetas; um ficheiro estragado; claro e escuro; as cinco língu
 
 **Logótipos:** abrem de Marketing → Marcas, numa cópia. **Placas:** os pedidos lêem-se dos pedidos à gráfica e o modelo abre com o
 nome, o escalão e o ano. O modelo é um exemplo e di-lo: falta o ficheiro e a medida da placa verdadeira (`src/ecras/vetor/placa.ts`).
+Vê o pedido quem vê a tarefa dele no Hub. O parceiro e o escalão tiram-se do texto que o Hub escreve na tarefa: se esse texto mudar de
+forma, os campos ficam vazios e escrevem-se à mão. A função própria do Hub (`placas_o_estado`) só responde a quem gere parceiros.
 
 **Avisos ao abrir e ao exportar:** diz-se o que o formato não leva e que letras faltam no computador. O EPS sai em CMYK, e avisa.
 Exportar por cima do ficheiro de origem só depois de perguntar, também num trabalho reaberto noutro dia.
