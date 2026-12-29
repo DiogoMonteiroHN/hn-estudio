@@ -9,6 +9,8 @@ export function Reguas({ zoom, noDocumento, janela, zero, cursor, puxar }: { zoo
     const j = janela.current;
     if (!j || !zoom) return;
     const desenhar = () => {
+      // Ao fechar a imagem, a janela sai do ecrã (e isso conta como mudar de tamanho) antes de as réguas deixarem de a vigiar.
+      if (!j.isConnected) return;
       const r = j.getBoundingClientRect();
       const [x0, y0] = noDocumento({ clientX: r.left, clientY: r.top });
       const d = window.devicePixelRatio;

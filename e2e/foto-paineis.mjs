@@ -123,9 +123,13 @@ export const DOS_PAINEIS = Object.fromEntries(Object.entries({
     await k.tecla("x", ["Control"]); await k.sossego();
     await k.tecla("v", ["Control"]); await k.sossego();
     k.certo((await quantas()) === 4, `Ctrl+X e Ctrl+V deixaram ${await quantas()} camadas`);
+    // Uma barra fica com o cursor depois de se mexer nela, e não é um campo de escrita.
+    await k.js(() => document.querySelector(".foto-painel input[type=range]").focus());
+    await k.tecla("v", ["Control"]); await k.sossego();
+    k.certo((await quantas()) === 5, "depois de mexer numa barra, Ctrl+V não colou");
     // Dentro do campo, continua a ser do campo.
     await k.carregarEm('[data-opcao="esbater"] .foto-numero-op'); await k.tecla("a", ["Control"]); await k.tecla("c", ["Control"]); await k.tecla("v", ["Control"]); await k.tecla("Escape"); await k.sossego();
-    k.certo((await quantas()) === 4, "colar no campo mexeu na imagem");
+    k.certo((await quantas()) === 5, "colar no campo mexeu na imagem");
   }, confere: async () => {} }),
   /** Com a imagem reduzida, o arrasto mostra uma versão rápida; ao parar fica a certa, igual à de quem não arrastou. */
   arrastar_reduzida: caso({ soVista: true, preparar: preparar("forma"), gesto: async (k) => {

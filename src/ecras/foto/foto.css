@@ -110,7 +110,8 @@
 .foto-separadores { display: flex; flex: none; gap: 2px; margin: -4px -6px 0; }
 .foto-separadores button { flex: 0 1 auto; min-width: 0; padding: 4px 6px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mut); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foto-separadores button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--brand); }
-.foto-painel { overflow-y: auto; min-height: 0; }
+/* A folga dos lados é para o campo do nome, que sai 4 px: sem ela, o Windows mostra uma barra horizontal. */
+.foto-painel { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
 .foto-painel-campos { display: flex; flex-direction: column; gap: 10px; }
 .foto-painel-campos > * { flex: none; }
 .foto-painel-campos summary { font-size: 12px; font-weight: 600; cursor: pointer; }

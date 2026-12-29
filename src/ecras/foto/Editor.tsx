@@ -177,7 +177,7 @@ function Aberto() {
       void (async () => { for (const p of bons) await colocar(p); })();
     }).then((f) => (fora ? f() : (largar = f)), () => undefined);
     // Conta onde está o cursor agora: o alvo do acontecimento é o último campo onde se escreveu, mesmo já de volta à imagem.
-    const noutroSitio = () => !!document.activeElement?.closest("input, textarea") || !!document.querySelector("dialog[open]") || mesaAgora().accao !== null;
+    const noutroSitio = () => !!document.activeElement?.closest("textarea, input:not([type=range]):not([type=checkbox])") || !!document.querySelector("dialog[open]") || mesaAgora().accao !== null;
     const copiar = (e: ClipboardEvent) => {
       if (noutroSitio() || getSelection()?.toString()) return;
       e.preventDefault();

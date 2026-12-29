@@ -1,12 +1,16 @@
 // Põe em docs/funcoes.md o resultado do ensaio da Foto no Windows, uma linha por ferramenta, como a corrida o deu.
-//   node scripts/tabela-da-foto.mjs <ferramentas.json do artefacto capturas-ecras> "<de que corrida é>" [capturas-vistas.txt]
+//   node scripts/tabela-da-foto.mjs <os ferramentas.json dos artefactos capturas-foto-1 a 4, separados por vírgulas> "<de que corrida é>" [capturas-vistas.txt]
+// Pára se faltar algum ensaio, ou se algum vier duas vezes: uma tabela a que falta uma parte parecia completa.
 // capturas-vistas.txt: os nomes das ferramentas cuja captura do Windows alguém viu, um por linha. O resto fica «por ver».
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { CASOS } from "../e2e/foto-ferramentas.mjs";
+import { DOS_MENUS } from "../e2e/foto-menus.mjs";
+import { DOS_PAINEIS } from "../e2e/foto-paineis.mjs";
 
-const [ficheiro, corrida, vistas] = process.argv.slice(2);
-if (!ficheiro || !corrida) throw new Error("falta o ferramentas.json ou o nome da corrida");
+const [ficheiros, corrida, vistas] = process.argv.slice(2);
+if (!ficheiros || !corrida) throw new Error("falta o ferramentas.json ou o nome da corrida");
 const juntar = `import { CATALOGO } from "./src/ecras/foto/catalogo"; import { MENUS } from "./src/ecras/foto/accoes"; import { traduzir } from "./src/lingua/lingua";
 const t = (k) => traduzir("pt", k); const nomes = {};
 for (const [f, d] of Object.entries(CATALOGO)) nomes[f] = t(d.nome);
@@ -22,7 +26,12 @@ const PAINEIS = {
   canais_esconder: "Canais: ver um a um", canais_guardar: "Canais: guardar a selecção", caminhos_guardar: "Caminhos: guardar e apagar", historico: "Histórico: saltar para um passo", alinhar: "Alinhar com a ferramenta Mover",
   teclas: "Atalhos dos menus", copiar_colar: "Copiar e colar", cortar_a_meio: "Cortar a meio de uma transformação", recorte_e_menu: "Abrir um menu com um recorte por aplicar", janela_por_decidir: "Janela aberta não se grava sozinha", copiar_depois_de_um_numero: "Copiar, cortar e colar depois de escrever um número", velocidade: "Arrastar numa imagem de 27 MP", arrastar_reduzida: "Arrastar com a imagem reduzida", ver_a_meio: "Aproximar com um recorte por aplicar",
 };
-const linhas = JSON.parse(readFileSync(ficheiro, "utf8"));
+const linhas = ficheiros.split(",").flatMap((f) => JSON.parse(readFileSync(f, "utf8")));
+const ordem = Object.keys({ ...CASOS, ...DOS_MENUS, ...DOS_PAINEIS });
+const vieram = linhas.map((l) => l.ferramenta);
+const [faltam, aMais] = [ordem.filter((f) => !vieram.includes(f)), vieram.filter((f, i) => vieram.indexOf(f) !== i || !ordem.includes(f))];
+if (faltam.length || aMais.length) throw new Error(`faltam ${faltam.length} ensaios (${faltam.slice(0, 5).join(", ")}); a mais ou repetidos ${aMais.length} (${aMais.slice(0, 5).join(", ")})`);
+linhas.sort((a, b) => ordem.indexOf(a.ferramenta) - ordem.indexOf(b.ferramenta));
 const seVista = new Set(vistas ? readFileSync(vistas, "utf8").split("\n").map((x) => x.trim()).filter(Boolean) : []);
 const cel = (s) => String(s ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
 const nome = (f) => nomes[f] ?? (f.startsWith("painel:") ? PAINEIS[f.slice(7)] : f === "menu:todos" ? "Todas as linhas dos menus abrem" : null) ?? f;
