@@ -67,6 +67,7 @@ function Aberto() {
   const escolhidos = estado.documento.selection.length as number;
   const avisos = frasesDosAvisos(t, v.avisos);
 
+  useEffect(() => { if (window.__hnTeste) window.__hnTeste.vetor = vetorAgora; }, []);
   useEffect(() => () => void guardarJa(), []); // sair do ecrã grava já
   useEffect(() => {
     if (!dica) return;
@@ -158,7 +159,7 @@ function Aberto() {
       if (entrada) return isto(() => correr(entrada));
       return;
     }
-    if (estaAEscrever() || e.altKey || e.repeat) return;
+    if (estaAEscrever() || e.repeat) return;
     if (k === "X" || k === "Shift+X") return isto(() => fazer(k === "X" ? "paint.toggleActive" : "paint.swap"));
     if (k === "D") return isto(() => fazer("paint.default"));
     if (k === "/") return isto(() => fazer(estado.tintas.fillActive ? "paint.setFill" : "paint.setStroke", { none: true }));

@@ -1,0 +1,76 @@
+// O Vetor em Windows, no hn-estudio.exe acabado de compilar: as mesmas provas do vetor-navegador.mjs, com o rato e o teclado
+// do WebDriver. À parte do testes.mjs, para uma falha de um não esconder o outro. Variáveis: as do testes.mjs.
+//
+//   node vetor.mjs [ferramenta…]
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { remote } from "webdriverio";
+import { testarFerramentas } from "./vetor-ferramentas.mjs";
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const CAPTURAS = path.join(aqui, "capturas", "vetor");
+const APP = process.env.HN_APP ?? path.join(aqui, "..", "src-tauri", "target", "release", "hn-estudio.exe");
+const PORTA = 4446;
+mkdirSync(CAPTURAS, { recursive: true });
+
+const args = ["--port", String(PORTA), "--native-port", String(PORTA + 1)];
+if (process.env.MSEDGEDRIVER) args.push("--native-driver", process.env.MSEDGEDRIVER);
+const driver = spawn(process.env.TAURI_DRIVER ?? "tauri-driver", args, { stdio: ["ignore", "inherit", "inherit"] });
+const esperarPorta = async (fim = Date.now() + 30_000) => {
+  for (;;) {
+    if (await new Promise((ok) => { const s = net.connect(PORTA, "127.0.0.1"); s.once("connect", () => (s.end(), ok(true))); s.once("error", () => ok(false)); })) return;
+    if (Date.now() > fim) throw new Error("o tauri-driver não abriu");
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+};
+
+// Os nomes das teclas do WebDriver.
+const TECLAS = { Shift: "\uE008", Control: "\uE009", Alt: "\uE00A", Enter: "\uE007", Escape: "\uE00C", Delete: "\uE017", Backspace: "\uE003", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Tab: "\uE004" };
+const tecla = (k) => TECLAS[k] ?? k;
+let browser;
+let feitas = [];
+try {
+  await esperarPorta();
+  browser = await remote({
+    hostname: "127.0.0.1", port: PORTA, logLevel: "warn", connectionRetryTimeout: 120_000,
+    capabilities: { "wdio:enforceWebDriverClassic": true, "tauri:options": { application: APP } },
+  });
+  await browser.setWindowSize(1440, 900).catch(() => undefined);
+  await browser.waitUntil(() => browser.execute(() => Boolean(window.__hnTeste)), { timeout: 30_000, timeoutMsg: "a app não arrancou" });
+  // Cada chamada é uma acção do WebDriver, sem largar o que está carregado (o rato e as teclas ficam como estavam).
+  const actuar = (tipo, acoes, extra = {}) => browser.performActions([{ type: tipo, id: tipo === "pointer" ? "rato" : "teclado", ...extra, actions: acoes }]);
+  const rato = (...a) => actuar("pointer", a, { parameters: { pointerType: "mouse" } });
+  const teclado = (...a) => actuar("key", a);
+  const condutor = {
+    js: async (f, ...a) => {
+      // O WebDriver clássico só espera por promessas no execute assíncrono, e um erro lá dentro perdia-se.
+      const r = await browser.executeAsync(`const pronto = arguments[arguments.length - 1]; const a = arguments[0]; Promise.resolve().then(() => (${f})(...a)).then((v) => pronto({ v: v === undefined ? null : v }), (e) => pronto({ e: e && e.codigo ? e.codigo + ": " + e.detalhe : String(e) }));`, a);
+      if (r.e !== undefined) throw new Error(r.e);
+      return r.v;
+    },
+    mover: (x, y) => rato({ type: "pointerMove", duration: 0, origin: "viewport", x: Math.round(x), y: Math.round(y) }),
+    baixo: () => rato({ type: "pointerDown", button: 0 }),
+    cima: () => rato({ type: "pointerUp", button: 0 }),
+    segurar: (k) => teclado({ type: "keyDown", value: tecla(k) }),
+    largar: (k) => teclado({ type: "keyUp", value: tecla(k) }),
+    tecla: (k) => {
+      const v = k.split("+").filter(Boolean).map(tecla);
+      return teclado(...v.map((value) => ({ type: "keyDown", value })), ...v.reverse().map((value) => ({ type: "keyUp", value })));
+    },
+    escrever: (t) => teclado(...[...t].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }])),
+    tirar: (n) => browser.saveScreenshot(path.join(CAPTURAS, n)),
+    erros: () => browser.execute(() => (window.__hnErros ?? []).splice(0)),
+  };
+  feitas = await testarFerramentas(condutor, { so: process.argv.slice(2), aoAcabar: (x) => console.log(`${x.ok ? "✓" : "✗"} ${x.id}${x.motivo ? ` — ${x.motivo}` : ""}`) });
+  writeFileSync(path.join(CAPTURAS, "vetor-ferramentas.json"), JSON.stringify(feitas, null, 1));
+  console.log(`Vetor: ${feitas.filter((x) => x.ok).length} de ${feitas.length} ferramentas passaram`);
+} catch (e) {
+  console.error(`✗ ${e.message}`);
+} finally {
+  await browser?.deleteSession().catch(() => undefined);
+  driver.kill();
+}
+process.exit(feitas.length && feitas.every((x) => x.ok) ? 0 : 1);

@@ -1,6 +1,7 @@
 // Ganchos para os testes ponta a ponta (e2e/). Não mudam nada para quem usa a app:
 // - window.__hnErros: erros de JavaScript e console.error desde o arranque (o WebView2 não dá
 //   os registos da consola ao WebDriver, por isso recolhem-se aqui);
+// - window.__hnTeste.vetor(): a vista do Vetor e se o motor tem o que fazer, para o rato dos testes saber onde carrega;
 // - window.__hnTeste.ir(ecra, peca?), .ecra() («montar/cor») e .tema(nome): navegar e mudar o tema sem depender de cliques.
 
 import type { NomeTema } from "../../tema/tokens";
@@ -9,7 +10,7 @@ import type { PecaNaFila } from "./tipos";
 declare global {
   interface Window {
     __hnErros?: string[];
-    __hnTeste?: { ir: (ecra: string, peca?: PecaNaFila | null) => void; tema: (t: NomeTema) => void; ecra: () => string };
+    __hnTeste?: { ir: (ecra: string, peca?: PecaNaFila | null) => void; tema: (t: NomeTema) => void; ecra: () => string; vetor?: () => unknown };
   }
 }
 
@@ -27,5 +28,5 @@ export function recolherErros() {
 }
 
 export function exporNavegacao(ir: (ecra: string, peca?: PecaNaFila | null) => void, tema: (t: NomeTema) => void, ecra: () => string) {
-  window.__hnTeste = { ir, tema, ecra };
+  window.__hnTeste = { ...window.__hnTeste, ir, tema, ecra };
 }
