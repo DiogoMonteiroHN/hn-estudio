@@ -21,7 +21,8 @@ const PORTA = 4446;
 mkdirSync(CAPTURAS, { recursive: true });
 process.env.HN_TESTE_FOTO = gerarAmostra(path.join(aqui, "ensaio.png"));
 
-const TECLAS = { Control: "\uE009", Shift: "\uE008", Alt: "\uE00A", Enter: "\uE007", Escape: "\uE00C", Delete: "\uE017", Backspace: "\uE003", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const TECLAS = { Control: "\uE009", Shift: "\uE008", Alt: "\uE00A", Enter: "\uE007", Tab: "\uE004", Escape: "\uE00C", Delete: "\uE017", Backspace: "\uE003", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const daTecla = (t) => { if (!TECLAS[t] && [...t].length !== 1) throw new Error(`falta a tecla «${t}» em TECLAS`); return TECLAS[t] ?? t; };
 /** O rato e o teclado ficam como estão de um pedido para o outro: é o que deixa ver a imagem a meio de um gesto. */
 function maoDoWebdriver(browser) {
   let onde = [0, 0];
@@ -36,8 +37,8 @@ function maoDoWebdriver(browser) {
     },
     baixar: () => rato([{ type: "pointerDown", button: 0 }]),
     largar: () => rato([{ type: "pointerUp", button: 0 }]),
-    carregar: (t) => teclado([{ type: "keyDown", value: TECLAS[t] ?? t }]),
-    soltar: (t) => teclado([{ type: "keyUp", value: TECLAS[t] ?? t }]),
+    carregar: (t) => teclado([{ type: "keyDown", value: daTecla(t) }]),
+    soltar: (t) => teclado([{ type: "keyUp", value: daTecla(t) }]),
     escrever: (t) => teclado([...t].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }])),
     pausa: (ms) => browser.pause(ms),
     captura: (f) => browser.saveScreenshot(f),

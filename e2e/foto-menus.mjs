@@ -110,8 +110,9 @@ const cancelar = async (k) => { await k.tecla("Escape"); await k.espera(async ()
 
 export { menu, regular, aplicar, texto, folha };
 export const PREPARAR = {
-  seleccao: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[40, 40], [240, 200]]); },
-  elipse: async (k) => { await k.escolher("sel_elipse"); await k.arrastar([[40, 40], [240, 200]]); },
+  // A app lembra-se das opções de cada ferramenta: o «Esbater» de um ensaio anterior mudava esta selecção.
+  seleccao: async (k) => { await k.escolher("sel_rect"); await k.opcao("esbater", 0); await k.arrastar([[40, 40], [240, 200]]); },
+  elipse: async (k) => { await k.escolher("sel_elipse"); await k.opcao("esbater", 0); await k.arrastar([[40, 40], [240, 200]]); },
   forma: (k) => k.forma(200, 60, 120, 100),
   forma2: (k) => k.forma(260, 120, 140, 120),
   forma3: (k) => k.forma(430, 32, 60, 60),
@@ -317,10 +318,10 @@ Object.assign(PREPARAR, {
   miudo: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[90, 90], [130, 130]]); },
   /** Um céu azul por cima de um chão escuro. */
   /** Uma bola escura sobre um fundo liso. */
-  assunto: async (k) => { await k.tecla("a", ["Control"]); await menu(k, "edit.fill"); await regular(k, { color: "#E6E1DC" }); await aplicar(k); await menu(k, "select.deselect"); await k.escolher("sel_elipse"); await k.arrastar([[200, 100], [400, 300]]); await menu(k, "edit.fill"); await regular(k, { color: "#8C1E3C" }); await aplicar(k); await menu(k, "select.deselect"); },
+  assunto: async (k) => { await k.tecla("a", ["Control"]); await menu(k, "edit.fill"); await regular(k, { color: "#E6E1DC" }); await aplicar(k); await menu(k, "select.deselect"); await k.escolher("sel_elipse"); await k.opcao("esbater", 0); await k.arrastar([[200, 100], [400, 300]]); await menu(k, "edit.fill"); await regular(k, { color: "#8C1E3C" }); await aplicar(k); await menu(k, "select.deselect"); },
   /** O mesmo, com a bola cheia de grão e o fundo sem nenhum: só ela está focada. */
   nitido: async (k) => { await PREPARAR.assunto(k); await menu(k, "select.reselect"); await menu(k, "filter.noise.addNoise"); await aplicar(k); await menu(k, "select.deselect"); },
-  ceu: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[0, 0], [600, 260]]); await menu(k, "edit.fill"); await regular(k, { color: "#5AA0E6" }); await aplicar(k); await menu(k, "select.inverse"); await menu(k, "edit.fill"); await regular(k, { color: "#3C5A28" }); await aplicar(k); await menu(k, "select.deselect"); },
+  ceu: async (k) => { await k.escolher("sel_rect"); await k.opcao("esbater", 0); await k.arrastar([[0, 0], [600, 260]]); await menu(k, "edit.fill"); await regular(k, { color: "#5AA0E6" }); await aplicar(k); await menu(k, "select.inverse"); await menu(k, "edit.fill"); await regular(k, { color: "#3C5A28" }); await aplicar(k); await menu(k, "select.deselect"); },
 });
 TABELA["image.trim"].prep = ["forma", "soAForma"];
 

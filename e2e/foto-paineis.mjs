@@ -109,6 +109,24 @@ export const DOS_PAINEIS = Object.fromEntries(Object.entries({
     await menu(k, "filter.pixelate.mosaic"); await k.sossego(); await aplicar(k);
     await k.espera(() => k.js(() => window.__hnFoto().guardado === "guardado"), "depois de aplicar não gravou", 8000);
   }, confere: async (k) => { k.certo(k.estava !== "guardado", "gravou o que só se estava a ver"); } }),
+  /** Escrever um número numa opção não pode prender o teclado: a seguir, copiar, cortar e colar são da imagem, pelas teclas e pelo menu. */
+  copiar_depois_de_um_numero: caso({ soVista: true, gesto: async (k) => {
+    const quantas = async () => (await k.doc()).camadas.length;
+    // Pelo menu primeiro: depois de uma cópia pelas teclas, «Colar» colava essa e o defeito não se via.
+    await k.escolher("sel_rect"); await k.opcao("esbater", 0); await k.arrastar([[60, 60], [160, 160]]);
+    await menu(k, "edit.copy"); await menu(k, "edit.paste");
+    k.certo((await quantas()) === 2, `Copiar e Colar do menu deixaram ${await quantas()} camadas`);
+    await k.escolher("mover"); await k.escolher("sel_rect"); await k.opcao("esbater", 0); await k.arrastar([[40, 40], [240, 200]]);
+    await k.tecla("c", ["Control"]); await k.sossego(); await k.tecla("v", ["Control"]); await k.sossego();
+    k.certo((await quantas()) === 3, `Ctrl+C e Ctrl+V deixaram ${await quantas()} camadas`);
+    await k.escolher("mover"); await k.escolher("sel_rect"); await k.opcao("esbater", 0); await k.arrastar([[60, 60], [160, 160]]);
+    await k.tecla("x", ["Control"]); await k.sossego();
+    await k.tecla("v", ["Control"]); await k.sossego();
+    k.certo((await quantas()) === 4, `Ctrl+X e Ctrl+V deixaram ${await quantas()} camadas`);
+    // Dentro do campo, continua a ser do campo.
+    await k.carregarEm('[data-opcao="esbater"] .foto-numero-op'); await k.tecla("a", ["Control"]); await k.tecla("c", ["Control"]); await k.tecla("v", ["Control"]); await k.tecla("Escape"); await k.sossego();
+    k.certo((await quantas()) === 4, "colar no campo mexeu na imagem");
+  }, confere: async () => {} }),
   /** Com a imagem reduzida, o arrasto mostra uma versão rápida; ao parar fica a certa, igual à de quem não arrastou. */
   arrastar_reduzida: caso({ soVista: true, preparar: preparar("forma"), gesto: async (k) => {
     for (let i = 0; i < 5; i++) await menu(k, "afastar");

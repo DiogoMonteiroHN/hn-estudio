@@ -20,7 +20,7 @@ const PAINEIS = {
   opacidade: "Opacidade", enchimento: "Enchimento", mistura: "Mistura", trancas: "Trancar a posição", mascara: "Força e esbater da máscara", degrade: "Camada de degradê", forma: "Contorno da forma", caracter: "Carácter", paragrafo: "Parágrafo",
   camadas_ajuste: "Regular uma camada de ajuste", editar_efeito: "Regular um efeito outra vez", editar_filtro: "Regular um filtro outra vez", esconder_efeito: "Esconder um efeito", cores: "Cores guardadas", histograma: "Histograma",
   canais_esconder: "Canais: ver um a um", canais_guardar: "Canais: guardar a selecção", caminhos_guardar: "Caminhos: guardar e apagar", historico: "Histórico: saltar para um passo", alinhar: "Alinhar com a ferramenta Mover",
-  teclas: "Atalhos dos menus", copiar_colar: "Copiar e colar", cortar_a_meio: "Cortar a meio de uma transformação", recorte_e_menu: "Abrir um menu com um recorte por aplicar", janela_por_decidir: "Janela aberta não se grava sozinha", velocidade: "Arrastar numa imagem de 27 MP", arrastar_reduzida: "Arrastar com a imagem reduzida", ver_a_meio: "Aproximar com um recorte por aplicar",
+  teclas: "Atalhos dos menus", copiar_colar: "Copiar e colar", cortar_a_meio: "Cortar a meio de uma transformação", recorte_e_menu: "Abrir um menu com um recorte por aplicar", janela_por_decidir: "Janela aberta não se grava sozinha", copiar_depois_de_um_numero: "Copiar, cortar e colar depois de escrever um número", velocidade: "Arrastar numa imagem de 27 MP", arrastar_reduzida: "Arrastar com a imagem reduzida", ver_a_meio: "Aproximar com um recorte por aplicar",
 };
 const linhas = JSON.parse(readFileSync(ficheiro, "utf8"));
 const seVista = new Set(vistas ? readFileSync(vistas, "utf8").split("\n").map((x) => x.trim()).filter(Boolean) : []);

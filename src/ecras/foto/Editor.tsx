@@ -176,9 +176,10 @@ function Aberto() {
       if (!bons.length) return setDica("f.erro.formato_desconhecido");
       void (async () => { for (const p of bons) await colocar(p); })();
     }).then((f) => (fora ? f() : (largar = f)), () => undefined);
-    const noutroSitio = (e: ClipboardEvent) => !!(e.target as HTMLElement | null)?.closest?.("input, textarea") || !!document.querySelector("dialog[open]") || mesaAgora().accao !== null;
+    // Conta onde está o cursor agora: o alvo do acontecimento é o último campo onde se escreveu, mesmo já de volta à imagem.
+    const noutroSitio = () => !!document.activeElement?.closest("input, textarea") || !!document.querySelector("dialog[open]") || mesaAgora().accao !== null;
     const copiar = (e: ClipboardEvent) => {
-      if (noutroSitio(e) || getSelection()?.toString()) return;
+      if (noutroSitio() || getSelection()?.toString()) return;
       e.preventDefault();
       e.clipboardData?.setData("text/plain", "HN Estúdio");
       const id = e.type === "cut" ? "edit.cut" : aCopiar.current;
@@ -189,7 +190,7 @@ function Aberto() {
     };
     const colar = (e: ClipboardEvent) => {
       // Numa caixa de escrita cola-se o texto: o Excel e o PowerPoint copiam também uma imagem dele.
-      if (noutroSitio(e)) return;
+      if (noutroSitio()) return;
       const f = [...(e.clipboardData?.files ?? [])].find((x) => ["image/png", "image/jpeg", "image/webp"].includes(x.type));
       e.preventDefault();
       if (!f && !mesaAgora().copiado) return setDica("f.ac.nada_copiado");
