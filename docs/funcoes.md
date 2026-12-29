@@ -139,5 +139,9 @@ no Chromium em Linux, sem placa gráfica, uma camada por cima de uma fotografia,
 
 ### Ferramenta a ferramenta
 
+**Falha de causa por saber:** a 29/12/2026, na passagem completa em Linux (394 de 395 passaram), «Filtro › Distorcer › Esferizar» deu
+uma vez o erro `Cannot read properties of null (reading 'getBoundingClientRect')`. Não se repetiu em 28 corridas de «Esferizar» e
+«Beliscar». Não está corrigida, mesmo que a tabela diga que passou no Windows.
+
 <!-- tabela-da-foto -->
 <!-- /tabela-da-foto -->
