@@ -56,6 +56,8 @@ const driver = spawn(process.env.TAURI_DRIVER ?? "tauri-driver", args, { stdio: 
 let browser;
 let linhas = [];
 let quebrou = null;
+/** A cada ensaio: se o tempo acabar a meio, fica o que já se sabe. */
+const guardar = () => writeFileSync(path.join(CAPTURAS, "..", "ferramentas.json"), JSON.stringify(linhas, null, 1));
 try {
   await esperarPorta();
   browser = await remote({ hostname: "127.0.0.1", port: PORTA, logLevel: "warn", connectionRetryTimeout: 120_000, capabilities: { "wdio:enforceWebDriverClassic": true, "tauri:options": { application: process.env.HN_APP } } });
@@ -64,7 +66,7 @@ try {
   await browser.execute(() => (window.__hnErros ?? []).splice(0));
   await ensaiarFerramentas(maoDoWebdriver(browser), {
     casos: CASOS, capturas: CAPTURAS, so: previstas, erros: () => browser.execute(() => (window.__hnErros ?? []).splice(0)),
-    dizer: (l) => { linhas.push(l); console.log(`${l.falhas.length ? "✗" : "✓"} ${l.ferramenta} (${Math.round(l.ms / 100) / 10} s)${l.nota ? ` ${l.nota}` : ""}${l.falhas.map((x) => `\n    ${x}`).join("")}`); },
+    dizer: (l) => { linhas.push(l); guardar(); console.log(`${l.falhas.length ? "✗" : "✓"} ${l.ferramenta} (${Math.round(l.ms / 100) / 10} s)${l.nota ? ` ${l.nota}` : ""}${l.falhas.map((x) => `\n    ${x}`).join("")}`); },
   });
 } catch (e) {
   quebrou = e.message;
@@ -77,6 +79,6 @@ const porCorrer = previstas.filter((f) => !linhas.some((l) => l.ferramenta === f
 const mal = linhas.filter((l) => l.falhas.length);
 const texto = `# A Foto, ferramenta a ferramenta (Windows)\n\n${linhas.length - mal.length} passaram, ${mal.length} falharam, ${porCorrer.length} não corridas, em ${previstas.length}.${quebrou ? ` A sessão parou: ${quebrou}` : ""}\n\n| Ferramenta | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | O que falhou |\n|---|---|---|---|---|---|\n${linhas.map((l) => `| ${l.ferramenta} | ${l.gesto} | ${l.opcoes} | ${l.desfazer} | ${l.gravar} | ${l.falhas.join("; ").replaceAll("|", "/")} |`).join("\n")}\n${porCorrer.map((f) => `| ${f} | não corrida | | | | |`).join("\n")}\n`;
 writeFileSync(path.join(CAPTURAS, "..", "ferramentas.md"), texto);
-writeFileSync(path.join(CAPTURAS, "..", "ferramentas.json"), JSON.stringify(linhas, null, 1));
+guardar();
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, texto, { flag: "a" });
 process.exit(mal.length || porCorrer.length || quebrou ? 1 : 0);
