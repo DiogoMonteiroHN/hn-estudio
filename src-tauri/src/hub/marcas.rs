@@ -505,8 +505,13 @@ impl Alvo {
     }
 }
 
+/// Para comparar nomes: o Windows não distingue maiúsculas, e separa as pastas com `\`.
+fn igual_a(nome: &str) -> String {
+    nome.replace('\\', "/").to_lowercase()
+}
+
 fn planear(linhas: Vec<Linha>, p: &Pedido) -> Vec<Alvo> {
-    let mut usados: HashSet<String> = p.ocupados.iter().map(|n| n.to_lowercase()).collect(); // o Windows não distingue maiúsculas
+    let mut usados: HashSet<String> = p.ocupados.iter().map(|n| igual_a(n)).collect();
     linhas
         .into_iter()
         .map(|linha| {
@@ -515,7 +520,7 @@ fn planear(linhas: Vec<Linha>, p: &Pedido) -> Vec<Alvo> {
             });
             let (base, ext) = nome_do_ficheiro(&linha);
             let mut alvo = Alvo { linha, dentro, base, ext, n: 1 };
-            while !usados.insert(alvo.nome(alvo.n).to_string_lossy().to_lowercase()) {
+            while !usados.insert(igual_a(&alvo.nome(alvo.n).to_string_lossy())) {
                 alvo.n += 1;
             }
             alvo

@@ -159,6 +159,7 @@ funcao("abrir as Marcas a partir do Início", async (p) => {
 }, { noInicio: true });
 funcao("sem conta, pede para entrar, e depois mostra as marcas", async (p) => {
   await ha(p, "Entrar com a conta do Hub");
+  assert.ok(await p.locator(".area").evaluate((a) => a.scrollHeight <= a.clientHeight), "há barra de deslocamento num ecrã que cabe todo");
   await p.getByLabel("E-mail").fill("ensaio@exemplo.pt");
   await p.getByLabel("Palavra-passe").fill("errada");
   await p.getByRole("button", { name: "Entrar" }).click();

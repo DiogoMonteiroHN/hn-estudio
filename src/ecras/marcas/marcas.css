@@ -74,7 +74,8 @@
 .mc-voz p { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Em baixo: o que se copiou, a selecção e a descarga */
-.mc-rodape { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 0 20px 12px; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; pointer-events: none; }
+.mc-rodape { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 0 20px; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; pointer-events: none; }
+.mc-seleccao, .mc-descarga, .mc-copiado { margin-bottom: 12px; }
 .mc-rodape > * { pointer-events: auto; }
 .mc-copiado { display: block; max-width: 520px; padding: 8px 14px; border-radius: 99px; background: var(--fg); color: var(--card); font-weight: 600; overflow-wrap: anywhere; }
 .mc-copiado.mau { background: var(--card); color: var(--erro); box-shadow: 0 0 0 1px var(--erro); }
