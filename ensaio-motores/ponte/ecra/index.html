@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-PT"><meta charset="utf-8"><title>Ensaio da tela</title>
+<body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script>
+const base = navigator.userAgent.includes('Windows') ? 'http://tela.localhost' : 'tela://localhost';
+const espera = () => new Promise(r => requestAnimationFrame(r));
+const med = v => { v.sort((a, b) => a - b); return `mediana ${v[v.length >> 1].toFixed(1)} ms, p95 ${v[Math.floor(v.length * .95)].toFixed(1)} ms`; };
+(async () => {
+  const linhas = [];
+  try {
+    for (const [l, a] of [[1600, 900], [2880, 1800]]) {
+      const c = document.getElementById('c'); c.width = l; c.height = a;
+      const x = c.getContext('2d'); const vir = [], por = [], volta = [];
+      let antes = 0;
+      for (let i = 0; i < 100; i++) {
+        const t0 = performance.now();
+        const b = await (await fetch(`${base}/f?l=${l}&a=${a}&i=${i}`)).arrayBuffer();
+        const t1 = performance.now();
+        x.putImageData(new ImageData(new Uint8ClampedArray(b), l, a), 0, 0);
+        const t2 = performance.now();
+        await espera();
+        const t3 = performance.now();
+        if (i > 9) { vir.push(t1 - t0); por.push(t2 - t1); volta.push(t3 - antes); }
+        antes = t3;
+      }
+      linhas.push(`${l}x${a}: trazer ${med(vir)} | pintar ${med(por)} | entre imagens ${med(volta)}`);
+    }
+  } catch (e) { linhas.push('ERRO ' + e); }
+  fetch(`${base}/fim?` + encodeURIComponent(linhas.join('\n')));
+})();
+</script></body></html>

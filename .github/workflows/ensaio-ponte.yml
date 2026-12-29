@@ -1,0 +1,32 @@
+name: Ensaio · passagem motor → ecrã no Tauri
+
+# Mede quanto custa levar uma imagem do Rust ao ecrã, no WebView2. Só neste ramo, sem segredos, sem cache.
+on:
+  push:
+    branches: [claude/ensaio-motores]
+    paths: [ensaio-motores/ponte/**, .github/workflows/ensaio-ponte.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  ponte:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ensaio-motores/ponte
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+      - name: Medir
+        run: |
+          foreach ($i in 1..2) {
+            $p = Start-Process .\target\release\ponte.exe -PassThru -RedirectStandardOutput saida.txt -RedirectStandardError erros.txt
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); "passou dos 2 minutos" }
+            Get-Content saida.txt, erros.txt
+          }
+          if (-not (Select-String -Path saida.txt -Pattern PONTE)) { exit 1 }

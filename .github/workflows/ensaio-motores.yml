@@ -5,6 +5,8 @@ name: Ensaio · motores ArtCraft em Windows
 on:
   push:
     branches: [claude/ensaio-motores]
+    # Já mediu (29/12/2026). Para repetir, mexer neste ficheiro.
+    paths: [ensaio-motores/repetir-motores.txt]
 
 permissions: {}
 
