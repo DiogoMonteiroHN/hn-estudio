@@ -234,5 +234,107 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
       } catch (e) { dizer(`paineis ${tema} ${lingua}`, false, e.message); }
     }
   }
+
+  if (so === "ficheiros") {
+    const passo = async (id, f) => { try { const r = await f(); await semErros(); dizer(id, true, typeof r === "string" ? r : ""); } catch (e) { await c.tirar(`FALHOU-${id.replace(/\W+/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); } };
+    const inicio = async () => { await c.js(() => window.__hnTeste.ir("vetor")); await b.ate(() => c.js(() => Boolean(document.querySelector("[data-medida=a4]:not(:disabled)"))), "a página não abriu"); };
+    const aberto = async () => { await b.ate(b.vetor, `não abriu: ${await c.js(() => document.querySelector("[role=alert]")?.innerText ?? "")}`, 20_000); await b.situar(); };
+    const carregarEm = (alvo) => b.ate(() => c.js((a) => { const x = [...document.querySelectorAll(a.s)].find((y) => !y.disabled && (!a.t || y.innerText.includes(a.t))); x?.click(); return Boolean(x); }, alvo), `não há ${j(alvo)}`);
+    const exportar = async (formato, mexer) => {
+      await c.js(() => document.querySelector(".foto-topo .botao-principal").click());
+      await b.espera(100);
+      await carregarEm({ s: "dialog[open] .segmentos button", t: formato });
+      await mexer?.();
+      await b.espera(80);
+      await carregarEm({ s: "dialog[open] .foto-fim .botao-principal" });
+      for (;;) {
+        const r = await b.ate(() => c.js(() => { const f = document.querySelector("dialog[open] .foto-feito"); if (f) return { feito: [...f.querySelectorAll(".foto-caminho")].map((x) => x.innerText), avisos: f.innerText }; const e = document.querySelector("dialog[open] .aviso-erro"); if (e) return { erro: e.innerText }; return document.querySelector("dialog[open] .foto-pergunta") ? { pergunta: true } : null; }), "não exportou", 30_000);
+        if (r.erro) throw new Error(r.erro);
+        if (r.pergunta) { await carregarEm({ s: "dialog[open] .foto-pergunta .botao-secundario" }); await b.espera(300); continue; }
+        await carregarEm({ s: "dialog[open] .foto-fim button" });
+        return r;
+      }
+    };
+    const abrirCaminho = async (x) => { c.aSeguir(x); await inicio(); await carregarEm({ s: ".botao-principal" }); await aberto(); c.aSeguir(null); };
+    const saidas = {};
+    await inicio();
+    await passo("abrir o pedido de placa", async () => {
+      await carregarEm({ s: "[data-placa=p1]" }); await aberto();
+      const d = j(await b.doc());
+      for (const x of ["Loja Exemplo & Filhos", "Ouro 50K", "2026"]) if (!d.includes(x)) throw new Error(`falta «${x}» no desenho`);
+      const p = (await b.ler("document.inspect", {})).artboards[0];
+      if (Math.abs(p.width - 300 * 72 / 25.4) > 1 || Math.abs(p.height - 200 * 72 / 25.4) > 1) throw new Error(`a folha não mede 300 × 200 mm: ${j(p)}`);
+      await c.tirar("ficheiros-placa.png");
+    });
+    await passo("acertar o nome na placa com o rato e o teclado", async () => {
+      const n = (await b.caixas()).find((x) => /parceiro/i.test(x.name) || x.name.includes("Loja Exemplo"));
+      if (!n) throw new Error(`não achei o texto: ${j((await b.caixas()).map((x) => x.name))}`);
+      await b.usar("selection");
+      // Onde não há Arial (este ensaio também corre em Linux), o editor recusa e manda trocar a letra: é o que se faz.
+      await b.clicar([n.bounds.x + n.bounds.width / 2, n.bounds.y + n.bounds.height / 2]);
+      if (c.letraDoEnsaio) {
+        const mudou = await b.ate(() => c.js((f) => {
+          const cartao = document.querySelector("[data-painel=letra]");
+          const abre = cartao?.querySelector("header > button");
+          if (abre?.getAttribute("aria-expanded") === "false") abre.click();
+          const x = [...(cartao?.querySelectorAll("select") ?? [])].find((k) => [...k.options].some((o) => o.value === f));
+          if (!x) return false;
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(x, f);
+          return x.dispatchEvent(new Event("change", { bubbles: true }));
+        }, c.letraDoEnsaio), "o painel não deixa trocar a letra");
+        if (mudou) await b.quieto();
+      }
+      await b.duploClique([n.bounds.x + n.bounds.width / 2, n.bounds.y + n.bounds.height / 2]);
+      if ((await b.vetor()).ferramenta !== "type") throw new Error(`o duplo clique não passou à escrita: ${(await b.vetor()).ferramenta}`);
+      await b.quieto(); await b.tecla("Control+a"); await b.escrever("Casa Inventada"); await b.tecla("Escape");
+      const d = j(await b.doc());
+      if (!d.includes("Casa Inventada") || d.includes("Loja Exemplo & Filhos")) throw new Error("o nome não mudou");
+    });
+    for (const f of ["PDF", "SVG", "AI", "EPS", "PNG"]) await passo(`exportar ${f}`, async () => { const r = await exportar(f); saidas[f] = r.feito[0]; if (c.ler(r.feito[0]).length < 200) throw new Error("ficheiro vazio"); return r.avisos.split("\n").slice(2).join(" · "); });
+    await passo("PDF com sangria, marcas e CMYK", async () => {
+      const r = await exportar("PDF", async () => { await c.js(() => { const x = [...document.querySelectorAll("dialog[open] .foto-visto input")]; for (const i of [1, 2, 3]) x[i].click(); const n = document.querySelector("dialog[open] .vetor-numero input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(n, "3"); n.dispatchEvent(new Event("input", { bubbles: true })); n.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); }); });
+      const t = c.ler(r.feito[0]).toString("latin1");
+      const caixa = (n) => t.match(new RegExp(`/${n}\\s*\\[([^\\]]+)`))?.[1].trim().split(/\s+/).map(Number);
+      const [corte, sangria] = [caixa("TrimBox"), caixa("BleedBox")];
+      if (!corte || !sangria) throw new Error("sem caixas de corte e de sangria");
+      const mm = ((sangria[2] - sangria[0] - (corte[2] - corte[0])) / 2) * 25.4 / 72;
+      if (Math.abs(mm - 3) > 0.05) throw new Error(`sangria de ${mm} mm`);
+      return `corte ${((corte[2] - corte[0]) * 25.4 / 72).toFixed(1)} mm, sangria ${mm.toFixed(2)} mm`;
+    });
+    for (const f of ["PDF", "SVG", "AI", "EPS", "PNG"]) await passo(`reabrir ${f}`, async () => {
+      const antes = c.ler(saidas[f]);
+      await abrirCaminho(saidas[f]);
+      const k = await b.caixas();
+      if (!k.length) throw new Error("abriu sem objectos");
+      await b.rect(20, 20, 30, 30);
+      await b.ate(async () => (await b.vetor()).guardado === "guardado", "não se guardou sozinho");
+      if (!antes.equals(c.ler(saidas[f]))) throw new Error("mexeu no original");
+      const aviso = await c.js(() => document.querySelector(".foto-recado-avisos")?.innerText.replace(/\s+/g, " ") ?? "");
+      await c.tirar(`ficheiros-reaberto-${f}.png`);
+      return `${k.length} objectos; original igual${aviso ? `; aviso: ${aviso.slice(0, 160)}` : ""}`;
+    });
+    await passo("logótipo da marca: abrir, mudar, exportar", async () => {
+      await inicio(); await carregarEm({ s: ".vetor-logotipos button" }); await aberto();
+      if ((await b.caixas()).filter((x) => x.kind !== "Group").length < 2) throw new Error("faltam formas");
+      await b.painel("marca"); await b.tudo(); await b.carregar("[data-painel=marca] .foto-amostras button:nth-child(2)", "marca");
+      if (!/2e9e5b|46.*158.*91/i.test(j(await b.ler("paint.proxies", {}).catch(() => "")) + j(await b.doc()))) throw new Error("a cor da marca não entrou");
+      await c.tirar("ficheiros-logotipo.png");
+      const r = await exportar("SVG"); const s = c.ler(r.feito[0]).toString();
+      if (/#1f55e0/i.test(s) || !/#2e9e5b/i.test(s)) throw new Error("o SVG não leva a cor nova");
+    });
+    await passo("três pranchetas, três ficheiros", async () => {
+      await b.nova(); await b.rect(30, 30, 50, 50); await b.painel("camadas");
+      for (let i = 0; i < 2; i++) { await b.carregar("[data-painel=pranchetas] header .foto-linha button", "pranchetas"); await b.espera(200); }
+      const n = {};
+      for (const f of ["SVG", "PNG", "EPS", "PDF", "AI"]) n[f] = (await exportar(f)).feito.length;
+      if (n.SVG !== 3 || n.PNG !== 3 || n.EPS !== 3 || n.PDF !== 1 || n.AI !== 1) throw new Error(j(n));
+      return j(n);
+    });
+    await passo("um ficheiro estragado diz porquê e não leva o trabalho", async () => {
+      const x = `${c.pasta}/estragado.pdf`; c.escreverFicheiro(x, "isto não é um PDF");
+      c.aSeguir(x); await inicio(); await carregarEm({ s: ".botao-principal" });
+      const r = await b.ate(() => c.js(() => document.querySelector("[role=alert]")?.innerText), "não disse nada"); c.aSeguir(null); return r;
+    });
+  }
   return saida;
 }

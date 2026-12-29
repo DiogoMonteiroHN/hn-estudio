@@ -199,6 +199,8 @@ export function Tela() {
     if (!baixo.current) return;
     baixo.current = false;
     mandar("cima", ev);
+    // Carregar e arrastar não é clicar.
+    if (Math.hypot(ev.clientX - cliques.current.x, ev.clientY - cliques.current.y) >= 5) cliques.current.n = 0;
     if (cliques.current.n === 2) mandar("duplo", ev);
     if (cliques.current.n === 3) mandar("triplo", ev);
   };

@@ -90,6 +90,10 @@ export function bancada(c) {
       await c.js(() => { document.activeElement?.blur(); window.__hnTeste.ir("vetor"); });
       await ate(() => c.js(() => Boolean(document.querySelector("[data-medida=logotipo]:not(:disabled)"))), "a página do Vetor não abriu");
       await c.js(() => document.querySelector("[data-medida=logotipo]").click());
+      await b.situar();
+    },
+    /** Espera que o desenho esteja aberto e a vista parada: é por ela que se sabe onde carregar. */
+    async situar() {
       onde = await ate(vetor, "a folha nova não abriu", 30_000);
       await ate(async () => { const v = await vetor(); const igual = onde && v && iguais(v.vista, onde.vista); onde = v; return igual && v.vista.zoom !== 1; }, "a vista não assentou");
       await quieto();
@@ -134,6 +138,11 @@ export function bancada(c) {
         await antes?.();
         await c.cima();
       });
+      await quieto();
+    },
+    async duploClique(p) {
+      await c.mover(...noEcra(p));
+      for (let i = 0; i < 2; i++) { await c.baixo(); await c.cima(); }
       await quieto();
     },
     async clicar(p, teclas = []) {

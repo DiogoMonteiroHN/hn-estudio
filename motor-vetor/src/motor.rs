@@ -243,8 +243,18 @@ impl Motor {
         let mut saida = Vec::new();
         for ev in lidos {
             self.rato = Some((ev.pos, ev.mods));
+            let antes = self.sessao.tool_id();
             let pedidos = self.sessao.pointer(&ev, vista)?;
             self.atender(pedidos, &mut saida)?;
+            // Um duplo clique num texto muda para a ferramenta de texto: o cursor vai logo para onde se carregou.
+            if ev.kind == PointerKind::DoubleClick && antes != "type" && self.sessao.tool_id() == "type" {
+                self.sessao.set_tool_option("prevTool", &json!(antes));
+                self.sessao.set_tool_option("editAtPress", &json!(true));
+                for kind in [PointerKind::Down, PointerKind::Up] {
+                    let pedidos = self.sessao.pointer(&PointerEvent { kind, mods: Mods { cmd: false, ..ev.mods }, ..ev }, vista)?;
+                    self.atender(pedidos, &mut saida)?;
+                }
+            }
             // O que a ferramenta calcula noutro fio (a junção de uma forma, o mapa ao passar) espera-se ao largar.
             if self.sessao.tool_waiting() && !matches!(ev.kind, PointerKind::Drag | PointerKind::Move) {
                 let pedidos = self.sessao.tool_poll(vista, true)?;

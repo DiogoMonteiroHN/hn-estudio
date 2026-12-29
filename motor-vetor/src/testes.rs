@@ -271,6 +271,34 @@ fn o_pdf_da_grafica_leva_sangria_e_marcas() {
     assert!((largura(caixa(&grafica, "BleedBox").expect("BleedBox")) - 317.0).abs() < 0.1);
 }
 
+/// As opções que a janela de exportar manda são as que o motor conhece (`Janelas.tsx`, `opcoes()`).
+#[test]
+fn o_png_sai_com_e_sem_fundo() {
+    let pasta = tempfile::tempdir().unwrap();
+    let mut m = com_rectangulo();
+    for fundo in ["transparent", "white"] {
+        let c = pasta.path().join(format!("{fundo}.png"));
+        pedir(&mut m, json!({"pedido": "exportar", "caminho": c, "opcoes": {"ppi": 72, "background": fundo}}));
+        let b = std::fs::read(&c).unwrap();
+        assert_eq!((&b[1..4], b[25] == 6), (&b"PNG"[..], fundo == "transparent"), "{fundo}: tipo de cor {}", b[25]);
+    }
+}
+
+/// Duplo clique num texto com a selecção: passa a escrever nele, no sítio onde se carregou.
+#[test]
+fn duplo_clique_num_texto_edita_o() {
+    let mut m = aberto();
+    pedir(&mut m, json!({"pedido": "fazer", "id": "text.create", "p": {"x": 100, "y": 100, "text": "Antes"}}));
+    pedir(&mut m, json!({"pedido": "fazer", "id": "select.none"}));
+    ferramenta(&mut m, "selection");
+    let ev = |t: &str| json!({"t": t, "x": 262.0, "y": 224.0, "m": ""});
+    pedir(&mut m, json!({"pedido": "ponteiro", "eventos": [ev("baixo"), ev("cima"), ev("baixo"), ev("cima"), ev("duplo")]}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "estado"}))["ferramenta"], "type");
+    pedir(&mut m, json!({"pedido": "texto", "texto": "X"}));
+    let d = serde_json::to_string(&*m.documento()).unwrap();
+    assert!(!d.contains("\"Antes\"") && d.contains('X'), "{d}");
+}
+
 /// «Passar a CMYK» dá um PDF com tintas de impressão, e não as cores do ecrã.
 #[test]
 fn o_pdf_passa_mesmo_a_cmyk() {

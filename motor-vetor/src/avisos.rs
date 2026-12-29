@@ -48,7 +48,7 @@ pub struct Aviso {
 }
 
 const AVISOS: &[(&[&str], &str)] = &[
-    (&["not installed", "missing font", "font is missing", "isn't available", "not available"], "fonte_em_falta"),
+    (&["not installed", "missing font", "font is missing", "isn't available", "aren't available", "not available"], "fonte_em_falta"),
     (&["as outlines", "outlined", "converted to outlines"], "texto_em_contornos"),
     (&["left out", "not imported", "dropped", "ignored", "is not written", "are not written"], "ficou_de_fora"),
     (&["rasterized", "rasterised", "as pixels", "as an image", "as images"], "passou_a_pixeis"),
@@ -63,7 +63,10 @@ pub fn avisos(textos: &[String]) -> Vec<Aviso> {
     for t in textos {
         let baixo = t.to_lowercase();
         let codigo = AVISOS.iter().find(|(sinais, _)| sinais.iter().any(|s| baixo.contains(s))).map_or("outro", |(_, c)| c);
-        let aviso = Aviso { codigo, detalhe: t.clone() };
+        // «fonts that aren't available were written in the fallback font, X: Arial (install them…)»: só interessa o nome.
+        let nome = t.split_once(": ").map(|(_, r)| r.split(" (").next().unwrap_or(r).trim());
+        let detalhe = nome.filter(|n| codigo == "fonte_em_falta" && !n.is_empty()).unwrap_or(t).to_string();
+        let aviso = Aviso { codigo, detalhe };
         if !saida.contains(&aviso) {
             saida.push(aviso);
         }
@@ -74,6 +77,12 @@ pub fn avisos(textos: &[String]) -> Vec<Aviso> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_letra_em_falta_diz_so_o_nome() {
+        let t = |peso: &str| format!("fonts that aren't available were written in the fallback font, Liberation Sans {peso}: Arial (install them, or replace them with Find Font)");
+        assert_eq!(avisos(&[t("Bold"), t("Regular")]), vec![Aviso { codigo: "fonte_em_falta", detalhe: "Arial".into() }]);
+    }
 
     #[test]
     fn o_erro_desconhecido_leva_o_texto_original() {

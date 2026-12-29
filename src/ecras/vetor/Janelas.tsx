@@ -138,7 +138,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
     }
     // Com várias pranchetas sai um ficheiro por cada uma; o AI leva-as todas no mesmo.
     const varias = pranchetas > 1;
-    if (formato === "png") return { ppi, transparent: transparente, ...(varias && { useArtboards: true }) };
+    if (formato === "png") return { ppi, background: transparente ? "transparent" : "white", ...(varias && { useArtboards: true }) };
     if (formato === "eps" && varias) return { useArtboards: true };
     if (formato === "svg" && varias) return { range: "all" };
     return {};
