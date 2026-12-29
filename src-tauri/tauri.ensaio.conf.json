@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HN Estudio ensaio",
+  "mainBinaryName": "hn-estudio-ensaio",
+  "identifier": "com.hnhitnails.estudio.ensaio",
+  "app": {
+    "windows": [
+      { "label": "main", "create": false, "title": "HN Estúdio (ensaio)", "width": 1440, "height": 900, "minWidth": 1100, "minHeight": 700 }
+    ]
+  }
+}

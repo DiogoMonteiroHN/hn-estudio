@@ -4,7 +4,7 @@ Para o Diogo, com o instalador final. Cerca de 30 minutos de atenção; a aula t
 Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros guiões:
 [guardar no Hub](testar-guardar-no-hub.md), [placa e subida](testar-placa-e-subida.md), [pessoa e fundo](testar-camadas.md).
 
-**Antes:** entra no Hub, em «Hoje». Não ponhas as peças de teste no calendário nem as entregues para aprovação.
+**Antes:** entra no Hub, em «O meu trabalho». Não ponhas as peças de teste no calendário nem as entregues para aprovação.
 
 ## 1. Um vídeo curto (10 minutos)
 1. Em «Montar», começa um projecto com um título verdadeiro (por exemplo, com «passo a passo») e importa dois ou três brutos da Sony.
@@ -20,7 +20,7 @@ Se algo correr mal, uma imagem do ecrã com a frase do erro chega. Os outros gui
    «O que a IA viu» diz quanto custa.
 6. Responde às perguntas da IA, se as houver, e vê o vídeo até ao fim. Diz-me que cortes não farias.
 7. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Refazer» e «Desfazer» funcionam.
-8. «Rever e entregar», «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.
+8. «Entregar», no topo, «Exportar», e vê o ficheiro fora do editor: a cor, as legendas e o som.
 9. Por baixo de «Exportar» diz a quantas imagens por segundo sai. Com vídeos da câmara a 25 ou 50, **certo:** diz 25. Publica um assim nos Reels
    e vê se fica bem. Se o Instagram se queixar, «Sair a 30» muda só o ficheiro: os cortes ficam iguais. Diz-me o que aconteceu.
 

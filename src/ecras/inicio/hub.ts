@@ -10,12 +10,15 @@
 // - Drive da peça   = `google-drive-find-or-create-folder` + `google-drive-upload` do Hub
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { mudarLinguaDaConta } from "../../lingua/lingua";
 import { listen } from "@tauri-apps/api/event";
 
 export type QuemEntrou = {
   utilizador_id: string;
   email: string;
   nome: string | null;
+  /** A língua da conta no Hub (`profiles.idioma`); `null` se nunca a escolheu; sem valor se não se conseguiu ler. */
+  idioma?: string | null;
 };
 
 export type EstadoNoEditor =
@@ -209,6 +212,7 @@ let retomada: Promise<void> | null = null;
 
 function mudarSessao(m: Partial<EstadoDaSessao>) {
   estadoDaSessao = { ...estadoDaSessao, ...m };
+  if (m.quem?.idioma !== undefined) mudarLinguaDaConta(m.quem.idioma);
   ouvintes.forEach((f) => f());
 }
 
@@ -259,6 +263,7 @@ export function useSessaoDoHub() {
   const sair = useCallback(async () => {
     await hub.sair().catch(() => undefined);
     semFila = false;
+    mudarLinguaDaConta(null);
     mudarSessao({ quem: null });
   }, []);
 

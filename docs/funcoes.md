@@ -6,12 +6,12 @@ percorreu.
 
 | Função | Antes | Agora | Prova |
 |---|---|---|---|
-| Entrar e sair do Hub, retomar a sessão, tentar outra vez sem rede | Início | Hoje | ensaio, `código` (sair, sem rede) |
-| Fila por prazo, estado, nota de alterações pedidas | Início | Hoje | ensaio |
-| Marca, para onde vai, roteiro, briefing, pasta, tempo de edição de cada peça | Início · No Hub | Hoje, «Ver mais» na peça | ensaio |
-| Começar e parar a edição (cronómetro do Hub) | Início · No Hub | Hoje, «Ver mais» na peça | código |
-| Testar a subida para o Drive | Início | Hoje, em «Testar a subida» | código |
-| Confirmar os destinos e as medidas de cada rede | Para onde vai | «Para onde vai»: no topo do Montar e em Hoje, «Ver mais» | e2e |
+| Entrar e sair do Hub, retomar a sessão, tentar outra vez sem rede | Início | O meu trabalho | ensaio, `código` (sair, sem rede) |
+| Fila por prazo, estado, nota de alterações pedidas | Início | O meu trabalho; só os vídeos, também em Vídeo · Peças | ensaio |
+| Marca, para onde vai, roteiro, briefing, pasta, tempo de edição de cada peça | Início · No Hub | O meu trabalho, «Ver mais» na peça | ensaio |
+| Começar e parar a edição (cronómetro do Hub) | Início · No Hub | O meu trabalho, «Ver mais» na peça | código |
+| Testar a subida para o Drive | Início | O meu trabalho, em «Testar a subida» | código |
+| Confirmar os destinos e as medidas de cada rede | Para onde vai | «Para onde vai»: no topo do Montar e em «O meu trabalho», «Ver mais» | e2e |
 | Lista de planos, claquete QR; mudar, juntar e apagar cenas e planos | Planos | Filmar; mexer na lista é em «Editar lista» | e2e (abre), código |
 | Telemóvel do Davi, importar e arrumar pelo QR, falta filmar | Planos | Filmar | código |
 | Começar, abrir e reabrir um projecto; o último aberto | Corte | Montar | e2e |
@@ -37,7 +37,7 @@ percorreu.
 | Pedir por palavras outra música, outro título, legendas ou capa, além dos cortes; cada pedido desfaz-se de uma vez | Montar, só cortes | Montar · «Pedir mudanças» | testes, por testar com a IA a sério |
 | Voltar a ligar os vídeos que mudaram de letra de disco (sozinho) ou de pasta («Procurar numa pasta»), só quando é mesmo o mesmo ficheiro | novo | Montar, por cima do visor | testes, por testar no Windows |
 | Várias câmaras da mesma aula: vê-las lado a lado e trocar com um clique ou com 1, 2, 3, também a tocar | novo | Montar, por baixo do visor, e o número da câmara em cada plano da linha do tempo; só com uma gravação de várias câmaras confirmada | ensaio |
-| Tirar vídeos curtos de uma gravação comprida: a IA propõe até 7 trechos por ordem de força, com a razão; os escolhidos cortam-se do original e entram na fila de «Fazer o vídeo» | novo | Montar, na vista simples: «Tirar vídeos curtos»; em Hoje, na fila, «Abrir» | ensaio, testes |
+| Tirar vídeos curtos de uma gravação comprida: a IA propõe até 7 trechos por ordem de força, com a razão; os escolhidos cortam-se do original e entram na fila de «Fazer o vídeo» | novo | Montar, na vista simples: «Tirar vídeos curtos»; em «O meu trabalho», na fila, «Abrir» | ensaio, testes |
 | A IA vê o vídeo de produto acabado, corrige e diz o que falta decidir | novo | Montar, no fim de «Fazer o vídeo»; também na «Verificação final», em Entregar | ensaio, testes |
 | Marcas do espectador crítico | novo | Montar, na linha do tempo | ensaio |
 | Cancelar e continuar uma subida grande, e quanto falta | novo | Entregar | testes |
@@ -53,7 +53,21 @@ percorreu.
 | Capa sem projecto nenhum | Capa | Montar, «Fazer só uma capa» | e2e |
 | Exportar outra vez só refaz as partes que mudaram, e diz quantas foram | novo | Entregar; «Ver mais» diz quantas partes se refizeram | testes, por testar no Windows |
 | Ficheiro, volume e codificador do vídeo exportado | Entregar | Entregar, em «Ver mais» | ensaio |
+| Ir do Montar para o Entregar | «Rever e entregar», no topo do Montar | «Entregar», no topo do módulo Vídeo | e2e |
 | Exportar, cancelar, verificar, ver o vídeo final, abrir a pasta | Entregar | Entregar | e2e |
 | Texto da publicação, subir, subir outro ficheiro, versões, «Aprovo, entregar» | Entregar | Entregar | ensaio, código |
 
 **Novo no caminho:** no separador Plano, o que se ouve no plano debaixo do cursor, e −1 s, +1 s e «Tirar plano».
+
+## Conferido na moldura por módulos (29/12/2026)
+
+O editor de vídeo entrou inteiro: `src/ecras/base/registo.tsx`, a lista do que está em cada sítio do Montar, do Entregar, do
+Filmar e de «O meu trabalho», tem os mesmos componentes de antes. O que mudou foi o caminho até lá:
+
+- **Hoje** é agora o módulo **O meu trabalho**, com tudo o que tinha.
+- **Montar**, **Para onde vai** e **Entregar** estão no módulo **Vídeo**. **Entregar** é o botão do topo do módulo, e ganha a cor
+  da marca quando já não há nada por decidir.
+- **Filmar** é um módulo próprio, como nas maquetes.
+- Novo: o **Início** com os módulos e o último projecto, **Vídeo · Peças** (a fila, só com os vídeos) e as **Definições**
+  (aspecto, língua, Hub e versão).
+- A lista completa dos textos por traduzir sai com `node scripts/textos-por-traduzir.mjs --lista`.

@@ -138,4 +138,4 @@ subir a capa (`tipo: capa`) — código escrito, só se liga depois do teste.
 
 Pôr alguém na lista: `insert into public.editor_envato_pessoas (user_id) values ('<id>');` (o id é o do Hub; não se escreve neste repositório).
 Para desligar tudo de repente: `editor_envato_config.ligada = false`. Para tirar alguém: primeiro essa pessoa
-desliga a conta em Hoje (fora da lista deixa de ver o cartão), e só depois se apaga a linha dela.
+desliga a conta em «O meu trabalho» (fora da lista deixa de ver o cartão), e só depois se apaga a linha dela.

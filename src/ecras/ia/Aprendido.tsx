@@ -1,4 +1,4 @@
-// O que a IA aprende com o Davi: a mesma mudança em três vídeos dá uma pergunta; em Hoje vê-se a lista e esquece-se.
+// O que a IA aprende com o Davi: a mesma mudança em três vídeos dá uma pergunta; em «O meu trabalho» vê-se a lista e esquece-se.
 import { useEffect, useState } from "react";
 import { Botao, Cartao } from "../base/componentes";
 import type { Projecto } from "../corte/projecto";
@@ -50,7 +50,7 @@ export function AprenderComEsta({ projecto }: { projecto: Projecto }) {
   );
 }
 
-/** Em Hoje: o que já aprendeu, com «Esquecer». */
+/** Em «O meu trabalho»: o que já aprendeu, com «Esquecer». */
 export function OQueAIaAprendeu() {
   const { a, erro, pedir } = useAprendido(() => iaAprendido(null), "");
   if (!erro && (!a || a.perguntas.length + a.regras.length === 0)) return null;

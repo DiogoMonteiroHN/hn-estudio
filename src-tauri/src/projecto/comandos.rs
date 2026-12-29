@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use tauri::Manager;
 
 use super::{abrir, gravar, novo, Destino, Projecto, EXTENSAO};
 
@@ -26,7 +25,6 @@ pub fn projecto_gravar(caminho: String, projecto: Projecto) -> Result<Projecto, 
 /// Caminho por omissão para um projecto novo: `Documentos/HN Estúdio/Projectos/<id>.hnestudio`.
 #[tauri::command]
 pub fn projecto_caminho_por_omissao(app: tauri::AppHandle, id: String) -> Result<String, String> {
-    let documentos = app.path().document_dir().map_err(|e| e.to_string())?;
-    let caminho = documentos.join("HN Estúdio").join("Projectos").join(format!("{id}.{EXTENSAO}"));
+    let caminho = crate::ensaio::pasta_nos_documentos(&app)?.join("Projectos").join(format!("{id}.{EXTENSAO}"));
     Ok(caminho.to_string_lossy().into_owned())
 }

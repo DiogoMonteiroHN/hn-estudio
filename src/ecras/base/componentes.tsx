@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useLingua } from "../../lingua/lingua";
 import type { LigacaoHub } from "./tipos";
 
 // Peças de ecrã reutilizáveis. Regra do aspecto: rosa só na acção principal
@@ -42,19 +43,13 @@ export function Cartao({
   );
 }
 
-const TEXTO_HUB: Record<LigacaoHub, string> = {
-  por_ligar: "Hub por ligar",
-  a_ligar: "A ligar ao Hub…",
-  ligado: "Hub ligado",
-  sem_rede: "Sem ligação ao Hub",
-};
-
 /** A ligação ao Hub aparece sempre no ecrã, no topo da moldura (regra do plano). */
 export function EstadoHub({ estado }: { estado: LigacaoHub }) {
+  const { t } = useLingua();
   return (
     <span className={`estado-hub estado-hub-${estado}`} role="status">
       <span className="ponto" />
-      {TEXTO_HUB[estado]}
+      {t(`hub.${estado}`)}
     </span>
   );
 }

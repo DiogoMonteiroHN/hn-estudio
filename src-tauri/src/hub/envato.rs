@@ -22,7 +22,6 @@ use reqwest::Url;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::Manager;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
@@ -624,7 +623,7 @@ pub async fn hub_envato_gerar(
 /// caminho). Pode repetir-se: não gasta.
 #[tauri::command]
 pub async fn hub_envato_guardar(app: tauri::AppHandle, ficheiro: FicheiroDaEnvato, uso: Uso) -> Result<Guardado, Falha> {
-    let pasta = app.path().document_dir().map_err(|e| e.to_string())?.join("HN Estúdio").join("Envato");
+    let pasta = crate::ensaio::pasta_nos_documentos(&app)?.join("Envato");
     let url = endereco_do_ficheiro(&ficheiro.url)?;
     tokio::fs::create_dir_all(&pasta).await.map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
     let destino = caminho_livre(&pasta, &ficheiro)?;

@@ -249,7 +249,7 @@ pub fn depois(p: &Projecto, montado: &mut Montado, regras: &BTreeSet<String>, a:
         montado.sugestoes = sugestoes;
         let d = &mut montado.decisoes[i];
         // Sem `habito`: o que o editor fez por regra não conta como mais uma vez.
-        (d.titulo, d.fez, d.estado, d.habito) = (titulo, format!("{fez} Podes mandar esquecer isto em «Hoje»."), "feita".into(), String::new());
+        (d.titulo, d.fez, d.estado, d.habito) = (titulo, format!("{fez} Podes mandar esquecer isto em «O meu trabalho»."), "feita".into(), String::new());
     }
 }
 

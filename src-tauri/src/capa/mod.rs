@@ -13,7 +13,6 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::Manager;
 
 pub const LARGURA: u32 = 1080;
 pub const ALTURA: u32 = 1920;
@@ -188,13 +187,7 @@ pub fn capa_guardar(app: tauri::AppHandle, request: Request<'_>) -> Result<CapaG
 
     let pasta = match &projecto {
         Some(ficheiro) => pasta_do_projecto(ficheiro),
-        None => {
-            let documentos = app
-                .path()
-                .document_dir()
-                .map_err(|e| format!("não encontrei a pasta Documentos: {e}"))?;
-            documentos.join("HN Estúdio").join(peca).join("capa")
-        }
+        None => crate::ensaio::pasta_nos_documentos(&app)?.join(peca).join("capa"),
     };
     let mut guardada = gravar_capa(&pasta, bytes)?;
     if let Some(ficheiro) = projecto {

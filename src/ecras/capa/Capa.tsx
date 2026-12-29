@@ -323,7 +323,7 @@ export function Capa({ aberto = null }: { aberto?: ProjectoDaCapa | null }) {
               ? "arrasta pelo vídeo ou toca numa miniatura"
               : aAbrirExportado
                 ? "a abrir o vídeo exportado…"
-                : "exporta primeiro, em «Rever e entregar»: o vídeo abre aqui sozinho"}
+                : "exporta primeiro, em «Entregar», no topo: o vídeo abre aqui sozinho"}
           </span>
           <label className="botao botao-secundario capa-escolher">
             {videoUrl ? "Outro vídeo" : "Escolher o vídeo"}

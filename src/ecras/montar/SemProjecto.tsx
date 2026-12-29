@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Botao } from "../base/componentes";
+import { ENSAIO } from "../base/ensaio";
 import { lerUltimo, type useProjectoDaPeca } from "./abrirProjecto";
 
 type SemSaber = NonNullable<ReturnType<typeof useProjectoDaPeca>["semSaber"]>;
@@ -47,8 +48,8 @@ export function SemProjecto(props: { erro: string | null; criar: (t: string) => 
           )}
         </div>
         <p className="mut">
-          O projecto grava sozinho em Documentos › HN Estúdio › Projectos. Para trabalhar numa peça do Hub, escolhe-a na
-          lista de Hoje: abre-se o projecto dela, ou começa um ligado à peça.
+          O projecto grava sozinho em Documentos › {ENSAIO ? "HN Estúdio (ensaio)" : "HN Estúdio"} › Projectos. Para trabalhar numa peça do Hub, escolhe-a na
+          lista de «O meu trabalho»: abre-se o projecto dela, ou começa um ligado à peça.
         </p>
         {props.erro && <p className="corte-erro">{props.erro}</p>}
       </section>

@@ -1,4 +1,4 @@
-// Envato · Em Hoje: ligar e desligar a conta. E o mesmo convite, mais curto, nos sítios que precisam dela.
+// Envato · Em «O meu trabalho»: ligar e desligar a conta. E o mesmo convite, mais curto, nos sítios que precisam dela.
 import { Botao, Cartao } from "../base/componentes";
 import { desligarConta, ligarConta, useConta, useEnvatoAVista, verConta } from "./ligacao";
 
@@ -30,7 +30,7 @@ function Conta() {
 /** Porque ainda não se pode usar a Envato, e o que fazer. Não mostra nada quando está tudo pronto. */
 export function FaltaAConta({ caducou = false }: { caducou?: boolean }) {
   const { estado, falha, aFazer } = useConta();
-  if (falha?.codigo === "sem_sessao") return <p className="mut">Entra primeiro com a tua conta do Hub, em Hoje.</p>;
+  if (falha?.codigo === "sem_sessao") return <p className="mut">Entra primeiro com a tua conta do Hub, em «O meu trabalho».</p>;
   if (!estado) {
     if (!falha) return <p className="mut" role="status">A ver a tua conta Envato…</p>;
     return (

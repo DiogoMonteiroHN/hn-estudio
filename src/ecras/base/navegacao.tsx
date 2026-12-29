@@ -3,14 +3,11 @@ import type { NomeTema } from "../../tema/tokens";
 import { SEPARADORES, type Separador } from "./separadores";
 import type { LigacaoHub, PecaNaFila } from "./tipos";
 
-export type Sitio = "hoje" | "filmar" | "montar" | "entregar";
-
 /**
  * Os nomes dos ecrãs antigos continuam a servir em `ir()`: levam ao sítio (e ao separador) onde isso está agora.
  * Também se pode ir directo a um separador: `ir("montar/cor")` abre as ferramentas nele; `ir("montar")` deixa a vista como estava.
  */
 const NOMES_ANTIGOS: Record<string, string> = {
-  inicio: "hoje",
   planos: "filmar",
   corte: "montar/plano",
   cor: "montar/cor",
@@ -25,7 +22,7 @@ export function paraOnde(destino: string): { ecra: string; separador?: Separador
 }
 
 /**
- * Navegação entre os quatro sítios (e «destino», que é de Hoje).
+ * Navegação entre os ecrãs do Estúdio (em que módulo está cada um: modulos.ts).
  * `peca` é a peça aberta (vem da fila); os ecrãs da peça lêem-na daqui.
  */
 export interface Navegacao {
@@ -41,6 +38,9 @@ export interface Navegacao {
   tema: NomeTema;
   mudarTema: (tema: NomeTema) => void;
   ligacaoHub: LigacaoHub;
+  /** O vídeo aberto já não tem nada por decidir: «Entregar», no topo, passa a ser a acção principal. Di-lo o Montar. */
+  prontoParaEntregar: boolean;
+  mudarProntoParaEntregar: (sim: boolean) => void;
 }
 
 export const ContextoNavegacao = createContext<Navegacao | null>(null);

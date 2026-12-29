@@ -16,13 +16,13 @@ Se a parte 1 correr mal, pára aí e diz-me: as outras dependem dela.
 - A IA custa dinheiro: o teste todo deve ficar em 2 a 3 dólares (estimado). O limite é 5 por dia para toda a equipa.
 
 ## 1. Um vídeo com a IA (15 minutos, vídeos A)
-1. Entra no Hub, em «Hoje», abre «TESTE editor» e importa os vídeos **A**.
+1. Entra no Hub, em «O meu trabalho», abre «TESTE editor» e importa os vídeos **A**.
 2. À direita há só três coisas: para que é o vídeo, a música e o botão «Fazer o vídeo». Vê se o objectivo proposto está certo.
 3. Anota o custo e o tempo, e carrega em «Fazer o vídeo». **Certo:** ouve, vê e monta sem mais perguntas de permeio.
 4. Vê o vídeo até ao fim. **Diz-me:** que cortes não farias?
 5. Abre «Ver as escolhas e porquê» e desfaz uma. **Certo:** o vídeo muda, e «Desfazer» volta atrás.
 6. Em «Mais propostas da IA», pede as transições e movimentos. **Certo:** propõe poucas, com o motivo. **Diz-me:** ajudam ou só enfeitam?
-7. «Rever e entregar», pede o espectador crítico e lê o que ele diz. Concordas?
+7. «Entregar», no topo, pede o espectador crítico e lê o que ele diz. Concordas?
 8. Exporta e abre o ficheiro fora do editor. **Certo:** cor, legendas e som iguais ao que viste, e por baixo de «Exportar» diz 25 imagens por segundo.
 
 ## 1-B. A voz e a música (10 minutos)

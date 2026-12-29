@@ -1,4 +1,4 @@
-// O topo do Montar: título, destino, o que está guardado (computador e Hub), desfazer e o caminho para o Entregar.
+// O topo do Montar: título, destino, o que está guardado (computador e Hub), desfazer e as ferramentas. «Entregar» está no topo do módulo.
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
@@ -41,6 +41,13 @@ export function Topo(props: {
   const { passo } = useASeguir(p);
   const aTrabalhar = useMontagem(p.id).passo !== null;
   const pronto = estaPronto(p, passo) && !aTrabalhar;
+  // «Entregar» só chama a atenção quando já não há nada por decidir. Na vista simples a acção principal é «Exportar».
+  const { mudarProntoParaEntregar } = nav;
+  const destacar = pronto && props.aEditar;
+  useEffect(() => {
+    mudarProntoParaEntregar(destacar);
+    return () => mudarProntoParaEntregar(false);
+  }, [destacar, mudarProntoParaEntregar]);
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000);
@@ -118,8 +125,6 @@ export function Topo(props: {
         <Botao onClick={() => andar("refazer")} disabled={!desfeito} title={desfeito ? `Refazer: ${desfeito.nome} (Ctrl+Shift+Z)` : "Nada para refazer"}>Refazer</Botao>
         {/* Com o vídeo pronto, «Editar» está ao lado de «Exportar». */}
         {(props.aEditar || !pronto) && <Botao onClick={() => props.mudarAEditar(!props.aEditar)} title={props.aEditar ? "Volta ao vídeo e ao passo seguinte. O que fizeste fica." : "Abre a linha do tempo e as ferramentas todas"}>{props.aEditar ? "Fechar a edição" : "Editar"}</Botao>}
-        {/* Só chama a atenção quando já não há nada por decidir. */}
-        {props.aEditar && <Botao variante={pronto ? "principal" : "secundario"} onClick={() => nav.ir("entregar")}>Rever e entregar</Botao>}
       </div>
       {props.avisoDestino && <p className="corte-aviso corte-largo">{props.avisoDestino}</p>}
       {nota && <p className="corte-aviso corte-largo" role="status">{nota}</p>}
