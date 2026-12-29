@@ -76,7 +76,8 @@ Filmar e de «O meu trabalho», tem os mesmos componentes de antes. O que mudou 
 
 Uma linha por função. **Resultado:** `passou` = usada no ecrã, no Chromium, com um Hub, um Drive e marcas inventados, e o resultado
 conferido (`node e2e/marcas-navegador.mjs`); `testes` = a parte do computador contra um Hub e um Drive a fingir
-(`cargo test --lib hub::marca`). **Nada disto foi ainda usado no Windows nem com a conta de uma pessoa no Hub verdadeiro.**
+(`cargo test --lib hub::marca`). A descarga foi
+ainda corrida uma vez, em Linux, contra o Drive verdadeiro, com um ficheiro de cada formato que lá há. **Nada disto foi ainda usado no Windows nem com a conta de uma pessoa no Hub verdadeiro.**
 
 | Função | Resultado |
 |---|---|
