@@ -815,3 +815,50 @@ l.h|A|H|H|A|Al
 l.l|C|L|L|L|L
 l.serie|Série|Series|Série|Serie|Serie
 sub.deformar|Deformar|Warp
+# Os passos do histórico que não têm o nome de um comando do menu nem de uma ferramenta
+h.add_new_fill|Juntar preenchimento|Add New Fill
+h.add_new_stroke|Juntar traço|Add New Stroke
+h.appearance_item|Mudar aspecto|Appearance Item
+h.apply_brush|Aplicar pincel|Apply Brush
+h.apply_effect|Aplicar efeito|Apply Effect
+h.apply_graphic_style|Aplicar estilo gráfico|Apply Graphic Style
+h.artboard_options|Mudar prancheta|Artboard Options
+h.attach_objects_on_path|Prender objectos ao caminho|Attach Objects on Path
+h.blend_options|Opções da mistura|Blend Options
+h.cancel_key_object|Largar o objecto-chave|Cancel Key Object
+h.character_paragraph|Mudar texto|Character / Paragraph
+h.close_path|Fechar caminho|Close Path
+h.convert_anchor_point|Converter ponto de âncora|Convert Anchor Point
+h.convert_color|Converter cor|Convert Color
+h.create_dimension|Criar cota|Create Dimension
+h.create_gradient_mesh|Criar malha de gradiente|Create Gradient Mesh|Créer un filet de dégradé|Crea trama sfumata|Crear malla de degradado
+h.create_text|Criar texto|Create Text
+h.default_fill_and_stroke|Cores de origem|Default Fill and Stroke
+h.delete_artboard|Apagar prancheta|Delete Artboard
+h.delete_selection|Apagar o escolhido|Delete Selection
+h.delete_swatch|Apagar amostra|Delete Swatch
+h.document_setup|Mudar o documento|Document Setup
+h.duplicate_selection|Duplicar o escolhido|Duplicate Selection
+h.effect_options|Mudar efeito|Effect Options
+h.expand_compound_shape|Expandir forma composta|Expand Compound Shape
+h.expand_repeat|Expandir repetição|Expand Repeat
+h.layer_options|Mudar camada|Layer Options
+h.make_blend|Fazer mistura|Make Blend
+h.make_compound_shape|Fazer forma composta|Make Compound Shape
+h.move_rows|Mudar de sítio nas camadas|Move Rows
+h.move_slice|Mover fatia|Move Slice
+h.new_artboard|Prancheta nova|New Artboard
+h.new_graphic_style|Estilo gráfico novo|New Graphic Style
+h.new_swatch|Amostra nova|New Swatch
+h.object_properties|Mudar objecto|Object Properties
+h.release_compound_shape|Largar forma composta|Release Compound Shape
+h.remove_effect|Tirar efeito|Remove Effect
+h.remove_item|Tirar do aspecto|Remove Item
+h.reorder_appearance_item|Mudar a ordem do aspecto|Reorder Appearance Item
+h.set_bounds|Mudar posição e medida|Set Bounds
+h.shape_builder_delete|Construtor de formas: apagar|Shape Builder Delete
+h.split_path|Cortar caminho|Split Path
+h.stroke_options|Mudar traço|Stroke Options
+h.swap_fill_and_stroke|Trocar preenchimento e traço|Swap Fill and Stroke
+h.typing|Escrever|Typing
+h.width_point|Ponto de largura|Width Point

@@ -161,7 +161,11 @@ def svg(nome):
                 assert not re.search(r"<script|\son\w+=|href", m[2]), f
                 caixa = re.search(r'viewBox="([^"]+)"', m[1])[1]
                 atr = " ".join(re.findall(r'(?:fill|stroke|stroke-width|stroke-linecap|stroke-linejoin)="[^"]*"', m[1]))
-                dentro = re.sub(r"\s*\n\s*", "", m[2]).strip()
+                # Um <style> dentro de um desenho vale para a página inteira; o que ele esconde é só a moldura.
+                m2 = re.sub(r'<defs>.*?</defs>|<title>.*?</title>|<rect[^>]*class="cls-1"[^>]*/>', "", m[2], flags=re.S)
+                if "fill" not in atr and "stroke" not in atr:
+                    atr = 'fill="currentColor"'
+                dentro = re.sub(r"\s*\n\s*", "", m2).strip()
                 x, y, l, _ = map(float, caixa.split())
                 passar = "" if caixa == "0 0 24 24" else f' transform="scale({24 / l:.5g}) translate({-x:g} {-y:g})"'
                 return f"<g {atr}{passar}>{dentro}</g>"

@@ -1,6 +1,8 @@
 // Os nomes que o motor dá sozinho vêm em inglês. Os que a pessoa escreveu ficam como estão.
-import { PT, type Chave } from "../../lingua/textos";
-import { emMm } from "./vista";
+import type { Lingua } from "../../lingua/lingua.ts";
+import { PT, TEXTOS, type Chave } from "../../lingua/textos.ts";
+import { GRUPOS } from "./ferramentas.gerado.ts";
+import { emMm } from "./vista.ts";
 
 type T = (k: Chave) => string;
 export function nomeVisivel(t: T, nome: string): string {
@@ -12,6 +14,21 @@ export function nomeVisivel(t: T, nome: string): string {
   return doMotor && k in PT ? t(k as Chave) + (m[4] ?? "") : nome;
 }
 const DE_ORIGEM = new Set(["3 pt. Round", "6 pt. Flat", "10 pt. Oval", "Charcoal", "Tapered Stroke", "Arrow", "Dots", "Confetti", "Leaves", "Chain", "Stitches", "Diamonds", "Bristle Round", "Bristle Flat Fan", "Default Graphic Style", "Black Outline", "Heavy Ink", "Sunshine"]);
+
+/** Um passo do histórico: o motor diz o nome do comando ou da ferramenta em inglês, e nós já temos esses nomes. */
+const igual = (x: string) => x.replace(/…/g, "").trim().toLowerCase();
+let passos: Map<string, (t: T, l: Lingua) => string> | null = null;
+export function passoVisivel(t: T, lingua: Lingua, passo: string): string {
+  if (!passos) {
+    passos = new Map(GRUPOS.flat().map((f) => [igual(f.nome.en), (_, l) => f.nome[l]]));
+    // O nome da ferramenta ganha: «Scale» é a que se usou, não o campo de um painel. Os «h.» são só para isto.
+    for (const k of (Object.keys(PT) as Chave[]).filter((x) => x.startsWith("vt."))) {
+      const en = igual(TEXTOS.en[k]);
+      if (k.startsWith("vt.h.") || !passos.has(en)) passos.set(en, (tt) => tt(k).replace("…", ""));
+    }
+  }
+  return passos.get(igual(passo))?.(t, lingua) ?? passo;
+}
 
 /** As cores que o motor põe em cada desenho novo: diz-se o valor, que serve em qualquer língua. */
 const CORES = new Set("White,Black,Red,Orange Red,Orange,Amber,Yellow,Yellow Green,Lime,Green,Emerald,Teal,Aqua,Cyan Green,Cyan,Azure,Blue,Indigo,Violet,Purple,Magenta,Rose,Pink,Brown,Tan,Coffee,Chocolate,Sand,Copper,Rust,Walnut,Espresso,Bright Red,Bright Yellow,Bright Green,Bright Blue,Bright Violet".split(","));

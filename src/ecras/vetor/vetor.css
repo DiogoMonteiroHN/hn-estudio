@@ -39,7 +39,7 @@
 .vetor-escolhido { margin: 0 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 .vetor-seccao { flex: none; border: 1px solid var(--border); border-radius: 12px; }
 .vetor-seccao > header { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-right: 6px; }
-.vetor-seccao > header > button { flex: 1; display: flex; gap: 7px; padding: 8px 12px; border: 0; background: none; color: var(--fg); font-weight: 700; font-size: 13px; text-align: left; }
+.vetor-seccao > header > button:not(.foto-ic) { flex: 1; display: flex; gap: 7px; padding: 8px 12px; border: 0; background: none; color: var(--fg); font-weight: 700; font-size: 13px; text-align: left; }
 .vetor-seccao .foto-ic { width: 30px; height: 30px; }
 .vetor-corpo { display: flex; flex-direction: column; gap: 9px; padding: 2px 12px 12px; }
 .vetor-corpo .botao { min-height: 30px; padding: 0 10px; font-size: 12px; }

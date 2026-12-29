@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { BotaoIc } from "../foto/campos";
 import { Numero } from "./Janelas";
-import { nomeVisivel } from "./nomes";
+import { nomeVisivel, passoVisivel } from "./nomes";
 import { Seccao } from "./Painel";
 import { ajustarAoEcra, fazer, mudarVista, vetorAgora, type Estado } from "./trabalho";
 import { ajustada, emMm, emPt } from "./vista";
@@ -67,15 +67,15 @@ export function Camadas({ estado }: { estado: Estado }) {
           onPointerMove={porCima}
           onPointerUp={(e) => { const clique = pega.current && !pega.current.mexeu; largar(); if (clique) escolher(c, e.shiftKey || e.ctrlKey || e.metaKey); }}
           onPointerCancel={() => { pega.current = agora.current = null; setAlvo(null); }}
-          onDoubleClick={() => setNome({ id: c.id, v: c.name })}
-          onKeyDown={(e) => { if (e.target === e.currentTarget) { if (e.key === "Enter") escolher(c, false); if (e.key === "F2") setNome({ id: c.id, v: c.name }); } }}
+          onDoubleClick={() => setNome({ id: c.id, v: nomeVisivel(t, c.name) })}
+          onKeyDown={(e) => { if (e.target === e.currentTarget) { if (e.key === "Enter") escolher(c, false); if (e.key === "F2") setNome({ id: c.id, v: nomeVisivel(t, c.name) }); } }}
         >
           <button type="button" className="vetor-abre" tabIndex={-1} style={{ visibility: tem ? "visible" : "hidden" }} aria-label={t(aberta ? "vt.x.fechar_grupo" : "vt.x.abrir_grupo")} onClick={() => setAbertas((s) => { const n = new Set(s); if (!n.delete(c.id)) n.add(c.id); return n; })}>{aberta ? "▾" : "▸"}</button>
           <BotaoIc n={c.visible ? "olho" : "olho_fechado"} nome={t(c.visible ? "f.esconder" : "f.mostrar", { nome: nomeVisivel(t, c.name) })} onClick={() => propriedade(c, { visible: !c.visible })} />
           <BotaoIc n="cadeado" nome={`${t("vt.x.trancar")}: ${nomeVisivel(t, c.name)}`} aria-pressed={c.locked} className={c.locked ? "" : "vetor-apagado"} onClick={() => propriedade(c, { locked: !c.locked })} />
           {c.color && <span className="vetor-cor-camada" style={{ background: c.color }} />}
           {nome?.id === c.id ? (
-            <input autoFocus className="foto-nome cresce" aria-label={t("vt.x.nome")} value={nome.v} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNome({ id: c.id, v: e.target.value })} onBlur={() => { if (nome.v.trim() && nome.v !== c.name) propriedade(c, { name: nome.v.trim() }); setNome(null); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setNome(null); }} />
+            <input autoFocus className="foto-nome cresce" aria-label={t("vt.x.nome")} value={nome.v} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNome({ id: c.id, v: e.target.value })} onBlur={() => { if (nome.v.trim() && nome.v !== nomeVisivel(t, c.name)) propriedade(c, { name: nome.v.trim() }); setNome(null); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setNome(null); }} />
           ) : <span className="foto-camada-nome">{nomeVisivel(t, c.name)}</span>}
         </div>
         {aberta && tem && <ul role="group">{filhos.map((f) => linha(f, nivel + 1))}{(c.childCount ?? 0) > filhos.length && <li className="mut vetor-mais-nos">{t("vt.g.mais_objectos", { n: c.childCount! - filhos.length })}</li>}</ul>}
@@ -116,8 +116,8 @@ function Pranchetas({ estado }: { estado: Estado }) {
         <BotaoIc n="lixo" nome={t("vt.x.apagar")} disabled={v.length < 2} onClick={() => void fazer("artboard.delete", { index: k })} />
       </span>
     }>
-      <ul className="vetor-lista">{v.map((a, j) => <li key={j}><button type="button" aria-pressed={j === k} onClick={() => { setI(j); mudarVista(ajustada(vetorAgora().vista, [a.x, a.y, a.x + a.width, a.y + a.height])); }}><span className="cresce">{a.name}</span><span className="mut">{Math.round(emMm(a.width) * 10) / 10} × {Math.round(emMm(a.height) * 10) / 10} mm</span></button></li>)}</ul>
-      <label className="foto-campo"><span>{t("vt.x.nome")}</span><input key={`${k}${p.name}`} className="vetor-escrito" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && por({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></label>
+      <ul className="vetor-lista">{v.map((a, j) => <li key={j}><button type="button" aria-pressed={j === k} onClick={() => { setI(j); mudarVista(ajustada(vetorAgora().vista, [a.x, a.y, a.x + a.width, a.y + a.height])); }}><span className="cresce">{nomeVisivel(t, a.name)}</span><span className="mut">{Math.round(emMm(a.width) * 10) / 10} × {Math.round(emMm(a.height) * 10) / 10} mm</span></button></li>)}</ul>
+      <label className="foto-campo"><span>{t("vt.x.nome")}</span><input key={`${k}${p.name}`} className="vetor-escrito" defaultValue={nomeVisivel(t, p.name)} onBlur={(e) => e.target.value.trim() && e.target.value !== nomeVisivel(t, p.name) && por({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></label>
       <div className="vetor-dois">
         <Numero nome={t("vt.x.largura")} unidade="mm" min={1} valor={emMm(p.width)} onMudar={(n) => por({ width: emPt(n) })} />
         <Numero nome={t("vt.x.altura")} unidade="mm" min={1} valor={emMm(p.height)} onMudar={(n) => por({ height: emPt(n) })} />
@@ -129,7 +129,7 @@ function Pranchetas({ estado }: { estado: Estado }) {
 
 /** Carregar num passo volta até lá, um «Desfazer» ou «Refazer» de cada vez. */
 function Historico({ estado }: { estado: Estado }) {
-  const { t } = useLingua();
+  const { t, lingua } = useLingua();
   const [aIr, setAIr] = useState(false);
   const feitos = (estado.documento.history as string[]).slice(-30);
   const porRefazer = (estado.documento.redo as string[]).slice(0, 30);
@@ -142,8 +142,8 @@ function Historico({ estado }: { estado: Estado }) {
     <Seccao id="historico" nome={t("vt.p.historico")} aberta={false}>
       {feitos.length + porRefazer.length === 0 ? <p className="mut sem-espaco">{t("vt.g.sem_passos")}</p> : (
         <ol className="vetor-lista">
-          {feitos.map((x, j) => <li key={`f${j}`}><button type="button" disabled={aIr} aria-pressed={j === feitos.length - 1} onClick={() => void ir(j - feitos.length + 1)}>{x}</button></li>)}
-          {porRefazer.map((x, j) => <li key={`r${j}`}><button type="button" disabled={aIr} className="mut" onClick={() => void ir(j + 1)}>{x}</button></li>)}
+          {feitos.map((x, j) => <li key={`f${j}`}><button type="button" disabled={aIr} aria-pressed={j === feitos.length - 1} onClick={() => void ir(j - feitos.length + 1)}>{passoVisivel(t, lingua, x)}</button></li>)}
+          {porRefazer.map((x, j) => <li key={`r${j}`}><button type="button" disabled={aIr} className="mut" onClick={() => void ir(j + 1)}>{passoVisivel(t, lingua, x)}</button></li>)}
         </ol>
       )}
     </Seccao>

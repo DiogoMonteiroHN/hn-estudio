@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { modeloDaPlaca } from "../src/ecras/vetor/placa.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { TEXTOS, type Chave } from "../src/lingua/textos.ts";
+import { dentroDosLimites } from "../src/ecras/vetor/escolhas.ts";
+import { fraseDaGuia, passoVisivel } from "../src/ecras/vetor/nomes.ts";
 import { criarPonteiro, juntar } from "../src/ecras/vetor/ponteiro.ts";
 
 const e = (t: string, x: number) => ({ t, x, y: 0, m: "" }) as Parameters<typeof juntar>[1];
@@ -51,4 +54,25 @@ test("a lista das licenças é a das dependências de agora, e o nome de quem fe
   const lock = createHash("sha256").update(ler("motor-vetor/Cargo.lock")).digest("hex");
   assert.ok(ler("motor-vetor/LICENCAS.txt").includes(lock), "o Cargo.lock mudou: correr scripts/licencas-motor.mjs vetor");
   assert.doesNotMatch(ler("src/lingua/vetor.gerado.ts"), /artcraft|vectorcraft/i);
+});
+
+test("vetor: os passos do histórico dizem-se na língua de quem trabalha", () => {
+  const t = (l: keyof typeof TEXTOS) => (k: Chave) => TEXTOS[l][k];
+  assert.equal(passoVisivel(t("pt"), "pt", "Fill Color"), "Cor do preenchimento");
+  assert.equal(passoVisivel(t("pt"), "pt", "Rectangle"), "Rectângulo");
+  assert.equal(passoVisivel(t("es"), "es", "Set Bounds"), TEXTOS.es["vt.h.set_bounds"]);
+  assert.equal(passoVisivel(t("pt"), "pt", "Coisa que não conhecemos"), "Coisa que não conhecemos");
+});
+
+test("vetor: o que o motor escreve ao pé do rato vem em milímetros, com vírgula e na nossa língua", () => {
+  const t = (k: Chave) => TEXTOS.pt[k];
+  assert.equal(fraseDaGuia(t, "+5.00 pt"), "+1,76 mm");
+  assert.equal(fraseDaGuia(t, "midpoint"), TEXTOS.pt["vt.l.midpoint"]);
+  assert.match(fraseDaGuia(t, "W: 12.50 mm"), /: 12,50 mm$/);
+});
+
+test("vetor: um número fora dos limites fica o mais perto que o motor aceita", () => {
+  assert.deepEqual(dentroDosLimites("tool `star`: `starRatio` must be a number from 0.01 to 1", { starRatio: 1.5 }), { starRatio: 1 });
+  assert.deepEqual(dentroDosLimites("tool `parallelOffset`: `count` must be a whole number from 1 to 100", { count: 1.5 }), { count: 2 });
+  assert.equal(dentroDosLimites("outra coisa", { count: 1.5 }), null);
 });

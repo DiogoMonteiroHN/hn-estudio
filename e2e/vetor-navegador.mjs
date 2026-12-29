@@ -40,8 +40,13 @@ class Motor {
       this.resto = this.resto.subarray(8 + c + d);
       const e = this.espera.shift();
       if (v.erro) e.nao(v.erro);
-      else e.sim({ v: v.ok, dados });
+      else { this.ver_nomes(v.ok); e.sim({ v: v.ok, dados }); }
     }
+  }
+  /** Os nomes dos passos, como o motor os diz: para ver quais ainda chegam ao ecrã em inglês. */
+  passos = new Set();
+  ver_nomes(v) {
+    for (const x of [v, v?.estado, v?.resultado]) for (const h of x?.documento?.history ?? []) this.passos.add(h);
   }
   pedir(pedido) {
     if (!this.filho) {
@@ -141,6 +146,7 @@ const nomes = so.slice(1).filter((x) => !x.includes("/"));
 const r = ["comandos", "efeitos", "opcoes", "paineis"].includes(so[0]) ? await testarComandos(condutor, { so: so[0], parte, nomes, aoAcabar }) : await testarFerramentas(condutor, { so, aoAcabar });
 console.log(`${r.filter((x) => x.ok).length} passaram, ${r.filter((x) => !x.ok).length} falharam`);
 writeFileSync(path.join(CAPTURAS, `vetor-${["comandos", "efeitos", "opcoes", "paineis"].includes(so[0]) ? so[0] : "ferramentas"}.json`), JSON.stringify(r, null, 1));
+writeFileSync(path.join(CAPTURAS, "passos.txt"), [...motor.passos].sort().join("\n"));
 await navegador.close();
 servidor.close();
 motor.filho?.stdin.end();
