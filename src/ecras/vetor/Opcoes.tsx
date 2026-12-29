@@ -1,18 +1,20 @@
 // O que se regula na ferramenta que está na mão. A lista vem do motor: o que ele diz que é sim ou não, número, ou uma de
 // várias. O que é interno dele não se mostra.
+import { useState } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { PT, type Chave } from "../../lingua/textos";
 import { ferramenta } from "./Ferramentas";
 import { Numero } from "./Janelas";
 import { nomeDaOpcao, Escolha } from "./Painel";
 import { Amostra } from "./Cor";
-import { emMilimetros, mostrar, valoresDe } from "./escolhas";
-import { mudarOpcao, useVetor } from "./trabalho";
+import { emMilimetros, mostrar, SO_NO_ESCOLHIDO, valoresDe } from "./escolhas";
+import { corDeTingir, mudarOpcao, useVetor } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
 export function Opcoes() {
   const { t, lingua } = useLingua();
   const { ferramenta: id, estado } = useVetor();
+  const [tinge, setTinge] = useState("#000000");
   const f = ferramenta(id);
   // As opções são as da ferramenta de que o estado fala: a meio de uma troca ainda são as da outra.
   const op = estado?.ferramenta === id ? (estado.opcoes as Record<string, unknown> | null) : null;
@@ -28,10 +30,13 @@ export function Opcoes() {
     const de = valoresDe(id, k);
     return de ? <span key={k} data-opcao={k}><Escolha nome={nome} valor={String(v)} de={de.map((x) => [x, `vt.v.${x}` in PT ? t(`vt.v.${x}` as Chave) : x])} onMudar={por} /></span> : null;
   }).filter(Boolean);
+  if (id === "symbolStainer") linhas.unshift(<span key="cor" className="vetor-numero" data-opcao="cor"><span>{t("vt.p.cor")}</span><Amostra nome={t("vt.p.cor")} hex={tinge} onMudar={(c) => { setTinge(c); void corDeTingir(c); }} /></span>);
+  const falta = SO_NO_ESCOLHIDO.has(id) && estado?.documento.selection.length === 0;
   return (
     <div className="foto-opcoes" role="toolbar" aria-label={t("vt.p.opcoes")}>
       <b>{f?.nome[lingua]}</b>
-      {linhas.length ? linhas : <span className="mut">{t("vt.g.sem_opcoes")}</span>}
+      {falta && <span className="mut" role="status">{t("vt.g.escolhe_primeiro")}</span>}
+      {linhas.length ? linhas : !falta && <span className="mut">{t("vt.g.sem_opcoes")}</span>}
     </div>
   );
 }

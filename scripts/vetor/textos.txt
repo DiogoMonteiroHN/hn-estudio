@@ -722,3 +722,52 @@ g.ja_existem|Já lá estão ficheiros com estes nomes. Se gravares por cima, os 
 g.letra_em_falta|Este texto usa letras que não estão neste computador ({detalhe}). Muda-lhe o tipo de letra no painel antes de escreveres.|This text uses fonts missing from this computer ({detalhe}). Change its font in the panel before typing.|Ce texte utilise des polices absentes de cet ordinateur ({detalhe}). Changez la police dans le panneau avant d'écrire.|Questo testo usa font assenti da questo computer ({detalhe}). Cambia il font nel pannello prima di scrivere.|Este texto usa fuentes que no están en este ordenador ({detalhe}). Cambia la fuente en el panel antes de escribir.
 g.no_painel|Regula-se no painel da direita.|Adjust it in the panel on the right.|Réglez-le dans le panneau de droite.|Si regola nel pannello a destra.|Se ajusta en el panel de la derecha.
 ver.repor_rotacao|Endireitar a vista|Reset view rotation|Redresser la vue|Raddrizza la vista|Enderezar la vista
+g.escolhe_primeiro|Escolhe primeiro o que queres mudar, com a seta preta.|First select what to change, with the black arrow.|Sélectionnez d'abord l'objet à modifier, avec la flèche noire.|Prima seleziona ciò che vuoi cambiare, con la freccia nera.|Primero selecciona lo que quieres cambiar, con la flecha negra.
+p.estilos|Estilos gráficos|Graphic styles|Styles graphiques|Stili grafici|Estilos gráficos
+x.novo_estilo|Guardar o aspecto como estilo|Save the look as a style|Enregistrer l'aspect comme style|Salva l'aspetto come stile|Guardar el aspecto como estilo
+n.estilo|Estilo|Style|Style|Stile|Estilo
+n.simbolo|Símbolo|Symbol|Symbole|Simbolo|Símbolo
+n.layer|Camada|Layer|Calque|Livello|Capa
+n.artboard|Prancheta|Artboard|Plan de travail|Tavola da disegno|Mesa de trabajo
+n.clip_group|Grupo com máscara|Clip group|Groupe masqué|Gruppo con maschera|Grupo con máscara
+n.objects_on_path|Objectos no caminho|Objects on path|Objets sur tracé|Oggetti su tracciato|Objetos en trazado
+n.compound_shape|Forma composta|Compound shape|Forme composée|Forma composta|Forma compuesta
+n.mockup|Montagem|Mockup|Maquette|Mockup|Maqueta
+n.group|Grupo|Group|Groupe|Gruppo|Grupo
+n.guide|Guia|Guide|Repère|Guida|Guía
+n.path|Caminho|Path|Tracé|Tracciato|Trazado
+n.compound_path|Caminho composto|Compound path|Tracé transparent|Tracciato composto|Trazado compuesto
+n.type|Texto|Type|Texte|Testo|Texto
+n.image|Imagem|Image|Image|Immagine|Imagen
+n.symbol|Símbolo|Symbol|Symbole|Simbolo|Símbolo
+n.blend|Mistura|Blend|Dégradé de formes|Fusione|Fusión
+n.envelope|Envelope|Envelope|Enveloppe|Involucro|Envolvente
+n.mesh|Malha|Mesh|Filet|Trama|Malla
+n.placed_document|Ficheiro colocado|Placed document|Document importé|Documento inserito|Documento colocado
+n.intertwine|Entrelaçado|Intertwine|Entrelacement|Intreccio|Entrelazado
+n.graph|Gráfico|Graph|Graphe|Grafico|Gráfico
+n.rectangle|Rectângulo|Rectangle|Rectangle|Rettangolo|Rectángulo
+n.rounded_rectangle|Rectângulo arredondado|Rounded rectangle|Rectangle arrondi|Rettangolo arrotondato|Rectángulo redondeado
+n.ellipse|Elipse|Ellipse|Ellipse|Ellisse|Elipse
+n.polygon|Polígono|Polygon|Polygone|Poligono|Polígono
+n.star|Estrela|Star|Étoile|Stella|Estrella
+n.line|Linha|Line|Ligne|Linea|Línea
+n.3_pt_round|Redondo de 3 pt|3 pt round|Rond 3 pt|Tondo 3 pt|Redondo de 3 pt
+n.6_pt_flat|Chato de 6 pt|6 pt flat|Plat 6 pt|Piatto 6 pt|Plano de 6 pt
+n.10_pt_oval|Oval de 10 pt|10 pt oval|Ovale 10 pt|Ovale 10 pt|Oval de 10 pt
+n.charcoal|Carvão|Charcoal|Fusain|Carboncino|Carboncillo
+n.tapered_stroke|Traço afilado|Tapered stroke|Trait effilé|Tratto affusolato|Trazo afilado
+n.arrow|Seta|Arrow|Flèche|Freccia|Flecha
+n.dots|Pontos|Dots|Points|Punti|Puntos
+n.confetti|Confetes|Confetti|Confettis|Coriandoli|Confeti
+n.leaves|Folhas|Leaves|Feuilles|Foglie|Hojas
+n.chain|Corrente|Chain|Chaîne|Catena|Cadena
+n.stitches|Pontos de costura|Stitches|Points de couture|Cuciture|Puntadas
+n.diamonds|Losangos|Diamonds|Losanges|Rombi|Rombos
+n.bristle_round|Cerdas redondas|Bristle round|Soies rondes|Setole tonde|Cerdas redondas
+n.bristle_flat_fan|Cerdas em leque|Bristle flat fan|Soies en éventail|Setole a ventaglio|Cerdas en abanico
+n.default_graphic_style|Estilo de base|Default style|Style par défaut|Stile di base|Estilo base
+n.black_outline|Contorno preto|Black outline|Contour noir|Contorno nero|Contorno negro
+n.heavy_ink|Tinta carregada|Heavy ink|Encre épaisse|Inchiostro denso|Tinta densa
+n.sunshine|Sol|Sunshine|Soleil|Sole|Sol
+n.new_symbol|Símbolo|Symbol|Symbole|Simbolo|Símbolo

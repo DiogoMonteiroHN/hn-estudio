@@ -8,6 +8,7 @@ import { Amostra, EscolherTinta, fundoDe, type Tinta } from "./Cor";
 import { Numero } from "./Janelas";
 import { EFEITOS, nomeDoEfeito } from "./comandos";
 import { motor } from "./motor";
+import { nomeVisivel } from "./nomes";
 import { fazer, type Estado } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
@@ -60,7 +61,7 @@ export function Painel({ estado, daMarca }: { estado: Estado; daMarca: CorDaMarc
   const o = estado.alvo ?? estado.objecto;
   return (
     <>
-      <p className="vetor-escolhido">{n === 0 ? t("vt.g.nada_escolhido") : n === 1 ? o?.nome : t("vt.g.varios", { n })}</p>
+      <p className="vetor-escolhido">{n === 0 ? t("vt.g.nada_escolhido") : n === 1 ? nomeVisivel(t, o?.nome ?? "") : t("vt.g.varios", { n })}</p>
       {n > 0 && <Transformar estado={estado} />}
       {o?.letra && <Letra estado={estado} o={o} />}
       <Aspecto estado={estado} daMarca={daMarca} o={o} />

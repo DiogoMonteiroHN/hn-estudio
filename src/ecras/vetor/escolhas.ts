@@ -44,6 +44,8 @@ export const ESCONDIDAS = new Set([
   "eyedropper.brushKeyColor", // é da janela dos pincéis do motor, que não temos
   "tangentCircle.askRadius", // a janela que abre também não a temos: o raio escreve-se na barra
 ]);
+/** As que só mexem no que já está escolhido (visto no motor, uma a uma: com e sem escolha). */
+export const SO_NO_ESCOLHIDO = new Set(["contour", "freeTransform", "join", "lineCut", "livePaintBucket", "mirrorCut", "pathEraser", "puppetWarp", "rectCut", "reflect", "reshape", "rotate", "scale", "shapeBuilder", "shear", "smooth", "symbolShifter", "symbolScruncher", "symbolSizer", "symbolSpinner", "symbolStainer", "symbolScreener", "symbolStyler"]);
 /** Comprimentos: o motor dá-os em pontos e aqui lêem-se em milímetros. */
 export const EM_MM = new Set(["width", "height", "cornerRadius", "radius", "lengthX", "lengthY", "distance", "pathLength", "gapLength", "expand", "size", "diameter"]);
 /** Destas, as que são píxeis de ecrã e não comprimentos do desenho. */

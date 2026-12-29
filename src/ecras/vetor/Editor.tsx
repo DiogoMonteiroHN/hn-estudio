@@ -24,7 +24,7 @@ import { Opcoes } from "./Opcoes";
 import { Painel } from "./Painel";
 import { Reguas } from "./Reguas";
 import { Tela } from "./Tela";
-import { ajustarAoEcra, carregarTecla, estaAMeio, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, vetorAgora } from "./trabalho";
+import { ajustarAoEcra, carregarTecla, estaAMeio, calarAvisos, calarErro, calarPedidos, colocar, colocarBytes, desfazer, emDia, escolherFerramenta, escrever, estaAEscrever, fazer, guardarJa, mudarVista, reabrir, refazer, useVetor, tudoFeito, vetorAgora } from "./trabalho";
 import { aoDocumento, aproximada, rodada } from "./vista";
 import "../foto/foto.css";
 import "./vetor.css";
@@ -69,7 +69,7 @@ function Aberto() {
   const escolhidos = estado.documento.selection.length as number;
   const avisos = frasesDosAvisos(t, v.avisos);
 
-  useEffect(() => { if (window.__hnTeste) window.__hnTeste.vetor = vetorAgora; }, []);
+  useEffect(() => { if (window.__hnTeste) Object.assign(window.__hnTeste, { vetor: vetorAgora, vetorFeito: tudoFeito }); }, []);
   useEffect(() => () => void guardarJa(), []); // sair do ecrã grava já
   useEffect(lerTeclado, []);
   useEffect(() => {
@@ -128,11 +128,11 @@ function Aberto() {
     getCurrentWebview().onDragDropEvent((ev) => {
       if (ev.payload.type !== "drop") return;
       const bons = ev.payload.paths.filter((p) => ABRE.includes(p.split(".").pop()?.toLowerCase() ?? ""));
-      if (!bons.length) return setDica(t("f.erro.formato_desconhecido"));
+      if (!bons.length) return setDica(t("vt.g.formato_desconhecido"));
       void (async () => { for (const p of bons) await colocar(p); })();
     }).then((f) => (fora ? f() : (largar = f)), () => undefined);
     const colar = (e: ClipboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.("input, textarea") || document.querySelector("dialog[open]")) return;
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea:not(.vetor-escrita)") || document.querySelector("dialog[open]")) return;
       e.preventDefault();
       const texto = e.clipboardData?.getData("text/plain") ?? "";
       if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
@@ -156,7 +156,7 @@ function Aberto() {
   // Os atalhos. Uma referência, para não ligar e desligar a cada mudança.
   const tecla = useRef<(e: KeyboardEvent) => void>(() => undefined);
   tecla.current = (e) => {
-    if (janela || document.querySelector("dialog[open]") || (e.target as HTMLElement).closest?.("textarea, select, input:not([type=checkbox])")) return;
+    if (janela || document.querySelector("dialog[open]") || (e.target as HTMLElement).closest?.("textarea:not(.vetor-escrita), select, input:not([type=checkbox])")) return;
     const k = leiturasDe(e);
     const e_ = (...x: string[]) => x.some((y) => k.includes(y));
     const isto = (f: () => unknown) => { e.preventDefault(); void f(); };

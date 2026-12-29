@@ -146,6 +146,13 @@ async function pedir<T>(f: () => Promise<Quadro<T>>): Promise<Quadro<T> | null> 
 
 const rato = criarPonteiro(async (eventos) => void (await pedir(() => motor.ponteiro(eventos, e.vista))));
 export const ponteiro = (ev: Evento) => void rato.por(ev);
+/** Só para os testes: até o motor ter feito, e o ecrã mostrado, tudo o que se lhe pediu até agora. */
+export async function tudoFeito() {
+  do {
+    await rato.emDia();
+    await lerEstado();
+  } while (entreMaos || relogioDoEstado);
+}
 /** O que se manda fazer vai depois do que o rato já fez. */
 const depoisDoRato = async <T>(f: () => Promise<Quadro<T>>) => {
   await rato.emDia();
@@ -160,6 +167,13 @@ export const mudarOpcao = async (p: unknown) => {
 };
 export const carregarTecla = (tecla: string, m: string, so = false) => depoisDoRato(() => motor.tecla(tecla, m, so));
 export const escrever = (texto: string) => depoisDoRato(() => motor.texto(texto));
+/** A cor com que se tinge: posta sem nada escolhido, senão pintava-se logo o conjunto inteiro. */
+export async function corDeTingir(color: unknown) {
+  const ids = e.estado?.documento.selection ?? [];
+  await fazer("select.none");
+  await fazer("paint.setFill", { color });
+  await fazer("select.set", { ids });
+}
 export const desfazer = () => fazer("edit.undo");
 export const refazer = () => fazer("edit.redo");
 

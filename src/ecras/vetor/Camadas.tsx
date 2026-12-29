@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { BotaoIc } from "../foto/campos";
 import { Numero } from "./Janelas";
+import { nomeVisivel } from "./nomes";
 import { Seccao } from "./Painel";
 import { ajustarAoEcra, fazer, mudarVista, vetorAgora, type Estado } from "./trabalho";
 import { ajustada, emMm, emPt } from "./vista";
@@ -70,12 +71,12 @@ export function Camadas({ estado }: { estado: Estado }) {
           onKeyDown={(e) => { if (e.target === e.currentTarget) { if (e.key === "Enter") escolher(c, false); if (e.key === "F2") setNome({ id: c.id, v: c.name }); } }}
         >
           <button type="button" className="vetor-abre" tabIndex={-1} style={{ visibility: tem ? "visible" : "hidden" }} aria-label={t(aberta ? "vt.x.fechar_grupo" : "vt.x.abrir_grupo")} onClick={() => setAbertas((s) => { const n = new Set(s); if (!n.delete(c.id)) n.add(c.id); return n; })}>{aberta ? "▾" : "▸"}</button>
-          <BotaoIc n={c.visible ? "olho" : "olho_fechado"} nome={t(c.visible ? "f.esconder" : "f.mostrar", { nome: c.name })} onClick={() => propriedade(c, { visible: !c.visible })} />
-          <BotaoIc n="cadeado" nome={`${t("vt.x.trancar")}: ${c.name}`} aria-pressed={c.locked} className={c.locked ? "" : "vetor-apagado"} onClick={() => propriedade(c, { locked: !c.locked })} />
+          <BotaoIc n={c.visible ? "olho" : "olho_fechado"} nome={t(c.visible ? "f.esconder" : "f.mostrar", { nome: nomeVisivel(t, c.name) })} onClick={() => propriedade(c, { visible: !c.visible })} />
+          <BotaoIc n="cadeado" nome={`${t("vt.x.trancar")}: ${nomeVisivel(t, c.name)}`} aria-pressed={c.locked} className={c.locked ? "" : "vetor-apagado"} onClick={() => propriedade(c, { locked: !c.locked })} />
           {c.color && <span className="vetor-cor-camada" style={{ background: c.color }} />}
           {nome?.id === c.id ? (
             <input autoFocus className="foto-nome cresce" aria-label={t("vt.x.nome")} value={nome.v} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNome({ id: c.id, v: e.target.value })} onBlur={() => { if (nome.v.trim() && nome.v !== c.name) propriedade(c, { name: nome.v.trim() }); setNome(null); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setNome(null); }} />
-          ) : <span className="foto-camada-nome">{c.name}</span>}
+          ) : <span className="foto-camada-nome">{nomeVisivel(t, c.name)}</span>}
         </div>
         {aberta && tem && <ul role="group">{filhos.map((f) => linha(f, nivel + 1))}{(c.childCount ?? 0) > filhos.length && <li className="mut vetor-mais-nos">{t("vt.g.mais_objectos", { n: c.childCount! - filhos.length })}</li>}</ul>}
       </li>

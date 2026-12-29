@@ -19,6 +19,13 @@ export function Tela() {
   const [cursor, setCursor] = useState("default");
   const [espaco, setEspaco] = useState(false);
   const arrasto = useRef<{ x: number; y: number } | null>(null);
+  const escrita = useRef<HTMLTextAreaElement>(null);
+  const aCompor = useRef(false);
+  const mandarEscrito = () => {
+    const texto = escrita.current!.value;
+    escrita.current!.value = "";
+    if (texto && vetorAgora().fase === "aberto") void escrever(texto);
+  };
   /** A meio de um arrasto que é da vista e não do desenho: rodar, ou aproximar puxando para os lados. */
   const daVista = useRef<{ tipo: "rodar" | "zoom"; x: number; y: number; de: Vista; angulo: number; andou: boolean } | null>(null);
   const baixo = useRef(false);
@@ -60,13 +67,21 @@ export function Tela() {
     for (const m of [...q.marcas, ...q.guias]) desenharMarca(g, m);
     setCursor(cursorDe(q.cursor));
     acompanhar();
+    // Um acento são duas teclas, e só um campo de texto a sério as junta numa letra: enquanto se escreve, o teclado é dele.
+    const foco = document.activeElement;
+    if (q.escreve && (foco === caixa.current || foco === document.body)) escrita.current!.focus({ preventScroll: true });
+    if (!q.escreve && foco === escrita.current) caixa.current!.focus({ preventScroll: true });
   }), []);
 
   useLayoutEffect(() => {
     const el = caixa.current!;
+    let canto: DOMRect | null = null;
     const medir = () => {
       const cor = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.slice(0, 3).map(Number) as [number, number, number] | undefined;
-      const v = vetorAgora().vista;
+      // A barra das opções cresce e encolhe com a ferramenta: a folha muda de tamanho, mas o desenho fica parado no ecrã.
+      const [antes, agora] = [canto, el.getBoundingClientRect()];
+      canto = agora;
+      const v = antes ? arrastada(vetorAgora().vista, antes.left - agora.left, antes.top - agora.top) : vetorAgora().vista;
       mudarMedida({ ...v, largura: Math.max(1, el.clientWidth), altura: Math.max(1, el.clientHeight), densidade: window.devicePixelRatio, fundo: cor ?? v.fundo });
     };
     medir();
@@ -96,7 +111,7 @@ export function Tela() {
   useEffect(() => {
     const tecla = (ev: KeyboardEvent) => {
       const alvo = ev.target as HTMLElement;
-      if (document.querySelector("dialog[open], [role=menu]") || alvo.closest?.("textarea, select, input:not([type=checkbox])")) return;
+      if (document.querySelector("dialog[open], [role=menu]") || alvo.closest?.("textarea:not(.vetor-escrita), select, input:not([type=checkbox])")) return;
       const naTela = caixa.current?.contains(alvo);
       if (!naTela && ["Enter", " ", "Tab"].includes(ev.key) && alvo.closest?.("button, input, [role=tab], a")) return; // são do botão
       const q = quadro.current?.q;
@@ -107,7 +122,10 @@ export function Tela() {
       };
       // AltGr chega como Ctrl e Alt juntos: num teclado português é escrever, não é um atalho.
       const letra = [...ev.key].length === 1 && (!(ev.ctrlKey || ev.metaKey) || ev.getModifierState("AltGraph"));
-      if (q?.escreve && letra) return isto(() => escrever(ev.key));
+      if (q?.escreve && (letra || ev.isComposing || ev.key === "Dead" || ev.key === "Process")) {
+        escrita.current!.focus({ preventScroll: true }); // a letra cai lá, já com o acento posto
+        return ev.stopImmediatePropagation();
+      }
       if (ev.key === " ") return isto(() => setEspaco(true));
       // A caixa que mostra a medida enquanto se desenha também se escreve.
       if (letra && /[\d.,+*/-]/.test(ev.key) && q?.guias.some((g) => g.k === "valores")) return isto(() => carregarTecla(ev.key, teclas(ev), true));
@@ -187,6 +205,10 @@ export function Tela() {
     >
       <canvas ref={fundo} />
       <canvas ref={cima} />
+      <textarea
+        ref={escrita} className="vetor-escrita" tabIndex={-1} aria-hidden="true" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        onInput={() => aCompor.current || mandarEscrito()} onCompositionStart={() => { aCompor.current = true; }} onCompositionEnd={() => { aCompor.current = false; mandarEscrito(); }}
+      />
     </div>
   );
 }

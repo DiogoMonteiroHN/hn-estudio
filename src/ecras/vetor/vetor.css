@@ -111,3 +111,5 @@
 @media (max-width: 1180px) { .vetor { grid-template-columns: 50px minmax(0, 1fr) 280px; } .vetor .foto-titulo { display: none; } }
 .vetor-tabela { display: grid; gap: 6px; font-size: 12px; }
 .vetor-tabela textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
+/* Apanha o que se escreve num texto do desenho; o texto vê-se no desenho. */
+.vetor-escrita { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
