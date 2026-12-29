@@ -31,7 +31,7 @@ before(async () => {
   await build({
     stdin: {
       resolveDir: join(raiz, "src/ecras/foto"),
-      contents: ["medidas", "geometria", "ferramentas", "mensagens", "entregar", "trabalho", "Curvas", "Camadas"].map((m) => `export * from "./${m}";`).join("\n") + '\nexport { traduzir } from "../../lingua/lingua";',
+      contents: ["medidas", "geometria", "ferramentas", "passos", "catalogo", "caminhos", "mensagens", "entregar", "trabalho", "Curvas", "Camadas"].map((m) => `export * from "./${m}";`).join("\n") + '\nexport * as mesa from "./mesa";\nexport { traduzir } from "../../lingua/lingua";',
     },
     bundle: true, format: "esm", platform: "node", outfile: saida, logLevel: "error", jsx: "automatic",
     define: { "import.meta.env": "{}" }, loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "dataurl" },
@@ -134,17 +134,26 @@ test("rodar deixa o centro parado e, com a tecla, anda de 15 em 15 graus", () =>
 });
 
 test("mover prende ao centro só quando está perto", () => {
-  assert.deepEqual(f.mover([0, 0, 100, 100], 447, 10, 1000, 1000, 6), { dx: 450, dy: 10, meioX: true, meioY: false });
-  assert.equal(f.mover([0, 0, 100, 100], 430, 10, 1000, 1000, 6).dx, 430);
+  const alvos = f.alvosDe(1000, 1000, {});
+  assert.deepEqual(f.mover([0, 0, 100, 100], 447, 30, alvos, 6), { dx: 450, dy: 30, x: [500], y: [] });
+  assert.equal(f.mover([0, 0, 100, 100], 430, 30, alvos, 6).dx, 430);
+  assert.deepEqual(f.mover([0, 0, 100, 100], 296, 30, f.alvosDe(1000, 1000, { guias: { v: [300], h: [] } }), 6).x, [300], "às guias também");
 });
 
-test("o recorte nunca sai da imagem e guarda a proporção", () => {
-  for (const pega of ["ce", "cd", "be", "bd"]) {
-    const [x, y, l, a] = f.novoRecorte([100, 100, 400, 500], pega, [0, 0], [-5000, 5000], 0.8, 1080, 1350);
-    assert.ok(x >= 0 && y >= 0 && x + l <= 1080 && y + a <= 1350, `${pega}: ${[x, y, l, a]}`);
-    assert.ok(Math.abs(l / a - 0.8) < 0.01, `${pega}: ${l}/${a}`);
+test("o recorte guarda a proporção e o canto oposto, direito ou rodado", () => {
+  const oposto: Record<string, string> = { ce: "bd", cd: "be", be: "cd", bd: "ce" };
+  for (const angulo of [0, 20]) {
+    const antes = { caixa: [100, 100, 400, 500], angulo };
+    const meio = (c: number[]) => [c[0] + c[2] / 2, c[1] + c[3] / 2];
+    const no = (r: any, k: string) => f.girar(f.cantos(r.caixa)[k], meio(r.caixa), r.angulo);
+    for (const pega of ["ce", "cd", "be", "bd"]) {
+      const r = f.novoRecorte(antes, pega, no(antes, pega), f.girar([pega.endsWith("e") ? 50 : 700, pega.startsWith("c") ? 20 : 800], [300, 350], angulo), 0.8);
+      assert.ok(Math.abs(r.caixa[2] / r.caixa[3] - 0.8) < 0.01, `${pega}: ${r.caixa}`);
+      const [x, y] = [no(antes, oposto[pega]), no(r, oposto[pega])];
+      assert.ok(Math.hypot(x[0] - y[0], x[1] - y[1]) < 2, `${pega} a ${angulo}°: ${x} passou a ${y}`);
+    }
   }
-  assert.deepEqual(f.novoRecorte([100, 100, 400, 500], "dentro", [0, 0], [-900, 9000], null, 1080, 1350), [0, 850, 400, 500]);
+  assert.deepEqual(f.novoRecorte({ caixa: [100, 100, 400, 500], angulo: 0 }, "dentro", [0, 0], [-30, 40], null).caixa, [70, 140, 400, 500]);
   assert.deepEqual(f.molduraDoRecorte(1600, 1200, 4 / 5), [320, 0, 960, 1200]);
 });
 
@@ -170,8 +179,11 @@ test("os pontos de uma curva não se cruzam nem se amontoam", () => {
   assert.deepEqual(f.porPonto(c, 50, 60), { curva: [[0, 0], [50, 60], [100, 100], [255, 255]], i: 1 });
 });
 
+/** O que a mesa junta para cada gesto, com as opções de origem da ferramenta. */
+const ctx = (ferramenta: string, d: any, activa: any, m: any = {}) => ({ doc: { mascaraRapida: false, ...d }, activa, v: { ...f.deBase(ferramenta), ...m.v }, frente: "#E60F7D", fundo: "#FFFFFF", dinamica: {}, alt: false, zoom: 1, angulo: 0, clonagem: { origem: [5, 5] }, ...m.c });
+
 test("pintar por cima de um texto abre uma camada; na máscara o pincel mostra e a borracha esconde", () => {
-  const passos = (ferramenta: string, d: any, c: any) => f.passosDoTraco(ferramenta, [[1, 1]], f.OPCOES, d, c, { origem: [5, 5] });
+  const passos = (ferramenta: string, d: any, c: any) => f.passosDoTraco(ferramenta, [[1, 1]], ctx(ferramenta, d, c));
   assert.deepEqual(passos("pincel", doc, camada(1)).map((p: any) => p.id), ["paint.stroke"]);
   assert.deepEqual(passos("pincel", doc, camada(1, { tipo: "texto" })).map((p: any) => p.id), ["layer.new.layer", "paint.stroke"]);
   const naMascara = { ...doc, alvoMascara: true };
@@ -281,8 +293,17 @@ test("se o novo se leu e não se conseguiu criar, volta-se a abrir o de antes, d
 });
 
 test("o texto novo tem o mesmo tamanho na imagem seja qual for a resolução do ficheiro", () => {
-  const pixeis = (ppp: number) => (f.passoDoTexto([0, 0], f.OPCOES, { ...doc, ppp }).params.size * ppp) / 72;
+  const pixeis = (ppp: number) => (f.passosDoTexto("texto", { ponto: [0, 0] }, ctx("texto", { ...doc, ppp }, null))[0].params.size * ppp) / 72;
   assert.equal(Math.round(pixeis(300)), Math.round(pixeis(72)));
+});
+
+test("cada tecla vai à ferramenta certa, e com Shift passa à seguinte do grupo", () => {
+  assert.equal(f.pelaTecla("b", false, "mover", {}), "pincel");
+  assert.equal(f.pelaTecla("b", false, "mover", { pincel: "lapis" }), "lapis", "volta-se à última do grupo");
+  assert.notEqual(f.pelaTecla("m", true, "sel_rect", {}), "sel_rect");
+  assert.equal(f.pelaTecla("ç", false, "mover", {}), null);
+  const f0 = f.BARRA.filter(Boolean).flatMap((g: string) => f.doGrupo(g));
+  assert.deepEqual([...f0].sort(), Object.keys(f.CATALOGO).sort(), "todas as ferramentas estão na barra, uma vez");
 });
 
 test("voltar a abrir a peça que já está aberta traz o destino que ela tem agora no Hub", async () => {
@@ -390,5 +411,5 @@ test("a lista das licenças é a das dependências de agora", () => {
 });
 
 test("o nome de quem fez o motor não aparece no ecrã", () => {
-  assert.doesNotMatch(readFileSync(join(raiz, "src/lingua/textos.ts"), "utf8"), /artcraft|photocraft/i);
+  assert.doesNotMatch(readFileSync(join(raiz, "src/lingua/textos.ts"), "utf8") + readFileSync(join(raiz, "src/lingua/textos-foto.ts"), "utf8"), /artcraft|photocraft/i);
 });

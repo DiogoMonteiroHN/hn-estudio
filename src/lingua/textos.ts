@@ -2,6 +2,8 @@
 // compilar enquanto faltar nas outras. `{nome}` é trocado por `t("…", { nome: … })`.
 // O que ainda não passou para aqui conta-se com `node scripts/textos-por-traduzir.mjs`.
 
+import { daFoto } from "./textos-foto.ts";
+
 export const PT = {
   "estudio": "Estúdio",
   "voltar": "Voltar ao Estúdio",
@@ -312,6 +314,7 @@ export const PT = {
   "f.ent.mudou": "A imagem mudou enquanto se preparava a entrega, por isso não seguiu. Carrega outra vez em «Entregar».",
   "f.ent.outra": "Ainda está a seguir «{nome}». Entregas esta a seguir.",
   "f.ent.falhou": "Não se conseguiu entregar.",
+  ...daFoto(0),
 } as const;
 
 export type Chave = keyof typeof PT;
@@ -621,6 +624,7 @@ const EN: Textos = {
   "f.ent.mudou": "The image changed while the delivery was being prepared, so it was not sent. Press “Deliver” again.",
   "f.ent.outra": "“{nome}” is still being delivered. You can deliver this one next.",
   "f.ent.falhou": "Delivery failed.",
+  ...daFoto(1),
 };
 
 const FR: Textos = {
@@ -927,6 +931,7 @@ const FR: Textos = {
   "f.ent.mudou": "L’image a changé pendant la préparation, donc elle n’est pas partie. Appuie encore sur « Livrer ».",
   "f.ent.outra": "« {nome} » est encore en cours d’envoi. Tu livreras celle-ci ensuite.",
   "f.ent.falhou": "La livraison a échoué.",
+  ...daFoto(2),
 };
 
 const IT: Textos = {
@@ -1233,6 +1238,7 @@ const IT: Textos = {
   "f.ent.mudou": "L’immagine è cambiata mentre si preparava la consegna, quindi non è partita. Premi di nuovo «Consegna».",
   "f.ent.outra": "«{nome}» è ancora in consegna. Questa la consegni dopo.",
   "f.ent.falhou": "La consegna non è riuscita.",
+  ...daFoto(3),
 };
 
 const ES: Textos = {
@@ -1539,6 +1545,7 @@ const ES: Textos = {
   "f.ent.mudou": "La imagen ha cambiado mientras se preparaba la entrega, así que no se ha enviado. Pulsa «Entregar» otra vez.",
   "f.ent.outra": "«{nome}» todavía se está entregando. Esta la entregas después.",
   "f.ent.falhou": "No se ha podido entregar.",
+  ...daFoto(4),
 };
 
 export const TEXTOS = { pt: PT as Textos, en: EN, fr: FR, it: IT, es: ES };

@@ -72,7 +72,12 @@ export const motor = {
   /** Os pesos que essa letra tem mesmo neste computador. */
   pesos: (familia: string) => pedir<{ pesos: number[] }>({ pedido: "fontes", familia }),
   tela: (x: number, y: number, l: number, a: number, f: number) => pixeis({ pedido: "tela", x, y, l, a, f }),
-  miniatura: (camada: number, lado: number) => pixeis({ pedido: "miniatura", camada, lado }),
+  miniatura: (camada: number, lado: number, mascara = false) => pixeis({ pedido: "miniatura", camada, lado, mascara }),
+  /** Quatro vezes 256 contagens: vermelho, verde, azul e luminosidade. */
+  histograma: () => pedir<number[][]>({ pedido: "histograma" }),
+  consultar: <T>(id: string, params: Record<string, unknown> = {}) => pedir<T>({ pedido: "consultar", id, params }),
+  /** Salta para um passo do histórico: 0 é o documento como se abriu. */
+  irPara: (passo: number) => pedir<Resposta>({ pedido: "ir_para", passo }),
   seleccao: (f: number) => pixeis({ pedido: "seleccao", f }),
   criar: (titulo: string, dados: DadosDoTrabalho) => naFila(() => chamar<Trabalho>("foto_criar", { titulo, dados })),
   guardar: (caminho: string, dados: DadosDoTrabalho) => naFila(() => chamar<{ revisao: number }>("foto_guardar", { caminho, dados })),

@@ -47,7 +47,7 @@ async fn a_parte<T: Send + 'static>(f: impl FnOnce() -> Resultado<T> + Send + 's
 }
 
 /// O que o ecrã pode mandar fazer ao motor directamente. Gravar o trabalho passa por `foto_guardar`, que sabe onde.
-const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "fazer", "colocar", "desfazer", "refazer", "exportar", "fontes", "fechar"];
+const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "fazer", "colocar", "desfazer", "refazer", "ir_para", "consultar", "histograma", "exportar", "fontes", "fechar"];
 const COM_PIXEIS: &[&str] = &["tela", "miniatura", "seleccao"];
 
 fn conferir(pedido: &Value, lista: &[&str]) -> Resultado<()> {

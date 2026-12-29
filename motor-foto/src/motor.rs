@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::avisos::{Erro, avisos};
 use crate::estado;
+use crate::permitidos::{CONSULTAS, PERMITIDOS, fala_de_ficheiros};
 
 /// A extensão dos nossos trabalhos de Foto.
 pub const EXTENSAO: &str = "hnfoto";
@@ -31,84 +32,12 @@ fn so(valor: Value) -> Feito {
     Ok(Resposta { valor, dados: Vec::new() })
 }
 
-/// Os comandos do motor que o ecrã pode mandar. Nenhum lê nem escreve ficheiros: abrir, colocar, gravar e exportar têm
-/// pedidos próprios, com as nossas regras.
-const PERMITIDOS: &[&str] = &[
-    "channel.target",
-    "edit.clear",
-    "edit.fill",
-    "edit.transform",
-    "edit.transform.flipHorizontal",
-    "edit.transform.flipVertical",
-    "edit.transform.rotate180",
-    "edit.transform.rotate90Ccw",
-    "edit.transform.rotate90Cw",
-    "image.canvasSize",
-    "image.crop",
-    "image.imageSize",
-    "image.imageRotation.90ccw",
-    "image.imageRotation.90cw",
-    "image.imageRotation.flipCanvasHorizontal",
-    "layer.createClippingMask",
-    "layer.delete",
-    "layer.duplicate",
-    "layer.fill.solidColor.set",
-    "layer.groupLayers",
-    "layer.layerMask.apply",
-    "layer.layerMask.delete",
-    "layer.layerMask.enabled",
-    "layer.layerMask.hideAll",
-    "layer.layerMask.revealAll",
-    "layer.layerMask.revealSelection",
-    "layer.mergeDown",
-    "layer.moveTo",
-    "layer.new.group",
-    "layer.new.layer",
-    "layer.new.layerFromBackground",
-    "layer.new.layerViaCopy",
-    "layer.newAdjustmentLayer.blackWhite",
-    "layer.newAdjustmentLayer.brightnessContrast",
-    "layer.newAdjustmentLayer.curves",
-    "layer.newAdjustmentLayer.hueSaturation",
-    "layer.newAdjustmentLayer.light",
-    "layer.newAdjustmentLayer.vibrance",
-    "layer.newFillLayer.solidColor",
-    "layer.newFilterLayer.blur.gaussianBlur",
-    "layer.newFilterLayer.sharpen.unsharpMask",
-    "layer.pickAt",
-    "layer.rasterize.layer",
-    "layer.releaseClippingMask",
-    "layer.select",
-    "layer.setAdjustment",
-    "layer.setFilterLayer",
-    "layer.setProps",
-    "layer.translate",
-    "layer.ungroupLayers",
-    "document.sampleColor",
-    "paint.cloneStamp",
-    "paint.spotHealing",
-    "paint.stroke",
-    "select.all",
-    "select.deselect",
-    "select.inverse",
-    "select.lasso",
-    "select.magicWand",
-    "select.modify.feather",
-    "select.rect",
-    "select.subject",
-    "shape.create",
-    "shape.edit",
-    "shape.info",
-    "type.create",
-    "type.edit",
-    "type.info",
-    "type.setStyle",
-];
-
 /// Um gesto de quem usa: pode ter sido mais do que um passo do motor, e desfaz-se de uma vez.
 struct Gesto {
     passos: usize,
     previa: Option<String>,
+    /// O nome dele na lista do histórico: uma chave dos textos do ecrã, que a diz na língua de quem está a usar.
+    nome: String,
 }
 
 pub struct Motor {
@@ -170,6 +99,9 @@ impl Motor {
             "colocar" => self.colocar(p),
             "desfazer" => self.andar(true),
             "refazer" => self.andar(false),
+            "ir_para" => self.ir_para(p),
+            "consultar" => self.consultar(p),
+            "histograma" => self.histograma(),
             "tela" => self.tela(p),
             "miniatura" => self.miniatura(p),
             "seleccao" => self.mapa_da_seleccao(p),
@@ -210,6 +142,11 @@ impl Motor {
         v["abertura"] = json!(self.abertura);
         v["podeDesfazer"] = json!(!self.feitos.is_empty());
         v["podeRefazer"] = json!(!self.refazer.is_empty());
+        // Do mais antigo ao mais recente, os feitos e depois os que se podem refazer.
+        v["historico"] = json!({
+            "nomes": self.feitos.iter().chain(self.refazer.iter().rev()).map(|g| g.nome.as_str()).collect::<Vec<_>>(),
+            "agora": self.feitos.len(),
+        });
         self.revisao_dita = revisao;
         so(json!({
             "estado": v,
@@ -345,12 +282,13 @@ impl Motor {
         let passos = p["passos"].as_array().filter(|a| !a.is_empty()).ok_or_else(|| Erro::novo("pedido_invalido", "falta «passos»"))?;
         for passo in passos {
             let id = texto(passo, "id")?;
-            if !PERMITIDOS.contains(&id) {
+            if !PERMITIDOS.contains(&id) || fala_de_ficheiros(&passo["params"]) {
                 return Err(Erro::novo("pedido_invalido", id));
             }
         }
         let passos = passos.clone();
-        self.gesto(p["previa"].as_str(), move |s| {
+        let nome = p["nome"].as_str().or_else(|| passos.last().and_then(|x| x["id"].as_str())).unwrap_or_default().to_owned();
+        self.gesto(p["previa"].as_str(), nome, move |s| {
             let mut resultado = Value::Null;
             for passo in &passos {
                 let params = if passo["params"].is_null() { json!({}) } else { passo["params"].clone() };
@@ -360,7 +298,7 @@ impl Motor {
         })
     }
 
-    fn gesto(&mut self, previa: Option<&str>, f: impl FnOnce(&mut Session) -> Result<Value, EngineError>) -> Feito {
+    fn gesto(&mut self, previa: Option<&str>, nome: String, f: impl FnOnce(&mut Session) -> Result<Value, EngineError>) -> Feito {
         let substitui = previa.is_some() && self.feitos.last().is_some_and(|g| g.previa.as_deref() == previa);
         if substitui && let Some(g) = self.feitos.pop() {
             self.recuar(g.passos);
@@ -371,7 +309,7 @@ impl Motor {
         match resultado {
             Ok(v) => {
                 if passos > 0 {
-                    self.feitos.push(Gesto { passos, previa: previa.map(str::to_owned) });
+                    self.feitos.push(Gesto { passos, previa: previa.map(str::to_owned), nome });
                     self.refazer.clear();
                 }
                 // O motor só guarda os últimos passos: o que já não consegue desfazer sai também daqui.
@@ -392,8 +330,50 @@ impl Motor {
         }
     }
 
+    /// Salta para um ponto do histórico: `n` é quantos gestos ficam feitos.
+    fn ir_para(&mut self, p: &Value) -> Feito {
+        self.doc()?;
+        let n = usize::try_from(inteiro(p, "passo")?).ok().filter(|n| *n <= self.feitos.len() + self.refazer.len()).ok_or_else(|| Erro::novo("pedido_invalido", "passo"))?;
+        while self.feitos.len() != n {
+            self.um_passo(self.feitos.len() > n);
+        }
+        self.dizer(Value::Null)
+    }
+
+    /// Perguntas ao motor que não mexem no documento: um caminho, os pincéis, onde fica o cursor num texto.
+    fn consultar(&mut self, p: &Value) -> Feito {
+        let id = texto(p, "id")?;
+        if !CONSULTAS.contains(&id) {
+            return Err(Erro::novo("pedido_invalido", id));
+        }
+        let params = if p["params"].is_null() { json!({}) } else { p["params"].clone() };
+        so(self.sessao.execute(id, params)?)
+    }
+
+    /// Quantos píxeis há de cada tom, do que se vê: 256 números por canal (vermelho, verde, azul, luminosidade).
+    fn histograma(&mut self) -> Feito {
+        let doc = self.doc()?.doc().clone();
+        // Uma imagem reduzida chega: conta-se a forma da curva, não os píxeis um a um.
+        let b = photocraft_compose::thumbnail_buffer(&doc, 512);
+        let imagem = self.sessao.color().canvas_display(&doc)?.to_rgba8(&b);
+        let mut h = vec![[0u32; 256]; 4];
+        for p in imagem.pixels.chunks_exact(4).filter(|p| p[3] > 0) {
+            for c in 0..3 {
+                h[c][usize::from(p[c])] += 1;
+            }
+            let luz = (u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114 + 500) / 1000;
+            h[3][luz as usize] += 1;
+        }
+        so(json!(h.iter().map(|c| c.to_vec()).collect::<Vec<_>>()))
+    }
+
     fn andar(&mut self, para_tras: bool) -> Feito {
         self.doc()?;
+        self.um_passo(para_tras);
+        self.dizer(Value::Null)
+    }
+
+    fn um_passo(&mut self, para_tras: bool) {
         let (de, para) = if para_tras { (&mut self.feitos, &mut self.refazer) } else { (&mut self.refazer, &mut self.feitos) };
         if let Some(mut g) = de.pop() {
             g.previa = None;
@@ -405,7 +385,6 @@ impl Motor {
                 }
             }
         }
-        self.dizer(Value::Null)
     }
 
     /// Põe uma imagem do disco como camada nova, dentro do documento e centrada.
@@ -424,7 +403,7 @@ impl Motor {
             params["center"] = p["centro"].clone();
         }
         let nome = p["nome"].clone();
-        self.gesto(None, move |s| {
+        self.gesto(None, "file.placeEmbedded".into(), move |s| {
             let v = s.execute("file.placeEmbedded", params)?;
             if nome.is_string() {
                 s.execute("layer.setProps", json!({"name": nome}))?;
@@ -453,6 +432,11 @@ impl Motor {
     fn miniatura(&mut self, p: &Value) -> Feito {
         let lado = u32::try_from(inteiro(p, "lado")?).unwrap_or(0).clamp(8, 512);
         let mut doc = Document::clone(self.doc()?.doc());
+        if let Some(id) = p["camada"].as_u64()
+            && p["mascara"].as_bool() == Some(true)
+        {
+            return self.miniatura_da_mascara(&doc, LayerId(id), lado);
+        }
         if let Some(id) = p["camada"].as_u64() {
             // Só essa camada, inteira e sem o que a rodeia: um documento com ela sozinha.
             let mut l = doc.layer(LayerId(id)).ok_or(EngineError::NoLayer(LayerId(id)))?.clone();
@@ -465,6 +449,24 @@ impl Motor {
         let b = photocraft_compose::thumbnail_buffer(&doc, lado);
         let imagem = self.sessao.color().canvas_display(&doc)?.to_rgba8(&b);
         Ok(Resposta { valor: json!({"largura": imagem.width, "altura": imagem.height}), dados: imagem.pixels })
+    }
+
+    /// A máscara de uma camada, do tamanho do documento, em cinzentos.
+    fn miniatura_da_mascara(&self, doc: &Document, id: LayerId, lado: u32) -> Feito {
+        let l = doc.layer(id).ok_or(EngineError::NoLayer(id))?;
+        let m = l.mask.as_ref().ok_or_else(|| Erro::novo("sem_camada", ""))?;
+        let (dl, da) = (doc.size.width.max(1), doc.size.height.max(1));
+        let e = f64::from(lado) / f64::from(dl.max(da));
+        let (l, a) = (((f64::from(dl) * e) as u32).max(1), ((f64::from(da) * e) as u32).max(1));
+        let mut dados = Vec::with_capacity(l as usize * a as usize * 4);
+        for y in 0..a {
+            for x in 0..l {
+                let em = |v: u32, de: u32, para: u32| ((f64::from(v) + 0.5) * f64::from(para) / f64::from(de)) as i32;
+                let v = (m.surface.sample_channel(em(x, l, dl), em(y, a, da), 0).clamp(0.0, 1.0) * 255.0) as u8;
+                dados.extend_from_slice(&[v, v, v, 255]);
+            }
+        }
+        Ok(Resposta { valor: json!({"largura": l, "altura": a}), dados })
     }
 
     /// A selecção reduzida `f` vezes, um byte por píxel (0 fora, 255 dentro).

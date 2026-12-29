@@ -2,60 +2,100 @@
 // Só se pede o que se vê e o que mudou. O resto da imagem vem depois, quando não há mais nada a fazer.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ponteiro } from "react";
 import { useLingua } from "../../lingua/lingua";
+import type { Chave } from "../../lingua/textos";
 import { GuiaZonaSegura } from "../base/GuiaZonaSegura";
-import { DE_TRACO, passoDaForma, passoDaSeleccao, passoDoTexto, passosDoTraco, type Clonagem, type Ferramenta, type Modo, type Opcoes } from "./ferramentas";
-import { aplicar, cantos, encontrar, esticar, juntar, maisUmPonto, mover, novoRecorte, raizes, rectangulo, rodar, todas, type Matriz, type Pega, type Ponto } from "./geometria";
+import { CATALOGO, type Ferramenta } from "./catalogo";
+import { curvar, bicos, dentroDoTroco, desenho, ladoPerto, manipuloPerto, no, noPerto, simplificar, type Caminho, type No } from "./caminhos";
+import { alvosDe, anguloDaLinha, anguloDe, cantos, encaixarPonto, encontrar, esticar, girar, juntar, maisUmPonto, meioDe, mexerNaMalha, mexerNoQuadro, mover, novoRecorte, quadroDe, raizes, rectangulo, rodar, rodarQuadro, todas, type Alvos, type Pega, type Ponto, type Quadro, type Recorte } from "./geometria";
 import { QUADRADO, quadrados, reducao } from "./medidas";
+import { contexto, mesaAgora, mudarMesa, mudarTransformacao, proporcaoDe, useMesa, valoresDe, type Transformacao } from "./mesa";
 import { motor } from "./motor";
-import type { Camada, Documento, Limites } from "./tipos";
+import { Notas } from "./Notas";
+import { contornoDoGesto, passoDaSeleccao, passoDoCaminho, passoDoRemendo, passosDaArea, passosDaForma, passosDoCaminhoAcabado, passosDoClique, passosDoDegrade, passosDoTexto, passosDoTraco, naMascara, type Clonagem, type Contexto, type Degrade, type Modo } from "./passos";
+import { PorCima, type Vivo } from "./PorCima";
+import { Reguas } from "./Reguas";
+import type { Camada, Documento, Limites, Passo } from "./tipos";
 import { esperarPrevia, fazer, fotoAgora, ligarTela, novoGesto, previa, telaFalhou, type Dano } from "./trabalho";
 
-type Gesto =
+type Accao =
   | { tipo: "arrastar_vista"; x: number; y: number; sl: number; st: number }
-  | { tipo: "mover"; de: Ponto; chave: string; caixa: Limites | null; pronto: Promise<unknown>; mexeu: boolean; ate?: { dx: number; dy: number; livre: boolean } }
+  | { tipo: "rodar_vista"; de: number; antes: number }
+  | { tipo: "zoom"; x: number; y: number; z: number; mexeu: boolean; alt: boolean }
+  | { tipo: "mover"; de: Ponto; chave: string; caixa: Limites | null; alvos: Alvos; pronto: Promise<unknown>; mexeu: boolean; antes: Passo[]; seleccao: boolean; preso: boolean; ate?: { dx: number; dy: number; livre: boolean } }
   | { tipo: "esticar"; pega: Pega; caixa: Limites; chave: string }
   | { tipo: "rodar"; de: Ponto; caixa: Limites; chave: string }
-  | { tipo: "traco"; pontos: number[][] }
-  | { tipo: "area"; de: Ponto; modo: Modo }
+  | { tipo: "traco"; pontos: number[][]; c: Contexto | null; modo: Modo; chave: string; eixo: 0 | 1 | null; ligado: boolean; vivo: boolean; alt: boolean }
+  | { tipo: "area"; de: Ponto; ate: Ponto; caixa: Limites; modo: Modo; preso: { shift: boolean; alt: boolean }; chave: string; vivo: boolean; mostrou: boolean }
   | { tipo: "laco"; pontos: Ponto[]; modo: Modo }
-  | { tipo: "recorte"; pega: Pega | "dentro"; caixa: Limites; de: Ponto };
+  | { tipo: "seleccao"; de: Ponto; ate: Ponto; remendo: boolean; mexeu: boolean }
+  | { tipo: "recorte"; pega: Pega | "dentro" | "rodar"; antes: Recorte; de: Ponto }
+  | { tipo: "endireitar"; de: Ponto; ate: Ponto }
+  | { tipo: "perspectiva"; canto: number | null; antes: Quadro; de: Ponto }
+  | { tipo: "transformar"; pega: Pega | "dentro" | "rodar" | number; antes: Transformacao; de: Ponto }
+  | { tipo: "caneta"; base: Caminho; sub: number; de: Ponto; fecha: boolean; chave: string; novo: Caminho }
+  | { tipo: "nos"; de: Ponto; chave: string; passo: ((p: Ponto, alt: boolean) => Passo) | null; mexeu: boolean; clique: (() => Passo) | null; area: boolean }
+  | { tipo: "guia"; deitada: boolean; indice: number; em: number };
 
-/** O que se desenha por cima da imagem enquanto o gesto dura. */
-type Vivo = { matriz?: Matriz; caixa?: Limites | null; pontos?: number[][]; de?: Ponto; ate?: Ponto; meioX?: boolean; meioY?: boolean } | null;
-
-const PEGAS: Pega[] = ["ce", "cd", "be", "bd"];
 export const ZOOM_MIN = 0.03;
-export const ZOOM_MAX = 16;
+export const ZOOM_MAX = 32;
+/** Acima disto (em milissegundos por imagem) deixa de se ver o resultado enquanto se arrasta: vê-se por onde se passa. */
+const DEMORADO = 160;
 
 export interface ComandosDaTela {
   aproximar: (vezes: number) => void;
   ajustar: () => void;
   igual: () => void;
+  /** Enter e Esc com um contorno ou um caminho a meio. Dizem se havia alguma coisa. */
+  acabar: () => boolean;
+  largar: () => boolean;
+  /** Apaga o último ponto do contorno, ou os nós escolhidos do caminho. */
+  apagar: () => boolean;
+  /** O caminho que se vê: o de trabalho, ou o da forma escolhida. */
+  caminho: () => { nome: "work" | "layer"; caminho: Caminho } | null;
 }
 
 export function Tela({
-  doc, ferramenta, op, mudarOp, zona, recorte, mudarRecorte, aoEscolherTexto, comandos, aoMudarZoom, avisar,
+  doc, zona, aoEscolherTexto, comandos, aoMudarZoom, avisar, degrade, nota, mudarNota,
 }: {
   doc: Documento;
-  ferramenta: Ferramenta;
-  op: Opcoes;
-  mudarOp: (m: Partial<Opcoes>) => void;
   zona: boolean;
-  recorte: Limites | null;
-  mudarRecorte: (r: Limites) => void;
   aoEscolherTexto: () => void;
   comandos: { current: ComandosDaTela | null };
   aoMudarZoom: (z: number) => void;
-  avisar: (chave: "f.clonar.escolhe") => void;
+  avisar: (chave: Chave) => void;
+  degrade: Degrade | null;
+  nota: number | null;
+  mudarNota: (i: number | null) => void;
 }) {
   const { t } = useLingua();
+  const mesa = useMesa();
+  const { ferramenta } = mesa;
+  const def = CATALOGO[ferramenta];
+  const v = valoresDe(ferramenta);
   const janela = useRef<HTMLDivElement>(null);
+  const folha = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const contorno = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(0);
   const zoomRef = useRef(0);
   const ancora = useRef<{ p: Ponto; x: number; y: number } | null>(null);
   const { largura, altura } = doc;
+
+  // ── Do ecrã ao documento ──
+  // A folha pode estar rodada: o que não muda ao rodar é o centro.
+  const noDocumento = useCallback((e: { clientX: number; clientY: number }): Ponto => {
+    const r = (folha.current as HTMLDivElement).getBoundingClientRect();
+    const d = fotoAgora().doc ?? { largura: 0, altura: 0 };
+    const z = zoomRef.current || 1;
+    const [x, y] = girar([(e.clientX - r.left - r.width / 2) / z, (e.clientY - r.top - r.height / 2) / z], [0, 0], -mesaAgora().angulo);
+    return [x + d.largura / 2, y + d.altura / 2];
+  }, []);
+  const noEcra = useCallback((p: Ponto): Ponto => {
+    const r = (folha.current as HTMLDivElement).getBoundingClientRect();
+    const d = fotoAgora().doc ?? { largura: 0, altura: 0 };
+    const [x, y] = girar([(p[0] - d.largura / 2) * zoomRef.current, (p[1] - d.altura / 2) * zoomRef.current], [0, 0], mesaAgora().angulo);
+    return [x + r.left + r.width / 2, y + r.top + r.height / 2];
+  }, []);
 
   // ── Aproximar e afastar ──
   const mudarZoom = useCallback((z: number, onde?: { x: number; y: number }) => {
@@ -65,12 +105,11 @@ export function Tela({
     const novo = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
     const r = j.getBoundingClientRect();
     const { x, y } = onde ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    const rc = c.getBoundingClientRect();
-    if (zoomRef.current) ancora.current = { p: [(x - rc.left) / zoomRef.current, (y - rc.top) / zoomRef.current], x, y };
+    if (zoomRef.current) ancora.current = { p: noDocumento({ clientX: x, clientY: y }), x, y };
     zoomRef.current = novo;
     setZoom(novo);
     aoMudarZoom(novo);
-  }, [aoMudarZoom]);
+  }, [aoMudarZoom, noDocumento]);
   const ajustar = useCallback(() => {
     const j = janela.current;
     if (!j) return;
@@ -80,19 +119,17 @@ export function Tela({
     mudarZoom(Math.min(z, 1));
   }, [largura, altura, mudarZoom]);
   useLayoutEffect(ajustar, [ajustar]); // abre ajustada, e volta a ajustar quando a medida muda
-  comandos.current = { aproximar: (v) => mudarZoom(zoomRef.current * v), ajustar, igual: () => mudarZoom(1 / window.devicePixelRatio) };
 
   useLayoutEffect(() => {
     // O ponto que estava debaixo do rato continua debaixo do rato.
     const a = ancora.current;
     const j = janela.current;
-    const c = canvas.current;
-    if (!a || !j || !c) return;
+    if (!a || !j || !folha.current) return;
     ancora.current = null;
-    const rc = c.getBoundingClientRect();
-    j.scrollLeft += rc.left + a.p[0] * zoom - a.x;
-    j.scrollTop += rc.top + a.p[1] * zoom - a.y;
-  }, [zoom]);
+    const [x, y] = noEcra(a.p);
+    j.scrollLeft += x - a.x;
+    j.scrollTop += y - a.y;
+  }, [zoom, noEcra]);
 
   // ── Os quadrados ──
   const velhos = useRef(new Set<string>());
@@ -142,12 +179,12 @@ export function Tela({
     const c = canvas.current;
     const j = janela.current;
     if (!c || !j || !zoomRef.current) return [];
-    const [rc, rj] = [c.getBoundingClientRect(), j.getBoundingClientRect()];
-    const z = zoomRef.current;
+    const r = j.getBoundingClientRect();
     const { l, a, f } = forma.current;
-    const v = quadrados([(rj.left - rc.left) / z, (rj.top - rc.top) / z, (rj.right - rc.left) / z, (rj.bottom - rc.top) / z], f, l, a).map(String);
-    return v.filter((k) => velhos.current.has(k));
-  }, []);
+    const q = [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]].map(([clientX, clientY]) => noDocumento({ clientX, clientY }));
+    const [x, y] = [q.map((p) => p[0]), q.map((p) => p[1])];
+    return quadrados([Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], f, l, a).map(String).filter((k) => velhos.current.has(k));
+  }, [noDocumento]);
 
   const relogioDoResto = useRef<ReturnType<typeof setTimeout>>();
   const acabar = useCallback(async () => {
@@ -195,7 +232,7 @@ export function Tela({
   }, [refazer]);
   useEffect(() => {
     if (zoom && preparar()) void acabar();
-  }, [zoom, preparar, acabar]);
+  }, [zoom, mesa.angulo, preparar, acabar]);
   useEffect(() => {
     const j = janela.current;
     if (!j) return;
@@ -219,17 +256,28 @@ export function Tela({
   // ── O contorno da selecção ──
   const temSeleccao = doc.seleccao !== null;
   const { revisao } = doc;
+  /** A selecção, reduzida `f` vezes: serve para saber se um clique caiu dentro dela. */
+  const mapa = useRef<{ f: number; l: number; a: number; m: Uint8ClampedArray } | null>(null);
+  const dentroDaSeleccao = ([x, y]: Ponto) => {
+    const s = mapa.current;
+    if (!doc.seleccao || !s) return false;
+    const [i, j] = [Math.floor(x / s.f), Math.floor(y / s.f)];
+    return i >= 0 && j >= 0 && i < s.l && j < s.a && s.m[j * s.l + i] > 127;
+  };
   useEffect(() => {
     const c = contorno.current;
     if (!c) return;
     if (!temSeleccao) {
       c.width = 0;
+      mapa.current = null;
       return;
     }
     let vivo = true;
     const espera = setTimeout(() => {
-      motor.seleccao(reducao(zoomRef.current || 1, 1, Math.max(largura, altura))).then((m) => {
+      const f = reducao(zoomRef.current || 1, 1, Math.max(largura, altura));
+      motor.seleccao(f).then((m) => {
         if (!vivo || !m.largura) return;
+        mapa.current = { f, l: m.largura, a: m.altura, m: m.pixeis };
         c.width = m.largura;
         c.height = m.altura;
         const img = new ImageData(m.largura, m.altura);
@@ -249,15 +297,74 @@ export function Tela({
     };
   }, [temSeleccao, revisao, zoom, largura, altura]);
 
+  // ── O caminho à vista ──
+  const activa = encontrar(doc.camadas, doc.activa);
+  const mexeEmCaminhos = def.grupo === "caneta" || def.grupo === "caminho" || mesa.transformar?.que === "caminho";
+  const alvoDoCaminho = doc.caminhoDeTrabalho ? "work" as const : mexeEmCaminhos && activa?.tipo === "forma" ? "layer" as const : null;
+  const verCaminho = alvoDoCaminho !== null && (mexeEmCaminhos || def.grupo === "texto" || def.grupo === "forma");
+  const [caminho, setCaminho] = useState<{ nome: "work" | "layer"; caminho: Caminho } | null>(null);
+  /** O mesmo, sem esperar pelo ecrã: dois cliques seguidos da caneta contam os dois. */
+  const caminhoRef = useRef(caminho);
+  const mostrarCaminho = (c: typeof caminho) => {
+    caminhoRef.current = c;
+    setCaminho(c);
+  };
+  const [nos, setNos] = useState<[number, number][]>([]);
+  /** O troço que a caneta tem a meio. */
+  const aberto = useRef<number | null>(null);
+  const cantosDaCurva = useRef(new Set<number>());
+  useEffect(() => {
+    if (!verCaminho || !alvoDoCaminho) {
+      mostrarCaminho(null);
+      setNos([]);
+      aberto.current = null;
+      return;
+    }
+    let vivoAinda = true;
+    motor.consultar<{ path: Caminho }>("path.info", { name: alvoDoCaminho }).then((r) => vivoAinda && gesto.current?.tipo !== "caneta" && mostrarCaminho({ nome: alvoDoCaminho, caminho: r.path }), () => vivoAinda && mostrarCaminho(null));
+    return () => { vivoAinda = false; };
+  }, [verCaminho, alvoDoCaminho, revisao, doc.activa]);
+  // O primeiro clique da caneta cria o caminho de trabalho: isso não é mudar de caminho, é continuá-lo.
+  const daForma = alvoDoCaminho === "layer";
+  useEffect(() => {
+    setNos([]);
+    aberto.current = null;
+    cantosDaCurva.current.clear();
+  }, [ferramenta, doc.activa]);
+  useEffect(() => { if (daForma) { setNos([]); aberto.current = null; } }, [daForma]);
+
+  // ── Os pontos de medir ──
+  const [medidos, setMedidos] = useState<Ponto[]>([]);
+  useEffect(() => {
+    if (ferramenta !== "amostrador") return setMedidos([]);
+    let vivoAinda = true;
+    motor.consultar<{ samplers: { position: Ponto }[] }>("view.colorSamplers.list", { size: Number(v.lado) }).then((r) => vivoAinda && setMedidos(r.samplers.map((s) => s.position)), () => undefined);
+    return () => { vivoAinda = false; };
+  }, [ferramenta, revisao, v.lado]);
+
   // ── O rato ──
-  const gesto = useRef<Gesto | null>(null);
+  const gesto = useRef<Accao | null>(null);
   /** O gesto anterior ainda por acabar: o seguinte só vê as camadas depois dele, senão não conhecia a que ele criou. */
   const gestoAnterior = useRef<Promise<unknown>>(Promise.resolve());
-  const [vivo, setVivo] = useState<Vivo>(null);
+  const [vivo, setVivo] = useState<Vivo | null>(null);
   const [cursor, setCursor] = useState<Ponto | null>(null);
   const [espaco, setEspaco] = useState(false);
   const clonagem = useRef<Clonagem>({});
-  const [origemDoClone, setOrigemDoClone] = useState<Ponto | null>(null);
+  const [origem, setOrigem] = useState<Ponto | null>(null);
+  /** Onde acabou o último traço: Shift e carregar liga até aqui. */
+  const ultimo = useRef<{ abertura: string; p: number[] } | null>(null);
+  /** O contorno que se está a fazer ponto a ponto. */
+  const [rascunho, setRascunho] = useState<Ponto[]>([]);
+  const rascunhoRef = useRef<{ pontos: Ponto[]; modo: Modo }>({ pontos: [], modo: "replace" });
+  const mudarRascunho = (pontos: Ponto[], modo = rascunhoRef.current.modo) => {
+    rascunhoRef.current = { pontos, modo };
+    setRascunho(pontos);
+  };
+  useEffect(() => mudarRascunho([]), [ferramenta]);
+  useEffect(() => {
+    clonagem.current = {};
+    setOrigem(null);
+  }, [doc.abertura]);
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.code !== "Space" || (e.target as HTMLElement).closest?.("input, textarea, select, button")) return;
@@ -272,17 +379,167 @@ export function Tela({
     };
   }, []);
 
-  const activa = encontrar(doc.camadas, doc.activa);
   /** Um grupo não traz limites do motor: são os das camadas que se vêem dentro dele. */
-  const limitesDe = (c: Camada): Limites | null => (!c.visivel ? null : c.filhas ? juntar(c.filhas.map(limitesDe)) : c.limites);
+  const limitesDe = (c: Camada): Limites | null => (!c.visivel ? null : c.prancheta ?? (c.filhas ? juntar(c.filhas.map(limitesDe)) : c.limites));
   const caixaDe = (d: Documento) => juntar(raizes(d.camadas, d.seleccionadas).map((c) => (c.trancada ? null : limitesDe(c))));
-  const caixa = ferramenta === "mover" ? caixaDe(doc) : null;
-
-  const noDocumento = (e: { clientX: number; clientY: number }): Ponto => {
-    const r = (canvas.current as HTMLCanvasElement).getBoundingClientRect();
-    return [(e.clientX - r.left) / zoomRef.current, (e.clientY - r.top) / zoomRef.current];
+  const caixa = ferramenta === "mover" && v.caixa !== false ? caixaDe(doc) : null;
+  const comPressao = (e: Ponteiro, [x, y]: Ponto) => (e.pointerType === "pen" ? [x, y, Math.max(0.05, e.pressure), e.tiltX, e.tiltY] : [x, y]);
+  const perto = () => 7 / zoomRef.current;
+  const alvosDoDocumento = (d: Documento, foraEstas: number[]): Alvos => alvosDe(d.largura, d.altura, {
+    guias: mesa.guias ? d.guias : undefined, grelha: mesa.grelha ? mesa.passoDaGrelha : undefined,
+    caixas: [...todas(d.camadas)].filter((c) => c.visivel && !c.fundo && !c.filhas && c.limites && !foraEstas.includes(c.id)).slice(0, 60).map((c) => c.limites!),
+  });
+  const encaixar = (p: Ponto, e: { ctrlKey: boolean }) => encaixarPonto(p, alvosDoDocumento(doc, []), mesa.encaixe && !e.ctrlKey ? 6 / zoomRef.current : 0);
+  /** O ponto preso a múltiplos de 45 graus de `de`. */
+  const aos45 = (de: Ponto, p: Ponto): Ponto => {
+    const g = (Math.round(anguloDe(de, p) / 45) * Math.PI) / 4;
+    const d = (p[0] - de[0]) * Math.cos(g) + (p[1] - de[1]) * Math.sin(g);
+    return [de[0] + Math.cos(g) * d, de[1] + Math.sin(g) * d];
   };
-  const comPressao = (e: Ponteiro, [x, y]: Ponto) => (e.pointerType === "pen" ? [x, y, Math.max(0.05, e.pressure)] : [x, y]);
+  const emFila = <T,>(f: () => Promise<T>): Promise<T> => {
+    const r = gestoAnterior.current.then(f);
+    gestoAnterior.current = r.catch(() => undefined);
+    return r;
+  };
+  const contextoAgora = (alt = false): Contexto => contexto(fotoAgora().doc ?? doc, { alt, zoom: zoomRef.current, clonagem: clonagem.current });
+  const soEmPixeis = () => {
+    const d = fotoAgora().doc ?? doc;
+    const a = encontrar(d.camadas, d.activa);
+    if (!def.sobrePixeis || a?.tipo === "pixeis" || d.mascaraRapida || naMascara({ doc: d, activa: a })) return true;
+    avisar(a ? "f.so_pixeis" : "f.sem_camada");
+    return false;
+  };
+  async function colher(p: Ponto, paraOFundo: boolean) {
+    const o = valoresDe("conta_gotas");
+    const c = await motor.consultar<number[] | null>("document.sampleColor", { x: p[0], y: p[1], size: Number(o.lado), sampleLayer: o.amostra }).catch(() => null);
+    if (c && c[3] > 0) mudarMesa({ [paraOFundo ? "fundo" : "frente"]: `#${c.slice(0, 3).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, "0")).join("")}`.toUpperCase() });
+  }
+  /** Como se junta à selecção que já há: as teclas valem mais do que o que está escolhido em cima. */
+  const modoDe = (e: { shiftKey: boolean; altKey: boolean }): Modo => {
+    const base = (v.juntar as Modo | undefined) ?? "replace";
+    if (ferramenta === "sel_rapida" || ferramenta === "sel_pincel") return e.altKey ? "subtract" : e.shiftKey ? "add" : base;
+    if (!doc.seleccao) return base === "add" ? "add" : "replace";
+    return e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : base;
+  };
+  /** O caminho com um troço mudado ou acrescentado. */
+  const comTroco = (c: Caminho, sub: number, knots: No[], closed: boolean): Caminho => ({ ...c, subpaths: sub < c.subpaths.length ? c.subpaths.map((s, i) => (i === sub ? { ...s, knots, closed } : s)) : [...c.subpaths, { knots, closed }] });
+
+  function baixarCaneta(p0: Ponto, e: Ponteiro) {
+    const base: Caminho = caminhoRef.current?.nome === "work" ? caminhoRef.current.caminho : { subpaths: [] };
+    const curva = ferramenta === "caneta_curva";
+    const sub = aberto.current;
+    if (sub === null) {
+      const n = noPerto(base, p0, perto());
+      if (n) {
+        const s = base.subpaths[n[0]];
+        if (!s.closed && n[1] === s.knots.length - 1) return void (aberto.current = n[0]); // continua o que ficou por fechar
+        if (curva) return void (gesto.current = { tipo: "nos", de: p0, chave: novoGesto("caneta"), mexeu: false, clique: null, area: false, passo: (p) => ({ id: "path.moveAnchors", params: { name: "work", anchors: [n], move: [p[0] - p0[0], p[1] - p0[1]], curvature: true } }) });
+        return void emFila(() => fazer({ id: "path.deleteAnchor", params: { name: "work", subpath: n[0], knot: n[1] } }));
+      }
+      const l = ladoPerto(base, p0, perto());
+      if (l) return void emFila(() => fazer({ id: "path.addAnchor", params: { name: "work", subpath: l.sub, knot: l.no, t: Math.min(0.98, Math.max(0.02, l.t)) } }));
+      cantosDaCurva.current.clear();
+    }
+    const i = sub ?? base.subpaths.length;
+    const antes = base.subpaths[i]?.knots ?? [];
+    const fecha = antes.length > 1 && Math.hypot(antes[0].anchor[0] - p0[0], antes[0].anchor[1] - p0[1]) <= perto();
+    const p = fecha ? antes[0].anchor : e.shiftKey && antes.length ? aos45(antes[antes.length - 1].anchor, p0) : encaixar(p0, e).p;
+    if (curva && e.altKey) cantosDaCurva.current.add(antes.length);
+    const knots = curva ? curvar([...antes.map((k) => k.anchor), ...(fecha ? [] : [p])], fecha, cantosDaCurva.current) : fecha ? antes : [...antes, no(p)];
+    const novo = comTroco(base, i, knots, fecha);
+    gesto.current = { tipo: "caneta", base, sub: i, de: p, fecha, chave: novoGesto("caneta"), novo };
+    aberto.current = fecha ? null : i;
+    mostrarCaminho({ nome: "work", caminho: novo });
+    if (!curva) setNos([[i, fecha ? 0 : knots.length - 1]]);
+  }
+
+  function baixarNos(p: Ponto, e: Ponteiro) {
+    const alvo = caminhoRef.current;
+    if (!alvo) return avisar("f.sem_caminho");
+    const { nome: name, caminho: c } = alvo;
+    const g = (passo: ((p: Ponto, alt: boolean) => Passo) | null, clique: (() => Passo) | null = null, area = false) => void (gesto.current = { tipo: "nos", de: p, chave: novoGesto("nos"), passo, mexeu: false, clique, area });
+    const n = noPerto(c, p, perto());
+    const m = manipuloPerto(c, nos, p, perto());
+    const l = ladoPerto(c, p, perto());
+    const levarNos = (anchors: [number, number][]) => (q: Ponto): Passo => ({ id: "path.moveAnchors", params: { name, anchors, move: [q[0] - p[0], q[1] - p[1]] } });
+    switch (ferramenta) {
+      case "ancora_mais":
+        if (l) g(null, () => ({ id: "path.addAnchor", params: { name, subpath: l.sub, knot: l.no, t: Math.min(0.98, Math.max(0.02, l.t)) } }));
+        return;
+      case "ancora_menos":
+        if (n) g(null, () => ({ id: "path.deleteAnchor", params: { name, subpath: n[0], knot: n[1] } }));
+        return;
+      case "ancora_converter":
+        if (m) return g((q) => ({ id: "path.moveHandle", params: { name, subpath: m.sub, knot: m.no, handle: m.lado, to: q, independent: true } }));
+        if (n) {
+          setNos([n]);
+          g((q) => ({ id: "path.convertPoint", params: { name, subpath: n[0], knot: n[1], out: q } }), () => ({ id: "path.convertPoint", params: { name, subpath: n[0], knot: n[1] } }));
+        }
+        return;
+      case "sel_caminho": {
+        const s = l?.sub ?? c.subpaths.findIndex((t) => dentroDoTroco(t, p));
+        if (s < 0) return e.shiftKey ? undefined : setNos([]);
+        const destes = c.subpaths[s].knots.map((_, i): [number, number] => [s, i]);
+        const ja = nos.some(([a]) => a === s);
+        const novos = ja ? nos : e.shiftKey ? [...nos, ...destes] : destes;
+        setNos(novos);
+        return g(levarNos(novos));
+      }
+      default: {
+        if (m) return g((q, alt) => ({ id: "path.moveHandle", params: { name, subpath: m.sub, knot: m.no, handle: m.lado, to: q, independent: alt } }));
+        if (n) {
+          const ja = nos.some(([a, b]) => a === n[0] && b === n[1]);
+          const novos = ja ? nos : e.shiftKey ? [...nos, n] : [n];
+          setNos(novos);
+          return g(levarNos(novos));
+        }
+        if (l) {
+          setNos([[l.sub, l.no], [l.sub, (l.no + 1) % c.subpaths[l.sub].knots.length]]);
+          return g((q) => ({ id: "path.bendSegment", params: { name, subpath: l.sub, knot: l.no, t: l.t, move: [q[0] - p[0], q[1] - p[1]] } }));
+        }
+        if (!e.shiftKey) setNos([]);
+        g(null, null, true);
+      }
+    }
+  }
+
+  function baixarMover(p: Ponto, pega: string | null, e: Ponteiro) {
+    if (pega && pega !== "dentro" && caixa) {
+      gesto.current = pega === "rodar" ? { tipo: "rodar", de: p, caixa, chave: novoGesto("rodar") } : { tipo: "esticar", pega: pega as Pega, caixa, chave: novoGesto("esticar") };
+      return;
+    }
+    if (mesa.guias) for (const [deitada, lista, x] of [[true, doc.guias.h, p[1]], [false, doc.guias.v, p[0]]] as const) {
+      const indice = lista.findIndex((q) => Math.abs(q - x) * zoomRef.current <= 4);
+      if (indice >= 0) return void (gesto.current = { tipo: "guia", deitada, indice, em: lista[indice] });
+    }
+    const naSeleccao = dentroDaSeleccao(p) && activa?.tipo === "pixeis";
+    const antes: Passo[] = e.altKey ? [naSeleccao ? { id: "layer.new.layerViaCopy" } : { id: "layer.duplicate" }] : [];
+    const g: Accao = {
+      tipo: "mover", de: p, chave: novoGesto("mover"), caixa: naSeleccao ? (doc.seleccao as Limites | null) : caixaDe(doc), alvos: alvosDoDocumento(doc, doc.seleccionadas),
+      pronto: gestoAnterior.current, mexeu: false, antes, seleccao: naSeleccao && !e.altKey, preso: e.shiftKey,
+    };
+    if (v.sozinho && !naSeleccao) {
+      const escolher = () => fazer({ id: "layer.pickAt", params: { x: Math.floor(p[0]), y: Math.floor(p[1]), mode: e.shiftKey ? "toggle" : "replace", moveAutoSelect: true } });
+      g.pronto = gestoAnterior.current.then(escolher).then((r) => {
+        g.caixa = r && caixaDe(r.estado);
+        if (r) g.alvos = alvosDoDocumento(r.estado, r.estado.seleccionadas);
+      });
+    }
+    gesto.current = g;
+  }
+
+  /** Acaba o contorno ponto a ponto. */
+  function fecharRascunho() {
+    const { pontos, modo } = rascunhoRef.current;
+    mudarRascunho([]);
+    const passo = passoDaSeleccao(ferramenta, { pontos }, contextoAgora(), modo);
+    if (passo) void emFila(() => fazer(passo));
+  }
+
+  const comecarArea = (p: Ponto, e: Ponteiro, modo: Modo, encaixa = true) => {
+    const s = encaixa ? encaixar(p, e).p : p;
+    gesto.current = { tipo: "area", de: s, ate: s, caixa: [s[0], s[1], 0, 0], modo, preso: { shift: e.shiftKey && modo !== "replace", alt: e.altKey && modo !== "replace" }, chave: novoGesto("area"), vivo: false, mostrou: false };
+  };
 
   function baixar(e: Ponteiro<HTMLDivElement>) {
     const j = janela.current;
@@ -290,84 +547,182 @@ export function Tela({
     if (e.target === j && (e.nativeEvent.offsetX > j.clientWidth || e.nativeEvent.offsetY > j.clientHeight)) return; // a barra de rolar
     (document.activeElement as HTMLElement | null)?.blur?.(); // um texto a meio fica escrito antes do gesto seguinte
     j.setPointerCapture(e.pointerId);
-    if (espaco || e.button === 1) {
+    if (espaco || e.button === 1 || (def.gesto === "mao" && e.button === 0)) {
       gesto.current = { tipo: "arrastar_vista", x: e.clientX, y: e.clientY, sl: j.scrollLeft, st: j.scrollTop };
       return;
     }
     if (e.button !== 0) return;
     const p = noDocumento(e);
     const pega = (e.target as Element).getAttribute("data-pega") as Pega | "rodar" | "dentro" | null;
-    const modo: Modo = e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
-    if (DE_TRACO.includes(ferramenta)) {
-      if (ferramenta === "clonar" && e.altKey) {
-        clonagem.current = { origem: p };
-        setOrigemDoClone(p);
-        return;
-      }
-      if (ferramenta === "clonar" && !clonagem.current.origem && !clonagem.current.distancia) return avisar("f.clonar.escolhe");
-      const pontos = [comPressao(e, p)];
-      gesto.current = { tipo: "traco", pontos };
-      setVivo({ pontos: [...pontos] });
+    if (mesa.transformar) {
+      const malha = (e.target as Element).getAttribute("data-malha");
+      if (mesa.transformar.malha && malha === null) return;
+      gesto.current = { tipo: "transformar", pega: malha !== null ? Number(malha) : pega ?? "rodar", antes: mesa.transformar, de: p };
       return;
     }
-    switch (ferramenta) {
+    if (e.altKey && (def.grupo === "encher" || ["pincel", "lapis", "misturador", "substituir_cor"].includes(ferramenta))) return void colher(p, false);
+    const modo = modoDe(e);
+    // Com «nova selecção», arrastar por dentro da que já há leva-lhe só o contorno.
+    const pegaNoContorno = modo === "replace" && ["sel_rect", "sel_elipse", "laco"].includes(ferramenta) && dentroDaSeleccao(p);
+    if (pegaNoContorno) return void (gesto.current = { tipo: "seleccao", de: p, ate: p, remendo: false, mexeu: false });
+
+    switch (def.gesto) {
       case "mover":
-        if (pega && pega !== "dentro" && caixa) {
-          gesto.current = pega === "rodar" ? { tipo: "rodar", de: p, caixa, chave: novoGesto("rodar") } : { tipo: "esticar", pega, caixa, chave: novoGesto("esticar") };
-        } else {
-          const g: Gesto = { tipo: "mover", de: p, chave: novoGesto("mover"), caixa, pronto: Promise.resolve(), mexeu: false };
-          if (op.sozinho) {
-            const escolher = () => fazer({ id: "layer.pickAt", params: { x: Math.floor(p[0]), y: Math.floor(p[1]), mode: e.shiftKey ? "toggle" : "replace", moveAutoSelect: true } });
-            g.pronto = gestoAnterior.current.then(escolher).then((r) => {
-              g.caixa = r && caixaDe(r.estado);
-            });
+        return baixarMover(p, pega, e);
+      case "traco": {
+        if (ferramenta === "clonar" || ferramenta === "corrigir_fonte") {
+          if (e.altKey) {
+            clonagem.current = { origem: p };
+            return setOrigem(p);
           }
-          gesto.current = g;
+          if (!clonagem.current.origem) return avisar("f.clonar.escolhe");
         }
-        break;
-      case "seleccionar":
-        if (op.seleccao === "varinha") {
-          const passo = passoDaSeleccao(op, { ponto: p }, modo);
-          if (passo) void fazer(passo);
-        } else gesto.current = op.seleccao === "laco" ? { tipo: "laco", pontos: [p], modo } : { tipo: "area", de: p, modo };
-        break;
-      case "forma":
-        gesto.current = { tipo: "area", de: p, modo };
-        break;
-      case "recortar":
-        if (recorte && pega && pega !== "rodar") gesto.current = { tipo: "recorte", pega, caixa: recorte, de: p };
-        break;
-      case "texto": {
-        const clique = gestoAnterior.current.then(() => {
-          const agora = fotoAgora().doc ?? doc;
-          const la = [...todas(agora.camadas)].find((c) => c.texto && c.visivel && c.limites && p[0] >= c.limites[0] && p[0] <= c.limites[0] + c.limites[2] && p[1] >= c.limites[1] && p[1] <= c.limites[1] + c.limites[3]);
-          return fazer(la ? { id: "layer.select", params: { layer: la.id } } : passoDoTexto(p, op, agora));
+        if (!soEmPixeis()) return;
+        const ligado = e.shiftKey && !def.selecciona && ultimo.current?.abertura === doc.abertura;
+        const pontos = [...(ligado ? [ultimo.current!.p] : []), comPressao(e, p)];
+        const g: Accao = { tipo: "traco", pontos, c: null, modo, chave: novoGesto(ferramenta), eixo: null, ligado, vivo: !!def.aoVivo, alt: e.altKey };
+        gesto.current = g;
+        if (!g.vivo) return setVivo({ pontos: [...pontos], grosso: true });
+        return void gestoAnterior.current.then(() => {
+          g.c = contextoAgora(g.alt);
+          if (gesto.current === g) aoVivo(g.chave, () => passosDoTraco(ferramenta, g.pontos, g.c!), () => { g.vivo = false; });
         });
-        gestoAnterior.current = clique;
-        void clique.then((r) => r && aoEscolherTexto());
-        break;
       }
-      case "conta_gotas":
-        void fazer({ id: "document.sampleColor", params: { x: p[0], y: p[1] } }).then((r) => {
-          const c = r?.resultado as number[] | null | undefined;
-          if (c && c[3] > 0) mudarOp({ cor: `#${c.slice(0, 3).map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`.toUpperCase() });
-        });
-        break;
+      case "area":
+      case "linha":
+        return comecarArea(p, e, modo);
+      case "clique_ou_area":
+        return comecarArea(p, e, modo, ferramenta !== "sel_objecto");
+      case "laco":
+        gesto.current = { tipo: "laco", pontos: [p], modo };
+        return;
+      case "caneta_livre":
+        gesto.current = { tipo: "laco", pontos: [p], modo: "replace" };
+        return;
+      case "remendo":
+        if (!soEmPixeis()) return;
+        gesto.current = dentroDaSeleccao(p) && !e.shiftKey && !e.altKey ? { tipo: "seleccao", de: p, ate: p, remendo: true, mexeu: false } : { tipo: "laco", pontos: [p], modo };
+        return;
+      case "poligonal": {
+        const { pontos } = rascunhoRef.current;
+        const q = e.shiftKey && pontos.length ? aos45(pontos[pontos.length - 1], p) : p;
+        if (pontos.length > 2 && Math.hypot(pontos[0][0] - p[0], pontos[0][1] - p[1]) <= perto()) return fecharRascunho();
+        return mudarRascunho([...pontos, q], pontos.length ? undefined : modo);
+      }
+      case "clique":
+        return void clicar(p, modo, e.altKey);
+      case "recorte":
+        if (!mesa.recorte) return;
+        gesto.current = mesa.endireitar ? { tipo: "endireitar", de: p, ate: p } : { tipo: "recorte", pega: pega ?? "rodar", antes: mesa.recorte, de: p };
+        return;
+      case "perspectiva":
+        if (!mesa.perspectiva) return comecarArea(p, e, "replace");
+        if (pega) gesto.current = { tipo: "perspectiva", canto: pega === "dentro" ? null : (["ce", "cd", "bd", "be"] as string[]).indexOf(pega), antes: mesa.perspectiva, de: p };
+        return;
+      case "caneta":
+        return baixarCaneta(p, e);
+      case "nos":
+        return baixarNos(p, e);
+      case "rodar_vista":
+        gesto.current = { tipo: "rodar_vista", de: anguloNaJanela(e), antes: mesa.angulo };
+        return;
+      case "zoom":
+        gesto.current = { tipo: "zoom", x: e.clientX, y: e.clientY, z: zoomRef.current, mexeu: false, alt: e.altKey };
+        return;
+      case "regua":
+        return comecarArea(p, e, "replace");
     }
+  }
+
+  const anguloNaJanela = (e: { clientX: number; clientY: number }) => {
+    const r = janela.current!.getBoundingClientRect();
+    return anguloDe([r.left + r.width / 2, r.top + r.height / 2], [e.clientX, e.clientY]);
+  };
+
+  async function clicar(p: Ponto, modo: Modo, alt: boolean) {
+    if (ferramenta === "conta_gotas") return emFila(() => colher(p, alt));
+    if (ferramenta === "texto_mascara" || ferramenta === "texto_mascara_vertical") {
+      const r = await emFila(() => fazer(...passosDoTexto(ferramenta, { ponto: p }, contextoAgora())));
+      if (r) mudarMesa({ textoParaSeleccao: r.estado.activa });
+      return r && aoEscolherTexto();
+    }
+    if (ferramenta === "amostrador" && alt) {
+      const i = medidos.findIndex((m) => Math.hypot(m[0] - p[0], m[1] - p[1]) <= perto() * 1.5);
+      return i >= 0 ? emFila(() => fazer({ id: "view.colorSamplers.delete", params: { index: i } })) : undefined;
+    }
+    if (ferramenta === "contagem" && alt) return doc.contagem.length ? emFila(() => fazer({ id: "count.remove", params: { x: p[0], y: p[1], radius: Math.max(6, perto() * 1.5) } })) : undefined;
+    if (def.selecciona) {
+      const passo = passoDaSeleccao(ferramenta, { ponto: p }, contextoAgora(), modo);
+      return passo ? emFila(() => fazer(passo)) : undefined;
+    }
+    await gestoAnterior.current;
+    if (!soEmPixeis()) return;
+    const r = await emFila(() => fazer(...passosDoClique(ferramenta, p, contextoAgora(alt))));
+    if (r && ferramenta === "nota") mudarNota(r.estado.notas.length - 1);
+  }
+
+  /** Mostra o resultado enquanto se arrasta, um pedido de cada vez; se o motor não acompanhar, desiste até ao fim do gesto. */
+  const ocupado = useRef(false);
+  function aoVivo(chave: string, passos: () => Passo[], desistir: () => void) {
+    if (ocupado.current) return;
+    const p = passos();
+    if (!p.length) return;
+    ocupado.current = true;
+    const comeco = performance.now();
+    void previa(chave, p).then(() => {
+      ocupado.current = false;
+      if (performance.now() - comeco > DEMORADO) desistir();
+    });
   }
 
   /** Leva a camada até onde o rato está. */
-  function levar(g: Extract<Gesto, { tipo: "mover" }>) {
+  function levar(g: Extract<Accao, { tipo: "mover" }>) {
     if (!g.caixa || !g.ate) return;
-    const m = mover(g.caixa, g.ate.dx, g.ate.dy, largura, altura, g.ate.livre ? 0 : 6 / zoomRef.current);
-    if (gesto.current === g) setVivo({ caixa: g.caixa, matriz: [1, 0, 0, 1, m.dx, m.dy], meioX: m.meioX, meioY: m.meioY });
-    void previa(g.chave, [{ id: "layer.translate", params: { dx: m.dx, dy: m.dy } }]);
+    const m = mover(g.caixa, g.ate.dx, g.ate.dy, g.alvos, g.ate.livre ? 0 : 6 / zoomRef.current);
+    if (gesto.current === g) setVivo({ caixa: g.caixa, matriz: [1, 0, 0, 1, m.dx, m.dy], x: m.x, y: m.y });
+    void previa(g.chave, [...g.antes, { id: "layer.translate", params: { dx: m.dx, dy: m.dy, ...(g.seleccao ? { selection: true } : {}) } }]);
+  }
+
+  /** A área que se está a marcar, com o estilo escolhido em cima e as teclas. */
+  function medirArea(g: Extract<Accao, { tipo: "area" }>, p0: Ponto, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean }) {
+    if (!e.shiftKey) g.preso.shift = false;
+    if (!e.altKey) g.preso.alt = false;
+    const [quadrado, doCentro] = [e.shiftKey && !g.preso.shift, e.altKey && !g.preso.alt];
+    const enc = ferramenta === "sel_objecto" ? { p: p0, x: [], y: [] } : encaixar(p0, e);
+    let p = enc.p;
+    if ((def.gesto === "linha" || def.gesto === "regua") && quadrado) p = aos45(g.de, p0);
+    g.ate = p;
+    const [l, a] = [Number(v.largura), Number(v.altura)];
+    if (v.estilo === "fixo" && def.grupo === "area") g.caixa = [Math.round(p[0]), Math.round(p[1]), l, a];
+    else {
+      let q = p;
+      if (v.estilo === "proporcao" && def.grupo === "area") {
+        const w = Math.max(Math.abs(p[0] - g.de[0]), (Math.abs(p[1] - g.de[1]) * l) / a);
+        q = [g.de[0] + Math.sign(p[0] - g.de[0] || 1) * w, g.de[1] + (Math.sign(p[1] - g.de[1] || 1) * w * a) / l];
+      }
+      const c = rectangulo(g.de, q, quadrado && def.gesto !== "linha");
+      g.caixa = doCentro ? [g.de[0] - c[2], g.de[1] - c[3], c[2] * 2, c[3] * 2] : c;
+    }
+    return enc;
+  }
+
+  function mostrarArea(g: Extract<Accao, { tipo: "area" }>, enc: { x: number[]; y: number[] }) {
+    const linhas = { x: enc.x, y: enc.y };
+    if (def.gesto === "linha" || def.gesto === "regua") return setVivo({ forma: "linha", de: g.de, ate: g.ate, ...linhas });
+    if (def.grupo === "forma" && ferramenta !== "f_personalizada") return setVivo({ forma: "caminho", caixa: g.caixa, desenho: desenho({ subpaths: [{ closed: true, knots: contornoDoGesto(ferramenta, g, v) }] }, zoomRef.current), ...linhas });
+    setVivo({ forma: ferramenta === "sel_elipse" || (ferramenta === "moldura" && v.forma === "ellipse") ? "elipse" : "rect", caixa: g.caixa, ...linhas });
   }
 
   function mexer(e: Ponteiro<HTMLDivElement>) {
-    if (!canvas.current || !zoomRef.current) return;
+    if (!folha.current || !zoomRef.current) return;
     const p = noDocumento(e);
-    if (DE_TRACO.includes(ferramenta)) setCursor(p);
+    if (def.gesto === "traco" || rascunhoRef.current.pontos.length || mesa.reguas) setCursor(p);
+    const { pontos: marcados } = rascunhoRef.current;
+    if (ferramenta === "laco_magnetico" && marcados.length && !gesto.current) {
+      // O magnético vai marcando sozinho por onde se passa; a frequência diz de quanto em quanto.
+      const u = marcados[marcados.length - 1];
+      if (Math.hypot(p[0] - u[0], p[1] - u[1]) * zoomRef.current > 4 + (100 - Number(v.frequencia)) * 0.4) mudarRascunho([...marcados, p]);
+    }
     const g = gesto.current;
     const j = janela.current;
     if (!g || !j) return;
@@ -376,17 +731,29 @@ export function Tela({
         j.scrollLeft = g.sl - (e.clientX - g.x);
         j.scrollTop = g.st - (e.clientY - g.y);
         break;
-      case "mover": {
-        const [dx, dy] = [p[0] - g.de[0], p[1] - g.de[1]];
-        if (!g.mexeu && Math.hypot(dx, dy) * zoomRef.current < 4) return;
+      case "rodar_vista": {
+        const a = g.antes + anguloNaJanela(e) - g.de;
+        mudarMesa({ angulo: Math.round(((((e.shiftKey ? Math.round(a / 15) * 15 : a) + 180) % 360) + 360) % 360 - 180) });
+        break;
+      }
+      case "zoom":
+        if (!g.mexeu && Math.abs(e.clientX - g.x) < 4) return;
         g.mexeu = true;
-        g.ate = { dx, dy, livre: e.altKey };
+        mudarZoom(g.z * Math.exp((e.clientX - g.x) / 150), { x: g.x, y: g.y });
+        break;
+      case "mover": {
+        let [dx, dy] = [p[0] - g.de[0], p[1] - g.de[1]];
+        if (!g.mexeu && Math.hypot(dx, dy) * zoomRef.current < 4) return;
+        if (!e.shiftKey) g.preso = false;
+        if (e.shiftKey && !g.preso) [dx, dy] = Math.abs(dx) > Math.abs(dy) ? [dx, 0] : [0, dy];
+        g.mexeu = true;
+        g.ate = { dx, dy, livre: e.ctrlKey || !mesa.encaixe };
         void g.pronto.then(() => gesto.current === g && levar(g));
         break;
       }
       case "esticar":
       case "rodar": {
-        const matriz = g.tipo === "esticar" ? esticar(g.caixa, g.pega, p, e.shiftKey) : rodar(g.caixa, g.de, p, e.shiftKey);
+        const matriz = g.tipo === "esticar" ? esticar(g.caixa, g.pega, p, e.shiftKey, e.altKey) : rodar(g.caixa, g.de, p, e.shiftKey);
         setVivo({ caixa: g.caixa, matriz });
         void previa(g.chave, [{ id: "edit.transform", params: { matrix: matriz } }]);
         break;
@@ -394,21 +761,112 @@ export function Tela({
       case "traco": {
         // O rato dá mais pontos do que os que o ecrã desenha; o traço usa-os todos.
         const eventos = e.nativeEvent.getCoalescedEvents?.() ?? [];
-        for (const c of eventos.length ? eventos : [e.nativeEvent]) maisUmPonto(g.pontos, comPressao(e, noDocumento(c)), Math.max(0.5, op.tamanho / 20));
-        setVivo({ pontos: [...g.pontos] });
+        const prende = e.shiftKey && !g.ligado && !def.selecciona;
+        const p1 = g.pontos[g.pontos.length - 1];
+        if (!prende) g.eixo = null;
+        else if (g.eixo === null && Math.hypot(p[0] - p1[0], p[1] - p1[1]) * zoomRef.current > 3) g.eixo = Math.abs(p[0] - p1[0]) > Math.abs(p[1] - p1[1]) ? 1 : 0;
+        if (prende && g.eixo === null) break;
+        for (const c of eventos.length ? eventos : [e.nativeEvent]) {
+          const q = comPressao(e, noDocumento(c));
+          if (g.eixo !== null) q[g.eixo] = p1[g.eixo];
+          maisUmPonto(g.pontos, q, Math.max(0.5, Number(v.tamanho) / 20));
+        }
+        if (g.vivo && g.c) aoVivo(g.chave, () => passosDoTraco(ferramenta, g.pontos, g.c!), () => { g.vivo = false; });
+        if (!g.vivo) setVivo({ pontos: [...g.pontos], grosso: true });
         break;
       }
       case "area":
-        setVivo({ de: g.de, ate: p, caixa: rectangulo(g.de, p, e.shiftKey && ferramenta === "forma") });
+        mostrarArea(g, medirArea(g, p, e));
         break;
       case "laco":
         maisUmPonto(g.pontos, p, 2 / zoomRef.current);
         setVivo({ pontos: [...g.pontos] });
         break;
+      case "seleccao":
+        g.ate = e.shiftKey ? aos45(g.de, p) : p;
+        if (!g.mexeu && Math.hypot(p[0] - g.de[0], p[1] - g.de[1]) * zoomRef.current < 3) return;
+        g.mexeu = true;
+        setVivo({ desvio: [g.ate[0] - g.de[0], g.ate[1] - g.de[1]] });
+        break;
       case "recorte":
-        mudarRecorte(novoRecorte(g.caixa, g.pega, g.de, p, op.proporcao, largura, altura));
+        mudarMesa({ recorte: novoRecorte(g.antes, g.pega, g.de, p, proporcaoDe(v.proporcao) ?? (e.shiftKey ? g.antes.caixa[2] / g.antes.caixa[3] : null), { aos15: e.shiftKey, doCentro: e.altKey }) });
+        break;
+      case "endireitar":
+        g.ate = p;
+        setVivo({ forma: "linha", de: g.de, ate: p });
+        break;
+      case "perspectiva": {
+        const d: Ponto = [p[0] - g.de[0], p[1] - g.de[1]];
+        mudarMesa({ perspectiva: g.antes.map((q, i) => (g.canto === null || g.canto === i ? [q[0] + d[0], q[1] + d[1]] : q)) as Quadro });
+        break;
+      }
+      case "transformar": {
+        const { antes: a } = g;
+        const d: Ponto = [p[0] - g.de[0], p[1] - g.de[1]];
+        if (typeof g.pega === "number") mudarTransformacao({ malha: mexerNaMalha(a.malha!, g.pega, d) });
+        else if (g.pega === "dentro") {
+          const m = e.shiftKey ? (Math.abs(d[0]) > Math.abs(d[1]) ? [d[0], 0] : [0, d[1]]) : d;
+          mudarTransformacao({ quadro: a.quadro.map((q) => [q[0] + m[0], q[1] + m[1]]) as Quadro });
+        } else if (g.pega === "rodar") {
+          const c = meioDe(a.quadro);
+          const v0 = anguloDe(c, p) - anguloDe(c, g.de);
+          mudarTransformacao({ quadro: rodarQuadro(a.quadro, e.shiftKey ? Math.round(v0 / 15) * 15 : v0) });
+        } else mudarTransformacao({ quadro: mexerNoQuadro(a.quadro, g.pega, g.de, p, e.ctrlKey ? "distorcer" : a.modo, { livre: e.shiftKey, doCentro: e.altKey }) });
+        break;
+      }
+      case "caneta": {
+        if (ferramenta === "caneta_curva" || Math.hypot(p[0] - g.de[0], p[1] - g.de[1]) * zoomRef.current < 3) return;
+        const knots = [...g.novo.subpaths[g.sub].knots];
+        const i = g.fecha ? 0 : knots.length - 1;
+        knots[i] = no(g.de, e.shiftKey ? aos45(g.de, p) : p);
+        g.novo = comTroco(g.base, g.sub, knots, g.fecha);
+        mostrarCaminho({ nome: "work", caminho: g.novo });
+        break;
+      }
+      case "nos":
+        if (!g.mexeu && Math.hypot(p[0] - g.de[0], p[1] - g.de[1]) * zoomRef.current < 3) return;
+        g.mexeu = true;
+        if (g.area) setVivo({ forma: "rect", caixa: rectangulo(g.de, p) });
+        else if (g.passo) void previa(g.chave, [g.passo(e.shiftKey ? aos45(g.de, p) : p, e.altKey)]);
+        break;
+      case "guia":
+        g.em = Math.round(encaixar(p, e).p[g.deitada ? 1 : 0]);
+        setVivo(g.deitada ? { y: [g.em] } : { x: [g.em] });
         break;
     }
+  }
+
+  async function largarArea(g: Extract<Accao, { tipo: "area" }>, p: Ponto, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean }) {
+    const foiClique = Math.hypot(p[0] - g.de[0], p[1] - g.de[1]) * zoomRef.current < 4 && v.estilo !== "fixo";
+    medirArea(g, p, e);
+    if (def.selecciona) {
+      const passo = foiClique ? (ferramenta === "sel_objecto" ? passoDaSeleccao(ferramenta, { ponto: g.de }, contextoAgora(), g.modo) : null) : passoDaSeleccao(ferramenta, { caixa: g.caixa }, contextoAgora(), g.modo);
+      if (passo) await emFila(() => fazer(passo));
+      else if (g.modo === "replace" && doc.seleccao) await emFila(() => fazer({ id: "select.deselect" })); // carregar fora tira a selecção
+      return;
+    }
+    if (ferramenta === "texto" || ferramenta === "texto_vertical") {
+      const r = await emFila(() => {
+        const c = contextoAgora();
+        const dentro = (l: Limites) => p[0] >= l[0] && p[0] <= l[0] + l[2] && p[1] >= l[1] && p[1] <= l[1] + l[3];
+        const la = foiClique && [...todas(c.doc.camadas)].find((x) => x.texto && x.visivel && x.limites && dentro(x.limites));
+        if (la) return fazer({ id: "layer.select", params: { layer: la.id } });
+        const noCaminho = foiClique && caminhoRef.current?.nome === "work" && ladoPerto(caminhoRef.current.caminho, p, perto() * 1.5);
+        return fazer(...passosDoTexto(ferramenta, { ponto: g.de, caixa: foiClique ? undefined : g.caixa }, c, noCaminho ? { at: p } : null));
+      });
+      return void (r && aoEscolherTexto());
+    }
+    if (def.gesto === "perspectiva") return foiClique ? undefined : mudarMesa({ perspectiva: quadroDe(g.caixa) });
+    if (def.gesto === "regua") return void (await emFila(() => fazer({ id: "image.analysis.rulerTool", params: foiClique ? { clear: true } : { start: g.de, end: g.ate } })));
+    if (foiClique) return;
+    const passos = () => {
+      const c = contextoAgora(e.altKey);
+      return ferramenta === "gradiente" ? passosDoDegrade(g, c, degrade) : def.grupo === "forma" ? passosDaForma(ferramenta, g, c) : passosDaArea(ferramenta, g.caixa, c);
+    };
+    await emFila(async () => {
+      const lista = passos();
+      if (lista.length) await fazer(...lista);
+    });
   }
 
   async function largar(e: Ponteiro<HTMLDivElement>) {
@@ -416,99 +874,173 @@ export function Tela({
     gesto.current = null;
     if (!g) return;
     const p = noDocumento(e);
+    const teclas = { shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey };
     try {
-      if (g.tipo === "traco") {
-        gestoAnterior.current = gestoAnterior.current.then(async () => {
-          const agora = fotoAgora().doc ?? doc;
-          const r = await fazer(...passosDoTraco(ferramenta, g.pontos, op, agora, encontrar(agora.camadas, agora.activa), clonagem.current));
-          const nova = (r?.resultado as { offset?: Ponto } | null)?.offset;
-          if (ferramenta === "clonar" && nova) clonagem.current = { distancia: nova };
-        });
-        await gestoAnterior.current;
-      } else if (g.tipo === "laco" || (g.tipo === "area" && ferramenta === "seleccionar")) {
-        const passo = passoDaSeleccao(op, g.tipo === "laco" ? { pontos: g.pontos } : { caixa: rectangulo(g.de, p) }, g.modo);
-        if (passo) await fazer(passo);
-        else if (g.modo === "replace" && doc.seleccao) await fazer({ id: "select.deselect" }); // carregar fora tira a selecção
-      } else if (g.tipo === "area") {
-        const passo = passoDaForma(op, g.de, p, rectangulo(g.de, p, e.shiftKey));
-        if (passo) await fazer(passo);
-      } else if (g.tipo === "mover") {
-        // O rato pode largar-se antes de o motor dizer que camada é: a deslocação faz-se na mesma.
-        gestoAnterior.current = g.pronto.then(() => levar(g)).then(esperarPrevia);
-        await gestoAnterior.current;
-      } else if (g.tipo === "esticar" || g.tipo === "rodar") {
-        await esperarPrevia();
+      switch (g.tipo) {
+        case "traco": {
+          ultimo.current = { abertura: doc.abertura, p: g.pontos[g.pontos.length - 1].slice(0, 2) };
+          if (def.selecciona) {
+            const passo = passoDaSeleccao(ferramenta, { pontos: g.pontos }, contextoAgora(), g.modo);
+            if (passo) await emFila(() => fazer(passo));
+            break;
+          }
+          await emFila(async () => {
+            const c = g.c ?? contextoAgora(g.alt);
+            // Já houve prévias deste traço: a última leva-o inteiro, e fica um passo só no histórico.
+            await previa(g.chave, passosDoTraco(ferramenta, g.pontos, c));
+            await esperarPrevia();
+            const { origem: o, distancia } = clonagem.current;
+            if ((ferramenta === "clonar" || ferramenta === "corrigir_fonte") && v.alinhado && o && !distancia) clonagem.current = { origem: o, distancia: [o[0] - g.pontos[0][0], o[1] - g.pontos[0][1]] };
+          });
+          break;
+        }
+        case "laco": {
+          if (def.gesto === "caneta_livre") {
+            if (g.pontos.length < 3) break;
+            const pts = simplificar(g.pontos, Number(v.ajuste)) as Ponto[];
+            const fecha = pts.length > 3 && Math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) <= perto() * 1.5;
+            const nosDele = fecha ? pts.slice(0, -1) : pts;
+            const troco = { closed: fecha, knots: curvar(nosDele, fecha, bicos(g.pontos as Ponto[], nosDele, fecha)) };
+            await emFila(() => fazer({ id: "path.set", params: { name: "work", path: { subpaths: [troco] }, ...(fotoAgora().doc?.caminhoDeTrabalho ? { op: "combine" } : {}) } }, ...passosDoCaminhoAcabado(contextoAgora())));
+            break;
+          }
+          const passo = passoDaSeleccao("laco", { pontos: g.pontos }, contextoAgora(), g.modo);
+          if (passo) await emFila(() => fazer(passo));
+          else if (g.modo === "replace" && doc.seleccao) await emFila(() => fazer({ id: "select.deselect" }));
+          break;
+        }
+        case "area":
+          await largarArea(g, p, teclas);
+          break;
+        case "seleccao": {
+          const d: Ponto = [Math.round(g.ate[0] - g.de[0]), Math.round(g.ate[1] - g.de[1])];
+          if (!g.mexeu) {
+            if (!g.remendo) await emFila(() => fazer({ id: "select.deselect" }));
+          } else if (g.remendo) await emFila(() => fazer(passoDoRemendo(ferramenta, d, contextoAgora())));
+          else await emFila(() => fazer({ id: "select.transformSelection", params: { dx: d[0], dy: d[1], stepName: "Move Selection" } }));
+          break;
+        }
+        case "mover":
+          // O rato pode largar-se antes de o motor dizer que camada é: a deslocação faz-se na mesma.
+          await emFila(async () => {
+            await g.pronto;
+            levar(g);
+            await esperarPrevia();
+          });
+          break;
+        case "esticar":
+        case "rodar":
+        case "transformar":
+          await esperarPrevia();
+          break;
+        case "endireitar":
+          if (mesaAgora().recorte && Math.hypot(g.ate[0] - g.de[0], g.ate[1] - g.de[1]) > 4) mudarMesa({ recorte: { ...mesaAgora().recorte!, angulo: anguloDaLinha(g.de, g.ate) }, endireitar: false });
+          break;
+        case "zoom":
+          if (!g.mexeu) mudarZoom(zoomRef.current * (g.alt ? 1 / 1.5 : 1.5), { x: g.x, y: g.y });
+          break;
+        case "caneta":
+          await emFila(() => fazer(passoDoCaminho(g.novo), ...(g.fecha ? passosDoCaminhoAcabado(contextoAgora()) : [])));
+          break;
+        case "nos":
+          if (g.area && g.mexeu) {
+            const [x, y, l, a] = rectangulo(g.de, p);
+            const dentro = caminhoRef.current?.caminho.subpaths.flatMap((s, i) => s.knots.flatMap((k, n): [number, number][] => (k.anchor[0] >= x && k.anchor[0] <= x + l && k.anchor[1] >= y && k.anchor[1] <= y + a ? [[i, n]] : []))) ?? [];
+            setNos((n) => (e.shiftKey ? [...n, ...dentro] : dentro));
+          } else if (!g.mexeu && g.clique) await emFila(() => fazer(g.clique!()));
+          else await esperarPrevia();
+          break;
+        case "guia": {
+          const fora = g.em < 0 || g.em > (g.deitada ? altura : largura);
+          const orientation = g.deitada ? "horizontal" : "vertical";
+          if (g.indice >= 0) await emFila(() => fazer(fora ? { id: "view.deleteGuide", params: { orientation, index: g.indice } } : { id: "view.moveGuide", params: { orientation, index: g.indice, position: g.em } }));
+          else if (!fora) await emFila(() => fazer({ id: "view.newGuide", params: { orientation, position: g.em } }));
+          break;
+        }
       }
     } finally {
       if (!gesto.current) setVivo(null);
     }
   }
+  const puxarGuia = (deitada: boolean, e: React.PointerEvent) => {
+    janela.current?.setPointerCapture(e.pointerId);
+    mudarMesa({ guias: true });
+    gesto.current = { tipo: "guia", deitada, indice: -1, em: -1 };
+  };
 
-  const px = (v: number) => v * zoom;
-  const pontosDe = (m: Matriz, c: Limites) => (["ce", "cd", "bd", "be"] as Pega[]).map((k) => aplicar(m, cantos(c)[k]).map(px).join(",")).join(" ");
-  const deTraco = DE_TRACO.includes(ferramenta);
-  const mostrada = vivo?.matriz ? vivo.caixa : caixa;
-  const linha = (pontos: number[][]) => pontos.map(([x, y]) => `${px(x)},${px(y)}`).join(" ");
+  // ── O que a barra e os atalhos mandam fazer ──
+  comandos.current = {
+    aproximar: (vezes) => mudarZoom(zoomRef.current * vezes),
+    ajustar,
+    igual: () => mudarZoom(1 / window.devicePixelRatio),
+    acabar: () => {
+      if (rascunhoRef.current.pontos.length) return fecharRascunho(), true;
+      if (aberto.current === null) return false;
+      const n = caminhoRef.current?.caminho.subpaths[aberto.current]?.knots.length ?? 0;
+      aberto.current = null;
+      const passos = n > 1 ? passosDoCaminhoAcabado(contextoAgora()) : [];
+      if (passos.length) void emFila(() => fazer(...passos));
+      return true;
+    },
+    largar: () => {
+      if (rascunhoRef.current.pontos.length) return mudarRascunho([]), true;
+      if (aberto.current !== null) return (aberto.current = null), true;
+      if (nos.length) return setNos([]), true;
+      return false;
+    },
+    apagar: () => {
+      if (rascunhoRef.current.pontos.length) return mudarRascunho(rascunhoRef.current.pontos.slice(0, -1)), true;
+      const c = caminhoRef.current;
+      if (!nos.length || !c || !mexeEmCaminhos) return false;
+      // Do fim para o princípio: tirar um nó muda o número dos que vêm depois.
+      const ordem = [...nos].sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+      const tudo = c.nome === "work" && ordem.length === c.caminho.subpaths.reduce((s, x) => s + x.knots.length, 0);
+      setNos([]);
+      aberto.current = null;
+      void emFila(() => fazer(...(tudo ? [{ id: "path.delete", params: { name: "work" } }] : ordem.map(([subpath, knot]) => ({ id: "path.deleteAnchor", params: { name: c.nome, subpath, knot } })))));
+      return true;
+    },
+    caminho: () => caminhoRef.current,
+  };
+
+  const ponta = def.gesto === "traco" && !espaco ? Number(v.tamanho) : 0;
+  const px = (n: number) => n * zoom;
+  // Rodada, a folha precisa de mais espaço à volta do que a sua medida.
+  const g = (Math.abs(mesa.angulo) * Math.PI) / 180;
+  const [L, A] = [px(largura), px(altura)];
+  const [porFora, porForaA] = [Math.abs(L * Math.cos(g)) + Math.abs(A * Math.sin(g)), Math.abs(L * Math.sin(g)) + Math.abs(A * Math.cos(g))];
+  const deTraco = vivo?.pontos && gesto.current?.tipo === "traco" ? gesto.current.pontos : null;
+  const cruz = !["clonar", "corrigir_fonte"].includes(ferramenta) || !origem ? null
+    : deTraco ? ([origem[0] + deTraco[deTraco.length - 1][0] - deTraco[0][0], origem[1] + deTraco[deTraco.length - 1][1] - deTraco[0][1]] as Ponto)
+    : clonagem.current.distancia && cursor ? ([cursor[0] + clonagem.current.distancia[0], cursor[1] + clonagem.current.distancia[1]] as Ponto) : origem;
 
   return (
-    <div
-      ref={janela}
-      className={`foto-janela fer-${espaco ? "mao" : ferramenta}`}
-      onPointerDown={baixar}
-      onPointerMove={mexer}
-      onPointerUp={(e) => void largar(e)}
-      onPointerCancel={(e) => void largar(e)}
-      onPointerLeave={() => setCursor(null)}
-      onAuxClick={(e) => e.preventDefault()}
-    >
-      <div className="foto-folha" style={{ width: px(largura), height: px(altura) }}>
-        <canvas ref={canvas} className="foto-imagem" role="img" aria-label={t("f.tela", { l: largura, a: altura })} />
-        <canvas ref={contorno} className="foto-contorno" aria-hidden="true" />
-        {zona && <GuiaZonaSegura rosto={false} />}
-        <svg className="foto-por-cima" width={px(largura)} height={px(altura)} aria-hidden="true">
-          {mostrada && !recorte && (
-            <>
-              <polygon points={pontosDe(vivo?.matriz ?? [1, 0, 0, 1, 0, 0], mostrada)} className="foto-caixa" />
-              {!vivo && PEGAS.map((k) => {
-                const [x, y] = cantos(mostrada)[k];
-                return <rect key={k} data-pega={k} className={`foto-pega pega-${k}`} x={px(x) - 6} y={px(y) - 6} width={12} height={12} rx={3} />;
-              })}
-              {!vivo && <circle data-pega="rodar" className="foto-pega pega-rodar" cx={px(mostrada[0] + mostrada[2] / 2)} cy={px(mostrada[1]) - 24} r={7} />}
-              {vivo?.meioX && <line className="foto-meio" x1={px(largura / 2)} x2={px(largura / 2)} y1={0} y2={px(altura)} />}
-              {vivo?.meioY && <line className="foto-meio" y1={px(altura / 2)} y2={px(altura / 2)} x1={0} x2={px(largura)} />}
-            </>
-          )}
-          {recorte && (
-            <>
-              <path className="foto-sombra" fillRule="evenodd" d={`M0 0H${px(largura)}V${px(altura)}H0Z M${px(recorte[0])} ${px(recorte[1])}v${px(recorte[3])}h${px(recorte[2])}v${-px(recorte[3])}Z`} />
-              <rect data-pega="dentro" className="foto-caixa foto-recorte" x={px(recorte[0])} y={px(recorte[1])} width={px(recorte[2])} height={px(recorte[3])} />
-              {PEGAS.map((k) => {
-                const [x, y] = cantos(recorte)[k];
-                return <rect key={k} data-pega={k} className={`foto-pega pega-${k}`} x={px(x) - 7} y={px(y) - 7} width={14} height={14} rx={3} />;
-              })}
-            </>
-          )}
-          {vivo?.pontos && deTraco && (
-            <polyline
-              points={linha(vivo.pontos.length > 1 ? vivo.pontos : [vivo.pontos[0], vivo.pontos[0]])} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={px(op.tamanho)}
-              stroke={ferramenta === "pincel" && !doc.alvoMascara ? op.cor : "#808088"} opacity={ferramenta === "pincel" ? op.opacidade : 0.45}
+    <>
+      <div
+        ref={janela}
+        className={`foto-janela cur-${espaco ? "mao" : def.gesto}${mesa.reguas ? " com-reguas" : ""}`}
+        onPointerDown={baixar}
+        onPointerMove={mexer}
+        onPointerUp={(e) => void largar(e)}
+        onPointerCancel={(e) => void largar(e)}
+        onPointerLeave={() => setCursor(null)}
+        onDoubleClick={() => def.gesto === "poligonal" && rascunhoRef.current.pontos.length > 2 && fecharRascunho()}
+        onAuxClick={(e) => e.preventDefault()}
+      >
+        <div className="foto-espaco" style={{ width: porFora, height: porForaA }}>
+          <div ref={folha} className="foto-folha" style={{ width: L, height: A, transform: `translate(-50%, -50%) rotate(${mesa.angulo}deg)` }}>
+            <canvas ref={canvas} className="foto-imagem" role="img" aria-label={t("f.tela", { l: largura, a: altura })} />
+            <canvas ref={contorno} className="foto-contorno" aria-hidden="true" style={vivo?.desvio && { transform: `translate(${px(vivo.desvio[0])}px, ${px(vivo.desvio[1])}px)` }} />
+            {zona && <GuiaZonaSegura rosto={false} />}
+            <PorCima
+              doc={doc} mesa={mesa} zoom={zoom} vivo={vivo} caixa={caixa} ferramenta={ferramenta} cursor={cursor} ponta={ponta} origem={cruz}
+              rascunho={rascunho} caminho={verCaminho ? caminho?.caminho ?? null : null} nos={nos} pontosMedidos={medidos} contados={ferramenta === "contagem" ? doc.contagem : []}
             />
-          )}
-          {vivo?.pontos && !deTraco && <polyline points={linha(vivo.pontos)} className="foto-laco" />}
-          {vivo?.de && vivo.ate && vivo.caixa && (ferramenta === "forma" && op.forma === "line"
-            ? <line x1={px(vivo.de[0])} y1={px(vivo.de[1])} x2={px(vivo.ate[0])} y2={px(vivo.ate[1])} className="foto-laco" />
-            : (ferramenta === "forma" ? op.forma === "ellipse" : op.seleccao === "elipse")
-              ? <ellipse className="foto-laco" cx={px(vivo.caixa[0] + vivo.caixa[2] / 2)} cy={px(vivo.caixa[1] + vivo.caixa[3] / 2)} rx={px(vivo.caixa[2] / 2)} ry={px(vivo.caixa[3] / 2)} />
-              : <rect className="foto-laco" x={px(vivo.caixa[0])} y={px(vivo.caixa[1])} width={px(vivo.caixa[2])} height={px(vivo.caixa[3])} />)}
-          {ferramenta === "clonar" && origemDoClone && <path className="foto-meio" d={`M${px(origemDoClone[0]) - 9} ${px(origemDoClone[1])}h18m-9 -9v18`} />}
-          {cursor && deTraco && !espaco && (
-            <>
-              <circle cx={px(cursor[0])} cy={px(cursor[1])} r={Math.max(1.5, px(op.tamanho) / 2)} className="foto-ponta-fora" />
-              <circle cx={px(cursor[0])} cy={px(cursor[1])} r={Math.max(1.5, px(op.tamanho) / 2)} className="foto-ponta" />
-            </>
-          )}
-        </svg>
+            <Notas doc={doc} zoom={zoom} aberta={nota} abrir={mudarNota} />
+          </div>
+        </div>
       </div>
-    </div>
+      {mesa.reguas && <Reguas zoom={zoom} noDocumento={noDocumento} janela={janela} zero={doc.zeroDaRegua} cursor={cursor} puxar={puxarGuia} />}
+    </>
   );
 }

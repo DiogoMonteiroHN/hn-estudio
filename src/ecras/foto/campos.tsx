@@ -5,11 +5,16 @@ import type { CorDaMarca } from "../capa/marca";
 import { Ic } from "./icones";
 import { emCurso, esperarPrevia, novoGesto } from "./trabalho";
 
-/** `onMudar` recebe também a chave do gesto: arrastar uma vez é um passo só no «Desfazer». */
-export function Barra({ nome, valor, min, max, passo = 1, base, unidade = "", onMudar }: {
-  nome: string; valor: number; min: number; max: number; passo?: number; base?: number; unidade?: string; onMudar: (v: number, chave: string) => void;
+/**
+ * `onMudar` recebe também a chave do gesto: arrastar uma vez é um passo só no «Desfazer». O número também se escreve.
+ * `curva`: numa barra que vai de 1 a 1000, os valores pequenos ocupam mais espaço, que é onde se quer acertar.
+ */
+export function Barra({ id, nome, valor, min, max, passo = 1, base, unidade = "", curva = false, onMudar }: {
+  /** Para os ensaios darem com ela. */
+  id?: string; nome: string; valor: number; min: number; max: number; passo?: number; base?: number; unidade?: string; curva?: boolean; onMudar: (v: number, chave: string) => void;
 }) {
   const [vivo, setVivo] = useState<number | null>(null);
+  const [escrito, setEscrito] = useState<string | null>(null);
   const chave = useRef("");
   const vez = useRef(0);
   /** Enquanto se mexe vale o que está na barra: o `valor` que chega pode ainda ser o de uma prévia anterior. */
@@ -22,19 +27,39 @@ export function Barra({ nome, valor, min, max, passo = 1, base, unidade = "", on
   const v = vivo ?? valor;
   const casas = passo < 0.1 ? 2 : passo < 1 ? 1 : 0;
   const comecar = () => (chave.current = novoGesto(nome));
+  const certo = (n: number) => Math.min(max, Math.max(min, Number((Math.round(n / passo) * passo).toFixed(4))));
+  const naBarra = (n: number) => (curva ? Math.cbrt((n - min) / (max - min)) * 1000 : n);
+  const daBarra = (n: number) => (curva ? certo(min + (n / 1000) ** 3 * (max - min)) : n);
+  const escrever = () => {
+    const n = Number(escrito?.replace(",", ".").replace(/[^\d.-]/g, ""));
+    if (escrito !== null && escrito.trim() && Number.isFinite(n) && certo(n) !== v) mudar(certo(n), comecar());
+    setEscrito(null);
+  };
   return (
-    <label className="foto-barra">
+    <div className="foto-barra" data-opcao={id}>
       <span>{nome}</span>
-      <output>{v.toFixed(casas)}{unidade}</output>
       <input
-        type="range" min={min} max={max} step={passo} value={v} aria-label={nome}
+        className="foto-numero-op" type="text" inputMode="decimal" aria-label={`${nome}${unidade ? ` (${unidade.trim()})` : ""}`} value={escrito ?? `${v.toFixed(casas)}${unidade}`}
+        onFocus={(e) => { setEscrito(v.toFixed(casas)); requestAnimationFrame(() => e.target.select()); }} onChange={(e) => setEscrito(e.target.value)} onBlur={escrever}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const n = certo(v + (e.key === "ArrowUp" ? 1 : -1) * passo * (e.shiftKey ? 10 : 1));
+            setEscrito(n.toFixed(casas));
+            mudar(n, e.repeat && chave.current ? chave.current : comecar());
+          }
+        }}
+      />
+      <input
+        type="range" min={curva ? 0 : min} max={curva ? 1000 : max} step={curva ? 1 : passo} value={naBarra(v)} aria-label={nome} aria-valuetext={`${v.toFixed(casas)}${unidade}`}
         onPointerDown={comecar}
         // Toques seguidos, mais depressa do que o motor desenha, são um gesto só: senão ficavam todos em fila.
         onKeyDown={(e) => !e.repeat && !(chave.current && emCurso()) && comecar()}
-        onChange={(e) => mudar(Number(e.target.value), chave.current || comecar())}
+        onChange={(e) => mudar(daBarra(Number(e.target.value)), chave.current || comecar())}
         onDoubleClick={() => base !== undefined && mudar(base, comecar())}
       />
-    </label>
+    </div>
   );
 }
 

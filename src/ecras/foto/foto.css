@@ -1,5 +1,5 @@
 /* Módulo Foto. Cores em src/tema/tema.css. */
-.foto { height: 100%; display: grid; grid-template: "topo topo topo" auto "opcoes opcoes opcoes" auto "fer meio lado" minmax(0, 1fr) / 50px minmax(0, 1fr) 312px; font-size: 13px; }
+.foto { height: 100%; display: grid; grid-template: "topo topo topo" auto "opcoes opcoes opcoes" auto "fer meio lado" minmax(0, 1fr) / auto minmax(0, 1fr) 312px; font-size: 13px; }
 .foto-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .foto-topo { grid-area: topo; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); min-width: 0; }
 .foto-titulo { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -18,14 +18,36 @@
 .foto-opcoes { grid-area: opcoes; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-height: 46px; box-sizing: border-box; padding: 5px 14px; border-bottom: 1px solid var(--border); }
 .foto-opcoes .segmentos button { padding: 0 11px; min-height: 30px; }
 .foto-opcoes .botao { min-height: 32px; }
-.foto-opcoes .foto-barra { width: 150px; }
+.foto-opcoes .foto-barra { width: 132px; }
+.foto-lista-op { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.foto-lista-op select { min-height: 30px; max-width: 190px; padding: 0 6px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: inherit; }
+.foto-dica, .foto-medida-viva { font-size: 12px; font-variant-numeric: tabular-nums; }
+.foto-mais-op { position: relative; display: inline-flex; }
+.foto-degrade { width: 96px; height: 26px; padding: 0; border: 1px solid var(--border-campo); border-radius: 6px; background-color: #fff; }
+.foto-degrade[aria-pressed="true"] { outline: 2px solid var(--pri-text); outline-offset: 1px; }
 .foto-na-mascara { background: var(--info-soft); color: var(--info); }
-.foto-ferramentas { grid-area: fer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; border-right: 1px solid var(--border); overflow-y: auto; }
+.foto-ferramentas { grid-area: fer; display: grid; grid-template-columns: 34px; align-content: start; justify-items: center; gap: 1px; padding: 6px 7px; border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
+.foto-ferramentas hr { width: 26px; margin: 4px 0; border: 0; border-top: 1px solid var(--border); flex: none; }
+.foto-grupo { position: relative; flex: none; height: 32px; }
+.foto-grupo .foto-ic, .foto-ferramentas > .foto-ic { width: 32px; height: 32px; }
+.foto-setinha { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; padding: 0; border: 0; background: none; }
+.foto-setinha::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 2.5px solid transparent; border-right-color: var(--mut); border-bottom-color: var(--mut); }
+.foto-duas-cores { position: relative; flex: none; width: 34px; height: 34px; margin-top: 2px; }
+.foto-duas-cores button { position: absolute; width: 22px; height: 22px; padding: 0; border: 2px solid var(--card); border-radius: 5px; box-shadow: 0 0 0 1px var(--border-campo); }
+.foto-duas-cores .frente { left: 1px; top: 1px; }
+.foto-duas-cores .fundo { right: 1px; bottom: 1px; }
+.foto-das-cores { display: flex; flex: none; }
+.foto-das-cores button { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--mut); }
+.foto-das-cores button:hover { background: var(--lane); color: var(--fg); }
+.preto-branco i { position: absolute; width: 8px; height: 8px; box-sizing: border-box; border: 1px solid var(--mut); }
+.preto-branco i:first-child { left: 4px; top: 4px; background: #000; z-index: 1; }
+.preto-branco i:last-child { right: 4px; bottom: 4px; background: #fff; }
 
 .foto-meio-ecra { grid-area: meio; position: relative; min-width: 0; min-height: 0; }
-.foto-janela { position: absolute; inset: 0; overflow: auto; display: flex; background: var(--palco-claro); touch-action: none; user-select: none; }
+.foto-janela { position: absolute; inset: 0; overflow: auto; display: flex; cursor: crosshair; background: var(--palco-claro); touch-action: none; user-select: none; }
+.foto-espaco { position: relative; flex: none; margin: auto; border: 32px solid transparent; }
 .foto-folha {
-  position: relative; flex: none; margin: auto; border: 32px solid transparent; background-clip: padding-box;
+  position: absolute; left: 50%; top: 50%;
   background-color: #fff; background-image: conic-gradient(#d8d8dc 25%, transparent 0 50%, #d8d8dc 0 75%, transparent 0); background-size: 16px 16px;
 }
 .foto-imagem, .foto-contorno { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -42,11 +64,34 @@
 .foto-laco { fill: none; stroke: #1f55e0; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .foto-ponta { fill: none; stroke: #17171c; stroke-width: 1; }
 .foto-ponta-fora { fill: none; stroke: #ffffffcc; stroke-width: 3; }
-.fer-mover { cursor: default; }
-.fer-mao { cursor: grab; }
-.fer-seleccionar, .fer-forma, .fer-conta_gotas, .fer-recortar { cursor: crosshair; }
-.fer-texto { cursor: text; }
-.fer-pincel, .fer-borracha, .fer-corrigir, .fer-clonar { cursor: none; }
+.foto-dentro { fill: transparent; pointer-events: all; cursor: move; }
+.foto-tercos { fill: none; stroke: #ffffffb3; stroke-width: 1; pointer-events: none; }
+.foto-grelha { fill: none; stroke: #7a7a8a66; stroke-width: 1; pointer-events: none; }
+.foto-guia { fill: none; stroke: #00a3c7; stroke-width: 1; pointer-events: none; }
+.foto-nome-prancheta { fill: var(--mut); font-size: 11px; font-weight: 600; pointer-events: none; }
+.foto-tracado, .foto-tracado-fora { fill: none; pointer-events: none; }
+.foto-tracado { stroke: #1f55e0; stroke-width: 1.5; }
+.foto-tracado-fora { stroke: #ffffffcc; stroke-width: 3.5; }
+.foto-manipulo { stroke: #1f55e0; stroke-width: 1; }
+.foto-no { stroke-width: 1.5; pointer-events: none; }
+[data-malha] { pointer-events: all; cursor: move; }
+.foto-ancora { fill: #fff; stroke: #1f55e0; stroke-width: 1.5; pointer-events: none; }
+.foto-ancora.escolhida { fill: #1f55e0; }
+.foto-regua { fill: none; stroke: var(--brand); stroke-width: 1.5; pointer-events: none; }
+.foto-numero { fill: #fff; stroke: #17171c; stroke-width: 3; paint-order: stroke; font-size: 11px; font-weight: 700; pointer-events: none; }
+.foto-contado { fill: var(--brand); stroke: #fff; stroke-width: 1; pointer-events: none; }
+.foto-regua-deitada, .foto-regua-alta { position: absolute; z-index: 2; background: var(--card); touch-action: none; }
+.foto-regua-deitada { left: 20px; top: 0; width: calc(100% - 20px); height: 20px; border-bottom: 1px solid var(--border); cursor: row-resize; }
+.foto-regua-alta { left: 0; top: 20px; width: 20px; height: calc(100% - 20px); border-right: 1px solid var(--border); cursor: col-resize; }
+.foto-janela.com-reguas { inset: 20px 0 0 20px; }
+.foto-nota { position: absolute; z-index: 2; transform: translate(-4px, -4px); }
+.foto-nota > .foto-ic { width: 26px; height: 26px; background: #ffe07a; color: #17171c; border: 1px solid #17171c55; }
+.foto-nota-folha { position: absolute; left: 30px; top: 0; width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--raio-p); background: var(--card); box-shadow: var(--sombra); }
+.cur-mover, .cur-directa, .cur-caminho { cursor: default; }
+.cur-mao, .cur-rodar { cursor: grab; }
+.cur-texto { cursor: text; }
+.cur-zoom { cursor: zoom-in; }
+.cur-traco { cursor: none; }
 .foto-recados { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .foto-recado { display: flex; align-items: flex-start; gap: 8px; max-width: 640px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--raio-p); border: 1px solid var(--border); background: var(--card); box-shadow: var(--sombra); pointer-events: auto; }
 .foto-recado.aviso-erro { border-color: var(--erro); align-items: center; font-size: 13px; }
@@ -64,8 +109,9 @@
 .foto-nome { border: 1px solid transparent; border-radius: 6px; margin: -4px; padding: 4px; background: none; color: inherit; font: inherit; font-weight: 700; }
 .foto-nome:hover, .foto-nome:focus { border-color: var(--border-campo); }
 .foto-barra { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; font-size: 12px; }
-.foto-barra output { font-weight: 600; font-variant-numeric: tabular-nums; }
-.foto-barra input { grid-column: 1 / -1; width: 100%; margin: 3px 0 0; }
+.foto-numero-op { width: 58px; box-sizing: border-box; padding: 0 3px; border: 1px solid transparent; border-radius: 5px; background: none; color: inherit; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.foto-numero-op:hover, .foto-numero-op:focus { border-color: var(--border-campo); background: var(--input); }
+.foto-barra input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 3px 0 0; }
 .foto-campo { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }
 .foto-campo select, .foto-hex, .foto-texto { min-height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: inherit; min-width: 0; }
 .foto-texto { padding: 8px; resize: vertical; font-size: 13px; min-height: 74px; }
@@ -92,6 +138,19 @@
 .foto-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--raio-chip); background: none; text-align: left; font-size: 13px; }
 .foto-menu button:hover, .foto-menu button:focus-visible { background: var(--lane); }
 .foto-menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 4px; }
+.foto-menu-ferramentas { position: fixed; right: auto; bottom: auto; width: 270px; z-index: 6; }
+.foto-menu-ferramentas button { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 4px 10px; }
+.foto-menu-ferramentas button[aria-checked="true"] { background: var(--pri-soft); color: var(--pri-text); font-weight: 600; }
+.foto-menu-ferramentas kbd { color: var(--mut); font: inherit; font-size: 12px; }
+.foto-menu-cor { position: fixed; right: auto; bottom: 16px; width: 270px; padding: 12px; z-index: 6; }
+.foto-menu-op { left: 0; right: auto; bottom: auto; top: calc(100% + 6px); width: 280px; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; z-index: 6; }
+.foto-menu-op .foto-barra { width: auto; }
+.foto-menu-op .foto-lista-op { justify-content: space-between; }
+.foto-menu-op .botao { width: auto; min-height: 28px; padding: 0 10px; font-size: 12px; }
+.foto-dinamica { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--border); padding-top: 9px; }
+.foto-dinamica h3, .foto-degrades h3 { margin: 0; font-size: 12px; }
+.foto-degrades section > div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 5px; }
+.foto-degrades .foto-degrade { width: auto; height: 26px; padding: 0; border: 1px solid var(--border-campo); border-radius: 6px; }
 .foto-lista { flex: 1; min-height: 60px; overflow-y: auto; margin: 0 -6px; }
 .foto-lista, .foto-lista ul { list-style: none; padding: 0; }
 .foto-lista ul { margin: 0; }
@@ -138,5 +197,8 @@
 .foto-miniatura { display: grid; place-items: center; width: 100%; height: 120px; margin-bottom: 4px; border-radius: var(--raio-chip); background: var(--palco-claro); color: var(--mut); overflow: hidden; }
 .foto-miniatura { position: relative; }
 .foto-miniatura img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-@media (max-width: 1180px) { .foto { grid-template-columns: 50px minmax(0, 1fr) 270px; } .foto-medida { display: none; } }
+@media (max-width: 1180px) { .foto { grid-template-columns: auto minmax(0, 1fr) 270px; } .foto-medida { display: none; } }
 .foto-mascara > span { flex: 1 0 100%; font-size: 12px; }
+
+/* Num ecrã baixo a barra não cabe numa coluna: passa a duas, e as cores ficam sempre à vista. */
+@media (max-height: 1040px) { .foto-ferramentas { grid-template-columns: 34px 34px; } .foto-ferramentas hr, .foto-duas-cores { grid-column: 1 / -1; } .foto-ferramentas hr { width: 60px; } .foto-das-cores { grid-column: 1; } }

@@ -17,7 +17,26 @@ export interface TextoDaCamada {
   espaco: number | null;
   entrelinha: number | null;
   alinhar: "left" | "center" | "right" | "justify" | null;
+  vertical: boolean;
+  italico: boolean;
+  sublinhado: boolean;
+  riscado: boolean;
+  falsoNegrito: boolean;
+  falsoItalico: boolean;
+  /** Os nomes do motor: Normal, Small, All; Normal, Superscript, Subscript. */
+  maiusculas: string;
+  linhaDeBase: string;
+  subida: number;
+  larguraDaLetra: number;
+  alturaDaLetra: number;
+  paragrafo: { alinhar: string; primeira: number; esquerda: number; direita: number; antes: number; depois: number; hifenizar: boolean };
+  /** "Point", {Paragraph…} ou {Path…}. */
+  caixa: unknown;
+  deformado: unknown;
 }
+
+export interface Trancas { transparencia: boolean; pixeis: boolean; posicao: boolean; tudo: boolean }
+export interface FiltroDaCamada { nome?: string; comando?: string; valores?: Record<string, unknown>; ligado?: boolean }
 
 export interface Camada {
   id: number;
@@ -39,6 +58,21 @@ export interface Camada {
   filtro?: { comando: string; valores: Record<string, number> };
   texto?: TextoDaCamada;
   cor?: string;
+  /** 0 a 1: a camada sem os efeitos. */
+  enchimento: number;
+  trancas: Trancas;
+  etiqueta: string;
+  mascaraPresa?: boolean;
+  mascaraDensidade?: number;
+  mascaraEsbater?: number;
+  mascaraVectorial?: { ligada: boolean; presa: boolean };
+  ligada?: unknown;
+  moldura?: unknown;
+  prancheta?: Limites;
+  efeitos?: { ligados: boolean; lista: Record<string, Record<string, unknown>>[] };
+  forma?: { viva: Record<string, unknown> | null; semCor: boolean; traco: { largura: number; cor: string | null; alinhar: string; tracejado: number[] } | null };
+  filtros?: Record<string, unknown>[];
+  filtrosLigados?: boolean;
 }
 
 export interface Documento {
@@ -58,6 +92,18 @@ export interface Documento {
   /** Recomeça em cada documento: que imagem é, só com a `abertura`. */
   revisao: number;
   abertura: string;
+  /** `agora`: quantos dos `nomes` estão feitos; os seguintes podem refazer-se. */
+  historico: { nomes: string[]; agora: number };
+  mascaraRapida: boolean;
+  canais: { colors: { name: string; visible: boolean }[]; alpha: { name: string; visible?: boolean }[]; composite: string; target: unknown } | null;
+  caminhos: string[];
+  caminhoDeTrabalho: boolean;
+  guias: { h: number[]; v: number[] };
+  zeroDaRegua: [number, number];
+  simetria: { mode: string; center: [number, number]; rotation: number } | null;
+  regua: { start: [number, number]; end: [number, number] } | null;
+  notas: { position: [number, number]; text: string }[];
+  contagem: [number, number][];
 }
 
 export interface Aviso {

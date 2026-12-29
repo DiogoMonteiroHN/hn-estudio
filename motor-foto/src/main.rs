@@ -11,6 +11,7 @@
 mod avisos;
 mod estado;
 mod motor;
+mod permitidos;
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;

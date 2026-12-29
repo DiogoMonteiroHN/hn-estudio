@@ -24,6 +24,18 @@ pub fn documento(d: &DocState) -> Value {
         "seleccao": v["selectionBounds"],
         "alvoMascara": d.active_layer().is_some_and(|id| doc.layer(id).is_some_and(|l| l.mask.is_some())) && alvo_na_mascara(&v),
         "camadas": camadas(doc, &doc.layers, &v["layers"]),
+        "mascaraRapida": v["quickMask"],
+        "canais": v["channels"],
+        "caminhos": doc.paths.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+        "caminhoDeTrabalho": doc.work_path.as_ref().is_some_and(|p| !p.is_empty()),
+        "guias": {"h": doc.guides.horizontal, "v": doc.guides.vertical},
+        "zeroDaRegua": doc.ruler_origin,
+        "simetria": v["symmetry"],
+        "regua": v["measurement"]["ruler"],
+        "notas": v["notes"],
+        "contagem": doc.measurement.count_groups.iter().flat_map(|g| g.points.iter().copied()).collect::<Vec<_>>(),
+        "luzGlobal": v["globalLight"],
+        "origemDoHistorico": v["historySource"],
     })
 }
 
@@ -62,10 +74,34 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
         "fundo": doc.is_background(l.id),
         "mascara": l.mask.as_ref().map(|m| m.enabled),
         "limites": vista["bounds"],
+        "enchimento": l.fill_opacity,
+        "trancas": {"transparencia": l.locks.transparency, "pixeis": l.locks.pixels, "posicao": l.locks.position, "tudo": l.locks.all},
+        "etiqueta": vista["labelColor"],
     });
+    // Só o que a camada tem: a lista vai inteira a cada gesto.
+    if let Some(m) = &l.mask {
+        v["mascaraPresa"] = json!(m.linked);
+        v["mascaraDensidade"] = json!(m.density);
+        v["mascaraEsbater"] = json!(m.feather);
+    }
+    if let Some(m) = &l.vector_mask {
+        v["mascaraVectorial"] = json!({"ligada": m.enabled, "presa": m.linked});
+    }
+    if let Some(g) = l.link_group {
+        v["ligada"] = json!(g);
+    }
+    if l.frame.is_some() {
+        v["moldura"] = json!(true);
+    }
+    if !l.effects.items.is_empty() {
+        v["efeitos"] = json!({"ligados": l.effects.enabled, "lista": l.effects.items});
+    }
     match &l.content {
         LayerContent::Group(g) => {
             v["aberto"] = json!(g.expanded);
+            if let Some(a) = &g.artboard {
+                v["prancheta"] = json!([a.rect.x0, a.rect.y0, a.rect.width(), a.rect.height()]);
+            }
             v["filhas"] = Value::Array(camadas(doc, &g.children, &vista["children"]));
         }
         LayerContent::Adjustment(_) => v["ajuste"] = json!({"tipo": vista["adjustment"]["kind"], "valores": vista["adjustment"]["params"], "semEfeito": vista["adjustment"]["unsupported"].as_bool().unwrap_or(false)}),
@@ -76,6 +112,7 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
             let [a, b, c, d, ..] = t.transform.m;
             let escala = f64::from(doc.resolution_dpi) / 72.0 * (a * d - b * c).abs().sqrt();
             let px = |p: f32| f64::from(p) * escala;
+            let paragrafo = t.paragraph_runs().into_iter().next().map(|p| p.style);
             v["texto"] = json!({
                 "texto": t.text,
                 "familia": letra.as_ref().map_or(t.font_family.clone(), |s| s.font_family.clone()),
@@ -92,13 +129,52 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                     TextAlign::Left => "left",
                     _ => "justify",
                 }),
+                "vertical": t.orientation == photocraft_doc::text::Orientation::Vertical,
+                "suavizar": t.antialias,
+                "caixa": t.shape,
+                "deformado": t.warp,
+                "italico": letra.as_ref().map(|s| s.italic),
+                "sublinhado": letra.as_ref().map(|s| s.underline),
+                "riscado": letra.as_ref().map(|s| s.strikethrough),
+                "falsoNegrito": letra.as_ref().map(|s| s.faux_bold),
+                "falsoItalico": letra.as_ref().map(|s| s.faux_italic),
+                "maiusculas": letra.as_ref().map(|s| s.caps),
+                "linhaDeBase": letra.as_ref().map(|s| s.baseline),
+                "subida": letra.as_ref().map(|s| px(s.baseline_shift_pt)),
+                "larguraDaLetra": letra.as_ref().map(|s| s.horizontal_scale),
+                "alturaDaLetra": letra.as_ref().map(|s| s.vertical_scale),
+                "paragrafo": paragrafo.map(|p| json!({
+                    "alinhar": p.align,
+                    "primeira": px(p.first_line_indent_pt),
+                    "esquerda": px(p.start_indent_pt),
+                    "direita": px(p.end_indent_pt),
+                    "antes": px(p.space_before_pt),
+                    "depois": px(p.space_after_pt),
+                    "hifenizar": p.hyphenate,
+                })),
             });
         }
         LayerContent::Fill(photocraft_doc::Fill::Solid(c)) => v["cor"] = json!(cor_hex(c)),
-        LayerContent::Shape(s) => v["cor"] = json!(match &s.fill {
-            Some(photocraft_doc::Fill::Solid(c)) => Some(cor_hex(c)),
-            _ => None,
-        }),
+        LayerContent::Shape(s) => {
+            v["cor"] = json!(match &s.fill {
+                Some(photocraft_doc::Fill::Solid(c)) => Some(cor_hex(c)),
+                _ => None,
+            });
+            v["forma"] = json!({
+                "viva": s.live,
+                "semCor": s.fill.is_none(),
+                "traco": s.stroke.as_ref().map(|t| json!({
+                    "largura": t.width,
+                    "cor": match &t.paint { photocraft_doc::Fill::Solid(c) => Some(cor_hex(c)), _ => None },
+                    "alinhar": t.align,
+                    "tracejado": t.dashes,
+                })),
+            });
+        }
+        LayerContent::Smart(_) => {
+            v["filtros"] = vista["smartFilters"].clone();
+            v["filtrosLigados"] = vista["smartFiltersEnabled"].clone();
+        }
         _ => {}
     }
     v
