@@ -5,25 +5,36 @@
 const base = navigator.userAgent.includes('Windows') ? 'http://tela.localhost' : 'tela://localhost';
 const espera = () => new Promise(r => requestAnimationFrame(r));
 const med = v => { v.sort((a, b) => a - b); return `mediana ${v[v.length >> 1].toFixed(1)} ms, p95 ${v[Math.floor(v.length * .95)].toFixed(1)} ms`; };
+let partilhada = null;
+async function partilhar() {
+  if (!window.chrome?.webview) return;
+  const veio = new Promise(r => { chrome.webview.addEventListener('sharedbufferreceived', e => { partilhada = e.getBuffer(); r(); }); setTimeout(r, 8000); });
+  await fetch(`${base}/partilhar`); await veio;
+}
 (async () => {
   const linhas = [];
   try {
-    for (const [l, a] of [[1600, 900], [2880, 1800]]) {
-      const c = document.getElementById('c'); c.width = l; c.height = a;
-      const x = c.getContext('2d'); const vir = [], por = [], volta = [];
-      let antes = 0;
+    await partilhar();
+    const x = document.getElementById('c').getContext('2d');
+    for (const [nome, l, a, via] of [
+      ['pixeis 1600x900', 1600, 900, 'f'], ['meia resolucao 800x450', 800, 450, 'f'], ['jpeg 1600x900', 1600, 900, 'j'], ['memoria partilhada 1600x900', 1600, 900, 'p'],
+      ['pixeis 2880x1800', 2880, 1800, 'f'], ['jpeg 2880x1800', 2880, 1800, 'j'], ['memoria partilhada 2880x1800', 2880, 1800, 'p']]) {
+      if (via === 'p' && !partilhada) { linhas.push(`${nome}: nao ha`); continue; }
+      x.canvas.width = l; x.canvas.height = a;
+      const total = [], volta = []; let antes = 0;
       for (let i = 0; i < 100; i++) {
         const t0 = performance.now();
-        const b = await (await fetch(`${base}/f?l=${l}&a=${a}&i=${i}`)).arrayBuffer();
-        const t1 = performance.now();
-        x.putImageData(new ImageData(new Uint8ClampedArray(b), l, a), 0, 0);
+        const r = await fetch(`${base}/${via}?l=${l}&a=${a}&i=${i}`);
+        if (via === 'j') x.drawImage(await createImageBitmap(await r.blob()), 0, 0);
+        else { const b = await r.arrayBuffer(); x.putImageData(new ImageData(new Uint8ClampedArray(via === 'p' ? partilhada : b, 0, l * a * 4), l, a), 0, 0); }
         const t2 = performance.now();
         await espera();
         const t3 = performance.now();
-        if (i > 9) { vir.push(t1 - t0); por.push(t2 - t1); volta.push(t3 - antes); }
+        if (i > 9) { total.push(t2 - t0); volta.push(t3 - antes); }
         antes = t3;
       }
-      linhas.push(`${l}x${a}: trazer ${med(vir)} | pintar ${med(por)} | entre imagens ${med(volta)}`);
+      const p = x.getImageData((99 * 9) % (l - 20) + 5, 50, 1, 1).data[0]; // a risca tem de lá estar
+      linhas.push(`${nome}: trazer e pintar ${med(total)} | entre imagens ${med(volta)} | risca ${Math.abs(p - 90) < 12 ? 'certa' : 'ERRADA ' + p}`);
     }
   } catch (e) { linhas.push('ERRO ' + e); }
   fetch(`${base}/fim?` + encodeURIComponent(linhas.join('\n')));
