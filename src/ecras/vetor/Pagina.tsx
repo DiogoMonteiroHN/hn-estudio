@@ -50,7 +50,7 @@ export function Pagina() {
   /** Abre-se aqui, e só se muda de ecrã se abrir: um erro lê-se ao lado do botão em que se carregou. */
   const abrir = async (f: () => Promise<boolean>) => { if (!ocupado && (await f())) nav.ir("vetorEditar"); };
   const trazer = async () => {
-    const c = (await testeGanchos()).vetor ?? (await open({ multiple: false, filters: [{ name: t("vt.g.ficheiros"), extensions: ABRE }] }));
+    const c = window.__hnTeste?.vetorAbrir ?? (await testeGanchos()).vetor ?? (await open({ multiple: false, filters: [{ name: t("vt.g.ficheiros"), extensions: ABRE }] }));
     if (typeof c === "string") await abrir(() => abrirFicheiro(c));
   };
   const nova = (l: number, a: number, titulo: string) => void abrir(() => comecar({ largura: emPt(l), altura: emPt(a), titulo }));

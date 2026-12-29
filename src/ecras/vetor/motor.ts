@@ -19,16 +19,32 @@ function naFila<T>(f: () => Promise<T>): Promise<T> {
   return r;
 }
 
-/** Quatro bytes com o tamanho do JSON, o JSON, e a tela em RGBA. */
-export function abrirResposta<T>(r: ArrayBuffer | number[]): T & { pixeis: Uint8ClampedArray<ArrayBuffer> } {
+interface WebView2 { addEventListener(t: "sharedbufferreceived", f: (e: { getBuffer(): ArrayBuffer }) => void, o?: { once: boolean }): void }
+let memoria: Promise<ArrayBuffer | null> | null = null;
+/** No Windows, a memória por onde passam as telas (src-tauri/src/vetor/partilha.rs). Pede-se uma vez; sem ela, vêm na resposta. */
+export const memoriaPartilhada = () =>
+  (memoria ??= new Promise((ok) => {
+    const w = (window as { chrome?: { webview?: WebView2 } }).chrome?.webview;
+    if (!w?.addEventListener) return ok(null);
+    setTimeout(() => ok(null), 6000);
+    w.addEventListener("sharedbufferreceived", (e) => ok(e.getBuffer()), { once: true });
+    invoke<boolean>("vetor_partilhar").then((ha) => ha || ok(null), () => ok(null));
+  }));
+
+/** Quatro bytes com o tamanho do JSON, o JSON, e a tela em RGBA, se não veio pela memória partilhada. */
+export function abrirResposta<T>(r: ArrayBuffer | number[], partilhada: ArrayBuffer | null = null): T & { pixeis: Uint8ClampedArray<ArrayBuffer> } {
   const b = r instanceof ArrayBuffer ? r : new Uint8Array(r).buffer;
   const n = new DataView(b).getUint32(0, true);
-  const v = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as T;
+  const v = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as T & { partilhada?: [number, number] };
+  if (partilhada && v.partilhada) return { ...v, pixeis: new Uint8ClampedArray(partilhada, ...v.partilhada) };
   return { ...v, pixeis: new Uint8ClampedArray(b, 4 + n) };
 }
 
 const pedir = <T>(pedido: string, p: Record<string, unknown> = {}) =>
-  naFila(async () => abrirResposta<T>(await chamar("vetor_pedir", { pedido: { ...p, pedido } })));
+  naFila(async () => {
+    const m = await memoriaPartilhada();
+    return abrirResposta<T>(await chamar("vetor_pedir", { pedido: { ...p, pedido }, partilhada: m !== null }), m);
+  });
 
 export interface Exportado { caminhos: string[]; bytes: number; avisos: Aviso[] }
 type Aberto = Quadro<{ avisos: Aviso[] }>;

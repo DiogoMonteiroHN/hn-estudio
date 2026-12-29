@@ -139,6 +139,7 @@ pub fn run() {
             foto::foto_colocar_bytes,
             foto::foto_para_entregar,
             vetor::vetor_pedir,
+            vetor::vetor_partilhar,
             vetor::vetor_parar,
             vetor::vetor_trabalhos,
             vetor::vetor_criar,

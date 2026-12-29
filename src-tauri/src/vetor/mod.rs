@@ -2,6 +2,8 @@
 //! volta a lançar se cair. Aqui está a conversa com ele e a pasta dos trabalhos; o que se pede e o que se mostra é do ecrã
 //! (`src/ecras/vetor/`).
 
+mod partilha;
+
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -38,14 +40,24 @@ fn junto(v: &Value, dados: &[u8]) -> tauri::ipc::Response {
 }
 
 #[tauri::command]
-pub async fn vetor_pedir(motor: tauri::State<'_, MotorDoVetor>, app: tauri::AppHandle, pedido: Value) -> Result<tauri::ipc::Response, Erro> {
+pub async fn vetor_pedir(motor: tauri::State<'_, MotorDoVetor>, app: tauri::AppHandle, pedido: Value, partilhada: bool) -> Result<tauri::ipc::Response, Erro> {
     conferir(&pedido, PEDIDOS)?;
     let motor = motor.0.clone();
     a_parte(move || {
-        let (v, dados) = motor.pedir(&app, pedido)?;
+        let (mut v, dados) = motor.pedir(&app, pedido)?;
+        if let Some(onde) = partilhada.then(|| partilha::escrever(&dados)).flatten() {
+            v["partilhada"] = json!([onde, dados.len()]);
+            return Ok(junto(&v, &[]));
+        }
         Ok(junto(&v, &dados))
     })
     .await
+}
+
+/// Entrega ao ecrã a memória por onde passam as telas. `false` onde não houver: vão na resposta.
+#[tauri::command]
+pub async fn vetor_partilhar(janela: tauri::WebviewWindow) -> bool {
+    tauri::async_runtime::spawn_blocking(move || partilha::ligar(&janela)).await.unwrap_or(false)
 }
 
 /// Pára o motor a meio do que está a fazer. O próximo pedido lança outro, sem nenhum documento aberto.

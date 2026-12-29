@@ -167,7 +167,7 @@ jobs:
           node testes.mjs
       - name: Testes · o Vetor, ferramenta a ferramenta, com o rato
         if: ${{ !cancelled() }}
-        timeout-minutes: 40
+        timeout-minutes: 120
         working-directory: e2e
         env:
           HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe

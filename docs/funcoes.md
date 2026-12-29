@@ -103,3 +103,40 @@ segundo num story, e cerca de 3 numa fotografia de 4000 × 3000 ou 6000 × 4000.
 
 **Onde está:** o ecrã em `src/ecras/foto/`, a ponte em `src-tauri/src/foto/`, o motor em `motor-foto/` (compila-se à parte:
 `cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`.
+
+## Módulo Vetor (29/12/2026)
+
+Para logótipos e placas. As ferramentas são as do motor: o ecrã manda-lhe o rato e o teclado e desenha as guias e as pegas que ele
+devolve. Ainda não foi usado num trabalho a sério, e nada disto está dado como feito sem o Diogo o testar.
+
+**Prova:** cada ferramenta usa-se com o rato, no programa instalado em Windows (`e2e/vetor.mjs`), e o resultado confere-se no documento.
+A tabela escreve-se sozinha a partir desse teste (`scripts/vetor-tabela.mjs`): nenhuma linha passa por parecer igual a outra.
+
+<!-- vetor:tabela -->
+Por correr em Windows.
+<!-- /vetor:tabela -->
+
+**O resto, provado da mesma maneira:** os comandos dos menus, os efeitos, as opções de cada ferramenta e os botões dos painéis (cada um
+tem de mudar alguma coisa, sem erro); abrir e exportar SVG, PDF, AI, EPS e PNG e voltar a abri-los; PDF com sangria, marcas de corte e
+CMYK; várias pranchetas; um ficheiro estragado; claro e escuro; as cinco línguas.
+
+**Logótipos:** abrem de Marketing → Marcas, numa cópia. **Placas:** os pedidos lêem-se dos pedidos à gráfica e o modelo abre com o
+nome, o escalão e o ano. O modelo é um exemplo e di-lo: falta o ficheiro e a medida da placa verdadeira (`src/ecras/vetor/placa.ts`).
+
+**Avisos ao abrir e ao exportar:** diz-se o que o formato não leva e que letras faltam no computador. O EPS sai em CMYK, e avisa.
+Exportar por cima do ficheiro de origem só depois de perguntar, também num trabalho reaberto noutro dia.
+
+**Fora desta versão, e porquê:**
+- Pegas e janelas que só existem no ecrã original do motor, fora das ferramentas, e que teriam de ser feitas de novo: fatias de um
+  símbolo (9 partes), modo próprio da ferramenta Shaper, eixo do espelho, divisória «antes e depois» do vectorizar, pegas das
+  repetições (o valor muda-se no painel).
+- Pôr um desenho sobre a fotografia de um produto (mockup): não é preciso para logótipos nem placas.
+- Texto que continua de uma caixa para outra: não deu tempo.
+- Efeitos de imagem, 3D e combinar formas como efeito: o motor tem-nos, o menu Efeito não os mostra. Combinar formas faz-se no painel.
+- Rótulos com texto legal (o Hub já os faz) e pedir por palavras: fora por decisão.
+
+**Limites conhecidos:** a cota escrita dentro do desenho sai com ponto («35.28 mm»), porque é o motor que a escreve. Um texto cuja letra não
+está no computador só se escreve depois de lhe mudar a letra.
+
+**Onde está:** o ecrã em `src/ecras/vetor/`, a ponte em `src-tauri/src/vetor/` e `src-tauri/src/motores/` (comum à Foto), o motor em
+`motor-vetor/`. Os trabalhos ficam em `Documentos/HN Estúdio/Vetor`.

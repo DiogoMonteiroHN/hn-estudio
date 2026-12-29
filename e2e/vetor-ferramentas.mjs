@@ -51,7 +51,7 @@ export function bancada(c) {
   }
   /** Pergunta ao motor, só a ler. */
   const pedir = (pedido) => c.js(async (p) => {
-    const r = await window.__TAURI_INTERNALS__.invoke("vetor_pedir", { pedido: p });
+    const r = await window.__TAURI_INTERNALS__.invoke("vetor_pedir", { pedido: p, partilhada: false });
     const b = r instanceof ArrayBuffer ? r : new Uint8Array(r).buffer;
     const n = new DataView(b).getUint32(0, true);
     return JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));

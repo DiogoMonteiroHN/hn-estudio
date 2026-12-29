@@ -1,5 +1,6 @@
 // Os comandos dos menus, os efeitos, as opções de cada ferramenta e os botões dos painéis: cada um se usa no ecrã e tem de
 // mudar alguma coisa, sem erro. O que não muda nada é um botão morto. Corre com vetor-navegador.mjs («comandos», «efeitos»…).
+import { modeloDaPlaca } from "../src/ecras/vetor/placa.ts";
 import { bancada } from "./vetor-ferramentas.mjs";
 
 const j = JSON.stringify;
@@ -235,6 +236,37 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
     }
   }
 
+  // Quanto demora uma tela a chegar do motor ao ecrã, a arrastar um objecto entre trezentos, pelos dois caminhos.
+  if (so === "arrasto") {
+    try {
+      await b.nova();
+      // Trezentos à mão demoravam minutos: aqui mede-se o arrasto, não o desenhar.
+      await c.js(async () => { for (let i = 0; i < 300; i++) await window.__TAURI_INTERNALS__.invoke("vetor_pedir", { pedido: { pedido: "fazer", id: "shape.rectangle", p: { x: 10 + (i % 20) * 12, y: 10 + Math.floor(i / 20) * 12, width: 9, height: 9 } }, partilhada: false }); });
+      await b.usar("selection"); await b.situar();
+      const v = await b.vetor();
+      const medir = (partilhada) => c.js(async (vista, partilhada) => {
+        const mandar = async (t, x, y) => {
+          const de = performance.now();
+          const r = await window.__TAURI_INTERNALS__.invoke("vetor_pedir", { pedido: { pedido: "ponteiro", vista, eventos: [{ t, x, y, m: "" }] }, partilhada });
+          const b = r instanceof ArrayBuffer ? r : new Uint8Array(r).buffer;
+          const q = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, new DataView(b).getUint32(0, true))));
+          return { ms: performance.now() - de, motor: q.ms[1], tela: q.tela, veio: Boolean(q.partilhada) };
+        };
+        const no = (x, y) => [(x - vista.x) * vista.zoom, (y - vista.y) * vista.zoom];
+        await mandar("baixo", ...no(14, 14));
+        const v = [];
+        for (let i = 1; i <= 60; i++) v.push(await mandar("arrasta", ...no(14 + i, 14 + i)));
+        await mandar("cima", ...no(14, 14));
+        const meio = (k) => v.map((x) => x[k]).sort((a, b) => a - b)[30].toFixed(1);
+        return { tudo: meio("ms"), motor: meio("motor"), tela: v[30].tela, veio: v[30].veio };
+      }, v.vista, partilhada);
+      const [a, p] = [await medir(false), await medir(true)];
+      if (!a.tela) throw new Error("não veio tela nenhuma: não se mediu nada");
+      if (c.partilha && !p.veio) throw new Error("a memória partilhada não ligou");
+      dizer("arrasto", true, `tela ${a.tela.join(" × ")}; por resposta ${a.tudo} ms (motor ${a.motor}); ${p.veio ? `memória partilhada ${p.tudo} ms (motor ${p.motor})` : "sem memória partilhada aqui"}`);
+    } catch (e) { dizer("arrasto", false, e.message); }
+  }
+
   // O que uma pessoa faz sem pensar, e que já esteve errado.
   if (so === "mao") {
     const passo = async (id, f) => { try { await b.nova(); await f(); await semErros(); dizer(id, true); } catch (e) { await c.tirar(`FALHOU-${id.replace(/\W+/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); } };
@@ -291,6 +323,7 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
     });
   }
   if (so === "ficheiros") {
+    const aSeguir = (x) => c.js((y) => { window.__hnTeste.vetorAbrir = y; }, x);
     const passo = async (id, f) => { try { const r = await f(); await semErros(); dizer(id, true, typeof r === "string" ? r : ""); } catch (e) { await c.tirar(`FALHOU-${id.replace(/\W+/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); } };
     const inicio = async () => { await c.js(() => window.__hnTeste.ir("vetor")); await b.ate(() => c.js(() => Boolean(document.querySelector("[data-medida=a4]:not(:disabled)"))), "a página não abriu"); };
     const aberto = async () => { await b.ate(b.vetor, `não abriu: ${await c.js(() => document.querySelector("[role=alert]")?.innerText ?? "")}`, 20_000); await b.situar(); };
@@ -310,16 +343,19 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
         return r;
       }
     };
-    const abrirCaminho = async (x) => { c.aSeguir(x); await inicio(); await carregarEm({ s: ".botao-principal" }); await aberto(); c.aSeguir(null); };
+    const abrirCaminho = async (x) => { await inicio(); await aSeguir(x); await carregarEm({ s: ".botao-principal" }); await aberto(); await aSeguir(null); };
     const saidas = {};
     await inicio();
     await passo("abrir o pedido de placa", async () => {
-      await carregarEm({ s: "[data-placa=p1]" }); await aberto();
+      // Sem conta do Hub não há pedidos: abre-se o mesmo modelo como ficheiro, e diz-se.
+      if (c.hub) { await carregarEm({ s: "[data-placa=p1]" }); await aberto(); }
+      else { const x = `${c.pasta}/placa.svg`; c.escreverFicheiro(x, modeloDaPlaca({ parceiro: "Loja Exemplo & Filhos", escalao: "Ouro 50K", ano: 2026 }, { parceiro: "", escalao: "", ano: "", aviso: "EXEMPLO" })); await abrirCaminho(x); }
       const d = j(await b.doc());
       for (const x of ["Loja Exemplo & Filhos", "Ouro 50K", "2026"]) if (!d.includes(x)) throw new Error(`falta «${x}» no desenho`);
       const p = (await b.ler("document.inspect", {})).artboards[0];
       if (Math.abs(p.width - 300 * 72 / 25.4) > 1 || Math.abs(p.height - 200 * 72 / 25.4) > 1) throw new Error(`a folha não mede 300 × 200 mm: ${j(p)}`);
       await c.tirar("ficheiros-placa.png");
+      if (!c.hub) return "sem conta do Hub: o modelo abriu-se como ficheiro, a lista dos pedidos não foi testada";
     });
     await passo("acertar o nome na placa com o rato e o teclado", async () => {
       const n = (await b.caixas()).find((x) => /parceiro/i.test(x.name) || x.name.includes("Loja Exemplo"));
@@ -368,7 +404,7 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
       await c.tirar(`ficheiros-reaberto-${f}.png`);
       return `${k.length} objectos; original igual${aviso ? `; aviso: ${aviso.slice(0, 160)}` : ""}`;
     });
-    await passo("logótipo da marca: abrir, mudar, exportar", async () => {
+    if (c.hub) await passo("logótipo da marca: abrir, mudar, exportar", async () => {
       await inicio(); await carregarEm({ s: ".vetor-logotipos button" }); await aberto();
       if ((await b.caixas()).filter((x) => x.kind !== "Group").length < 2) throw new Error("faltam formas");
       await b.painel("marca"); await b.tudo(); await b.carregar("[data-painel=marca] .foto-amostras button:nth-child(2)", "marca");
@@ -387,8 +423,8 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
     });
     await passo("um ficheiro estragado diz porquê e não leva o trabalho", async () => {
       const x = `${c.pasta}/estragado.pdf`; c.escreverFicheiro(x, "isto não é um PDF");
-      c.aSeguir(x); await inicio(); await carregarEm({ s: ".botao-principal" });
-      const r = await b.ate(() => c.js(() => document.querySelector("[role=alert]")?.innerText), "não disse nada"); c.aSeguir(null); return r;
+      await inicio(); await aSeguir(x); await carregarEm({ s: ".botao-principal" });
+      const r = await b.ate(() => c.js(() => document.querySelector("[role=alert]")?.innerText), "não disse nada"); await aSeguir(null); return r;
     });
   }
   return saida;
