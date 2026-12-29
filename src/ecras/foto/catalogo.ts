@@ -60,6 +60,8 @@ const SUAVE = barra("suavizar", "f.op.suavizar_traco", 0, 100, 10, "%", { mais: 
 const P_TAM = sim("pressaoTamanho", "f.op.pressao_tamanho", true, true);
 const P_OPA = sim("pressaoOpacidade", "f.op.pressao_opacidade", false, true);
 const MODO = lista("modo", "f.mistura", "Normal", [...DE_MISTURA, ["behind", "f.mis.por_tras"], ["clear", "f.mis.limpar"]], { mais: true });
+/** O carimbo e o pincel do histórico copiam: não há o que limpar. */
+const MODO_DE_COPIA = lista("modo", "f.mistura", "Normal", [...DE_MISTURA, ["behind", "f.mis.por_tras"]], { mais: true });
 const PINCEL: Opcao = { t: "biblioteca", que: "pinceis", k: "preset", nome: "f.op.pincel", base: null };
 const PADRAO: Opcao = { t: "biblioteca", que: "padroes", k: "padrao", nome: "f.op.padrao", base: "Checkerboard" };
 const TODAS = (base: boolean) => sim("todas", "f.op.todas", base);
@@ -146,9 +148,9 @@ const DEF = D({
   substituir_cor: { grupo: "pincel", nome: "f.fer.substituir_cor", tecla: "b", gesto: "traco", cor: true, aoVivo: true, sobrePixeis: true, opcoes: [TAM, DUR(100), TOL(30, 100), lista("modo", "f.mistura", "color", [["hue", "f.mis.matiz"], ["saturation", "f.mis.saturacao"], ["color", "f.mis.cor"], ["luminosity", "f.mis.luminosidade"]]), RECOLHER, LIMITES] },
   misturador: { grupo: "pincel", nome: "f.fer.misturador", tecla: "b", gesto: "traco", cor: true, aoVivo: true, opcoes: [PINCEL, TAM, barra("molhado", "f.op.molhado", 0, 100, 50, "%"), barra("carga", "f.op.carga", 1, 100, 50, "%"), barra("mistura", "f.op.mistura", 0, 100, 50, "%"), FLU(), TODAS(true)] },
 
-  clonar: { grupo: "carimbo", nome: "f.fer.clonar", tecla: "s", gesto: "traco", aoVivo: true, dica: "f.clonar.como", opcoes: [TAM, DUR(), OPA(), FLU(), AMOSTRA, sim("alinhado", "f.op.alinhado", true), MODO] },
-  carimbo_padrao: { grupo: "carimbo", nome: "f.fer.carimbo_padrao", tecla: "s", gesto: "traco", aoVivo: true, opcoes: [PADRAO, TAM, DUR(), OPA(), barra("escala", "f.op.escala", 1, 1000, 100, "%"), sim("alinhado", "f.op.alinhado", true), sim("impressao", "f.op.impressionista", false, true), MODO] },
-  pincel_historico: { grupo: "historico", nome: "f.fer.pincel_historico", tecla: "y", gesto: "traco", aoVivo: true, sobrePixeis: true, dica: "f.dica.historico", opcoes: [TAM, DUR(), OPA(), FLU(), MODO] },
+  clonar: { grupo: "carimbo", nome: "f.fer.clonar", tecla: "s", gesto: "traco", aoVivo: true, dica: "f.clonar.como", opcoes: [TAM, DUR(), OPA(), FLU(), AMOSTRA, sim("alinhado", "f.op.alinhado", true), MODO_DE_COPIA] },
+  carimbo_padrao: { grupo: "carimbo", nome: "f.fer.carimbo_padrao", tecla: "s", gesto: "traco", aoVivo: true, opcoes: [PADRAO, TAM, DUR(), OPA(), barra("escala", "f.op.escala", 1, 1000, 100, "%"), sim("alinhado", "f.op.alinhado", true), sim("impressao", "f.op.impressionista", false, true), MODO_DE_COPIA] },
+  pincel_historico: { grupo: "historico", nome: "f.fer.pincel_historico", tecla: "y", gesto: "traco", aoVivo: true, sobrePixeis: true, dica: "f.dica.historico", opcoes: [TAM, DUR(), OPA(), FLU(), MODO_DE_COPIA] },
   pincel_artistico: { grupo: "historico", nome: "f.fer.pincel_artistico", tecla: "y", gesto: "traco", sobrePixeis: true, dica: "f.dica.historico", opcoes: [{ ...TAM, base: 15 } as Opcao, OPA(), lista("estilo", "f.op.estilo", "tightShort", [["tightShort", "f.op.art.curto"], ["tightMedium", "f.op.art.medio"], ["tightLong", "f.op.art.comprido"], ["looseMedium", "f.op.art.solto"], ["looseLong", "f.op.art.solto_comprido"], ["dab", "f.op.art.pinceladas"], ["tightCurl", "f.op.art.caracol"], ["looseCurl", "f.op.art.caracol_solto"]]), barra("area", "f.op.area", 0, 500, 50, "px")] },
 
   borracha: { grupo: "borracha", nome: "f.fer.borracha", tecla: "e", gesto: "traco", aoVivo: true, sobrePixeis: true, opcoes: [lista("ponta", "f.op.ponta", "pincel", [["pincel", "f.fer.pincel"], ["lapis", "f.fer.lapis"], ["bloco", "f.op.bloco"]], { segmentos: true }), PINCEL, TAM, DUR(), OPA(), FLU(), sim("paraHistorico", "f.op.para_historico", false, true), P_TAM, P_OPA] },
@@ -186,7 +188,7 @@ const DEF = D({
   f_poligono: { grupo: "forma", nome: "f.forma.polygon", tecla: "u", gesto: "area", cor: true, opcoes: [...DE_FORMA, barra("lados", "f.op.lados", 3, 100, 6), barra("cantos", "f.op.cantos", 0, 500, 0, "px")] },
   f_estrela: { grupo: "forma", nome: "f.forma.star", tecla: "u", gesto: "area", cor: true, opcoes: [...DE_FORMA, barra("lados", "f.op.pontas", 3, 100, 5), barra("miolo", "f.op.miolo", 1, 99, 50, "%")] },
   f_linha: { grupo: "forma", nome: "f.forma.line", tecla: "u", gesto: "linha", cor: true, opcoes: [...DE_FORMA.slice(0, 2), barra("espessura", "f.op.espessura", 1, 500, 8, "px"), sim("setaInicio", "f.op.seta_inicio", false), sim("setaFim", "f.op.seta_fim", false)] },
-  f_personalizada: { grupo: "forma", nome: "f.forma.custom", tecla: "u", gesto: "area", cor: true, opcoes: [{ t: "biblioteca", que: "formas", k: "desenho", nome: "f.op.desenho", base: "Heart" }, ...DE_FORMA.slice(1, 6), sim("proporcoes", "f.op.manter_proporcoes", false)] },
+  f_personalizada: { grupo: "forma", nome: "f.forma.custom", tecla: "u", gesto: "area", cor: true, opcoes: [{ t: "biblioteca", que: "formas", k: "desenho", nome: "f.op.desenho", base: "Heart" }, ...DE_FORMA.slice(1).map((o) => ({ ...o, quando: undefined })), sim("proporcoes", "f.op.manter_proporcoes", false)] },
 
   mao: { grupo: "mao", nome: "f.fer.mao", tecla: "h", gesto: "mao", opcoes: [] },
   rodar_vista: { grupo: "rodar", nome: "f.fer.rodar_vista", tecla: "r", gesto: "rodar_vista", opcoes: [barra("angulo", "f.op.angulo", -180, 180, 0, "°")] },

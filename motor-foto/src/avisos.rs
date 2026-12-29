@@ -31,6 +31,8 @@ impl From<EngineError> for Erro {
 
 /// Pela ordem: o primeiro que bater ganha.
 const ERROS: &[(&[&str], &str)] = &[
+    (&["is left around", "nothing around"], "sem_de_onde_copiar"),
+    (&["content-aware crop fill needs"], "recorte_sem_imagem"),
     (&["no active layer"], "sem_camada"),
     (&["no document", "no active document"], "sem_documento"),
     (&["is hidden", "hidden layer", "not visible"], "camada_escondida"),

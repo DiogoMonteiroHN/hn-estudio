@@ -55,7 +55,12 @@ export function Barra({ id, nome, valor, min, max, passo = 1, base, unidade = ""
         type="range" min={curva ? 0 : min} max={curva ? 1000 : max} step={curva ? 1 : passo} value={naBarra(v)} aria-label={nome} aria-valuetext={`${v.toFixed(casas)}${unidade}`}
         onPointerDown={comecar}
         // Toques seguidos, mais depressa do que o motor desenha, são um gesto só: senão ficavam todos em fila.
-        onKeyDown={(e) => !e.repeat && !(chave.current && emCurso()) && comecar()}
+        onKeyDown={(e) => {
+          if (!e.repeat && !(chave.current && emCurso())) comecar();
+          // Na curva, um milésimo da barra é menos do que uma unidade: as setas andam pelo valor.
+          const sentido = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+          if (curva && sentido) { e.preventDefault(); mudar(certo(v + sentido * passo * (e.shiftKey ? 10 : 1)), chave.current); }
+        }}
         onChange={(e) => mudar(daBarra(Number(e.target.value)), chave.current || comecar())}
         onDoubleClick={() => base !== undefined && mudar(base, comecar())}
       />

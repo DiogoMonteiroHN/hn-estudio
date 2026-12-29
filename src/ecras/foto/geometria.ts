@@ -91,6 +91,9 @@ export function alvosDe(largura: number, altura: number, m: { guias?: { h: numbe
   return { x, y };
 }
 
+/** Um grupo não traz limites do motor: são os das camadas que se vêem dentro dele. */
+export const limitesDe = (c: Camada): Limites | null => (!c.visivel ? null : c.prancheta ?? (c.filhas ? juntar(c.filhas.map(limitesDe)) : c.limites));
+
 // ── Transformar ──
 /** Os quatro cantos, pela ordem do motor: cima-esquerda, cima-direita, baixo-direita, baixo-esquerda. */
 export type Quadro = [Ponto, Ponto, Ponto, Ponto];

@@ -16,11 +16,11 @@ import { Avisos, EntregaFalhada, Entregar, Exportar } from "./Dialogos";
 import { degradeDe, useLivros } from "./biblioteca";
 import { pelaTecla } from "./catalogo";
 import { BarraDeLado } from "./BarraDeLado";
-import { encontrar, juntar, raizes } from "./geometria";
+import { encontrar, juntar, limitesDe, raizes } from "./geometria";
 import { Ic } from "./icones";
 import { eStory, medidaDaPeca, semForma } from "./medidas";
 import { fraseDoErro, frasesDosAvisos } from "./mensagens";
-import { aplicar, arrumarMesa, cancelar, escolherFerramenta, escreverProporcao, haPorAplicar, mesaAgora, mudarMesa, mudarValor, transformar, trocarCores, useMesa, valoresDe } from "./mesa";
+import { aplicar, arrumarMesa, cancelar, escolherFerramenta, escreverProporcao, haPorAplicar, mesaAgora, mudouOAlvo, mudarMesa, mudarValor, transformar, trocarCores, useMesa, valoresDe } from "./mesa";
 import { motor } from "./motor";
 import { Opcoes } from "./Opcoes";
 import { Painel } from "./Painel";
@@ -166,7 +166,7 @@ function Aberto() {
     if ((k === "[" || k === "]") && "tamanho" in v) return fazerEste(() => { const n = Number(v.tamanho); mudarValor("tamanho", k === "]" ? Math.min(1000, Math.max(n + 1, Math.round(n * 1.2))) : Math.max(1, Math.min(n - 1, Math.round(n / 1.2)))); });
     if (["{", "}", ",", "."].includes(k) && !e.ctrlKey && "dureza" in v) return fazerEste(() => mudarValor("dureza", Math.min(100, Math.max(0, Number(v.dureza) + (k === "}" || k === "." ? 25 : -25)))));
     if (e.ctrlKey || e.metaKey) {
-      if (k === "z") return fazerEste(e.shiftKey ? refazer : desfazer);
+      if (k === "z") return fazerEste(e.shiftKey ? refazer : mesa.transformar ? cancelar : desfazer);
       if (k === "y") return fazerEste(refazer);
       if (k === "s") return fazerEste(e.shiftKey ? () => setJanela("exportar") : guardarJa);
       if (k === "a") return fazerEste(() => fazer({ id: "select.all" }));
@@ -214,9 +214,11 @@ function Aberto() {
     if (f) fazerEste(() => escolherFerramenta(f));
   };
   const algarismo = useRef({ em: 0, n: 0 });
+  const escolhidas = `${doc.activa}|${doc.seleccionadas.join()}`;
+  useEffect(() => mudouOAlvo, [escolhidas]);
   const comecarTransformar = () => {
     if (!activa) return setDica("f.sem_camada");
-    const caixa = juntar(raizes(doc.camadas, doc.seleccionadas).map((c) => (c.trancada ? null : c.limites)));
+    const caixa = juntar(raizes(doc.camadas, doc.seleccionadas).map((c) => (c.trancada ? null : limitesDe(c))));
     if (!caixa) return setDica("f.erro.camada_bloqueada");
     transformar(doc.seleccao && activa.tipo === "pixeis" ? doc.seleccao : caixa, "camada");
   };
@@ -232,7 +234,7 @@ function Aberto() {
     // Depois de carregar num botão com o rato, o teclado volta à imagem: senão o Espaço, que arrasta a vista, carregava-o outra vez.
     <div className="foto" onClick={(e) => e.detail > 0 && !(e.target as Element).closest("[role=dialog], [role=menu]") && (e.target as Element).closest("button")?.blur()}>
       <header className="foto-topo">
-        <BotaoIc n="desfazer" nome={t("f.desfazer")} disabled={!doc.podeDesfazer} onClick={() => void desfazer()} />
+        <BotaoIc n="desfazer" nome={t("f.desfazer")} disabled={!doc.podeDesfazer} onClick={() => void (mesa.transformar ? cancelar() : desfazer())} />
         <BotaoIc n="refazer" nome={t("f.refazer")} disabled={!doc.podeRefazer} onClick={() => void refazer()} />
         <b className="foto-titulo" title={dados.titulo}>{dados.titulo}</b>
         <span className="chip foto-medida">{pede ? `${t(pede.nome)}, ` : ""}{doc.largura} × {doc.altura}</span>

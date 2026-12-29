@@ -159,6 +159,18 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node testes.mjs
+      # O mesmo motor, com todas as opções de cada ferramenta; depois cada uma com o rato, na app.
+      - name: Testes · Foto, ferramenta a ferramenta
+        if: ${{ !cancelled() && hashFiles('src-tauri/target/release/bundle/nsis/*.exe') != '' }}
+        timeout-minutes: 30
+        shell: bash
+        env:
+          HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe
+        run: |
+          mkdir -p e2e/opcoes
+          HN_PASTA="$PWD/e2e/opcoes" HN_FOTO="src-tauri/binaries/hn-foto-x86_64-pc-windows-msvc.exe" node e2e/foto-opcoes.mjs || opcoes=1
+          cd e2e && [ -d node_modules ] || npm ci --no-audit --no-fund
+          node foto-windows.mjs && [ -z "$opcoes" ]
       - name: Testes · subir as capturas
         if: always()
         uses: actions/upload-artifact@v4

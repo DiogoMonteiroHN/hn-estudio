@@ -46,3 +46,13 @@ Gerados em cada corrida e fora do git: `bruto-fala.webm` (três frases ditas por
 `bruto-tom.webm` (só um tom: tem de dar zero sugestões e zero legendas). Se o Windows não tiver nenhuma voz instalada, a
 corrida falha e diz porquê. `HN_TESTE_IMPORTAR` aponta sempre para `bruto-teste.webm`: antes de importar, copia-se para lá
 o bruto que se quer.
+
+## A Foto, ferramenta a ferramenta
+
+`foto-ferramentas.mjs` tem um caso por ferramenta: abre uma imagem desenhada ali, faz o gesto com o rato, confere os píxeis no
+ecrã, desfaz e refaz, muda opções e teclas, deixa guardar sozinho, abre outra vez e compara. Os casos correm em dois sítios:
+
+- **Windows:** `foto-windows.mjs`, com a app compilada. Escreve `capturas/ferramentas.md` e uma captura por ferramenta. `HN_SO=pincel,texto` corre só essas.
+- **Bancada:** `foto-bancada.mjs`, com o ecrã num Chromium e o motor verdadeiro, sem Tauri. Serve para afinar em segundos; não prova o Windows.
+
+`foto-opcoes.mjs` pede ao motor todos os valores de todas as opções, para apanhar a opção que o ecrã mostra e o motor recusa.

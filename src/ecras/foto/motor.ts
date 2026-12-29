@@ -66,6 +66,7 @@ export const motor = {
   colocarBytes: (bytes: Uint8Array, extensao: string, nome: string) =>
     naFila(() => chamar<Resposta>("foto_colocar_bytes", { bytes: Array.from(bytes), extensao, pedido: { nome } })),
   desfazer: () => pedir<Resposta>({ pedido: "desfazer" }),
+  largar: (previa: string) => pedir<Resposta>({ pedido: "largar", previa }),
   refazer: () => pedir<Resposta>({ pedido: "refazer" }),
   exportar: (p: { caminho: string; qualidade?: number; largura?: number; altura?: number; sobrepor?: boolean; abertura?: string; revisao?: number }) => pedir<Exportado>({ pedido: "exportar", ...p }),
   fontes: () => pedir<{ families: string[] }>({ pedido: "fontes" }),

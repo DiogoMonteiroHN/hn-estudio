@@ -82,7 +82,7 @@ export function passosDoTraco(f: Ferramenta, pontos: number[][], c: Contexto): P
       return [...pintar("f.camada.retoque"), { id: "paint.remove", params: { ...retoque, hardness: 100, closeLoops: v.fechar, sampleAllLayers: todas, newLayer: v.camadaNova } }];
     case "corrigir_fonte":
     case "clonar": {
-      const deOnde = c.clonagem.distancia ? { offset: c.clonagem.distancia } : { source: c.clonagem.origem };
+      const deOnde = v.alinhado && c.clonagem.distancia ? { offset: c.clonagem.distancia } : { source: c.clonagem.origem };
       const comum = { ...retoque, ...deOnde, aligned: v.alinhado, sampleLayer: v.amostra, mode: v.modo };
       return [...pintar("f.camada.retoque"), f === "clonar"
         ? { id: "paint.cloneStamp", params: { ...comum, opacity: n(v.opacidade), flow: n(v.fluxo) } }

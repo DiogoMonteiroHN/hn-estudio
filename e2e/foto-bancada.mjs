@@ -19,7 +19,7 @@ export class Motor {
   constructor(comando, fontes) { this.comando = comando; this.fontes = fontes; }
   #lancar() {
     const [c, ...a] = this.comando;
-    const f = spawn(c, [...a, ...(this.fontes ? ["--fontes", this.fontes] : [])], { stdio: ["pipe", "pipe", "inherit"], env: { PATH: process.env.PATH, HOME: "/tmp" } });
+    const f = spawn(c, [...a, ...(this.fontes ? ["--fontes", this.fontes] : [])], { stdio: ["pipe", "pipe", "inherit"], env: process.platform === "win32" ? { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, LOCALAPPDATA: process.env.LOCALAPPDATA } : { PATH: process.env.PATH, HOME: "/tmp" } });
     this.#resto = Buffer.alloc(0);
     f.stdout.on("data", (d) => { this.#resto = this.#resto.length ? Buffer.concat([this.#resto, d]) : d; this.#ler(); });
     f.on("exit", () => { if (this.#filho === f) this.#filho = null; for (const e of this.#espera.splice(0)) e.falha({ codigo: "motor_parou", detalhe: "" }); });
@@ -116,7 +116,7 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
             const dizer = (estado, v) => { res.statusCode = estado; if (Buffer.isBuffer(v)) { res.setHeader("content-type", "application/octet-stream"); res.end(v); } else { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(v ?? null)); } };
             if (!f) { semResposta.add(nome); return dizer(501, "sem este comando na bancada"); }
             try { dizer(200, await f(JSON.parse(Buffer.concat(partes).toString() || "{}"))); }
-            catch (e) { dizer(500, e?.codigo ? e : { codigo: "outro", detalhe: String(e) }); }
+            catch (e) { res.setHeader("x-recusado", "1"); dizer(200, e?.codigo ? e : { codigo: "outro", detalhe: String(e) }); }
           });
         });
       },
@@ -137,7 +137,7 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
         const r = await fetch(`/__motor/${comando}`, { method: "POST", body: JSON.stringify(args ?? {}) });
         if (r.headers.get("content-type")?.includes("octet-stream")) return r.arrayBuffer();
         const v = await r.json();
-        if (!r.ok) throw v;
+        if (!r.ok || r.headers.get("x-recusado")) throw v; // uma recusa do motor não é uma falha da rede
         return v;
       },
     };
@@ -147,7 +147,7 @@ export async function abrirBancada({ comando, pasta, largura = 1440, altura = 90
   return {
     pagina, ganchos, motor, semResposta,
     fechar: async () => { await browser.close(); await servidor.close(); motor.parar(); },
-    /** A mesma mão que `foto-maos.mjs` dá no Windows. */
+    /** A mesma mão que `foto-windows.mjs` dá no Windows. */
     mao: {
       js: (f, ...a) => pagina.evaluate(({ f, a }) => (0, eval)(`(${f})`)(...a), { f: f.toString(), a }),
       ir: (x, y, passos = 1) => pagina.mouse.move(x, y, { steps: passos }),

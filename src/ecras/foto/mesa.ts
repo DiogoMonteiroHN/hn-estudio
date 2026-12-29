@@ -7,7 +7,7 @@ import { molduraDoRecorte } from "./medidas";
 import { encontrar, girar, malhaDe, quadroDe, type ModoDeTransformar, type Ponto, type Quadro, type Recorte } from "./geometria";
 import type { Contexto, Dinamica } from "./passos";
 import type { Documento, Limites, Passo } from "./tipos";
-import { desfazer, emCurso, esperarPrevia, fazer, fotoAgora, novoGesto, previa } from "./trabalho";
+import { emCurso, esperarPrevia, fazer, fotoAgora, largarPrevia, novoGesto, previa } from "./trabalho";
 
 export interface Transformacao {
   /** A caixa de partida e o que se transforma: a camada (ou a selecção dela), só o contorno da selecção, ou o caminho. */
@@ -119,10 +119,13 @@ export async function aplicar() {
     const v = valoresDe("recortar");
     const [x0, y0, width, height] = recorte.caixa;
     mudarMesa({ recorte: null, endireitar: false, ferramenta: "mover" });
-    await fazer({ id: "image.crop", params: { x: x0, y: y0, width, height, angle: recorte.angulo, deleteCroppedPixels: v.apagar, contentAware: v.preencher } });
+    const r = await fazer({ id: "image.crop", params: { x: x0, y: y0, width, height, angle: recorte.angulo, deleteCroppedPixels: v.apagar, contentAware: v.preencher } });
+    // Recusado, a moldura volta como estava: a mensagem diz o que falta e tenta-se outra vez.
+    if (!r && fotoAgora().fase === "aberto") mudarMesa({ recorte, ferramenta: "recortar" });
   } else if (perspectiva) {
     mudarMesa({ perspectiva: null, ferramenta: "mover" });
-    await fazer({ id: "image.perspectiveCrop", params: { corners: perspectiva } });
+    const r = await fazer({ id: "image.perspectiveCrop", params: { corners: perspectiva } });
+    if (!r && fotoAgora().fase === "aberto") mudarMesa({ perspectiva, ferramenta: "recortar_perspectiva" });
   } else if (layer !== null) {
     mudarMesa({ textoParaSeleccao: null });
     if (emCurso()) await esperarPrevia();
@@ -136,12 +139,10 @@ export async function cancelar() {
     return void (await fazer({ id: "layer.delete", params: { layer } }));
   }
   mudarMesa({ transformar: null, recorte: null, perspectiva: null, endireitar: false, ...(x ? {} : { ferramenta: "mover" as const }) });
-  if (!x?.mexeu) return;
-  if (emCurso()) await esperarPrevia();
-  // Só se volta atrás se a prévia ficou feita: uma recusada não deixou nada no histórico.
-  const h = fotoAgora().doc?.historico;
-  if (h && h.agora > 0 && h.nomes[h.agora - 1] === passoDaTransformacao(x).id) await desfazer();
+  if (x?.mexeu) await largarPrevia(x.chave);
 }
+/** O quadro é o das camadas que estavam escolhidas: se passam a ser outras, a transformação fica como está e acaba ali. */
+export const mudouOAlvo = () => void (m.transformar && mudarMesa({ transformar: null }));
 
 /** A caixa do recorte, desenhada: os quatro cantos já rodados. */
 export const cantosDoRecorte = (r: Recorte): Quadro => {

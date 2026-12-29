@@ -302,6 +302,8 @@ export const novoGesto = (nome: string) => `${nome}#${++numeroDoGesto}`;
 const andar = (f: () => Promise<Resposta>) => mexer(f, null);
 export const desfazer = () => andar(motor.desfazer);
 export const refazer = () => andar(motor.refazer);
+/** Desiste do gesto com esta chave: sai da imagem e do «Desfazer», se lá chegou a estar. */
+export const largarPrevia = (chave: string) => andar(() => motor.largar(chave));
 export const colocar = (caminho: string) => andar(() => motor.colocar(caminho, nomeSemExtensao(caminho)));
 export const colocarBytes = (bytes: Uint8Array, extensao: string, nome: string) => andar(() => motor.colocarBytes(bytes, extensao, nome));
 

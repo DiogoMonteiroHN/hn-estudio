@@ -99,6 +99,7 @@ impl Motor {
             "colocar" => self.colocar(p),
             "desfazer" => self.andar(true),
             "refazer" => self.andar(false),
+            "largar" => self.largar_previa(p),
             "ir_para" => self.ir_para(p),
             "consultar" => self.consultar(p),
             "histograma" => self.histograma(),
@@ -365,6 +366,16 @@ impl Motor {
             h[3][luz as usize] += 1;
         }
         so(json!(h.iter().map(|c| c.to_vec()).collect::<Vec<_>>()))
+    }
+
+    /// Desiste de um gesto a meio: só o desfaz se for ele o último. Se a prévia foi recusada, ou já se desfez, não há nada a tirar.
+    fn largar_previa(&mut self, p: &Value) -> Feito {
+        let previa = texto(p, "previa")?;
+        self.doc()?;
+        if self.feitos.last().is_none_or(|g| g.previa.as_deref() != Some(previa)) {
+            return self.dizer(Value::Null);
+        }
+        self.andar(true)
     }
 
     fn andar(&mut self, para_tras: bool) -> Feito {

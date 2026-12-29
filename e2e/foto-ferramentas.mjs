@@ -195,6 +195,14 @@ function fazerMaos(mao, { capturas }) {
     if (escondida) await k.menuDeOpcoes(false);
     await k.sossego();
   };
+  /** O que a lista de uma opção oferece. */
+  k.lista = async (nome) => {
+    const fechada = !(await k.ha(`[data-opcao="${nome}"]`));
+    if (fechada) await k.menuDeOpcoes(true);
+    const r = await js((n) => [...document.querySelector(`[data-opcao="${n}"]`).options].map((o) => o.value), nome);
+    if (fechada) await k.menuDeOpcoes(false);
+    return r;
+  };
   k.opcoes = async (o) => { for (const [n, x] of Object.entries(o)) await k.opcao(n, x); };
   k.corDaFrente = async (hex) => {
     await js((h) => { const e = document.querySelector(".foto-opcoes .foto-hex"); e.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, ""); }, hex);
@@ -252,6 +260,11 @@ export const CASOS = {
       await k.arrastar([[c.limites[0] + c.limites[2], c.limites[1] + c.limites[3]], [c.limites[0] + 120, c.limites[1] + 120]]);
       const d = (await k.doc()).camadas[0];
       k.certo(Math.abs(d.limites[2] - 120) <= 2 && Math.abs(d.limites[3] - 120) <= 2, `esticar pela pega deu ${d.limites}`);
+      // Transformar: as teclas, cancelar sem levar o que já lá estava, e mudar de camada a meio.
+      await k.tecla("t", ["Control"]); await k.arrastar([[d.limites[0] + 120, d.limites[1] + 120], [d.limites[0] + 60, d.limites[1] + 60]]); await k.tecla("Enter");
+      const e = (await k.doc()).camadas[0].limites; k.certo(Math.abs(e[2] - 60) <= 2, `Ctrl+T e Enter deram ${e}`);
+      await k.tecla("t", ["Control"]); await k.arrastar([[e[0] + 60, e[1] + 60], [e[0] + 100, e[1] + 100]]); await k.tecla("z", ["Control"]); await k.tecla("Escape");
+      const g = (await k.doc()).camadas[0].limites; k.certo(g.join() === e.join(), `cancelar levou a transformação de antes: ${g} em vez de ${e}`);
     },
   },
   prancheta: {
@@ -345,6 +358,9 @@ export const CASOS = {
       await k.carregarEm(".foto-opcoes button", "Endireitar"); await k.arrastar([[100, 100], [400, 160]]);
       k.certo(Math.abs((await k.mesa()).recorte.angulo - 11.3) < 0.4, `endireitar deu ${(await k.mesa()).recorte.angulo}°`); await k.tecla("Escape"); k.certo((await k.mesa()).recorte?.angulo === 0 || !(await k.mesa()).recorte, "Esc não largou o recorte");
       await k.escolher("mover"); await k.escolher("recortar"); await k.arrastar([[600, 450], [660, 510]], { teclas: ["Control"] }); await k.tecla("Enter"); d = await k.doc(); k.certo(d.largura === 660 && d.altura === 510, `para fora deu ${d.largura}×${d.altura}`);
+      await k.desfazer(); await k.escolher("mover"); await k.escolher("recortar"); await k.opcao("preencher", true); await k.arrastar([[600, 450], [630, 480]], { teclas: ["Control"] }); await k.tecla("Enter"); await k.tirar("p"); k.certo(perto(await k.px("p", 615, 200), corDaAmostra(590, 200), 30), `a margem não se preencheu: ${await k.px("p", 615, 200)}`);
+      await k.desfazer(); await k.forma(300, 60, 60, 60); await k.escolher("recortar"); await k.arrastar([[600, 450], [630, 480]], { teclas: ["Control"] }); await k.tecla("Enter"); k.certo((await k.mesa()).recorte && (await k.js(() => document.body.textContent.includes("camada da fotografia"))), "recusado, devia dizer porquê e deixar a moldura");
+      await k.opcoes({ preencher: false, apagar: true }); await k.tecla("Escape");
     },
   },
   recortar_perspectiva: {
@@ -381,7 +397,7 @@ export const CASOS = {
     soEstado: async (k) => (await k.doc()).notas,
     gesto: async (k) => { await k.clicar(300, 100); await k.espera(() => k.ha(".foto-nota-folha textarea"), "a nota não abriu"); await k.carregarEm(".foto-nota-folha textarea"); await k.mao.escrever("rever a cor"); await k.carregarEm(".foto-nota-folha button", "Fechar"); await k.sossego(); },
     confere: async (k) => { const n = (await k.doc()).notas; k.certo(n.length === 1 && n[0].text === "rever a cor", `ficou ${JSON.stringify(n)}`); },
-    extra: async (k) => { await k.clicar(300, 100); await k.espera(() => k.ha(".foto-nota-folha"), "a nota não abriu"); await k.carregarEm(".foto-nota-folha button", "Apagar"); await k.sossego(); k.certo(!(await k.doc()).notas.length, "não apagou a nota"); },
+    extra: async (k) => { await k.clicar(300, 100); await k.espera(() => k.ha(".foto-nota-folha"), "a nota não abriu"); await k.carregarEm(".foto-nota-folha textarea"); await k.mao.escrever("com Esc"); await k.tecla("Escape"); k.certo((await k.doc()).notas[0].text === "com Esc" && !(await k.ha(".foto-nota-folha")), "Esc perdeu o que estava escrito"); await k.carregarEm(".foto-nota button"); await k.carregarEm(".foto-nota-folha button", "Apagar"); await k.sossego(); k.certo(!(await k.doc()).notas.length, "não apagou a nota"); },
   },
   contagem: {
     soEstado: async (k) => (await k.doc()).contagem,
@@ -429,6 +445,7 @@ export const CASOS = {
       await k.opcoes({ preset: "Chalk", tamanho: 40 }); await k.tirar("c0"); await k.arrastar([[220, 420], [380, 420]]); await k.tirar("c"); k.certo((await k.dif("c0", "c", 20)).n > 0.4, "o giz não pintou"); await k.opcoes({ preset: "", tamanho: 20 });
       await k.clicar(290, 310, ["Alt"]); k.certo((await k.mesa()).frente === "#1E50C8", "Alt não apanhou a cor");
       const t = Number((await k.mesa()).valores.pincel.tamanho); await k.tecla("]"); k.certo((await k.mesa()).valores.pincel.tamanho > t, "«]» não aumenta");
+      await k.opcao("tamanho", 40); await k.js(() => document.querySelector('[data-opcao="tamanho"] input[type=range]').focus()); await k.tecla("ArrowRight"); k.certo((await k.mesa()).valores.pincel.tamanho === 41, "a seta na barra não andou um"); await k.clicar(560, 20); await k.desfazer();
       await k.tecla("5"); k.certo((await k.mesa()).valores.pincel.opacidade === 50, "«5» não põe 50%");
       await k.opcoes({ opacidade: 100, tamanho: 12 }); await k.clicar(400, 300); await k.clicar(560, 440, ["Shift"]); await k.tirar("d"); k.certo(perto(await k.px("d", 480, 370), AZUL, 12), "Shift e carregar não ligou os dois pontos");
     },
@@ -455,6 +472,8 @@ export const CASOS = {
       await k.arrastar([[460, 60], [500, 60]]); k.certo(await k.ha(".foto-recado"), "sem origem escolhida devia avisar");
       await k.opcoes({ tamanho: 20, dureza: 100 }); await k.clicar(120, 120, ["Alt"]); await k.arrastar([[460, 60], [480, 60]]); await k.arrastar([[460, 140], [480, 140]]); await k.tirar("a"); k.certo(!perto(await k.px("a", 470, 140), ROSA, 30), "alinhado, a origem anda com o rato");
       await k.opcao("alinhado", false); await k.clicar(120, 120, ["Alt"]); await k.arrastar([[460, 60], [480, 60]]); await k.arrastar([[460, 140], [480, 140]]); await k.tirar("b"); k.certo(perto(await k.px("b", 470, 140), ROSA, 12), "sem alinhar, cada traço começa na origem");
+      await k.opcao("alinhado", true); await k.arrastar([[300, 60], [320, 60]]); await k.opcao("alinhado", false); await k.arrastar([[300, 140], [320, 140]]); await k.tirar("c"); k.certo(perto(await k.px("c", 310, 140), ROSA, 12), "desligar o alinhar devia voltar à origem marcada");
+      const modos = await k.lista("modo"); k.certo(!modos.includes("clear") && modos.length > 20, "o carimbo não tem o que limpar");
     },
   },
   carimbo_padrao: {
@@ -590,7 +609,7 @@ export const CASOS = {
   texto_mascara: {
     gesto: async (k) => { await k.opcao("tamanhoLetra", 120); await k.clicar(150, 220); await escreverNoPainel(k, "OK"); await k.carregarEm(".foto-opcoes button", "Aplicar"); await k.sossego(); await k.tecla("Delete"); },
     confere: async (k) => { const d = await k.doc(); k.certo(d.camadas.length === 1, "a camada de texto devia ter saído"); k.certo((await k.dif("antes", "depois")).n > 0.5, "o apagado não tem a forma do texto"); },
-    extra: async (k) => { await k.clicar(150, 220); await k.tecla("Escape"); k.certo((await k.doc()).camadas.length === 1 && !(await k.mesa()).textoParaSeleccao, "Esc não largou"); },
+    extra: async (k) => { await k.clicar(150, 220); await k.tecla("Escape"); k.certo((await k.doc()).camadas.length === 1 && !(await k.mesa()).textoParaSeleccao, "Esc não largou"); await k.clicar(150, 220); await escreverNoPainel(k, "A"); await k.clicar(400, 100); k.certo((await k.doc()).camadas.length === 1 && (await k.doc()).seleccao, "carregar fora devia acabar o texto, sem deixar camadas"); },
   },
   texto_mascara_vertical: {
     gesto: async (k) => { await k.opcao("tamanhoLetra", 90); await k.clicar(300, 60); await escreverNoPainel(k, "AB"); await k.carregarEm(".foto-opcoes button", "Aplicar"); await k.sossego(); await k.tecla("Delete"); },
@@ -610,7 +629,7 @@ export const CASOS = {
   f_poligono: { gesto: (k) => k.arrastar([[220, 60], [340, 180]]), confere: async (k) => { k.certo(!perto(await k.px("depois", 280, 120), corDaAmostra(280, 120), 20) && perto(await k.px("depois", 223, 63), corDaAmostra(223, 63), 6), "não é um polígono"); }, extra: async (k) => { await k.opcao("lados", 3); await k.arrastar([[220, 60], [340, 180]]); await k.tirar("a"); k.certo(perto(await k.px("a", 232, 76), corDaAmostra(232, 76), 6), "com 3 lados devia ser um triângulo"); } },
   f_estrela: { gesto: (k) => k.arrastar([[220, 60], [340, 180]]), confere: async (k) => { k.certo(!perto(await k.px("depois", 280, 120), corDaAmostra(280, 120), 20) && perto(await k.px("depois", 245, 75), corDaAmostra(245, 75), 6), "não é uma estrela"); }, extra: async (k) => { await k.opcoes({ lados: 8, miolo: 90 }); await k.arrastar([[220, 60], [340, 180]]); await k.tirar("a"); k.certo(!perto(await k.px("a", 245, 85), corDaAmostra(245, 85), 20), "miolo e pontas não contam"); } },
   f_linha: { gesto: (k) => k.arrastar([[220, 60], [340, 60]]), confere: async (k) => { const d = await k.dif("antes", "depois", 20); k.certo(caixaPerto(d.caixa, [220, 56, 340, 64], 2), `ficou em ${d.caixa}`); }, extra: async (k) => { await k.opcoes({ espessura: 10, setaFim: true }); await k.arrastar([[220, 130], [340, 150]], { teclas: ["Shift"] }); const c = (await k.doc()).camadas[0].limites; k.certo(c[3] > 20 && Math.abs(c[1] + c[3] / 2 - 130) < 3, `seta a direito: ${c}`); } },
-  f_personalizada: { gesto: (k) => k.arrastar([[220, 60], [340, 180]]), confere: async (k) => { const d = await k.dif("antes", "depois", 20); k.certo(caixaPerto(d.caixa, [220, 60, 340, 180], 4) && perto(await k.px("depois", 224, 176), corDaAmostra(224, 176), 6), `o coração ficou em ${d.caixa}`); }, extra: async (k) => { await k.opcoes({ desenho: "Arrow Right", proporcoes: true }); await k.arrastar([[220, 60], [340, 180]]); k.certo((await k.doc()).camadas[0].tipo === "forma", "a seta não ficou"); } },
+  f_personalizada: { gesto: (k) => k.arrastar([[220, 60], [340, 180]]), confere: async (k) => { const d = await k.dif("antes", "depois", 20); k.certo(caixaPerto(d.caixa, [220, 60, 340, 180], 4) && perto(await k.px("depois", 224, 176), corDaAmostra(224, 176), 6), `o coração ficou em ${d.caixa}`); }, extra: async (k) => { await k.opcoes({ desenho: "Arrow Right", proporcoes: true }); await k.arrastar([[220, 60], [340, 180]]); k.certo((await k.doc()).camadas[0].tipo === "forma", "a seta não ficou"); await k.opcoes({ desenho: "Heart", encher: "nada", contorno: 10, contornoCor: "frente" }); await k.arrastar([[380, 280], [500, 400]]); await k.tirar("a"); k.certo(perto(await k.px("a", 440, 345), corDaAmostra(440, 345), 6) && (await k.doc()).camadas.length === 3, "só com contorno, o meio devia ficar vazio"); } },
   mao: { soVista: true, gesto: async (k) => { for (let i = 0; i < 4; i++) await k.tecla("+", ["Control"]); k.s0 = await rolar(k); await k.arrastarNoEcra([700, 500], [600, 430]); }, confere: async (k) => { const s = await rolar(k); k.certo(s[0] - k.s0[0] > 80 && s[1] - k.s0[1] > 50, `andou ${s[0] - k.s0[0]}, ${s[1] - k.s0[1]}`); }, extra: async (k) => { await k.escolher("pincel"); for (let i = 0; i < 4; i++) await k.tecla("+", ["Control"]); const a = await rolar(k); await k.mao.carregar(" "); await k.arrastarNoEcra([700, 500], [600, 430]); await k.mao.soltar(" "); k.certo((await rolar(k))[0] - a[0] > 80 && !(await k.doc()).podeDesfazer, "o espaço devia mover a vista sem pintar"); } },
   rodar_vista: { soVista: true, gesto: (k) => k.arrastar([[500, 225], [300, 400]], { teclas: ["Shift"] }), confere: async (k) => { k.certo((await k.mesa()).angulo === 90, `rodou ${(await k.mesa()).angulo}°`); }, extra: async (k) => { await k.opcao("angulo", 30); await k.escolher("f_rect"); await k.arrastar([[220, 60], [340, 200]], { teclas: ["Control"] }); const c = (await k.doc()).camadas[0].limites; k.certo(c[2] > 20 && c[3] > 20, `desenhar com a vista rodada: ${c}`); await k.tecla("Escape"); k.certo((await k.mesa()).angulo === 0, "Esc não endireitou"); } },
   zoom: { soVista: true, gesto: async (k) => { k.z0 = await larguraNoEcra(k); await k.clicar(300, 200); }, confere: async (k) => { const z = await larguraNoEcra(k); k.certo(Math.abs(z / k.z0 - 1.5) < 0.02, `aproximou ${z / k.z0} vezes`); }, extra: async (k) => { const z0 = await larguraNoEcra(k); await k.clicar(300, 200, ["Alt"]); k.certo((await larguraNoEcra(k)) < z0, "Alt não afastou"); await k.arrastar([[200, 200], [400, 200]]); k.certo((await larguraNoEcra(k)) > z0 * 0.7, "arrastar não regulou"); } },

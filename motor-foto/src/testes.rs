@@ -114,6 +114,23 @@ fn arrastar_um_botao_deixa_um_so_passo() {
 }
 
 #[test]
+fn largar_uma_previa_nao_leva_o_gesto_de_antes() {
+    let mut b = Banco::com(64, 64, "#808080");
+    b.fazer("layer.newAdjustmentLayer.light", json!({}));
+    let id = b.estado()["activa"].clone();
+    b.fazer("layer.setAdjustment", json!({"layer": id, "exposure": 1.0}));
+    let com = b.pixel(5, 5);
+    b.pedir(json!({"pedido": "largar", "previa": "outra"}));
+    assert_eq!(b.pixel(5, 5), com);
+    b.pedir(json!({"pedido": "fazer", "previa": "luz", "passos": [{"id": "layer.setAdjustment", "params": {"layer": id, "exposure": -1.0}}]}));
+    assert_ne!(b.pixel(5, 5), com);
+    b.pedir(json!({"pedido": "largar", "previa": "luz"}));
+    assert_eq!(b.pixel(5, 5), com);
+    b.pedir(json!({"pedido": "largar", "previa": "luz"}));
+    assert_eq!(b.pixel(5, 5), com);
+}
+
+#[test]
 fn fora_do_dano_nada_mudou() {
     let mut b = Banco::com(1000, 1000, "#ffffff");
     let tudo = json!({"pedido": "tela", "x": 0, "y": 0, "l": 1000, "a": 1000, "f": 1});

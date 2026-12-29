@@ -22,10 +22,15 @@ function Escrever({ texto, i, fechar }: { texto: string; i: number; fechar: () =
   const [v, setV] = useState(texto);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => area.current?.focus(), []);
-  const gravar = () => void (v !== texto && fazer({ id: "notes.set", params: { index: i, text: v } }));
+  const gravada = useRef(texto);
+  const gravar = () => {
+    if (v === gravada.current) return;
+    gravada.current = v;
+    void fazer({ id: "notes.set", params: { index: i, text: v } });
+  };
   return (
     <div className="foto-nota-folha">
-      <textarea ref={area} className="campo" rows={3} value={v} aria-label={t("f.fer.nota")} onChange={(e) => setV(e.target.value)} onBlur={gravar} onKeyDown={(e) => e.key === "Escape" && fechar()} />
+      <textarea ref={area} className="campo" rows={3} value={v} aria-label={t("f.fer.nota")} onChange={(e) => setV(e.target.value)} onBlur={gravar} onKeyDown={(e) => { if (e.key === "Escape") { gravar(); fechar(); } }} />
       <div className="foto-linha">
         <BotaoIc n="lixo" nome={t("f.apagar")} onMouseDown={(e) => e.preventDefault()} onClick={() => { fechar(); void fazer({ id: "notes.delete", params: { index: i } }); }} />
         <BotaoIc n="fechar" nome={t("f.fechar")} onClick={fechar} />
