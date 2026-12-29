@@ -129,6 +129,8 @@ no Chromium em Linux, sem placa gráfica, uma camada por cima de uma fotografia,
 
 - Enquanto se arrasta com a imagem reduzida, o motor lê um píxel por célula em vez de os compor todos; ao parar vem a imagem certa.
   A 100% ou mais perto não há nada para reduzir e a velocidade é a de antes.
+- **No Windows** (máquina do GitHub, sem placa gráfica, com a app instalada, corrida #241): 25,1 imagens por segundo a 6000 × 4500; na
+  corrida #239 tinham sido 22,6. O valor de antes não foi medido no Windows, nem nenhum num computador da equipa.
 - No Windows os píxeis passam por memória partilhada com o ecrã; se o WebView2 a recusar, vão na mensagem, como antes.
 - **Placa gráfica: não se usa.** O módulo do motor compõe sempre no tamanho real e devolve a imagem inteira: a 6000 × 4000 são cerca de
   380 MB por movimento. Isto sai de ler o código; não foi corrido, por não haver placa nesta máquina nem na do GitHub.
@@ -145,4 +147,418 @@ vinha das réguas, que ao fechar a imagem ainda a tentavam medir. A gravar e rea
 em 717; corrigido em `Reguas.tsx`, 0 vezes em 716. O erro ficava só na consola.
 
 <!-- tabela-da-foto -->
+**De onde vem:** corrida #241 do GitHub em Windows (29/12/2026, código 1448d88), com a app instalada. 398 linhas: 398 passaram, 0 falharam. Captura vista: 398.
+
+### Ferramentas da barra (68)
+
+| O quê | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | Captura | O que falhou, ou se mediu |
+|---|---|---|---|---|---|---|
+| Mover | passou | passou | passou | passou | vista |  |
+| Prancheta | passou | passou | passou | passou | vista |  |
+| Selecção rectangular | passou | passou | passou | passou | vista |  |
+| Selecção elíptica | passou | passou | passou | passou | vista |  |
+| Selecção de uma linha | passou | passou | passou | passou | vista |  |
+| Selecção de uma coluna | passou | passou | passou | passou | vista |  |
+| Laço | passou | passou | passou | passou | vista |  |
+| Laço poligonal | passou | passou | passou | passou | vista |  |
+| Laço magnético | passou | passou | passou | passou | vista |  |
+| Selecção de objecto | passou | passou | passou | passou | vista |  |
+| Selecção rápida | passou | passou | passou | passou | vista |  |
+| Varinha mágica | passou | passou | passou | passou | vista |  |
+| Pincel de selecção | passou | passou | passou | passou | vista |  |
+| Recortar | passou | passou | passou | passou | vista |  |
+| Recortar em perspectiva | passou | passou | passou | passou | vista |  |
+| Moldura | passou | passou | passou | passou | vista |  |
+| Conta-gotas | passou | passou | não se aplica | não se aplica | vista |  |
+| Amostrador de cor | passou | passou | passou | passou | vista |  |
+| Régua | passou | passou | não se aplica | passou | vista |  |
+| Nota | passou | passou | passou | passou | vista |  |
+| Contagem | passou | passou | passou | passou | vista |  |
+| Corrigir | passou | passou | passou | passou | vista |  |
+| Remover | passou | passou | passou | passou | vista |  |
+| Corrigir a partir de outra zona | passou | passou | passou | passou | vista |  |
+| Remendo | passou | passou | passou | passou | vista |  |
+| Mover com preenchimento | passou | passou | passou | passou | vista |  |
+| Olhos vermelhos | passou | passou | passou | passou | vista |  |
+| Pincel | passou | passou | passou | passou | vista |  |
+| Lápis | passou | passou | passou | passou | vista |  |
+| Substituir cor | passou | passou | passou | passou | vista |  |
+| Pincel misturador | passou | passou | passou | passou | vista |  |
+| Clonar | passou | passou | passou | passou | vista |  |
+| Carimbo de padrão | passou | passou | passou | passou | vista |  |
+| Pincel do histórico | passou | passou | passou | passou | vista |  |
+| Pincel artístico do histórico | passou | passou | passou | passou | vista |  |
+| Borracha | passou | passou | passou | passou | vista |  |
+| Borracha de fundo | passou | passou | passou | passou | vista |  |
+| Borracha mágica | passou | passou | passou | passou | vista |  |
+| Degradê | passou | passou | passou | passou | vista |  |
+| Balde de tinta | passou | passou | passou | passou | vista |  |
+| Desfocar | passou | passou | passou | passou | vista |  |
+| Dar nitidez | passou | passou | passou | passou | vista |  |
+| Esbater com o dedo | passou | passou | passou | passou | vista |  |
+| Clarear | passou | passou | passou | passou | vista |  |
+| Escurecer | passou | passou | passou | passou | vista |  |
+| Esponja | passou | passou | passou | passou | vista |  |
+| Caneta | passou | passou | passou | passou | vista |  |
+| Caneta livre | passou | passou | passou | passou | vista |  |
+| Caneta de curvatura | passou | passou | passou | passou | vista |  |
+| Acrescentar ponto | passou | não tem | passou | passou | vista |  |
+| Tirar ponto | passou | não tem | passou | passou | vista |  |
+| Converter ponto | passou | passou | passou | passou | vista |  |
+| Selecção de caminho | passou | passou | passou | passou | vista |  |
+| Selecção directa | passou | passou | passou | passou | vista |  |
+| Texto | passou | passou | passou | passou | vista |  |
+| Texto vertical | passou | não tem | passou | passou | vista |  |
+| Selecção em forma de texto | passou | passou | passou | passou | vista |  |
+| Selecção em forma de texto vertical | passou | não tem | passou | passou | vista |  |
+| Rectângulo | passou | passou | passou | passou | vista |  |
+| Elipse | passou | passou | passou | passou | vista |  |
+| Triângulo | passou | passou | passou | passou | vista |  |
+| Polígono | passou | passou | passou | passou | vista |  |
+| Estrela | passou | passou | passou | passou | vista |  |
+| Linha | passou | passou | passou | passou | vista |  |
+| Forma pronta | passou | passou | passou | passou | vista |  |
+| Mão | passou | passou | não se aplica | não se aplica | vista |  |
+| Rodar a vista | passou | passou | não se aplica | não se aplica | vista |  |
+| Lupa | passou | passou | não se aplica | não se aplica | vista |  |
+
+### Menus (301)
+
+| O quê | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | Captura | O que falhou, ou se mediu |
+|---|---|---|---|---|---|---|
+| Editar › Cortar | passou | não tem | passou | passou | vista |  |
+| Editar › Copiar | passou | não tem | passou | passou | vista |  |
+| Editar › Copiar o que se vê | passou | não tem | passou | passou | vista |  |
+| Editar › Colar | passou | não tem | passou | passou | vista |  |
+| Editar › Colar no mesmo sítio | passou | não tem | passou | passou | vista |  |
+| Editar › Colar dentro da selecção | passou | não tem | passou | passou | vista |  |
+| Editar › Encher… | passou | não tem | passou | passou | vista |  |
+| Editar › Traçar o contorno… | passou | não tem | passou | passou | vista |  |
+| Editar › Preencher pelo que está à volta | passou | não tem | passou | passou | vista |  |
+| Editar › Transformar | passou | não tem | passou | passou | vista |  |
+| Editar › Deformar com uma malha | passou | não tem | passou | passou | vista |  |
+| Editar › Deformar com pinos | passou | não tem | passou | passou | vista |  |
+| Editar › Esticar sem deformar o assunto… | passou | não tem | passou | passou | vista |  |
+| Editar › Repetir a transformação | passou | não tem | passou | passou | vista |  |
+| Editar › Repetir numa cópia | passou | não tem | passou | passou | vista |  |
+| Editar › Rodar e espelhar › Rodar 180° | passou | não tem | passou | passou | vista |  |
+| Editar › Rodar e espelhar › Rodar 90° para a direita | passou | não tem | passou | passou | vista |  |
+| Editar › Rodar e espelhar › Rodar 90° para a esquerda | passou | não tem | passou | passou | vista |  |
+| Editar › Rodar e espelhar › Espelhar na largura | passou | não tem | passou | passou | vista |  |
+| Editar › Rodar e espelhar › Espelhar na altura | passou | não tem | passou | passou | vista |  |
+| Imagem › Tom automático | passou | não tem | passou | passou | vista |  |
+| Imagem › Contraste automático | passou | não tem | passou | passou | vista |  |
+| Imagem › Cor automática | passou | não tem | passou | passou | vista |  |
+| Imagem › Tamanho da imagem… | passou | não tem | passou | passou | vista |  |
+| Imagem › Tamanho da tela… | passou | não tem | passou | passou | vista |  |
+| Imagem › Aparar margens… | passou | não tem | passou | passou | vista |  |
+| Imagem › Mostrar o que está fora da imagem | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Rodar 180° | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Rodar 90° para a direita | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Rodar 90° para a esquerda | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Rodar um ângulo… | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Espelhar na largura | passou | não tem | passou | passou | vista |  |
+| Imagem › Rodar a imagem › Espelhar na altura | passou | não tem | passou | passou | vista |  |
+| Camada › Camada vazia | passou | não tem | passou | passou | vista |  |
+| Camada › Grupo | passou | não tem | passou | passou | vista |  |
+| Camada › Duplicar | passou | não tem | passou | passou | vista |  |
+| Camada › Cortar para camada nova | passou | não tem | passou | passou | vista |  |
+| Camada › Efeitos da camada… | passou | não tem | passou | passou | vista |  |
+| Camada › Copiar efeitos | passou | não tem | passou | passou | vista |  |
+| Camada › Colar efeitos | passou | não tem | passou | passou | vista |  |
+| Camada › Tirar os efeitos | passou | não tem | passou | passou | vista |  |
+| Camada › Passar os efeitos a camadas | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de preenchimento › Cor lisa | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de preenchimento › Degradê | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de preenchimento › Padrão | passou | não tem | passou | passou | vista |  |
+| Camada › Objecto inteligente › Fazer objecto inteligente | passou | não tem | passou | passou | vista |  |
+| Camada › Objecto inteligente › Cópia independente | passou | não tem | passou | passou | vista |  |
+| Camada › Objecto inteligente › Voltar a camadas | passou | não tem | passou | passou | vista |  |
+| Camada › Objecto inteligente › Transformar a camada em imagem | passou | não tem | passou | passou | vista |  |
+| Camada › Objecto inteligente › Tirar os filtros | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Criar, a mostrar tudo | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Criar, a esconder tudo | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Criar da selecção | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Aplicar a máscara à imagem | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Apagar a máscara | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Criar máscara de contorno | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Criar máscara de contorno do caminho | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Máscara de contorno ligada | passou | não tem | passou | passou | vista |  |
+| Camada › Máscara › Apagar a máscara de contorno | passou | não tem | passou | passou | vista |  |
+| Camada › Tirar o fundo | passou | não tem | passou | passou | vista |  |
+| Camada › Ordem › Trazer para a frente | passou | não tem | passou | passou | vista |  |
+| Camada › Ordem › Avançar | passou | não tem | passou | passou | vista |  |
+| Camada › Ordem › Recuar | passou | não tem | passou | passou | vista |  |
+| Camada › Ordem › Levar para trás | passou | não tem | passou | passou | vista |  |
+| Camada › Ordem › Inverter a ordem | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Pela esquerda | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Ao centro, na largura | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Pela direita | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Por cima | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Ao centro, na altura | passou | não tem | passou | passou | vista |  |
+| Camada › Alinhar › Por baixo | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Espaços iguais, na largura | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Espaços iguais, na altura | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Pela esquerda | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Ao centro, na largura | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Pela direita | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Por cima | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Ao centro, na altura | passou | não tem | passou | passou | vista |  |
+| Camada › Distribuir › Por baixo | passou | não tem | passou | passou | vista |  |
+| Camada › Combinar formas › Unir | passou | não tem | passou | passou | vista |  |
+| Camada › Combinar formas › Tirar a da frente | passou | não tem | passou | passou | vista |  |
+| Camada › Combinar formas › Só onde se cruzam | passou | não tem | passou | passou | vista |  |
+| Camada › Combinar formas › Tirar o que se cruza | passou | não tem | passou | passou | vista |  |
+| Camada › Ligar as camadas | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Deformar o texto… | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Transformar em forma | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Fazer caminho das letras | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Passar a caixa de texto | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Passar a linha solta | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Pôr na vertical | passou | não tem | passou | passou | vista |  |
+| Camada › Texto › Pôr na horizontal | passou | não tem | passou | passou | vista |  |
+| Camada › Transformar a camada em imagem | passou | não tem | passou | passou | vista |  |
+| Camada › Bordos recortados › Tirar a franja… | passou | não tem | passou | passou | vista |  |
+| Camada › Bordos recortados › Limpar a cor dos bordos | passou | não tem | passou | passou | vista |  |
+| Camada › Bordos recortados › Tirar o halo preto | passou | não tem | passou | passou | vista |  |
+| Camada › Bordos recortados › Tirar o halo branco | passou | não tem | passou | passou | vista |  |
+| Camada › Fundir camadas | passou | não tem | passou | passou | vista |  |
+| Camada › Fundir as que se vêem | passou | não tem | passou | passou | vista |  |
+| Camada › Cópia fundida do que se vê | passou | não tem | passou | passou | vista |  |
+| Camada › Juntar tudo numa imagem | passou | não tem | passou | passou | vista |  |
+| Camada › Soltar o fundo | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Tudo | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Tirar a selecção | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Voltar à última selecção | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Inverter | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Escolher o assunto | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Escolher o céu | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Gama de cores… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Zona focada… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Refinar o contorno… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Modificar › Só o contorno… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Modificar › Arredondar… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Modificar › Alargar… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Modificar › Encolher… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Modificar › Esbater | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Aumentar às cores vizinhas… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Escolher cores parecidas… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Transformar a selecção | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Máscara rápida (Q) | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Fazer caminho da selecção… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Guardar a selecção… | passou | não tem | passou | passou | vista |  |
+| Seleccionar › Carregar uma selecção… | passou | não tem | passou | passou | vista |  |
+| Filtro › Preparar para filtros que se podem alterar | passou | não tem | passou | passou | vista |  |
+| Filtro › Dissolver | passou | não tem | passou | passou | vista |  |
+| Ver › Aproximar | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Afastar | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Ver a imagem toda | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Tamanho real | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Endireitar a vista | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Réguas | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Guias | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Grelha | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Encaixar nas guias e nos bordos | passou | não tem | não se aplica | não se aplica | vista |  |
+| Ver › Guia nova… | passou | não tem | passou | passou | vista |  |
+| Ver › Guias em colunas… | passou | não tem | passou | passou | vista |  |
+| Ver › Tirar as guias | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Brilho e contraste | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Níveis | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Curvas | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Exposição | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Vivacidade | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Matiz e saturação | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Equilíbrio de cor | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Preto e branco | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Filtro fotográfico | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Mistura de canais | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Aspecto pronto (LUT) | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Cor selectiva | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Mapa de degradê | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Posterizar | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Limiar | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Inverter as cores | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Sombras e altas luzes | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Substituir cor… | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Tons HDR | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Igualar os tons | passou | não tem | passou | passou | vista |  |
+| Imagem › Ajustes › Tirar a cor | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Média | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque leve | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque mais forte | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque de caixa | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque gaussiano | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque da lente | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque de movimento | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque radial | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque com forma | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque inteligente | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfocar › Desfoque de superfície | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfoques com foco › Campo | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfoques com foco › Íris | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfoques com foco › Faixa em foco | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfoques com foco › Por um caminho | passou | não tem | passou | passou | vista |  |
+| Filtro › Desfoques com foco › Em rotação | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Beliscar | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Coordenadas polares | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Ondulação | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Curvar | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Esferizar | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Torcer | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Onda | passou | não tem | passou | passou | vista |  |
+| Filtro › Distorcer › Ziguezague | passou | não tem | passou | passou | vista |  |
+| Filtro › Ruído › Acrescentar ruído | passou | não tem | passou | passou | vista |  |
+| Filtro › Ruído › Tirar pontos | passou | não tem | passou | passou | vista |  |
+| Filtro › Ruído › Pó e riscos | passou | não tem | passou | passou | vista |  |
+| Filtro › Ruído › Mediana | passou | não tem | passou | passou | vista |  |
+| Filtro › Ruído › Reduzir ruído | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Meio-tom de cor | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Cristalizar | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Facetas | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Fragmentar | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Gravura a pontos | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Mosaico | passou | não tem | passou | passou | vista |  |
+| Filtro › Pixelizar › Pontilhar | passou | não tem | passou | passou | vista |  |
+| Filtro › Luz e nuvens › Nuvens | passou | não tem | passou | passou | vista |  |
+| Filtro › Luz e nuvens › Nuvens por diferença | passou | não tem | passou | passou | vista |  |
+| Filtro › Luz e nuvens › Fibras | passou | não tem | passou | passou | vista |  |
+| Filtro › Luz e nuvens › Reflexo da lente | passou | não tem | passou | passou | vista |  |
+| Filtro › Luz e nuvens › Mudar a luz | passou | não tem | passou | passou | vista |  |
+| Filtro › Nitidez › Nitidez leve | passou | não tem | passou | passou | vista |  |
+| Filtro › Nitidez › Nitidez nos contornos | passou | não tem | passou | passou | vista |  |
+| Filtro › Nitidez › Nitidez mais forte | passou | não tem | passou | passou | vista |  |
+| Filtro › Nitidez › Nitidez inteligente | passou | não tem | passou | passou | vista |  |
+| Filtro › Nitidez › Máscara de nitidez | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Difundir | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Relevo | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Extrudir | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Achar contornos | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Pintura a óleo | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Solarizar | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Azulejos | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Traçar o contorno | passou | não tem | passou | passou | vista |  |
+| Filtro › Estilizar › Vento | passou | não tem | passou | passou | vista |  |
+| Filtro › Outros › Passa-alto | passou | não tem | passou | passou | vista |  |
+| Filtro › Outros › Máximo | passou | não tem | passou | passou | vista |  |
+| Filtro › Outros › Mínimo | passou | não tem | passou | passou | vista |  |
+| Filtro › Outros › Deslocar | passou | não tem | passou | passou | vista |  |
+| Filtro › Outros › Uma cor passa a transparente | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Lápis de cor | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Recorte de papel | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Pincel seco | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Grão de filme | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Fresco | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Brilho néon | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Pinceladas | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Espátula | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Película plástica | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Cartaz com contornos | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Pastéis | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Esfuminho | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Esponja | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Pintura de base | passou | não tem | passou | passou | vista |  |
+| Filtro › Artísticos › Aguarela | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Contornos realçados | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Traços inclinados | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Tramado cruzado | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Traços escuros | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Contornos a tinta | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Salpicos | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Traços de spray | passou | não tem | passou | passou | vista |  |
+| Filtro › Traços › Tinta japonesa | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Baixo-relevo | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Giz e carvão | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Carvão | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Cromado | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Lápis conté | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Caneta fina | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Trama de meio-tom | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Papel de carta | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Fotocópia | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Gesso | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Reticulação | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Carimbo | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Papel rasgado | passou | não tem | passou | passou | vista |  |
+| Filtro › Esboço › Papel molhado | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Estalado | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Grão | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Azulejos partidos | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Retalhos | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Vitral | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Aplicar textura | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Vidro | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Ondas do mar | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Brilho difuso | passou | não tem | passou | passou | vista |  |
+| Filtro › Textura › Contornos a brilhar | passou | não tem | passou | passou | vista |  |
+| Filtro › Corrigir a lente | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Luz | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Brilho e contraste | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Níveis | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Curvas | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Exposição | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Vivacidade | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Matiz e saturação | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Equilíbrio de cor | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Preto e branco | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Filtro fotográfico | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Mistura de canais | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Aspecto pronto (LUT) | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Cor selectiva | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Mapa de degradê | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Posterizar | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Limiar | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Inverter as cores | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Claridade local e névoa | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Grão | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de ajuste › Revelação | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Desfoque gaussiano | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Desfoque de caixa | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Desfoque de movimento | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Desfoque de superfície | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Máscara de nitidez | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Nitidez inteligente | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Acrescentar ruído | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Mediana | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Pó e riscos | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Mosaico | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Relevo | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Achar contornos | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Passa-alto | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Máximo | passou | não tem | passou | passou | vista |  |
+| Camada › Camada de filtro › Mínimo | passou | não tem | passou | passou | vista |  |
+| Todas as linhas dos menus abrem | passou | não tem | não se aplica | não se aplica | vista |  |
+
+### Painéis e teclas (29)
+
+| O quê | Gesto | Opções e teclas | Desfazer e refazer | Gravar e reabrir | Captura | O que falhou, ou se mediu |
+|---|---|---|---|---|---|---|
+| Opacidade | passou | não tem | passou | passou | vista |  |
+| Enchimento | passou | não tem | passou | passou | vista |  |
+| Mistura | passou | não tem | passou | passou | vista |  |
+| Trancar a posição | passou | não tem | passou | passou | vista |  |
+| Força e esbater da máscara | passou | não tem | passou | passou | vista |  |
+| Camada de degradê | passou | não tem | passou | passou | vista |  |
+| Contorno da forma | passou | não tem | passou | passou | vista |  |
+| Carácter | passou | não tem | passou | passou | vista |  |
+| Parágrafo | passou | não tem | passou | passou | vista |  |
+| Regular uma camada de ajuste | passou | não tem | passou | passou | vista |  |
+| Regular um efeito outra vez | passou | não tem | passou | passou | vista |  |
+| Regular um filtro outra vez | passou | não tem | passou | passou | vista |  |
+| Esconder um efeito | passou | não tem | passou | passou | vista |  |
+| Cores guardadas | passou | não tem | não se aplica | não se aplica | vista |  |
+| Histograma | passou | não tem | não se aplica | não se aplica | vista |  |
+| Canais: ver um a um | passou | não tem | não se aplica | não se aplica | vista |  |
+| Canais: guardar a selecção | passou | não tem | passou | passou | vista |  |
+| Caminhos: guardar e apagar | passou | não tem | passou | passou | vista |  |
+| Histórico: saltar para um passo | passou | não tem | não se aplica | não se aplica | vista |  |
+| Alinhar com a ferramenta Mover | passou | não tem | passou | passou | vista |  |
+| Atalhos dos menus | passou | não tem | passou | passou | vista |  |
+| Copiar e colar | passou | não tem | passou | passou | vista |  |
+| Cortar a meio de uma transformação | passou | não tem | passou | passou | vista |  |
+| Janela aberta não se grava sozinha | passou | não tem | não se aplica | não se aplica | vista |  |
+| Copiar, cortar e colar depois de escrever um número | passou | não tem | não se aplica | não se aplica | vista |  |
+| Arrastar com a imagem reduzida | passou | não tem | não se aplica | não se aplica | vista |  |
+| Arrastar numa imagem de 27 MP | passou | não tem | não se aplica | não se aplica | vista | 25.1 imagens por segundo a 6000 × 4500, por memória partilhada |
+| Aproximar com um recorte por aplicar | passou | não tem | não se aplica | não se aplica | vista |  |
+| Abrir um menu com um recorte por aplicar | passou | não tem | passou | passou | vista |  |
 <!-- /tabela-da-foto -->
