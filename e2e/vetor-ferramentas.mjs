@@ -210,7 +210,7 @@ export function bancada(c) {
         if (!i) return false;
         if (i.type === "checkbox") { if (i.checked !== v) i.click(); return true; }
         Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), "value").set.call(i, String(v));
-        i.dispatchEvent(new Event(i.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+        i.dispatchEvent(new Event(i.tagName === "SELECT" || i.type === "color" ? "change" : "input", { bubbles: true }));
         i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         i.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
         return true;
@@ -255,6 +255,8 @@ export async function testarFerramentas(c, { so = [], aoAcabar = () => undefined
       };
       const { antes, depois } = await correr(p, "gesto");
       feito.gesto = true;
+      // A janela dos dados de um gráfico tapava o gráfico.
+      if (await c.js(() => Boolean(document.querySelector("dialog[open]")))) await b.tecla("Escape");
       if (capturas) await c.tirar(`vetor-${id}.png`);
       if (!p.naoMudaODesenho) {
         await b.tecla("Escape");
@@ -453,7 +455,7 @@ const comSimbolo = async (b, cor) => { await b.rect(20, 20, 14, 14); if (cor) aw
 const pulverizado = async (b, cor) => { await comSimbolo(b, cor); await b.usar("symbolSprayer"); await b.arrastar([[100, 140], [140, 140], [180, 140]], [], { passos: 8 }); };
 prova("symbolSprayer", { antes: comSimbolo, gesto: (b) => b.arrastar([[100, 140], [140, 140], [180, 140]], [], { passos: 8 }), prova: (x, y) => y.caixas.length > x.caixas.length && /symbol/i.test(JSON.stringify(y.doc.layers)) });
 for (const id of ["symbolShifter", "symbolScruncher", "symbolSizer", "symbolSpinner", "symbolScreener"]) prova(id, { antes: pulverizado, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: mudou });
-prova("symbolStainer", { antes: (b) => pulverizado(b, "#cc3333"), opcoes: { cor: "#1f55e0" }, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: mudou }); // o branco não se tinge
+prova("symbolStainer", { antes: (b) => pulverizado(b, "#cc3333"), opcoes: { cor: "#1f55e0" }, gesto: (b) => b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }), prova: (x, y) => mudou(x, y) && ([...JSON.stringify(y.doc).matchAll(/"color":\{"b":([\d.]+),"g":[\d.]+,"model":"rgb","r":([\d.]+)/g)].some(([, a, v]) => Number(a) > Number(v) + 0.1) || "nenhum símbolo ficou azul") }); // o branco não se tinge
 prova("symbolStyler", { antes: pulverizado, gesto: async (b) => { await b.painel("marca"); await b.carregar("[data-estilo=Sunshine]", "estilos"); await b.painel("aspecto"); await b.arrastar([[120, 140], [150, 150]], [], { passos: 8 }); }, prova: mudou });
 
 // ── Gráficos ──

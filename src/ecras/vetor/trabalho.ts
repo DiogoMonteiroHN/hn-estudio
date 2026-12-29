@@ -182,12 +182,19 @@ export const mudarOpcao = async (p: Record<string, unknown>) => {
 };
 export const carregarTecla = (tecla: string, m: string, so = false) => depoisDoRato(() => motor.tecla(tecla, m, so));
 export const escrever = (texto: string) => depoisDoRato(() => motor.texto(texto));
-/** A cor com que se tinge: posta sem nada escolhido, senão pintava-se logo o conjunto inteiro. */
-export async function corDeTingir(color: unknown) {
-  const ids = e.estado?.documento.selection ?? [];
-  await fazer("select.none");
-  await fazer("paint.setFill", { color });
-  await fazer("select.set", { ids });
+/** A cor base do desenho, que é a de tingir. Com objectos escolhidos o motor fala da cor deles, por isso larga-se a
+ * selecção por um instante; os pedidos seguem juntos, para nenhum gesto se meter no meio. */
+export async function corDeTingir(nova?: string): Promise<string> {
+  let hex = "#000000"; // sem cor lisa, o motor tinge de preto
+  await depoisDoRato(async () => {
+    const ids = (await motor.estado<Estado>()).documento.selection;
+    const [, , agora, q] = await Promise.all([
+      motor.fazer("select.none"), nova ? motor.fazer("paint.setFill", { color: nova }) : null, motor.estado<Estado>(), motor.fazer("select.set", { ids }),
+    ]);
+    hex = agora.tintas.fill?.color?.hex ?? hex;
+    return q;
+  });
+  return hex;
 }
 export const desfazer = () => fazer("edit.undo");
 export const refazer = () => fazer("edit.redo");

@@ -770,6 +770,21 @@ n.default_graphic_style|Estilo de base|Default style|Style par défaut|Stile di 
 n.black_outline|Contorno preto|Black outline|Contour noir|Contorno nero|Contorno negro
 n.heavy_ink|Tinta carregada|Heavy ink|Encre épaisse|Inchiostro denso|Tinta densa
 n.sunshine|Sol|Sunshine|Soleil|Sole|Sol
+n.symbol_set|Conjunto de símbolos|Symbol set|Jeu de symboles|Set di simboli|Conjunto de símbolos
+n.live_paint_group|Grupo de pintura dinâmica|Live paint group|Groupe de peinture dynamique|Gruppo pittura dinamica|Grupo de pintura interactiva
+n.shaper_group|Formas combinadas|Shaper group|Formes combinées|Forme combinate|Formas combinadas
+n.flare|Brilho de lente|Flare|Halo|Riflesso|Destello
+n.3d_box|Caixa 3D|3D box|Boîte 3D|Scatola 3D|Caja 3D
+n.dimension|Cota|Dimension|Cote|Quota|Cota
+n.column_graph|Gráfico de colunas|Column graph|Histogramme|Grafico a colonne|Gráfico de columnas
+n.stacked_column_graph|Gráfico de colunas empilhadas|Stacked column graph|Histogramme empilé|Grafico a colonne in pila|Gráfico de columnas apiladas
+n.bar_graph|Gráfico de barras|Bar graph|Graphe à barres|Grafico a barre|Gráfico de barras
+n.stacked_bar_graph|Gráfico de barras empilhadas|Stacked bar graph|Graphe à barres empilées|Grafico a barre in pila|Gráfico de barras apiladas
+n.line_graph|Gráfico de linhas|Line graph|Graphe linéaire|Grafico a linee|Gráfico de líneas
+n.area_graph|Gráfico de área|Area graph|Graphe à aires|Grafico ad area|Gráfico de áreas
+n.scatter_graph|Gráfico de dispersão|Scatter graph|Nuage de points|Grafico a dispersione|Gráfico de dispersión
+n.pie_graph|Gráfico circular|Pie graph|Graphe à secteurs|Grafico a torta|Gráfico circular
+n.radar_graph|Gráfico de radar|Radar graph|Graphe radar|Grafico radar|Gráfico de radar
 n.new_symbol|Símbolo|Symbol|Symbole|Simbolo|Símbolo
 # O que o motor escreve ao pé do rato: o texto inglês está em src/ecras/vetor/nomes.ts
 l.anchor|âncora|anchor|ancrage|ancoraggio|ancla

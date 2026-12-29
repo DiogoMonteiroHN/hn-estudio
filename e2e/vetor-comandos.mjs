@@ -320,6 +320,14 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
       const n = (depois.match(/"vertical":/g) ?? []).length - (j(antes).match(/"vertical":/g) ?? []).length;
       verdade(n === 2, `ficaram ${n} guias`); await c.tirar("mao-guias.png");
     });
+    await passo("passar pela ferramenta de tingir não muda a cor base", async () => {
+      const base = () => c.js(() => window.__hnTeste.vetor().estado.tintas.fill?.color?.hex);
+      await b.nada(); await b.cor("#d92d20"); await b.quieto();
+      await b.usar("symbolStainer"); await b.quieto();
+      const amostra = await c.js(() => document.querySelector("[data-opcao=cor] input").value);
+      await b.usar("selection"); await b.quieto(); const hex = await base();
+      verdade(amostra === "#d92d20" && hex === "#d92d20", `a amostra diz ${amostra} e a base ficou ${hex}`);
+    });
     await passo("a grelha vê-se", async () => {
       const riscos = () => c.js(() => { const k = document.querySelectorAll(".vetor-tela canvas")[1]; const d = k.getContext("2d").getImageData(0, 0, k.width, k.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
       const sem = await riscos(); await c.js(() => document.querySelector(".vetor-tela").focus()); await b.tecla("Control+'"); await b.quieto();

@@ -135,7 +135,7 @@ Exportar por cima do ficheiro de origem só depois de perguntar, também num tra
 - Efeitos de imagem, 3D e combinar formas como efeito: o motor tem-nos, o menu Efeito não os mostra. Combinar formas faz-se no painel.
 - Rótulos com texto legal (o Hub já os faz) e pedir por palavras: fora por decisão.
 
-**Limites conhecidos:** a cota escrita dentro do desenho sai com ponto («35.28 mm»), porque é o motor que a escreve. Um texto cuja letra não
+**Limites conhecidos:** a cota escrita dentro do desenho sai com ponto («35.28 mm»), porque é o motor que a escreve. A legenda de um gráfico novo diz «Series 1» até se carregar em «Aplicar» na janela dos dados. Um texto cuja letra não
 está no computador só se escreve depois de lhe mudar a letra.
 
 **Onde está:** o ecrã em `src/ecras/vetor/`, a ponte em `src-tauri/src/vetor/` e `src-tauri/src/motores/` (comum à Foto), o motor em

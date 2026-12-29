@@ -6,6 +6,8 @@ import { emMm } from "./vista.ts";
 
 type T = (k: Chave) => string;
 export function nomeVisivel(t: T, nome: string): string {
+  const cota = /^Dimension · (.+)$/.exec(nome);
+  if (cota) return `${t("vt.n.dimension")} · ${cota[1].replace(/(\d)\.(\d)/g, "$1,$2")}`;
   const m = /^(<)?(.+?)(>)?( \d+)?$/.exec(nome);
   if (!m) return nome;
   const k = `vt.n.${m[2].toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
@@ -13,7 +15,7 @@ export function nomeVisivel(t: T, nome: string): string {
   const doMotor = m[1] || /^(Layer|Artboard|New Symbol)$/.test(m[2]) || DE_ORIGEM.has(nome);
   return doMotor && k in PT ? t(k as Chave) + (m[4] ?? "") : nome;
 }
-const DE_ORIGEM = new Set(["3 pt. Round", "6 pt. Flat", "10 pt. Oval", "Charcoal", "Tapered Stroke", "Arrow", "Dots", "Confetti", "Leaves", "Chain", "Stitches", "Diamonds", "Bristle Round", "Bristle Flat Fan", "Default Graphic Style", "Black Outline", "Heavy Ink", "Sunshine"]);
+const DE_ORIGEM = new Set(["Symbol Set", "Live Paint Group", "Shaper Group", "Flare", "3D Box", "Column Graph", "Stacked Column Graph", "Bar Graph", "Stacked Bar Graph", "Line Graph", "Area Graph", "Scatter Graph", "Pie Graph", "Radar Graph", "3 pt. Round", "6 pt. Flat", "10 pt. Oval", "Charcoal", "Tapered Stroke", "Arrow", "Dots", "Confetti", "Leaves", "Chain", "Stitches", "Diamonds", "Bristle Round", "Bristle Flat Fan", "Default Graphic Style", "Black Outline", "Heavy Ink", "Sunshine"]);
 
 /** Um passo do histórico: o motor diz o nome do comando ou da ferramenta em inglês, e nós já temos esses nomes. */
 const igual = (x: string) => x.replace(/…/g, "").trim().toLowerCase();
