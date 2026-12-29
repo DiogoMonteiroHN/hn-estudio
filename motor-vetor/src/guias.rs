@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use vectorcraft_doc::{Node, NodeId, NodeKind, SymbolBoxes, TextKind};
 use vectorcraft_engine::Session;
 use vectorcraft_tools::marks::{ViewHides, over_limit};
-use vectorcraft_tools::{Overlay, catalog, corners::CornerWidgets, direct, select, shape};
+use vectorcraft_tools::{Overlay, blendwidget, catalog, corners::CornerWidgets, direct, objects_on_path, pie, select, shape, sidewidget, typewidget};
 
 use crate::vista::Vista;
 
@@ -179,7 +179,88 @@ pub fn da_seleccao(sessao: &mut Session, vista: &Vista) -> Vec<Value> {
     if vista.caixa {
         caixa(sessao, ferramenta, info, m, &mut saida);
     }
+    pegas_das_formas(sessao, ferramenta, vista, m, &mut saida);
+    fatias(sessao, ferramenta, m, &mut saida);
+    mosaico(sessao, ferramenta, m, &mut saida);
     saida
+}
+
+/// As pegas que a selecção e as ferramentas de forma já agarram, mas não desenham: o texto (ponto ou área), os lados do
+/// polígono, a fatia da elipse, as misturas e os objectos num caminho.
+fn pegas_das_formas(sessao: &mut Session, ferramenta: &str, vista: &Vista, m: Affine, saida: &mut Vec<Value>) {
+    let info = vista.do_motor();
+    let parada = !sessao.tool_busy();
+    let de_forma = shape::shows_shape_widgets(ferramenta) && parada;
+    let caixa = if vista.caixa && !sessao.tool_transforming() && (ferramenta == "selection" || de_forma) {
+        sessao.with_tool_context(info, |cx| select::selection_box(cx))
+    } else {
+        None
+    };
+    let Some(st) = sessao.active() else { return };
+    let (doc, sel, zoom) = (&st.doc, &st.selection, vista.zoom);
+    let mut por = |forma: &str, p: Point, liga: Option<Point>, id: Option<NodeId>, cheia: bool, raio: f64| {
+        let cor = id.or(sel.objects.first().copied()).map(|id| doc.layer_color(id));
+        saida.push(json!({"k": "peca", "forma": forma, "p": ponto(m, p), "b": liga.map(|q| ponto(m, q)), "c": cor, "cheia": cheia, "w": raio}));
+    };
+    if let Some(b) = caixa {
+        if let Some(w) = typewidget::TypeWidget::of(doc, sel, &b, zoom) {
+            por("bola", w.at, None, None, w.area, typewidget::RADIUS_PX.into());
+        }
+        if let Some(w) = sidewidget::SideWidget::of(doc, sel, &b, zoom) {
+            por("losango", w.at, None, None, false, sidewidget::RADIUS_PX.into());
+        }
+    }
+    if vista.caixa && (ferramenta == "selection" || de_forma) {
+        for w in pie::PieWidget::of(doc, sel, zoom) {
+            por("bola", w.at, Some(w.on), Some(w.id), false, pie::RADIUS_PX.into());
+        }
+    }
+    if matches!(ferramenta, "selection" | "blend") {
+        let r = vista.rotacao.to_radians();
+        for w in blendwidget::BlendWidget::of(doc, sel, zoom, craft_geom::Vec2::new(-r.sin(), -r.cos())) {
+            por("bola", w.at, Some(w.on), Some(w.id), w.control == blendwidget::BlendControl::Easing, blendwidget::RADIUS_PX.into());
+        }
+    }
+    if matches!(ferramenta, "selection" | "objectsOnPath") {
+        let pegas = objects_on_path::Widgets::of(doc, sel, zoom);
+        for w in &pegas.members {
+            por("bola", w.at, None, Some(w.group), w.chosen, objects_on_path::MEMBER_RADIUS_PX.into());
+        }
+        if let Some(w) = pegas.rotate_all {
+            por("bola", w.at, Some(w.pivot), Some(w.group), false, objects_on_path::ROTATE_ALL_RADIUS_PX.into());
+        }
+        if let Some(w) = pegas.space {
+            por("quadrado", w.at, Some(w.last), Some(w.group), false, objects_on_path::SPACE_HALF_PX.into());
+        }
+        if let Some(w) = pegas.move_all {
+            por("losango", w.at, Some(w.first), Some(w.group), false, objects_on_path::MOVE_ALL_HALF_PX.into());
+        }
+    }
+}
+
+/// As fatias, com o número de cada uma. As que o motor inventa para encher o resto vão esbatidas.
+fn fatias(sessao: &Session, ferramenta: &str, m: Affine, saida: &mut Vec<Value>) {
+    if !matches!(ferramenta, "slice" | "sliceSelection") {
+        return;
+    }
+    let Some(st) = sessao.active() else { return };
+    for f in st.doc.slice_layout(vectorcraft_render::encode::slice_reach) {
+        let da_pessoa = f.source != vectorcraft_doc::SliceSource::Auto;
+        saida.push(json!({"k": "folha", "d": caminho(m, &rectangulo(f.rect)), "p": ponto(m, f.rect.origin()), "texto": f.number.to_string(), "cheia": da_pessoa}));
+    }
+}
+
+/// As folhas em que o desenho sai impresso, enquanto se usa a ferramenta que as move.
+fn mosaico(sessao: &Session, ferramenta: &str, m: Affine, saida: &mut Vec<Value>) {
+    let Some(st) = sessao.active() else { return };
+    if ferramenta != "printTiling" && !st.print_tiling {
+        return;
+    }
+    let caixa = |r: [f64; 4]| craft_geom::Rect::new(r[0], r[1], r[2], r[3]);
+    for f in vectorcraft_engine::cmd::printtiling::pages(&st.doc).unwrap_or_default() {
+        saida.push(json!({"k": "folha", "d": caminho(m, &rectangulo(caixa(f.page))), "p": ponto(m, caixa(f.imageable).origin()), "texto": f.number.to_string(), "cheia": f.printed}));
+        saida.push(json!({"k": "folha", "d": caminho(m, &rectangulo(caixa(f.imageable))), "t": true, "cheia": f.printed}));
+    }
 }
 
 /// Os pontos de âncora: cheios os escolhidos, vazios os outros do mesmo caminho, e as pegas dos que as mostram.

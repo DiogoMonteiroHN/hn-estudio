@@ -271,6 +271,56 @@ fn o_pdf_da_grafica_leva_sangria_e_marcas() {
     assert!((largura(caixa(&grafica, "BleedBox").expect("BleedBox")) - 317.0).abs() < 0.1);
 }
 
+/// «Passar a CMYK» dá um PDF com tintas de impressão, e não as cores do ecrã.
+#[test]
+fn o_pdf_passa_mesmo_a_cmyk() {
+    let pasta = tempfile::tempdir().unwrap();
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "fazer", "id": "select.all"}));
+    pedir(&mut m, json!({"pedido": "fazer", "id": "paint.setFill", "p": {"color": "#e6007e"}}));
+    for (cmyk, modelo) in [(false, "rgb"), (true, "cmyk")] {
+        let c = pasta.path().join(format!("{modelo}.pdf"));
+        // Sem a cópia que o motor guarda dentro do PDF: assim abre-se o que a gráfica lê.
+        pedir(&mut m, json!({"pedido": "exportar", "caminho": c, "opcoes": {"cmyk": cmyk, "preserveEditing": false}}));
+        let mut outro = Motor::novo(None);
+        pedir(&mut outro, json!({"pedido": "abrir", "caminho": c}));
+        let dito = serde_json::to_string(&*outro.documento()).unwrap();
+        assert!(dito.contains(&format!("\"model\":\"{modelo}\"")), "{modelo}");
+        assert_eq!(dito.contains("\"c\":"), cmyk);
+    }
+}
+
+/// Com várias pranchetas sai um ficheiro por cada uma, em todos os formatos que só levam uma.
+#[test]
+fn cada_prancheta_sai_no_seu_ficheiro() {
+    let pasta = tempfile::tempdir().unwrap();
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "fazer", "id": "artboard.new", "p": {"x": 400, "y": 0, "width": 200, "height": 200}}));
+    pedir(&mut m, json!({"pedido": "fazer", "id": "shape.rectangle", "p": {"x": 420, "y": 60, "width": 80, "height": 80}}));
+    for (ext, opcoes) in [("svg", json!({"range": "all"})), ("eps", json!({"useArtboards": true})), ("png", json!({"useArtboards": true}))] {
+        let r = pedir(&mut m, json!({"pedido": "exportar", "caminho": pasta.path().join(format!("a.{ext}")), "opcoes": opcoes}));
+        assert_eq!(r["caminhos"].as_array().unwrap().len(), 2, "{ext}: {r}");
+        assert!(pasta.path().join(format!("a-2.{ext}")).exists());
+    }
+}
+
+/// As etiquetas e as cotas vêm em milímetros, num desenho novo e num que se abre.
+#[test]
+fn as_medidas_vem_em_milimetros() {
+    let pasta = tempfile::tempdir().unwrap();
+    let svg = pasta.path().join("a.svg");
+    let mut m = com_rectangulo();
+    pedir(&mut m, json!({"pedido": "exportar", "caminho": svg}));
+    for abre in [false, true] {
+        if abre {
+            pedir(&mut m, json!({"pedido": "abrir", "caminho": svg}));
+        }
+        assert_eq!(m.documento().units, vectorcraft_doc::Unit::Millimeters);
+    }
+    assert_eq!(pedir(&mut m, json!({"pedido": "fazer", "id": "dimension.create", "p": {"a": [0, 0], "b": [100, 0]}}))["erro"], Value::Null);
+    assert!(serde_json::to_string(&*m.documento()).unwrap().contains("\"units\":\"mm\""));
+}
+
 /// Nenhuma ferramenta do catálogo recusa ser escolhida. Se faz o que promete, só o rato no ecrã o diz (e2e).
 #[test]
 fn todas_as_ferramentas_do_catalogo_se_escolhem() {

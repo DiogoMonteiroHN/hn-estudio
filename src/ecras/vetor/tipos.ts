@@ -19,7 +19,7 @@ export interface Celula { nome: string; texto: string; escrito: boolean; activa:
 export interface Marca {
   k: string;
   d?: string; p?: Ponto | Ponto[]; a?: Ponto; b?: Ponto; c?: Cor | null; w?: number; t?: boolean; cheia?: boolean; suave?: boolean;
-  passar?: boolean; chave?: boolean; dentro?: boolean; texto?: string; angulo?: number; celulas?: Celula[]; espaco?: [Ponto, number] | null;
+  forma?: "bola" | "quadrado" | "losango"; passar?: boolean; chave?: boolean; dentro?: boolean; texto?: string; angulo?: number; celulas?: Celula[]; espaco?: [Ponto, number] | null;
 }
 export type PedidoDoMotor = { dialogo: string; p: unknown } | { painel: string } | { recado: string };
 

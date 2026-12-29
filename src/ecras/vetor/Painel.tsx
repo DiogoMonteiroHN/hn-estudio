@@ -6,7 +6,7 @@ import type { CorDaMarca } from "../capa/marca";
 import { BotaoIc } from "../foto/campos";
 import { Amostra, EscolherTinta, fundoDe, type Tinta } from "./Cor";
 import { Numero } from "./Janelas";
-import { EFEITOS, nomeDoEfeito } from "./comandos";
+import { nomeDoEfeito, TODOS_OS_EFEITOS } from "./comandos";
 import { motor } from "./motor";
 import { nomeVisivel } from "./nomes";
 import { fazer, type Estado } from "./trabalho";
@@ -270,6 +270,10 @@ function Letra({ estado, o }: { estado: Estado; o: any }) {
 interface EfeitoDoMotor { id: string; label: string; menu: string[]; defaults: Record<string, unknown>; lengths: { always: string[]; absolute: string[] } }
 /** «edgeWidth» tem nome nosso se o tivermos; senão vai como o motor lhe chama, com espaços. */
 export const nomeDaOpcao = (t: (k: Chave) => string, k: string) => (`vt.o.${k}` in PT ? t(`vt.o.${k}` as Chave) : k.replace(/([A-Z])/g, " $1").toLowerCase());
+/** O que se escolhe de uma lista nos efeitos que mostramos (`effect.list` do motor). */
+/** Contas do motor, que não dizem nada a quem desenha. */
+const SEM_NOME = new Set(["version", "seed", "darkness"]);
+const DO_EFEITO: Record<string, string[]> = { points: ["smooth", "corner"], joins: ["miter", "round", "bevel"], source: ["edge", "center"], orientation: ["horizontal", "vertical"] };
 let catalogo: Promise<EfeitoDoMotor[]> | null = null;
 function Efeitos({ estado }: { estado: Estado }) {
   const { t } = useLingua();
@@ -281,7 +285,7 @@ function Efeitos({ estado }: { estado: Estado }) {
   return (
     <Seccao id="efeitos" nome={t("vt.p.efeitos")} aberta={false}>
       <select value="" aria-label={t("vt.x.juntar_efeito")} className="vetor-juntar" onChange={(e) => void fazer("effect.apply", { effect: e.target.value })}>
-        <option value="" disabled>{t("vt.x.juntar_efeito")}…</option>{EFEITOS.map((id) => <option key={id} value={id}>{nome(id)}</option>)}
+        <option value="" disabled>{t("vt.x.juntar_efeito")}…</option>{TODOS_OS_EFEITOS.map((id) => <option key={id} value={id}>{nome(id)}</option>)}
       </select>
       {postos.map((ef, i) => {
         const d = cat.find((c) => c.id === ef.id);
@@ -294,10 +298,11 @@ function Efeitos({ estado }: { estado: Estado }) {
             {Object.entries(v).map(([k, x]) => {
               const rotulo = nomeDaOpcao(t, k);
               if (typeof x === "boolean") return <label key={k} className="foto-visto"><input type="checkbox" checked={x} onChange={(e) => por(k, e.target.checked)} />{rotulo}</label>;
-              if (typeof x === "number") return comprimentos.includes(k) ? <Numero key={k} nome={rotulo} unidade="mm" valor={emMm(x)} onMudar={(n) => por(k, emPt(n))} /> : <Numero key={k} nome={rotulo} valor={x} onMudar={(n) => por(k, n)} />;
+              if (typeof x === "number") return SEM_NOME.has(k) ? null : comprimentos.includes(k) ? <Numero key={k} nome={rotulo} unidade="mm" valor={emMm(x)} onMudar={(n) => por(k, emPt(n))} /> : <Numero key={k} nome={rotulo} valor={x} onMudar={(n) => por(k, n)} />;
               if (typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x)) return <div key={k} className="foto-campo"><span>{rotulo}</span><Amostra nome={rotulo} hex={x} onMudar={(c) => por(k, c)} /></div>;
               if (k === "mode") return <Escolha key={k} nome={t("vt.x.fusao")} valor={FUSOES.find((f) => f.toLowerCase() === String(x).toLowerCase()) ?? String(x)} de={FUSOES.map((f) => [f, t(`vt.f.${f}` as Chave)])} onMudar={(f) => por(k, f.replace(/^./, (c) => c.toLowerCase()))} />;
-              return null;
+              const de = DO_EFEITO[k];
+              return de ? <Escolha key={k} nome={rotulo} valor={String(x)} de={de.map((y) => [y, t(`vt.v.${y}` as Chave)])} onMudar={(y) => por(k, y)} /> : null;
             })}
           </fieldset>
         );

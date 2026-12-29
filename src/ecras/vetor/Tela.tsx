@@ -1,5 +1,7 @@
 // A tela: o desenho que o motor faz, as guias por cima, e o rato e o teclado que lhe mandamos. Nenhuma ferramenta está
 // escrita aqui: quem sabe o que um arrasto faz é o motor.
+import { useLingua } from "../../lingua/lingua";
+import { fraseDaGuia } from "./nomes";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ponteiro } from "react";
 import { cursorDe, desenharMarca } from "./desenhar";
 import { carregarTecla, escrever, estaAMeio, ligarTela, mudarMedida, mudarVista, ponteiro, useVetor, vetorAgora } from "./trabalho";
@@ -12,6 +14,9 @@ export const teclas = (ev: Teclas, espaco = false) => `${ev.shiftKey ? "s" : ""}
 
 export function Tela() {
   const { ferramenta } = useVetor();
+  const { t } = useLingua();
+  const lingua = useRef(t);
+  lingua.current = t;
   const caixa = useRef<HTMLDivElement>(null);
   const fundo = useRef<HTMLCanvasElement>(null);
   const cima = useRef<HTMLCanvasElement>(null);
@@ -64,7 +69,7 @@ export function Tela() {
     const g = c.getContext("2d")!;
     g.setTransform(vista.densidade, 0, 0, vista.densidade, 0, 0);
     g.clearRect(0, 0, vista.largura, vista.altura);
-    for (const m of [...q.marcas, ...q.guias]) desenharMarca(g, m);
+    for (const m of [...q.marcas, ...q.guias]) desenharMarca(g, m, (x) => fraseDaGuia(lingua.current, x));
     setCursor(cursorDe(q.cursor));
     acompanhar();
     // Um acento são duas teclas, e só um campo de texto a sério as junta numa letra: enquanto se escreve, o teclado é dele.

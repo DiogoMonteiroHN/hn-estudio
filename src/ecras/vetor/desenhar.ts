@@ -2,6 +2,7 @@
 import type { Cor, Marca, Ponto } from "./tipos";
 
 const AZUL = "#1f55e0";
+const VERMELHO = "#c62828";
 const cor = (c: Cor | null | undefined, falta = AZUL) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${c.length > 3 ? (c as number[])[3] / 255 : 1})` : falta);
 
 function quadrado(g: CanvasRenderingContext2D, [x, y]: Ponto, lado: number, c: string, cheia: boolean) {
@@ -60,7 +61,7 @@ export function pegasDaCaixa(q: Ponto[]): Ponto[] {
   });
 }
 
-export function desenharMarca(g: CanvasRenderingContext2D, m: Marca) {
+export function desenharMarca(g: CanvasRenderingContext2D, m: Marca, dizer: (texto: string) => string) {
   const c = cor(m.c);
   const p = m.p as Ponto;
   switch (m.k) {
@@ -89,12 +90,12 @@ export function desenharMarca(g: CanvasRenderingContext2D, m: Marca) {
       traco(g, `M${q.map((v) => v.join(" ")).join("L")}Z`, c);
       return pegasDaCaixa(q).forEach((v) => quadrado(g, v, 7, c, false));
     }
-    case "etiqueta": return etiqueta(g, p, m.texto ?? "", c, "#fff");
+    case "etiqueta": return etiqueta(g, p, dizer(m.texto ?? ""), c, "#fff");
     case "medida":
-    case "dica": return m.texto ? etiqueta(g, [p[0] + 14, p[1] + 14], m.texto, "#17171ce6", "#fff") : undefined;
+    case "dica": return m.texto ? etiqueta(g, [p[0] + 14, p[1] + 14], dizer(m.texto), "#17171ce6", "#fff") : undefined;
     case "distancia": {
       linha(g, m.a!, m.b!, c);
-      return etiqueta(g, [(m.a![0] + m.b![0]) / 2 + 6, (m.a![1] + m.b![1]) / 2 + 6], m.texto ?? "", c, "#fff");
+      return etiqueta(g, [(m.a![0] + m.b![0]) / 2 + 6, (m.a![1] + m.b![1]) / 2 + 6], dizer(m.texto ?? ""), c, "#fff");
     }
     case "mancha":
     case "texto": {
@@ -103,6 +104,31 @@ export function desenharMarca(g: CanvasRenderingContext2D, m: Marca) {
       g.fillStyle = c;
       g.fill(new Path2D(m.d!));
       return g.restore();
+    }
+    case "peca": {
+      if (m.b) linha(g, p, m.b as Ponto, c);
+      const r = m.w!;
+      if (m.forma === "bola") return bola(g, p, r, m.cheia ? c : "#fff", c);
+      if (m.forma === "quadrado") return quadrado(g, p, 2 * r, c, !!m.cheia);
+      g.beginPath();
+      g.moveTo(p[0], p[1] - r);
+      g.lineTo(p[0] + r, p[1]);
+      g.lineTo(p[0], p[1] + r);
+      g.lineTo(p[0] - r, p[1]);
+      g.closePath();
+      g.fillStyle = "#fff";
+      g.fill();
+      g.strokeStyle = c;
+      g.lineWidth = 1;
+      return g.stroke();
+    }
+    // Uma folha numerada: as fatias e as páginas da impressão.
+    case "folha": {
+      g.globalAlpha = m.cheia ? 1 : 0.45;
+      traco(g, m.d!, VERMELHO, 1, m.t);
+      if (m.texto) etiqueta(g, [p[0] + 3, p[1] + 3], m.texto, VERMELHO, "#fff");
+      g.globalAlpha = 1;
+      return;
     }
     case "amostra": {
       g.fillStyle = c;
@@ -115,7 +141,7 @@ export function desenharMarca(g: CanvasRenderingContext2D, m: Marca) {
       let x = Math.max(m.a![0], m.b![0]) + 14;
       const y = Math.max(m.a![1], m.b![1]) + 14;
       for (const v of m.celulas ?? []) {
-        const texto = `${v.nome} ${v.texto}`;
+        const texto = `${dizer(v.nome)} ${v.texto}`;
         etiqueta(g, [x, y], texto, v.errada ? "#c62828" : v.activa ? AZUL : "#17171ce6", "#fff");
         x += g.measureText(texto).width + 16;
       }

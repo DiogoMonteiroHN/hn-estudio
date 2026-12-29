@@ -41,7 +41,12 @@ const ENVELOPES = ["arc", "arcLower", "arcUpper", "arch", "bulge", "shellLower",
 export const VECTORIZAR = um("imageTrace.makeAndExpand", undefined, { campos: [escolha("preset", "x.predefinicao", "", [])] });
 
 export const EFEITOS = ["stylize.dropShadow", "stylize.innerGlow", "stylize.outerGlow", "stylize.feather", "stylize.roundCorners", "stylize.scribble", "distort.roughen", "distort.zigZag", "distort.twist", "distort.puckerBloat", "distort.tweak", "distort.transform", "path.offsetPath", "path.outlineStroke", "blur.gaussian"];
-export const nomeDoEfeito = (id: string) => (EFEITOS.includes(id) ? (`vt.ef.${id}` as Chave) : null);
+/** Deformar como efeito: ao contrário do envelope, tira-se a qualquer altura no painel. */
+const DEFORMAR = ENVELOPES.map((v) => `warp.${v}`);
+export const TODOS_OS_EFEITOS = [...EFEITOS, ...DEFORMAR];
+export const nomeDoEfeito = (id: string) => (EFEITOS.includes(id) ? (`vt.ef.${id}` as Chave) : DEFORMAR.includes(id) ? (`vt.env.${id.slice(5)}` as Chave) : null);
+
+const efeito = (id: string): Entrada => ({ nome: nomeDoEfeito(id)!, id: "effect.apply", p: { effect: id }, precisa: 1 });
 
 export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
   { nome: "vt.menu.editar", dentro: [
@@ -102,7 +107,7 @@ export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
     sub("sub.igual", ["appearance", "fillAndStroke", "fillColor", "strokeColor", "strokeWeight", "opacity", "blendingMode", "fontFamily", "symbolInstance"].map((k) => um(`select.same.${k}`))),
     sub("menu.objecto", ["openPaths", "strayPoints", "textObjects", "clippingMasks"].map((k) => c(`select.object.${k}`))),
   ] },
-  { nome: "vt.menu.efeito", dentro: EFEITOS.map((id) => ({ nome: `vt.ef.${id}` as Chave, id: "effect.apply", p: { effect: id }, precisa: 1 })) },
+  { nome: "vt.menu.efeito", dentro: [...EFEITOS.map(efeito), null, { nome: "vt.sub.deformar", dentro: DEFORMAR.map(efeito) }] },
 ];
 
 export type Interruptor = "contornos" | "guias" | "guiasInteligentes" | "grelha" | "encaixarNaGrelha" | "encaixarNoPonto" | "encaixarNoPixel" | "caixa" | "pranchetas";

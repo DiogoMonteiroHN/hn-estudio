@@ -1,5 +1,6 @@
 // Os nomes que o motor dá sozinho vêm em inglês. Os que a pessoa escreveu ficam como estão.
 import { PT, type Chave } from "../../lingua/textos";
+import { emMm } from "./vista";
 
 type T = (k: Chave) => string;
 export function nomeVisivel(t: T, nome: string): string {
@@ -15,3 +16,28 @@ const DE_ORIGEM = new Set(["3 pt. Round", "6 pt. Flat", "10 pt. Oval", "Charcoal
 /** As cores que o motor põe em cada desenho novo: diz-se o valor, que serve em qualquer língua. */
 const CORES = new Set("White,Black,Red,Orange Red,Orange,Amber,Yellow,Yellow Green,Lime,Green,Emerald,Teal,Aqua,Cyan Green,Cyan,Azure,Blue,Indigo,Violet,Purple,Magenta,Rose,Pink,Brown,Tan,Coffee,Chocolate,Sand,Copper,Rust,Walnut,Espresso,Bright Red,Bright Yellow,Bright Green,Bright Blue,Bright Violet".split(","));
 export const nomeDaAmostra = (nome: string, hex?: string) => (CORES.has(nome) && hex ? hex.toUpperCase() : nome);
+
+const ABREVIADAS: Record<string, Chave> = { W: "vt.l.w", H: "vt.l.h", L: "vt.l.l" };
+const FRASES: Record<string, Chave> = {
+  "click to add an artboard on this side": "vt.l.nova_prancheta",
+  "alt-click to duplicate this artboard with its art": "vt.l.copiar_prancheta",
+  "drag to move width profile start point": "vt.l.inicio_da_largura",
+};
+const PALAVRAS = ["no tangent circle here", "straight segment", "circle too large", "arc too large", "last location", "closed path", "open path", "open end", "perpendicular", "midpoint", "intersect", "artboard", "diameter", "straight", "tangent", "segment", "anchors", "corner", "center", "length", "handle", "anchor", "radius", "smooth", "points", "start", "sides", "slice", "bleed", "angle", "align", "level", "guide", "glyph", "path", "area"];
+const TODAS = new RegExp(`${Object.keys(FRASES).join("|")}|\\b(?:${PALAVRAS.join("|")})\\b`, "gi");
+/** O que o motor escreve ao pé do rato («midpoint», «W: 12.00 mm»), na língua de quem trabalha e com vírgula. */
+export function fraseDaGuia(t: T, texto: string): string {
+  // Na prancheta vem o número e o nome dela, que pode ser o que a pessoa lhe deu.
+  const prancheta = /^(\d+ - )(.+)$/s.exec(texto);
+  if (prancheta) return prancheta[1] + nomeVisivel(t, prancheta[2]);
+  return texto
+    .replace(TODAS, (m) => {
+      const k = m.toLowerCase();
+      const dito = t(FRASES[k] ?? (`vt.l.${k.replace(/ /g, "_")}` as Chave));
+      return m[0] === k[0] ? dito : dito[0].toUpperCase() + dito.slice(1);
+    })
+    .replace(/^([WHL])(?=: )/gm, (_, a: string) => t(ABREVIADAS[a]))
+    // A distância dos contornos sucessivos é a única que o motor escreve sempre em pontos.
+    .replace(/^([+-])([\d.]+) pt$/, (_, sinal: string, n: string) => `${sinal}${emMm(Number(n)).toFixed(2)} mm`)
+    .replace(/(\d)\.(\d)/g, "$1,$2");
+}

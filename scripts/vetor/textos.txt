@@ -771,3 +771,48 @@ n.black_outline|Contorno preto|Black outline|Contour noir|Contorno nero|Contorno
 n.heavy_ink|Tinta carregada|Heavy ink|Encre épaisse|Inchiostro denso|Tinta densa
 n.sunshine|Sol|Sunshine|Soleil|Sole|Sol
 n.new_symbol|Símbolo|Symbol|Symbole|Simbolo|Símbolo
+# O que o motor escreve ao pé do rato: o texto inglês está em src/ecras/vetor/nomes.ts
+l.anchor|âncora|anchor|ancrage|ancoraggio|ancla
+l.anchors|âncoras|anchors|ancrages|ancoraggi|anclas
+l.align|alinhado|align|aligné|allineato|alineado
+l.center|centro|center|centre|centro|centro
+l.corner|canto|corner|angle|angolo|esquina
+l.midpoint|meio|midpoint|milieu|punto medio|punto medio
+l.intersect|cruzamento|intersect|intersection|intersezione|intersección
+l.tangent|tangente|tangent|tangente|tangente|tangente
+l.handle|pega|handle|poignée|maniglia|tirador
+l.perpendicular|perpendicular|perpendicular|perpendiculaire|perpendicolare|perpendicular
+l.last_location|sítio de antes|last location|position précédente|posizione precedente|posición anterior
+l.level|nivelado|level|de niveau|a livello|nivelado
+l.guide|guia|guide|repère|guida|guía
+l.glyph|letra|glyph|glyphe|glifo|glifo
+l.slice|fatia|slice|tranche|sezione|sector
+l.bleed|sangria|bleed|fond perdu|abbondanza|sangrado
+l.artboard|prancheta|artboard|plan de travail|tavola da disegno|mesa de trabajo
+l.path|caminho|path|tracé|tracciato|trazado
+l.smooth|suave|smooth|lisse|morbido|suave
+l.straight|recto|straight|droit|dritto|recto
+l.open_end|ponta aberta|open end|extrémité ouverte|estremità aperta|extremo abierto
+l.open_path|caminho aberto|open path|tracé ouvert|tracciato aperto|trazado abierto
+l.closed_path|caminho fechado|closed path|tracé fermé|tracciato chiuso|trazado cerrado
+l.angle|ângulo|angle|angle|angolo|ángulo
+l.length|comprimento|length|longueur|lunghezza|longitud
+l.segment|troço|segment|segment|segmento|segmento
+l.area|área|area|aire|area|área
+l.radius|raio|radius|rayon|raggio|radio
+l.diameter|diâmetro|diameter|diamètre|diametro|diámetro
+l.start|início|start|début|inizio|inicio
+l.sides|lados|sides|côtés|lati|lados
+l.points|pontas|points|pointes|punte|puntas
+l.arc_too_large|arco grande de mais|arc too large|arc trop grand|arco troppo grande|arco demasiado grande
+l.circle_too_large|círculo grande de mais|circle too large|cercle trop grand|cerchio troppo grande|círculo demasiado grande
+l.no_tangent_circle_here|aqui não há círculo tangente|no tangent circle here|pas de cercle tangent ici|nessun cerchio tangente qui|aquí no hay círculo tangente
+l.straight_segment|troço recto|straight segment|segment droit|segmento dritto|segmento recto
+l.nova_prancheta|clica para juntar uma prancheta deste lado|click to add an artboard on this side|cliquer pour ajouter un plan de travail de ce côté|clic per aggiungere una tavola da questo lato|clic para añadir una mesa de este lado
+l.copiar_prancheta|clica com Alt para repetir a prancheta com o desenho|Alt-click to duplicate this artboard with its art|Alt+clic pour dupliquer ce plan avec son dessin|Alt+clic per duplicare la tavola con la grafica|Alt+clic para duplicar la mesa con su dibujo
+l.inicio_da_largura|arrasta para mudar o início da largura|drag to move the width start|glisser pour déplacer le début de la largeur|trascina per spostare l'inizio della larghezza|arrastra para mover el inicio del ancho
+l.w|L|W|L|L|An
+l.h|A|H|H|A|Al
+l.l|C|L|L|L|L
+l.serie|Série|Series|Série|Serie|Serie
+sub.deformar|Deformar|Warp

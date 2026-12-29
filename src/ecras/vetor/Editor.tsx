@@ -90,7 +90,8 @@ function Aberto() {
         setDica(t("vt.g.letra_em_falta", { detalhe: [...missing, ...style].join(", ") }));
       } else {
         void janelaDoMotor(p.dialogo, (p.p ?? {}) as Record<string, any>, vetorAgora().estado!).catch(() => null).then((e) => {
-          if (e) return setJanela(e);
+          // Os dados de exemplo do gráfico trazem «Series 1».
+          if (e) return setJanela({ ...e, campos: e.campos?.map((x) => (x.tipo === "tabela" ? { ...x, valor: x.valor.replace(/\bSeries (?=\d)/g, `${t("vt.l.serie")} `) } : x)) });
           setSeparador("aspecto");
           setDica(t("vt.g.no_painel"));
         });

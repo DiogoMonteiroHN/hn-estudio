@@ -33,6 +33,8 @@ const DOS_SIMBOLOS = ["diameter", "intensity", "density", "method", "usePressure
 /** As ferramentas de que só se mostra uma parte, pela ordem do ecrã. */
 export const SO: Record<string, string[]> = {
   rectangle: [], roundedRectangle: ["cornerRadius"], ellipse: ["anchors"], polygon: ["sides"], star: ["points", "starRatio"], lineSegment: ["fillLine", "join"],
+  // O que se mediu já se lê na tela, ao pé do rato.
+  measure: [], measureInspect: [], touchType: [],
   box3d: ["angleX", "angleY", "angleZ", "parallelX", "parallelY", "parallelZ"],
   symbolSprayer: ["diameter", "intensity", "density", "usePressure", "showBrush", "sprayScrunch", "spraySize", "spraySpin", "sprayScreen", "sprayStain", "sprayStyle"],
   symbolSizer: [...DOS_SIMBOLOS, "proportional", "affectsDensity"],

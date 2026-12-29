@@ -146,8 +146,11 @@ impl Motor {
         if let Some(pasta) = fontes {
             registar_fontes(pasta);
         }
+        let mut sessao = Session::new();
+        // As cotas escrevem-se em milímetros, como tudo o resto no ecrã.
+        sessao.prefs.tool_settings.entry("dimension".to_string()).or_default().insert("style".to_string(), json!({"units": "mm"}));
         Self {
-            sessao: Session::new(),
+            sessao,
             desenhador: Renderer::new(),
             vista: Vista::default(),
             origem: None,
@@ -175,6 +178,13 @@ impl Motor {
         self.rato = None;
     }
 
+    /// O documento aberto passa a ler-se em milímetros: só muda o que o motor escreve nas etiquetas, nunca o desenho.
+    pub fn em_milimetros(&mut self) {
+        if let Some(d) = self.sessao.active_mut() {
+            std::sync::Arc::make_mut(&mut d.doc).units = vectorcraft_doc::Unit::Millimeters;
+        }
+    }
+
     pub fn executar(&mut self, id: &str, p: &Value) -> Result<Value, Erro> {
         let fechado = self.fechado.clone();
         Ok(file_access::confine(Some(&fechado), || self.sessao.execute(id, p))?)
@@ -184,6 +194,7 @@ impl Motor {
         let (l, a) = (numero(p, "largura")?, numero(p, "altura")?);
         self.largar();
         self.executar("file.new", &json!({"width": l, "height": a}))?;
+        self.em_milimetros();
         self.quadro(Vec::new(), Value::Null)
     }
 

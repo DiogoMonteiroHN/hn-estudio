@@ -127,10 +127,14 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
       return {
         bleed: { useDocument: false, top: s, bottom: s, left: s, right: s },
         marks: { trim: marcas, registration: registo, colorBars: barras, pageInfo: false, offset: Math.max(emPt(2), s) },
-        ...(cmyk && { output: { conversion: "convertToDestination" } }),
+        cmyk,
       };
     }
-    if (formato === "png") return { ppi, transparent: transparente, ...(pranchetas > 1 && { useArtboards: true }) };
+    // Com várias pranchetas sai um ficheiro por cada uma; o AI leva-as todas no mesmo.
+    const varias = pranchetas > 1;
+    if (formato === "png") return { ppi, transparent: transparente, ...(varias && { useArtboards: true }) };
+    if (formato === "eps" && varias) return { useArtboards: true };
+    if (formato === "svg" && varias) return { range: "all" };
     return {};
   };
   /** `ditos`: os ficheiros por cima dos quais já se disse que sim. */

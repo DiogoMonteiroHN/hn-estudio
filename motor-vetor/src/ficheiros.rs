@@ -89,6 +89,7 @@ impl Motor {
             self.sessao.close_document(i);
         }
         self.esquecer();
+        self.em_milimetros();
         self.origem = (!nosso).then(|| caminho.clone());
         self.guardado = nosso.then(|| Guardado { caminho, revisao: self.sessao.active().map_or(0, |d| d.revision) });
         self.quadro(Vec::new(), json!({"avisos": avisos(&os_avisos(&r))}))
@@ -163,6 +164,10 @@ impl Motor {
         let sobrepor: Vec<PathBuf> = p["sobrepor"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(PathBuf::from)).collect();
         let mut opcoes: Map<String, Value> = p["opcoes"].as_object().cloned().unwrap_or_default();
         opcoes.remove("path");
+        // As cores de ecrã passam às tintas do papel couché europeu (FOGRA51); as que já são CMYK ficam com os números delas.
+        if opcoes.remove("cmyk") == Some(json!(true)) {
+            opcoes.insert("output".into(), json!({"conversion": "preserveNumbers", "destination": vectorcraft_color::cms::FOGRA51_CMYK}));
+        }
         let comando = if *formato == "pdf" {
             "document.exportPdf"
         } else {
@@ -173,6 +178,8 @@ impl Motor {
         let mut saida: Vec<(PathBuf, Vec<u8>)> = Vec::new();
         match r["files"].as_array().filter(|f| !f.is_empty()) {
             Some(varios) => {
+                // No EPS vem à frente um ficheiro com as pranchetas todas juntas, que não serve para a gráfica.
+                let varios = if *formato == "eps" && varios.len() > 1 { &varios[1..] } else { varios };
                 let base = caminho.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 for (i, f) in varios.iter().enumerate() {
                     let destino = if varios.len() == 1 { caminho.clone() } else { caminho.with_file_name(format!("{base}-{}.{ext}", i + 1)) };

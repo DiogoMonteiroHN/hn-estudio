@@ -54,7 +54,7 @@
 .foto-opcoes .vetor-numero input { width: 62px; }
 .foto-opcoes .foto-campo { display: flex; }
 .foto-opcoes .foto-campo select { width: auto; max-width: 170px; }
-.foto-opcoes.foto-opcoes { max-height: 88px; overflow-y: auto; }
+.foto-opcoes.foto-opcoes { max-height: 124px; overflow-y: auto; }
 .vetor-transformar { display: flex; gap: 12px; }
 .vetor-ref { display: grid; grid-template-columns: repeat(3, 14px); gap: 5px; align-content: center; }
 .vetor-ref button { width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-campo); border-radius: 4px; background: var(--input); }

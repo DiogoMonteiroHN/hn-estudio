@@ -11,6 +11,9 @@ import { emMilimetros, mostrar, SO_NO_ESCOLHIDO, valoresDe } from "./escolhas";
 import { corDeTingir, mudarOpcao, useVetor } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
+/** Nestas a cor é a do contorno que se acende ao passar, não a que se pinta. */
+const REALCE = new Set(["livePaintBucket", "livePaintSelection"]);
+
 export function Opcoes() {
   const { t, lingua } = useLingua();
   const { ferramenta: id, estado } = useVetor();
@@ -19,7 +22,7 @@ export function Opcoes() {
   // As opções são as da ferramenta de que o estado fala: a meio de uma troca ainda são as da outra.
   const op = estado?.ferramenta === id ? (estado.opcoes as Record<string, unknown> | null) : null;
   const linhas = Object.entries(op ?? {}).filter(([k, v]) => mostrar(id, k) && ["boolean", "number", "string"].includes(typeof v)).map(([k, v]) => {
-    const nome = nomeDaOpcao(t, k);
+    const nome = nomeDaOpcao(t, k === "color" && REALCE.has(id) ? "highlightColor" : k);
     const por = (x: unknown) => void mudarOpcao({ [k]: x });
     if (typeof v === "boolean") return <label key={k} className="foto-visto" data-opcao={k}><input type="checkbox" checked={v} onChange={(e) => por(e.target.checked)} />{nome}</label>;
     if (typeof v === "number") {
