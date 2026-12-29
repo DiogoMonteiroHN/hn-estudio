@@ -77,7 +77,6 @@ export const VETOR = {
   "vt.object.path.cleanUp": ["Limpar", "Clean Up…", "Nettoyer…", "Pulisci…", "Limpiar…"],
   "vt.path.join": ["Unir pontas", "Join", "Joindre", "Unisci", "Unir"],
   "vt.path.average": ["Alinhar pontos", "Average…", "Alignement…", "Media…", "Promediar…"],
-  "vt.path.close": ["Fechar caminho", "Close Path", "Fermer le tracé", "Chiudi tracciato", "Cerrar trazado"],
   "vt.path.reverse": ["Inverter o sentido", "Reverse Path Direction", "Inverser le sens du tracé", "Inverti direzione tracciato", "Invertir dirección del trazado"],
   "vt.object.clippingMask.make": ["Fazer", "Make", "Créer", "Crea", "Crear"],
   "vt.object.clippingMask.release": ["Soltar", "Release", "Annuler", "Rilascia", "Soltar"],

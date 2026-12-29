@@ -211,7 +211,7 @@ function Aberto() {
       <header className="foto-topo">
         <BotaoIc n="desfazer" nome={t("f.desfazer")} disabled={!estado.documento.history.length} onClick={() => void desfazer()} />
         <BotaoIc n="refazer" nome={t("f.refazer")} disabled={!estado.documento.redo.length} onClick={() => void refazer()} />
-        <Menus escolhidos={escolhidos} vista={v.vista} reguas={reguas} ficheiro={ficheiro} ver={ver} correr={correr} trocar={trocar} trocarReguas={trocarReguas} />
+        <Menus escolhidos={escolhidos} vista={v.vista} guiasTrancadas={estado.guiasTrancadas} reguas={reguas} ficheiro={ficheiro} ver={ver} correr={correr} trocar={trocar} trocarReguas={trocarReguas} />
         <b className="foto-titulo" title={dados.titulo}>{dados.titulo}</b>
         <span className={`foto-guardado ${v.guardado}`} role="status">{t(`f.guardado.${v.guardado}`)}</span>
         {v.guardado === "falhou" && <Botao onClick={() => void guardarJa()}>{t("f.tentar")}</Botao>}

@@ -28,6 +28,8 @@ pub struct Motor {
     /// Onde está o rato, para o cursor e para o contorno ao passar.
     rato: Option<(craft_geom::Point, Mods)>,
     revisao_dita: Option<(u64, u64)>,
+    /// Ver → Trancar guias: a sessão guarda-o mas não o mostra, e o menu tem de o dizer.
+    pub guias_trancadas: bool,
     /// O que os comandos podem ler e escrever: nada. Abrir, gravar e exportar têm pedidos próprios.
     fechado: Arc<AutomationRoots>,
 }
@@ -157,7 +159,7 @@ impl Motor {
             guardado: None,
             desenhado: None,
             rato: None,
-            revisao_dita: None,
+            revisao_dita: None, guias_trancadas: false,
             fechado: AutomationRoots::none(),
         }
     }
@@ -187,7 +189,11 @@ impl Motor {
 
     pub fn executar(&mut self, id: &str, p: &Value) -> Result<Value, Erro> {
         let fechado = self.fechado.clone();
-        Ok(file_access::confine(Some(&fechado), || self.sessao.execute(id, p))?)
+        let r = file_access::confine(Some(&fechado), || self.sessao.execute(id, p))?;
+        if id == "view.guides.lock" {
+            self.guias_trancadas = r["locked"] == true;
+        }
+        Ok(r)
     }
 
     fn novo_documento(&mut self, p: &Value) -> Feito {

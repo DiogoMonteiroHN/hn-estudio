@@ -1,5 +1,6 @@
 // O desenho aberto. Vive fora dos componentes: sai-se do ecrã, volta-se, e está como ficou. Guarda sozinho na pasta dos
 // trabalhos, pouco depois de cada mudança.
+import { dentroDosLimites } from "./escolhas";
 import { useSyncExternalStore } from "react";
 import { ErroDoMotor, paraErro } from "../../motores/erro";
 import { motor } from "./motor";
@@ -18,6 +19,7 @@ export interface Estado {
   ferramenta: string;
   revisao: number;
   abertura: number;
+  guiasTrancadas: boolean;
 }
 
 export interface EstadoDoVetor {
@@ -160,8 +162,12 @@ const depoisDoRato = async <T>(f: () => Promise<Quadro<T>>) => {
 };
 export const fazer = <T = unknown>(id: string, p?: unknown) => depoisDoRato(() => motor.fazer<T>(id, p));
 export const escolherFerramenta = (id: string) => depoisDoRato(() => motor.ferramenta(id));
-export const mudarOpcao = async (p: unknown) => {
-  const q = await depoisDoRato(() => motor.opcao(p));
+export const mudarOpcao = async (p: Record<string, unknown>) => {
+  const q = await depoisDoRato(() => motor.opcao(p).catch((x) => {
+    const certo = dentroDosLimites(String(x?.detalhe ?? ""), p);
+    if (!certo) throw x;
+    return motor.opcao(certo);
+  }));
   await lerEstado(); // as opções da ferramenta não mudam o documento
   return q;
 };

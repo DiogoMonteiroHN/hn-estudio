@@ -53,5 +53,16 @@ export const EM_MM = new Set(["width", "height", "cornerRadius", "radius", "leng
 /** Destas, as que são píxeis de ecrã e não comprimentos do desenho. */
 const NO_ECRA = new Set(["livePaintBucket.width", "livePaintSelection.width", "anchorEraserBrush.size", "sharedEdge.diameter"]);
 export const emMilimetros = (ferramenta: string, k: string) => EM_MM.has(k) && !NO_ECRA.has(`${ferramenta}.${k}`);
+/** As que o motor guarda de 0 a 1 e aqui se lêem em percentagem. */
+const EM_PCT = new Set(["starRatio", "intensity", "horizontal", "vertical"]);
+export const emPercentagem = (ferramenta: string, k: string) => EM_PCT.has(k) && !ferramenta.startsWith("symbol");
+/** O motor recusa um número fora dos limites e diz quais são: fica o mais perto que ele aceita. */
+export function dentroDosLimites(detalhe: string, p: Record<string, unknown>): Record<string, unknown> | null {
+  const m = /`(\w+)` must be a (whole )?number from (-?[\d.]+) to (-?[\d.]+)/.exec(detalhe);
+  const v = m && p[m[1]];
+  if (!m || typeof v !== "number") return null;
+  const certo = Math.min(Number(m[4]), Math.max(Number(m[3]), m[2] ? Math.round(v) : v));
+  return certo === v ? null : { ...p, [m[1]]: certo };
+}
 export const mostrar = (ferramenta: string, k: string) => (SO[ferramenta]?.includes(k) ?? true) && !ESCONDIDAS.has(k) && !ESCONDIDAS.has(`${ferramenta}.${k}`);
 export const valoresDe = (ferramenta: string, k: string) => ESCOLHAS[`${ferramenta}.${k}`] ?? ESCOLHAS[k];

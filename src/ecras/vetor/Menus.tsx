@@ -6,9 +6,9 @@ import { DAS_GUIAS, INTERRUPTORES, MENUS, type Entrada, type Interruptor, type N
 import type { Vista } from "./tipos";
 
 export interface Accao { nome: Chave; tecla?: string; fazer: () => void }
-interface Props { escolhidos: number; vista: Vista; reguas: boolean; ficheiro: (Accao | null)[]; ver: (Accao | null)[]; correr: (e: Entrada) => void; trocar: (i: Interruptor) => void; trocarReguas: () => void }
+interface Props { escolhidos: number; vista: Vista; guiasTrancadas: boolean; reguas: boolean; ficheiro: (Accao | null)[]; ver: (Accao | null)[]; correr: (e: Entrada) => void; trocar: (i: Interruptor) => void; trocarReguas: () => void }
 
-export function Menus({ escolhidos, vista, reguas, ficheiro, ver, correr, trocar, trocarReguas }: Props) {
+export function Menus({ escolhidos, vista, guiasTrancadas, reguas, ficheiro, ver, correr, trocar, trocarReguas }: Props) {
   const { t } = useLingua();
   const [aberto, setAberto] = useState<string | null>(null);
   const [dentro, setDentro] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export function Menus({ escolhidos, vista, reguas, ficheiro, ver, correr, trocar
         </div>
       );
     }
-    return botao(k, t(n.nome), () => correr(n), { tecla: n.tecla, disabled: escolhidos < (n.precisa ?? 0), id: n.id + (n.p ? `:${Object.values(n.p)[0]}` : "") });
+    return botao(k, t(n.nome), () => correr(n), { tecla: n.tecla, disabled: escolhidos < (n.precisa ?? 0), visto: n.id === "view.guides.lock" ? guiasTrancadas : undefined, id: n.id + (n.p ? `:${Object.values(n.p)[0]}` : "") });
   });
   const accoes = (v: (Accao | null)[], p: string) => v.map((a, i) => (a ? botao(`${p}${i}`, t(a.nome), a.fazer, { tecla: a.tecla, id: a.nome }) : <hr key={`${p}${i}`} />));
   const menu = (k: string, nome: Chave, conteudo: () => React.ReactNode) => (

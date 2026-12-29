@@ -13,7 +13,7 @@ import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import type { Campo, Entrada } from "./comandos";
 import { motor, type Exportado } from "./motor";
 import type { DadosDoTrabalho } from "./tipos";
-import { emDia, fazer, type Estado } from "./trabalho";
+import { calarErro, emDia, fazer, vetorAgora, type Estado } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
 const UNIDADE: Partial<Record<Campo["tipo"], string>> = { mm: "mm", graus: "°", pct: "%" };
@@ -58,6 +58,7 @@ export function Valores({ entrada, fechar }: { entrada: Entrada; fechar: () => v
   const [campos, setCampos] = useState(entrada.campos ?? []);
   const [v, setV] = useState<Record<string, unknown>>(() => Object.fromEntries((entrada.campos ?? []).map((c) => [c.id, c.valor])));
   const [aFazer, setAFazer] = useState(false);
+  const [falhou, setFalhou] = useState<string | null>(null);
   // As predefinições de vectorizar são as que o motor tem.
   useEffect(() => {
     if (!entrada.id.startsWith("imageTrace.")) return;
@@ -71,7 +72,11 @@ export function Valores({ entrada, fechar }: { entrada: Entrada; fechar: () => v
     setAFazer(true);
     const q = await fazer(entrada.id, { ...entrada.p, ...(entrada.monta?.(v) ?? v) });
     setAFazer(false);
-    if (q) fechar();
+    if (q) return fechar();
+    // O recado do ecrã fica por trás da janela: a razão diz-se aqui.
+    const erro = vetorAgora().erro;
+    setFalhou(erro ? fraseDoErro(t, erro) : t("vt.g.nao_deu", { detalhe: "" }));
+    calarErro();
   };
   return (
     <Janela titulo={t(entrada.nome).replace("…", "")} fechar={fechar}>
@@ -90,6 +95,7 @@ export function Valores({ entrada, fechar }: { entrada: Entrada; fechar: () => v
           const pt = c.tipo === "mm";
           return <Numero key={c.id} nome={nome} unidade={UNIDADE[c.tipo]} valor={pt ? emMm(v[c.id] as number) : (v[c.id] as number)} min={pt && c.min !== undefined ? emMm(c.min) : c.min} max={pt && c.max !== undefined ? emMm(c.max) : c.max} onMudar={(n) => mudar(c.id, pt ? emPt(n) : n)} />;
         })}
+        {falhou && <p className="aviso-erro" role="alert">{falhou}</p>}
         <div className="foto-linha foto-fim">
           <Botao type="button" onClick={fechar}>{t("vt.x.cancelar")}</Botao>
           {/* Carregar aqui tira o foco do campo, que é quando o número escrito conta. */}

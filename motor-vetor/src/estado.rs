@@ -79,6 +79,7 @@ impl Motor {
             "ferramenta": sessao.tool_id(),
             "revisao": st.revision,
             "abertura": st.uid,
+            "guiasTrancadas": self.guias_trancadas,
         }))
     }
 }

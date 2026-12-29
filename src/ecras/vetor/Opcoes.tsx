@@ -7,7 +7,7 @@ import { ferramenta } from "./Ferramentas";
 import { Numero } from "./Janelas";
 import { nomeDaOpcao, Escolha } from "./Painel";
 import { Amostra } from "./Cor";
-import { emMilimetros, mostrar, SO_NO_ESCOLHIDO, valoresDe } from "./escolhas";
+import { emMilimetros, emPercentagem, mostrar, SO_NO_ESCOLHIDO, valoresDe } from "./escolhas";
 import { corDeTingir, mudarOpcao, useVetor } from "./trabalho";
 import { emMm, emPt } from "./vista";
 
@@ -27,6 +27,7 @@ export function Opcoes() {
     if (typeof v === "boolean") return <label key={k} className="foto-visto" data-opcao={k}><input type="checkbox" checked={v} onChange={(e) => por(e.target.checked)} />{nome}</label>;
     if (typeof v === "number") {
       const mm = emMilimetros(id, k);
+      if (emPercentagem(id, k)) return <span key={k} data-opcao={k}><Numero nome={nome} unidade="%" min={0} max={100} valor={v * 100} onMudar={(n) => por(n / 100)} /></span>;
       return <span key={k} data-opcao={k}><Numero nome={nome} unidade={mm ? "mm" : ""} valor={mm ? emMm(v) : v} onMudar={(n) => por(mm ? emPt(n) : n)} /></span>;
     }
     if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)) return <span key={k} className="vetor-numero" data-opcao={k}><span>{nome}</span><Amostra nome={nome} hex={v} onMudar={por} /></span>;

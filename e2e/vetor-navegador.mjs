@@ -1,7 +1,7 @@
 // O Vetor num navegador, com o motor verdadeiro atrás e sem o Tauri: para provar as ferramentas com o rato sem esperar por um
 // instalador. O que conta é a prova em Windows (vetor.mjs), com o mesmo guião (vetor-ferramentas.mjs).
 //
-//   HN_MOTOR="/caminho/hn-vetor" HN_PASTA=/pasta/dos/trabalhos node e2e/vetor-navegador.mjs [ferramenta…]
+//   HN_MOTOR="/caminho/hn-vetor" HN_PASTA=/pasta/dos/trabalhos node e2e/vetor-navegador.mjs [ferramenta… | comandos | efeitos | opcoes | paineis [0/4]]
 //
 // HN_MOTOR pode ser um comando com argumentos (uma caixa isolada): o motor é código de terceiros.
 import { spawn } from "node:child_process";
@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { testarComandos } from "./vetor-comandos.mjs";
 import { testarFerramentas } from "./vetor-ferramentas.mjs";
 
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -129,12 +130,17 @@ const condutor = {
   tecla: (k) => pagina.keyboard.press(k),
   escrever: (t) => pagina.keyboard.type(t),
   tirar: (n) => pagina.screenshot({ path: path.join(CAPTURAS, n) }),
+  recarregar: async () => { await pagina.reload(); await pagina.waitForFunction(() => Boolean(window.__hnTeste?.ir)); },
   erros: () => consola.splice(0),
 };
 const so = process.argv.slice(2);
-const r = await testarFerramentas(condutor, { so, aoAcabar: (x) => console.log(`${x.ok ? "passou" : "FALHOU"}  ${x.id}${x.motivo ? `  ${x.motivo}` : ""}`) });
+const aoAcabar = (x) => console.log(`${x.ok ? "passou" : "FALHOU"}  ${x.id}${x.motivo ? `  ${x.motivo}` : ""}`);
+// «comandos 0/4»: a primeira de quatro partes, para correr as quatro ao mesmo tempo.
+const parte = (so[1]?.includes("/") ? so[1] : "0/1").split("/").map(Number);
+const nomes = so.slice(1).filter((x) => !x.includes("/"));
+const r = ["comandos", "efeitos", "opcoes", "paineis"].includes(so[0]) ? await testarComandos(condutor, { so: so[0], parte, nomes, aoAcabar }) : await testarFerramentas(condutor, { so, aoAcabar });
 console.log(`${r.filter((x) => x.ok).length} passaram, ${r.filter((x) => !x.ok).length} falharam`);
-writeFileSync(path.join(CAPTURAS, "vetor-ferramentas.json"), JSON.stringify(r, null, 1));
+writeFileSync(path.join(CAPTURAS, `vetor-${["comandos", "efeitos", "opcoes", "paineis"].includes(so[0]) ? so[0] : "ferramentas"}.json`), JSON.stringify(r, null, 1));
 await navegador.close();
 servidor.close();
 motor.filho?.stdin.end();

@@ -74,7 +74,7 @@ export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
     um("object.isolate"), c("object.exitIsolation"), null,
     um("object.expand"), um("object.expandBrush"), um("object.rasterize", undefined, { campos: [num("ppi", "x.resolucao", 300, 36, 2400)], p: { background: "transparent" } }), c("object.createTrimMarks"), null,
     sub("sub.caminho", [
-      um("path.join", "Ctrl+J"), um("path.average", "Ctrl+Alt+J", { campos: [escolha("axis", "x.eixo", "both", [["horizontal", "vt.x.horizontal"], ["vertical", "vt.x.vertical"], ["both", { diz: "↔ ↕" }]])] }), um("path.close"), um("path.reverse"), null,
+      um("path.join", "Ctrl+J"), um("path.average", "Ctrl+Alt+J", { campos: [escolha("axis", "x.eixo", "both", [["horizontal", "vt.x.horizontal"], ["vertical", "vt.x.vertical"], ["both", { diz: "↔ ↕" }]])] }), um("path.reverse"), null,
       um("object.path.outlineStroke"), um("object.path.offsetPath", undefined, { campos: [mm("offset", "x.distancia", 72 / 25.4), JUNCOES] }),
       um("object.path.simplify", undefined, { campos: [num("level", "x.precisao", 50, 0, 100)] }), um("object.path.smooth", undefined, { campos: [num("level", "x.precisao", 50, 0, 100)] }), null,
       um("object.path.addAnchorPoints"), um("object.path.divideObjectsBelow"),

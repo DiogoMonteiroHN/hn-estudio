@@ -1,0 +1,238 @@
+// Os comandos dos menus, os efeitos, as opções de cada ferramenta e os botões dos painéis: cada um se usa no ecrã e tem de
+// mudar alguma coisa, sem erro. O que não muda nada é um botão morto. Corre com vetor-navegador.mjs («comandos», «efeitos»…).
+import { bancada } from "./vetor-ferramentas.mjs";
+
+const j = JSON.stringify;
+/** O que tem de estar no desenho e escolhido antes de cada comando; o resto usa dois rectângulos sobrepostos. */
+const CENAS = {
+  dois: async (b) => { await b.rect(50, 50, 80, 80); await b.cor("#d92d20"); await b.nada(); await b.rect(100, 100, 80, 70); await b.tudo(); },
+  aberto: async (b) => { await b.linha([60, 60], [120, 60]); await b.linha([130, 70], [200, 120]); await b.tudo(); },
+  texto: async (b) => { await b.usar("type"); await b.clicar([60, 100]); await b.escrever("Olá \"mundo\" outra vez"); await b.tecla("Escape"); await b.usar("selection"); await b.tudo(); },
+  area: async (b) => { await b.usar("type"); await b.arrastar([[60, 60], [200, 160]]); await b.escrever("Numa caixa"); await b.tecla("Escape"); await b.usar("selection"); await b.tudo(); },
+  nada: async (b) => { await CENAS.dois(b); await b.nada(); },
+  de_cima: async (b) => { await CENAS.dois(b); await b.nada(); await b.usar("selection"); await b.clicar([170, 160]); },
+  de_baixo: async (b) => { await CENAS.dois(b); await b.nada(); await b.usar("selection"); await b.clicar([60, 60]); },
+};
+const depoisDe = (cena, ...ids) => async (b) => { await CENAS[cena](b); for (const i of ids) { await b.comando(i); await b.aceitar(); } };
+const ANTES = {
+  "edit.paste": depoisDe("dois", "edit.copy"), "edit.pasteInFront": depoisDe("dois", "edit.copy"), "edit.pasteInBack": depoisDe("dois", "edit.copy"), "edit.pasteInPlace": depoisDe("dois", "edit.copy"), "edit.pasteOnAllArtboards": depoisDe("dois", "edit.copy"),
+  "edit.redo": async (b) => { await CENAS.dois(b); await b.comando("object.group"); await b.tecla("Control+z"); },
+  "object.transformAgain": async (b) => { await CENAS.dois(b); await b.usar("selection"); await b.arrastar([[110, 110], [120, 120]]); },
+  "object.ungroup": depoisDe("dois", "object.group"), "object.isolate": depoisDe("dois", "object.group"), "object.exitIsolation": depoisDe("dois", "object.group", "object.isolate"),
+  "object.unlockAll": depoisDe("dois", "object.lock"), "object.showAll": depoisDe("dois", "object.hide"),
+  "object.arrange.bringToFront": CENAS.de_baixo, "object.arrange.bringForward": CENAS.de_baixo, "object.arrange.sendToBack": CENAS.de_cima, "object.arrange.sendBackward": CENAS.de_cima,
+  "object.arrange.sendToCurrentLayer": async (b) => { await CENAS.dois(b); await b.painel("camadas"); await b.carregar("[data-painel=camadas] header .foto-linha button", "camadas"); await b.tudo(); },
+  "object.lock.above": CENAS.de_baixo, "object.hide.above": CENAS.de_baixo,
+  "object.lock.otherLayers": async (b) => { await CENAS.dois(b); await b.painel("camadas"); await b.carregar("[data-painel=camadas] header .foto-linha button", "camadas"); await b.tudo(); },
+  "object.resetBoundingBox": async (b) => { await CENAS.de_cima(b); await b.usar("rotate"); await b.arrastar([[180, 135], [160, 170]]); await b.usar("selection"); },
+  "object.expandBrush": async (b) => { await b.linha([60, 60], [180, 60]); await b.painel("marca"); await b.carregar("[data-painel=pinceis] li button", "pinceis"); await b.painel("aspecto"); await b.tudo(); },
+  "edit.colors.toRGB": depoisDe("dois", "edit.colors.toCMYK"),
+  "imageTrace.make": depoisDe("dois", "object.rasterize:transparent"), "imageTrace.makeAndExpand": depoisDe("dois", "object.rasterize:transparent"),
+  "type.changeCase": async (b) => { await b.usar("type"); await b.clicar([60, 100]); await b.escrever("OLÁ mundo. oUTRA vez"); await b.tecla("Escape"); await b.usar("selection"); await b.tudo(); },
+  "type.smartPunctuation": async (b) => { await b.usar("type"); await b.clicar([60, 100]); await b.escrever("Olá... 1 -- 2"); await b.tecla("Escape"); await b.usar("selection"); await b.tudo(); },
+  "vt.ver.repor_rotacao": async (b) => { await CENAS.dois(b); await b.usar("rotateView"); await b.arrastar([[240, 140], [140, 240]]); },
+  "vt.ver.ajustar": async (b) => { await CENAS.dois(b); await b.comando("vt.ver.mais"); },
+  "path.join": CENAS.aberto, "path.average": CENAS.aberto,
+  "object.path.divideObjectsBelow": CENAS.de_cima, "object.path.cleanUp": async (b) => { await b.usar("pen"); await b.clicar([60, 60]); await b.tecla("Escape"); await b.usar("selection"); },
+  "object.path.simplify": async (b) => { await b.usar("pencil"); await b.arrastar([[60, 60], [90, 80], [120, 55], [150, 95], [190, 60]], [], { passos: 10 }); await b.tudo(); },
+  "object.path.smooth": async (b) => { await b.usar("pen"); for (const p of [[60, 60], [90, 100], [120, 55], [150, 105], [190, 60]]) await b.clicar(p); await b.tecla("Escape"); await b.tudo(); },
+  "object.clippingMask.release": depoisDe("dois", "object.clippingMask.make"), "object.clippingMask.editContents": depoisDe("dois", "object.clippingMask.make"),
+  "object.compoundPath.release": depoisDe("dois", "object.compoundPath.make"), "object.compoundShape.release": depoisDe("dois", "object.compoundShape.make"), "object.compoundShape.expand": depoisDe("dois", "object.compoundShape.make"),
+  ...Object.fromEntries(["options", "reverseFrontToBack", "reverseSpine", "replaceSpine", "release", "expand"].map((k) => [`object.blend.${k}`, depoisDe("dois", "object.blend.make")])),
+  ...Object.fromEntries(["release", "expand", "editContents"].map((k) => [`object.envelope.${k}`, async (b) => { await CENAS.dois(b); await b.comando("object.envelope.makeWithTopObject"); }])),
+  ...Object.fromEntries(["release", "expand"].map((k) => [`object.repeat.${k}`, depoisDe("dois", "object.repeat.grid")])),
+  "symbol.breakLink": async (b) => { await CENAS.dois(b); await b.comando("symbol.new"); await b.tudo(); },
+  "type.convertToPointType": CENAS.area, "type.fitHeadline": CENAS.area,
+  "type.orientation.horizontal": async (b) => { await CENAS.texto(b); await b.comando("type.orientation.vertical"); },
+  "select.all": CENAS.nada, "select.allOnArtboard": CENAS.nada, "select.inverse": CENAS.de_cima, "select.nextBelow": CENAS.de_cima, "select.nextAbove": CENAS.de_baixo,
+  "select.reselect": async (b) => { await CENAS.nada(b); await b.usar("selection"); await b.clicar([60, 60]); await b.comando("select.same.appearance"); await b.nada(); },
+  "select.object.openPaths": async (b) => { await b.linha([60, 60], [120, 60]); await b.nada(); }, "select.object.textObjects": async (b) => { await CENAS.texto(b); await b.nada(); },
+  "select.object.strayPoints": async (b) => { await b.usar("pen"); await b.clicar([60, 60]); await b.tecla("Escape"); await b.nada(); },
+  "select.object.clippingMasks": async (b) => { await CENAS.dois(b); await b.comando("object.clippingMask.make"); await b.nada(); },
+  "view.guides.release": depoisDe("dois", "view.guides.make"), "view.guides.clear": depoisDe("dois", "view.guides.make"), "view.guides.lock": depoisDe("dois", "view.guides.make"),
+};
+const SAME = async (b, id) => {
+  if (id.endsWith("fontFamily")) { for (const y of [80, 140]) { await b.usar("type"); await b.clicar([60, y]); await b.escrever("Olá"); await b.tecla("Escape"); } await b.usar("selection"); await b.clicar([64, 76]); return; }
+  if (id.endsWith("symbolInstance")) { await b.rect(20, 20, 20, 20); await b.comando("symbol.new"); await b.tudo(); await b.comando("edit.copy"); await b.comando("edit.pasteInFront"); await b.usar("selection"); await b.nada(); await b.clicar([30, 30]); return; }
+  await b.rect(50, 50, 30, 30); await b.rect(100, 50, 30, 30); await b.nada(); await b.usar("selection"); await b.clicar([65, 65]);
+};
+/** Fazem o que dizem sem mudar o desenho nem a selecção: aqui basta não darem erro. */
+const SO_SEM_ERRO = new Set(["edit.copy", "object.path.cleanUp"]);
+/** Os valores de origem não mexem em nada (mover 0, escalar a 100%): escreve-se outro no primeiro número. */
+const COM_VALOR = new Set(["object.move", "object.scale", "object.transformEach"]);
+
+export async function testarComandos(c, { so = "comandos", aoAcabar = () => undefined, parte = [0, 1], nomes = [] } = {}) {
+  const b = bancada(c);
+  const saida = [];
+  const dizer = (id, ok, motivo = "") => { const x = { id, ok, motivo: String(motivo).slice(0, 400) }; saida.push(x); aoAcabar(x); };
+  const nossos = (v) => v.filter((x, i) => (nomes.length ? nomes.includes(x) : i % parte[1] === parte[0]));
+  await c.js(() => { window.__hnTeste.tema("claro"); localStorage.setItem("vetor.reguas", "1"); });
+  const foto = async () => { const v = await b.vetor(); const e = await c.js(() => { const x = window.__hnTeste.vetor(); return { s: x.estado.documento.selection, v: x.vista, iso: x.estado.documento.isolation ?? null, g: x.estado.guiasTrancadas }; }); return { d: j(await b.doc()), e: j(e), erro: v.erro, n: v.escolhidos }; };
+  const semErros = async () => { const e = await c.erros(); if (e.length) throw new Error(`consola: ${e.join(" | ")}`); };
+  /** Se abriu uma janela de valores, aceita-os. */
+  const aceitar = async (cru) => {
+    const abriu = await c.js(() => Boolean(document.querySelector("dialog[open] .vetor-valores")));
+    if (abriu) {
+      await b.espera(150);
+      if (COM_VALOR.has(cru)) await c.js(() => { const x = document.querySelector("dialog[open] .vetor-numero input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(x, "20"); x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+      await b.espera(50);
+      await c.js(() => document.querySelector("dialog[open] .vetor-valores [type=submit]").click()); }
+    await b.quieto();
+    if (abriu) await b.ate(() => c.js(() => !document.querySelector("dialog[open]")), `a janela não fechou: ${await c.js(() => document.querySelector("dialog[open]")?.innerText ?? "")}`, 15_000).catch(async (e) => { await c.js(() => document.querySelector("dialog[open]")?.querySelector("button")?.click()); throw e; });
+    return abriu;
+  };
+  b.aceitar = aceitar;
+
+  if (so === "comandos") {
+    await b.nova();
+    const ids = await c.js(async () => {
+      const um = () => new Promise((ok) => setTimeout(ok, 20));
+      const v = [];
+      for (const topo of document.querySelectorAll(".vetor-menu-topo > button")) {
+        if (["ficheiro", "efeito"].includes(topo.dataset.menu)) continue;
+        topo.click(); await um();
+        const ver = () => document.querySelectorAll(".vetor-menus [role=menu] [data-comando]").forEach((x) => v.push(x.dataset.comando));
+        ver();
+        const n = document.querySelectorAll(".vetor-menus [role=menu] > div > [aria-expanded]").length;
+        for (let i = 0; i < n; i++) { document.querySelectorAll(".vetor-menus [role=menu] > div > [aria-expanded]")[i].click(); await um(); ver(); }
+        topo.click(); await um();
+      }
+      return [...new Set(v)];
+    });
+    for (const id of nossos(ids)) {
+      const cru = id.split(":")[0];
+      try {
+        await b.nova();
+        await (ANTES[cru] ?? (cru.startsWith("select.same.") ? (x) => SAME(x, cru) : cru.startsWith("type.") ? CENAS.texto : CENAS.dois))(b);
+        const antes = await foto();
+        const visto = await c.js(() => document.querySelector(".foto-recado")?.innerText ?? "");
+        await b.comando(id);
+        await aceitar(cru);
+        const depois = await foto();
+        if (depois.erro) throw new Error(depois.erro);
+        const recado = await c.js(() => document.querySelector(".foto-recado")?.innerText ?? "");
+        if (antes.d === depois.d && antes.e === depois.e && !SO_SEM_ERRO.has(cru) && id !== "ver.reguas") throw new Error(`não mudou nada${recado && recado !== visto ? ` — ${recado}` : ""}`);
+        await semErros();
+        dizer(id, true);
+      } catch (e) { await c.tirar(`FALHOU-comando-${id.replace(/[^\w.]/g, "_")}.png`).catch(() => undefined); dizer(id, false, e.message); }
+    }
+  }
+
+  if (so === "efeitos") {
+    await b.nova(); await CENAS.dois(b);
+    const abrirPainel = () => c.js(() => { const x = document.querySelector("[data-painel=efeitos] > header > button"); if (x.getAttribute("aria-expanded") === "false") x.click(); });
+    await abrirPainel(); await b.quieto();
+    const ids = await c.js(() => [...document.querySelectorAll("[data-painel=efeitos] select option")].map((o) => o.value).filter(Boolean));
+    if (ids.length !== 30) dizer("lista", false, `só ${ids.length} efeitos`);
+    for (const id of nossos(ids)) {
+      try {
+        await b.nova(); await CENAS.dois(b);
+        const antes = await foto();
+        await c.js((x) => { const s = document.querySelector("[data-painel=efeitos] select"); s.value = x; s.dispatchEvent(new Event("change", { bubbles: true })); }, id);
+        await b.quieto(); await b.espera(120);
+        let agora = await foto();
+        if (agora.erro) throw new Error(agora.erro);
+        if (antes.d === agora.d) throw new Error("não mudou nada");
+        const campos = await c.js(() => [...document.querySelectorAll("[data-painel=efeitos] fieldset label")].map((x) => x.innerText.trim().split("\n")[0]));
+        const cru = campos.filter((x) => !x || x.startsWith("vt."));
+        if (cru.length) throw new Error(`sem nome: ${campos.join(", ")}`);
+        // Cada campo muda o que o efeito faz.
+        for (let i = 0; i < campos.length; i++) {
+          const antesDele = agora.d;
+          await c.js((k) => {
+            const x = document.querySelectorAll("[data-painel=efeitos] fieldset label")[k]?.querySelector("input, select");
+            if (x.type === "checkbox") return x.click();
+            const por = (v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), "value").set.call(x, v); };
+            if (x.tagName === "SELECT") { por([...x.options].find((o) => o.value !== x.value).value); return void x.dispatchEvent(new Event("change", { bubbles: true })); }
+            if (x.type === "color") { por("#1f55e0"); return void x.dispatchEvent(new Event("change", { bubbles: true })); }
+            else { const n = parseFloat(x.value.replace(",", ".")) || 0; por(String(n > 0 ? n * 0.5 : n + 1).replace(".", ",")); }
+            x.dispatchEvent(new Event("input", { bubbles: true }));
+            x.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+          }, i);
+          await b.quieto(); await b.espera(80);
+          agora = await foto();
+          if (agora.erro) throw new Error(`«${campos[i]}»: ${agora.erro}`);
+          if (agora.d === antesDele) throw new Error(`«${campos[i]}» não muda nada (campos: ${campos.join(", ")})`);
+        }
+        await c.tirar(`efeito-${id}.png`);
+        await semErros();
+        dizer(id, true, campos.join(", "));
+      } catch (e) { await c.tirar(`FALHOU-efeito-${id}.png`).catch(() => undefined); dizer(id, false, e.message); }
+    }
+  }
+
+  if (so === "opcoes") {
+    await b.nova();
+    const ids = await c.js(async () => {
+      const um = () => new Promise((ok) => setTimeout(ok, 20));
+      const v = new Set();
+      const ver = () => document.querySelectorAll(".vetor-ferramentas [data-ferramenta], .vetor-menu [data-ferramenta]").forEach((x) => v.add(x.dataset.ferramenta));
+      ver();
+      for (const s of document.querySelectorAll(".vetor-grupo .vetor-seta")) { s.click(); await um(); ver(); document.querySelector(".foto-fora")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await um(); }
+      return [...v];
+    });
+    for (const id of nossos(ids)) {
+      try {
+        await b.usar(id);
+        // A cor de tingir os símbolos não é opção da ferramenta: é a de preencher.
+        const lerOpcoes = () => c.js(() => { const e = window.__hnTeste.vetor().estado; return JSON.stringify([e.opcoes ?? {}, e.tintas.fill]); });
+        const n = await c.js(() => document.querySelectorAll(".foto-opcoes [data-opcao]").length);
+        const nomes = [];
+        for (let i = 0; i < n; i++) {
+          const antes = await lerOpcoes();
+          const nome = await c.js((k) => {
+            const e = document.querySelectorAll(".foto-opcoes [data-opcao]")[k];
+            if (!e) return null;
+            const x = e.matches("input, select, button") ? e : e.querySelector("input, select, button");
+            const nome = `${e.dataset.opcao}=${(e.innerText || x.getAttribute("aria-label") || "").trim().split("\n")[0]}`;
+            if (x.disabled) return `${nome} (apagada)`;
+            if (x.type === "checkbox" || x.tagName === "BUTTON") return x.click(), nome;
+            const por = (v) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), "value").set.call(x, v);
+            if (x.tagName === "SELECT") { const o = [...x.options].find((y) => y.value !== x.value); if (!o) return `${nome} (só uma)`; por(o.value); return x.dispatchEvent(new Event("change", { bubbles: true })), nome; }
+            if (x.type === "color") { por("#1f55e0"); return x.dispatchEvent(new Event("change", { bubbles: true })), nome; }
+            else { const n = parseFloat(x.value.replace(",", ".")); por(String(Number.isFinite(n) && n > 1 ? Math.max(1, Math.round(n * 0.6)) : 1.5).replace(".", ",")); }
+            x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+            return nome;
+          }, i);
+          await b.quieto(); await b.espera(60);
+          const v = await b.vetor();
+          if (v.erro) throw new Error(`${nome}: ${v.erro}`);
+          if (nome === null || /\((apagada|só uma)\)$/.test(nome)) { if (nome) nomes.push(nome); continue; }
+          if ((await lerOpcoes()) === antes) throw new Error(`${nome} não muda nada`);
+          nomes.push(nome);
+        }
+        await semErros();
+        dizer(id, true, nomes.join("; "));
+      } catch (e) { dizer(id, false, e.message); await c.js(() => document.querySelector(".foto-recado .foto-ic")?.click()).catch(() => undefined); }
+    }
+  }
+
+  if (so === "paineis") {
+    for (const [tema, lingua] of nossos([["claro", "pt"], ["escuro", "pt"], ["escuro", "en"], ["claro", "fr"], ["escuro", "it"], ["claro", "es"]])) {
+      try {
+        await c.js((a, l) => { window.__hnTeste.tema(a); localStorage.setItem("hn-estudio.lingua-escolhida", l); }, tema, lingua);
+        // A língua lê-se ao arrancar.
+        await c.recarregar?.();
+        await c.js((a) => window.__hnTeste.tema(a), tema);
+        for (const [cena, painel] of [["dois", "aspecto"], ["texto", "aspecto"], ["dois", "camadas"], ["dois", "marca"]]) {
+          await b.nova(); await CENAS[cena](b); await b.painel(painel);
+          await c.js(() => document.querySelectorAll(".vetor-seccao > header > button[aria-expanded=false]").forEach((x) => x.click()));
+          await b.espera(200);
+          const mal = await c.js(() => {
+            const v = [];
+            const p = document.querySelector(".vetor-painel");
+            if (p.scrollWidth > p.clientWidth + 1) v.push(`painel mais largo: ${p.scrollWidth} > ${p.clientWidth}`);
+            for (const x of document.querySelectorAll(".vetor button, .vetor label, .vetor span, .vetor option")) if (/^(vt|f)\.[a-z_.]+$/i.test(x.textContent.trim())) v.push(`por traduzir: ${x.textContent}`);
+            for (const x of document.querySelectorAll(".vetor button")) if (!x.textContent.trim() && !x.getAttribute("aria-label")) v.push(`botão sem nome: ${x.outerHTML.slice(0, 120)}`);
+            return v;
+          });
+          await c.tirar(`painel-${painel}-${cena}-${tema}-${lingua}.png`);
+          if (mal.length) throw new Error(`${painel}: ${mal.join(" | ")}`);
+        }
+        await semErros();
+        dizer(`paineis ${tema} ${lingua}`, true);
+      } catch (e) { dizer(`paineis ${tema} ${lingua}`, false, e.message); }
+    }
+  }
+  return saida;
+}
