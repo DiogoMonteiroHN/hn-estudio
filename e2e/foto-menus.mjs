@@ -134,6 +134,7 @@ export const PREPARAR = {
   tirarSeleccao: (k) => menu(k, "select.deselect"),
   vertical: (k) => menu(k, "type.orientation.vertical"),
   guardada: async (k) => { await menu(k, "select.saveSelection"); await aplicar(k); await menu(k, "select.deselect"); },
+  semGuias: async (k) => { if ((await k.mesa()).guias) await menu(k, "guias"); },
   guia: async (k) => { await menu(k, "view.newGuide"); await aplicar(k); },
   rodada: async (k) => { await k.escolher("rodar_vista"); await k.opcao("angulo", 30); },
   transformada: async (k) => { await k.escolher("mover"); await menu(k, "transformar"); await k.arrastar([[240, 120], [280, 150]]); await k.tecla("Enter"); await k.sossego(); },
@@ -302,7 +303,7 @@ const TABELA = {
   aproximar: { vista: true, ver: maior(1.25) }, afastar: { vista: true, ver: maior(0.8) }, ajustar: { vista: true }, igual: { vista: true, ver: async (k) => { k.certo(Math.abs((await folha(k)) - 600) < 2, `ficou com ${await folha(k)}`); } },
   vista_direita: { prep: ["rodada"], vista: true, ver: async (k) => { k.certo((await k.mesa()).angulo === 0, "a vista ficou torta"); } },
   ...Object.fromEntries(["reguas", "guias", "grelha", "encaixe"].map((n) => [n, { vista: true, ver: async (k) => { k.certo((await k.mesa())[n] !== k.mesaAntes[n], "não mudou"); } }])),
-  "view.newGuide": { janela: true, so: "estado", valores: { position: 150 }, ver: async (k) => { k.certo((await k.doc()).guias.v.includes(150), `guias em ${(await k.doc()).guias.v}`); } }, "view.newGuideLayout": { janela: true, so: "estado", valores: { columns: 3 }, ver: async (k) => { k.certo((await k.doc()).guias.v.length >= 2, `guias em ${(await k.doc()).guias.v}`); } }, "view.clearGuides": { prep: ["guia"], so: "estado", ver: async (k) => { k.certo(!(await k.doc()).guias.v.length, "ficaram guias"); } },
+  "view.newGuide": { prep: ["semGuias"], janela: true, so: "estado", valores: { position: 150 }, ver: async (k) => { k.certo((await k.doc()).guias.v.includes(150), `guias em ${(await k.doc()).guias.v}`); k.certo((await k.mesa()).guias, "a guia nova ficou escondida"); } }, "view.newGuideLayout": { prep: ["semGuias"], janela: true, so: "estado", valores: { columns: 3 }, ver: async (k) => { k.certo((await k.doc()).guias.v.length >= 2, `guias em ${(await k.doc()).guias.v}`); k.certo((await k.mesa()).guias, "a guia nova ficou escondida"); } }, "view.clearGuides": { prep: ["guia"], so: "estado", ver: async (k) => { k.certo(!(await k.doc()).guias.v.length, "ficaram guias"); } },
 };
 function folha(k) { return k.js(() => document.querySelector(".foto-folha").getBoundingClientRect().width); }
 function maior(vezes) { return async (k) => { const z = (await folha(k)) / k.folhaAntes; k.certo(Math.abs(z / vezes - 1) < 0.03, `ficou ${z.toFixed(2)} vezes maior`); }; }

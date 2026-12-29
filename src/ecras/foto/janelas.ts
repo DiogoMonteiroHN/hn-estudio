@@ -70,6 +70,8 @@ export async function aplicarAccao() {
   if (!j) return;
   mudarMesa({ accao: null });
   const p = j.previa ? [] : j.passos();
+  // Uma guia nova tem de se ver, mesmo com as guias escondidas: puxá-la da régua já faz o mesmo.
+  if (j.x.id.startsWith("view.newGuide")) mudarMesa({ guias: true });
   if (j.previa) await aceitarPrevia(j.chave);
   else if (p.length) await fazer(...p);
   if (!mesaAgora().accao) ficaPorDecidir(null);
