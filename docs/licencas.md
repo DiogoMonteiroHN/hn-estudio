@@ -93,4 +93,6 @@ Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma
   jurista deve confirmar esta leitura, que é nossa.
 - **Letras e dados que vão dentro do motor:** Inter e JetBrains Mono (OFL 1.1), as letras de substituição dos PDF
   (BSD-3-Clause), o dicionário inglês SCOWL e a rede de rostos libfacedetection (BSD-3-Clause). Os textos vão nos avisos.
+- **Memória partilhada com o ecrã (Windows):** `webview2-com` (MIT) e `windows-core` (MIT ou Apache-2.0), chamados pelo editor. Já
+  vinham com o Tauri, nas mesmas versões: não entrou nenhum componente novo.
 - **O nome e os logótipos** de quem fez o motor são marcas deles e não estão na licença: não aparecem no ecrã (há um teste).

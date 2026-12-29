@@ -74,32 +74,70 @@ Filmar e de «O meu trabalho», tem os mesmos componentes de antes. O que mudou 
 
 ## Módulo Foto (29/12/2026)
 
-**Prova:** `motor` = testes do motor; `testes` = `testes/foto.test.ts`; `e2e` = `e2e/foto.mjs`, no Windows; `ensaio` = percorrido no
-Chromium com o motor verdadeiro e um Hub inventado. Nada disto foi ainda usado numa peça a sério.
+**Prova:** cada ferramenta, acção de menu e painel tem um ensaio que a usa com o rato e o teclado e confere a imagem: gesto, opções,
+desfazer, refazer, gravar e reabrir. O resultado de cada um, no Windows, está na tabela no fim desta secção. Nada disto foi ainda
+usado numa peça a sério.
 
-| O que se faz | Onde | Prova |
-|---|---|---|
-| Abrir uma peça de «O meu trabalho» já na medida do destino; continuar o trabalho dela, se já houver neste computador | «Abrir» na peça; Foto, lista das peças | ensaio, testes |
-| Começar numa medida; abrir JPG, PNG, WebP e PSD; largar ou colar uma imagem | Foto | e2e, motor, ensaio |
-| Dizer o que um PSD tem e aqui muda (letras em falta, cores convertidas, …) | aviso ao abrir | motor, ensaio |
-| Camadas: ordem, ver, opacidade, 15 modos de mistura, grupos, máscara, duplicar, apagar | coluna da direita | motor, ensaio |
-| Mover, esticar, rodar, recortar, seleccionar (rectângulo, elipse, laço, varinha), pincel, borracha, texto, formas, corrigir, clonar, conta-gotas | barra da esquerda, com atalhos | motor, ensaio |
-| Luz, curvas, matiz e saturação, vibração e temperatura, preto e branco, desfoque, nitidez: em camadas, sem estragar a imagem | «Acrescentar» | motor, ensaio |
-| Cores e logótipos da marca da peça; Montserrat; zona segura do story | painel e topo | ensaio |
-| Desfazer e refazer; guardar sozinho; recuperar depois de o motor parar | topo | motor, testes, ensaio |
-| Exportar JPG, PNG, WebP e PSD; por cima do original ou de outro ficheiro só depois de perguntar | «Exportar» | e2e, motor |
-| Entregar na peça: exporta na medida, sobe para a pasta da peça e passa a «Para aprovar»; se falhar a meio, repete só o que faltou | «Entregar para aprovação» | testes, ensaio |
+| O que há | Onde |
+|---|---|
+| 68 ferramentas em 22 grupos, com atalhos, dicas e opções de cada uma | barra da esquerda; carregar sem largar abre o grupo |
+| Editar, Imagem, Camada, Seleccionar, Filtro e Ver: 301 acções, com pré-visualização nas que se regulam | menus de cima |
+| Propriedades, amostras e cores da marca, histograma | coluna da direita, em cima |
+| Camadas com miniatura, várias seleccionadas, efeitos, máscaras, objectos inteligentes; canais; caminhos; histórico | coluna da direita, em baixo |
+| Réguas, guias, grelha, encaixe, zona segura do story | «Ver» |
+| Abrir uma peça já na medida do destino e continuar o trabalho dela | «Abrir» na peça; Foto, lista das peças |
+| Abrir JPG, PNG, WebP e PSD, com aviso do que um PSD tem e aqui muda; largar ou colar uma imagem | Foto |
+| Guardar sozinho; recuperar depois de o motor parar | topo |
+| Exportar JPG, PNG, WebP e PSD; por cima de um ficheiro só depois de perguntar | «Exportar» |
+| Entregar na peça: exporta na medida, sobe e passa a «Para aprovar»; se falhar a meio, repete só o que faltou | «Entregar para aprovação» |
 
 **Cores:** o que não vem em sRGB (CMYK, cinzentos, Display P3) passa a sRGB ao abrir, com aviso, para as cores da marca saírem
 iguais em todas as peças. **Forma:** story, post e TikTok entregam-se na medida deles; site, email, impressos e YouTube na medida
 da imagem, porque o Hub não diz qual é.
 
-**Fora desta versão:** caneta, tirar o fundo, modelos, pedir por palavras, vários formatos da peça ao mesmo tempo, vista
-Simples e Profissional, miniatura em cada camada. Um PSD posto dentro de uma peça entra como uma imagem só; as camadas dele
-vêem-se em «Abrir um ficheiro», que não fica ligado a uma peça.
+**«Escolher o assunto» e «Tirar o fundo» trabalham por cor e contraste, no próprio computador; não reconhecem o que está na
+imagem.** Em três fotografias livres (as de exemplo do scikit-image): a chávena sobre a mesa saiu bem, com um pouco de sombra; a
+astronauta saiu com falhas na gola e no capacete; o gato em grande plano falhou, só ficaram os olhos e o nariz. Um fundo liso é o
+caso em que servem.
 
-**Limites medidos (29/12/2026, em Linux, só o motor):** arrastar uma camada com o desenho da tela inteira dá cerca de 30 imagens por
-segundo num story, e cerca de 3 numa fotografia de 4000 × 3000 ou 6000 × 4000. Num computador com Windows não foi medido.
+**Fora, e porquê:**
+
+| O quê | Razão |
+|---|---|
+| Fatias (as duas ferramentas) | só servem para cortar páginas de internet |
+| Deslocar por mapa; Igualar cor | pedem outro documento aberto ao mesmo tempo, e a Foto abre um |
+| Filtro à medida (matriz); HSB/HSL | técnicos, sem uso numa peça |
+| Ponto de fuga; Grande angular adaptável | pedem um editor próprio de planos |
+| Desentrelaçar; Cores NTSC | são de vídeo antigo |
+| Chamas, Árvore, Moldura de quadro, Efeitos de luz | desenhos decorativos; para a luz há «Mudar a luz» |
+| Modos de cor (CMYK, Lab, …) e perfis | a Foto entrega sempre em sRGB |
+| Preenchimento por inteligência artificial | o motor chamaria um serviço de fora |
+| Acções gravadas, extensões, importar predefinições, ligar ficheiros de fora | abrem ficheiros ou programas que a pessoa não escolheu |
+| Modelos, pedir por palavras, vários formatos da peça ao mesmo tempo | não eram desta fase |
+
+Um PSD posto dentro de uma peça entra como uma imagem só; as camadas dele vêem-se em «Abrir um ficheiro», que não fica ligado a uma
+peça.
+
+**Velocidade, medida a 29/12/2026.** Pergunta: quantas vezes por segundo a imagem muda no ecrã enquanto se arrasta uma camada. Contado
+no Chromium em Linux, sem placa gráfica, uma camada por cima de uma fotografia, durante 3 segundos:
+
+| Imagem | Antes | Agora |
+|---|---|---|
+| 1080 × 1920 | 15,6 | 24,8 |
+| 4000 × 3000 (medianas de 5) | 7,6 | 21,6 |
+| 6000 × 4000 | 5,3 | 20,8 |
+
+- Enquanto se arrasta com a imagem reduzida, o motor lê um píxel por célula em vez de os compor todos; ao parar vem a imagem certa.
+  A 100% ou mais perto não há nada para reduzir e a velocidade é a de antes.
+- No Windows os píxeis passam por memória partilhada com o ecrã; se o WebView2 a recusar, vão na mensagem, como antes.
+- **Placa gráfica: não se usa.** O módulo do motor compõe sempre no tamanho real e devolve a imagem inteira: a 6000 × 4000 são cerca de
+  380 MB por movimento. Isto sai de ler o código; não foi corrido, por não haver placa nesta máquina nem na do GitHub.
 
 **Onde está:** o ecrã em `src/ecras/foto/`, a ponte em `src-tauri/src/foto/`, o motor em `motor-foto/` (compila-se à parte:
-`cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`.
+`cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`. Os ensaios em
+`e2e/foto-ferramentas.mjs`, `e2e/foto-menus.mjs` e `e2e/foto-paineis.mjs`.
+
+### Ferramenta a ferramenta
+
+<!-- tabela-da-foto -->
+<!-- /tabela-da-foto -->

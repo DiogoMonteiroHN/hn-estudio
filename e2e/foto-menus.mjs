@@ -285,9 +285,9 @@ const TABELA = {
   "layer.new.layerFromBackground": { prep: ["achatar"], so: "estado", ver: async (k) => { k.certo(!(await k.doc()).camadas[0].fundo, "continua fundo"); } },
   // ── Seleccionar ──
   "select.all": { so: "estado", ver: sel((s) => s?.[2] === 600 && s[3] === 450) }, "select.deselect": { prep: ["seleccao"], so: "estado", ver: sel((s) => !s) }, "select.reselect": { prep: ["seleccao", "tirarSeleccao"], so: "estado", ver: sel((s) => s?.[0] === 40 && s[2] === 200) },
-  "select.inverse": { prep: ["seleccao"], so: "estado", ver: sel((s) => s?.[2] === 600) }, "select.subject": { so: "estado", ver: sel((s) => !!s) }, "select.sky": { prep: ["ceu"], so: "estado", ver: sel((s) => s && s[1] === 0 && s[3] < 400) },
+  "select.inverse": { prep: ["seleccao"], so: "estado", ver: sel((s) => s?.[2] === 600) }, "select.subject": { prep: ["assunto"], so: "estado", ver: sel((s) => s && Math.abs(s[0] - 200) <= 12 && Math.abs(s[1] - 100) <= 12 && Math.abs(s[2] - 200) <= 24 && Math.abs(s[3] - 200) <= 24) }, "select.sky": { prep: ["ceu"], so: "estado", ver: sel((s) => s && s[1] === 0 && s[3] < 400) },
   "select.colorRange": { janela: true, valores: (k) => k.clicar(120, 120), so: "estado", ver: sel((s) => s && Math.abs(s[0] - 60) <= 3 && Math.abs(s[1] - 60) <= 3) },
-  "select.focusArea": { janela: true, so: "estado", ver: sel((s) => !!s) },
+  "select.focusArea": { prep: ["nitido"], janela: true, so: "estado", ver: sel((s) => s && s[0] > 120 && s[1] > 40 && s[0] + s[2] < 480 && s[1] + s[3] < 380) },
   "select.refineEdge": { prep: ["seleccao"], janela: true, valores: { feather: 10 }, so: "estado" },
   "select.modify.border": { prep: ["seleccao"], janela: true, so: "estado" }, "select.modify.smooth": { prep: ["seleccao"], janela: true, valores: { radius: 20 }, so: "estado" },
   "select.modify.expand": { prep: ["seleccao"], janela: true, valores: { radius: 10 }, so: "estado", ver: sel((s) => s[2] === 220) }, "select.modify.contract": { prep: ["seleccao"], janela: true, valores: { radius: 10 }, so: "estado", ver: sel((s) => s[2] === 180) }, "select.modify.feather": { prep: ["seleccao"], janela: true, so: "estado", ver: sel((s) => s[2] > 200) },
@@ -316,6 +316,10 @@ Object.assign(PREPARAR, {
   achatar: (k) => menu(k, "layer.flattenImage"),
   miudo: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[90, 90], [130, 130]]); },
   /** Um céu azul por cima de um chão escuro. */
+  /** Uma bola escura sobre um fundo liso. */
+  assunto: async (k) => { await k.tecla("a", ["Control"]); await menu(k, "edit.fill"); await regular(k, { color: "#E6E1DC" }); await aplicar(k); await menu(k, "select.deselect"); await k.escolher("sel_elipse"); await k.arrastar([[200, 100], [400, 300]]); await menu(k, "edit.fill"); await regular(k, { color: "#8C1E3C" }); await aplicar(k); await menu(k, "select.deselect"); },
+  /** O mesmo, com a bola cheia de grão e o fundo sem nenhum: só ela está focada. */
+  nitido: async (k) => { await PREPARAR.assunto(k); await menu(k, "select.reselect"); await menu(k, "filter.noise.addNoise"); await aplicar(k); await menu(k, "select.deselect"); },
   ceu: async (k) => { await k.escolher("sel_rect"); await k.arrastar([[0, 0], [600, 260]]); await menu(k, "edit.fill"); await regular(k, { color: "#5AA0E6" }); await aplicar(k); await menu(k, "select.inverse"); await menu(k, "edit.fill"); await regular(k, { color: "#3C5A28" }); await aplicar(k); await menu(k, "select.deselect"); },
 });
 TABELA["image.trim"].prep = ["forma", "soAForma"];
