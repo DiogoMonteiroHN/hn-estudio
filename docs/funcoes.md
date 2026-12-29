@@ -98,5 +98,8 @@ da imagem, porque o Hub não diz qual é.
 Simples e Profissional, miniatura em cada camada. Um PSD posto dentro de uma peça entra como uma imagem só; as camadas dele
 vêem-se em «Abrir um ficheiro», que não fica ligado a uma peça.
 
+**Limites medidos (29/12/2026, em Linux, só o motor):** arrastar uma camada com o desenho da tela inteira dá cerca de 30 imagens por
+segundo num story, e cerca de 3 numa fotografia de 4000 × 3000 ou 6000 × 4000. Num computador com Windows não foi medido.
+
 **Onde está:** o ecrã em `src/ecras/foto/`, a ponte em `src-tauri/src/foto/`, o motor em `motor-foto/` (compila-se à parte:
 `cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`.
