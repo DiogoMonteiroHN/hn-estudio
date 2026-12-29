@@ -260,8 +260,11 @@ export async function testarComandos(c, { so = "comandos", aoAcabar = () => unde
         const meio = (k) => v.map((x) => x[k]).sort((a, b) => a - b)[30].toFixed(1);
         return { tudo: meio("ms"), motor: meio("motor"), tela: v[30].tela, veio: v[30].veio };
       }, v.vista, partilhada);
-      const [a, p] = [await medir(false), await medir(true)];
-      if (!a.tela) throw new Error("não veio tela nenhuma: não se mediu nada");
+      const a = await medir(false);
+      // O rectângulo volta ao sítio: sem isso a segunda passagem arrastava em falso e não havia tela para medir.
+      await c.js(async () => { for (const id of ["edit.undo", "select.none"]) await window.__TAURI_INTERNALS__.invoke("vetor_pedir", { pedido: { pedido: "fazer", id, p: {} }, partilhada: false }); });
+      const p = await medir(true);
+      if (!a.tela || !p.tela) throw new Error(`falta a tela de uma das passagens e não se mediu nada: ${JSON.stringify([a, p])}`);
       if (c.partilha && !p.veio) throw new Error(`a memória partilhada não ligou: ${await c.js(() => window.__hnTeste.vetorSemMemoria ?? "sem razão dita")}; tela ${a.tela.join(" × ")}, por resposta ${a.tudo} ms (motor ${a.motor})`);
       dizer("arrasto", true, `tela ${a.tela.join(" × ")}; por resposta ${a.tudo} ms (motor ${a.motor}); ${p.veio ? `memória partilhada ${p.tudo} ms (motor ${p.motor})` : "sem memória partilhada aqui"}`);
     } catch (e) { dizer("arrasto", false, e.message); }
