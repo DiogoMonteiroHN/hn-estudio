@@ -1,0 +1,60 @@
+name: Ensaio · motores ArtCraft em Windows
+
+# Só mede: compila os três motores sem ecrã, a partir do código público, e regista tempo, peso e velocidade.
+# Corre apenas neste ramo. Não usa segredos, não traz este repositório, não guarda cache nem publica nada.
+on:
+  push:
+    branches: [claude/ensaio-motores]
+
+permissions: {}
+
+concurrency:
+  group: ensaio-motores
+  cancel-in-progress: true
+
+jobs:
+  motor:
+    name: ${{ matrix.nome }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: photocraft, rev: 9040bae07064fc39ce2230576cbe862b9344cc25, medir: "perf-report" }
+          - { nome: vectorcraft, rev: 59c76c6d8c0726c620a4981b8473fdaa8f737a35, medir: "perf" }
+          - { nome: designcraft, rev: a7202d5b8dcbb00ba294524d9f4d8f91fa8cbf8c, medir: "perf" }
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.0"
+      CRAFT_FONTS_DIR: ""
+      NOME: ${{ matrix.nome }}
+      REV: ${{ matrix.rev }}
+      MEDIR: ${{ matrix.medir }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Trazer o código público na revisão fixa
+        run: |
+          git config --global core.longpaths true
+          git init -q D:\m
+          git -C D:\m remote add origin "https://github.com/storytold/$env:NOME"
+          git -C D:\m fetch -q --depth 1 origin $env:REV
+          if ($LASTEXITCODE) { exit 1 }
+          git -C D:\m checkout -q FETCH_HEAD
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - name: Trazer as dependências
+        working-directory: D:\m
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Compilar sem ecrã
+        working-directory: D:\m
+        run: |
+          $t = Measure-Command { cargo build --release --locked --offline -p "$env:NOME-cli" --target-dir D:\t | Out-Default }
+          if ($LASTEXITCODE) { exit 1 }
+          $b = Get-Item "D:\t\release\$env:NOME-cli.exe"
+          "RESULTADO $env:NOME compilar_s=$([int]$t.TotalSeconds) exe_MB=$([math]::Round($b.Length/1MB,1)) nucleos=$env:NUMBER_OF_PROCESSORS"
+      - name: Medir a velocidade (sem placa gráfica)
+        timeout-minutes: 20
+        run: |
+          & "D:\t\release\$env:NOME-cli.exe" $env:MEDIR
+          exit $LASTEXITCODE
