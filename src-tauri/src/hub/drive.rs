@@ -153,6 +153,7 @@ pub fn tipo_mime(caminho: &Path) -> &'static str {
         Some("mp3") => "audio/mpeg",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("png") => "image/png",
+        Some("webp") => "image/webp", // sem isto um WebP entregue na Foto não passava a arte da peça
         Some("json") => "application/json",
         _ => "application/octet-stream",
     }
@@ -563,6 +564,7 @@ mod testes {
     fn tipos_pela_extensao() {
         assert_eq!(tipo_mime(Path::new("C:/x/Final.MP4")), "video/mp4");
         assert_eq!(tipo_mime(Path::new("bruto.mov")), "video/quicktime");
+        assert_eq!(tipo_mime(Path::new("Story.webp")), "image/webp");
         assert_eq!(tipo_mime(Path::new("projecto.hnestudio")), "application/octet-stream");
     }
 
@@ -573,6 +575,9 @@ mod testes {
         assert!(passa_a_arte(Some("video/mp4"), Some(""), None));
         // Vídeo troca vídeo.
         assert!(passa_a_arte(Some("video/mp4"), Some("x"), Some("video/quicktime")));
+        // Uma imagem troca uma imagem, e não rouba o lugar a um vídeo (a Foto avisa).
+        assert!(passa_a_arte(Some("image/jpeg"), Some("x"), Some("image/png")));
+        assert!(!passa_a_arte(Some("image/jpeg"), Some("x"), Some("video/mp4")));
         // Um vídeo não rouba a capa de imagem.
         assert!(!passa_a_arte(Some("video/mp4"), Some("x"), Some("image/png")));
         // Um ficheiro que não é imagem, vídeo nem PDF nunca é arte.

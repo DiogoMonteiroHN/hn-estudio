@@ -7,6 +7,7 @@ pub mod claquete;
 pub mod camaras;
 pub mod capa;
 pub mod entregar;
+pub mod foto;
 pub mod ensaio;
 pub mod janela;
 pub mod motion;
@@ -29,6 +30,7 @@ fn versao_do_editor() -> String {
 pub fn run() {
     tauri::Builder::default()
         .manage(claquete::EstadoClaquete::default())
+        .manage(std::sync::Arc::new(foto::Motor::default()))
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
@@ -124,6 +126,15 @@ pub fn run() {
             camadas::camadas_distancia,
             entregar::entregar_ver, // F4
             motion::motion_guardar, // F4
+            foto::foto_pedir,
+            foto::foto_pixeis,
+            foto::foto_parar,
+            foto::foto_trabalhos,
+            foto::foto_criar,
+            foto::foto_guardar,
+            foto::foto_anotar,
+            foto::foto_colocar_bytes,
+            foto::foto_para_entregar,
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
             ritmo::encaixe::ritmo_acabar, // ritmo

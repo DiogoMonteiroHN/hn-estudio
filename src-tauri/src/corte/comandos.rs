@@ -699,6 +699,8 @@ pub struct GanchosDeTeste {
     pub musica: Option<String>,
     /// `HN_TESTE_PASTA`: pasta onde procurar os vídeos em falta, sem abrir a janela.
     pub pasta: Option<String>,
+    /// `HN_TESTE_FOTO`: imagem a abrir na Foto sem abrir a janela.
+    pub foto: Option<String>,
     /// `HN_TESTE_ENVATO`: há uma Envato a fingir neste computador, e o cartão dela aparece (`hub::envato`).
     pub envato: bool,
 }
@@ -708,7 +710,7 @@ pub struct GanchosDeTeste {
 #[tauri::command]
 pub fn teste_ganchos() -> GanchosDeTeste {
     let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
-    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), pasta: ler("HN_TESTE_PASTA"), envato: crate::hub::envato::em_teste() }
+    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), pasta: ler("HN_TESTE_PASTA"), foto: ler("HN_TESTE_FOTO"), envato: crate::hub::envato::em_teste() }
 }
 
 #[derive(Serialize)]

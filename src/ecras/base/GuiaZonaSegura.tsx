@@ -2,9 +2,9 @@ import { CENTRO_4_5, PROIBIDAS, QUADRO, TERCO_DO_MEIO } from "./zonaSegura";
 
 /**
  * Guia da zona segura por cima de um quadro 9:16 (posição absoluta, ocupa o pai inteiro).
- * Vermelho tracejado: onde não vai nada importante. Linhas finas: terço do meio e, se pedido, o centro 4:5.
+ * Vermelho tracejado: onde não vai nada importante. Linhas finas: terço do meio (só no vídeo) e, se pedido, o centro 4:5.
  */
-export function GuiaZonaSegura({ com4x5 = false }: { com4x5?: boolean }) {
+export function GuiaZonaSegura({ com4x5 = false, rosto = true }: { com4x5?: boolean; rosto?: boolean }) {
   const { largura: L, altura: A } = QUADRO;
   return (
     <svg
@@ -27,18 +27,22 @@ export function GuiaZonaSegura({ com4x5 = false }: { com4x5?: boolean }) {
           strokeDasharray="18 12"
         />
       ))}
-      <rect
-        x={TERCO_DO_MEIO.x + 8}
-        y={TERCO_DO_MEIO.y}
-        width={TERCO_DO_MEIO.largura - 16}
-        height={TERCO_DO_MEIO.altura}
-        fill="none"
-        stroke="rgba(255,255,255,0.7)"
-        strokeWidth={3}
-      />
-      <text x={24} y={TERCO_DO_MEIO.y + 52} fill="#fff" fontSize={40} fontWeight={700} style={{ paintOrder: "stroke" }} stroke="rgba(0,0,0,0.6)" strokeWidth={6}>
-        rosto e unha
-      </text>
+      {rosto && (
+        <>
+          <rect
+            x={TERCO_DO_MEIO.x + 8}
+            y={TERCO_DO_MEIO.y}
+            width={TERCO_DO_MEIO.largura - 16}
+            height={TERCO_DO_MEIO.altura}
+            fill="none"
+            stroke="rgba(255,255,255,0.7)"
+            strokeWidth={3}
+          />
+          <text x={24} y={TERCO_DO_MEIO.y + 52} fill="#fff" fontSize={40} fontWeight={700} style={{ paintOrder: "stroke" }} stroke="rgba(0,0,0,0.6)" strokeWidth={6}>
+            rosto e unha
+          </text>
+        </>
+      )}
       {com4x5 && (
         <rect
           x={CENTRO_4_5.x + 4}

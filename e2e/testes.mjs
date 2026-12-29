@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
 import { envatoAFingir, testarEnvato } from "./envato.mjs";
+import { gerarFotografia, testarFoto } from "./foto.mjs";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURAS = path.join(aqui, "capturas");
@@ -34,6 +35,7 @@ const ECRAS = [
   { id: "entregar", cliques: ["Entregar"], titulo: "Entregar", tambem: "Fazer a capa" },
   { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
+  { id: "foto", titulo: "Foto", tambem: "Começar de novo" },
 ];
 
 /** Os separadores do Montar e um texto que cada um tem de mostrar em Simples, com um projecto já analisado. */
@@ -61,7 +63,7 @@ function previstos() {
     nomes.push(...ECRAS.map((e) => `${tema} · ${e.id}`));
     for (const s of SEPARADORES) for (const modo of ["Profissional", "Simples"]) nomes.push(`${tema} · montar · ${s.nome} · ${modo}`);
   }
-  for (const f of ["testes.mjs", "envato.mjs"]) {
+  for (const f of ["testes.mjs", "envato.mjs", "foto.mjs"]) {
     const codigo = readFileSync(path.join(aqui, f), "utf8");
     nomes.push(...[...codigo.matchAll(/\bpasso\("([^"]+)"/g)].map((m) => `corte · ${m[1]}`), ...[...codigo.matchAll(/const nome\s=\s"([^"]+)"/g)].map((m) => m[1]));
   }
@@ -2113,12 +2115,13 @@ async function main() {
   const semFala = temFfmpeg ? gerarBrutoSemFala() : null;
   const pastaExportar = path.join(aqui, "exportado");
   mkdirSync(pastaExportar, { recursive: true });
+  process.env.HN_TESTE_EXPORTAR = pastaExportar;
   if (brutoDoCorte) {
     copyFileSync(comFala, brutoDoCorte);
     process.env.HN_TESTE_IMPORTAR = `${brutoDoCorte}|${outroBruto}`; // cada clique em «Importar» leva o seguinte
-    process.env.HN_TESTE_EXPORTAR = pastaExportar;
     process.env.HN_TESTE_PASTA = path.join(aqui, "outro-disco"); // onde se procuram os vídeos que mudaram de sítio
   }
+  process.env.HN_TESTE_FOTO = gerarFotografia(path.join(aqui, "fotografia-teste.png"));
   const musica = gerarMusica();
   if (musica) process.env.HN_TESTE_MUSICA = `${musica}|${gerarMusicaComBatida()}`; // a 2.ª é a de «Juntar do computador»
 
@@ -2215,6 +2218,8 @@ async function main() {
         }
       }
     }
+
+    await testarFoto(browser, erros, { capturas: CAPTURAS, exportar: pastaExportar, fotografia: process.env.HN_TESTE_FOTO, passar, falhar });
 
     // Capa com um vídeo de verdade (gerado): o fotograma tem de chegar ao canvas.
     const video = gerarVideo();

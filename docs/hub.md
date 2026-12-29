@@ -16,7 +16,7 @@ servidor (RLS e funções `security definer`). Nenhuma chave de serviço nem cre
 | «Para aprovar» | `marketing_entregar_a_minha_peca` (só a peça em nome de quem entrega, só de «por fazer» ou «alterações pedidas») |
 | «Aprovado» / «Alterações pedidas» e a nota | lidos da peça; a aprovação continua no Hub (`marketing_aprovar`, `marketing_pedir_ajuste`) |
 | Pasta da peça no Drive | `drive_folder_id`; sem pasta, cria-a como o Hub (`Criativos/<título> — <id[..6]>`) com `google-drive-find-or-create-folder` e grava-a na peça |
-| Subir ficheiros | `google-drive-upload` em modo streaming. Brutos → `Brutos/`; projecto, vídeo final e capa → pasta da peça. O vídeo final passa a ser o vídeo da peça pela regra do Hub (vídeo troca vídeo) |
+| Subir ficheiros | `google-drive-upload` em modo streaming. Brutos → `Brutos/`; projecto, vídeo final e capa → pasta da peça. O vídeo final passa a ser o vídeo da peça pela regra do Hub (vídeo troca vídeo; a imagem da Foto só passa a ser a da peça se lá não estiver um vídeo) |
 
 Comandos (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`, `hub_quem_entrou`, `hub_fila`,
 `hub_estado_da_peca`, `hub_comecar_edicao`, `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`,

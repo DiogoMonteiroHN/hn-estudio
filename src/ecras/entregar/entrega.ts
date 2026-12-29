@@ -260,9 +260,9 @@ export function marcarVisto(projectoId: string) {
 
 const EM_TESTE = "Os testes automáticos não escrevem no Hub.";
 /** Com os ganchos de teste ligados nunca se escreve no Hub, haja ou não sessão. */
-async function recusarEmTeste() {
+export async function recusarEmTeste() {
   const g = await testeGanchos();
-  if (g.importar || g.exportar || g.musica) throw new Error(EM_TESTE);
+  if (g.importar || g.exportar || g.musica || g.foto) throw new Error(EM_TESTE);
 }
 
 /** Porque é que não se pode trocar o vídeo desta peça; `null` se se pode. */

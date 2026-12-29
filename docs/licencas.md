@@ -76,3 +76,21 @@ Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma
 ## fontdue (nome do produto nos efeitos) — MIT, Apache-2.0 ou Zlib, à escolha
 - Crate `fontdue` 0.9 (com `ttf-parser`, MIT ou Apache-2.0): desenha as letras com a Montserrat que já vai no programa.
 - Seguir a unha, o brilho e o pó são código e desenhos nossos: não há modelos nem imagens de terceiros.
+
+## O motor da Foto (hn-foto.exe) — MIT ou Apache-2.0, com componentes de outras licenças abertas
+- **O quê:** o programa que abre, compõe e grava as imagens, ao lado de `hn-estudio.exe`. O editor chama-o como programa
+  separado. O código que o liga ao editor é nosso (`motor-foto/`); o motor é o de
+  [storytold/photocraft](https://github.com/storytold/photocraft), na revisão
+  `9040bae07064fc39ce2230576cbe862b9344cc25`, sem alterações. Código de terceiros, não auditado por nós: corre num processo
+  à parte, sem as variáveis de ambiente do editor, e só aceita os pedidos da lista `PERMITIDOS` (`motor-foto/src/motor.rs`).
+- **Os avisos:** `licencas\foto-LICENCAS.txt` na instalação (`motor-foto/LICENCAS.txt` no repositório): os 465 componentes
+  que vão compilados no programa, com a licença, o endereço do código e o texto de cada uma. Faz-se com
+  `scripts/licencas-foto.mjs`; um teste (`testes/foto.test.ts`) falha se o `Cargo.lock` mudar e a lista não.
+  12 componentes não trazem ficheiro de licença: ficam com a que declaram e com o nome dos autores.
+- **MPL-2.0:** só o `option-ext` 0.2.0, sem alterações. Pede que se diga onde está o código dele: está no ficheiro dos avisos.
+- **CC BY-SA 4.0:** o motor traz lá dentro um dicionário alemão (german-pos-dict/Morphy), que a Foto não usa. Pode
+  vender-se com o programa; a obrigação é manter o aviso e não mudar a licença **do dicionário**. ⚠️ Antes de vender, um
+  jurista deve confirmar esta leitura, que é nossa.
+- **Letras e dados que vão dentro do motor:** Inter e JetBrains Mono (OFL 1.1), as letras de substituição dos PDF
+  (BSD-3-Clause), o dicionário inglês SCOWL e a rede de rostos libfacedetection (BSD-3-Clause). Os textos vão nos avisos.
+- **O nome e os logótipos** de quem fez o motor são marcas deles e não estão na licença: não aparecem no ecrã (há um teste).

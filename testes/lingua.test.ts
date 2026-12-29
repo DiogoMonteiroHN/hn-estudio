@@ -43,7 +43,7 @@ test("os valores entram na frase", () => {
 
 test("cada módulo que abre leva a um ecrã com sítio na moldura; os outros não abrem nada", () => {
   for (const m of MODULOS) if (m.abre) assert.equal(ONDE[m.abre]?.modulo, m.id);
-  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["foto", "vetor", "pagina", "modelos", "biblioteca", "marcas"]);
+  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["vetor", "pagina", "modelos", "biblioteca", "marcas"]);
   for (const [modulo, itens] of Object.entries(BARRAS)) for (const i of itens) assert.equal(ONDE[i.ecra]?.modulo, modulo);
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   for (const ecra of Object.keys(ONDE)) assert.match(app, new RegExp(`^  ${ecra}: \\w+,`, "m"), `${ecra} não está em App.tsx`);
@@ -51,6 +51,8 @@ test("cada módulo que abre leva a um ecrã com sítio na moldura; os outros nã
 });
 
 test("os números do Início são só o que falta fazer", () => {
-  const p = (estado: string, e_video = true) => ({ estado, e_video });
-  assert.deepEqual(porFazer([p("por_fazer"), p("em_edicao", false), p("alteracoes_pedidas"), p("para_aprovar"), p("aprovado")]), { trabalho: 3, video: 2 });
+  const p = (estado: string, e_video = true, tipo_codigo = "reel") => ({ estado, e_video, tipo_codigo });
+  assert.deepEqual(porFazer([p("por_fazer"), p("em_edicao", false), p("alteracoes_pedidas"), p("para_aprovar"), p("aprovado")]), { trabalho: 3, video: 2, foto: 1 });
+  // Um story tanto se faz em vídeo como em imagem: conta nos dois.
+  assert.deepEqual(porFazer([p("por_fazer", true, "stories")]), { trabalho: 1, video: 1, foto: 1 });
 });

@@ -4,7 +4,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { Botao } from "../base/componentes";
+import { eDaFoto } from "../base/modulos";
 import { useNavegacao } from "../base/navegacao";
+import { fraseDoErro } from "../foto/mensagens";
+import { abrirPeca, daFoto, fotoAgora } from "../foto/trabalho";
 import { paraOInicio } from "./paraOInicio";
 import "./hub.css";
 import {
@@ -63,7 +66,8 @@ export function Entrar({ onEntrar, erro }: { onEntrar: (e: string, p: string) =>
   );
 }
 
-function Peca({ peca, destaque, onMudou }: { peca: PecaNaFila; destaque: boolean; onMudou: () => void }) {
+function Peca({ peca, destaque, soVideos, onMudou }: { peca: PecaNaFila; destaque: boolean; soVideos: boolean; onMudou: () => void }) {
+  const { t } = useLingua();
   const [aberta, setAberta] = useState(false);
   const [aFazer, setAFazer] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -107,6 +111,24 @@ function Peca({ peca, destaque, onMudou }: { peca: PecaNaFila; destaque: boolean
               {porFazer && <Botao onClick={() => nav.ir("filmar", paraOInicio(peca))} aria-label={`Filmar ${peca.titulo}`}>Filmar</Botao>}
               <Botao variante={destaque ? "principal" : "secundario"} onClick={() => nav.ir("montar", paraOInicio(peca))} aria-label={`Abrir ${peca.titulo}`}>Abrir</Botao>
             </>
+          )}
+          {!soVideos && eDaFoto(peca) && (
+            <Botao
+              aria-label={`${t("f.abrir_na_foto")}: ${peca.titulo}`}
+              disabled={aFazer !== null}
+              onClick={async () => {
+                // Só se muda de ecrã se abrir: senão ficava-se a olhar para a peça que lá estava antes.
+                setAFazer("foto");
+                setErro(null);
+                const abriu = await abrirPeca(daFoto(peca));
+                setAFazer(null);
+                const { erro: x } = fotoAgora();
+                if (abriu) nav.ir("fotoEditar");
+                else if (x) setErro(fraseDoErro(t, x));
+              }}
+            >
+              {t(peca.e_video ? "f.abrir_na_foto" : "f.abrir")}
+            </Botao>
           )}
           <Botao variante="fantasma" onClick={() => setAberta(!aberta)} aria-expanded={aberta} aria-label={`${aberta ? "Ver menos" : "Ver mais"} de ${peca.titulo}`}>
             {aberta ? "Ver menos" : "Ver mais"}
@@ -202,9 +224,9 @@ function Peca({ peca, destaque, onMudou }: { peca: PecaNaFila; destaque: boolean
               Abrir no Entregar
             </button>
           </div>
-          {erro && <p className="hub-erro" role="alert">{erro}</p>}
         </div>
       )}
+      {erro && <p className="hub-erro" role="alert">{erro}</p>}
     </li>
   );
 }
@@ -335,7 +357,7 @@ export function PecasNoHub({
       )}
       <ul className="hub-lista">
         {pecas.map((p) => (
-          <Peca key={p.id} peca={p} destaque={p === primeira} onMudou={fila.recarregar} />
+          <Peca key={p.id} peca={p} destaque={p === primeira} soVideos={soOsVideos} onMudou={fila.recarregar} />
         ))}
       </ul>
       {children}

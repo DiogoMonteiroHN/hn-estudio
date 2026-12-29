@@ -1,6 +1,7 @@
 node_modules/
 dist/
 src-tauri/target/
+motor-foto/target/
 src-tauri/gen/
 .env
 .env.*
@@ -26,3 +27,4 @@ e2e/musica-teste.wav
 e2e/exportado/
 e2e/envato/
 e2e/outro-disco/
+e2e/fotografia-teste.png

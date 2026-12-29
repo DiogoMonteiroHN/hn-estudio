@@ -71,3 +71,32 @@ Filmar e de «O meu trabalho», tem os mesmos componentes de antes. O que mudou 
 - Novo: o **Início** com os módulos e o último projecto, **Vídeo · Peças** (a fila, só com os vídeos) e as **Definições**
   (aspecto, língua, Hub e versão).
 - A lista completa dos textos por traduzir sai com `node scripts/textos-por-traduzir.mjs --lista`.
+
+## Módulo Foto (29/12/2026)
+
+**Prova:** `motor` = testes do motor; `testes` = `testes/foto.test.ts`; `e2e` = `e2e/foto.mjs`, no Windows; `ensaio` = percorrido no
+Chromium com o motor verdadeiro e um Hub inventado. Nada disto foi ainda usado numa peça a sério.
+
+| O que se faz | Onde | Prova |
+|---|---|---|
+| Abrir uma peça de «O meu trabalho» já na medida do destino; continuar o trabalho dela, se já houver neste computador | «Abrir» na peça; Foto, lista das peças | ensaio, testes |
+| Começar numa medida; abrir JPG, PNG, WebP e PSD; largar ou colar uma imagem | Foto | e2e, motor, ensaio |
+| Dizer o que um PSD tem e aqui muda (letras em falta, cores convertidas, …) | aviso ao abrir | motor, ensaio |
+| Camadas: ordem, ver, opacidade, 15 modos de mistura, grupos, máscara, duplicar, apagar | coluna da direita | motor, ensaio |
+| Mover, esticar, rodar, recortar, seleccionar (rectângulo, elipse, laço, varinha), pincel, borracha, texto, formas, corrigir, clonar, conta-gotas | barra da esquerda, com atalhos | motor, ensaio |
+| Luz, curvas, matiz e saturação, vibração e temperatura, preto e branco, desfoque, nitidez: em camadas, sem estragar a imagem | «Acrescentar» | motor, ensaio |
+| Cores e logótipos da marca da peça; Montserrat; zona segura do story | painel e topo | ensaio |
+| Desfazer e refazer; guardar sozinho; recuperar depois de o motor parar | topo | motor, testes, ensaio |
+| Exportar JPG, PNG, WebP e PSD; por cima do original ou de outro ficheiro só depois de perguntar | «Exportar» | e2e, motor |
+| Entregar na peça: exporta na medida, sobe para a pasta da peça e passa a «Para aprovar»; se falhar a meio, repete só o que faltou | «Entregar para aprovação» | testes, ensaio |
+
+**Cores:** o que não vem em sRGB (CMYK, cinzentos, Display P3) passa a sRGB ao abrir, com aviso, para as cores da marca saírem
+iguais em todas as peças. **Forma:** story, post e TikTok entregam-se na medida deles; site, email, impressos e YouTube na medida
+da imagem, porque o Hub não diz qual é.
+
+**Fora desta versão:** caneta, tirar o fundo, modelos, pedir por palavras, vários formatos da peça ao mesmo tempo, vista
+Simples e Profissional, miniatura em cada camada. Um PSD posto dentro de uma peça entra como uma imagem só; as camadas dele
+vêem-se em «Abrir um ficheiro», que não fica ligado a uma peça.
+
+**Onde está:** o ecrã em `src/ecras/foto/`, a ponte em `src-tauri/src/foto/`, o motor em `motor-foto/` (compila-se à parte:
+`cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`.
