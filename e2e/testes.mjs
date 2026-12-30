@@ -27,7 +27,7 @@ const PORTA = 4444;
  * do Montar percorrem-se depois, com um projecto aberto (`percorrerSeparadores`).
  */
 const ECRAS = [
-  { id: "inicio", titulo: "HN Estúdio", tambem: "Em breve" },
+  { id: "inicio", titulo: "HN Estúdio", tambem: "Modelos" },
   { id: "hoje", cliques: ["O meu trabalho"], titulo: "O meu trabalho", tambem: "Entrar com a conta do Hub" },
   { id: "filmar", cliques: ["Voltar ao Estúdio", "Filmar"], titulo: "Filmar", tambem: "Telemóvel do Davi" },
   { id: "definicoes", cliques: ["Voltar ao Estúdio", "Definições"], titulo: "Definições", tambem: "Ligação ao Hub" },
