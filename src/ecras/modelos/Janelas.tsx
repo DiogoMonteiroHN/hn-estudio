@@ -169,7 +169,9 @@ export function Apagar({ modelo, fechar, feito }: { modelo: Modelo; fechar: () =
 /** `usoDeAgora`: a frase que a versão da equipa já tem; sem se saber qual é, não se lhe mexe. */
 export function Partilhar({ modelo, marca, usoDeAgora, fechar, feito }: { modelo: Modelo; marca: string; usoDeAgora: string | null | undefined; fechar: () => void; feito: () => void }) {
   const { t, erro: dizer } = useTextos();
-  const [uso, setUso] = useState(usoDeAgora ?? "");
+  /** `null`: não se mexeu. A frase da equipa pode chegar com a janela já aberta. */
+  const [escrito, setUso] = useState<string | null>(null);
+  const uso = escrito ?? usoDeAgora ?? "";
   const [li, setLi] = useState(false);
   const { erro, aFazer, correr } = usePedido();
   const id = useRef(crypto.randomUUID());
@@ -194,7 +196,7 @@ export function Partilhar({ modelo, marca, usoDeAgora, fechar, feito }: { modelo
           {aFazer && <div className="foto-progresso" role="status"><progress value={parte ?? undefined} max={1} /><span className="mut">{t("md.a_partilhar")}</span></div>}
           <div className="foto-linha foto-fim">
             <Botao disabled={aFazer} onClick={fechar}>{t("md.cancelar")}</Botao>
-            <Botao variante="principal" disabled={aFazer || !li} onClick={() => void correr(async () => { await api.partilhar(id.current, modelo.caminho as string, nova && usoDeAgora === undefined && !uso.trim() ? null : uso.trim()); feito(); })}>{t("md.partilhar.sim")}</Botao>
+            <Botao variante="principal" disabled={aFazer || !li} onClick={() => void correr(async () => { await api.partilhar(id.current, modelo.caminho as string, nova && (escrito === null || (usoDeAgora === undefined && !uso.trim())) ? null : uso.trim()); feito(); })}>{t("md.partilhar.sim")}</Botao>
           </div>
         </>
       )}

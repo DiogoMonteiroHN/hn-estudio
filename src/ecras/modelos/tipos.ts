@@ -39,7 +39,7 @@ export interface Ficha extends Folha {
   por?: string | null;
   miniatura: string | null;
   /** Uma versão nova de um que a equipa já tem: ao partilhar, toma o lugar dele. */
-  equipa?: { id: string; ficheiro: string } | null;
+  equipa?: { id: string; ficheiro: string; /** O nome que tinha no Hub: diz se foi aqui que se mudou. */ nome?: string } | null;
 }
 export interface FicheiroDeModelo { caminho: string; mexido_ms: number; dados: Ficha | null }
 

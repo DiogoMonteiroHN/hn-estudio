@@ -109,7 +109,7 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
       const ficha: Ficha = {
         nome: nome.trim(), ferramenta: f, marca: marca || null, medidas, largura: aberto.largura, altura: aberto.altura, partes, miniatura,
         versao: (antes?.ficha?.versao ?? 0) + 1, guardado_em: new Date().toISOString(), por: quem?.nome ?? null,
-        ...((antes?.equipa || antes?.ficha?.equipa) && { equipa: antes.equipa ? { id: antes.equipa.id, ficheiro: antes.equipa.ficheiro } : antes.ficha!.equipa }),
+        ...((antes?.equipa || antes?.ficha?.equipa) && { equipa: antes.equipa ? { id: antes.equipa.id, ficheiro: antes.equipa.ficheiro, nome: antes.nome } : antes.ficha!.equipa }),
       };
       // De um da equipa faz-se uma cópia neste computador; o da equipa só muda quando alguém a partilhar.
       if (antes?.de === "computador") await api.novaVersao(f, trabalho.caminho, antes.caminho as string, ficha);

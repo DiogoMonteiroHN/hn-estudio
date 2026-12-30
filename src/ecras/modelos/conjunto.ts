@@ -25,9 +25,9 @@ export interface MedidaAberta {
   avisos: AvisoDaMedida[];
   erro: ErroDoMotor | null;
 }
-export interface EstadoDoConjunto { id: string | null; titulo: string; ferramenta: Ferramenta; medidas: MedidaAberta[]; aFazer: boolean; /** Campos com o que se escreveu e não se conseguiu gravar. */ porGravar: number; erro: ErroDoMotor | null }
+export interface EstadoDoConjunto { id: string | null; titulo: string; ferramenta: Ferramenta; medidas: MedidaAberta[]; aFazer: boolean; /** Campos em que se está a escrever e que ainda não se mandaram gravar. */ aEscrever: number; /** Campos com o que se escreveu e não se conseguiu gravar. */ porGravar: number; erro: ErroDoMotor | null }
 
-const VAZIO: EstadoDoConjunto = { id: null, titulo: "", ferramenta: "foto", medidas: [], aFazer: false, porGravar: 0, erro: null };
+const VAZIO: EstadoDoConjunto = { id: null, titulo: "", ferramenta: "foto", medidas: [], aFazer: false, aEscrever: 0, porGravar: 0, erro: null };
 let e = VAZIO;
 const ouvintes = new Set<() => void>();
 const mudar = (m: Partial<EstadoDoConjunto>) => { e = { ...e, ...m }; ouvintes.forEach((f) => f()); };
@@ -154,11 +154,11 @@ export async function relerConjunto(id: string): Promise<boolean> {
   const v = await comEspera(conjuntos);
   const este = v?.find((c) => conjuntoDe(c[0]).id === id);
   if (este) await abrirConjunto(este);
-  else if (v) mudar({ ...VAZIO, porGravar: falhados.size });
+  else if (v) mudar(vazio());
   return !!este;
 }
 /** O que estiver a gravar-se acaba primeiro: a meio, umas medidas ficavam com o texto novo e outras com o velho. */
-export const fecharConjunto = async () => { if (await tudoGravado()) mudar({ ...VAZIO, porGravar: falhados.size }); };
+export const fecharConjunto = async () => { if (await tudoGravado()) mudar(vazio()); };
 
 type Mudanca = (m: Mesa, parte: ParteDoModelo) => Promise<Aberto & { nova?: number }>;
 /** Uma mudança inteira de cada vez: duas ao mesmo tempo gravavam por cima uma da outra, medida sim, medida não. */
@@ -244,15 +244,17 @@ export async function juntarMedida(medida: IdDaMedida): Promise<boolean> {
   })).then((r) => r === true);
 }
 
-/** Todas para uma pasta. `nome`: o ficheiro de cada medida, sem a pasta. */
-export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: boolean, comTextoAMais: boolean): Promise<string[] | null> {
+/** Todas para uma pasta. `nome`: o ficheiro de cada medida, sem a pasta. `aceites`: os textos que não cabem e que se viram e aceitaram. */
+export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: boolean, aceites: string[]): Promise<string[] | null> {
   const { ferramenta, medidas } = e;
-  return comEspera(async () => {
+  // Na fila das mudanças: uma a meio deixava o texto velho numas imagens e o novo nas outras.
+  return comEspera(() => naFila(async () => {
     await largar(ferramenta, medidas.map((x) => x.trabalho.caminho));
     // Primeiro vêem-se todas: ou saem todas certas, ou não sai nenhuma sem se ter dito que falta texto.
-    if (!comTextoAMais) for (const { trabalho } of medidas) {
+    for (const { trabalho } of medidas) {
       const a = await naMesa(ferramenta, (m) => m.abrir(trabalho.caminho));
-      if (textosQueNaoCabem(a.partes).length) throw paraErro({ codigo: "texto_a_mais", detalhe: "" });
+      const naoCabem = new Set(textosQueNaoCabem(a.partes));
+      if (a.partes.some((p) => naoCabem.has(p.id) && !aceites.includes(p.texto ?? ""))) throw paraErro({ codigo: "texto_a_mais", detalhe: "" });
     }
     const saida: string[] = [];
     for (const { trabalho } of medidas) {
@@ -261,10 +263,14 @@ export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: bo
       saida.push(caminho);
     }
     return saida;
-  });
+  }));
 }
 /** O que se escreveu ou escolheu há menos de um segundo e ainda não se mandou gravar (Medidas.tsx). */
 export const porMandar = new Set<() => void>();
+/** Dos campos acima, aqueles em que há mesmo alguma coisa por mandar. */
+const aEscrever = new Set<() => void>();
+export const escreveu = (mandar: () => void) => { if (!aEscrever.has(mandar)) { aEscrever.add(mandar); mudar({ aEscrever: aEscrever.size }); } };
+export const mandou = (mandar: () => void) => { if (aEscrever.delete(mandar)) mudar({ aEscrever: aEscrever.size }); };
 /** Os campos que não se conseguiram gravar, e como se devolve cada um ao que está no ficheiro. */
 const falhados = new Map<() => void, () => void>();
 export const naoGravou = (mandar: () => void, repor: () => void) => { falhados.set(mandar, repor); mudar({ porGravar: falhados.size }); };
@@ -276,13 +282,17 @@ export const falhouAoSair = () => { if (ultimaFalha) porDizer.set(ultimaFalha.id
 /** A saída quando não há maneira de gravar: os campos voltam ao que está nos ficheiros. */
 export const largarMudancas = () => { [...falhados.values()].forEach((f) => f()); falhados.clear(); mudar({ porGravar: 0, erro: null }); };
 let falhas = 0;
+const vazio = () => ({ ...VAZIO, aEscrever: aEscrever.size, porGravar: falhados.size });
 /**
  * Manda o que falta, o que falhou incluído, e espera que acabe de se gravar: antes de sair, de exportar, de juntar uma medida ou
  * de abrir uma na Foto ou no Vetor. `false`: não se gravou, e o que está no disco não é o que se vê nos campos.
  */
 export async function tudoGravado(): Promise<boolean> {
   const antes = falhas;
-  porMandar.forEach((f) => f());
-  while (aEspera > 0) await naMesa(e.ferramenta, async () => undefined).then(() => new Promise((r) => setTimeout(r, 20)));
+  // Outra vez se entretanto se escreveu mais: quem chama vai sair ou exportar, e isso perdia-se.
+  do {
+    porMandar.forEach((f) => f());
+    while (aEspera > 0) await naMesa(e.ferramenta, async () => undefined).then(() => new Promise((r) => setTimeout(r, 20)));
+  } while (aEscrever.size && falhas === antes);
   return falhas === antes;
 }

@@ -126,6 +126,7 @@ function computador() {
       const ficheiro = `${path.parse(modelo).name}-${Date.now()}${path.extname(modelo)}`;
       falso.partilhados.push({ nome: m.dados.nome, uso });
       falso.partilhados.at(-1).novaDe = m.dados.equipa?.id ?? null;
+      if (uso === null) uso = falso.equipa.find((x) => x.id === m.dados.equipa?.id)?.uso;
       if (m.dados.equipa) falso.equipa = falso.equipa.filter((x) => x.id !== m.dados.equipa.id);
       falso.equipa.push({ id: `h${falso.partilhados.length}`, marca: m.dados.marca, nome: m.dados.nome, uso: uso || null, ficheiro, criado_em: new Date().toISOString(), por: falso.quem.nome });
       const { equipa: _, ...dados } = m.dados;
@@ -418,7 +419,7 @@ funcao("partilhar diz primeiro que o link abre o ficheiro; depois começa-se do 
   assert.ok(await sim.isDisabled(), "partilhava sem se confirmar o aviso");
   await p.screenshot({ path: path.join(CAPTURAS, "modelos-partilhar.png") });
   await janela(p).getByLabel("Este modelo pode ser visto por quem tiver o link").check();
-  pc.falso.erroDaPartilha = "sem_permissao";
+  pc.falso.erroDaPartilha = "sem_permissao_no_hub";
   await sim.click();
   await janela(p).getByText("A tua conta não pode fazer isto no Hub.").waitFor();
   pc.falso.erroDaPartilha = null;
@@ -477,6 +478,8 @@ async function trabalhoDificil(pc) {
   await f(["layer.createClippingMask", { layer: retrato }], ["layer.setProps", { layer: retrato, opacity: 0.8 }], ["layer.layerStyle.dropShadow", { layer: retrato }]);
   const solta = await por("retrato.png", "Solta", [700, 1000, 300]);
   await f(["select.rect", { x: 750, y: 1050, width: 200, height: 200, ellipse: true }], ["layer.layerMask.revealSelection", { layer: solta }], ["layer.layerMask.linked", { layer: solta, linked: false }]);
+  const aberta = await por("retrato.png", "Aberta", [60, 1200, 200]);
+  await f(["layer.layerMask.revealAll", { layer: aberta }]);
   const logo = await por("logo.png", "Logótipo", [60, 60, 200]);
   const cartao = await por("retrato.png", "No grupo", [60, 200, 100]);
   await f(["layer.vectorMask.revealAll", { layer: cartao }], ["layer.vectorMask.linked", { layer: cartao, linked: false }]);
@@ -525,12 +528,18 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   };
   await ver(false);
   await p.screenshot({ path: path.join(CAPTURAS, "modelos-dificil.png"), fullPage: true });
-  for (const n of ["Retrato", "No grupo", "Solta"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.equal(await p.getByRole("alert").count(), 0, `trocar ${n}`); }
+  const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => [t.caminho, de(await camadas(t.caminho), "Aberta").limites])));
+  // Duas vezes a mesma: a moldura não cresce de uma para a outra.
+  for (const n of ["Retrato", "No grupo", "Solta", "Aberta", "Aberta"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.equal(await p.getByRole("alert").count(), 0, `trocar ${n}`); }
   await p.getByRole("textbox", { name: "Título", exact: true }).fill("Julho");
   // Sai-se logo a seguir a escrever: tem de ficar em todas.
   await botao(p, "Outras peças").click();
   await cartao(p, "Difícil em quatro").waitFor();
   await ver(true);
+  for (const t of noConjunto(pc)) {
+    const { visto } = de(await camadas(t.caminho), "Aberta");
+    assert.ok(visto && eram.get(t.caminho).every((v, i) => Math.abs(v - visto[i]) <= 2), `${t.dados.conjunto.medida}: a imagem saiu da moldura: ${visto}, e era ${eram.get(t.caminho)}`);
+  }
   for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);
 }, { antes: trabalhoDificil });
 
@@ -584,10 +593,23 @@ funcao("partilhar uma versão nova mostra a frase que a equipa já tinha", async
   await botao(p, "Guardar um trabalho como modelo").click();
   await cartao(p, "Cartaz").click();
   await p.getByRole("combobox", { name: "Guardar como" }).selectOption({ label: "Versão 2 de «Com frase»" });
+  let soltar;
+  const espera = new Promise((ok) => { soltar = ok; });
+  const lista = pc.COMANDOS.hub_modelos_lista;
+  pc.COMANDOS.hub_modelos_lista = async (a) => { await espera; return lista(a); };
   await botao(p, "Guardar modelo").click();
+  // A lista da equipa só chega com a janela já aberta.
   await p.locator(".modelos-cartao").filter({ hasText: "Só neste computador" }).click();
-  assert.equal(await partilhar(), "Anúncio de curso");
-  assert.deepEqual(pc.falso.partilhados, [{ nome: "Com frase", uso: "Anúncio de curso", novaDe: null }, { nome: "Com frase", uso: "Anúncio de curso", novaDe: "h1" }]);
+  await botao(p, "Partilhar com a equipa…").click();
+  const campo = janela(p).getByLabel("Para que serve (opcional)");
+  assert.equal(await campo.inputValue(), "");
+  soltar();
+  await p.waitForFunction(() => [...document.querySelectorAll("dialog input")].some((x) => x.value === "Anúncio de curso"));
+  await janela(p).getByLabel("Este modelo pode ser visto por quem tiver o link").check();
+  await janela(p).getByRole("button", { name: "Partilhar com a equipa", exact: true }).click();
+  await ha(p, "Partilhado com a equipa: «Com frase».");
+  assert.equal(pc.falso.equipa.find((x) => x.nome === "Com frase").uso, "Anúncio de curso", "a frase da equipa perdeu-se");
+  assert.deepEqual(pc.falso.partilhados, [{ nome: "Com frase", uso: "Anúncio de curso", novaDe: null }, { nome: "Com frase", uso: null, novaDe: "h1" }]);
 }, { antes: trabalhoDaFoto });
 
 funcao("fechar o programa a meio de começar não estraga o modelo", async (p, pc) => {
@@ -642,6 +664,40 @@ funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seg
   await p.locator(".modelos-folha img").nth(1).waitFor({ timeout: 60_000 });
   await guardado(p);
   assert.deepEqual(await cor(noConjunto(pc).filter((t) => t.dados.titulo === "Primeira")), ["#222222", "#222222", "#222222"]);
+});
+
+funcao("o que se escreve enquanto se exporta ou se sai não se perde nem se mistura", async (p, pc) => {
+  const estado = () => p.locator(".modelos [role=status]").first().textContent();
+  await comecar(p, "Só texto", ["Story", "Post"], "Peça");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  const [pedir, trocar, preparar] = ["modelos_pedir", "modelos_trocar", "modelos_preparar"].map((c) => pc.COMANDOS[c]);
+  const ordem = [];
+  pc.COMANDOS.modelos_pedir = async (a) => { if (a.pedido.pedido !== "exportar") return pedir(a); await new Promise((r) => setTimeout(r, 900)); const r = await pedir(a); ordem.push("exportou"); return r; };
+  pc.COMANDOS.modelos_trocar = (a) => { ordem.push("mudou"); return trocar(a); };
+  await botao(p, "Exportar todas").click();
+  await p.waitForTimeout(300);
+  await p.getByLabel("Título").fill("Escrito a meio");
+  await p.getByLabel("Título").blur();
+  await ha(p, "Saida");
+  await guardado(p);
+  assert.deepEqual(ordem, ["exportou", "exportou", "mudou"]);
+  // Acabado de escrever ainda não está guardado, e não se diz que está.
+  await p.getByLabel("Título").fill("Acabado de escrever");
+  assert.equal(await estado(), "Por gravar");
+  await guardado(p);
+  // Escreve-se noutro campo com «Outras peças» já à espera.
+  pc.COMANDOS.modelos_preparar = async (a) => { await new Promise((r) => setTimeout(r, 500)); return preparar(a); };
+  await p.getByLabel("Título").fill("Ao sair");
+  await botao(p, "Outras peças").click();
+  await p.waitForTimeout(700);
+  await p.locator(".modelos-campos").getByRole("button", { name: "#17171C" }).first().click();
+  await cartao(p, "Peça").waitFor();
+  for (const t of noConjunto(pc)) {
+    const c = (await camadas(t.caminho)).camadas;
+    assert.ok(JSON.stringify(c).includes("Ao sair"), t.dados.conjunto.medida);
+    assert.equal(c.find((x) => x.nome === "Fundo" && x.tipo === "forma").cor.toLowerCase(), "#17171c", t.dados.conjunto.medida);
+  }
 });
 
 funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gravar há saída", async (p, pc) => {

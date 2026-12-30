@@ -11,7 +11,7 @@ import { EscolherCor } from "../foto/campos";
 import { IMAGENS } from "../foto/Editor";
 import { MEDIDAS } from "../foto/medidas";
 import { fraseDoAviso, Miniatura, useAbrirNoEditor, useCoresDaMarca, useTextos } from "./comum";
-import { falhouAoSair, gravou, largarMudancas, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
+import { escreveu, mandou, falhouAoSair, gravou, largarMudancas, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
@@ -63,7 +63,7 @@ function UmConjunto() {
   return (
     <div className="ecra modelos">
       <Cabecalho titulo={e.titulo} sobre={t("md.v.nota")}>
-        <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : e.porGravar ? "md.v.por_gravar" : "md.v.guardado")}</span>
+        <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : e.porGravar || e.aEscrever ? "md.v.por_gravar" : "md.v.guardado")}</span>
         {/* Sem tirar o cursor do campo: sair dele mandava gravar outra vez, e o carregar perdia-se. */}
         {e.porGravar > 0 && <Botao disabled={e.aFazer} onMouseDown={(x) => x.preventDefault()} onClick={() => { setErro(null); largarMudancas(); }}>{t("md.v.largar")}</Botao>}
         <Botao onClick={() => void fecharConjunto()}>{t("md.v.outras")}</Botao>
@@ -124,7 +124,7 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
     if (relogio.current) clearTimeout(relogio.current);
     const p = porIr.current;
     porIr.current = null;
-    if (!p) return;
+    if (!p) return mandou(ja);
     ultimo.current = p;
     // Só o último que se mandou devolve o campo ao que está gravado: um mais antigo a chegar apagava o que se escreveu depois.
     // Se falhou, o que se escreveu fica no campo, e volta a mandar-se antes de sair, exportar ou juntar uma medida.
@@ -133,13 +133,15 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
       if (certo) { setVivo(null); gravou(ja); return; }
       if (saiu.current) return falhouAoSair();
       porIr.current = p;
-      naoGravou(ja, () => { porIr.current = null; setVivo(null); });
+      naoGravou(ja, () => { porIr.current = null; mandou(ja); setVivo(null); });
     });
+    mandou(ja); // só depois de se pedir a gravação: pelo meio não se diz «Guardado»
   }, []);
   useEffect(() => { saiu.current = false; porMandar.add(ja); return () => { saiu.current = true; porMandar.delete(ja); ja(); gravou(ja); }; }, [ja]);
   const mudar = (v: T) => {
     setVivo(v);
     porIr.current = { v };
+    escreveu(ja);
     if (relogio.current) clearTimeout(relogio.current);
     relogio.current = setTimeout(ja, 800);
   };
@@ -179,7 +181,7 @@ function Exportar() {
     setPasta(onde);
     if (!(await tudoGravado())) return;
     const nome = (m: IdDaMedida) => `${onde.replace(/[\\/]+$/, "")}/${nomeDeFicheiro(`${e.titulo} ${medida(m).nome}`)}.${e.ferramenta === "foto" ? "jpg" : "png"}`;
-    setFeito(await exportarTodas(nome, sobrepor, aceite));
+    setFeito(await exportarTodas(nome, sobrepor, aceite ? aMais : []));
   }
   const escolher = async () => {
     const onde = (await testeGanchos()).exportar ?? (await open({ directory: true }));

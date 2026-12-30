@@ -29,15 +29,27 @@ const PASTA_DOS_MODELOS: &str = "Modelos";
 const MAIOR_FICHA: u64 = 4 << 20;
 const MAIOR_DOCUMENTO: u64 = if cfg!(test) { 1000 } else { 2 << 30 };
 
+const SEM_PERMISSAO: &str = "sem_permissao_no_hub";
+
 impl From<descargas::Erro> for Erro {
     fn from(e: descargas::Erro) -> Self {
-        Self::novo(e.codigo, e.detalhe)
+        // À parte de «o Windows não deixou mexer no ficheiro», que tem o mesmo código.
+        Self::novo(if e.codigo == "sem_permissao" { SEM_PERMISSAO } else { e.codigo }, e.detalhe)
     }
 }
 
 /// Uma frase do Hub ou do Drive: já vem em português e vai tal e qual.
 fn do_hub(frase: String) -> Erro {
-    Erro::novo("hub", frase)
+    // As frases de `cliente.rs`: sem ligação e sem sessão resolvem-se de outra maneira, e o ecrã di-lo na língua da pessoa.
+    let comeca = |v: &[&str]| v.iter().any(|c| frase.starts_with(c));
+    let codigo = if comeca(&["Sem ligação ao Hub", "O Hub demorou", "A ligação ao Hub caiu"]) {
+        "sem_rede"
+    } else if comeca(&["A sessão do Hub", "Entra primeiro"]) {
+        "sem_sessao"
+    } else {
+        "hub"
+    };
+    Erro::novo(codigo, frase)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -257,7 +269,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     let marca = dados["marca"].as_str().unwrap_or_default().to_owned();
     validar_codigo(&marca).map_err(|e| Erro::novo("sem_marca", e))?;
     if !permissoes(hub).await?.partilhar {
-        return Err(Erro::novo("sem_permissao", ""));
+        return Err(Erro::novo(SEM_PERMISSAO, ""));
     }
     #[derive(Deserialize)]
     struct Marca {
@@ -306,6 +318,11 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         _ => format!("drive_file_id=eq.{}", no_drive.file_id),
     };
     let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
+    // Se o nome não se mudou aqui, vale o que lá está: alguém pode tê-lo mudado depois de se fazer esta versão.
+    if let Some(agora) = la.first().and_then(|l| l["nome"].as_str()).filter(|_| dados["equipa"]["nome"] == nome) {
+        corpo["nome"] = json!(agora);
+        dados["nome"] = json!(agora);
+    }
     let ja_chegou = la.into_iter().next().filter(|l| l["drive_file_id"] == no_drive.file_id);
     let id = match (ja_chegou, da_equipa) {
         // Fica no Hub o nome e a frase que a pessoa acabou de mandar, como quando se muda o nome.
@@ -328,7 +345,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
             hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone())
         }
     };
-    dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id });
+    dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id, "nome": dados["nome"] });
     trabalhos::escrever_dados(&modelo, &dados)?;
     a_parte(move || {
         // O ficheiro é o mesmo: passa para o sítio dos da equipa em vez de se descarregar.

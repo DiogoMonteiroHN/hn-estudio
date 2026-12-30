@@ -254,7 +254,7 @@ async fn sem_permissao_ou_sem_marca_nada_sobe() {
     let (hub, f) = hub_a_fingir(AFingir { sem_permissao: true, ..Default::default() }).await;
     let p = Pasta::nova();
     let m = p.modelo("Story", "documento", json!({}));
-    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "sem_permissao");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "sem_permissao_no_hub");
     let s = p.modelo("Sem marca", "documento", json!({ "marca": null }));
     assert_eq!(partilhar(&hub, None, "s", s.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "sem_marca");
     assert!(m.exists() && s.exists());
@@ -280,6 +280,31 @@ async fn uma_versao_nova_muda_a_mesma_linha_e_nunca_por_cima_da_de_outra_pessoa(
 }
 
 #[tokio::test]
+async fn uma_versao_nova_nao_repoe_o_nome_que_outra_pessoa_mudou() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    f.linhas.lock().unwrap().push(json!({ "id": LINHA, "marca_codigo": "marca_um", "nome": "Story Julho", "drive_file_id": "velho", "uso": "Curso" }));
+    let p = Pasta::nova();
+    let versao = |ficheiro: &str| json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": ficheiro, "nome": "Story verão" } });
+    let t = partilhar(&hub, None, "s", p.modelo("Story verão", "dois", versao("velho")), None, p.equipa()).await.unwrap();
+    assert_eq!((&f.linhas.lock().unwrap()[0]["nome"], &t.dados["nome"]), (&json!("Story Julho"), &json!("Story Julho")));
+    // Mudado aqui de propósito: é esse que fica.
+    let agora = f.linhas.lock().unwrap()[0]["drive_file_id"].as_str().unwrap().to_owned();
+    partilhar(&hub, None, "s", p.modelo("Story Outono", "três", versao(&agora)), None, p.equipa()).await.unwrap();
+    assert_eq!(f.linhas.lock().unwrap()[0]["nome"], "Story Outono");
+}
+
+#[tokio::test]
+async fn sem_ligacao_e_sem_sessao_nao_sao_culpa_do_hub() {
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    let hub = ClienteDoHub::de_teste("http://127.0.0.1:9");
+    assert_eq!(partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap_err().codigo, "sem_rede");
+    assert_eq!(do_hub(crate::hub::cliente::explicar_erro(401, "")).codigo, "sem_sessao");
+    let e = do_hub(crate::hub::cliente::explicar_erro(400, r#"{"message":"A marca não existe."}"#));
+    assert_eq!((e.codigo.as_str(), e.detalhe.as_str()), ("hub", "A marca não existe."));
+}
+
+#[tokio::test]
 async fn retirar_e_mudar_o_nome_so_tocam_na_linha_que_se_ve() {
     let (hub, f) = hub_a_fingir(AFingir::default()).await;
     f.linhas.lock().unwrap().push(json!({ "id": LINHA, "marca_codigo": "marca_um", "nome": "Story", "drive_file_id": "d1" }));
@@ -300,7 +325,7 @@ async fn retirar_e_mudar_o_nome_so_tocam_na_linha_que_se_ve() {
 async fn sem_acesso_nao_se_diz_que_nao_ha_modelos() {
     let p = Pasta::nova();
     let (hub, _) = hub_a_fingir(AFingir { sem_acesso: true, ..Default::default() }).await;
-    assert_eq!(listar(&hub, &p.equipa()).await.unwrap_err().codigo, "sem_permissao");
+    assert_eq!(listar(&hub, &p.equipa()).await.unwrap_err().codigo, "sem_permissao_no_hub");
     let (hub, _) = hub_a_fingir(AFingir::default()).await;
     assert!(listar(&hub, &p.equipa()).await.unwrap().is_empty());
 }

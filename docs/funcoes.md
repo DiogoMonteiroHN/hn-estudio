@@ -827,6 +827,8 @@ parte (`npm test`).
 | Partilhar com a equipa: diz antes que quem tiver o link abre o ficheiro; versão nova; retirar | navegador, testes |
 | Partilha que falha a meio: repetir não sobe nem regista duas vezes | testes |
 | Versão da equipa mudada por outra pessoa entretanto: não se escreve por cima | testes |
+| Nome ou frase mudados pela equipa entretanto: a versão nova não os repõe, a não ser que se mudem aqui | navegador (a frase), testes (o nome) |
+| Escrever a meio de exportar ou de sair: as imagens saem todas com o mesmo texto, e o que se escreveu grava-se | navegador |
 | Sem sessão, sem permissão, disco ou Hub que não respondem: cada um com a sua frase | navegador, testes |
 | O programa fecha a meio de começar um trabalho: o modelo fica igual, byte a byte | navegador (motor da Foto), testes (Foto) |
 | Se uma medida não se grava, nenhuma muda: os ficheiros ficam iguais, byte a byte. O que não se consegue gravar diz «Por gravar» e não deixa exportar; «Largar a mudança» devolve o campo ao que está nos ficheiros | navegador |
@@ -836,6 +838,6 @@ parte (`npm test`).
 **Não testado:** partilhar com o Hub e o Drive verdadeiros (a primeira partilha é do Diogo, com um modelo de teste); leitor de ecrã; as
 traduções lidas por quem fala cada língua.
 
-**Limites:** se o computador se desligar no instante em que as medidas se trocam, umas podem ficar novas e outras velhas; o ecrã diz que
+**Limites:** fechar o programa enquanto o ecrã diz «Por gravar» ou que está a gravar perde o que se acabou de escrever. Se o computador se desligar no instante em que as medidas se trocam, umas podem ficar novas e outras velhas; o ecrã diz que
 estão diferentes e os originais ficam na pasta `.a-mudar-…`, ao lado dos trabalhos. Uma faixa de cor de lado a lado
 mantém a largura na medida deitada, não se estica até às pontas. Um desenho do Vetor com mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.
