@@ -94,10 +94,20 @@ function computador() {
     modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir({ ...pedido, soLer: true })).v; },
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
-    modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
-    modelos_copias_guardar: ({ caminhos }) => { for (const c of caminhos.flatMap((x) => [x, doLado(x)])) writeFileSync(`${c}.copia`, readFileSync(c)); falso.aMeio = caminhos; },
-    modelos_copias_repor: ({ escritos }) => { for (const c of escritos.flatMap((x) => [x.caminho, doLado(x.caminho)])) renameSync(`${c}.copia`, c); COMANDOS.modelos_copias_largar(); },
-    modelos_copias_largar: () => { for (const c of falso.aMeio.flatMap((x) => [x, doLado(x)])) rmSync(`${c}.copia`, { force: true }); falso.aMeio = []; },
+    modelos_gravar: async ({ ferramenta, titulo, dados }) => { const c = livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
+    modelos_preparar: async ({ ferramenta, vez, caminho, dados }) => {
+      const d = path.join(pastaDe(ferramenta), `.a-mudar-${vez}`), c = path.join(d, path.basename(caminho));
+      mkdirSync(d, { recursive: true });
+      await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true });
+      escrever(c, dados);
+    },
+    modelos_trocar: ({ ferramenta, vez, trabalhos }) => {
+      const d = path.join(pastaDe(ferramenta), `.a-mudar-${vez}`);
+      if (trabalhos.some((t) => ler(t.caminho).mexido_ms !== t.mexido_ms)) throw { codigo: "mudou_entretanto", detalhe: "" };
+      for (const { caminho: c } of trabalhos) for (const x of [c, doLado(c)]) renameSync(path.join(d, path.basename(x)), x);
+      rmSync(d, { recursive: true, force: true });
+      return trabalhos.map((t) => ler(t.caminho));
+    },
     modelos_lista: () => { if (falso.erroDosMeus) throw { codigo: "outro", detalhe: falso.erroDosMeus }; return listar(modelos, ["hnfoto", "hnvetor"]); },
     modelos_guardar: ({ ferramenta, trabalho, nome, dados }) => copiar(trabalho, livre(modelos, nome, EXT[ferramenta]), dados),
     modelos_nova_versao: ({ trabalho, modelo, dados }) => { const v = ler(modelo).dados; copiar(modelo, path.join(modelos, "Anteriores", `${path.parse(modelo).name} v${v.versao}${path.extname(modelo)}`), v); return copiar(trabalho, modelo, dados); },
@@ -609,8 +619,8 @@ funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seg
   await guardado(p);
   assert.deepEqual(await cor(noConjunto(pc)), ["#1f55e0", "#1f55e0", "#1f55e0"]);
   // A gravação falha: não se exporta, e à segunda vai a cor nova.
-  const gravar = pc.COMANDOS.modelos_gravar;
-  pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  const gravar = pc.COMANDOS.modelos_preparar;
+  pc.COMANDOS.modelos_preparar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
   await campo().fill("#0a7a3c");
   await botao(p, "Exportar todas").click();
   await ha(p, "Não consegui: disco cheio");
@@ -618,13 +628,13 @@ funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seg
   assert.deepEqual(existsSync(pc.falso.exportar) ? readdirSync(pc.falso.exportar) : [], []);
   assert.equal(await p.getByText("Exportado").count(), 0);
   await ha(p, "Por gravar");
-  pc.COMANDOS.modelos_gravar = gravar;
+  pc.COMANDOS.modelos_preparar = gravar;
   await botao(p, "Exportar todas").click();
   await ha(p, "Saida");
   await guardado(p);
   assert.deepEqual(await cor(noConjunto(pc)), ["#0a7a3c", "#0a7a3c", "#0a7a3c"]);
   // Começa-se outra a meio de gravar esta.
-  pc.COMANDOS.modelos_gravar = async (a) => { await new Promise((r) => setTimeout(r, 400)); return gravar(a); };
+  pc.COMANDOS.modelos_preparar = async (a) => { await new Promise((r) => setTimeout(r, 400)); return gravar(a); };
   await campo().fill("#222222");
   await botao(p, "Modelos").click();
   await comecar(p, "Só texto", ["Story", "Post"], "Segunda");
@@ -656,12 +666,12 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   await botao(p, "Largar a mudança").click();
   await guardado(p);
   // Só uma medida falha: a outra volta ao que era, e não ficam diferentes.
-  const gravar = pc.COMANDOS.modelos_gravar;
+  const gravar = pc.COMANDOS.modelos_preparar;
   const titulos = async () => { const v = []; for (const x of noConjunto(pc)) v.push(JSON.stringify((await camadas(x.caminho)).camadas).includes("Depois de entregar")); return v; };
   let gravadas = 0;
   const bytes = () => noConjunto(pc).map((x) => `${path.basename(x.caminho)} ${crc32(readFileSync(x.caminho))} ${crc32(JSON.stringify(x.dados))}`).sort();
   const eram = bytes();
-  pc.COMANDOS.modelos_gravar = (a) => { if (a.dados.conjunto.medida === "post") throw { codigo: "outro", detalhe: "ficheiro preso" }; gravadas++; return gravar(a); };
+  pc.COMANDOS.modelos_preparar = (a) => { if (a.dados.conjunto.medida === "post") throw { codigo: "outro", detalhe: "ficheiro preso" }; gravadas++; return gravar(a); };
   await p.getByLabel("Título").fill("Só numa");
   await ha(p, "Não consegui: ficheiro preso");
   await p.waitForTimeout(300);
@@ -669,11 +679,11 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   await p.waitForTimeout(1500);
   assert.ok(gravadas >= 1, "o story chegou a gravar-se");
   assert.deepEqual(bytes(), eram, "os ficheiros não voltaram ao que eram");
-  assert.ok(!readdirSync(pc.pastaDe("foto")).some((x) => x.endsWith(".copia")), "ficaram cópias para trás");
+  assert.ok(!readdirSync(pc.pastaDe("foto")).some((x) => x.startsWith(".a-mudar")), "ficaram cópias para trás");
   assert.deepEqual(await titulos(), [true, true]);
   await botao(p, "Largar a mudança").click();
   await guardado(p);
-  pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  pc.COMANDOS.modelos_preparar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
   // Sem sair do campo: grava-se sozinho, falha, e o primeiro carregar no botão chega.
   await p.getByLabel("Título").fill("Não se grava");
   await ha(p, "Não consegui: disco cheio");

@@ -10,7 +10,7 @@ import { motor as motorDoVetor } from "../vetor/motor";
 import { largarSe as largarDoVetor } from "../vetor/trabalho";
 import { DE_FABRICA } from "./deFabrica";
 import type { AvisoDaMedida } from "./medir";
-import { copias, gravar, naMesa, paraDataUrl, type Mesa } from "./mesa";
+import { gravar, naMesa, paraDataUrl, preparar, trocar, type Mesa } from "./mesa";
 import { avisosDe, folhaDa, paraMedir, textosQueNaoCabem } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, IdDaMedida, Modelo, ParteDoModelo, TrabalhoDoConjunto } from "./tipos";
 
@@ -59,9 +59,12 @@ export async function conjuntos(): Promise<TrabalhoDoConjunto[][]> {
   return [...por.values()].sort((a, b) => ultima(b) - ultima(a)).map(porOrdem);
 }
 
-async function gravarMedida(m: Mesa, f: Ferramenta, caminho: string | null, titulo: string, aberto: Aberto, conjunto: Conjunto, resto: Record<string, unknown>) {
+async function fichaDe(m: Mesa, titulo: string, aberto: Aberto, conjunto: Conjunto, resto: Record<string, unknown>) {
   const miniatura = paraDataUrl(await m.imagem(MINIATURA));
-  return gravar(f, caminho, titulo, { ...resto, titulo, largura: aberto.largura, altura: aberto.altura, miniatura, conjunto });
+  return { ...resto, titulo, largura: aberto.largura, altura: aberto.altura, miniatura, conjunto } as unknown as NonNullable<TrabalhoDoConjunto["dados"]>;
+}
+async function gravarNova(m: Mesa, f: Ferramenta, titulo: string, aberto: Aberto, conjunto: Conjunto, resto: Record<string, unknown>) {
+  return gravar(f, titulo, await fichaDe(m, titulo, aberto, conjunto, resto));
 }
 
 export interface Comeco {
@@ -93,7 +96,7 @@ export function comecarDoModelo({ modelo, medidas, titulo, peca, medidaDaPeca, t
       const aberto = await m.prender(partes);
       const conjunto: Conjunto = { id, titulo, ferramenta: f, medida, marca: ficha.marca, partes, antes, modelo: { nome: modelo.nome, versao: ficha.versao, caminho: modelo.caminho, equipa: modelo.equipa && { id: modelo.equipa.id, ficheiro: modelo.equipa.ficheiro } } };
       // A peça do Hub só fica no trabalho da medida dela: há um por peça, e é esse que se entrega.
-      feitos.push(await gravarMedida(m, f, null, titulo, aberto, conjunto, { origem: null, ...(f === "foto" && { peca: medida === medidaDaPeca ? peca : null, entrega: null }) }));
+      feitos.push(await gravarNova(m, f, titulo, aberto, conjunto, { origem: null, ...(f === "foto" && { peca: medida === medidaDaPeca ? peca : null, entrega: null }) }));
     };
     // A da peça primeiro: é a que se entrega, e sem ela não se começa.
     for (const medida of ORDEM.filter((x) => medidas.includes(x)).sort((a, b) => Number(b === medidaDaPeca) - Number(a === medidaDaPeca))) {
@@ -127,6 +130,10 @@ async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
   }
 }
 
+const lerMedida = (f: Ferramenta, trabalho: TrabalhoDoConjunto): Promise<MedidaAberta> =>
+  naMesa(f, async (m) => { const aberto = await m.abrir(trabalho.caminho); return ver(m, await doDisco(f, trabalho), aberto); })
+    .catch((x) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: paraErro(x) }));
+
 /** Uma medida que não abre diz porquê no sítio dela, e as outras vêem-se na mesma. */
 export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMotor | null = null): Promise<unknown> {
   const c = conjuntoDe(trabalhos[0]);
@@ -138,11 +145,7 @@ export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMot
     await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
     for (const { trabalho } of e.medidas) {
       if (e.id !== c.id) return;
-      try {
-        por(c.id, trabalho.caminho, await naMesa(c.ferramenta, async (m) => { const aberto = await m.abrir(trabalho.caminho); return ver(m, await doDisco(c.ferramenta, trabalho), aberto); }));
-      } catch (x) {
-        por(c.id, trabalho.caminho, { trabalho, aberto: null, imagem: null, avisos: [], erro: paraErro(x) });
-      }
+      por(c.id, trabalho.caminho, await lerMedida(c.ferramenta, trabalho));
     }
   }));
 }
@@ -178,12 +181,12 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
       const falta = aVista.find((c) => !caminhos.includes(c));
       if (falta || !caminhos.length) throw paraErro({ codigo: "ficheiro_nao_encontrado", detalhe: falta ?? "" });
       await largar(ferramenta, caminhos);
-      await copias.guardar(ferramenta, caminhos);
-      const escritos: { caminho: string; mexido_ms: number }[] = [];
+      const vez = crypto.randomUUID();
       const feitas: MedidaAberta[] = [];
+      const aTrocar: { caminho: string; mexido_ms: number }[] = [];
       try {
-        // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
         for (const t of medidas) feitas.push(await naMesa(ferramenta, async (m) => {
+          // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
           const antes = await doDisco(ferramenta, t);
           const c = conjuntoDe(antes);
           const parte = c.partes[n];
@@ -192,17 +195,22 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           const aberto = await f(m, parte);
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
           const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
-          const gravado = await gravarMedida(m, ferramenta, t.caminho, titulo, aberto, conjunto, antes.dados ?? {});
-          escritos.push({ caminho: t.caminho, mexido_ms: gravado.mexido_ms });
-          return ver(m, gravado, aberto);
+          const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});
+          await preparar(ferramenta, vez, t.caminho, dados);
+          aTrocar.push({ caminho: t.caminho, mexido_ms: antes.mexido_ms });
+          return ver(m, { ...antes, dados }, aberto);
         }));
-        await copias.largar(ferramenta);
       } catch (x) {
-        await copias.repor(ferramenta, escritos);
+        await trocar(ferramenta, vez, []).catch(() => undefined);
         throw x;
       }
-      // Só se mostram depois de estarem todas: até lá ainda se pode voltar atrás.
-      for (const m of feitas) por(id, m.trabalho.caminho, m);
+      // Até aqui nenhum ficheiro mudou.
+      const trocados = await trocar(ferramenta, vez, aTrocar).catch(async (x) => {
+        // Se nem voltar atrás se conseguiu, o ecrã mostra o que ficou nos ficheiros, e o campo diz que estão diferentes.
+        for (const t of medidas) por(id, t.caminho, await lerMedida(ferramenta, t));
+        throw x;
+      });
+      for (const m of feitas) por(id, m.trabalho.caminho, { ...m, trabalho: trocados.find((t) => t.caminho === m.trabalho.caminho) ?? m.trabalho });
     } catch (x) {
       ultimaFalha = { id, erro: paraErro(x) };
       throw x;
@@ -230,7 +238,7 @@ export async function juntarMedida(medida: IdDaMedida): Promise<boolean> {
       const antes = { largura: origem.largura, altura: origem.altura, partes: paraMedir(origem.partes, c.partes, origem) };
       const aberto = await m.passarPara(c.partes, para);
       const dados = { ...ficha.dados, ...(ferramenta === "foto" && { peca: null, entrega: null }) };
-      return ver(m, await gravarMedida(m, ferramenta, null, titulo, aberto, { ...c, medida, antes }, dados), aberto);
+      return ver(m, await gravarNova(m, ferramenta, titulo, aberto, { ...c, medida, antes }, dados), aberto);
     });
     if (e.id === id) mudar({ medidas: [...e.medidas, nova].sort((a, b) => ORDEM.indexOf(conjuntoDe(a.trabalho).medida) - ORDEM.indexOf(conjuntoDe(b.trabalho).medida)) });
     return true;

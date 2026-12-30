@@ -48,18 +48,15 @@ export function naMesa<T>(ferramenta: Ferramenta, f: (m: Mesa) => Promise<T>): P
   return r;
 }
 
-export const gravar = (ferramenta: Ferramenta, caminho: string | null, titulo: string, dados: unknown) =>
-  invoke<TrabalhoDoConjunto>("modelos_gravar", { ferramenta, caminho, titulo, dados }).catch((e) => { throw paraErro(e); });
+export const gravar = (ferramenta: Ferramenta, titulo: string, dados: unknown) =>
+  invoke<TrabalhoDoConjunto>("modelos_gravar", { ferramenta, titulo, dados }).catch((e) => { throw paraErro(e); });
 
-const chamar = (comando: string, args: Record<string, unknown>) => invoke<void>(comando, args).catch((e) => { throw paraErro(e); });
-/** Uma cópia de cada trabalho antes de se mudarem todos, para os pôr tal como estavam se algum falhar. */
-export const copias = {
-  guardar: (ferramenta: Ferramenta, caminhos: string[]) => chamar("modelos_copias_guardar", { ferramenta, caminhos }),
-  /** Só o que se escreveu, e só se ninguém lá mexeu depois. */
-  repor: (ferramenta: Ferramenta, escritos: { caminho: string; mexido_ms: number }[]) => chamar("modelos_copias_repor", { ferramenta, escritos }),
-  /** Dá a mudança por feita. */
-  largar: (ferramenta: Ferramenta) => chamar("modelos_copias_largar", { ferramenta }),
-};
+/** Grava ao lado a versão nova do que está aberto: o trabalho só muda em `trocar`. `vez` junta as que se trocam ao mesmo tempo. */
+export const preparar = (ferramenta: Ferramenta, vez: string, caminho: string, dados: unknown) =>
+  invoke<void>("modelos_preparar", { ferramenta, vez, caminho, dados }).catch((e) => { throw paraErro(e); });
+/** Põe todas no lugar, ou nenhuma. Lista vazia: deita fora o que se preparou. */
+export const trocar = (ferramenta: Ferramenta, vez: string, trabalhos: { caminho: string; mexido_ms: number }[]) =>
+  invoke<TrabalhoDoConjunto[]>("modelos_trocar", { ferramenta, vez, trabalhos }).catch((e) => { throw paraErro(e); });
 
 export function paraDataUrl(i: Imagem, tipo = "image/jpeg"): string {
   const c = Object.assign(document.createElement("canvas"), { width: i.largura, height: i.altura });

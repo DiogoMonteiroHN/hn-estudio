@@ -38,7 +38,6 @@ pub fn run() {
         .manage(modelos::MotoresDosModelos::default())
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
-            modelos::recuperar(app.handle()); // antes do ecrã: desfaz uma mudança que tenha ficado a meio
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             camadas::arrancar(app.handle());
             corte::sitios::arrancar(app.handle());
@@ -155,9 +154,8 @@ pub fn run() {
             modelos::modelos_pixeis,
             modelos::modelos_largar,
             modelos::modelos_gravar,
-            modelos::modelos_copias_guardar,
-            modelos::modelos_copias_repor,
-            modelos::modelos_copias_largar,
+            modelos::modelos_preparar,
+            modelos::modelos_trocar,
             modelos::modelos_lista,
             modelos::modelos_guardar,
             modelos::modelos_nova_versao,
