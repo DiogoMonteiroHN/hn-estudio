@@ -760,3 +760,40 @@ e abriu-se o módulo em claro e escuro, sem entrar no Hub. **Ninguém o usou ain
 
 - O branco sobre o cor-de-rosa dos botões principais tem 4,44 de contraste, e a regra pede 4,5. É o botão comum a todos os
   módulos e não se mudou aqui.
+
+## Módulo Biblioteca (30/12/2026)
+
+Uma linha por função. **Resultado:** `passou` = usada no ecrã, no Chromium em Linux, com um Hub, um Drive, pastas e ficheiros
+inventados, e o resultado conferido (`node e2e/biblioteca-navegador.mjs`); `testes` = a parte do computador contra um Hub e um Drive
+a fingir (`cargo test --lib hub::biblioteca`). **Ninguém a usou ainda com uma conta no Hub verdadeiro, nem em Windows.**
+
+| Função | Resultado |
+|---|---|
+| Abrir a Biblioteca a partir do Início; entrar com a conta do Hub; entrar outra vez quando a sessão acaba | passou |
+| Sem acesso ao Marketing, Drive desligado no Hub, sem pasta configurada, sem ligação, erro do Hub: cada um com a sua frase | passou, testes |
+| Entrar nas pastas, voltar pelo caminho, voltar à mesma pasta depois de sair do módulo | passou |
+| Pasta vazia, pasta que saiu do Drive, lista cheia (100): não se confundem | passou, testes |
+| Ler outra vez do Hub; uma falha não apaga o que se via | passou |
+| Procurar pelo nome, filtrar por tipo, ordenar por nome, data, tamanho ou tipo | passou, testes |
+| Procurar nas subpastas, com andamento e parar; as que não se leram ditas uma a uma | passou, testes |
+| Pasta com 300 ficheiros: 120 de cada vez, até 4 miniaturas ao mesmo tempo, só as que se vêem | passou |
+| Miniaturas; a que falha diz o motivo e deixa tentar | passou, testes |
+| Ficha do ficheiro: imagem grande, tipo, tamanho, datas, pasta | passou |
+| Descarregar um, vários, uma pasta ou uma mistura, sem pedir duas vezes o mesmo | passou, testes |
+| Escolher a pasta na janela do Windows | não testado |
+| Ficheiros que já existem: outro nome, deixar, substituir ou cancelar | passou, testes |
+| Andamento, parar, descarregar os que faltam nos mesmos sítios, continuar noutro módulo | passou, testes |
+| Falha a meio, disco cheio, ficheiro não partilhado, documento do Google | passou, testes |
+| Abrir na Foto e no Vetor: a cópia chega ao módulo; o que ele recusa diz-se na Biblioteca | passou até o módulo receber o pedido; com o motor verdadeiro por provar |
+| Pôr uma imagem no trabalho aberto da Foto ou do Vetor | por provar com o motor verdadeiro |
+| Vídeo e som: juntar ao projecto aberto ou começar um novo | passou até ao pedido de importação; a importação não testada daqui |
+| A cópia fica em `Documentos/HN Estúdio/Biblioteca`; o original nunca se altera | testes (não há nenhum pedido de escrita ao Drive) |
+| Ver no Drive e abrir no Hub | endereço conferido; abrir o navegador não testado |
+| Só com o teclado; regras WCAG 2.1 AA com o axe | passou, com a excepção do botão comum dita nas Marcas |
+| Leitor de ecrã verdadeiro (Narrador, NVDA) | não testado |
+| Claro e escuro; cinco línguas a 1100 × 700 sem nada cortado | passou; as traduções não foram revistas por quem fala as línguas |
+
+**Limites que vêm do Hub**, e que o ecrã diz a quem o usa:
+- Cada lista traz no máximo 100 ficheiros e 100 pastas, e não diz se há mais.
+- O que foi posto directamente no Drive, sem passar pelo Hub, não aparece.
+- Um ficheiro sem partilha por ligação não se descarrega nem se abre.

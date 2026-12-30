@@ -36,6 +36,8 @@ const ouvir = (f: () => void) => {
   ouvintes.add(f);
   return () => void ouvintes.delete(f);
 };
+/** Enquanto lê uns, não aceita outros. */
+export const aImportar = (id: string) => !!ver(id).aLer;
 export const useImportacao = (id: string) => useSyncExternalStore(ouvir, () => ver(id));
 
 export async function importarBrutos(projecto: Projecto, caminho: string, lista: string[]) {
