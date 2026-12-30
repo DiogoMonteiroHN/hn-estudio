@@ -480,6 +480,11 @@ async function trabalhoDificil(pc) {
   await f(["select.rect", { x: 750, y: 1050, width: 200, height: 200, ellipse: true }], ["layer.layerMask.revealSelection", { layer: solta }], ["layer.layerMask.linked", { layer: solta, linked: false }]);
   const aberta = await por("retrato.png", "Aberta", [60, 1200, 200]);
   await f(["layer.layerMask.revealAll", { layer: aberta }]);
+  // Meia transparência e margem esbatida; e uma tapada de todo.
+  const suave = await por("retrato.png", "Suave", [300, 1200, 200]);
+  await f(["layer.layerMask.revealAll", { layer: suave }], ["layer.layerMask.edit", { layer: suave, density: 50, feather: 4 }]);
+  const tapada = await por("retrato.png", "Tapada", [540, 1200, 100]);
+  await f(["select.rect", { x: 500, y: 1160, width: 200, height: 200 }], ["layer.layerMask.revealAll", { layer: tapada }], ["layer.select", { layer: tapada }], ["channel.target", { channel: "mask" }], ["edit.fill", { contents: "color", color: "#000000" }], ["channel.target", { channel: "composite" }], ["select.deselect", {}]);
   const logo = await por("logo.png", "Logótipo", [60, 60, 200]);
   const cartao = await por("retrato.png", "No grupo", [60, 200, 100]);
   await f(["layer.vectorMask.revealAll", { layer: cartao }], ["layer.vectorMask.linked", { layer: cartao, linked: false }]);
@@ -528,17 +533,23 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   };
   await ver(false);
   await p.screenshot({ path: path.join(CAPTURAS, "modelos-dificil.png"), fullPage: true });
-  const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => [t.caminho, de(await camadas(t.caminho), "Aberta").limites])));
+  const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => { const e = await camadas(t.caminho); return [t.caminho, ["Aberta", "Suave", "Tapada"].map((n) => de(e, n).limites)]; })));
   // Duas vezes a mesma: a moldura não cresce de uma para a outra.
-  for (const n of ["Retrato", "No grupo", "Solta", "Aberta", "Aberta"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.equal(await p.getByRole("alert").count(), 0, `trocar ${n}`); }
+  for (const n of ["Retrato", "No grupo", "Solta", "Aberta", "Aberta", "Suave", "Tapada"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.deepEqual(await p.getByRole("alert").allTextContents(), [], `trocar ${n}`); }
   await p.getByRole("textbox", { name: "Título", exact: true }).fill("Julho");
   // Sai-se logo a seguir a escrever: tem de ficar em todas.
   await botao(p, "Outras peças").click();
   await cartao(p, "Difícil em quatro").waitFor();
   await ver(true);
   for (const t of noConjunto(pc)) {
-    const { visto } = de(await camadas(t.caminho), "Aberta");
-    assert.ok(visto && eram.get(t.caminho).every((v, i) => Math.abs(v - visto[i]) <= 2), `${t.dados.conjunto.medida}: a imagem saiu da moldura: ${visto}, e era ${eram.get(t.caminho)}`);
+    const agora = await camadas(t.caminho);
+    ["Aberta", "Suave", "Tapada"].forEach((n, q) => {
+      const { limites } = de(agora, n);
+      const era = eram.get(t.caminho)[q];
+      assert.ok(era.every((v, i) => Math.abs(v - limites[i]) <= 2), `${t.dados.conjunto.medida}, ${n}: a imagem saiu da moldura: ${limites}, e era ${era}`);
+    });
+    const s = de(agora, "Suave");
+    assert.ok(Math.abs(s.mascaraDensidade - 0.5) < 0.01 && s.mascaraEsbater === 4, `perderam-se os acertos da máscara: ${s.mascaraDensidade}, ${s.mascaraEsbater}`);
   }
   for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);
 }, { antes: trabalhoDificil });

@@ -78,18 +78,19 @@ export const mesaDaFoto: Mesa = {
     const [nx, ny, nl, na] = nova.limites;
     const s = Math.max(l / nl, a / na);
     const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
-    // Uma máscara que não esconde o que está à volta deixava a imagem nova sair da moldura: cruza-se com ela.
+    // Uma máscara que não esconde o que está à volta deixava a imagem nova sair da moldura: corta-se a imagem antes de a receber.
     const esconde = !!velha.visto || velha.recortada;
+    const temMascara = velha.mascara !== null;
     const de = { layer: id, to: nova.id };
     const fim = await fazer([
       { id: "edit.transform", params: { layers: [nova.id], matrix } },
-      ...(esconde && velha.mascara !== null ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
-      ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
       ...(esconde ? [] : [
         { id: "select.rect", params: { x: Math.round(x), y: Math.round(y), width: Math.round(l), height: Math.round(a) } },
-        ...(velha.mascara ? [{ id: "select.loadSelection", params: { channel: "mask", layer: id, operation: "intersect" } }] : []),
         { id: "layer.layerMask.revealSelection", params: { layer: nova.id } },
+        ...(temMascara ? [{ id: "layer.smartObjects.rasterize", params: { layer: nova.id } }, { id: "layer.layerMask.apply", params: { layer: nova.id } }] : []),
       ]),
+      ...(temMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
+      ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
       ...(velha.efeitos?.lista.length ? [{ id: "layer.layerStyle.copyLayerStyle", params: { layer: id } }, { id: "layer.layerStyle.pasteLayerStyle", params: { layer: nova.id } }] : []),
       { id: "layer.setProps", params: { layer: nova.id, opacity: velha.opacidade, blend: velha.mistura, fill: velha.enchimento, clipped: velha.recortada } },
       { id: "layer.delete", params: { layer: id } },
