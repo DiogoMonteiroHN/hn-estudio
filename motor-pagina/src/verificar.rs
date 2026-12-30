@@ -18,6 +18,8 @@ pub struct Problema {
     /// Quantas letras ficam de fora, ou estão escritas com a letra em falta.
     pub quantas: u64,
     pub pagina: Option<String>,
+    /// A página-mestra onde está, quando não é numa página: o defeito repete-se em todas as que a usam.
+    pub mestra: Option<String>,
     pub objecto: Option<u64>,
     /// Impede a exportação até alguém o aceitar.
     pub grave: bool,
@@ -32,6 +34,11 @@ fn pagina_de(doc: &Document, id: ItemId) -> Option<String> {
     Some(doc.page_name(doc.first_page_of_spread(si) + pi))
 }
 
+fn mestra_de(doc: &Document, id: ItemId) -> Option<String> {
+    let SpreadRef::Parent(i) = doc.find(id)?.spread else { return None };
+    doc.parents.get(i)?.parent.as_ref().map(|p| p.label())
+}
+
 /// As células com texto por mostrar, também as das tabelas que estão dentro de outras.
 fn cheias(f: &designcraft_compose::FrameText) -> u64 {
     f.tables.iter().flat_map(|t| &t.cells).map(|c| u64::from(c.overset) + c.text.frames.first().map_or(0, cheias)).sum()
@@ -42,13 +49,15 @@ fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
     for h in doc.stories.values() {
         let composta = sessao.cache.get(doc, h.id, None);
         let Some(ultima) = h.frames.last().copied() else { continue };
-        let detalhe: String = h.text.trim_start().chars().filter(|c| !c.is_control()).take(40).collect();
+        // O número de página e os outros sinais do motor não têm desenho: dizem-se com «#».
+        let detalhe: String = h.text.trim_start().chars().map(|c| if ('\u{e000}'..='\u{f8ff}').contains(&c) { '#' } else { c }).filter(|c| !c.is_control()).take(40).collect();
         let base = |quantas: u64, chave: String, grave: bool| Problema {
             codigo: "texto_nao_cabe",
             chave,
             detalhe: detalhe.clone(),
             quantas,
             pagina: pagina_de(doc, ultima),
+            mestra: mestra_de(doc, ultima),
             objecto: Some(ultima.0),
             grave,
         };
@@ -74,7 +83,7 @@ impl Motor {
             let quantas = l["characters"].as_u64().unwrap_or(0);
             if quantas > 0 && (l["missing"] == true || l["styleMissing"] == true) {
                 let nome = format!("{} {}", l["family"].as_str().unwrap_or_default(), l["style"].as_str().unwrap_or_default()).trim().to_string();
-                saida.push(Problema { codigo: "letra_em_falta", chave: format!("letra_em_falta:{nome}"), detalhe: nome, quantas, pagina: None, objecto: None, grave: true });
+                saida.push(Problema { codigo: "letra_em_falta", chave: format!("letra_em_falta:{nome}"), detalhe: nome, quantas, pagina: None, mestra: None, objecto: None, grave: true });
             }
         }
         let st = self.sessao.active().ok_or_else(|| Erro::novo("sem_documento", ""))?;
@@ -83,7 +92,7 @@ impl Motor {
         for (lista, codigo, grave) in [("missing", "imagem_perdida", true), ("modified", "imagem_mudou", false)] {
             for l in ligacoes[lista].as_array().into_iter().flatten() {
                 let nome = l["name"].as_str().unwrap_or_default().to_string();
-                saida.push(Problema { codigo, chave: format!("{codigo}:{nome}"), detalhe: nome, quantas: 1, pagina: None, objecto: None, grave });
+                saida.push(Problema { codigo, chave: format!("{codigo}:{nome}"), detalhe: nome, quantas: 1, pagina: None, mestra: None, objecto: None, grave });
             }
         }
         Ok(saida)

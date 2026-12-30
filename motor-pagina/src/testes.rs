@@ -297,14 +297,14 @@ fn um_idml_diz_primeiro_o_que_se_perde() {
 
 /// Texto justificado com espaço a mais entre letras é o que muda de linha: ao abrir do InDesign diz-se quantos parágrafos são.
 #[test]
-fn o_justificado_e_espacado_conta_se_ao_abrir() {
+fn o_justificado_conta_se_ao_abrir() {
     let pasta = tempfile::tempdir().unwrap();
     let c = pasta.path().join("j.idml");
     let mut m = aberto();
     com_texto(&mut m, [40.0, 50.0, 260.0, 180.0], "Um parágrafo");
     for (justo, quantos) in [(false, 0), (true, 1)] {
         let align = if justo { "leftJustified" } else { "left" };
-        fazer(&mut m, "style.paragraph.edit", json!({"name": designcraft_doc::BASIC_PARAGRAPH, "para": {"align": align, "letterSpaceMax": 0.2}}));
+        fazer(&mut m, "style.paragraph.edit", json!({"name": designcraft_doc::BASIC_PARAGRAPH, "para": {"align": align}}));
         pedir(&mut m, json!({"pedido": "exportar", "caminho": c, "sobrepor": [c]}));
         assert_eq!(Motor::novo(Some(Path::new(LETRAS))).responder(&json!({"pedido": "abrir", "caminho": c})).unwrap().valor["justificados"], quantos);
     }
@@ -525,4 +525,14 @@ fn a_cor_da_celula_so_se_diz_quando_e_a_de_todas() {
     assert_eq!(ler(&mut m)["fundo"], Value::Null);
     fazer(&mut m, "table.setCell", json!({"fill": "[Black]", "stroke": {"color": "[Black]", "weight": 0.5}}));
     assert_eq!(ler(&mut m), json!({"fundo": "[Black]", "traco": "[Black]"}));
+}
+
+#[test]
+fn o_numero_de_pagina_que_nao_cabe_na_mestra_trava_e_diz_se_qual() {
+    let mut m = caderno(0);
+    fazer(&mut m, "frame.create", json!({"spread": {"kind": "parent", "index": 0}, "rect": [20, 370, 60, 374], "content": "text", "text": "\u{e000}"}));
+    let v = m.problemas().unwrap();
+    let p = v.iter().find(|p| p.codigo == "texto_nao_cabe").expect("não avisou");
+    assert!(p.grave && p.pagina.is_none());
+    assert_eq!((p.detalhe.as_str(), p.mestra.is_some()), ("#", true));
 }

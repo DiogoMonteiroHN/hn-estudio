@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 
 use base64::Engine as _;
-use designcraft_doc::{Document, Story};
+use designcraft_doc::Document;
 use designcraft_engine::Session;
 use designcraft_engine::atomic::write_atomic;
 use designcraft_engine::file_access::{self, AutomationRoots};
@@ -79,19 +79,10 @@ pub fn letras_do_computador() {
     });
 }
 
-/// Quantos parágrafos estão justificados e com licença para abrir o espaço entre letras. É o único texto que, com as
-/// letras certas, medimos a mudar de linha em relação ao InDesign (69,6 % das linhas iguais, contra 92 % a 100 % no resto).
-fn justificados_e_espacados(d: &Document) -> usize {
-    let conta = |h: &Story| {
-        h.paras
-            .iter()
-            .filter(|p| {
-                let (a, _) = d.styles.resolve_para(p);
-                a.align.is_justified() && (a.letter_space_min != 0.0 || a.letter_space_desired != 0.0 || a.letter_space_max != 0.0)
-            })
-            .count()
-    };
-    d.stories.values().map(|h| conta(h)).sum()
+/// Quantos parágrafos estão justificados. É o único texto que, com as letras certas, medimos a mudar de linha em relação
+/// ao InDesign: 69,6 % das linhas iguais num livro todo justificado, contra 98,7 % no texto alinhado a um lado.
+fn justificados(d: &Document) -> usize {
+    d.stories.values().flat_map(|h| &h.paras).filter(|p| d.styles.resolve_para(p).0.align.is_justified()).count()
 }
 
 /// As letras que se podem escolher, com os estilos de cada uma.
@@ -147,7 +138,7 @@ impl Motor {
         self.espera = Some(Espera { sessao: nova, caminho });
         // Vê-se o que falta no documento novo, sem tocar no que está aberto.
         let problemas = self.na_espera(Motor::problemas)?;
-        let justificados = self.na_espera(|m| m.sessao.active().map_or(0, |d| justificados_e_espacados(&d.doc)));
+        let justificados = self.na_espera(|m| m.sessao.active().map_or(0, |d| justificados(&d.doc)));
         so(json!({"espera": true, "avisos": avisos(&os_avisos(&r)), "problemas": problemas, "imagens": por_guardar, "justificados": justificados}))
     }
 

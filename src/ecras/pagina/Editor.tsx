@@ -146,10 +146,13 @@ function Aberto() {
   };
   const verProblema = async (p: Problema) => {
     if (p.objecto === null) return;
+    const naMestra = p.mestra ? paginaAgora().estado!.mestras.findIndex((m) => m.label === p.mestra) : -1;
+    if (naMestra >= 0) await mudarDeMesa(true, p.mestra!, naMestra);
+    else if (paginaAgora().estado!.aEditarMestras) await mudarDeMesa(false);
     await fazer("selection.set", { ids: [p.objecto] });
     await tudoFeito();
     const e = paginaAgora().estado;
-    const i = e?.folhas.findIndex((f) => f.paginas.some((x) => x.nome === p.pagina)) ?? -1;
+    const i = p.mestra ? -1 : e?.folhas.findIndex((f) => f.paginas.some((x) => x.nome === p.pagina)) ?? -1;
     if (i >= 0) mostrarFolha(i);
   };
 

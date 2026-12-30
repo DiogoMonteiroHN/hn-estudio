@@ -472,6 +472,13 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
         await menu("Páginas", "Medida do documento…"); await botao("Aplicar"); const e = await estado();
         assert.ok(e.sangria.every((x, i) => perto(x, [9, 9, 0, 9][i], 0.02)), JSON.stringify(e.sangria));
       },
+      "Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra": async () => {
+        await c.js(() => window.__hnTeste.paginaFazer("frame.create", { spread: { kind: "parent", index: 0 }, rect: [40, 780, 80, 784], content: "text", text: "\ue000" })); await feito();
+        await botao("Exportar"); await ate(() => onde("[data-graves]"), "não avisou");
+        assert.match(await c.js(() => document.querySelector("[data-graves]").innerText), /O número de página não cabe na caixa da página-mestra/); await c.tirar("pagina-numero-nao-cabe.png");
+        await botao("Ver onde"); await ate(async () => (await estado()).aEditarMestras && (await estado()).quantos === 1, "não foi à mestra");
+        await c.tecla("Delete"); await feito(); await menu("Páginas", "Editar páginas-mestras"); await feito(); assert.equal((await estado()).aEditarMestras, false);
+      },
       "Várias imagens seguidas ficam todas": async () => {
         await c.tecla("Control+A"); await c.tecla("Delete"); await feito(); await colarImagem();
         for (let i = 0; i < 2; i++) { const a = (await estado()).objecto.id; await c.js((b) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(b)], "a.png", { type: "image/png" })); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, [...png(60, 40)]); await ate(async () => (await estado()).objecto?.id !== a, "a imagem tomou o lugar da outra"); }

@@ -775,6 +775,7 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | aspecto · Claro e escuro, nas cinco línguas | Linux |
 | caderno · As miniaturas aparecem ao descer a coluna | Linux |
 | caderno · Copiar numa página e colar noutra | Linux |
+| caderno · Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra | Linux |
 | caderno · Sangria diferente em cada lado não se perde | Linux |
 | caderno · Seleccionar tudo e apagar só mexe na página à vista | Linux |
 | caderno · Várias imagens seguidas ficam todas | Linux |
@@ -864,14 +865,17 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | À parte do guião | Prova |
 |---|---|
 | Abrir quatro IDML verdadeiros do InDesign (7, 8, 84 e 63 páginas), mexer e exportar em PDF | Linux |
-| Abrir um INDD pelo ecrã | por provar |
+| Abrir um INDD verdadeiro pelo ecrã (84 páginas), mexer e exportar em PDF | Linux |
 | Leitor de ecrã verdadeiro (Narrador, NVDA) | por provar |
 | Traduções revistas por quem fala as línguas | por fazer |
 
 **Texto igual ao InDesign?** Com as letras instaladas, comparou-se onde acaba cada linha no PDF do InDesign e no nosso, em linhas de 5 ou
-mais palavras de sete documentos públicos (Linux). Em texto normal: 368 de 373 linhas (98,7 %) iguais. Num livro com o texto justificado e com
-espaço entre letras: 598 de 859 (69,6 %); aí o texto muda de linha e pode deixar de caber. O ecrã diz, antes de abrir, quantos
-parágrafos estão nesse caso.
+mais palavras de sete documentos públicos (Linux). Em seis: 368 de 373 linhas (98,7 %) iguais. No sétimo, um livro de 63 páginas com o
+texto justificado: 598 de 859 (69,6 %); aí o texto muda de linha, passa para a página seguinte e pode deixar de caber.
+Procurou-se também o que desaparece: em 5 folhas, nenhuma letra. No livro, 358 de 50 608 letras: as dos fins de texto que deixaram de
+caber e os números de página, escritos com uma letra que faltava. As duas coisas travam a exportação. Nos cartões falta só o texto que
+está dentro de ilustrações ligadas que não vieram com o ficheiro, e essas também travam.
+Ao abrir, o ecrã diz quantos parágrafos justificados há. É por serem justificados que se avisa; a causa exacta dentro do motor não se apurou.
 
 **O que não se deixa passar:** texto que não cabe, letra que falta no computador e imagem perdida travam a exportação até se corrigir ou
 se marcar cada aviso. Várias imagens perdidas são um aviso só, com os nomes todos. Antes de abrir um ficheiro do InDesign diz-se o que muda,

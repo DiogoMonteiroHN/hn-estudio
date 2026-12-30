@@ -101,7 +101,7 @@ export interface Estado {
 }
 
 /** O que está mal no documento. Os graves não deixam exportar sem alguém dizer que sim, um a um. */
-export interface Problema { codigo: string; chave: string; detalhe: string; quantas: number; pagina: string | null; objecto: number | null; grave: boolean }
+export interface Problema { codigo: string; chave: string; detalhe: string; quantas: number; pagina: string | null; mestra?: string | null; objecto: number | null; grave: boolean }
 export interface Verificacao { problemas: Problema[]; avisos: Problema[]; idml: Record<string, number | boolean> }
 /** Um ficheiro do InDesign já lido, à espera de se aceitar o que muda. */
 export interface EmEspera { espera: true; avisos: Aviso[]; problemas: Problema[]; imagens: string[]; justificados: number }
