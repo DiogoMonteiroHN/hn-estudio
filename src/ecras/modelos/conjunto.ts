@@ -189,7 +189,7 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           const antes = await doDisco(ferramenta, t);
           const c = conjuntoDe(antes);
           const parte = c.partes[n];
-          const agora = await m.abrir(t.caminho);
+          const agora = await m.abrir(t.caminho).catch(() => { throw paraErro({ codigo: "medida_nao_abre", detalhe: `${folhaDa(c.medida).largura} × ${folhaDa(c.medida).altura}` }); });
           if (!agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
           const aberto = await f(m, parte);
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);

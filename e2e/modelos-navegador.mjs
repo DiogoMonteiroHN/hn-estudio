@@ -665,6 +665,14 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   renameSync(desvio, t.caminho);
   await botao(p, "Largar a mudança").click();
   await guardado(p);
+  // Uma estragada: diz qual é, e nenhuma muda.
+  const bom = readFileSync(t.caminho);
+  writeFileSync(t.caminho, "estragado");
+  await p.getByLabel("Título").fill("Com uma estragada");
+  await ha(p, "A medida 1080 × 1920 não abre");
+  writeFileSync(t.caminho, bom);
+  await botao(p, "Largar a mudança").click();
+  await guardado(p);
   // Só uma medida falha: a outra volta ao que era, e não ficam diferentes.
   const gravar = pc.COMANDOS.modelos_preparar;
   const titulos = async () => { const v = []; for (const x of noConjunto(pc)) v.push(JSON.stringify((await camadas(x.caminho)).camadas).includes("Depois de entregar")); return v; };

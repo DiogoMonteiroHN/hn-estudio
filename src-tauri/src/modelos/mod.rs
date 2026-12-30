@@ -196,9 +196,10 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<
             for (_, velho, antes) in &pares[..n] {
                 voltaram &= por_no_lugar(antes, velho).is_ok();
             }
-            if voltaram {
-                let _ = std::fs::remove_file(prontos.join(A_MEIO));
+            if !voltaram {
+                return Err(Erro::novo("originais_a_parte", prontos.to_string_lossy()));
             }
+            let _ = std::fs::remove_file(prontos.join(A_MEIO));
             return Err(e.into());
         }
     }
