@@ -24,22 +24,25 @@ const asDe = (c: Camada) => ({ transparency: c.trancas.transparencia, pixels: c.
 const NADA_PRESO = (c: Camada) => !(c.trancas.tudo || c.trancas.posicao || c.trancas.pixeis);
 /**
  * O motor recusa mexer numa camada se ela, um grupo em que está ou o que tem dentro estiver trancado; e uma máscara solta fica
- * para trás. Solta-se tudo, faz-se, e fica como estava. `menos`: a camada que se apagou pelo meio.
+ * para trás. Solta-se tudo, faz-se, e fica como estava. `depois(de, para)`: a camada `de` deu lugar à `para`, que fica como ela.
  */
-function soltar(d: Documento, menos?: number): { antes: Passo[]; depois: Passo[] } {
+function soltar(d: Documento): { antes: Passo[]; depois: (de?: number, para?: number) => Passo[] } {
   const camadas = todas(d.camadas);
   const presas = camadas.filter((c) => !NADA_PRESO(c));
   const mascaras = camadas.flatMap((c) => [
     ...(c.mascara !== null && c.mascaraPresa === false ? [{ id: "layer.layerMask.linked", layer: c.id }] : []),
     ...(c.mascaraVectorial?.presa === false ? [{ id: "layer.vectorMask.linked", layer: c.id }] : []),
   ]);
-  const mascarasPresas = (linked: boolean, v = mascaras): Passo[] => v.map(({ id, layer }) => ({ id, params: { layer, linked } }));
+  const mascarasPresas = (linked: boolean, qual = (x: number) => x): Passo[] => mascaras.map(({ id, layer }) => ({ id, params: { layer: qual(layer), linked } }));
   return {
     antes: [...presas.map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: NENHUMA } })), ...mascarasPresas(true)],
-    depois: [...mascarasPresas(false, mascaras.filter((m) => m.layer !== menos)), ...presas.filter((c) => c.id !== menos).map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: asDe(c) } }))],
+    depois: (de, para) => {
+      const qual = (x: number) => (x === de && para !== undefined ? para : x);
+      return [...mascarasPresas(false, qual), ...presas.map((c) => ({ id: "layer.setProps", params: { layer: qual(c.id), locks: asDe(c) } }))];
+    },
   };
 }
-const comTudoSolto = (d: Documento, passos: Passo[]): Passo[] => { const { antes, depois } = soltar(d); return [...antes, ...passos, ...depois]; };
+const comTudoSolto = (d: Documento, passos: Passo[]): Passo[] => { const { antes, depois } = soltar(d); return [...antes, ...passos, ...depois()]; };
 /** A lista de camadas em que esta está, e o lugar dela. */
 function onde(camadas: Camada[], id: number): { irmas: Camada[]; i: number } | null {
   const i = camadas.findIndex((c) => c.id === id);
@@ -86,7 +89,7 @@ export const mesaDaFoto: Mesa = {
     const moldura = fundo ? [0, 0, d.largura, d.altura] as const : lugar && naoMexida ? lugar.moldura : agora;
     const [x, y, l, a] = moldura;
     // Solta-se só para pôr a nova; as trancas voltam no fim, quando a antiga já saiu.
-    const { antes, depois } = soltar(d, id);
+    const { antes, depois } = soltar(d);
     await fazer([...antes, { id: "layer.select", params: { layer: id } }]);
     const com = (await pedir<Resposta>({ pedido: "colocar", caminho, nome: velha.nome })).estado;
     const nova = todas(com.camadas).find((c) => c.id === com.activa);
@@ -111,7 +114,7 @@ export const mesaDaFoto: Mesa = {
       ...(velha.efeitos?.lista.length ? [{ id: "layer.layerStyle.copyLayerStyle", params: { layer: id } }, { id: "layer.layerStyle.pasteLayerStyle", params: { layer: nova.id } }] : []),
       { id: "layer.setProps", params: { layer: nova.id, opacity: velha.opacidade, blend: velha.mistura, fill: velha.enchimento, clipped: velha.recortada } },
       { id: "layer.delete", params: { layer: id } },
-      ...depois,
+      ...depois(id, nova.id),
     ]);
     const novo = onde(fim.camadas, nova.id);
     const ficou = (novo && vistoDe(novo.irmas, novo.i)) ?? [x, y, l, a];

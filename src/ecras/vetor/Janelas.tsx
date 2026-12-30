@@ -128,7 +128,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
   const [feito, setFeito] = useState<Exportado | null>(null);
   /** O que ficou à espera de um sim: para onde, os ficheiros que se perdiam, e se um deles é o que se abriu. */
   const [porCima, setPorCima] = useState<{ caminho: string; ficheiros: string[]; original: boolean; ditos: string[] } | null>(null);
-  /** O que está escrito em cada caixa onde não cabe. `null`: ainda não se sabe, e sem saber não se exporta. */
+  /** O que está escrito em cada caixa onde não cabe. `null`: ainda não se sabe. Se não se conseguiu ler, pode tentar-se: `gravar` lê outra vez, e sem saber não exporta. */
   const [aMais, setAMais] = useState<string[] | null>(null);
   const [aceite, setAceite] = useState(false);
   const lerAMais = async () => {
@@ -216,7 +216,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
         </div>
       )}
       {aGravar && <Demora />}
-      {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar || !aMais || (aMais.length > 0 && !aceite)} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
+      {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar || (!aMais && !erro) || (!!aMais?.length && !aceite)} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
     </Janela>
   );
 }

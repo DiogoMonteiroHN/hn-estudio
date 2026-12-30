@@ -983,6 +983,7 @@ parte (`npm test`).
 | Fundo trocado: enche a folha, sem ampliar pelo que o antigo tinha para fora dela | navegador (Foto e Vetor) |
 | Programa aberto duas vezes: o segundo espera que a troca do primeiro acabe | testes |
 | Versão nova depois de se perder a resposta do Hub: fica na mesma linha, sem repetir o modelo | testes (Hub inventado) |
+| A imagem trocada continua trancada e com a máscara solta, se a antiga estava | navegador |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

@@ -522,7 +522,7 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   await p.locator(".modelos-folha img").nth(3).waitFor();
   const todas = (v) => v.flatMap((c) => [c, ...todas(c.filhas ?? [])]);
   const de = (e, n) => { const c = todas(e.camadas).filter((x) => x.nome === n); assert.equal(c.length, 1, `${n}: ${c.length}`); return c[0]; };
-  const ver = async (depoisDeTrocar) => {
+  const ver = async () => {
     for (const t of noConjunto(pc)) {
       const e = await camadas(t.caminho);
       const onde = t.dados.conjunto.medida;
@@ -532,17 +532,17 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
       assert.ok(r.limites[0] <= c.limites[0] + 1 && r.limites[1] <= c.limites[1] + 1 && r.limites[0] + r.limites[2] >= c.limites[0] + c.limites[2] - 1 && r.limites[1] + r.limites[3] >= c.limites[1] + c.limites[3] - 1, `${onde}: o retrato ${r.limites} não enche o círculo ${c.limites}`);
       const esperado = (200 / 300) * (de(antes, "Solta").limites[2] * Math.min(e.largura / 1080, e.altura / 1920));
       assert.ok(Math.abs(s.visto[2] - esperado) <= 2 && Math.abs(s.visto[3] - esperado) <= 2, `${onde}: a máscara solta ficou ${s.visto}, e não ${esperado}`);
-      if (!depoisDeTrocar) assert.equal(s.mascaraPresa, false);
+      assert.equal(s.mascaraPresa, false);
       assert.ok(titulo.limites[1] >= f.visto[1] - 1 && titulo.limites[1] + titulo.limites[3] <= f.visto[1] + f.visto[3] + 1, `${onde}: o título ${titulo.limites} saiu da faixa ${f.visto}`);
       assert.ok(de(e, "No grupo").mascaraVectorial, `${onde}: perdeu-se a máscara vectorial`);
-      if (!depoisDeTrocar) assert.equal(de(e, "No grupo").mascaraVectorial.presa, false);
+      assert.equal(de(e, "No grupo").mascaraVectorial.presa, false);
       const l = de(e, "Logótipo");
       assert.ok(l.trancas.posicao && Math.abs(l.limites[0] - 60) <= 1 && Math.abs(l.limites[1] - 60) <= 1 && Math.abs(l.limites[2] - 200) <= 1, `${onde}: o logótipo ficou ${l.limites}`);
       const x = de(e, "Escondida");
       assert.ok(!x.visivel && x.limites[1] + x.limites[3] <= e.altura, `${onde}: a camada escondida ficou para trás: ${x.limites}`);
     }
   };
-  await ver(false);
+  await ver();
   await p.screenshot({ path: path.join(CAPTURAS, "modelos-dificil.png"), fullPage: true });
   const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => { const e = await camadas(t.caminho); return [t.caminho, ["Aberta", "Suave", "Tapada", "Vazia", "De fora"].map((n) => de(e, n).limites)]; })));
   // Duas vezes a mesma: a moldura não cresce de uma para a outra.
@@ -564,7 +564,7 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   // Sai-se logo a seguir a escrever: tem de ficar em todas.
   await botao(p, "Outras peças").click();
   await cartao(p, "Difícil em quatro").waitFor();
-  await ver(true);
+  await ver();
   for (const t of noConjunto(pc)) {
     const agora = await camadas(t.caminho);
     // A nova é de 400 × 300: cabe na moldura, ao meio e sem esticar, por mais voltas que se tenham dado.
@@ -1287,8 +1287,11 @@ funcao("a fotografia trocada guarda os filtros; inclinada, não se troca em nenh
   await guardado(p);
   const retrato = async (m) => (await camadas(daMedida(pc, m))).camadas.find((c) => c.nome === "Retrato");
   const trocar = p.getByRole("button", { name: "Trocar: Retrato" });
+  const presa = { transparency: false, pixels: false, position: true, all: false };
+  await mexer(daMedida(pc, "post"), "foto", async (f) => f("layer.setProps", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id, locks: presa }));
   await trocar.click();
   await guardado(p);
+  assert.deepEqual([(await retrato("post")).trancas.posicao, (await retrato("quadrado")).trancas.posicao], [true, false]);
   for (const m of ["post", "quadrado"]) assert.deepEqual((await retrato(m)).filtros.map((f) => [f.command, f.params.radius]), [["filter.blur.gaussianBlur", 6]], m);
   await mexer(daMedida(pc, "quadrado"), "foto", async (f) => f("edit.transform", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id, rotate: 15 }));
   const eram = noConjunto(pc).map((t) => readFileSync(t.caminho));
@@ -1522,6 +1525,20 @@ funcao("Vetor: o texto guarda as cores, a imagem trocada guarda os efeitos, o es
     await f("object.setProps", { ids: [falta.id], name: "Rodapé" });
   });
 } });
+funcao("Vetor: se a leitura dos textos falhar uma vez, ainda se pode exportar", async (p, pc) => {
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: "Vetor", exact: true }).or(p.getByRole("button", { name: /^Vetor/ })).first().click();
+  await p.getByRole("button", { name: /Desenho \d/ }).first().click();
+  const exportar = p.getByRole("button", { name: "Exportar", exact: true }).first();
+  await exportar.waitFor();
+  const pedir = pc.COMANDOS.vetor_pedir;
+  pc.COMANDOS.vetor_pedir = async (a) => { if (a.pedido.pedido === "partes") throw { codigo: "outro", detalhe: "passageiro" }; return pedir(a); };
+  await exportar.click();
+  await janela(p).getByRole("alert").waitFor();
+  assert.ok(await janela(p).getByRole("button", { name: "Escolher onde gravar" }).isEnabled());
+  pc.COMANDOS.vetor_pedir = pedir;
+}, { antes: (pc) => trabalhoDoVetor(pc), vetor: true });
+
 funcao("Vetor: um desenho com duas pranchetas diz porque não serve", async (p) => {
   await botao(p, "Guardar um trabalho como modelo").click();
   await cartao(p, "Desenho").click();

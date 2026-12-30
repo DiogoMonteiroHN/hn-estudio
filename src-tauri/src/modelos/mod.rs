@@ -116,7 +116,7 @@ fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce(&Path) -> Result
     let prontos = a_parte_de(caminho.parent().unwrap_or(Path::new("")), &crate::projecto::novo_id())?;
     std::fs::create_dir_all(&prontos)?;
     let novo = prontos.join(caminho.file_name().unwrap_or_default());
-    let r = escrever(&novo).and_then(|()| trabalhos::escrever_dados(&novo, dados)).and_then(|()| trocar_ficheiros(&prontos, &[caminho]));
+    let r = escrever(&novo).and_then(|()| trabalhos::escrever_dados(&novo, dados)).and_then(|()| trocar_ficheiros(&so_um()?, &prontos, &[caminho]));
     if !prontos.join(A_MEIO).exists() {
         let _ = std::fs::remove_dir_all(&prontos);
     }
@@ -181,13 +181,15 @@ fn ate_ao_disco(c: &Path) -> std::io::Result<()> {
 
 /// Põe no lugar as versões preparadas, todas ou nenhuma. Se alguém gravou um dos trabalhos entretanto, não se lhe mexe.
 fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<Trabalho>> {
+    // Antes de comparar: quem esperou por outra troca tem de ver o que ela lá deixou.
+    let trinco = so_um()?;
     for (t, mexido_ms, dados) in trabalhos {
         let agora = trabalhos::ler(t)?;
         if agora.mexido_ms != *mexido_ms || agora.dados != *dados {
             return Err(Erro::novo("mudou_entretanto", ""));
         }
     }
-    trocar_ficheiros(prontos, &trabalhos.iter().map(|(t, ..)| t.as_path()).collect::<Vec<_>>())?;
+    trocar_ficheiros(&trinco, prontos, &trabalhos.iter().map(|(t, ..)| t.as_path()).collect::<Vec<_>>())?;
     trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
 }
 
@@ -199,7 +201,7 @@ fn so_um() -> std::io::Result<std::fs::File> {
 }
 
 /// Cada documento com a sua ficha. `prontos` tem as versões novas, com os mesmos nomes.
-fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
+fn trocar_ficheiros(_trinco: &std::fs::File, prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
     let mut pares = Vec::new();
     for t in documentos {
         // A cópia faz-se antes de se trocar o primeiro: sem espaço para ela, não se começa.
@@ -215,7 +217,6 @@ fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
     if pares.is_empty() {
         return Ok(());
     }
-    let _trinco = so_um()?;
     // A marca só depois de as cópias estarem mesmo no disco: é ela que diz que se pode repor.
     std::fs::write(prontos.join(A_MEIO), "")?;
     ate_ao_disco(&prontos.join(A_MEIO))?;
@@ -577,6 +578,27 @@ mod testes {
         std::fs::create_dir(n.with_extension("json")).unwrap();
         assert!(com_ficha(&n, &json!({})).is_err());
         assert!(!n.exists());
+    }
+
+    #[test]
+    fn quem_esperou_por_outra_troca_ve_o_que_ela_deixou() {
+        let r = Raiz::nova();
+        let prontos = r.modelos().join(".a-mudar-x");
+        std::fs::create_dir_all(&prontos).unwrap();
+        let c = r.modelos().join("A.hnfoto");
+        std::fs::write(&c, "um").unwrap();
+        trabalhos::escrever_dados(&c, &json!({"n": 1})).unwrap();
+        std::fs::write(prontos.join("A.hnfoto"), "o meu").unwrap();
+        std::fs::write(prontos.join("A.json"), "{}").unwrap();
+        let t = trabalhos::ler(&c).unwrap();
+        let trinco = so_um().unwrap();
+        let eu = { let (p, a) = (prontos.clone(), vec![(c.clone(), t.mexido_ms, t.dados)]); std::thread::spawn(move || trocar(&p, &a).map(|_| ()).map_err(|e| e.codigo)) };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(&c, "o do outro").unwrap();
+        trabalhos::escrever_dados(&c, &json!({"n": 2})).unwrap();
+        drop(trinco);
+        assert_eq!(eu.join().unwrap().unwrap_err(), "mudou_entretanto");
+        assert_eq!(conteudo(&c), "o do outro");
     }
 
     #[test]
