@@ -774,6 +774,7 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 |---|---|
 | aspecto · Claro e escuro, nas cinco línguas | Linux |
 | caderno · As miniaturas aparecem ao descer a coluna | Linux |
+| caderno · Colocar do disco junta, e «Trocar imagem» troca | Linux |
 | caderno · Copiar numa página e colar noutra | Linux |
 | caderno · Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra | Linux |
 | caderno · Sangria diferente em cada lado não se perde | Linux |

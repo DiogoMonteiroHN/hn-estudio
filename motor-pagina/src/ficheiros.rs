@@ -271,13 +271,13 @@ impl Motor {
         }
         let (nome, bytes) = ler(&caminho)?;
         let mut params = json!({"name": nome, "base64": em_base64(&bytes), "embed": true});
-        // A que se acabou de pôr fica escolhida, mas a seguinte não lhe toma o lugar: várias de uma vez são várias. Basta
-        // mexer nela para passar a ser uma imagem como as outras, que se pode trocar.
-        let ja_posta = self.posta.map(|(id, _)| id);
+        // Como no InDesign: uma moldura vazia enche-se; uma imagem que já lá está só dá o lugar a quem o pediu («trocar»).
+        // Colar, largar e «Colocar» juntam sempre.
+        let trocar = p["trocar"] == true;
         let moldura = self.sessao.active().and_then(|s| {
-            let id = *s.selection.items.first().filter(|i| s.selection.items.len() == 1 && Some(i.0) != ja_posta)?;
+            let id = *s.selection.items.first().filter(|_| s.selection.items.len() == 1)?;
             let it = s.doc.item(id)?;
-            (it.is_empty_graphic_frame() || matches!(it.content, designcraft_doc::Content::Graphic(_))).then_some(id.0)
+            (it.is_empty_graphic_frame() || trocar && matches!(it.content, designcraft_doc::Content::Graphic(_))).then_some(id.0)
         });
         match moldura {
             Some(id) => params["frame"] = json!(id),
@@ -285,8 +285,10 @@ impl Motor {
                 let c = self.vista.a_mesa(self.vista.largura / 2.0, self.vista.altura / 2.0);
                 let mesa = self.sessao.layout();
                 if let Some((r, q)) = mesa.spread_at(c) {
-                    let desvio = self.posta.map_or(0.0, |(_, n)| f64::from(n % 8) * 14.0);
-                    params["x"] = json!(q.x + desvio);
+                    // Em escada, e ao fim de oito começa-se outra mais à esquerda: nenhuma tapa a outra por inteiro nem foge da página.
+                    let n = self.posta.map_or(0, |(_, n)| n);
+                    let desvio = f64::from(n % 8) * 14.0;
+                    params["x"] = json!(q.x + desvio - f64::from(n / 8 % 5) * 28.0);
                     params["y"] = json!(q.y + desvio);
                     params["spread"] = match r {
                         designcraft_doc::SpreadRef::Doc(i) => json!(i),

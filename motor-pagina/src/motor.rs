@@ -42,7 +42,7 @@ pub struct Motor {
     /// Onde está o rato, para o cursor.
     rato: Option<(Point, Mods)>,
     pub revisao_dita: Option<(u64, u64)>,
-    /// A imagem que se acabou de pôr, enquanto for a escolhida, e quantas já se puseram de seguida.
+    /// A imagem que se acabou de pôr, enquanto for a escolhida, e quantas já se puseram de seguida: cada uma fica um pouco ao lado da anterior.
     pub posta: Option<(u64, u32)>,
     /// A letra escolhida com o cursor parado, à espera do texto.
     pub escolhida: crate::cursor::Escolhida,
@@ -123,12 +123,7 @@ impl Atende for Motor {
                 }
                 self.quadro(Value::Null)
             }
-            "ponteiro" => {
-                if p["eventos"].as_array().is_some_and(|v| v.iter().any(|e| e["t"] == "baixo")) {
-                    self.posta = None;
-                }
-                self.ponteiro(p)
-            }
+            "ponteiro" => self.ponteiro(p),
             "tecla" => self.tecla(p),
             "texto" => {
                 let t = texto(p, "texto")?;
@@ -264,7 +259,6 @@ impl Motor {
         if self.para_o_que_vier(id, parametros) {
             return self.quadro(Value::Null);
         }
-        self.posta = None;
         let r = self.executar(id, parametros)?;
         if id == "edit.selectAll" {
             self.so_da_folha(parametros);

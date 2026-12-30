@@ -63,7 +63,7 @@ export const motor = {
   texto: (texto: string) => pedir<Quadro>("texto", { texto }),
   ferramenta: (id: string) => pedir<Quadro>("ferramenta", { id }),
   fazer: <T = unknown>(id: string, p?: unknown) => pedir<Quadro<T>>("fazer", { id, p }),
-  colocar: (caminho: string, params?: Record<string, unknown>) => pedir<Aberto>("colocar", { caminho, params }),
+  colocar: (caminho: string, trocar = false) => pedir<Aberto>("colocar", { caminho, trocar }),
   verificar: () => pedir<Verificacao>("verificar"),
   /** `aceites`: as chaves dos problemas que alguém leu e aceitou. `sobrepor`: os ficheiros por cima dos quais disse que sim. */
   exportar: (p: { caminho: string; opcoes?: Record<string, unknown>; aceites?: string[]; sobrepor?: string[] }) => pedir<Exportado>("exportar", p),

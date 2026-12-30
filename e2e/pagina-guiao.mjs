@@ -10,7 +10,7 @@ export const GRUPOS = ["texto", "ferramentas", "caixas", "objectos", "paginas", 
 
 function crc(b) { let c = ~0; for (const x of b) { c ^= x; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }
 /** Uma imagem de uma cor só, feita aqui: nenhuma prova usa imagens de ninguém. */
-function png(l, a) {
+export function png(l, a) {
   const bloco = (tipo, d) => { const x = Buffer.concat([Buffer.from(tipo), d]); const s = Buffer.alloc(x.length + 8); s.writeUInt32BE(d.length); x.copy(s, 4); s.writeUInt32BE(crc(x), x.length + 4); return s; };
   const h = Buffer.alloc(13); h.writeUInt32BE(l); h.writeUInt32BE(a, 4); h[8] = 8; h[9] = 2;
   const linha = Buffer.concat([Buffer.from([0]), Buffer.alloc(l * 3, Buffer.from([31, 85, 224]))]);
@@ -475,7 +475,7 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       "Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra": async () => {
         await c.js(() => window.__hnTeste.paginaFazer("frame.create", { spread: { kind: "parent", index: 0 }, rect: [40, 780, 80, 784], content: "text", text: "\ue000" })); await feito();
         await botao("Exportar"); await ate(() => onde("[data-graves]"), "não avisou");
-        assert.match(await c.js(() => document.querySelector("[data-graves]").innerText), /O número de página não cabe na caixa da página-mestra/); await c.tirar("pagina-numero-nao-cabe.png");
+        assert.match(await c.js(() => document.querySelector("[data-graves]").innerText), /O número de página não cabe na caixa e não sai\. \(página-mestra /); await c.tirar("pagina-numero-nao-cabe.png");
         await botao("Ver onde"); await ate(async () => (await estado()).aEditarMestras && (await estado()).quantos === 1, "não foi à mestra");
         await c.tecla("Delete"); await feito(); await menu("Páginas", "Editar páginas-mestras"); await feito(); assert.equal((await estado()).aEditarMestras, false);
       },
@@ -483,6 +483,16 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
         await c.tecla("Control+A"); await c.tecla("Delete"); await feito(); await colarImagem();
         for (let i = 0; i < 2; i++) { const a = (await estado()).objecto.id; await c.js((b) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(b)], "a.png", { type: "image/png" })); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, [...png(60, 40)]); await ate(async () => (await estado()).objecto?.id !== a, "a imagem tomou o lugar da outra"); }
         await c.tecla("Control+A"); await feito(); assert.equal((await estado()).quantos, 3);
+      },
+      "Colocar do disco junta, e «Trocar imagem» troca": async () => {
+        const quantas = async () => { await c.tecla("Control+A"); await feito(); return (await estado()).quantos; };
+        await c.tecla("Control+A"); await c.tecla("Delete"); await feito(); const primeira = (await colarImagem()).objecto.id;
+        await c.tecla("ArrowRight"); await feito(); await menu("Ficheiro", "Colocar imagem…");
+        await ate(async () => { const o = (await estado()).objecto; return o && o.id !== primeira; }, "a segunda imagem não entrou");
+        const segunda = (await estado()).objecto.id; await menu("Ficheiro", "Trocar imagem…"); await feito(); await feito();
+        assert.equal((await estado()).objecto.id, segunda); assert.equal(await quantas(), 2);
+        // Com as duas escolhidas não se sabe qual trocar: a entrada fica apagada.
+        await clicar("[data-menu=ficheiro]"); assert.equal(await c.js(() => document.querySelector('[data-comando="pg.trocar_imagem"]').disabled), true); await c.tecla("Escape");
       },
     },
     tabela: {

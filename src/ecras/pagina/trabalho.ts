@@ -373,5 +373,6 @@ export async function reabrir(): Promise<boolean> {
   return abriu;
 }
 const comAvisos = (q: Quadro<{ avisos: Aviso[] }> | null) => { if (q?.resultado?.avisos?.length) mudar({ avisos: q.resultado.avisos }); };
-export const colocar = async (caminho: string) => comAvisos(await depoisDoRato(() => motor.colocar(caminho)));
+/** Junta uma imagem à página. Com `trocar`, toma o lugar da que está escolhida. */
+export const colocar = async (caminho: string, trocar = false) => comAvisos(await depoisDoRato(() => motor.colocar(caminho, trocar)));
 export const colocarBytes = async (bytes: Uint8Array, extensao: string) => comAvisos(await depoisDoRato(() => motor.colocarBytes(bytes, extensao, e.vista)));

@@ -9,12 +9,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { testar } from "./pagina-guiao.mjs";
+import { png, testar } from "./pagina-guiao.mjs";
 
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PASTA = process.env.HN_PASTA;
 const CAPTURAS = process.env.HN_CAPTURAS ?? path.join(raiz, "e2e/capturas");
 mkdirSync(PASTA, { recursive: true });
+const DO_DISCO = path.join(PASTA, ".do-disco.png");
+writeFileSync(DO_DISCO, png(50, 50));
 mkdirSync(CAPTURAS, { recursive: true });
 
 /** O mesmo que src-tauri/src/motores/processo.rs: vai uma linha, vêm 8 bytes de medidas, o JSON e os dados. */
@@ -80,7 +82,7 @@ const COMANDOS = {
   hub_marca: ({ codigo }) => ({ codigo, nome: codigo === "um" ? "Marca Um" : "Marca Dois", sigla: null, cor_fundo: null, cor_letra: null, cores: [{ nome: "Azul", grupo: "principal", hex: "#1f55e0" }, { nome: "Verde", grupo: "secundaria", hex: "#2e9e5b" }], logotipos: [{ id: "l1", nome: "Logótipo de ensaio", uso: null, formato: "SVG" }] }),
   hub_marca_ficheiro: () => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60"><circle cx="30" cy="30" r="24" fill="#1f55e0"/><path d="M66 10h44v40H66z" fill="#2e9e5b"/></svg>'),
   hub_placas: () => [{ id: "p1", titulo: "Placa Ouro — Loja Exemplo", parceiro: "Loja Exemplo & Filhos", escalao: "Ouro 50K", ano: 2026, prazo: "2026-12-30", feito: false }],
-  teste_ganchos: () => ({ importar: null, exportar: PASTA, musica: null, pasta: null, foto: null, pagina: null, pagina_colocar: process.env.HN_COLOCAR ?? null, envato: false }),
+  teste_ganchos: () => ({ importar: null, exportar: PASTA, musica: null, pasta: null, foto: null, pagina: null, pagina_colocar: DO_DISCO, envato: false }),
 };
 const TIPOS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png" };
 const servidor = http.createServer(async (req, res) => {

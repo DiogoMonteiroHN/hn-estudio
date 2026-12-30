@@ -34,6 +34,14 @@ fn pagina_de(doc: &Document, id: ItemId) -> Option<String> {
     Some(doc.page_name(doc.first_page_of_spread(si) + pi))
 }
 
+fn sinal_visivel(c: char) -> char {
+    match c {
+        '\u{e000}' | '\u{e007}' | '\u{e008}' => '#',
+        '\u{e001}'..='\u{f8ff}' => '▫',
+        _ => c,
+    }
+}
+
 fn mestra_de(doc: &Document, id: ItemId) -> Option<String> {
     let SpreadRef::Parent(i) = doc.find(id)?.spread else { return None };
     doc.parents.get(i)?.parent.as_ref().map(|p| p.label())
@@ -49,10 +57,10 @@ fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
     for h in doc.stories.values() {
         let composta = sessao.cache.get(doc, h.id, None);
         let Some(ultima) = h.frames.last().copied() else { continue };
-        // O número de página e os outros sinais do motor não têm desenho: dizem-se com «#».
-        let detalhe: String = h.text.trim_start().chars().map(|c| if ('\u{e000}'..='\u{f8ff}').contains(&c) { '#' } else { c }).filter(|c| !c.is_control()).take(40).collect();
+        // O número de página não tem desenho: diz-se com «#». As âncoras de tabelas e objectos (outros sinais do motor), com «▫».
+        let detalhe: String = h.text.trim_start().chars().map(sinal_visivel).filter(|c| !c.is_control()).take(40).collect();
         let base = |quantas: u64, chave: String, grave: bool| Problema {
-            codigo: "texto_nao_cabe",
+            codigo: if h.text.trim() == "\u{e000}" { "numero_nao_cabe" } else { "texto_nao_cabe" },
             chave,
             detalhe: detalhe.clone(),
             quantas,

@@ -5,7 +5,7 @@ import type { Chave } from "../../lingua/textos";
 import { INTERRUPTORES, MENUS, type Entrada, type Interruptor, type NoDoMenu } from "./comandos";
 import type { Vista } from "./tipos";
 
-export interface Accao { nome: Chave; tecla?: string; fazer: () => void }
+export interface Accao { nome: Chave; tecla?: string; desligado?: boolean; fazer: () => void }
 interface Props { serve: (e: Entrada) => boolean; vista: Vista; reguas: boolean; ficheiro: (Accao | null)[]; ver: (Accao | null)[]; correr: (e: Entrada) => void; trocar: (i: Interruptor) => void; trocarReguas: () => void }
 
 export function Menus({ serve, vista, reguas, ficheiro, ver, correr, trocar, trocarReguas }: Props) {
@@ -54,7 +54,7 @@ export function Menus({ serve, vista, reguas, ficheiro, ver, correr, trocar, tro
     }
     return botao(k, t(n.nome), () => correr(n), { tecla: n.tecla, disabled: !serve(n), id: n.id + (n.p ? `:${Object.values(n.p)[0]}` : "") });
   });
-  const accoes = (v: (Accao | null)[], p: string) => v.map((a, i) => (a ? botao(`${p}${i}`, t(a.nome), a.fazer, { tecla: a.tecla, id: a.nome }) : <hr key={`${p}${i}`} />));
+  const accoes = (v: (Accao | null)[], p: string) => v.map((a, i) => (a ? botao(`${p}${i}`, t(a.nome), a.fazer, { tecla: a.tecla, disabled: a.desligado, id: a.nome }) : <hr key={`${p}${i}`} />));
   const menu = (k: string, nome: Chave, conteudo: () => React.ReactNode) => (
     <div key={k} className="vetor-menu-topo">
       <button type="button" aria-haspopup="menu" aria-expanded={aberto === k} data-menu={k} onClick={() => abrir(aberto === k ? null : k)} onPointerEnter={() => aberto && aberto !== k && abrir(k)}>{t(nome)}</button>

@@ -13,7 +13,6 @@ export const frasesDosAvisos = (t: T, avisos: Aviso[]) =>
   [...new Set(avisos.map((a) => t((`pg.aviso.${a.codigo}` in PT ? `pg.aviso.${a.codigo}` : "pg.aviso.outro") as Chave, { detalhe: a.detalhe })))];
 /** Um problema do documento: o que é, quanto falta, e em que página. */
 export function fraseDoProblema(t: T, p: Problema): string {
-  if (p.mestra && p.codigo === "texto_nao_cabe" && p.detalhe === "#") return t("pg.pr.numero_nao_cabe", { mestra: p.mestra });
   const frase = t((`pg.pr.${p.codigo}` in PT ? `pg.pr.${p.codigo}` : "pg.aviso.outro") as Chave, { detalhe: p.detalhe, n: p.quantas });
   if (p.mestra) return `${frase} ${t("pg.pr.na_mestra", { mestra: p.mestra })}`;
   return p.pagina ? `${frase} ${t("pg.pr.onde", { pagina: p.pagina })}` : frase;

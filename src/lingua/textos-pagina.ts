@@ -12,6 +12,7 @@ export const PAGINA = {
   "pg.documentos": ["Documentos", "Documents", "Documents", "Documenti", "Documentos"],
   "pg.nada_aberto": ["Não há nenhum documento aberto.", "No document is open.", "Aucun document n’est ouvert.", "Nessun documento aperto.", "No hay ningún documento abierto."],
   "pg.escolher": ["Escolher um documento", "Choose a document", "Choisir un document", "Scegli un documento", "Elegir un documento"],
+  "pg.trocar_imagem": ["Trocar imagem…", "Replace image…", "Remplacer l’image…", "Sostituisci immagine…", "Reemplazar imagen…"],
   "pg.colocar": ["Colocar imagem…", "Place image…", "Importer une image…", "Inserisci immagine…", "Colocar imagen…"],
   "pg.imagens": ["Imagens", "Images", "Images", "Immagini", "Imágenes"],
   // Menus
@@ -265,7 +266,7 @@ export const PAGINA = {
   "pg.pr.poucos_pixeis": ["Imagem com menos de 200 ppi: pode sair desfocada.", "Image under 200 ppi: it may print blurred.", "Image de moins de 200 ppi : elle peut sortir floue.", "Immagine sotto i 200 ppi: può uscire sfocata.", "Imagen de menos de 200 ppi: puede salir borrosa."],
   "pg.pr.cores_de_ecra": ["Há cores de ecrã (RGB): na gráfica passam a tintas e podem mudar.", "There are screen colours (RGB): they become inks at the printer and may shift.", "Il y a des couleurs d’écran (RVB) : à l’impression elles passent en encres et peuvent changer.", "Ci sono colori da schermo (RGB): in stampa diventano inchiostri e possono cambiare.", "Hay colores de pantalla (RGB): en la imprenta pasan a tintas y pueden cambiar."],
   "pg.pr.sinal_em_falta": ["Há sinais que a letra escolhida não tem.", "Some characters are missing from the font.", "Certains signes manquent dans la police.", "Alcuni segni mancano nel carattere.", "Hay signos que la fuente elegida no tiene."],
-  "pg.pr.numero_nao_cabe": ["O número de página não cabe na caixa da página-mestra {mestra} e não sai em nenhuma página que a use.", "The page number does not fit its frame on parent {mestra} and will not come out on any page that uses it.", "Le numéro de page ne tient pas dans son bloc sur le gabarit {mestra} et ne sort sur aucune page qui l’utilise.", "Il numero di pagina non sta nella cornice della pagina mastro {mestra} e non esce in nessuna pagina che la usa.", "El número de página no cabe en su marco de la página maestra {mestra} y no sale en ninguna página que la use."],
+  "pg.pr.numero_nao_cabe": ["O número de página não cabe na caixa e não sai.", "The page number does not fit its frame and will not come out.", "Le numéro de page ne tient pas dans son bloc et ne sort pas.", "Il numero di pagina non sta nella cornice e non esce.", "El número de página no cabe en su marco y no sale."],
   "pg.pr.na_mestra": ["(página-mestra {mestra})", "(parent {mestra})", "(gabarit {mestra})", "(pagina mastro {mestra})", "(página maestra {mestra})"],
   "pg.pr.onde": ["(página {pagina})", "(page {pagina})", "(page {pagina})", "(pagina {pagina})", "(página {pagina})"],
   // Exportar

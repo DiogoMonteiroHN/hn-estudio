@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
-import { GRUPOS, testar } from "./pagina-guiao.mjs";
+import { GRUPOS, png, testar } from "./pagina-guiao.mjs";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURAS = path.join(aqui, "capturas", "pagina");
@@ -24,6 +24,8 @@ if (estranho) throw new Error(`não há o grupo «${estranho}»: ${GRUPOS.join("
 // O que se exporta nas provas vai para aqui, sem abrir a janela do Windows. A app herda-o do tauri-driver.
 const PASTA = mkdtempSync(path.join(tmpdir(), "hn-pagina-provas-"));
 process.env.HN_TESTE_EXPORTAR = PASTA;
+process.env.HN_TESTE_PAGINA_COLOCAR = path.join(mkdtempSync(path.join(tmpdir(), "hn-pagina-imagem-")), "do-disco.png");
+writeFileSync(process.env.HN_TESTE_PAGINA_COLOCAR, png(50, 50));
 
 const args = ["--port", String(PORTA), "--native-port", String(PORTA + 1)];
 if (process.env.MSEDGEDRIVER) args.push("--native-driver", process.env.MSEDGEDRIVER);

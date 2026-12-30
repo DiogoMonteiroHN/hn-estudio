@@ -414,30 +414,33 @@ fn quantos_em(m: &Motor, onde: SpreadRef) -> usize {
 }
 
 #[test]
-fn varias_imagens_de_seguida_ficam_todas_e_uma_moldura_escolhida_recebe_so_a_primeira() {
+fn colar_junta_sempre_e_so_quem_pede_para_trocar_troca() {
     let mut m = aberto();
     let f = imagem_de_prova("varias");
+    let quantas = |m: &Motor| quantos_em(m, SpreadRef::Doc(0));
     for _ in 0..3 {
         pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
     }
-    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 3);
-    // Quem escolhe uma imagem já posta e põe outra quer trocá-la.
-    let id = doc(&m).spread(SpreadRef::Doc(0)).unwrap().items[0].id.0;
-    fazer(&mut m, "selection.set", json!({"ids": [id]}));
+    // Mexer-lhe não muda nada: a seguinte continua a juntar-se.
+    fazer(&mut m, "transform.set", json!({"x": 30, "content": false}));
     pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
-    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 3);
-    // A última que se pôs também se troca, depois de se lhe mexer; e trinta de uma vez não fogem da página.
-    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
-    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 4);
-    fazer(&mut m, "transform.set", json!({"width": 60, "content": false}));
-    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
-    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 4);
+    assert_eq!(quantas(&m), 4);
+    pedir(&mut m, json!({"pedido": "colocar", "caminho": f, "trocar": true}));
+    assert_eq!(quantas(&m), 4);
+    fazer(&mut m, "edit.deselectAll", json!({}));
     for _ in 0..30 {
         pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
     }
-    let folha = doc(&m).spread(SpreadRef::Doc(0)).unwrap();
-    assert_eq!(folha.items.len(), 34);
-    assert!(folha.items.iter().all(|i| i.visible_bounds().x0 >= 0.0 && doc(&m).item(i.id).is_some_and(|i| i.xf.as_coeffs()[4] < 300.0)));
+    assert_eq!(quantas(&m), 34);
+    // Trinta de uma vez: nenhuma em cima de outra, e todas na página.
+    let mut sitios: Vec<(i64, i64)> = doc(&m).spread(SpreadRef::Doc(0)).unwrap().items.iter().skip(4).map(|i| {
+        let b = i.visible_bounds();
+        assert!(b.x0 > 0.0 && b.x0 < 300.0 && b.y0 < 400.0, "saiu da página: {b:?}");
+        (b.x0.round() as i64, b.y0.round() as i64)
+    }).collect();
+    sitios.sort();
+    sitios.dedup();
+    assert_eq!(sitios.len(), 30);
     std::fs::remove_file(f).unwrap();
 }
 
@@ -532,7 +535,7 @@ fn o_numero_de_pagina_que_nao_cabe_na_mestra_trava_e_diz_se_qual() {
     let mut m = caderno(0);
     fazer(&mut m, "frame.create", json!({"spread": {"kind": "parent", "index": 0}, "rect": [20, 370, 60, 374], "content": "text", "text": "\u{e000}"}));
     let v = m.problemas().unwrap();
-    let p = v.iter().find(|p| p.codigo == "texto_nao_cabe").expect("não avisou");
+    let p = v.iter().find(|p| p.codigo == "numero_nao_cabe").expect("não avisou");
     assert!(p.grave && p.pagina.is_none());
     assert_eq!((p.detalhe.as_str(), p.mestra.is_some()), ("#", true));
 }

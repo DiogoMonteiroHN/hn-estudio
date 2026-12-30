@@ -134,10 +134,10 @@ function Aberto() {
   const trocarReguas = () => setReguas((r) => { localStorage.setItem("pagina.reguas", r ? "0" : "1"); return !r; });
   const verComo = (modo: "previsao" | "sangria") => mudarVista({ ...paginaAgora().vista, modo: paginaAgora().vista.modo === modo ? "normal" : modo });
   const zoom = (z: number) => mudarVista(aproximada(paginaAgora().vista, z));
-  const porFicheiro = async () => {
+  const porFicheiro = async (trocar = false) => {
     const c = (await testeGanchos()).pagina_colocar;
-    const v = c ? [c] : await open({ multiple: true, filters: [{ name: t("pg.imagens"), extensions: POR }] });
-    for (const x of v ?? []) await colocar(x);
+    const v = c ? [c] : await open({ multiple: !trocar, filters: [{ name: t("pg.imagens"), extensions: POR }] });
+    for (const x of typeof v === "string" ? [v] : v ?? []) await colocar(x, trocar);
   };
   const porLogotipo = async (l: LogoDaMarca) => {
     const b = await lerLogotipo(l).catch(() => null);
@@ -248,7 +248,8 @@ function Aberto() {
 
   const ficheiro = [
     { nome: "pg.documentos", fazer: () => nav.ir("pagina") } as const,
-    { nome: "pg.colocar", tecla: "Ctrl+D", fazer: () => void porFicheiro() } as const, null,
+    { nome: "pg.colocar", tecla: "Ctrl+D", fazer: () => void porFicheiro() } as const,
+    { nome: "pg.trocar_imagem", desligado: estado.quantos !== 1 || estado.objecto?.tipo !== "imagem", fazer: () => void porFicheiro(true) } as const, null,
     { nome: "vt.g.guardar", tecla: "Ctrl+S", fazer: () => void emDia() } as const,
     { nome: "vt.g.exportar", tecla: "Ctrl+E", fazer: () => setJanela("exportar") } as const,
   ];
