@@ -17,6 +17,7 @@ import { Editor as PaginaEditor } from "./ecras/pagina/Editor";
 import { Pagina as PaginaPagina } from "./ecras/pagina/Pagina";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
+import { Biblioteca } from "./ecras/biblioteca/Biblioteca";
 import { Marcas } from "./ecras/marcas/Marcas";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
 import { retomarEnvios } from "./ecras/inicio/guardado"; // F3
@@ -40,6 +41,7 @@ const ECRAS: Record<string, ComponentType> = {
   pagina: PaginaPagina,
   paginaEditar: PaginaEditor,
   definicoes: Definicoes,
+  biblioteca: Biblioteca,
   marcas: Marcas,
 };
 

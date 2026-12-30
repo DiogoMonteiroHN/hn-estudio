@@ -155,3 +155,16 @@ quando a lista vem vazia, pergunta-se `has_module_permission` para não dizer «
   «descarregar mesmo assim», que se segue.
 - Cada ficheiro escreve-se primeiro em `.<lote>-<n>.hn-parcial`, na pasta escolhida, e só no fim ganha o nome. O registo do que
   vai a meio está em `marcas-a-meio`, na pasta de cache da aplicação, e limpa-se da próxima vez que se abrem as Marcas.
+
+## Módulo Biblioteca (30/12/2026)
+
+Só lê. A pasta de onde se parte vem de `department_drive_status`; cada pasta lista-se com a função `google-drive-list`, com a conta de
+quem entrou, e é ela que decide quem pode. Pedem-se pastas e ficheiros em separado.
+
+- Comandos: `hub_biblioteca_pasta`, `hub_biblioteca_percorrer`, `hub_biblioteca_amostra`, `hub_biblioteca_descarregar`,
+  `hub_biblioteca_copiar` e `hub_biblioteca_parar` (`src-tauri/src/hub/biblioteca.rs`).
+- Só se pede ao Hub uma pasta que tenha vindo de uma lista abaixo da do Marketing. A pasta «Criativos» da raiz não se mostra, como no Hub; mais abaixo, uma com esse nome mostra-se (o Hub esconde-a em todos os níveis).
+- A descarga é a mesma das Marcas (`src-tauri/src/hub/descargas.rs`): pela ligação partilhada, sem a conta da pessoa.
+- Uma pasta inteira percorre-se até 500 subpastas; as que ficarem de fora dizem-se.
+- Para passar dos 100 por lista, `google-drive-list` teria de aceitar e devolver a página seguinte (`pageToken`). Se a partilha por
+  ligação se fechar, a Biblioteca e as Marcas deixam de descarregar até haver uma função que o faça com a sessão da pessoa.

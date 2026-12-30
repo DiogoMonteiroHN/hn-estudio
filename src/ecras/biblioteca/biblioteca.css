@@ -1,0 +1,35 @@
+/* Módulo Biblioteca. Os cartões, os filtros e a descarga são os das Marcas (marcas.css). */
+.bl h1:focus { outline: none; }
+.bl h1 { overflow-wrap: anywhere; }
+.bl input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand); }
+.bl-caminho ol { list-style: none; margin: -6px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
+.bl-caminho li { display: flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.bl-caminho li + li::before { content: "›"; padding: 0 6px; color: var(--mut); }
+.bl-caminho button { min-height: 28px; padding: 0 4px; border: 0; border-radius: var(--raio-chip); background: none; color: var(--pri-text); font-weight: 600; text-align: left; }
+.bl-caminho button:hover { text-decoration: underline; }
+.bl-opcao { display: inline-flex; align-items: center; gap: 8px; }
+.bl-opcao select { width: auto; flex: none; }
+.bl-recado { display: flex; align-items: center; gap: 14px; margin: 0; padding: 10px 14px; border-radius: var(--raio-p); background: var(--warn-soft); color: var(--warn); line-height: 1.5; }
+.bl-por-ler { line-height: 1.5; }
+.bl > .bl-por-ler { padding: 10px 14px; border-radius: var(--raio-p); background: var(--warn-soft); color: var(--warn); }
+.bl-pastas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.bl-pastas li { display: flex; align-items: center; min-width: 0; padding-left: 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--raio-p); content-visibility: auto; contain-intrinsic-size: auto 46px; }
+.bl-pastas li:hover { border-color: var(--pri-text); }
+.bl-pastas li.marcado { border-color: var(--pri-text); box-shadow: 0 0 0 1px var(--pri-text); }
+.bl-pastas button { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border: 0; background: none; text-align: left; line-height: 1.35; }
+.bl-pastas button span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.bl-pastas svg { flex: none; color: var(--mut); }
+.bl-ficheiros .mc-ficheiro { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+.bl-vista { cursor: pointer; }
+.bl-nome { padding: 0; border: 0; background: none; font-weight: 700; text-align: left; line-height: 1.4; overflow-wrap: anywhere; }
+.bl-nome:hover { color: var(--pri-text); text-decoration: underline; }
+.bl-mais { display: flex; justify-content: center; }
+.bl-ficha { width: 760px; max-width: calc(100vw - 80px); box-sizing: border-box; }
+.bl-ficha h2 { overflow-wrap: anywhere; }
+.bl-ficha .mc-vista { height: min(420px, 46vh); border: 1px solid var(--border); border-radius: var(--raio-p); }
+.bl-ficha .mc-vista img { max-height: calc(min(420px, 46vh) - 30px); }
+.bl-ficha dl { margin: 14px 0 8px; display: grid; gap: 4px; }
+.bl-ficha dl > div { display: flex; gap: 12px; }
+.bl-ficha dt { width: 110px; flex: none; color: var(--mut); }
+.bl-ficha dd { margin: 0; min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.bl-ficha .botao { max-width: 100%; box-sizing: border-box; white-space: normal; }

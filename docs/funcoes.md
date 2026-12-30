@@ -767,106 +767,107 @@ A nossa versão do InDesign: folhetos, livretos e manuais. O motor é código ab
 
 **Prova:** o mesmo guião (`e2e/pagina-guiao.mjs`) usa cada função com o rato e o teclado e confere o resultado no documento ou no
 ficheiro que saiu. `Linux` = passou com o ecrã num Chromium e o motor verdadeiro (`e2e/pagina-navegador.mjs`). `Windows` = passou no
-editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em Windows.
+editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em Windows. Na corrida de ensaio n.º 248 (30/12/2026) passaram em Windows 99 provas de 99.
 
 <!-- pagina:tabela -->
 | Função | Prova |
 |---|---|
-| aspecto · Claro e escuro, nas cinco línguas | Linux |
-| caderno · As miniaturas aparecem ao descer a coluna | Linux |
-| caderno · Colocar do disco junta, e «Trocar imagem» troca | Linux |
-| caderno · Copiar numa página e colar noutra | Linux |
-| caderno · Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra | Linux |
-| caderno · Sangria diferente em cada lado não se perde | Linux |
-| caderno · Seleccionar tudo e apagar só mexe na página à vista | Linux |
-| caderno · Várias imagens seguidas ficam todas | Linux |
-| caixas · Colunas e folga por dentro | Linux |
-| caixas · Desligar as caixas | Linux |
-| caixas · Ligar duas caixas: o texto que não cabe passa para a segunda | Linux |
-| caixas · Texto na vertical e crescer com o texto | Linux |
-| colar · Desenhar por cima do texto em que se estava a escrever | Linux |
-| colar · Desenhar, copiar e colar logo a seguir, sem esperar pelos painéis | Linux |
-| colar · Texto para outro programa | Linux |
-| colar · Texto vindo de outro programa | Linux |
-| exportar · «Ver onde» leva à caixa cortada | Linux |
-| exportar · Com texto cortado não deixa exportar, e só sai depois de aceite | Linux |
-| exportar · IDML, e voltar a trazê-lo: avisa primeiro e só abre com um sim | Linux |
-| exportar · PDF para a gráfica, com sangria e marcas | Linux |
-| exportar · PDF para ver no ecrã | Linux |
-| exportar · PNG de cada página | Linux |
-| ferramentas · addAnchor: põe um ponto no traçado | Linux |
-| ferramentas · convertDirection: faz de um canto uma curva | Linux |
-| ferramentas · deleteAnchor: tira um ponto do traçado | Linux |
-| ferramentas · directSelection: puxa um canto da forma | Linux |
-| ferramentas · ellipse, pelo teclado: escolhe-se só com o teclado | Linux |
-| ferramentas · ellipse: faz uma elipse | Linux |
-| ferramentas · ellipseFrame: faz uma moldura redonda | Linux |
-| ferramentas · erase: apaga parte do traço | Linux |
-| ferramentas · eyedropper: leva o aspecto de um objecto para outro | Linux |
-| ferramentas · freeTransform: puxa e roda na mesma ferramenta | Linux |
-| ferramentas · gradientSwatch: põe um degradê | Linux |
-| ferramentas · hand: arrasta a página | Linux |
-| ferramentas · line: faz uma linha | Linux |
-| ferramentas · measure: mede sem mexer em nada | Linux |
-| ferramentas · pen: faz um traçado ponto a ponto | Linux |
-| ferramentas · pencil: desenha à mão | Linux |
-| ferramentas · polygon: faz um polígono | Linux |
-| ferramentas · polygonFrame: faz uma moldura de vários lados | Linux |
-| ferramentas · rectangle: faz um rectângulo | Linux |
-| ferramentas · rectangleFrame: faz uma moldura | Linux |
-| ferramentas · rotate: roda | Linux |
-| ferramentas · scale: aumenta | Linux |
-| ferramentas · scissors: corta o contorno | Linux |
-| ferramentas · shear: inclina | Linux |
-| ferramentas · smooth: alisa o traço | Linux |
-| ferramentas · type: faz uma caixa de texto | Linux |
-| ferramentas · typeOnPath: escreve ao longo de uma linha | Linux |
-| ferramentas · zoom: aproxima | Linux |
+| aspecto · Claro e escuro, nas cinco línguas | Linux, Windows |
+| caderno · As miniaturas aparecem ao descer a coluna | Linux, Windows |
+| caderno · Colocar do disco junta, e «Trocar imagem» troca | Linux, Windows |
+| caderno · Copiar numa página e colar noutra | Linux, Windows |
+| caderno · Número de página que não cabe na mestra: trava, e «Ver onde» leva à mestra | Linux, Windows |
+| caderno · Sangria diferente em cada lado não se perde | Linux, Windows |
+| caderno · Seleccionar tudo e apagar só mexe na página à vista | Linux, Windows |
+| caderno · Várias imagens seguidas ficam todas | Linux, Windows |
+| caixas · Colunas e folga por dentro | Linux, Windows |
+| caixas · Desligar as caixas | Linux, Windows |
+| caixas · Ligar duas caixas: o texto que não cabe passa para a segunda | Linux, Windows |
+| caixas · Texto na vertical e crescer com o texto | Linux, Windows |
+| colar · Desenhar por cima do texto em que se estava a escrever | Linux, Windows |
+| colar · Desenhar, copiar e colar logo a seguir, sem esperar pelos painéis | Linux, Windows |
+| colar · Texto para outro programa | Linux, Windows |
+| colar · Texto vindo de outro programa | Linux, Windows |
+| exportar · «Ver onde» leva à caixa cortada | Linux, Windows |
+| exportar · Com texto cortado não deixa exportar, e só sai depois de aceite | Linux, Windows |
+| exportar · IDML, e voltar a trazê-lo: avisa primeiro e só abre com um sim | Linux, Windows |
+| exportar · PDF para a gráfica, com sangria e marcas | Linux, Windows |
+| exportar · PDF para ver no ecrã | Linux, Windows |
+| exportar · PNG de cada página | Linux, Windows |
+| ferramentas · addAnchor: põe um ponto no traçado | Linux, Windows |
+| ferramentas · convertDirection: faz de um canto uma curva | Linux, Windows |
+| ferramentas · deleteAnchor: tira um ponto do traçado | Linux, Windows |
+| ferramentas · directSelection: puxa um canto da forma | Linux, Windows |
+| ferramentas · ellipse, pelo teclado: escolhe-se só com o teclado | Linux, Windows |
+| ferramentas · ellipse: faz uma elipse | Linux, Windows |
+| ferramentas · ellipseFrame: faz uma moldura redonda | Linux, Windows |
+| ferramentas · erase: apaga parte do traço | Linux, Windows |
+| ferramentas · eyedropper: leva o aspecto de um objecto para outro | Linux, Windows |
+| ferramentas · freeTransform: puxa e roda na mesma ferramenta | Linux, Windows |
+| ferramentas · gradientSwatch: põe um degradê | Linux, Windows |
+| ferramentas · hand: arrasta a página | Linux, Windows |
+| ferramentas · line: faz uma linha | Linux, Windows |
+| ferramentas · measure: mede sem mexer em nada | Linux, Windows |
+| ferramentas · pen: faz um traçado ponto a ponto | Linux, Windows |
+| ferramentas · pencil: desenha à mão | Linux, Windows |
+| ferramentas · polygon: faz um polígono | Linux, Windows |
+| ferramentas · polygonFrame: faz uma moldura de vários lados | Linux, Windows |
+| ferramentas · rectangle: faz um rectângulo | Linux, Windows |
+| ferramentas · rectangleFrame: faz uma moldura | Linux, Windows |
+| ferramentas · rotate: roda | Linux, Windows |
+| ferramentas · scale: aumenta | Linux, Windows |
+| ferramentas · scissors: corta o contorno | Linux, Windows |
+| ferramentas · shear: inclina | Linux, Windows |
+| ferramentas · smooth: alisa o traço | Linux, Windows |
+| ferramentas · type: faz uma caixa de texto | Linux, Windows |
+| ferramentas · typeOnPath: escreve ao longo de uma linha | Linux, Windows |
+| ferramentas · zoom: aproxima | Linux, Windows |
 | marca · Cor da marca no preenchimento | Linux |
-| marca · Cor nova em tintas, com nome | Linux |
+| marca · Cor nova em tintas, com nome | Linux, Windows |
 | marca · Logótipo da marca na página | Linux |
-| menu-editar · Todas as entradas do menu Editar | Linux |
-| menu-objecto · Todas as entradas do menu Objecto | Linux |
-| menu-paginas · Todas as entradas do menu Páginas | Linux |
-| menu-tabela · Todas as entradas do menu Tabela | Linux |
-| menu-texto · Todas as entradas do menu Texto | Linux |
-| menu-ver · Todas as entradas do menu Ver | Linux |
-| objectos · Alinhar ao centro da página | Linux |
-| objectos · Arrastar com o rato | Linux |
-| objectos · Camadas: nova, esconder e apagar | Linux |
-| objectos · Cantos redondos | Linux |
-| objectos · Desenhar um rectângulo e pô-lo no sítio em milímetros | Linux |
-| objectos · Guia tirada da régua | Linux |
-| objectos · Opacidade, sombra e texto à volta | Linux |
-| objectos · Pôr uma imagem e encaixá-la | Linux |
-| objectos · Preenchimento, traço e intensidade | Linux |
-| objectos · Puxar por um canto | Linux |
-| paginas · Clicar numa página da coluna leva lá | Linux |
-| paginas · Índice pelos títulos | Linux |
-| paginas · Inserir páginas pela janela | Linux |
-| paginas · Margens e colunas | Linux |
-| paginas · Mover e apagar páginas | Linux |
-| paginas · Numeração que recomeça | Linux |
-| paginas · Página-mestra com número de página | Linux |
-| tabela · Escolher a linha e juntar as células | Linux |
-| tabela · Juntar linha e coluna, fundo da célula | Linux |
-| tabela · Tabela nova, escrever e saltar de célula | Linux |
-| texto · Caixa de texto com o rato, e escrever | Linux |
-| texto · Corpo, entrelinha e alinhamento na barra | Linux |
-| texto · Desfazer e refazer | Linux |
-| texto · Enter faz um parágrafo novo e Backspace volta atrás | Linux |
-| texto · Escolher a letra na lista | Linux |
-| texto · Estilo de parágrafo: criar, mudar o nome e voltar a aplicar | Linux |
-| texto · Guarda sozinho e reabre igual | Linux |
-| texto · Passar as mudanças para o estilo | Linux |
-| texto · Procurar e trocar | Linux |
-| texto · Recuos, espaços, capitular e lista no painel | Linux |
+| menu-editar · Todas as entradas do menu Editar | Linux, Windows |
+| menu-objecto · Todas as entradas do menu Objecto | Linux, Windows |
+| menu-paginas · Todas as entradas do menu Páginas | Linux, Windows |
+| menu-tabela · Todas as entradas do menu Tabela | Linux, Windows |
+| menu-texto · Todas as entradas do menu Texto | Linux, Windows |
+| menu-ver · Todas as entradas do menu Ver | Linux, Windows |
+| objectos · Alinhar ao centro da página | Linux, Windows |
+| objectos · Arrastar com o rato | Linux, Windows |
+| objectos · Camadas: nova, esconder e apagar | Linux, Windows |
+| objectos · Cantos redondos | Linux, Windows |
+| objectos · Desenhar um rectângulo e pô-lo no sítio em milímetros | Linux, Windows |
+| objectos · Guia tirada da régua | Linux, Windows |
+| objectos · Opacidade, sombra e texto à volta | Linux, Windows |
+| objectos · Pôr uma imagem e encaixá-la | Linux, Windows |
+| objectos · Preenchimento, traço e intensidade | Linux, Windows |
+| objectos · Puxar por um canto | Linux, Windows |
+| paginas · Clicar numa página da coluna leva lá | Linux, Windows |
+| paginas · Índice pelos títulos | Linux, Windows |
+| paginas · Inserir páginas pela janela | Linux, Windows |
+| paginas · Margens e colunas | Linux, Windows |
+| paginas · Mover e apagar páginas | Linux, Windows |
+| paginas · Numeração que recomeça | Linux, Windows |
+| paginas · Página-mestra com número de página | Linux, Windows |
+| tabela · Escolher a linha e juntar as células | Linux, Windows |
+| tabela · Juntar linha e coluna, fundo da célula | Linux, Windows |
+| tabela · Tabela nova, escrever e saltar de célula | Linux, Windows |
+| texto · Caixa de texto com o rato, e escrever | Linux, Windows |
+| texto · Corpo, entrelinha e alinhamento na barra | Linux, Windows |
+| texto · Desfazer e refazer | Linux, Windows |
+| texto · Enter faz um parágrafo novo e Backspace volta atrás | Linux, Windows |
+| texto · Escolher a letra na lista | Linux, Windows |
+| texto · Estilo de parágrafo: criar, mudar o nome e voltar a aplicar | Linux, Windows |
+| texto · Guarda sozinho e reabre igual | Linux, Windows |
+| texto · Passar as mudanças para o estilo | Linux, Windows |
+| texto · Procurar e trocar | Linux, Windows |
+| texto · Recuos, espaços, capitular e lista no painel | Linux, Windows |
 <!-- /pagina:tabela -->
 
 | À parte do guião | Prova |
 |---|---|
 | Abrir quatro IDML verdadeiros do InDesign (7, 8, 84 e 63 páginas), mexer e exportar em PDF | Linux |
 | Abrir um INDD verdadeiro pelo ecrã (84 páginas), mexer e exportar em PDF | Linux |
+| Foto, Vetor e Página abertas à vez, duas vezes, na mesma sessão (`e2e/junto.mjs`) | Windows |
 | Leitor de ecrã verdadeiro (Narrador, NVDA) | por provar |
 | Traduções revistas por quem fala as línguas | por fazer |
 
@@ -893,3 +894,42 @@ instaladas em Windows, não basta uma pasta do trabalho. Cada PDF pesa pelo meno
 
 **Onde está:** o ecrã em `src/ecras/pagina/`, a ponte em `src-tauri/src/pagina/` e `src-tauri/src/motores/` (comum), o motor em
 `motor-pagina/`. Os trabalhos ficam em `Documentos/HN Estúdio/Página`.
+
+## Módulo Biblioteca (30/12/2026)
+
+Uma linha por função. **Resultado:** `passou` = usada no ecrã, no Chromium em Linux, com um Hub, um Drive, pastas e ficheiros
+inventados, e o resultado conferido (`node e2e/biblioteca-navegador.mjs`); `testes` = a parte do computador contra um Hub e um Drive
+a fingir (`cargo test --lib hub::biblioteca`). Na corrida de ensaio n.º 246 (30/12/2026), em
+Windows: esses testes passaram todos e a Biblioteca abriu no programa, em claro e escuro, até ao pedido da conta. **Ninguém a usou
+ainda com uma conta no Hub verdadeiro, e com ficheiros o ecrã só se viu em Linux.**
+
+| Função | Resultado |
+|---|---|
+| Abrir a Biblioteca a partir do Início; entrar com a conta do Hub; entrar outra vez quando a sessão acaba | passou |
+| Sem acesso ao Marketing, Drive desligado no Hub, sem pasta configurada, sem ligação, erro do Hub: cada um com a sua frase | passou, testes |
+| Entrar nas pastas, voltar pelo caminho, voltar à mesma pasta depois de sair do módulo | passou |
+| Pasta vazia, pasta que saiu do Drive, lista cheia (100): não se confundem | passou, testes |
+| Ler outra vez do Hub; uma falha não apaga o que se via | passou |
+| Procurar pelo nome, filtrar por tipo, ordenar por nome, data, tamanho ou tipo | passou, testes |
+| Procurar nas subpastas, com andamento e parar; as que não se leram ditas uma a uma | passou, testes |
+| Pasta com 300 ficheiros: 120 de cada vez, até 4 miniaturas ao mesmo tempo, só as que se vêem | passou |
+| Miniaturas; a que falha diz o motivo e deixa tentar | passou, testes |
+| Ficha do ficheiro: imagem grande, tipo, tamanho, datas, pasta | passou |
+| Descarregar um, vários, uma pasta ou uma mistura: cada ficheiro vem uma vez, no lugar da pasta escolhida | passou, testes |
+| Escolher a pasta na janela do Windows | não testado |
+| Ficheiros que já existem: outro nome, deixar, substituir ou cancelar | passou, testes |
+| Andamento, parar, descarregar os que faltam nos mesmos sítios, continuar noutro módulo | passou, testes |
+| Falha a meio, disco cheio, ficheiro não partilhado, documento do Google | passou, testes |
+| Abrir na Foto e no Vetor: a cópia chega ao módulo; o que ele recusa diz-se na Biblioteca | passou, com os motores verdadeiros em Linux |
+| Pôr uma imagem no trabalho aberto da Foto ou do Vetor | passou, com os motores verdadeiros em Linux; se entretanto se abrir outro trabalho, não se põe nada |
+| Vídeo e som: juntar ao projecto aberto ou começar um novo | passou: o ficheiro fica gravado no projecto certo; a leitura do vídeo é a do «Importar brutos», que passou em Windows na mesma corrida |
+| A cópia fica em `Documentos/HN Estúdio/Biblioteca`; o original nunca se altera | testes (não há nenhum pedido de escrita ao Drive) |
+| Ver no Drive e abrir no Hub | endereço conferido; abrir o navegador não testado |
+| Só com o teclado; regras WCAG 2.1 AA com o axe | passou, com a excepção do botão comum dita nas Marcas |
+| Leitor de ecrã verdadeiro (Narrador, NVDA) | não testado |
+| Claro e escuro; cinco línguas a 1100 × 700 sem nada cortado | passou; as traduções não foram revistas por quem fala as línguas |
+
+**Limites que vêm do Hub**, e que o ecrã diz a quem o usa:
+- Cada lista traz no máximo 100 ficheiros e 100 pastas, e não diz se há mais.
+- O que foi posto directamente no Drive, sem passar pelo Hub, não aparece.
+- Um ficheiro sem partilha por ligação não se descarrega nem se abre.
