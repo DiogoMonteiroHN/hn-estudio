@@ -8,7 +8,7 @@ import { Vista } from "../marcas/CartaoDoFicheiro";
 import { tamanho } from "../marcas/dados";
 import { ComHub, Falha, LidoDoHub, Reentrar, Rodape, useLeitura, useTextos, type PropsDeEntrar } from "../marcas/Marcas";
 import { amostra, chaveDaImagem, copiar, descarregar, esquecerAmostras, lerPasta, ocupada, percorrer, useTarefa, type Destino, type Pasta, type Percurso } from "./api";
-import { aindaEscolhidos, comAPasta, descarregaSe, filtrar, ORDENS, ordenar, semRepetidos, temImagem, TIPOS, trilhoAte, type Item, type Ordem, type Passo, type PorVer, type Tipo } from "./dados";
+import { aindaEscolhidos, comAPasta, descarregaSe, filtrar, ORDENS, ordenar, temImagem, TIPOS, trilhoAte, type Item, type Ordem, type Passo, type PorVer, type Tipo } from "./dados";
 import { FichaDoFicheiro, PerguntaDoVideo } from "./Ficha";
 import { Tarefas } from "./Tarefas";
 import { PT, type Chave } from "../../lingua/textos";
@@ -222,7 +222,7 @@ function UmaPasta({ passos, nomes, ir, deOnde, ordem, setOrdem, reentrar }: {
       {rodape && escolhidos.length > 0 && createPortal(
         <div className="mc-seleccao">
           <b>{t("bl.seleccionados", { n: escolhidos.length })}{soma > 0 && ` · ${tamanho(soma, lingua)}${falta ? "+" : ""}`}</b>
-          <Botao variante="principal" disabled={ocupado} onClick={() => baixar(semRepetidos(escolhidos, pastas))}>{t("mc.descarregar_seleccao")}</Botao>
+          <Botao variante="principal" disabled={ocupado} onClick={() => baixar(escolhidos)}>{t("mc.descarregar_seleccao")}</Botao>
           <Botao onClick={() => setMarcados(new Map())}>{t("mc.largar_seleccao")}</Botao>
         </div>, rodape)}
     </div>

@@ -163,7 +163,7 @@ quem entrou, e é ela que decide quem pode. Pedem-se pastas e ficheiros em separ
 
 - Comandos: `hub_biblioteca_pasta`, `hub_biblioteca_percorrer`, `hub_biblioteca_amostra`, `hub_biblioteca_descarregar`,
   `hub_biblioteca_copiar` e `hub_biblioteca_parar` (`src-tauri/src/hub/biblioteca.rs`).
-- Só se pede ao Hub uma pasta que tenha vindo de uma lista abaixo da do Marketing. A pasta dos criativos não se mostra, como no Hub.
+- Só se pede ao Hub uma pasta que tenha vindo de uma lista abaixo da do Marketing. A pasta «Criativos» da raiz não se mostra, como no Hub; mais abaixo, uma com esse nome mostra-se (o Hub esconde-a em todos os níveis).
 - A descarga é a mesma das Marcas (`src-tauri/src/hub/descargas.rs`): pela ligação partilhada, sem a conta da pessoa.
 - Uma pasta inteira percorre-se até 500 subpastas; as que ficarem de fora dizem-se.
 - Para passar dos 100 por lista, `google-drive-list` teria de aceitar e devolver a página seguinte (`pageToken`). Se a partilha por

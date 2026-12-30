@@ -60,7 +60,7 @@ async fn hub_a_fingir(x: AFingir) -> (ClienteDoHub, Arc<AFingir>) {
             assert_eq!(c["department_code"], "marketing");
             let (pasta, tipo) = (c["folderId"].as_str().unwrap().to_string(), c["type"].as_str().unwrap().to_string());
             x.pedidos.lock().unwrap().push(format!("{tipo} {}", pasta.trim_start_matches(x.t)));
-            let falha = { let f = x.falhas.lock().unwrap(); f.get(&pasta).or(f.get("*")).copied() };
+            let falha = { let f = x.falhas.lock().unwrap(); f.get(&pasta).or(f.get(&format!("{tipo} {pasta}"))).or(f.get("*")).copied() };
             if let Some((estado, texto)) = falha {
                 if estado == 0 { std::future::pending::<()>().await }
                 return (StatusCode::from_u16(estado).unwrap(), Json(json!({ "error": texto }))).into_response();
@@ -216,7 +216,7 @@ async fn uma_lista_cheia_diz_se_cortada() {
     abrir_pasta(&hub, None).await.unwrap();
     let p = abrir_pasta(&hub, Some("p4a")).await.unwrap();
     assert_eq!((p.ficheiros.len(), p.ficheiros_cortados, p.pastas_cortadas), (100, true, false));
-    let r = percorrer(&hub, "p4raiz", &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    let r = percorrer(&hub, "p4raiz", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
     assert_eq!(r.por_ver, [PorVer { id: "p4a".into(), caminho: vec!["Campanha: Verão?".into()], codigo: "cortada" }]);
 }
 
@@ -224,7 +224,8 @@ async fn uma_lista_cheia_diz_se_cortada() {
 async fn percorrer_da_tudo_com_o_caminho_e_diz_o_que_falhou() {
     let (hub, x) = hub_a_fingir(normal("p5")).await;
     let avisos = Mutex::new(vec![]);
-    let r = percorrer(&hub, "p5raiz", &CancellationToken::new(), &|p, f| avisos.lock().unwrap().push((p, f))).await.unwrap();
+    abrir_pasta(&hub, None).await.unwrap();
+    let r = percorrer(&hub, "p5raiz", &Lidas::default(), &CancellationToken::new(), &|p, f| avisos.lock().unwrap().push((p, f))).await.unwrap();
     assert_eq!(nomes(&r.pastas), ["Campanha: Verão?", "Vazia", "Fotos"]);
     assert_eq!(nomes(&r.ficheiros), ["Logo.PNG", "Plano", "um.jpg", "um.jpg", "Atalho", "Sem extensão"]);
     assert_eq!(r.ficheiros[5].caminho, ["Campanha: Verão?", "Fotos"]);
@@ -233,10 +234,10 @@ async fn percorrer_da_tudo_com_o_caminho_e_diz_o_que_falhou() {
     assert!(!x.pedidos.lock().unwrap().iter().any(|p| p.contains("crv")), "«Criativos» nem se lê");
 
     x.falhas.lock().unwrap().insert("p5b".into(), (500, "Failed to list files from Drive"));
-    let r = percorrer(&hub, "p5raiz", &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    let r = percorrer(&hub, "p5raiz", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
     assert_eq!(r.por_ver.iter().map(|v| (v.caminho.join("/"), v.codigo)).collect::<Vec<_>>(), [("Campanha: Verão?/Fotos".to_string(), "hub")]);
     x.falhas.lock().unwrap().insert("p5b".into(), (403, "Sem permissão"));
-    assert_eq!(percorrer(&hub, "p5raiz", &CancellationToken::new(), &|_, _| {}).await.unwrap_err().codigo, "sem_permissao");
+    assert_eq!(percorrer(&hub, "p5raiz", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap_err().codigo, "sem_permissao");
 }
 
 #[tokio::test]
@@ -245,12 +246,12 @@ async fn percorrer_tem_limite_nao_anda_em_circulo_e_para() {
     x.drive.lock().unwrap().insert("p6raiz".into(), (0..12).map(|n| d(&format!("p6s{n:02}"), &format!("{n:02}"))).collect());
     x.drive.lock().unwrap().insert("p6s00".into(), vec![d("p6raiz", "Volta"), f("p6x", "x.png", "image/png")]);
     let (hub, x) = hub_a_fingir(x).await;
-    let r = percorrer(&hub, "p6raiz", &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    let r = percorrer(&hub, "p6raiz", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
     assert_eq!((r.pastas.len(), r.por_ver.len()), (12, 12 + 1 - PASTAS_NO_MAXIMO));
     assert!(r.por_ver.iter().all(|v| v.codigo == "limite"));
     x.falhas.lock().unwrap().insert("p6s03".into(), (0, "nunca responde"));
     let parar = CancellationToken::new();
-    let r = tokio::time::timeout(Duration::from_secs(5), percorrer(&hub, "p6raiz", &parar, &|_, f| if f == 1 { parar.cancel() })).await.expect("não parou").unwrap();
+    let r = tokio::time::timeout(Duration::from_secs(5), percorrer(&hub, "p6raiz", &Lidas::default(), &parar, &|_, f| if f == 1 { parar.cancel() })).await.expect("não parou").unwrap();
     assert!(r.parado && nomes(&r.ficheiros) == ["x.png"], "o que já se tinha lido fica: {r:?}");
 }
 
@@ -418,12 +419,130 @@ fn a_extensao_e_a_que_se_reconhece_ou_a_do_drive() {
         ("Locução final", "audio/flac", "Locução final", ".flac", "FLAC"),
         ("logo.ai", "application/pdf", "logo", ".ai", "AI"),
         ("Foto.JPEG", "image/jpeg", "Foto", ".jpeg", "JPEG"),
+        ("Título.mogrt", "application/zip", "Título", ".mogrt", "MOGRT"),
+        ("Legendas.srt", "text/plain", "Legendas", ".srt", "SRT"),
+        ("Pausa.pps", "application/vnd.ms-powerpoint", "Pausa", ".pps", "PPS"),
+        ("00012.m2ts", "video/mp2t", "00012.m2ts", ".mts", "MTS"),
+        ("Logo.final", "image/png", "Logo.final", ".png", "PNG"),
+        ("Cartaz.final", "application/illustrator", "Cartaz.final", ".ai", "AI"),
+        ("Orçamento.v2", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Orçamento.v2", ".xlsx", "XLSX"),
+        ("Logo.ps", "application/postscript", "Logo.ps", ".eps", "EPS"),
+        ("SLog3.3dl", "text/plain", "SLog3", ".3dl", "3DL"),
+        ("Letras.7z.001", "application/x-7z-compressed", "Letras.7z", ".001", "001"),
+        ("Suplemento.xla", "application/vnd.ms-excel", "Suplemento", ".xla", "XLA"),
+        ("Notas 30.12", "text/plain", "Notas 30.12", ".txt", "TXT"),
+        ("Orçamento 2.0", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Orçamento 2.0", ".xlsx", "XLSX"),
+        ("Foto.heif", "image/heif", "Foto", ".heif", "HEIF"),
         ("pagina.indd", "application/octet-stream", "pagina", ".indd", "INDD"),
         ("sem nada", "application/octet-stream", "sem nada", "", "?"),
     ] {
         let i = Item::novo(serde_json::from_value(f("1", nome, mime)).unwrap(), "0").unwrap();
         assert_eq!((i.no_disco(), i.formato.as_str()), ((base.to_string(), ext.to_string()), formato), "{nome}");
     }
+}
+
+#[tokio::test]
+async fn so_se_esconde_a_pasta_dos_criativos_que_esta_na_raiz() {
+    let (hub, x) = hub_a_fingir(normal("q6")).await;
+    x.drive.lock().unwrap().get_mut("q6a").unwrap().push(d("q6funda", "Criativos"));
+    x.drive.lock().unwrap().insert("q6funda".into(), vec![f("q6x", "x.png", "image/png")]);
+    let raiz = abrir_pasta(&hub, None).await.unwrap();
+    assert!(!nomes(&raiz.pastas).contains(&"Criativos"));
+    assert!(nomes(&abrir_pasta(&hub, Some("q6a")).await.unwrap().pastas).contains(&"Criativos"));
+    assert_eq!(nomes(&abrir_pasta(&hub, Some("q6funda")).await.unwrap().ficheiros), ["x.png"]);
+}
+
+#[tokio::test]
+async fn o_que_vai_numa_pasta_escolhida_nao_vai_tambem_solto() {
+    let (hub, x) = hub_a_fingir(normal("q7")).await;
+    abrir_pasta(&hub, None).await.unwrap();
+    percorrer(&hub, "q7a", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q7a", "")], None)).await;
+    let so_a_pasta = s.tudo();
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q7um", ""), ("q7b", ""), ("q7a", "")], None)).await;
+    assert_eq!(s.tudo(), so_a_pasta);
+    let listas = |x: &AFingir| x.pedidos.lock().unwrap().iter().filter(|p| *p == "files b").count();
+    let antes = listas(&x);
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q7a", "")], None)).await;
+    let com_uma = listas(&x) - antes;
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q7a", ""), ("q7b", "")], None)).await;
+    assert!(com_uma > 0);
+    assert_eq!(listas(&x) - antes - com_uma, com_uma, "a de dentro só se lê uma vez");
+    // Entretanto o ficheiro saiu da pasta: já não vai dentro dela, e não pode ficar por trazer.
+    {
+        let mut drive = x.drive.lock().unwrap();
+        let a = drive.get_mut("q7a").unwrap();
+        let onde = a.iter().position(|i| i["id"] == "q7um").unwrap();
+        let um = a.remove(onde);
+        drive.get_mut("q7raiz").unwrap().push(um);
+    }
+    abrir_pasta(&hub, None).await.unwrap();
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q7um", ""), ("q7a", "")], None)).await;
+    assert!(s.tudo().contains(&"um.jpg".to_string()), "{:?}", s.tudo());
+}
+
+#[tokio::test]
+async fn um_escolhido_debaixo_de_uma_pasta_por_ler_espera_por_ela() {
+    for (estado, codigo) in [(500, "hub"), (404, "hub")] {
+        let (hub, x) = hub_a_fingir(normal("q8")).await;
+        {
+            let mut drive = x.drive.lock().unwrap();
+            drive.get_mut("q8b").unwrap().push(d("q8c", "Dia 1"));
+            drive.insert("q8c".into(), vec![f("q8x", "x.jpg", "image/jpeg")]);
+        }
+        abrir_pasta(&hub, None).await.unwrap();
+        percorrer(&hub, "q8a", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
+        x.falhas.lock().unwrap().insert("q8b".into(), (estado, "Failed to list files from Drive"));
+        let s = Sitio::novo();
+        let itens = [("q8x", ""), ("q8sem", ""), ("q8c", ""), ("q8a", "")];
+        let fim = correr(&hub, &s, &pedido(&s, &itens, None)).await;
+        assert_eq!(fim.por_ver.iter().map(|v| (v.id.as_str(), v.codigo)).collect::<Vec<_>>(), [("q8b", codigo)]);
+        assert_eq!(s.tudo(), ["Campanha- Verão-/um (2).jpg", "Campanha- Verão-/um.jpg"]);
+        x.falhas.lock().unwrap().clear();
+        correr(&hub, &s, &pedido(&s, &[("q8b", "Campanha- Verão-")], None)).await;
+        assert_eq!(s.tudo(), ["Campanha- Verão-/Fotos/Dia 1/x.jpg", "Campanha- Verão-/Fotos/Sem extensão.mp4", "Campanha- Verão-/um (2).jpg", "Campanha- Verão-/um.jpg"]);
+    }
+}
+
+#[tokio::test]
+async fn para_la_do_que_a_pasta_mostra_vai_na_mesma_para_o_lugar_dela() {
+    let (hub, x) = hub_a_fingir(normal("q9")).await;
+    abrir_pasta(&hub, None).await.unwrap();
+    percorrer(&hub, "q9a", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    // A pasta «a» enche: «Fotos» e «um.jpg», já escolhidos, passam para depois dos 100 que o Hub dá.
+    {
+        let mut drive = x.drive.lock().unwrap();
+        let a = drive.get_mut("q9a").unwrap();
+        let mut cheia: Vec<Value> = (0..100).flat_map(|n| [d(&format!("q9d{n}"), &format!("P{n}")), f(&format!("q9f{n}"), &format!("{n}.jpg"), "image/jpeg")]).collect();
+        cheia.append(a);
+        *a = cheia;
+    }
+    let s = Sitio::novo();
+    correr(&hub, &s, &pedido(&s, &[("q9um", ""), ("q9b", ""), ("q9a", "")], None)).await;
+    let tudo = s.tudo();
+    assert!(tudo.iter().all(|n| n.starts_with("Campanha- Verão-/")), "{tudo:?}");
+    assert!(tudo.contains(&"Campanha- Verão-/Fotos/Sem extensão.mp4".to_string()) && tudo.contains(&"Campanha- Verão-/um.jpg".to_string()), "{tudo:?}");
+}
+
+#[tokio::test]
+async fn uma_que_mudou_de_sitio_vem_mesmo_que_a_antiga_ja_nao_exista() {
+    let (hub, x) = hub_a_fingir(normal("r1")).await;
+    abrir_pasta(&hub, None).await.unwrap();
+    percorrer(&hub, "r1a", &Lidas::default(), &CancellationToken::new(), &|_, _| {}).await.unwrap();
+    {
+        let mut drive = x.drive.lock().unwrap();
+        drive.insert("r1a".into(), vec![]);
+        drive.get_mut("r1raiz").unwrap().retain(|i| i["id"] != "r1a");
+    }
+    let s = Sitio::novo();
+    let fim = correr(&hub, &s, &pedido(&s, &[("r1a", ""), ("r1b", "")], None)).await;
+    assert_eq!(fim.por_ver.iter().map(|v| v.codigo).collect::<Vec<_>>(), ["nao_existe"]);
+    assert!(s.tudo()[0].ends_with("Fotos/Sem extensão.mp4"), "{:?}", s.tudo());
 }
 
 #[tokio::test]

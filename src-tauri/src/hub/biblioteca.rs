@@ -5,10 +5,10 @@
 //!   sempre na raiz do Marketing, e só se pede uma pasta que tenha vindo de uma lista abaixo dela.
 //! - A função dá no máximo 100 de cada vez e não diz se há mais. Pedem-se pastas e ficheiros em separado, e uma lista cheia
 //!   vai marcada como cortada, para o ecrã o dizer.
-//! - A pasta «Criativos» é do fluxo das peças: não se mostra nem se descarrega, como no Hub.
+//! - A pasta «Criativos» da raiz é do fluxo das peças: não se mostra nem se descarrega, como no Hub.
 //! - O Hub só vê o que passou por ele: o que alguém pôs directamente no Drive não vem na lista.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
@@ -98,17 +98,22 @@ fn extensao(nome: &str) -> Option<String> {
     (!base.is_empty() && (1..=10).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric())).then(|| e.to_lowercase())
 }
 
-/// As extensões que se reconhecem, as mesmas que o ecrã separa por tipos (src/ecras/biblioteca/dados.ts) e as dos arquivos.
-const CONHECIDAS: [&str; 57] = [
+/// As extensões que se reconhecem: as que o ecrã separa por tipos (src/ecras/biblioteca/dados.ts) e parentes delas.
+const CONHECIDAS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "psd", "psb", "svg", "ai", "eps", "pdf", "mp4", "mov", "mxf", "m4v", "mts", "wav", "mp3", "m4a", "aac", "flac", "gif", "tif", "tiff", "heic", "bmp", "avif", "arw",
     "cr2", "nef", "dng", "avi", "mkv", "webm", "mpg", "mpeg", "wmv", "ogg", "aiff", "aif", "wma", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "rtf", "odt", "ods", "odp", "md", "zip", "rar",
     "7z", "jfif",
+    "heif", "hif", "opus", "oga", "ogv", "3gp",
 ];
-/// O nome sem a extensão, e ela. Em «Campanha 30.12» o «12» não é extensão, se o Drive disser que é um JPEG.
+/// Tipos que servem a muitos formatos: um .mogrt é um zip, um .cube é texto, um .xla é um Excel antigo. Um «Pacote.final» que seja zip fica com o nome que tem
+/// no Drive: não se distingue de uma extensão que não se conheça, e estragar um .mogrt é pior.
+const GENERICOS: [&str; 6] = ["application/zip", "application/x-zip-compressed", "text/plain", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"];
+/// O nome sem a extensão, e ela. Se o Drive diz ao certo o que é, tem de acabar numa que se reconheça: «Logo.final» é um PNG e
+/// completa-se. Nos tipos genéricos vale a do nome, desde que não seja só algarismos, como em «Notas 30.12».
 fn partir<'a>(nome: &'a str, mime: &str) -> (&'a str, Option<String>) {
     let do_mime = extensao_do_mime(mime).map(String::from);
     match extensao(nome) {
-        Some(e) if do_mime.is_none() || CONHECIDAS.contains(&e.as_str()) => (&nome[..nome.len() - e.len() - 1], Some(e)),
+        Some(e) if do_mime.is_none() || CONHECIDAS.contains(&e.as_str()) || GENERICOS.contains(&mime) && e.chars().any(|c| c.is_ascii_alphabetic()) => (&nome[..nome.len() - e.len() - 1], Some(e)),
         _ => (nome, do_mime),
     }
 }
@@ -147,6 +152,15 @@ fn extensao_do_mime(mime: &str) -> Option<&'static str> {
         "audio/wav" | "audio/x-wav" => "wav",
         "audio/mp4" | "audio/x-m4a" => "m4a",
         "application/zip" | "application/x-zip-compressed" => "zip",
+        "application/msword" => "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.ms-excel" => "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx",
+        "application/vnd.ms-powerpoint" => "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => "pptx",
+        "application/rtf" | "text/rtf" => "rtf",
+        "text/csv" => "csv",
+        "text/plain" => "txt",
         _ => return None,
     })
 }
@@ -200,7 +214,7 @@ fn visto(id: &str) -> Result<Item, Erro> {
     VISTOS.lock().unwrap().as_ref().and_then(|v| v.get(id).cloned()).ok_or_else(|| erro("nao_existe", ""))
 }
 
-/// Uma lista da função do Hub, já sem «Criativos», e se veio cheia.
+/// Uma lista da função do Hub, e se veio cheia. Na raiz sai sem «Criativos», a do fluxo das peças; mais abaixo, uma com esse nome é uma pasta como as outras.
 async fn listar(hub: &ClienteDoHub, pasta: &str, tipo: &str) -> Result<(Vec<Item>, bool), Erro> {
     let mut vez = 0;
     let lista: Lista = loop {
@@ -225,7 +239,8 @@ async fn listar(hub: &ClienteDoHub, pasta: &str, tipo: &str) -> Result<(Vec<Item
         tokio::time::sleep(ESPERA).await;
     };
     let cheia = lista.files.len() >= POR_LISTA;
-    let itens: Vec<Item> = lista.files.into_iter().filter_map(|d| Item::novo(d, pasta)).filter(|i| !(i.especie == Especie::Pasta && i.nome == PASTA_DOS_CRIATIVOS)).collect();
+    let na_raiz = RAIZES.lock().unwrap().contains(pasta);
+    let itens: Vec<Item> = lista.files.into_iter().filter_map(|d| Item::novo(d, pasta)).filter(|i| !(na_raiz && i.especie == Especie::Pasta && i.nome == PASTA_DOS_CRIATIVOS)).collect();
     VISTOS.lock().unwrap().get_or_insert_default().extend(itens.iter().map(|i| (i.id.clone(), i.clone())));
     Ok((itens, cheia))
 }
@@ -235,6 +250,9 @@ struct Ligacao {
     root_folder_id: Option<String>,
     has_access_token: Option<bool>,
 }
+
+/// As que o Hub já deu como pasta do Marketing: é uma, mas pode mudar com o programa aberto.
+static RAIZES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 /// A pasta do Marketing no Drive, como o Hub a tem configurada.
 async fn raiz(hub: &ClienteDoHub) -> Result<String, Erro> {
@@ -246,7 +264,9 @@ async fn raiz(hub: &ClienteDoHub) -> Result<String, Erro> {
     if l.has_access_token != Some(true) {
         return Err(erro("drive_desligado", ""));
     }
-    l.root_folder_id.filter(|r| id_valido(r)).ok_or_else(|| erro("sem_raiz", ""))
+    let r = l.root_folder_id.filter(|r| id_valido(r)).ok_or_else(|| erro("sem_raiz", ""))?;
+    RAIZES.lock().unwrap().insert(r.clone());
+    Ok(r)
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -309,8 +329,11 @@ pub struct Andamento {
     pub ficheiros: usize,
 }
 
+/// O que cada pasta deu, para não a pedir outra vez.
+type Lidas = Mutex<HashMap<String, Result<Pasta, Erro>>>;
+
 /// `pasta`: por onde se começa. Os caminhos contam-se a partir dela, sem o nome dela.
-async fn percorrer(hub: &ClienteDoHub, pasta: &str, parar: &CancellationToken, avisar: &(dyn Fn(usize, usize) + Send + Sync)) -> Result<Percurso, Erro> {
+async fn percorrer(hub: &ClienteDoHub, pasta: &str, ja_lidas: &Lidas, parar: &CancellationToken, avisar: &(dyn Fn(usize, usize) + Send + Sync)) -> Result<Percurso, Erro> {
     let mut fila = VecDeque::from([(pasta.to_string(), Vec::<String>::new())]);
     let mut ja: HashSet<String> = HashSet::from([pasta.to_string()]);
     let (mut r, mut a_ler, mut lidas) = (Percurso::default(), FuturesUnordered::new(), 0);
@@ -319,7 +342,15 @@ async fn percorrer(hub: &ClienteDoHub, pasta: &str, parar: &CancellationToken, a
             let Some((id, caminho)) = fila.pop_front() else { break };
             lidas += 1;
             a_ler.push(async move {
-                let v = ver(hub, &id).await;
+                let antes = ja_lidas.lock().unwrap().get(&id).cloned();
+                let v = match antes {
+                    Some(v) => v,
+                    None => {
+                        let v = ver(hub, &id).await;
+                        ja_lidas.lock().unwrap().insert(id.clone(), v.clone());
+                        v
+                    }
+                };
                 (id, caminho, v)
             });
         }
@@ -456,10 +487,76 @@ fn do_ecra(dentro: &str) -> PathBuf {
     por_dentro(dentro.split(['/', '\\']))
 }
 
+/// As pastas onde está, da mais próxima à do Marketing, pelo que o Hub disse da última vez.
+fn acima(i: &Item) -> Vec<String> {
+    let mut v = vec![i.pai.clone()];
+    while let Some(p) = visto(&v[v.len() - 1]).ok().map(|x| x.pai).filter(|p| !v.contains(p)) {
+        v.push(p);
+    }
+    v
+}
+
 /// O que se vai trazer, lido outra vez do Hub: um ficheiro que saiu entretanto já não se descarrega.
+/// O que já vai dentro de uma pasta escolhida não vai também solto; decide-se pelo que lá está agora, e não pelo que o ecrã viu.
 async fn planear(hub: &ClienteDoHub, itens: &[Pedido1], parar: &CancellationToken) -> Result<Plano, Erro> {
     let mut plano = Plano::default();
     let mut lidas: HashMap<String, Result<(Vec<Item>, bool), Erro>> = HashMap::new();
+    // Cada pasta lê-se uma vez por pedido, mesmo que esteja dentro de outra também escolhida.
+    let ja_lidas = Lidas::default();
+    let mut percursos: Vec<(Item, PathBuf, Result<Percurso, Erro>)> = vec![];
+    for p in itens {
+        if let Some(i) = visto(&p.id).ok().filter(|i| i.especie == Especie::Pasta && !percursos.iter().any(|(x, ..)| x.id == i.id)) {
+            let r = percorrer(hub, &i.id, &ja_lidas, parar, &|_, _| {}).await;
+            if let Err(e) = &r {
+                if ["sem_sessao", "sem_permissao", "drive_desligado"].contains(&e.codigo) {
+                    return Err(e.clone());
+                }
+            }
+            percursos.push((i, do_ecra(&p.dentro), r));
+        }
+    }
+    // Primeiro as de cima: cada ficheiro vai uma vez, no sítio mais completo.
+    percursos.sort_by_cached_key(|(i, ..)| acima(i).len());
+    // O que está abaixo de uma pasta escolhida vai para o lugar que tem nela, mesmo que ela não o tenha chegado a ver.
+    let mut bases: HashMap<String, PathBuf> = HashMap::new();
+    let lugar = |i: &Item, bases: &HashMap<String, PathBuf>, dentro: PathBuf| {
+        let mut nomes = vec![];
+        for id in acima(i) {
+            if let Some(b) = bases.get(&id) {
+                return nomes.iter().rev().fold(b.clone(), |b, n: &String| b.join(n));
+            }
+            nomes.extend(visto(&id).map(|x| nome_seguro(&x.nome)));
+        }
+        dentro
+    };
+    let (mut postos, mut por_ler) = (HashSet::new(), HashMap::new());
+    // Está debaixo de uma pasta que ficou por ler? Então espera por ela: o aviso diz qual é, e ao repetir vem tudo no sítio.
+    let espera = |i: &Item, por_ler: &HashMap<String, bool>| acima(i).iter().any(|id| por_ler.get(id) == Some(&true));
+    for (i, dentro, r) in percursos {
+        let base = lugar(&i, &bases, dentro).join(nome_seguro(&i.nome));
+        bases.insert(i.id.clone(), base.clone());
+        if espera(&i, &por_ler) {
+            continue;
+        }
+        let r = r.unwrap_or_else(|e| Percurso { por_ver: vec![PorVer { id: i.id, caminho: vec![], codigo: e.codigo }], ..Percurso::default() });
+        for f in r.ficheiros.into_iter().filter(|f| postos.insert(f.id.clone())) {
+            let dentro = base.join(por_dentro(f.caminho.iter().map(String::as_str)));
+            match f.especie {
+                Especie::Ficheiro => plano.a_trazer.push((f, dentro)),
+                _ => plano.falhados.push(Resultado { id: f.id, nome: dentro.join(nome_seguro(&f.nome)).to_string_lossy().into_owned(), como: Como::Falhou, erro: Some(erro("so_no_drive", "")) }),
+            }
+        }
+        // Uma que ficou por ler aqui pode ter-se lido a partir de outra.
+        let leu = |v: &PorVer| v.codigo != "cortada" && ja_lidas.lock().unwrap().get(&v.id).is_some_and(Result::is_ok);
+        for v in r.por_ver {
+            if !leu(&v) && !por_ler.contains_key(&v.id) {
+                let onde = base.join(por_dentro(v.caminho.iter().map(String::as_str)));
+                plano.por_ver.push(PorVer { caminho: partes(&onde), ..v.clone() });
+                // Uma lista cheia ou uma pasta que já não existe não se repetem: não se espera por elas.
+                por_ler.insert(v.id, !["cortada", "nao_existe"].contains(&v.codigo));
+            }
+        }
+    }
     for p in itens {
         let falhou = |i: Option<&Item>, e: Erro| {
             let nome = i.map(|i| do_ecra(&p.dentro).join(nome_seguro(&i.nome)).to_string_lossy().into_owned());
@@ -470,23 +567,9 @@ async fn planear(hub: &ClienteDoHub, itens: &[Pedido1], parar: &CancellationToke
             continue;
         };
         if i.especie == Especie::Pasta {
-            let base = do_ecra(&p.dentro).join(nome_seguro(&i.nome));
-            let r = match percorrer(hub, &i.id, parar, &|_, _| {}).await {
-                Ok(r) => r,
-                Err(e) if ["sem_sessao", "sem_permissao", "drive_desligado"].contains(&e.codigo) => return Err(e),
-                Err(e) => {
-                    plano.por_ver.push(PorVer { id: i.id, caminho: partes(&base), codigo: e.codigo });
-                    continue;
-                }
-            };
-            for f in r.ficheiros {
-                let dentro = base.join(por_dentro(f.caminho.iter().map(String::as_str)));
-                match f.especie {
-                    Especie::Ficheiro => plano.a_trazer.push((f, dentro)),
-                    _ => plano.falhados.push(Resultado { id: f.id, nome: dentro.join(nome_seguro(&f.nome)).to_string_lossy().into_owned(), como: Como::Falhou, erro: Some(erro("so_no_drive", "")) }),
-                }
-            }
-            plano.por_ver.extend(r.por_ver.into_iter().map(|v| PorVer { caminho: partes(&base.join(por_dentro(v.caminho.iter().map(String::as_str)))), ..v }));
+            continue;
+        }
+        if postos.contains(&i.id) || espera(&i, &por_ler) {
             continue;
         }
         if i.especie != Especie::Ficheiro {
@@ -496,13 +579,14 @@ async fn planear(hub: &ClienteDoHub, itens: &[Pedido1], parar: &CancellationToke
         if !lidas.contains_key(&i.pai) {
             lidas.insert(i.pai.clone(), listar(hub, &i.pai, "files").await);
         }
+        let dentro = lugar(&i, &bases, do_ecra(&p.dentro));
         match &lidas[&i.pai] {
             Err(e) if ["sem_sessao", "sem_permissao", "drive_desligado", "sem_rede"].contains(&e.codigo) => return Err(e.clone()),
             Err(e) => plano.falhados.push(falhou(Some(&i), e.clone())),
             Ok((agora, cheia)) => match agora.iter().find(|x| x.id == i.id) {
-                Some(x) => plano.a_trazer.push((x.clone(), do_ecra(&p.dentro))),
+                Some(x) => plano.a_trazer.push((x.clone(), dentro)),
                 // Numa lista cheia, pode ter passado para depois do que se vê.
-                None if *cheia => plano.a_trazer.push((i, do_ecra(&p.dentro))),
+                None if *cheia => plano.a_trazer.push((i, dentro)),
                 None => plano.falhados.push(falhou(Some(&i), erro("nao_existe", ""))),
             },
         }
@@ -631,7 +715,7 @@ pub async fn hub_biblioteca_percorrer(app: tauri::AppHandle, hub: tauri::State<'
         Some(id) => visto(&id)?.id,
         None => raiz(&hub).await?,
     };
-    percorrer(&hub, &pasta, &activa.parar, &|pastas, ficheiros| {
+    percorrer(&hub, &pasta, &Lidas::default(), &activa.parar, &|pastas, ficheiros| {
         let _ = app.emit("hub://biblioteca-procura", Andamento { procura_id: procura_id.clone(), pastas, ficheiros });
     })
     .await

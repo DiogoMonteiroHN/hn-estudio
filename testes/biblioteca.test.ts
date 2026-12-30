@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { aindaEscolhidos, colocaSe, comAPasta, dataEHora, filtrar, moduloDe, ordenar, osQueFaltam, semRepetidos, temImagem, tipoDe, trilhoAte, TIPOS, type Item } from "../src/ecras/biblioteca/dados.ts";
+import { aindaEscolhidos, colocaSe, comAPasta, dataEHora, filtrar, moduloDe, ordenar, osQueFaltam, temImagem, tipoDe, trilhoAte, TIPOS, type Item } from "../src/ecras/biblioteca/dados.ts";
 import { PT, TEXTOS } from "../src/lingua/textos.ts";
 
 const ler = (c: string) => readFileSync(new URL(c, import.meta.url), "utf8");
@@ -48,15 +48,6 @@ test("procurar e filtrar: as contas são do que se procurou, e um tipo é só de
   assert.deepEqual([so.pastas.length, nomes(so.ficheiros), so.conta.imagem], [0, ["Verão.mp4"], 1]);
 });
 
-test("o que já vai dentro de uma pasta escolhida não se pede duas vezes", () => {
-  const [a, b] = [d("a", "A"), d("b", "B", "a")];
-  const [dentro, fora] = [f("1", "1.png", "PNG", { pai: "b" }), f("2", "2.png", "PNG")];
-  assert.deepEqual(semRepetidos([a, dentro, fora], [a, b]).map((i) => i.id), ["a", "2"]);
-  assert.deepEqual(semRepetidos([b, dentro], [a, b]).map((i) => i.id), ["b"]);
-  assert.deepEqual(semRepetidos([dentro, fora], [a, b]).map((i) => i.id), ["1", "2"]);
-  assert.deepEqual(trilhoAte(b, [a, b], [{ id: null, nome: "" }]).map((p) => p.id), [null, "a", "b"]);
-});
-
 test("parar a meio não tira o que já se via, e uma lista incompleta não larga o que se escolheu", () => {
   const [a, b] = [f("1", "a.png", "PNG"), f("2", "b.png", "PNG")];
   const r = comAPasta({ pastas: [], ficheiros: [a], parado: true }, { pastas: [d("p", "P")], ficheiros: [a, b] });
@@ -68,8 +59,13 @@ test("parar a meio não tira o que já se via, e uma lista incompleta não larga
 });
 
 test("a parte Rust reconhece as extensões todas que o ecrã separa por tipos", () => {
-  const rust = new Set([...ler("../src-tauri/src/hub/biblioteca.rs").match(/CONHECIDAS[^=]+= \[([^\]]+)\]/)![1].matchAll(/"(\w+)"/g)].map((m) => m[1].toUpperCase()));
+  const rust = new Set([...ler("../src-tauri/src/hub/biblioteca.rs").match(/CONHECIDAS[^=]+= &\[([^\]]+)\]/)![1].matchAll(/"(\w+)"/g)].map((m) => m[1].toUpperCase()));
   for (const [, l] of ler("../src/ecras/biblioteca/dados.ts").matchAll(/^const [A-Z_]+ = \[([^\]]+)\]/gm)) for (const [, x] of l.matchAll(/"([A-Z0-9]+)"/g)) assert.ok(rust.has(x), x);
+});
+
+test("o caminho até uma pasta encontrada mais abaixo", () => {
+  const [a, b] = [d("a", "A"), d("b", "B", "a")];
+  assert.deepEqual(trilhoAte(b, [a, b], [{ id: null, nome: "" }]).map((p) => p.id), [null, "a", "b"]);
 });
 
 test("repetem-se os que faltam, cada um na pasta onde ia ficar", () => {

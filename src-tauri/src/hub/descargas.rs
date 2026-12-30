@@ -322,13 +322,22 @@ fn limpar_registo(registo: &Path) {
     }
 }
 
+/// Um registo preso. Solta-se de propósito, e não só ao fechar: fora do Windows, um programa lançado nesse instante (o `df` que
+/// mede o espaço) herda o ficheiro aberto, e o registo continuava preso e ficava por apagar.
+pub(super) struct Preso(std::fs::File);
+impl Drop for Preso {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Anota os ficheiros por acabar e deixa o registo preso enquanto a descarga correr, para outra janela não os apagar.
-pub(super) fn anotar(registo: &Path, parciais: &[PathBuf]) -> std::io::Result<std::fs::File> {
+pub(super) fn anotar(registo: &Path, parciais: &[PathBuf]) -> std::io::Result<Preso> {
     std::fs::create_dir_all(registo.parent().unwrap_or(registo))?;
     let mut f = std::fs::File::create(registo)?;
     f.lock()?;
     std::io::Write::write_all(&mut f, parciais.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join("\n").as_bytes())?;
-    Ok(f)
+    Ok(Preso(f))
 }
 
 static A_CORRER: Mutex<Option<HashMap<String, CancellationToken>>> = Mutex::new(None);

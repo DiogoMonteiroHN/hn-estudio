@@ -779,13 +779,13 @@ a fingir (`cargo test --lib hub::biblioteca`). **Ninguém a usou ainda com uma c
 | Pasta com 300 ficheiros: 120 de cada vez, até 4 miniaturas ao mesmo tempo, só as que se vêem | passou |
 | Miniaturas; a que falha diz o motivo e deixa tentar | passou, testes |
 | Ficha do ficheiro: imagem grande, tipo, tamanho, datas, pasta | passou |
-| Descarregar um, vários, uma pasta ou uma mistura, sem pedir duas vezes o mesmo | passou, testes |
+| Descarregar um, vários, uma pasta ou uma mistura: cada ficheiro vem uma vez, no lugar da pasta escolhida | passou, testes |
 | Escolher a pasta na janela do Windows | não testado |
 | Ficheiros que já existem: outro nome, deixar, substituir ou cancelar | passou, testes |
 | Andamento, parar, descarregar os que faltam nos mesmos sítios, continuar noutro módulo | passou, testes |
 | Falha a meio, disco cheio, ficheiro não partilhado, documento do Google | passou, testes |
-| Abrir na Foto e no Vetor: a cópia chega ao módulo; o que ele recusa diz-se na Biblioteca | passou até o módulo receber o pedido; com o motor verdadeiro por provar |
-| Pôr uma imagem no trabalho aberto da Foto ou do Vetor | por provar com o motor verdadeiro |
+| Abrir na Foto e no Vetor: a cópia chega ao módulo; o que ele recusa diz-se na Biblioteca | passou, com os motores verdadeiros em Linux |
+| Pôr uma imagem no trabalho aberto da Foto ou do Vetor | passou, com os motores verdadeiros em Linux; se entretanto se abrir outro trabalho, não se põe nada |
 | Vídeo e som: juntar ao projecto aberto ou começar um novo | passou até ao pedido de importação; a importação não testada daqui |
 | A cópia fica em `Documentos/HN Estúdio/Biblioteca`; o original nunca se altera | testes (não há nenhum pedido de escrita ao Drive) |
 | Ver no Drive e abrir no Hub | endereço conferido; abrir o navegador não testado |

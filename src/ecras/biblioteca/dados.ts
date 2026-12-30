@@ -87,20 +87,6 @@ export function filtrar(pastas: Item[], ficheiros: Item[], f: Filtros) {
   // Um tipo é de ficheiros: com ele escolhido, as pastas não entram.
   return { pastas: f.tipo ? [] : pastas.filter(nome), ficheiros: f.tipo ? achados.filter((i) => tipoDe(i) === f.tipo) : achados, conta, total: achados.length };
 }
-
-/** O que se pede para descarregar: sem o que já vai dentro de uma pasta também escolhida. */
-export function semRepetidos(escolhidos: Item[], pastas: Item[]): Item[] {
-  const pai = new Map([...pastas, ...escolhidos].map((p) => [p.id, p.pai]));
-  const levadas = new Set(escolhidos.filter((i) => i.especie === "pasta").map((i) => i.id));
-  return escolhidos.filter((i) => {
-    const vistos = new Set<string>();
-    for (let p: string | undefined = i.pai; p && !vistos.has(p); p = pai.get(p)) {
-      if (levadas.has(p) && p !== i.id) return false;
-      vistos.add(p);
-    }
-    return true;
-  });
-}
 /** Uma pasta aberta: `id` é `null` na primeira, a do Marketing. */
 export interface Passo { id: string | null; nome: string }
 /** O caminho até uma pasta encontrada mais abaixo, a partir da que se está a ver. */

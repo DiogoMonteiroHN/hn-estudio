@@ -233,7 +233,8 @@ const ha = (p, texto) => p.getByText(texto, { exact: false }).first().waitFor();
 const falso = (p, f, ...a) => p.evaluate(`(${f})(window.falso, ...${JSON.stringify(a)})`);
 const cartoes = (p) => p.locator(".mc-ficheiro");
 const cartao = (p, nome) => cartoes(p).filter({ hasText: nome }).first();
-const nomes = (p) => p.locator(".bl-nome").allInnerTexts();
+// Pelo texto, e não pelo que está pintado: um cartão acabado de entrar ainda não se desenhou (content-visibility).
+const nomes = (p) => p.locator(".bl-nome").allTextContents();
 const pasta = (p, nome) => p.locator(".bl-pastas button").filter({ hasText: nome }).first();
 const entrar = async (p, nome) => { await pasta(p, nome).click(); await p.getByRole("heading", { level: 1, name: nome }).waitFor(); };
 const embaixo = (p) => p.getByRole("region", { name: "Descarga" });
@@ -346,7 +347,7 @@ funcao("parar a leitura das subpastas, e as que falharam ditas uma a uma", async
   const texto = await p.locator(".bl-por-ler").innerText();
   for (const x of ["Pasta Um › Dois O Hub respondeu com um erro", "Três O Hub só dá 100", "Quatro Ficou por ler"]) assert.ok(texto.includes(x), x);
   await p.getByLabel("Incluir as subpastas").uncheck();
-  assert.equal(await cartoes(p).count(), 10);
+  await p.waitForFunction(() => document.querySelectorAll(".mc-ficheiro").length === 10);
 });
 funcao("parar as subpastas antes da primeira resposta não esvazia o ecrã nem larga a selecção", async (p) => {
   await p.getByLabel("Seleccionar Foto 2.png").check();
@@ -461,7 +462,7 @@ funcao("ler outra vez não larga o que se escolheu nas subpastas", async (p) => 
   await cartao(p, "Praia.jpg").waitFor();
   await ha(p, "Seleccionados: 1");
 });
-funcao("o que já vai numa pasta escolhida não se pede duas vezes", async (p) => {
+funcao("a selecção pede-se toda: quem tira os repetidos é a parte que descarrega, com a lista acabada de ler", async (p) => {
   await p.getByLabel("Incluir as subpastas").check();
   await p.getByLabel("Procurar pelo nome").fill("praia");
   await p.getByLabel("Seleccionar Praia.jpg").check();
@@ -469,7 +470,7 @@ funcao("o que já vai numa pasta escolhida não se pede duas vezes", async (p) =
   await p.getByLabel("Seleccionar a pasta Campanha Inventada").check();
   await p.getByRole("button", { name: "Descarregar os seleccionados" }).click();
   await p.waitForFunction(() => window.falso.pedidos.length === 1);
-  assert.deepEqual(await falso(p, "(F) => F.pedidos[0].itens.map((i) => i.id)"), ["camp"]);
+  assert.deepEqual(await falso(p, "(F) => F.pedidos[0].itens.map((i) => i.id)"), ["praia", "camp"]);
 });
 for (const [botao, valor] of [["Guardar com outro nome", "outro_nome"], ["Deixar os que lá estão", "saltar"], ["Substituir", "substituir"], ["Cancelar", null]]) {
   funcao(`ficheiros que já existem: ${botao}`, async (p) => {
