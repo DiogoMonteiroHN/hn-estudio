@@ -71,8 +71,9 @@ export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModel
 /** O que já se tinha marcado neste trabalho, ou no modelo de que se faz outra versão, não se volta a propor. */
 export const comoEstava = (partes: ParteDoModelo[], antes: ParteDoModelo[]): ParteDoModelo[] =>
   partes.map((p) => {
-    const era = antes.find((q) => q.id === p.id && q.tipo === p.tipo);
-    return era ? { ...p, papel: era.papel, muda: era.muda, lugar: p.lugar ?? era.lugar } : p;
+    // Uma fotografia por preencher é, para o motor, uma forma de cor: na ficha é que se sabe que é o lugar de uma imagem.
+    const era = antes.find((q) => q.id === p.id && (q.tipo === p.tipo || (q.tipo === "imagem" && p.tipo === "cor")));
+    return era ? { ...p, tipo: era.tipo, papel: era.papel, muda: era.muda, lugar: p.lugar ?? era.lugar } : p;
   });
 
 /** Uma imagem que se prende passa a tratar-se como o logótipo; solta, volta a ser fotografia. O fundo é sempre fundo. */

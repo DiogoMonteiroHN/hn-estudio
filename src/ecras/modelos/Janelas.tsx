@@ -58,7 +58,7 @@ export function Comecar({ modelo, comPeca, fechar }: { modelo: Modelo; comPeca: 
   });
   // O trabalho continua o mesmo, mas com a peça como está agora no Hub: o destino pode ter mudado.
   const continuar = () => abrir(async () => {
-    if (!(await abrirPeca(peca!))) return fotoAgora().erro;
+    if (!(await abrirPeca(peca!))) return fotoAgora().erro ?? paraErro({ codigo: "editor_ocupado", detalhe: "" });
     nav.ir("fotoEditar");
     return null;
   });

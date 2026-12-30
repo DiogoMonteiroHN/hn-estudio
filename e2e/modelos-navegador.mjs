@@ -94,6 +94,7 @@ function computador() {
     vetor_pedir: async ({ pedido }) => junto(await motores.doVetor.pedir(pedido)),
     modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir({ ...pedido, soLer: true })).v; },
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
+    modelos_ja_existem: ({ caminhos }) => caminhos.filter((c) => existsSync(c)),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
     modelos_gravar: async ({ ferramenta, titulo, dados }) => { const c = livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
     modelos_preparar: async ({ ferramenta, vez, caminho, dados }) => {
@@ -297,9 +298,12 @@ for (const modelo of ["Título e fotografia", "Só texto", "Fotografia inteira c
     await ha(p, "Saida");
     const saiu = readdirSync(pc.falso.exportar).sort();
     assert.deepEqual(saiu.map((f) => jpeg(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350", "1080x1920", "1920x1080"], saiu.join());
-    // Outra vez para a mesma pasta: pergunta antes de gravar por cima.
+    // Outra vez para a mesma pasta, onde só ficou uma: pergunta antes de gravar a primeira, e não deixa umas novas e outras velhas.
+    for (const f of saiu.filter((f) => !/quadrado/i.test(f))) rmSync(path.join(pc.falso.exportar, f));
+    assert.equal(readdirSync(pc.falso.exportar).length, 1);
     await botao(p, "Exportar todas").click();
     await ha(p, "Já há ficheiros com estes nomes nessa pasta.");
+    assert.equal(readdirSync(pc.falso.exportar).length, 1, "gravou umas antes de perguntar");
   });
 const TODOS = ["Título e fotografia", "Só texto", "Fotografia inteira com faixa"];
 
@@ -614,6 +618,46 @@ funcao("um grupo anda com a medida, o transparente não sai preto, e o que se ma
   await guardarModelo(p, "Rodapés");
   assert.equal(await parte("Faixa").inputValue(), "muda", "o que se marcou voltou atrás");
 }, { antes: umRodape });
+
+/** Como um PSD: a fotografia é a camada Fundo, com outra por cima. */
+async function comFundoDePsd(pc) {
+  const m = new Motor(process.env.HN_FOTO);
+  const foto = path.join(pc.pasta, "alta.png");
+  writeFileSync(foto, png(1080, 1920, [60, 120, 200]));
+  await m.pedir({ pedido: "abrir", caminho: foto });
+  const e = (await m.pedir({ pedido: "fazer", passos: [{ id: "type.create", params: { text: "Curso", box: [90, 300, 900, 200], size: 90, color: "#17171c" } }, { id: "layer.setProps", params: { name: "Título" } }] })).v.estado;
+  assert.equal(e.camadas.at(-1).fundo, true, "o ensaio não tem a camada Fundo que se quer provar");
+  const c = path.join(pc.pasta, "Foto", "Do PSD.hnfoto");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Do PSD", largura: 1080, altura: 1920, miniatura: null, origem: null, peca: null });
+}
+funcao("a fotografia que é o Fundo de um PSD enche todas as medidas", async (p, pc) => {
+  await guardarModelo(p, "Do PSD", { nome: "Do PSD" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Do PSD", TODAS, "Fundos");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  for (const t of noConjunto(pc)) {
+    const e = await camadas(t.caminho);
+    const [x, y, l, a] = e.camadas.at(-1).limites;
+    assert.ok(x <= 0 && y <= 0 && x + l >= e.largura && y + a >= e.altura, `${t.dados.conjunto.medida}: o fundo ficou ${[x, y, l, a]} numa folha de ${e.largura} × ${e.altura}`);
+  }
+}, { antes: comFundoDePsd });
+
+funcao("guardar como modelo um trabalho com a fotografia por preencher: continua a ser o lugar de uma fotografia", async (p) => {
+  await comecar(p, "Título e fotografia", ["Story", "Post"], "Por preencher");
+  await guardado(p);
+  await botao(p, "Outras peças").click();
+  await botao(p, "Começar de um modelo").click();
+  await guardarModelo(p, "Por preencher", { nome: "Da casa" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Da casa", ["Story", "Post"], "Da casa em dois");
+  await guardado(p);
+  await p.getByRole("button", { name: "Trocar: Fotografia" }).click();
+  await guardado(p);
+  assert.deepEqual(await p.getByRole("alert").allTextContents(), []);
+});
 
 /** Uma fotografia de fundo e uma pequena, com máscaras que não escondem nada; e outra toda fora da folha, sem máscara. */
 async function trabalhoDeMolduras(pc) {

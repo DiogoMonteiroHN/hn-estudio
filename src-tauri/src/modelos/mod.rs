@@ -369,6 +369,12 @@ pub async fn modelos_largar(motores: tauri::State<'_, MotoresDosModelos>, app: t
     .await
 }
 
+/// Dos ficheiros que se vão exportar, os que já existem: pergunta-se por todos antes de gravar o primeiro.
+#[tauri::command]
+pub fn modelos_ja_existem(caminhos: Vec<PathBuf>) -> Vec<PathBuf> {
+    caminhos.into_iter().filter(|c| c.exists()).collect()
+}
+
 /// Grava o que está aberto no motor deste módulo num trabalho novo da Foto ou do Vetor.
 #[tauri::command]
 pub async fn modelos_gravar(motores: tauri::State<'_, MotoresDosModelos>, app: tauri::AppHandle, ferramenta: String, titulo: String, dados: Value) -> Resultado<Trabalho> {

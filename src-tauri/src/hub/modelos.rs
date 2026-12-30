@@ -87,6 +87,8 @@ fn ja_ca_esta(pasta: &Path, ficheiro: &str) -> Option<Trabalho> {
     ["hnfoto", "hnvetor"].iter().map(|e| pasta.join(format!("{ficheiro}.{e}"))).filter(|c| c.exists()).find_map(|c| trabalhos::ler(&c).ok()).filter(|t| t.dados.is_object())
 }
 
+/// O `formato` escreve-o o próprio Hub ao gravar a linha, pela extensão de `ficheiro_original` (trigger `marketing_marca_ficheiros_formato`):
+/// de `x.hnmod` faz `HNMOD`.
 async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquipa>> {
     let linhas: Vec<Linha> = descargas::ler(
         hub,

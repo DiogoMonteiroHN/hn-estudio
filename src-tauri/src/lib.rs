@@ -155,6 +155,7 @@ pub fn run() {
             modelos::modelos_pedir,
             modelos::modelos_pixeis,
             modelos::modelos_largar,
+            modelos::modelos_ja_existem,
             modelos::modelos_gravar,
             modelos::modelos_preparar,
             modelos::modelos_trocar,

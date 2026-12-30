@@ -66,7 +66,8 @@ export function useAbrirNoEditor() {
   return useCallback(async (f: Ferramenta, tr: TrabalhoDoConjunto): Promise<ErroDoMotor | null> => {
     const abriu = f === "foto" ? await abrirNaFoto(tr as unknown as TrabalhoDaFoto) : await abrirNoVetor(tr as unknown as TrabalhoDoVetor);
     if (abriu) nav.ir(f === "foto" ? "fotoEditar" : "vetorEditar");
-    return abriu ? null : (f === "foto" ? fotoAgora() : vetorAgora()).erro;
+    // Sem erro, o editor está a abrir ou a gravar outra coisa: tem de se dizer, ou parecia que não se tinha feito nada.
+    return abriu ? null : (f === "foto" ? fotoAgora() : vetorAgora()).erro ?? paraErro({ codigo: "editor_ocupado", detalhe: "" });
   }, [nav]);
 }
 

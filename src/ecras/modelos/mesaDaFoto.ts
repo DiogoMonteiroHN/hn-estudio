@@ -125,7 +125,8 @@ export const mesaDaFoto: Mesa = {
       if (!l || !limites || !sitioDe(c)) return [];
       return [{ id: "edit.transform", params: { layers: [c.id], matrix: [l.escala, 0, 0, l.escala, l.limites[0] - limites[0] * l.escala, l.limites[1] - limites[1] * l.escala] } }];
     });
-    return visto(await fazer([{ id: "image.canvasSize", params: { width: para.largura, height: para.altura, anchor: "topLeft" } }, ...comTudoSolto(d, passos)]));
+    // A folha muda no fim: antes, cortava a camada Fundo de um PSD, e a fotografia chegava lá sem um bocado.
+    return visto(await fazer(comTudoSolto(d, [...passos, { id: "image.canvasSize", params: { width: para.largura, height: para.altura, anchor: "topLeft" } }])));
   },
   /** O que fica preso tranca-se no trabalho novo: na Foto não se arrasta sem querer, e destranca-se nas camadas. */
   async prender(partes) {

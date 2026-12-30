@@ -10,7 +10,7 @@ import { motor as motorDoVetor } from "../vetor/motor";
 import { largarSe as largarDoVetor } from "../vetor/trabalho";
 import { DE_FABRICA } from "./deFabrica";
 import type { AvisoDaMedida } from "./medir";
-import { gravar, naMesa, paraDataUrl, preparar, trocar, type Mesa } from "./mesa";
+import { gravar, naMesa, paraDataUrl, preparar, trocar, type Mesa, jaExistem } from "./mesa";
 import { avisosDe, folhaDa, levarLugares, paraMedir, textosQueNaoCabem } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, IdDaMedida, Modelo, ParteDoModelo, TrabalhoDoConjunto, LugarDaImagem } from "./tipos";
 
@@ -263,6 +263,8 @@ export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: bo
       const naoCabem = new Set(textosQueNaoCabem(a.partes));
       if (a.partes.some((p) => naoCabem.has(p.id) && !aceites.includes(p.texto ?? ""))) throw paraErro({ codigo: "texto_a_mais", detalhe: "" });
     }
+    const la = sobrepor ? [] : await jaExistem(medidas.map(({ trabalho }) => nome(conjuntoDe(trabalho).medida)));
+    if (la.length) throw paraErro({ codigo: "ja_existe", detalhe: la.join("\n") });
     const saida: string[] = [];
     for (const { trabalho } of medidas) {
       const caminho = nome(conjuntoDe(trabalho).medida);

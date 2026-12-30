@@ -49,6 +49,8 @@ export function naMesa<T>(ferramenta: Ferramenta, f: (m: Mesa) => Promise<T>): P
   return r;
 }
 
+export const jaExistem = (caminhos: string[]) => invoke<string[]>("modelos_ja_existem", { caminhos }).catch((e) => { throw paraErro(e); });
+
 export const gravar = (ferramenta: Ferramenta, titulo: string, dados: unknown) =>
   invoke<TrabalhoDoConjunto>("modelos_gravar", { ferramenta, titulo, dados }).catch((e) => { throw paraErro(e); });
 
