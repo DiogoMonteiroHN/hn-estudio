@@ -280,7 +280,9 @@ impl Motor {
     fn num_passo<T>(&mut self, nome: &str, f: impl FnOnce(&mut Self) -> Result<T, Erro>) -> Result<T, Erro> {
         // Um arrasto que não teve fim (o rato largado fora da janela) fecha-se primeiro, como em qualquer comando.
         if self.sessao.active().is_some_and(|s| s.interaction.is_some()) {
-            self.sessao.commit_interaction()?;
+            // Quem o fecha tem de ser um comando que mude o documento: assim o motor também ignora o que a ferramenta ainda mandar
+            // desse arrasto. Este é recusado (uma cor fixa não se apaga) e não muda nada.
+            let _ = self.executar("swatch.delete", &json!({"name": designcraft_color::swatch::NONE}));
         }
         self.sessao.begin_interaction(nome)?;
         let r = f(self);
@@ -309,7 +311,14 @@ impl Motor {
                     d.rename_swatch_refs(&nome, por);
                     (d.inks, d.color_groups) = (tintas, grupos);
                     d.inks.to_process.retain(|n| *n != nome);
-                    d.inks.aliases.retain(|(a, b)| *a != nome && *b != nome);
+                    d.inks.aliases.retain(|(a, _)| *a != nome);
+                    // Quem saía na chapa da que se apaga passa a sair na da que fica, se ela tiver chapa sua.
+                    let directa = d.swatch(por).is_some_and(|s| matches!(s.value, designcraft_color::SwatchValue::Color { color_type: designcraft_color::ColorType::Spot, .. }));
+                    let ligada = d.inks.aliases.iter().any(|(a, _)| a == por);
+                    d.inks.aliases.retain(|(a, b)| *b != nome || (directa && !ligada && a != por));
+                    for (_, b) in d.inks.aliases.iter_mut().filter(|(_, b)| *b == nome) {
+                        *b = por.to_string();
+                    }
                     d.refresh_gradient_stops();
                     Ok(())
                 })?;
@@ -366,6 +375,9 @@ impl Motor {
         let estilo = |casa: &(usize, usize)| letra(casa).and_then(|l| db.linked_style(&l.font_family, &l.font_style, b, i).filter(|n| *n != l.font_style));
         let nome = p["name"].as_str();
         let novas: Vec<_> = vazias.iter().map(|v| (*v, if nome.is_some() { None } else { estilo(v) })).collect();
+        if nome.is_none() && vazias.len() == casas.len() && novas.iter().all(|(_, n)| n.is_none()) {
+            return Err(Erro::novo("sem_esse_estilo", ""));
+        }
         self.num_passo("Character", |m| {
             if vazias.len() < casas.len() || nome.is_some() {
                 let r = m.executar(id, &if nome.is_some() { p.clone() } else { json!({"on": ligar}) });
@@ -374,13 +386,18 @@ impl Motor {
                     return r;
                 }
             }
+            let limpar = p["clearOverrides"].as_bool().unwrap_or(false);
             m.sessao.edit(|d, _| {
                 for ((row, col), novo) in novas {
                     let casa = designcraft_doc::CellAddr { table: escolha.table, row, col };
                     let Some(st) = d.text_story_mut(escolha.story, Some(casa)) else { continue };
-                    let Some(run) = st.chars.first_mut() else { continue };
+                    let (Some(run), Some(paragrafo)) = (st.chars.first_mut(), st.paras.first()) else { continue };
                     if let Some(nome) = nome {
+                        // Como nas cheias: o que fica igual ao estilo deixa de ser mudança à parte, para o acompanhar.
+                        let (_, mut herdada) = doc.styles.resolve_para(paragrafo);
+                        herdada.apply(&doc.styles.char_style_attrs(nome));
                         run.format.style = nome.to_string();
+                        if limpar { run.format.over = Default::default() } else { run.format.over.retain_differences(&herdada) }
                     }
                     if let Some(novo) = novo {
                         run.format.over.font_style = Some(novo);

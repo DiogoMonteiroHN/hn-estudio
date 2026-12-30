@@ -600,6 +600,14 @@ fn trocar_uma_directa_nao_mexe_na_tinta_da_que_fica() {
     fazer(&mut m, "ink.options", json!({"ink": "Velha", "toProcess": true}));
     fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Nova"}));
     assert!(doc(&m).inks.to_process.is_empty(), "{:?}", doc(&m).inks);
+    // Uma terceira que saía na chapa da apagada passa para a chapa da que fica.
+    for nome in ["Outra", "Terceira"] {
+        fazer(&mut m, "swatch.create", json!({"name": nome, "spot": true, "color": {"c": 0, "m": 50, "y": 100, "k": 0}}));
+    }
+    fazer(&mut m, "ink.options", json!({"ink": "Terceira", "alias": "Outra"}));
+    fazer(&mut m, "swatch.delete", json!({"name": "Outra", "por": "Nova"}));
+    let ligadas: Vec<_> = doc(&m).inks.aliases.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(ligadas, [("Terceira", "Nova")]);
 }
 
 #[test]
@@ -684,4 +692,21 @@ fn a_letra_muda_em_todas_as_celulas_escolhidas() {
     assert_eq!(letras(&m), ["Bold", "Bold Italic", "Bold"]);
     fazer(&mut m, "edit.undo", json!({}));
     assert_eq!(letras(&m), ["Regular", "Italic", "Regular"], "num passo só");
+}
+
+#[test]
+fn um_arrasto_sem_fim_nao_estorva_a_mudanca_dos_cantos() {
+    let mut m = aberto();
+    let id = fazer(&mut m, "frame.create", json!({"spread": 0, "rect": [20, 20, 80, 80]}))["id"].clone();
+    fazer(&mut m, "object.fill", json!({"swatch": "[Black]"}));
+    fazer(&mut m, "selection.set", json!({"ids": [id]}));
+    ferramenta(&mut m, "selection");
+    um(&mut m, "passa", e(50.0, 50.0), "");
+    um(&mut m, "baixo", e(50.0, 50.0), "");
+    um(&mut m, "arrasta", e(70.0, 70.0), "");
+    assert!(m.sessao.active().unwrap().interaction.is_some(), "o arrasto está a meio");
+    fazer(&mut m, "object.cornerOptions", json!({"size": 5, "shape": "rounded"}));
+    um(&mut m, "arrasta", e(90.0, 90.0), "");
+    um(&mut m, "cima", e(90.0, 90.0), "");
+    assert_eq!(json!(doc(&m).spread(SpreadRef::Doc(0)).unwrap().items[0].corners)["corners"][0]["size"], 5.0);
 }

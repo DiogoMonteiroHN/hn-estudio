@@ -28,6 +28,7 @@ const ERROS: &[(&[&str], &str)] = &[
     (&["insertion point", "no text selected", "select text"], "sem_texto"),
     (&["select table", "no table", "not in a table"], "sem_tabela"),
     (&["nothing selected", "no selection", "select at least", "select two", "select a ", "select an "], "sem_seleccao"),
+    (&["has no style for that", "nothing to change"], "sem_esse_estilo"),
     (&["is locked", "locked layer", "layer is hidden", "hidden layer"], "camada_bloqueada"),
     (&["no space left"], "disco_cheio"),
     (&["permission denied", "access is denied", "being used by another", "outside the folders", "automation"], "sem_permissao"),

@@ -9,6 +9,9 @@ use crate::motor::Motor;
 
 const DE_LETRA: &[&str] = &["type.char", "type.bold", "type.italic", "type.underline", "type.strikethrough", "style.character.apply"];
 
+/// As propriedades da letra que são cores: um estilo de letra também se pode chamar «Black».
+const DE_COR: &[&str] = &["fill", "stroke", "underlineColor", "strikethroughColor", "kentenFill", "kentenStroke", "rubyFill", "rubyStroke"];
+
 /// O que ficou escolhido, e o sítio em que estava o cursor: se ele sair de lá, deixa de valer.
 #[derive(Default)]
 pub struct Escolhida {
@@ -43,15 +46,18 @@ impl Motor {
         true
     }
 
-    /// A letra que está à espera do que se escrever usa esta cor.
-    pub fn escolhida_usa(&self, cor: &str) -> bool {
-        self.vale() && self.escolhida.comandos.iter().any(|(_, p)| p["attrs"].as_object().is_some_and(|a| a.values().any(|v| v == cor)))
+    /// A letra que está à espera do que se escrever usa esta cor. Se o cursor já de lá saiu, a escolha deixa de valer de vez.
+    pub fn escolhida_usa(&mut self, cor: &str) -> bool {
+        if !self.vale() {
+            self.escolhida = Escolhida::default();
+        }
+        self.escolhida.comandos.iter().any(|(_, p)| DE_COR.iter().any(|k| p["attrs"][*k] == cor))
     }
 
     pub fn trocar_na_escolhida(&mut self, cor: &str, por: &str) {
         for (_, p) in &mut self.escolhida.comandos {
-            for v in p.get_mut("attrs").and_then(Value::as_object_mut).into_iter().flat_map(|a| a.values_mut()).filter(|v| **v == cor) {
-                *v = Value::from(por);
+            for k in DE_COR.iter().filter(|k| p["attrs"][**k] == cor).collect::<Vec<_>>() {
+                p["attrs"][*k] = Value::from(por);
             }
         }
     }
