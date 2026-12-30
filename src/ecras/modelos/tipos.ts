@@ -7,7 +7,7 @@ export type IdDaMedida = "story" | "post" | "quadrado" | "deitada";
 export type TipoDeParte = "texto" | "imagem" | "cor" | "outra";
 
 /** Uma parte do modelo. `id` é o número da camada (ou do objecto), que se mantém ao gravar e ao copiar. */
-export interface ParteDoModelo { id: number; nome: string; tipo: TipoDeParte; papel: Papel; muda: boolean; lugar?: LugarDaImagem }
+export interface ParteDoModelo { id: number; nome: string; tipo: TipoDeParte; papel: Papel; muda: boolean; lugar?: LugarDaImagem; /** Um texto por baptizar: no Vetor o nome são as primeiras letras dele, e muda com elas. */ semNome?: boolean }
 /** Onde assenta uma imagem que se trocou, e o que ficou a ver-se dela: enquanto isso não mudar, a moldura é esta. */
 export interface LugarDaImagem { moldura: Limites; ficou: Limites }
 

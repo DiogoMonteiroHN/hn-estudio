@@ -83,7 +83,8 @@ export function Modelos() {
       {semMarcas && <p className="aviso-erro sem-espaco" role="alert">{t("md.nao_li_marcas")}</p>}
       {equipa?.erro && <p className="aviso-erro sem-espaco" role="alert">{t("md.nao_li_equipa")} {dizer(equipa.erro)} <Botao onClick={reler}>{t("md.tentar")}</Botao></p>}
       {meus?.erro && <p className="aviso-erro sem-espaco" role="alert">{t("md.nao_li_meus")} {dizer(meus.erro)} <Botao onClick={reler}>{t("md.tentar")}</Botao></p>}
-      {quem && !equipa && <p className="mut sem-espaco" role="status">{t("md.a_ler_equipa")}</p>}
+      {equipa?.deAntes && equipa.lista.length > 0 && <p className="mut sem-espaco">{t("md.equipa_de_antes")}</p>}
+      {quem && (!equipa || (equipa.deAntes && !equipa.erro)) && <p className="mut sem-espaco" role="status">{t("md.a_ler_equipa")}</p>}
       {porTrazer > 0 && <p className="mut sem-espaco" role="status">{n("md.a_trazer", porTrazer)}</p>}
       {semTrazer && <p className="aviso-erro sem-espaco" role="alert">{t("md.nao_trouxe")} {dizer(semTrazer)}</p>}
       {erro && <p className="aviso-erro sem-espaco" role="alert">{dizer(erro)}</p>}
@@ -134,7 +135,7 @@ export function Modelos() {
       {(aberta?.qual === "comecar" || aberta?.qual === "peca") && <Comecar modelo={aberta.m} comPeca={aberta.qual === "peca"} fechar={() => setAberta(null)} />}
       {aberta?.qual === "nome" && <MudarNome modelo={aberta.m} fechar={() => setAberta(null)} feito={(nome, c) => feito(t("md.nome_mudado", { nome }), c)} />}
       {aberta?.qual === "apagar" && <Apagar modelo={aberta.m} fechar={() => setAberta(null)} feito={() => feito(t(aberta.m.de === "equipa" ? "md.retirado" : "md.apagado", { nome: aberta.m.nome }), null)} />}
-      {aberta?.qual === "partilhar" && <Partilhar modelo={aberta.m} marca={nomeDaMarca(aberta.m.marca)} usoDeAgora={todos.find((x) => x.equipa && x.equipa.id === aberta.m.ficha?.equipa?.id)?.equipa?.uso} fechar={() => setAberta(null)} feito={() => feito(t("md.partilhado", { nome: aberta.m.nome }), null)} />}
+      {aberta?.qual === "partilhar" && <Partilhar modelo={aberta.m} marca={nomeDaMarca(aberta.m.marca)} usoDeAgora={equipa?.deAntes ? undefined : todos.find((x) => x.equipa && x.equipa.id === aberta.m.ficha?.equipa?.id)?.equipa?.uso} fechar={() => setAberta(null)} feito={() => feito(t("md.partilhado", { nome: aberta.m.nome }), null)} />}
     </div>
   );
 }

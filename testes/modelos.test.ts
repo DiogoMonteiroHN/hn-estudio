@@ -73,6 +73,26 @@ test("o texto pousado numa faixa anda com ela; uma moldura à volta de tudo não
   assert.deepEqual(m.passarParaMedida(moldura, POST, DEITADA)[1], m.passarParaMedida([faixa[1]], POST, DEITADA)[0]);
 });
 
+test("um preço num selo que sai um pouco do cartão fica no selo", () => {
+  const arte = [{ id: 1, papel: "preso", limites: [90, 800, 900, 400] }, { id: 2, papel: "preso", limites: [600, 1120, 300, 160] }, { id: 3, papel: "texto", limites: [640, 1130, 220, 60] }];
+  for (const para of [POST, DEITADA, { largura: 1080, altura: 1080 }]) {
+    const [, selo, preco] = m.passarParaMedida(arte, STORY, para);
+    [40, 10].forEach((v, i) => assert.ok(Math.abs(preco.limites[i] - selo.limites[i] - v * selo.escala) < 1e-9));
+  }
+  // Todo dentro do cartão, o selo anda com ele, e o preço com o selo.
+  const dentro = [arte[0], { ...arte[1], limites: [600, 1000, 300, 160] }, { ...arte[2], limites: [640, 1010, 220, 60] }];
+  const [c, s, p] = m.passarParaMedida(dentro, STORY, DEITADA);
+  assert.ok(Math.abs(s.limites[1] - c.limites[1] - 200 * c.escala) < 1e-9 && Math.abs(p.limites[1] - s.limites[1] - 10 * s.escala) < 1e-9);
+});
+
+test("um texto por baptizar guarda a marcação quando as letras mudam, mas só no mesmo trabalho", () => {
+  const texto = (t: string) => ({ id: 5, nome: t, tipo: "texto", limites: [0, 0, 100, 20], dentroDe: null, preso: false, texto: t });
+  const logo = (nome: string) => ({ id: 2, nome, tipo: "outra", limites: [0, 0, 50, 50], dentroDe: null, preso: true });
+  const v1 = m.partesDoModelo([texto("Preço 25 €"), logo("Logótipo")], STORY).map((p: any) => (p.id === 5 ? m.marcar(p, false) : p));
+  assert.equal(m.comoEstava(m.partesDoModelo([texto("Preço 30 €"), logo("Logótipo")], STORY), v1)[0].muda, false);
+  assert.equal(m.comoEstava(m.partesDoModelo([texto("Outra coisa"), logo("Selo")], STORY), v1)[0].muda, true);
+});
+
 test("o fundo enche a folha toda", () => {
   for (const para of [POST, DEITADA]) {
     const [x, y, l, a] = de(m.passarParaMedida(arte(), STORY, para), 1).limites;

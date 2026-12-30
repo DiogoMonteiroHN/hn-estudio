@@ -33,7 +33,8 @@ function noEixo(inicio: number, tamanho: number, folhaDe: number, folhaPara: num
 }
 
 /**
- * A faixa (ou a etiqueta) onde uma parte está pousada: anda com ela, para o texto não sair de cima da sua cor.
+ * A faixa (ou a etiqueta) onde uma parte está pousada: anda com ela, para o texto não sair de cima da sua cor. É a mais pequena:
+ * o preço está no selo, mesmo que por baixo dos dois haja um cartão.
  * Uma forma maior do que meia folha é uma moldura à volta de tudo, e essa não leva nada consigo.
  */
 function pousadaEm(p: Parte, partes: Parte[], folha: Folha): Parte | null {
@@ -42,7 +43,7 @@ function pousadaEm(p: Parte, partes: Parte[], folha: Folha): Parte | null {
   const dentro = ([bx, by, bl, ba]: Limites) => x >= bx - folga && y >= by - folga && x + l <= bx + bl + folga && y + a <= by + ba + folga;
   return partes
     .filter((q) => q.papel === "preso" && q.id !== p.id && area(q.limites) > area(p.limites) && area(q.limites) <= (folha.largura * folha.altura) / 2 && dentro(q.limites))
-    .sort((b, c) => area(c.limites) - area(b.limites))[0] ?? null;
+    .sort((b, c) => area(b.limites) - area(c.limites))[0] ?? null;
 }
 
 /** `modelo`: a folha de que `de` já foi tirada. Sem ela, o que as fotografias encolheram na primeira passagem encolhia outra vez. */
@@ -62,13 +63,15 @@ export function passarParaMedida(partes: Parte[], de: Folha, para: Folha, modelo
       limites: [noEixo(x, l, de.largura, para.largura, escala, margem), noEixo(y, a, de.altura, para.altura, escala, margem), l * escala, a * escala],
     };
   };
-  return partes.map((p) => {
+  // Em cadeia, até à forma que não está pousada em nenhuma: cada uma é maior do que a de cima, por isso acaba sempre.
+  const comAFaixa = (p: Parte): Lugar => {
     const faixa = p.papel === "fundo" ? null : pousadaEm(p, partes, de);
     if (!faixa) return sozinha(p);
-    const { escala, limites: [x, y] } = sozinha(faixa);
+    const { escala, limites: [x, y] } = comAFaixa(faixa);
     const [px, py, l, a] = p.limites;
     return { id: p.id, escala, limites: [x + (px - faixa.limites[0]) * escala, y + (py - faixa.limites[1]) * escala, l * escala, a * escala] };
-  });
+  };
+  return partes.map(comAFaixa);
 }
 
 export type AvisoDaMedida =

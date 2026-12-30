@@ -984,6 +984,9 @@ parte (`npm test`).
 | Programa aberto duas vezes: o segundo espera que a troca do primeiro acabe | testes |
 | Versão nova depois de se perder a resposta do Hub: fica na mesma linha, sem repetir o modelo | testes (Hub inventado) |
 | A imagem trocada continua trancada e com a máscara solta, se a antiga estava | navegador |
+| Sem internet ou sem sessão: vêem-se os modelos da equipa que já estão no computador, e diz-se que podem não ser os mais recentes | navegador e testes (Hub inventado) |
+| Texto pousado num selo que sai um pouco do cartão: fica no selo em todas as medidas | testes |
+| Versão nova no Vetor: um texto sem nome próprio guarda «muda» ou «preso», mesmo com outras letras | testes |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

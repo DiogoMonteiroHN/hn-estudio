@@ -89,7 +89,7 @@ fn ja_ca_esta(pasta: &Path, ficheiro: &str) -> Option<Trabalho> {
 
 /// O `formato` escreve-o o próprio Hub ao gravar a linha, pela extensão de `ficheiro_original` (trigger `marketing_marca_ficheiros_formato`):
 /// de `x.hnmod` faz `HNMOD`.
-async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquipa>> {
+async fn ler_do_hub(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquipa>> {
     let linhas: Vec<Linha> = descargas::ler(
         hub,
         &format!("marketing_marca_ficheiros?select=id,marca_codigo,nome,uso,drive_file_id,criado_em,criado_por&seccao=eq.modelos&formato=eq.{FORMATO}&retirado_em=is.null&order=nome.asc,id.asc&limit=1000"),
@@ -124,6 +124,50 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
             })
         })
         .collect())
+}
+
+/// A última lista que o Hub deu: sem rede ou sem sessão, é por ela que se sabe quais dos ficheiros em `Equipa` ainda contam.
+/// Estão lá também as versões antigas e os retirados.
+const ULTIMA_LISTA: &str = "ultima-lista";
+
+fn ultima_lista(pasta: &Path) -> Vec<Value> {
+    std::fs::read(pasta.join(ULTIMA_LISTA)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn lembrar(pasta: &Path, lista: &[Value]) {
+    // Se falhar, só faz falta sem rede: não estraga o que se acabou de fazer.
+    let a_meio = pasta.join(format!("{ULTIMA_LISTA}.novo"));
+    let _ = std::fs::create_dir_all(pasta).and_then(|()| std::fs::write(&a_meio, json!(lista).to_string())).and_then(|()| std::fs::rename(&a_meio, pasta.join(ULTIMA_LISTA)));
+}
+
+/// O que se mudou agora vale já, mesmo que a lista não se consiga ler a seguir. `None`: saiu.
+fn lembrar_um(pasta: &Path, id: &str, muda: impl FnOnce(Option<Value>) -> Option<Value>) {
+    let mut lista = ultima_lista(pasta);
+    let era = lista.iter().position(|m| m["id"] == id).map(|i| lista.remove(i));
+    lista.extend(muda(era));
+    lembrar(pasta, &lista);
+}
+
+async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquipa>> {
+    let r = ler_do_hub(hub, pasta).await;
+    match &r {
+        Ok(v) => lembrar(pasta, &v.iter().map(|m| json!({ "id": m.id, "marca": m.marca, "nome": m.nome, "uso": m.uso, "ficheiro": m.ficheiro, "criado_em": m.criado_em, "por": m.por })).collect::<Vec<_>>()),
+        // Quem deixou de os poder ver também não os vê sem rede.
+        Err(e) if e.codigo == SEM_PERMISSAO => lembrar(pasta, &[]),
+        Err(_) => {}
+    }
+    r
+}
+
+/// Os da última lista que já estão neste computador.
+fn guardados(pasta: &Path) -> Vec<Value> {
+    let mut lista = ultima_lista(pasta);
+    lista.retain_mut(|m| {
+        let Some(t) = m["ficheiro"].as_str().filter(|f| id_do_drive(f).is_ok()).and_then(|f| ja_ca_esta(pasta, f)) else { return false };
+        m["modelo"] = json!(t);
+        true
+    });
+    lista
 }
 
 /// O que não é para fora deste computador: a ligação ao Hub, quem o guardou, e o que ficou por registar.
@@ -337,6 +381,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     if let Some(uso) = uso {
         corpo["uso"] = json!(uso);
     }
+    let frase = uso.map(str::to_owned);
     let da_equipa = (dados["equipa"]["id"].as_str().map(str::to_owned), dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
     // Primeiro vê-se o que lá está: este ficheiro pode já ter chegado da outra vez, e só a resposta se ter perdido.
     let qual = match &da_equipa {
@@ -383,6 +428,15 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         trabalhos::escrever_dados(&para, &para_fora(&dados))?;
         std::fs::rename(&modelo, &para)?;
         let _ = std::fs::remove_file(modelo.with_extension("json"));
+        lembrar_um(&equipa, dados["equipa"]["id"].as_str().unwrap_or_default(), |era| {
+            let mut m = era.unwrap_or_else(|| json!({ "id": dados["equipa"]["id"], "marca": marca, "uso": null, "criado_em": null, "por": null }));
+            m["nome"] = dados["nome"].clone();
+            m["ficheiro"] = json!(no_drive.file_id);
+            if let Some(f) = frase {
+                m["uso"] = json!(f);
+            }
+            Some(m)
+        });
         trabalhos::ler(&para)
     })
     .await
@@ -397,6 +451,13 @@ fn da_equipa(app: &tauri::AppHandle) -> Resultado<(PathBuf, PathBuf)> {
 #[tauri::command]
 pub async fn hub_modelos_lista(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle) -> Resultado<Vec<ModeloDaEquipa>> {
     listar(&hub, &pasta_da_equipa(&app)?).await
+}
+
+/// Sem rede ou sem sessão: os que já estão neste computador.
+#[tauri::command]
+pub async fn hub_modelos_guardados(app: tauri::AppHandle) -> Resultado<Vec<Value>> {
+    let pasta = pasta_da_equipa(&app)?;
+    a_parte(move || Ok(guardados(&pasta))).await
 }
 
 /// Traz um para este computador, se ainda cá não estiver.
@@ -418,14 +479,18 @@ pub async fn hub_modelos_partilhar(hub: tauri::State<'_, ClienteDoHub>, app: tau
 }
 
 #[tauri::command]
-pub async fn hub_modelos_mudar_nome(hub: tauri::State<'_, ClienteDoHub>, id: String, ficheiro: String, nome: String) -> Resultado<()> {
-    alterar(&hub, &id, &ficheiro, json!({ "nome": nome })).await
+pub async fn hub_modelos_mudar_nome(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle, id: String, ficheiro: String, nome: String) -> Resultado<()> {
+    alterar(&hub, &id, &ficheiro, json!({ "nome": nome })).await?;
+    lembrar_um(&pasta_da_equipa(&app)?, &id, |m| m.map(|mut m| { m["nome"] = json!(nome); m }));
+    Ok(())
 }
 
 /// Deixa de se ver nas Marcas e aqui. O ficheiro continua no Drive, como no Hub.
 #[tauri::command]
-pub async fn hub_modelos_retirar(hub: tauri::State<'_, ClienteDoHub>, id: String, ficheiro: String) -> Resultado<()> {
-    alterar(&hub, &id, &ficheiro, json!({ "retirado_em": chrono::Utc::now().to_rfc3339() })).await
+pub async fn hub_modelos_retirar(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle, id: String, ficheiro: String) -> Resultado<()> {
+    alterar(&hub, &id, &ficheiro, json!({ "retirado_em": chrono::Utc::now().to_rfc3339() })).await?;
+    lembrar_um(&pasta_da_equipa(&app)?, &id, |_| None);
+    Ok(())
 }
 
 #[cfg(test)]

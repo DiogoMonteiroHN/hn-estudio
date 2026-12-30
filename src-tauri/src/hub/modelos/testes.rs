@@ -339,6 +339,31 @@ async fn retirar_e_mudar_o_nome_so_tocam_na_linha_que_se_ve() {
 }
 
 #[tokio::test]
+async fn sem_rede_veem_se_os_da_ultima_lista_que_ja_ca_estao() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let p = Pasta::nova();
+    assert!(guardados(&p.equipa()).is_empty());
+    // Acabado de partilhar, mesmo que a lista não se volte a ler.
+    partilhar(&hub, None, "s", p.modelo("Story", "documento", json!({})), Some("Curso"), p.equipa()).await.unwrap();
+    let ver = || guardados(&p.equipa()).iter().map(|m| (m["nome"].clone(), m["uso"].clone(), m["modelo"]["dados"]["nome"].clone())).collect::<Vec<_>>();
+    assert_eq!(ver(), [(json!("Story"), json!("Curso"), json!("Story"))]);
+    // Um da equipa que ainda não se trouxe não se pode usar, e uma versão antiga no disco não conta.
+    f.linhas.lock().unwrap().push(json!({ "id": "00000000-0000-4000-8000-000000000002", "marca_codigo": "marca_um", "nome": "Por trazer", "drive_file_id": "longe" }));
+    std::fs::write(p.equipa().join("velha.hnfoto"), "x").unwrap();
+    std::fs::write(p.equipa().join("velha.json"), "{}").unwrap();
+    assert_eq!(listar(&hub, &p.equipa()).await.unwrap().len(), 2);
+    assert_eq!(ver(), [(json!("Story"), json!("Curso"), json!("Story"))]);
+    lembrar_um(&p.equipa(), LINHA, |_| None);
+    assert!(ver().is_empty(), "retirado");
+    // A quem o Hub deixou de deixar ver, não se mostra o que ficou.
+    listar(&hub, &p.equipa()).await.unwrap();
+    assert_eq!(ver().len(), 1);
+    let (sem, _) = hub_a_fingir(AFingir { sem_acesso: true, ..Default::default() }).await;
+    assert!(listar(&sem, &p.equipa()).await.is_err());
+    assert!(ver().is_empty());
+}
+
+#[tokio::test]
 async fn sem_acesso_nao_se_diz_que_nao_ha_modelos() {
     let p = Pasta::nova();
     let (hub, _) = hub_a_fingir(AFingir { sem_acesso: true, ..Default::default() }).await;

@@ -123,7 +123,8 @@ function computador() {
     hub_marcas: () => [{ codigo: "aurora", nome: "Aurora Inventada" }, { codigo: "bruma", nome: "Bruma Inventada" }],
     hub_marca: ({ codigo }) => ({ codigo, nome: codigo, sigla: null, cor_fundo: null, cor_letra: null, cores: [{ nome: "Azul", grupo: "principal", hex: "#1f55e0" }], logotipos: [] }),
     hub_modelos_pode: () => falso.pode,
-    hub_modelos_lista: () => { if (falso.erroDaEquipa) throw { codigo: falso.erroDaEquipa, detalhe: "" }; return falso.equipa.map((m) => ({ ...m, modelo: existsSync(path.join(modelos, "Equipa", m.ficheiro)) ? ler(path.join(modelos, "Equipa", m.ficheiro)) : null })); },
+    hub_modelos_guardados: () => (falso.ultima ?? []).filter((m) => m.modelo),
+    hub_modelos_lista: () => { if (falso.erroDaEquipa) throw { codigo: falso.erroDaEquipa, detalhe: "" }; return falso.ultima = falso.equipa.map((m) => ({ ...m, modelo: existsSync(path.join(modelos, "Equipa", m.ficheiro)) ? ler(path.join(modelos, "Equipa", m.ficheiro)) : null })); },
     hub_modelos_partilhar: ({ modelo, uso }) => {
       if (falso.erroDaPartilha) throw { codigo: falso.erroDaPartilha, detalhe: "" };
       const m = ler(modelo);
@@ -446,6 +447,25 @@ funcao("partilhar diz primeiro que o link abre o ficheiro; depois começa-se do 
   await janela(p).getByRole("button", { name: "Retirar o modelo" }).click();
   await ha(p, "Retirado da equipa: «Da equipa».");
   assert.equal(await cartao(p, "Da equipa").count(), 0);
+}, { antes: trabalhoDaFoto });
+
+funcao("sem internet, o modelo que se partilhou continua à vista e serve para começar", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Campanha", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Campanha").click();
+  await botao(p, "Partilhar com a equipa…").click();
+  await janela(p).getByLabel("Este modelo pode ser visto por quem tiver o link").check();
+  await janela(p).getByRole("button", { name: "Partilhar com a equipa", exact: true }).click();
+  await ha(p, "Partilhado com a equipa: «Campanha».");
+  await cartao(p, "Campanha").waitFor();
+  pc.falso.erroDaEquipa = "sem_rede";
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: /^Modelos/ }).first().click();
+  await ha(p, "Não consegui ler os modelos da equipa.");
+  await ha(p, "podem não ser os mais recentes");
+  await comecar(p, "Campanha", ["Post", "Story"], "Sem rede");
+  await guardado(p);
+  assert.equal(noConjunto(pc).length, 2);
 }, { antes: trabalhoDaFoto });
 
 funcao("sem licença para partilhar não há botões de partilhar nem de retirar", async (p) => {

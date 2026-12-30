@@ -167,6 +167,7 @@ pub fn run() {
             modelos::modelos_mudar_nome,
             modelos::modelos_apagar,
             hub::modelos::hub_modelos_lista,
+            hub::modelos::hub_modelos_guardados,
             hub::modelos::hub_modelos_trazer,
             hub::modelos::hub_modelos_pode,
             hub::modelos::hub_modelos_partilhar,

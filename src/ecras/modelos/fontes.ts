@@ -17,6 +17,8 @@ export const api = {
   mudarNome: (modelo: string, nome: string) => chamar<FicheiroDeModelo>("modelos_mudar_nome", { modelo, nome }),
   apagar: (modelo: string) => chamar<void>("modelos_apagar", { modelo }),
   daEquipa: () => chamar<ModeloDaEquipa[]>("hub_modelos_lista"),
+  /** A última lista que o Hub deu, só com os que já estão neste computador. */
+  daEquipaDeAntes: () => chamar<ModeloDaEquipa[]>("hub_modelos_guardados"),
   trazer: (ficheiro: string) => chamar<FicheiroDeModelo>("hub_modelos_trazer", { ficheiro }),
   pode: () => chamar<{ partilhar: boolean; retirar: boolean }>("hub_modelos_pode"),
   partilhar: (subidaId: string, modelo: string, uso: string | null) => chamar<FicheiroDeModelo>("hub_modelos_partilhar", { subidaId, modelo, uso }),
@@ -36,10 +38,12 @@ export const daEquipa = (m: ModeloDaEquipa): Modelo => ({
 });
 
 type Lido<T> = { lista: T; erro: null } | { lista: null; erro: ErroDoMotor } | null;
-/** `equipa`: `null` sem sessão ou a ler. Um erro nunca passa por lista vazia. */
+/** `deAntes`: o Hub não respondeu, ou não há sessão, e é a última lista que ele deu. */
+type DaEquipa = { lista: Modelo[]; erro: ErroDoMotor | null; deAntes: boolean } | null;
+/** `equipa`: `null` a ler. Um erro nunca passa por lista vazia. */
 export function useModelos(quem: unknown, t: (c: Chave) => string) {
   const [meus, setMeus] = useState<Lido<Modelo[]>>(null);
-  const [equipa, setEquipa] = useState<Lido<Modelo[]>>(null);
+  const [equipa, setEquipa] = useState<DaEquipa>(null);
   const [porTrazer, setPorTrazer] = useState(0);
   const [semTrazer, setSemTrazer] = useState<ErroDoMotor | null>(null);
   const [vez, setVez] = useState(0);
@@ -50,13 +54,20 @@ export function useModelos(quem: unknown, t: (c: Chave) => string) {
     return () => { vivo = false; };
   }, [vez]);
   useEffect(() => {
-    if (!entrou) return setEquipa(null);
     let vivo = true;
-    void (async () => {
+    const deAntes = async (erro: ErroDoMotor | null) => {
+      // A quem o Hub diz que não pode ver, não se mostra o que ficou de antes.
+      const v = erro?.codigo === "sem_permissao_no_hub" ? [] : await api.daEquipaDeAntes().catch((e) => { erro ??= paraErro(e); return []; });
+      if (!vivo) return;
+      setEquipa({ lista: v.map(daEquipa), erro, deAntes: true });
+      setPorTrazer(0);
+    };
+    if (!entrou) void deAntes(null);
+    else void (async () => {
       try {
         const lidos = await api.daEquipa();
         if (!vivo) return;
-        setEquipa({ lista: lidos.map(daEquipa), erro: null });
+        setEquipa({ lista: lidos.map(daEquipa), erro: null, deAntes: false });
         setSemTrazer(null);
         // Um a um, para se verem as miniaturas e saber as medidas; ficam no computador.
         const faltam = lidos.filter((m) => !m.modelo);
@@ -65,10 +76,10 @@ export function useModelos(quem: unknown, t: (c: Chave) => string) {
           const modelo = await api.trazer(m.ficheiro).catch((e) => (vivo && setSemTrazer(paraErro(e)), null));
           if (!vivo) return;
           setPorTrazer((n) => n - 1);
-          if (modelo) setEquipa((e) => e?.lista ? { lista: e.lista.map((x) => (x.equipa?.ficheiro === m.ficheiro ? daEquipa({ ...m, modelo }) : x)), erro: null } : e);
+          if (modelo) setEquipa((e) => e ? { ...e, lista: e.lista.map((x) => (x.equipa?.ficheiro === m.ficheiro ? daEquipa({ ...m, modelo }) : x)) } : e);
         }
       } catch (e) {
-        if (vivo) setEquipa({ lista: null, erro: paraErro(e) });
+        if (vivo) await deAntes(paraErro(e));
       }
     })();
     return () => { vivo = false; };

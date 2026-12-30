@@ -65,21 +65,29 @@ export function papelDe(p: ParteVista, folha: Folha): Papel {
   return p.tipo === "imagem" && !p.preso && !E_LOGOTIPO.test(p.nome) ? "imagem" : "preso";
 }
 
+/** Um texto sem nome próprio chama-se, no Vetor, pelas primeiras 32 letras do que lá está escrito (`display_name`). */
+const semNome = (p: ParteVista) => p.tipo === "texto" && p.nome === ([...(p.texto ?? "")].slice(0, 32).join("") || "<Text>");
+
 /** A proposta que a pessoa acerta antes de guardar: textos, fotografias e o fundo mudam-se; o logótipo e as formas não. */
 export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModelo[] =>
   vistas.filter((p) => p.tipo !== "outra" || p.dentroDe === null).map((p) => {
     const papel = papelDe(p, folha);
-    return { id: p.id, nome: p.nome, tipo: p.tipo, papel, muda: !p.preso && p.tipo !== "outra" && papel !== "preso" };
+    return { id: p.id, nome: p.nome, tipo: p.tipo, papel, muda: !p.preso && p.tipo !== "outra" && papel !== "preso", ...(semNome(p) && { semNome: true }) };
   });
 
 /** O que já se tinha marcado neste trabalho, ou no modelo de que se faz outra versão, não se volta a propor. */
-export const comoEstava = (partes: ParteDoModelo[], antes: ParteDoModelo[]): ParteDoModelo[] =>
-  partes.map((p) => {
+export const comoEstava = (partes: ParteDoModelo[], antes: ParteDoModelo[]): ParteDoModelo[] => {
+  const mesmoNumero = (p: ParteDoModelo, q: ParteDoModelo) => q.id === p.id && (q.tipo === p.tipo || (q.tipo === "imagem" && p.tipo === "cor"));
+  const igual = (p: ParteDoModelo) => antes.find((q) => mesmoNumero(p, q) && q.nome === p.nome);
+  // O nome de um texto por baptizar mudou com as letras: só vale o número se outra parte disser que é o mesmo trabalho.
+  const mesmoTrabalho = partes.some(igual) || (partes.length === 1 && antes.length === 1);
+  return partes.map((p) => {
     // Os números das camadas repetem-se de um trabalho para outro: o nome diz se é mesmo a mesma.
     // Uma fotografia por preencher é, para o motor, uma forma de cor: na ficha é que se sabe que é o lugar de uma imagem.
-    const era = antes.find((q) => q.id === p.id && q.nome === p.nome && (q.tipo === p.tipo || (q.tipo === "imagem" && p.tipo === "cor")));
+    const era = igual(p) ?? (mesmoTrabalho && p.semNome ? antes.find((q) => q.semNome && mesmoNumero(p, q)) : undefined);
     return era ? { ...p, tipo: era.tipo, papel: era.papel, muda: era.muda, lugar: p.lugar ?? era.lugar } : p;
   });
+};
 
 /** Uma imagem que se prende passa a tratar-se como o logótipo; solta, volta a ser fotografia. O fundo é sempre fundo. */
 export const marcar = (p: ParteDoModelo, muda: boolean): ParteDoModelo =>
