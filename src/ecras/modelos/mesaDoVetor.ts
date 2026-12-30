@@ -104,7 +104,10 @@ export const mesaDoVetor: Mesa = {
       await pedir({ pedido: "herdar", de: copia, para: posta.imagem });
       // Já estava numa moldura: é a mesma, com outra imagem dentro.
       if (posta.imagem !== posta.id) return posta.id;
-      if (fundo || Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5) return posta.id;
+      if (fundo || (Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5)) {
+        await fazer("object.setProps", { ids: [posta.id], name: velha.nome });
+        return posta.id;
+      }
       const moldura = await fazer<{ id: number }>("shape.rectangle", { x: v.x + x, y: v.y + y, width: l, height: a, parent: velha.pai, align: false });
       await fazer("select.set", { ids: [posta.imagem, moldura.id] });
       const grupo = await fazer<{ id: number }>("object.clippingMask.make");
