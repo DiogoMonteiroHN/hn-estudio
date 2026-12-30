@@ -786,8 +786,8 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | caixas · Texto na vertical e crescer com o texto | Linux, Windows |
 | colar · Desenhar por cima do texto em que se estava a escrever | Linux, Windows |
 | colar · Desenhar, copiar e colar logo a seguir, sem esperar pelos painéis | Linux, Windows |
-| colar · O nome da casa, copiado de um texto, cola-se como texto | Linux |
-| colar · O que se copiou noutro módulo avisa, e não escreve o nome dele | Linux |
+| colar · O nome da casa, copiado de um texto, cola-se como texto | Linux, Windows |
+| colar · O que se copiou noutro módulo avisa, e não escreve o nome dele | Linux, Windows |
 | colar · Texto para outro programa | Linux, Windows |
 | colar · Texto vindo de outro programa | Linux, Windows |
 | exportar · «Ver onde» leva à caixa cortada | Linux, Windows |
@@ -824,7 +824,7 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | ferramentas · type: faz uma caixa de texto | Linux, Windows |
 | ferramentas · typeOnPath: escreve ao longo de uma linha | Linux, Windows |
 | ferramentas · zoom: aproxima | Linux, Windows |
-| marca · Apagar uma cor: sem uso vai-se logo, em uso pergunta por qual se troca | Linux |
+| marca · Apagar uma cor: sem uso vai-se logo, em uso pergunta por qual se troca | Linux, Windows |
 | marca · Cor da marca no preenchimento | Linux |
 | marca · Cor nova em tintas, com nome | Linux, Windows |
 | marca · Logótipo da marca na página | Linux |
