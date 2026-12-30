@@ -95,13 +95,9 @@ function computador() {
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
     modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
-    modelos_copias: ({ caminhos, fazer }) => {
-      for (const c of caminhos.flatMap((x) => [x, doLado(x)])) {
-        if (fazer === "guardar") writeFileSync(`${c}.copia`, readFileSync(c));
-        else if (fazer === "repor") renameSync(`${c}.copia`, c);
-        else unlinkSync(`${c}.copia`);
-      }
-    },
+    modelos_copias_guardar: ({ caminhos }) => { for (const c of caminhos.flatMap((x) => [x, doLado(x)])) writeFileSync(`${c}.copia`, readFileSync(c)); falso.aMeio = caminhos; },
+    modelos_copias_repor: ({ escritos }) => { for (const c of escritos.flatMap((x) => [x.caminho, doLado(x.caminho)])) renameSync(`${c}.copia`, c); COMANDOS.modelos_copias_largar(); },
+    modelos_copias_largar: () => { for (const c of falso.aMeio.flatMap((x) => [x, doLado(x)])) rmSync(`${c}.copia`, { force: true }); falso.aMeio = []; },
     modelos_lista: () => { if (falso.erroDosMeus) throw { codigo: "outro", detalhe: falso.erroDosMeus }; return listar(modelos, ["hnfoto", "hnvetor"]); },
     modelos_guardar: ({ ferramenta, trabalho, nome, dados }) => copiar(trabalho, livre(modelos, nome, EXT[ferramenta]), dados),
     modelos_nova_versao: ({ trabalho, modelo, dados }) => { const v = ler(modelo).dados; copiar(modelo, path.join(modelos, "Anteriores", `${path.parse(modelo).name} v${v.versao}${path.extname(modelo)}`), v); return copiar(trabalho, modelo, dados); },
@@ -650,6 +646,15 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   await guardado(p);
   const depois = pc.ler(t.caminho).dados;
   assert.equal(depois.entrega?.quando, "2026-01-05T10:00:00Z", "perdeu-se a nota da entrega");
+  // Falta um ficheiro: diz-se, em vez de se dar por gravado.
+  const desvio = `${t.caminho}.fora`;
+  renameSync(t.caminho, desvio);
+  await p.getByLabel("Título").fill("Sem ficheiro");
+  await p.locator(".aviso-erro").first().waitFor();
+  await ha(p, "Por gravar");
+  renameSync(desvio, t.caminho);
+  await botao(p, "Largar a mudança").click();
+  await guardado(p);
   // Só uma medida falha: a outra volta ao que era, e não ficam diferentes.
   const gravar = pc.COMANDOS.modelos_gravar;
   const titulos = async () => { const v = []; for (const x of noConjunto(pc)) v.push(JSON.stringify((await camadas(x.caminho)).camadas).includes("Depois de entregar")); return v; };

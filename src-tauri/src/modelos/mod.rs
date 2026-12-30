@@ -130,53 +130,124 @@ fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce() -> Resultado<(
     trabalhos::ler(caminho)
 }
 
-/// Uma cópia do documento e da ficha de cada trabalho antes de se mudarem todos. `repor` devolve-os tal e qual: desfazer com a
-/// edição ao contrário perdia as palavras a negrito, os degradês e as cores ligadas.
-fn copias(trabalhos: &[PathBuf], fazer: &str) -> Resultado<()> {
-    let ao_lado = |c: &Path| {
-        let mut n = c.as_os_str().to_owned();
-        n.push(".copia");
-        PathBuf::from(n)
-    };
-    let ficheiros = || trabalhos.iter().flat_map(|t| [t.clone(), t.with_extension("json")]);
-    let mut erro = None;
-    for f in ficheiros() {
-        let copia = ao_lado(&f);
-        let r = match fazer {
-            "guardar" if f.exists() => std::fs::copy(&f, &copia).map(|_| ()),
-            "repor" if copia.exists() => std::fs::rename(&copia, &f),
-            "largar" if copia.exists() => std::fs::remove_file(&copia),
-            "guardar" | "repor" | "largar" => Ok(()),
-            outro => return Err(Erro::novo("pedido_invalido", outro)),
-        };
-        if let Err(e) = r {
-            // Ao repor, um que falhe não impede os outros.
-            erro.get_or_insert(e);
-            if fazer == "guardar" {
-                break;
-            }
+/// O que esta mudança já gravou num trabalho: só isso se desfaz, e só se ninguém lá mexeu depois.
+#[derive(serde::Deserialize)]
+pub struct Escrito {
+    caminho: String,
+    mexido_ms: u64,
+}
+
+/// Os trabalhos que se estão a mudar todos de uma vez. Enquanto este ficheiro existir, a mudança está a meio e as cópias valem;
+/// apagá-lo é o que a dá por feita. Se o programa fechar pelo meio, desfaz-se quando voltar a abrir.
+const A_MEIO: &str = ".modelos-a-meio.json";
+/// Um trabalho gravado muito depois de a mudança começar foi mexido por alguém: não se lhe põe a cópia por cima.
+const DEPOIS: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn copia(f: &Path) -> PathBuf {
+    let mut n = f.as_os_str().to_owned();
+    n.push(".copia");
+    PathBuf::from(n)
+}
+fn os_dois_ficheiros(t: &Path) -> [PathBuf; 2] {
+    [t.to_path_buf(), t.with_extension("json")]
+}
+
+/// O antivírus e o OneDrive prendem um ficheiro por instantes.
+fn com_paciencia(f: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    for _ in 0..5 {
+        if f().is_ok() {
+            return Ok(());
         }
+        std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    match erro {
-        None => Ok(()),
-        Some(e) => {
-            if fazer == "guardar" {
-                let _ = copias(trabalhos, "largar");
-            }
-            Err(e.into())
+    f()
+}
+
+fn copias_guardar(pasta: &Path, trabalhos: &[PathBuf]) -> Resultado<()> {
+    copias_recuperar(pasta)?;
+    for f in trabalhos.iter().flat_map(|t| os_dois_ficheiros(t)) {
+        std::fs::copy(&f, copia(&f))?;
+    }
+    std::fs::write(pasta.join(A_MEIO), serde_json::to_vec(trabalhos).unwrap_or_default())?;
+    Ok(())
+}
+
+/// Devolve cada um tal e qual: desfazer com a edição ao contrário perdia o negrito, os degradês e as cores ligadas.
+fn copias_repor(pasta: &Path, trabalhos: &[PathBuf]) -> Resultado<()> {
+    let mut r = Ok(());
+    for f in trabalhos.iter().flat_map(|t| os_dois_ficheiros(t)).filter(|f| copia(f).exists()) {
+        // Um que falhe não impede os outros, e a cópia dele fica para a próxima vez.
+        r = r.and(com_paciencia(|| std::fs::rename(copia(&f), &f)));
+    }
+    if let Err(e) = r {
+        // O que os outros têm agora é deles: na próxima vez só se torna a estes.
+        std::fs::write(pasta.join(A_MEIO), serde_json::to_vec(trabalhos).unwrap_or_default())?;
+        return Err(e.into());
+    }
+    copias_largar(pasta)
+}
+
+fn copias_largar(pasta: &Path) -> Resultado<()> {
+    let registo = pasta.join(A_MEIO);
+    let Ok(b) = std::fs::read(&registo) else { return Ok(()) };
+    com_paciencia(|| std::fs::remove_file(&registo))?;
+    // A partir daqui está feito: uma cópia que não se consiga apagar já não vale nada.
+    for f in serde_json::from_slice::<Vec<PathBuf>>(&b).unwrap_or_default().iter().flat_map(|t| os_dois_ficheiros(t)) {
+        let _ = std::fs::remove_file(copia(&f));
+    }
+    Ok(())
+}
+
+/// Uma mudança que ficou a meio, porque o programa fechou ou porque não se conseguiu desfazer.
+fn copias_recuperar(pasta: &Path) -> Resultado<()> {
+    let registo = pasta.join(A_MEIO);
+    let Ok(b) = std::fs::read(&registo) else { return Ok(()) };
+    let quando = std::fs::metadata(&registo)?.modified()?;
+    let mut trabalhos: Vec<PathBuf> = serde_json::from_slice(&b).unwrap_or_default();
+    trabalhos.retain(|t| t.parent() == Some(pasta) && std::fs::metadata(t).and_then(|m| m.modified()).is_ok_and(|m| m <= quando + DEPOIS));
+    copias_repor(pasta, &trabalhos)
+}
+
+/// Ao arrancar, antes de haver ecrã.
+pub fn recuperar(app: &tauri::AppHandle) {
+    for tipo in [&FOTO, &VETOR] {
+        if let Ok(p) = trabalhos::pasta(tipo, app) {
+            let _ = copias_recuperar(&p);
         }
     }
 }
 
 #[tauri::command]
-pub async fn modelos_copias(app: tauri::AppHandle, ferramenta: String, caminhos: Vec<String>, fazer: String) -> Resultado<()> {
+pub async fn modelos_copias_guardar(app: tauri::AppHandle, ferramenta: String, caminhos: Vec<String>) -> Resultado<()> {
     a_parte(move || {
         let tipo = dos_trabalhos(&ferramenta)?;
         let pasta = trabalhos::pasta(tipo, &app)?;
         let nossos = caminhos.iter().map(|c| trabalhos::nosso(tipo, &pasta, c)).collect::<Resultado<Vec<_>>>()?;
-        copias(&nossos, &fazer)
+        copias_guardar(&pasta, &nossos)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn modelos_copias_repor(app: tauri::AppHandle, ferramenta: String, escritos: Vec<Escrito>) -> Resultado<()> {
+    a_parte(move || {
+        let tipo = dos_trabalhos(&ferramenta)?;
+        let pasta = trabalhos::pasta(tipo, &app)?;
+        let mut nossos = Vec::new();
+        for e in escritos {
+            let c = trabalhos::nosso(tipo, &pasta, &e.caminho)?;
+            if trabalhos::ler(&c).is_ok_and(|t| t.mexido_ms == e.mexido_ms) {
+                nossos.push(c);
+            }
+        }
+        copias_repor(&pasta, &nossos)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn modelos_copias_largar(app: tauri::AppHandle, ferramenta: String) -> Resultado<()> {
+    a_parte(move || copias_largar(&trabalhos::pasta(dos_trabalhos(&ferramenta)?, &app)?)).await
 }
 
 /// O que fica de uma partilha que não acabou é do modelo em que se carregou, e de mais nenhum.
@@ -184,7 +255,7 @@ fn sem_partilha_a_meio(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
         o.remove("subido");
-        o.remove("enviado");
+        o.remove("enviados");
     }
     d
 }
@@ -427,22 +498,33 @@ mod testes {
             std::fs::write(c, "um").unwrap();
             trabalhos::escrever_dados(c, &json!({"n": 1})).unwrap();
         }
-        copias(&v, "guardar").unwrap();
-        std::fs::write(&v[0], "dois").unwrap();
-        trabalhos::escrever_dados(&v[0], &json!({"n": 2})).unwrap();
-        copias(&v, "repor").unwrap();
-        for c in &v {
-            assert_eq!((std::fs::read_to_string(c).unwrap().as_str(), &trabalhos::ler(c).unwrap().dados["n"]), ("um", &json!(1)));
-        }
-        copias(&v, "guardar").unwrap();
-        copias(&v, "largar").unwrap();
-        assert_eq!(std::fs::read_dir(r.modelos()).unwrap().count(), 4);
-        // Se falta um, não se fica com metade das cópias.
-        let falta = [v[0].clone(), r.modelos().join("B.hnfoto")];
-        std::fs::remove_file(&falta[1]).unwrap();
-        std::fs::create_dir(&falta[1]).unwrap();
-        assert!(copias(&falta, "guardar").is_err());
-        assert!(!r.modelos().join("A.hnfoto.copia").exists());
+        let p = r.modelos();
+        let mudar = |c: &Path| {
+            std::fs::write(c, "dois").unwrap();
+            trabalhos::escrever_dados(c, &json!({"n": 2})).unwrap();
+        };
+        let como_estava = |c: &Path| std::fs::read_to_string(c).unwrap() == "um" && trabalhos::ler(c).unwrap().dados["n"] == 1;
+        copias_guardar(&p, &v).unwrap();
+        mudar(&v[0]);
+        mudar(&v[1]);
+        // Só o que esta mudança escreveu: o outro foi alguém na Foto.
+        copias_repor(&p, &v[..1]).unwrap();
+        assert!(como_estava(&v[0]) && !como_estava(&v[1]));
+        assert_eq!(std::fs::read_dir(&p).unwrap().count(), 4, "não ficam cópias nem registo");
+        // Fechou a meio: desfaz-se ao abrir. Dada por feita: não.
+        copias_guardar(&p, &v).unwrap();
+        mudar(&v[0]);
+        copias_recuperar(&p).unwrap();
+        assert!(como_estava(&v[0]));
+        copias_guardar(&p, &v).unwrap();
+        mudar(&v[0]);
+        copias_largar(&p).unwrap();
+        copias_recuperar(&p).unwrap();
+        assert!(!como_estava(&v[0]));
+        assert_eq!(std::fs::read_dir(&p).unwrap().count(), 4);
+        // Sem uma das cópias, a mudança nem começa.
+        std::fs::remove_file(&v[1]).unwrap();
+        assert!(copias_guardar(&p, &v).is_err() && !p.join(A_MEIO).exists());
     }
 
     #[test]

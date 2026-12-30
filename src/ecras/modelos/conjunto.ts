@@ -133,7 +133,7 @@ export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMot
   const porAvisar = porDizer.get(c.id) ?? null;
   porDizer.delete(c.id);
   mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
-  return comEspera(async () => {
+  return comEspera(() => naFila(async () => {
     mudar({ erro: falhou ?? porAvisar });
     await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
     for (const { trabalho } of e.medidas) {
@@ -144,7 +144,7 @@ export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMot
         por(c.id, trabalho.caminho, { trabalho, aberto: null, imagem: null, avisos: [], erro: paraErro(x) });
       }
     }
-  });
+  }));
 }
 /** Volta a ler do disco: depois de se acertar uma medida na Foto ou no Vetor. */
 export async function relerConjunto(id: string): Promise<boolean> {
@@ -169,13 +169,17 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
   const { id, ferramenta, titulo } = e;
   if (!id) return Promise.resolve(false);
   const semAbrir = e.medidas.filter((x) => x.erro).map((x) => x.trabalho.caminho);
+  const aVista = e.medidas.filter((x) => !x.erro).map((x) => x.trabalho.caminho);
   return comEspera(() => naFila(async () => {
     try {
       // As medidas lêem-se do disco: entretanto pode ter-se aberto outra peça, ou juntado uma medida a esta.
       const medidas = porOrdem((await trabalhosDe(ferramenta)).filter((t) => t.dados?.conjunto?.id === id && !semAbrir.includes(t.caminho)));
       const caminhos = medidas.map((t) => t.caminho);
+      const falta = aVista.find((c) => !caminhos.includes(c));
+      if (falta || !caminhos.length) throw paraErro({ codigo: "ficheiro_nao_encontrado", detalhe: falta ?? "" });
       await largar(ferramenta, caminhos);
-      await copias(ferramenta, caminhos, "guardar");
+      await copias.guardar(ferramenta, caminhos);
+      const escritos: { caminho: string; mexido_ms: number }[] = [];
       const feitas: MedidaAberta[] = [];
       try {
         // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
@@ -188,15 +192,17 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           const aberto = await f(m, parte);
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
           const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
-          return ver(m, await gravarMedida(m, ferramenta, t.caminho, titulo, aberto, conjunto, antes.dados ?? {}), aberto);
+          const gravado = await gravarMedida(m, ferramenta, t.caminho, titulo, aberto, conjunto, antes.dados ?? {});
+          escritos.push({ caminho: t.caminho, mexido_ms: gravado.mexido_ms });
+          return ver(m, gravado, aberto);
         }));
+        await copias.largar(ferramenta);
       } catch (x) {
-        await copias(ferramenta, caminhos, "repor");
+        await copias.repor(ferramenta, escritos);
         throw x;
       }
       // Só se mostram depois de estarem todas: até lá ainda se pode voltar atrás.
       for (const m of feitas) por(id, m.trabalho.caminho, m);
-      await copias(ferramenta, caminhos, "largar").catch(() => undefined);
     } catch (x) {
       ultimaFalha = { id, erro: paraErro(x) };
       throw x;

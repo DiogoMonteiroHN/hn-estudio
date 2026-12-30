@@ -116,7 +116,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "enviado", "origem"] {
+        for k in ["equipa", "por", "subido", "enviados", "origem"] {
             o.remove(k);
         }
     }
@@ -307,15 +307,22 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     };
     let la: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
     let ja_chegou = la.into_iter().next().filter(|l| l["drive_file_id"] == no_drive.file_id);
-    // O nome e a frase, por três lados: o que se mandou da outra vez, o que lá está, e o que se quer agora.
-    let iguais = |a: &Value, b: &Value| ["nome", "uso"].iter().all(|c| corpo.get(*c).is_none() || a[*c] == b[*c]);
-    let antes = std::mem::replace(&mut dados["enviado"], json!({ "nome": corpo["nome"], "uso": corpo["uso"] }));
+    // O nome e a frase, por três lados: o que daqui já se mandou (pode ter chegado ou não), o que lá está, e o que se quer agora.
+    // O que não se sabe se se mandou não conta como diferença.
+    let iguais = |a: &Value, b: &Value| ["nome", "uso"].iter().all(|c| a[*c].is_null() || b[*c].is_null() || a[*c] == b[*c]);
+    let mut enviados = dados["enviados"].as_array().cloned().unwrap_or_default();
+    let daqui = |v: &Value| enviados.iter().any(|e| iguais(e, v));
+    let ja_mandado = daqui(&corpo);
+    let e_nosso = |l: &Value| enviados.is_empty() || daqui(l);
+    let la_e_nosso = ja_chegou.as_ref().is_none_or(e_nosso);
+    enviados.push(json!({ "nome": corpo["nome"], "uso": corpo["uso"] }));
+    dados["enviados"] = json!(enviados);
     let id = match (ja_chegou, da_equipa) {
         (Some(l), _) => {
             let id = l["id"].as_str().unwrap_or_default().to_owned();
             // Se aqui nada mudou, só falta arrumar: o que alguém tenha corrigido no Hub fica.
-            if !iguais(&l, &corpo) && !iguais(&antes, &corpo) {
-                if !iguais(&l, &antes) {
+            if !iguais(&l, &corpo) && (la_e_nosso || !ja_mandado) {
+                if !la_e_nosso {
                     return Err(Erro::novo("mudou_no_hub", ""));
                 }
                 trabalhos::escrever_dados(&modelo, &dados)?;
