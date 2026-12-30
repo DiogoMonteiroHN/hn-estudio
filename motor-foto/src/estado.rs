@@ -1,6 +1,6 @@
 //! O que o ecrã precisa de saber do documento, com os nossos nomes.
 
-use photocraft_doc::{Document, Layer, LayerContent, LayerMask, TextLayer, text::{TextAlign, TextShape}};
+use photocraft_doc::{Document, Layer, LayerContent, LayerMask, TextLayer, VectorMask, text::{TextAlign, TextShape}};
 use photocraft_engine::DocState;
 use serde_json::{Value, json};
 
@@ -81,6 +81,20 @@ fn pela_mascara(m: &LayerMask, limites: &Value) -> Option<Value> {
     Some(json!([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]))
 }
 
+/// O mesmo para a máscara vectorial: o contorno dela, cortado ao que já se via.
+fn pelo_contorno(m: &VectorMask, visto: &Value) -> Option<Value> {
+    if !m.enabled || m.density < 1.0 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = m.path.curve_bounds()?;
+    let (mut x0, mut y0, mut x1, mut y1) = (x0.floor() as i64, y0.floor() as i64, x1.ceil() as i64, y1.ceil() as i64);
+    if !visto.is_null() {
+        let [x, y, w, h] = std::array::from_fn(|i| visto[i].as_i64().unwrap_or(0));
+        (x0, y0, x1, y1) = (x0.max(x), y0.max(y), x1.min(x + w), y1.min(y + h));
+    }
+    Some(json!([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]))
+}
+
 /// De cima para baixo, como se lêem no painel.
 fn camadas(doc: &Document, lista: &[Layer], vistas: &Value) -> Vec<Value> {
     lista.iter().rev().enumerate().map(|(i, l)| camada(doc, l, &vistas[i])).collect()
@@ -132,6 +146,10 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
     }
     if let Some(m) = &l.vector_mask {
         v["mascaraVectorial"] = json!({"ligada": m.enabled, "presa": m.linked});
+        let ate_aqui = v.get("visto").unwrap_or(&vista["bounds"]).clone();
+        if let Some(r) = pelo_contorno(m, &ate_aqui) {
+            v["visto"] = r;
+        }
     }
     if let Some(g) = l.link_group {
         v["ligada"] = json!(g);

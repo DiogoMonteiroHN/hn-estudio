@@ -174,7 +174,7 @@ fn guardados(pasta: &Path) -> Vec<Value> {
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "subidoAntes", "origem"] {
+        for k in ["equipa", "por", "subido", "subidoAntes", "linha", "origem"] {
             o.remove(k);
         }
     }
@@ -328,12 +328,18 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     let marcas: Vec<Marca> = descargas::ler(hub, &format!("marketing_marcas?select=nome&activa=is.true&codigo=eq.{marca}")).await?;
     let Some(pasta_da_marca) = marcas.into_iter().next() else { return Err(Erro::novo("sem_marca", marca)) };
 
-    // Uma versão anterior subiu e a resposta perdeu-se: se afinal ficou registada, esta é a versão nova dessa linha.
-    if let Some(antes) = dados["subidoAntes"].as_str().map(str::to_owned) {
-        id_do_drive(&antes)?;
-        let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,nome&drive_file_id=eq.{antes}&seccao=eq.modelos&retirado_em=is.null")).await?;
+    // Já se pediu esta linha ao Hub e não se soube a resposta. Se afinal lá está, é a dela, mesmo que alguém a tenha mudado ou
+    // retirado entretanto: por isso o número é dado aqui, e procura-se também entre as retiradas.
+    if let (None, Some(linha)) = (dados["equipa"]["id"].as_str(), dados["linha"].as_str().map(str::to_owned)) {
+        validar_id(&linha).map_err(|e| Erro::novo("pedido_invalido", e))?;
+        let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=nome,retirado_em&id=eq.{linha}&seccao=eq.modelos")).await?;
         if let Some(l) = la.first() {
-            dados["equipa"] = json!({ "id": l["id"], "ficheiro": antes, "nome": l["nome"] });
+            if !l["retirado_em"].is_null() {
+                return Err(Erro::novo("ja_retirado", ""));
+            }
+            // O ficheiro que lá se pôs: se já for outro, foi outra pessoa, e não se passa por cima.
+            let nosso = [&dados["subidoAntes"], &dados["subido"]["fileId"]].into_iter().find(|v| v.is_string()).cloned().unwrap_or_default();
+            dados["equipa"] = json!({ "id": linha, "ficheiro": nosso, "nome": l["nome"] });
         }
         if let Some(o) = dados.as_object_mut() {
             o.remove("subidoAntes");
@@ -413,7 +419,12 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
             json!(id)
         }
         _ => {
+            if !dados["linha"].is_string() {
+                dados["linha"] = json!(crate::projecto::novo_id());
+                trabalhos::escrever_dados(&modelo, &dados)?; // antes de pedir: a resposta pode perder-se
+            }
             let mut linha = corpo;
+            linha["id"] = dados["linha"].clone();
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
             hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone())

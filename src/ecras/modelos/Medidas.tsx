@@ -105,7 +105,7 @@ function UmConjunto() {
                 {m.aberto && (m.avisos.length ? (
                   <ul className="modelos-avisos" aria-label={t("md.v.avisos")}>{m.avisos.map((a, i) => <li key={i}>{fraseDoAviso(t, a, m.aberto!)}</li>)}</ul>
                 ) : <span className="chip chip-ok">{t("md.v.tudo_cabe")}</span>)}
-                <Botao aria-label={`${t("md.v.acertar")}: ${nome.nome}`} disabled={!m.aberto} onClick={() => void acertar(m)}>{t(m.trabalho.dados?.peca ? "md.v.acertar_entregar" : "md.v.acertar")}</Botao>
+                <Botao aria-label={`${t("md.v.acertar")}: ${nome.nome}`} disabled={!m.aberto && !m.erro} onClick={() => void acertar(m)}>{t(m.trabalho.dados?.peca ? "md.v.acertar_entregar" : "md.v.acertar")}</Botao>
               </li>
             );
           })}

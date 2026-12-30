@@ -165,6 +165,6 @@ export const mesaDoVetor: Mesa = {
     const d = new DataView(r);
     return { largura: d.getUint32(0, true), altura: d.getUint32(4, true), pixeis: new Uint8ClampedArray(r, 8) };
   },
-  /** A folha está em pontos, e a 72 por polegada um ponto é um píxel: um story sai com 1080 × 1920. */
-  exportar: async (caminho, sobrepor) => void (await pedir({ pedido: "exportar", caminho, opcoes: { ppi: 72 }, sobrepor: sobrepor ? [caminho] : [] })),
+  /** A folha está em pontos, e a 72 por polegada um ponto é um píxel: um story sai com 1080 × 1920. A folha é branca, como o ecrã a mostra. */
+  exportar: async (caminho, sobrepor) => void (await pedir({ pedido: "exportar", caminho, opcoes: { ppi: 72, background: "white" }, sobrepor: sobrepor ? [caminho] : [] })),
 };

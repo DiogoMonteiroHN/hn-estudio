@@ -772,3 +772,19 @@ fn uma_fotografia_com_mascara_diz_o_que_se_ve() {
     b.fazer("edit.transform", json!({"layer": c["id"], "matrix": [0.5, 0, 0, 0.5, 0, 0]}));
     assert_eq!(b.estado()["camadas"][0]["visto"], json!([100, 50, 150, 50]));
 }
+
+#[test]
+fn uma_fotografia_com_mascara_vectorial_diz_o_que_se_ve() {
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("layer.new.layer", json!({"name": "Fotografia"}));
+    b.fazer("edit.fill", json!({"contents": "color", "color": "#2040a0"}));
+    let id = b.estado()["camadas"][0]["id"].clone();
+    b.fazer("path.set", json!({"path": {"subpaths": [{"knots": [[200, 100], [300, 100], [300, 250], [200, 250]]}]}}));
+    b.fazer("layer.vectorMask.currentPath", json!({"layer": id}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([200, 100, 100, 150]));
+    // Com as duas máscaras, vê-se o que as duas deixam; desligada, a vectorial não conta.
+    b.pedir(json!({"pedido": "fazer", "passos": [{"id": "select.rect", "params": {"x": 0, "y": 0, "width": 250, "height": 400}}, {"id": "layer.layerMask.revealSelection", "params": {"layer": id}}]}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([200, 100, 50, 150]));
+    b.fazer("layer.vectorMask.enabled", json!({"layer": id, "enabled": false}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([0, 0, 250, 400]));
+}

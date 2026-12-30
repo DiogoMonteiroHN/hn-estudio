@@ -1581,6 +1581,51 @@ funcao("Vetor: se a leitura dos textos falhar uma vez, ainda se pode exportar", 
   pc.COMANDOS.vetor_pedir = pedir;
 }, { antes: (pc) => trabalhoDoVetor(pc), vetor: true });
 
+funcao("Vetor: sem fundo, o que sai é branco como no ecrã; e uma medida que não abre deixa-se corrigir", async (p, pc) => {
+  await guardarModelo(p, "Desenho", { nome: "Sem fundo" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Sem fundo", ["Story", "Quadrado"], "Folha branca");
+  await guardado(p);
+  await botao(p, "Exportar todas").click();
+  await ha(p, "Saida");
+  for (const f of readdirSync(pc.falso.exportar)) {
+    const canto = await p.evaluate(async (b) => {
+      const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${b}`)).blob());
+      const c = new OffscreenCanvas(i.width, i.height).getContext("2d");
+      c.drawImage(i, 0, 0);
+      return [...c.getImageData(3, 3, 1, 1).data];
+    }, readFileSync(path.join(pc.falso.exportar, f)).toString("base64"));
+    assert.deepEqual(canto, [255, 255, 255, 255], f);
+  }
+  await mexer(daMedida(pc, "story", "vetor"), "vetor", async (f) => f("artboard.new", { x: 1200, y: 0, width: 300, height: 300 }));
+  await botao(p, "Ver as outras peças").or(p.getByRole("button", { name: /outras/i })).first().click();
+  await p.getByRole("button", { name: /Folha branca/ }).click();
+  await ha(p, "Este desenho tem 2 pranchetas.");
+  await p.getByRole("button", { name: /Acertar.*: Story/ }).click();
+  await p.getByRole("button", { name: "Exportar", exact: true }).first().waitFor();
+}, { antes: async (pc) => {
+  await trabalhoDoVetor(pc);
+  await mexer(path.join(pc.pasta, "Vetor", "Desenho.hnvetor"), "vetor", async (f, m) => f("object.setProps", { ids: [(await m.pedir({ pedido: "partes" })).v.partes.find((x) => x.nome === "Fundo").id], visible: false }));
+}, vetor: true });
+
+funcao("Foto: uma fotografia cortada por um contorno conta pelo que se vê, e não enche a folha", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Contorno" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Contorno", ["Post", "Deitad"], "Contornos");
+  await guardado(p);
+  const ver = async (m) => (await camadas(daMedida(pc, m))).camadas.find((c) => c.nome === "Retrato").visto;
+  const [post, deitada] = [await ver("post"), await ver("deitada")];
+  assert.ok(Math.abs(post[2] - 400) <= 2, `${post}`);
+  assert.ok(Math.abs(deitada[2] - 400 * 0.8) <= 3 && deitada[1] >= 0 && deitada[1] + deitada[3] <= 1080, `na deitada ficou ${deitada}`);
+}, { antes: async (pc) => mexer(await trabalhoDaFoto(pc), "foto", async (f) => {
+  const id = (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id;
+  await f("select.deselect", {});
+  const l = (await f("edit.transform", { layer: id, scaleX: 300, scaleY: 300 })).camadas.find((c) => c.id === id).limites;
+  await f("edit.transform", { layers: [id], matrix: [1, 0, 0, 1, 540 - l[0] - l[2] / 2, 675 - l[1] - l[3] / 2] });
+  await f("path.set", { path: { subpaths: [{ knots: [[340, 500], [740, 500], [740, 900], [340, 900]] }] } });
+  await f("layer.vectorMask.currentPath", { layer: id });
+}) });
+
 funcao("Vetor: um desenho com duas pranchetas diz porque não serve", async (p) => {
   await botao(p, "Guardar um trabalho como modelo").click();
   await cartao(p, "Desenho").click();

@@ -1,12 +1,17 @@
 // Uma medida aberta na Foto ou no Vetor ao mesmo tempo que a peça muda em todas.
+import { ErroDoMotor } from "../../motores/erro";
+
 interface UmTrabalho<D> { caminho: string; dados: D | null }
 /**
  * A lista pode ser de antes de se mudar a peça em todas as medidas: gravar com a ficha dela trazia de volta os números de
  * camadas que já não existem. Só para o que é de um conjunto, e só essa parte da ficha: o resto é de quem abre.
+ * Se não se conseguir ler, não se abre: com a ficha antiga gravava-se por cima da nova.
  */
 export async function comAFichaDeAgora<D extends object>(trabalhos: () => Promise<UmTrabalho<D>[]>, tr: UmTrabalho<D>): Promise<D | null> {
   if (!tr.dados || !("conjunto" in tr.dados) || !tr.dados.conjunto) return tr.dados;
-  const agora = (await trabalhos().catch(() => [])).find((x) => x.caminho === tr.caminho)?.dados;
+  const achado = (await trabalhos()).find((x) => x.caminho === tr.caminho);
+  if (achado && !achado.dados) throw new ErroDoMotor("outro", tr.caminho);
+  const agora = achado?.dados;
   return agora && "conjunto" in agora ? { ...tr.dados, conjunto: agora.conjunto } : tr.dados;
 }
 

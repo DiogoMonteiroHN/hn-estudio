@@ -30,7 +30,7 @@ type S = State<Arc<AFingir>>;
 async fn ficheiros(State(f): S, metodo: Method, RawQuery(q): RawQuery, corpo: Bytes) -> Response {
     let q = q.unwrap_or_default();
     let valor = |k: &str| q.split('&').find_map(|p| p.strip_prefix(&format!("{k}=eq.")).map(str::to_owned));
-    let serve = |l: &Value| ["id", "drive_file_id"].iter().all(|k| valor(k).is_none_or(|v| l[*k] == v.as_str())) && l["retirado_em"].is_null();
+    let serve = |l: &Value| ["id", "drive_file_id"].iter().all(|k| valor(k).is_none_or(|v| l[*k] == v.as_str())) && (!q.contains("retirado_em=is.null") || l["retirado_em"].is_null());
     let mut linhas = f.linhas.lock().unwrap();
     if metodo == Method::GET {
         return Json(linhas.iter().filter(|l| serve(l)).cloned().collect::<Vec<_>>()).into_response();
@@ -48,13 +48,14 @@ async fn ficheiros(State(f): S, metodo: Method, RawQuery(q): RawQuery, corpo: By
     let sem_resposta = || (StatusCode::BAD_GATEWAY, Json(json!({"message": "caiu"}))).into_response();
     if metodo == Method::POST {
         let mut l = corpo;
-        l["id"] = json!(LINHA);
+        assert!(validar_id(l["id"].as_str().unwrap()).is_ok());
+        let id = l["id"].clone();
         l["criado_por"] = json!(QUEM);
         linhas.push(l);
         if perdeu {
             return sem_resposta();
         }
-        return (StatusCode::CREATED, Json(json!([{ "id": LINHA }]))).into_response();
+        return (StatusCode::CREATED, Json(json!([{ "id": id }]))).into_response();
     }
     let mut mudadas = vec![];
     for l in linhas.iter_mut().filter(|l| serve(l)) {
@@ -179,12 +180,31 @@ async fn uma_versao_nova_depois_de_se_perder_a_resposta_fica_na_mesma_linha() {
     let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
     let p = Pasta::nova();
     let m = p.modelo("Story", "um", json!({}));
+    let ficha = m.with_extension("json");
     assert!(partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.is_err());
+    let linha = serde_json::from_slice::<Value>(&std::fs::read(ficha).unwrap()).unwrap()["linha"].clone();
     // Em vez de repetir, guardou-se a versão 2: o ficheiro que subiu fica por confirmar.
-    let m = p.modelo("Story", "dois", json!({ "versao": 2, "subidoAntes": "drive1" }));
+    let m = p.modelo("Story", "dois", json!({ "versao": 2, "subidoAntes": "drive1", "linha": linha }));
     partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
     assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+}
+
+#[tokio::test]
+async fn repetir_uma_partilha_que_outra_pessoa_ja_mudou_ou_retirou_nao_cria_outra_linha() {
+    for (mudou, codigo) in [(json!({ "drive_file_id": "de_outra_pessoa" }), "mudou_no_hub"), (json!({ "retirado_em": "2026-12-30T00:00:00Z" }), "ja_retirado")] {
+        let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
+        let p = Pasta::nova();
+        let m = p.modelo("Story", "um", json!({}));
+        assert!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.is_err());
+        for (k, v) in mudou.as_object().unwrap() {
+            f.linhas.lock().unwrap()[0][k] = v.clone();
+        }
+        for _ in 0..2 {
+            assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, codigo);
+        }
+        assert_eq!(f.linhas.lock().unwrap().len(), 1);
+    }
 }
 
 #[tokio::test]
@@ -198,8 +218,9 @@ async fn se_so_a_resposta_do_hub_se_perder_nao_ha_duas_linhas_nem_culpa_de_outra
     assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len()), (1, 1));
     assert_eq!(f.linhas.lock().unwrap()[0]["uso"], "Workshop");
     // O mesmo numa versão nova.
+    let id = f.linhas.lock().unwrap()[0]["id"].clone();
     *f.perde_a_resposta.lock().unwrap() = 1;
-    let m = p.modelo("Story", "dois", json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": "drive1" } }));
+    let m = p.modelo("Story", "dois", json!({ "versao": 2, "equipa": { "id": id, "ficheiro": "drive1" } }));
     partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
     assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
@@ -353,7 +374,8 @@ async fn sem_rede_veem_se_os_da_ultima_lista_que_ja_ca_estao() {
     std::fs::write(p.equipa().join("velha.json"), "{}").unwrap();
     assert_eq!(listar(&hub, &p.equipa()).await.unwrap().len(), 2);
     assert_eq!(ver(), [(json!("Story"), json!("Curso"), json!("Story"))]);
-    lembrar_um(&p.equipa(), LINHA, |_| None);
+    let id = f.linhas.lock().unwrap()[0]["id"].as_str().unwrap().to_owned();
+    lembrar_um(&p.equipa(), &id, |_| None);
     assert!(ver().is_empty(), "retirado");
     // A quem o Hub deixou de deixar ver, não se mostra o que ficou.
     listar(&hub, &p.equipa()).await.unwrap();
@@ -369,11 +391,12 @@ async fn retirar_com_a_resposta_perdida_esta_retirado() {
     let p = Pasta::nova();
     partilhar(&hub, None, "s", p.modelo("Story", "documento", json!({})), Some(""), p.equipa()).await.unwrap();
     assert_eq!(guardados(&p.equipa()).len(), 1);
+    let id = f.linhas.lock().unwrap()[0]["id"].as_str().unwrap().to_owned();
     *f.falha_a_gravar.lock().unwrap() = 1;
-    assert!(retirar(&hub, LINHA, "drive1", &p.equipa()).await.is_err(), "o Hub não gravou: não se diz que saiu");
+    assert!(retirar(&hub, &id, "drive1", &p.equipa()).await.is_err(), "o Hub não gravou: não se diz que saiu");
     assert_eq!(guardados(&p.equipa()).len(), 1);
     *f.perde_a_resposta.lock().unwrap() = 1;
-    retirar(&hub, LINHA, "drive1", &p.equipa()).await.unwrap();
+    retirar(&hub, &id, "drive1", &p.equipa()).await.unwrap();
     assert!(!f.linhas.lock().unwrap()[0]["retirado_em"].is_null() && guardados(&p.equipa()).is_empty());
 }
 
