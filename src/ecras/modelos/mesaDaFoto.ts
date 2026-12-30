@@ -9,7 +9,9 @@ import { baseDe, encheAFolha, paraMedir, partesDaFoto, sitioDe, vistoDe } from "
 import type { Aberto, ParteDoModelo } from "./tipos";
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "foto", pedido }).catch((e) => { throw paraErro(e); });
-const visto = (d: Documento): Aberto => ({ largura: d.largura, altura: d.altura, partes: partesDaFoto(d.camadas) });
+const visto = (d: Documento): Aberto => ({ largura: d.largura, altura: d.altura, partes: partesDaFoto(d.camadas), letras });
+/** As que faltam ao que está aberto: o motor só o diz ao abrir. */
+let letras: string[] = [];
 const estado = async () => (await pedir<Resposta>({ pedido: "estado" })).estado;
 const fazer = async (passos: Passo[]) => (passos.length ? (await pedir<Resposta>({ pedido: "fazer", passos })).estado : estado());
 
@@ -47,8 +49,14 @@ function onde(camadas: Camada[], id: number): { irmas: Camada[]; i: number } | n
 }
 
 export const mesaDaFoto: Mesa = {
-  abrir: async (caminho) => visto((await pedir<Resposta>({ pedido: "abrir", caminho, nomeDaCamada: nome() })).estado),
+  async abrir(caminho) {
+    const { estado: d, resultado } = await pedir<Resposta<{ avisos?: { codigo: string; fonte?: string; detalhe: string }[] } | null>>({ pedido: "abrir", caminho, nomeDaCamada: nome() });
+    letras = [...new Set((resultado?.avisos ?? []).flatMap((a) => (a.codigo === "fonte_em_falta" ? [a.fonte ?? a.detalhe] : [])))];
+    // Com uma selecção esquecida, mexer numa camada só mexia no bocado seleccionado.
+    return visto(d.seleccao ? await fazer([{ id: "select.deselect", params: {} }]) : d);
+  },
   async fabricar(folha, passos) {
+    letras = [];
     await pedir({ pedido: "novo", ...folha, cor: "#ffffff", nome: "Modelo", nomeDoFundo: traduzir(linguaAgora().lingua, "f.camada.fundo") });
     return visto(await fazer(passos));
   },
@@ -104,6 +112,22 @@ export const mesaDaFoto: Mesa = {
     const novo = onde(fim.camadas, nova.id);
     const ficou = (novo && vistoDe(novo.irmas, novo.i)) ?? moldura;
     return { ...visto(fim), nova: nova.id, lugar: { moldura, ficou } };
+  },
+  async mostrar(id) {
+    // Esconde-a ela própria, um grupo em que está, ou a forma que a recorta.
+    const caminho = (v: Camada[]): Camada[] | null => {
+      for (const [i, c] of v.entries()) {
+        const abaixo = c.id === id ? [] : c.filhas && caminho(c.filhas);
+        if (abaixo) return [c, ...[baseDe(v, i)].flatMap((b) => b ?? []), ...abaixo];
+      }
+      return null;
+    };
+    const ate = caminho((await estado()).camadas);
+    if (!ate) return null;
+    const escondidas = ate.filter((c) => !c.visivel).map((c) => c.id);
+    const por = async (ids: number[], visible: boolean) => (!ids.length ? estado() : fazer(ids.map((layer) => ({ id: "layer.setProps", params: { layer, visible } }))));
+    await por(escondidas, true);
+    return async (agora) => visto(await por(escondidas.map((x) => (x === id ? agora : x)), false));
   },
   async passarPara(partes: ParteDoModelo[], para: Folha) {
     const d = await estado();

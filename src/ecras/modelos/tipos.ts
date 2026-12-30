@@ -26,7 +26,7 @@ export interface ParteVista {
   naoCabe?: boolean;
   cor?: string | null;
 }
-export interface Aberto extends Folha { partes: ParteVista[] }
+export interface Aberto extends Folha { partes: ParteVista[]; /** As letras do documento que não estão neste computador. */ letras: string[] }
 
 /** A ficha de um modelo (`<nome>.json`, ao lado do documento). */
 export interface Ficha extends Folha {

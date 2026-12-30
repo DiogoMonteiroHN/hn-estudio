@@ -60,6 +60,8 @@ function png(largura, altura, [r, g, b], opaco) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloco("IHDR", h), bloco("IDAT", deflateSync(Buffer.concat(Array.from({ length: altura }, () => linha)))), bloco("IEND", Buffer.alloc(0))]);
 }
 
+/** Os pedidos que o programa deixa passar: os mesmos, para não passar aqui o que lá se recusa. */
+const PEDIDOS = JSON.parse(readFileSync(new URL("../src-tauri/src/modelos/mod.rs", import.meta.url), "utf8").match(/const PEDIDOS: &\[&str\] = &(\[[^\]]+\])/)[1]);
 const EXT = { foto: "hnfoto", vetor: "hnvetor" };
 const doLado = (c) => c.replace(/\.[^.]+$/, ".json");
 /** Um computador inteiro a fingir: pastas suas, motores seus e um Hub inventado. */
@@ -92,7 +94,7 @@ function computador() {
     foto_pixeis: ({ pedido }) => comPixeis(motores.daFoto, pedido),
     foto_partilhar: () => false,
     vetor_pedir: async ({ pedido }) => junto(await motores.doVetor.pedir(pedido)),
-    modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir({ ...pedido, soLer: true })).v; },
+    modelos_pedir: async ({ ferramenta, pedido }) => { if (!PEDIDOS.includes(pedido.pedido)) throw { codigo: "pedido_invalido", detalhe: pedido.pedido }; falso.pedidos.push(pedido); return (await motores[ferramenta].pedir({ ...pedido, soLer: true })).v; },
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
     modelos_ja_existem: ({ caminhos }) => caminhos.filter((c) => existsSync(c)),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
@@ -206,7 +208,7 @@ async function correr({ nome, fazer, opcoes }, i) {
     assert.deepEqual(consola, [], "erros na consola");
     resultados.push({ nome, ok: true });
   } catch (e) {
-    resultados.push({ nome, ok: false, motivo: String(e?.message ?? e).split("\n").slice(0, 14).join("\n") + (consola.length ? `\nconsola: ${consola.join("\n")}` : "") });
+    resultados.push({ nome, ok: false, motivo: String(e?.message ?? JSON.stringify(e)).split("\n").slice(0, 14).join("\n") + (consola.length ? `\nconsola: ${consola.join("\n")}` : "") });
     await p.screenshot({ path: path.join(CAPTURAS, `modelos-falhou-${i}.png`) }).catch(() => undefined);
   }
   await contexto.close();
@@ -1082,6 +1084,55 @@ funcao("num ecrã pequeno (1024 × 700) nada sai fora", async (p) => {
 }, { ecra: { width: 1024, height: 700 } });
 
 // ── O Vetor ──
+/** Abre um trabalho num motor à parte, muda-o e grava-o: é o que se faria na Foto ou no Vetor. */
+async function mexer(c, ferramenta, passos) {
+  const m = new Motor(ferramenta === "foto" ? process.env.HN_FOTO : process.env.HN_VETOR);
+  try {
+    await m.pedir({ pedido: "abrir", caminho: c, nomeDaCamada: "x", vista: { x: 0, y: 0, zoom: 1, largura: 100, altura: 100 } });
+    await passos(ferramenta === "foto" ? async (id, params) => (await m.pedir({ pedido: "fazer", passos: [{ id, params }] })).v.estado : async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado, m);
+    await m.pedir({ pedido: "guardar", caminho: c });
+  } finally { m.parar(); }
+}
+const daMedida = (pc, medida, f = "foto") => noConjunto(pc, f).find((t) => t.dados.conjunto.medida === medida).caminho;
+
+funcao("uma selecção esquecida não parte as camadas, e o que está escondido numa medida também muda", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Com selecção" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Com selecção", ["Story", "Quadrado"], "Escondidos");
+  await guardado(p);
+  for (const m of ["story", "quadrado"]) {
+    const e = await camadas(daMedida(pc, m));
+    assert.equal(e.seleccao, null, `${m}: ficou uma selecção`);
+    const r = e.camadas.find((c) => c.nome === "Retrato").limites;
+    assert.ok(Math.abs(r[2] - r[3]) <= 2, `${m}: o retrato partiu-se: ${r}`);
+  }
+  await mexer(daMedida(pc, "quadrado"), "foto", async (f) => {
+    const { camadas: v } = await f("select.rect", { x: 0, y: 0, width: 50, height: 50 });
+    for (const n of ["Título", "Retrato"]) await f("layer.setProps", { layer: v.find((c) => c.nome === n).id, visible: false });
+  });
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("Curso de Julho");
+  await titulo.blur();
+  await guardado(p);
+  await p.getByRole("button", { name: "Trocar: Retrato" }).click();
+  await guardado(p);
+  for (const m of ["story", "quadrado"]) {
+    const e = await camadas(daMedida(pc, m));
+    const [t, r] = ["Título", "Retrato"].map((n) => e.camadas.find((c) => c.nome === n));
+    assert.equal(t.texto.texto ?? t.texto, "Curso de Julho", m);
+    assert.equal(r.id, conjuntoNoDisco(pc, m).partes.find((x) => x.nome === "Retrato").id, `${m}: a fotografia não foi trocada`);
+    assert.deepEqual([t.visivel, r.visivel], m === "story" ? [true, true] : [false, false], `${m}: deixou de estar como estava`);
+    assert.equal(e.seleccao, null, m);
+  }
+}, { antes: async (pc) => {
+  const c = await trabalhoDaFoto(pc);
+  // Só numa camada de píxeis é que a selecção manda no que se mexe.
+  await mexer(c, "foto", async (f) => f("layer.rasterize.layer", { layer: (await f("select.all", {})).camadas.find((x) => x.nome === "Retrato").id }));
+  await mexer(c, "foto", (f) => f("select.rect", { x: 300, y: 500, width: 200, height: 200 }));
+  assert.ok((await camadas(c)).seleccao, "o ensaio precisa de uma selecção gravada");
+} });
+const conjuntoNoDisco = (pc, medida, f = "foto") => noConjunto(pc, f).find((t) => t.dados.conjunto.medida === medida).dados.conjunto;
+
 async function trabalhoDoVetor(pc, pranchetas = 1) {
   const m = new Motor(process.env.HN_VETOR);
   const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;
@@ -1193,6 +1244,53 @@ funcao("Vetor: em milímetros sai com os píxeis que o ecrã diz, e um grupo tra
   await m.pedir({ pedido: "guardar", caminho: c });
   m.parar();
   pc.escrever(c, { titulo: "Pequeno", largura: lado, altura: lado, miniatura: null, origem: null });
+} });
+funcao("Vetor: o texto guarda as cores, a imagem trocada guarda os efeitos, o escondido muda e a letra que falta avisa", async (p, pc) => {
+  await guardarModelo(p, "Desenho", { nome: "Rico" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Rico", ["Post", "Quadrado"], "Ricos");
+  await guardado(p);
+  await ha(p, "A letra «Letra Inventada» não está neste computador");
+  await mexer(daMedida(pc, "quadrado", "vetor"), "vetor", async (f, m) => {
+    const v = (await m.pedir({ pedido: "partes" })).v;
+    await f("object.setProps", { ids: ["Título", "Retrato"].map((n) => parte(v, n).id), visible: false });
+  });
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("Curso de Julho já");
+  await titulo.blur();
+  await guardado(p);
+  for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Trocar: Retrato" }).click(); await guardado(p); }
+  assert.deepEqual(await p.getByRole("alert").allTextContents(), []);
+  for (const m of ["post", "quadrado"]) await mexer(daMedida(pc, m, "vetor"), "vetor", async (f, motor) => {
+    const { porMostrar } = (await motor.pedir({ pedido: "partes" })).v;
+    const ids = Object.fromEntries(conjuntoNoDisco(pc, m, "vetor").partes.map((x) => [x.nome, x.id]));
+    assert.deepEqual(["Título", "Retrato"].map((n) => porMostrar.some((x) => x.id === ids[n])), m === "post" ? [false, false] : [true, true], `${m}: deixou de estar como estava`);
+    await f("object.setProps", { ids: [ids["Título"], ids.Retrato], visible: true });
+    const v = (await motor.pedir({ pedido: "partes" })).v;
+    assert.equal(parte(v, "Título").texto, "Curso de Julho já", m);
+    const t = (await f("document.node", { id: ids["Título"] }));
+    const cores = JSON.stringify(t);
+    assert.ok(/e60f7d/i.test(cores) || /0\.90/.test(cores), `${m}: perdeu a cor de uma palavra: ${cores.slice(0, 1500)}`);
+    const r = await f("document.node", { id: parte(v, "Retrato").imagem });
+    const j = JSON.stringify(r);
+    assert.ok(/Multiply/i.test(j) && /0?\.5\b|\b50\b/.test(j), `${m}: perdeu a opacidade ou a mistura: ${j.slice(0, 1500)}`);
+    assert.ok(/mask/i.test(j), `${m}: perdeu a máscara de opacidade: ${j.slice(0, 1500)}`);
+    assert.ok(/drop.?shadow/i.test(j), `${m}: perdeu a sombra: ${j.slice(0, 1500)}`);
+  });
+}, { vetor: true, antes: async (pc) => {
+  await trabalhoDoVetor(pc);
+  await mexer(path.join(pc.pasta, "Vetor", "Desenho.hnvetor"), "vetor", async (f, m) => {
+    const v = (await m.pedir({ pedido: "partes" })).v;
+    const [t, r] = [parte(v, "Título").id, parte(v, "Retrato").id];
+    await f("text.setRangeStyle", { id: t, start: 6, end: 8, fill: "#e60f7d" });
+    await f("object.setProps", { ids: [r], opacity: 50, blend: "Multiply" });
+    const tapa = await f("shape.ellipse", { x: 240, y: 420, width: 600, height: 600 });
+    await f("paint.setFill", { ids: [tapa.id], color: "#ffffff" });
+    await f("transparency.makeOpacityMask", { ids: [r, tapa.id] });
+    await f("appearance.addEffect", { ids: [r], effect: "stylize.dropShadow" });
+    const falta = await f("text.create", { x: 90, y: 1200, text: "Rodapé", size: 30, font: "Letra Inventada" });
+    await f("object.setProps", { ids: [falta.id], name: "Rodapé" });
+  });
 } });
 funcao("Vetor: um desenho com duas pranchetas diz porque não serve", async (p) => {
   await botao(p, "Guardar um trabalho como modelo").click();

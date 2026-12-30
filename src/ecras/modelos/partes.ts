@@ -117,5 +117,5 @@ export function avisosDe(a: Aberto, c: Pick<Conjunto, "antes" | "partes">): Avis
   const ditos = new Set(v.filter((x) => x.tipo === "texto_nao_cabe").map((x) => x.id));
   // De um fundo de cor não se perde nada por ele passar da folha.
   const cores = new Set(c.partes.filter((p) => p.tipo === "cor" && p.papel === "fundo").map((p) => p.id));
-  return [...v.filter((x) => !cores.has(x.id)), ...naoCabem.filter((id) => !ditos.has(id)).map((id) => ({ tipo: "texto_nao_cabe" as const, id }))];
+  return [...v.filter((x) => !cores.has(x.id)), ...naoCabem.filter((id) => !ditos.has(id)).map((id) => ({ tipo: "texto_nao_cabe" as const, id })), ...a.letras.map((letra) => ({ tipo: "letra_em_falta" as const, id: 0 as const, letra }))];
 }

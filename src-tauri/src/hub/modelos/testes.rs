@@ -272,11 +272,12 @@ async fn uma_versao_nova_muda_a_mesma_linha_e_nunca_por_cima_da_de_outra_pessoa(
     let m = p.modelo("Story", "dois", da_equipa("mais-velho"));
     assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
     assert!(m.exists());
+    assert!(f.subidos.lock().unwrap().is_empty(), "subiu um ficheiro que depois se recusou");
     assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "velho");
 
     partilhar(&hub, None, "s", p.modelo("Story", "dois", da_equipa("velho")), Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
-    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive1")));
 }
 
 #[tokio::test]

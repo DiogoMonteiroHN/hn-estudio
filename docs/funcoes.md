@@ -954,6 +954,9 @@ parte (`npm test`).
 | Começar com uma peça de «O meu trabalho», já na medida do destino; só esse trabalho leva a peça | navegador |
 | Story, post, quadrado e deitada a partir da mesma peça; juntar outra medida depois | navegador, programa |
 | Escrever, mudar a cor e trocar a imagem em todas as medidas; sair logo a seguir não perde nada | navegador, programa |
+| O que está escondido numa medida também muda, e continua escondido | navegador |
+| No Vetor: o texto guarda as cores e os pesos do que não se mudou; a imagem trocada guarda opacidade, mistura, efeitos e máscara | navegador, testes (do motor) |
+| Letra que não está no computador: aviso em cada medida | navegador (Vetor); na Foto, o aviso do motor não foi ensaiado aqui |
 | Acertar só uma medida na Foto e voltar | navegador |
 | Logótipo nunca esticado; grupos, recortes, máscaras presas e soltas, trancas, camadas ligadas e escondidas | navegador |
 | Texto que não cabe: aviso em cada medida, e não se exporta sem dizer que se aceita | navegador, programa |

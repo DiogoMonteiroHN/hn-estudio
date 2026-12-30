@@ -8,6 +8,7 @@ use vectorcraft_doc::{AppearanceItem, Document, Node, NodeKind};
 
 use crate::avisos::Erro;
 use crate::motor::Motor;
+use crate::protocolo::{Feito, so};
 
 /// Quantos objectos de cada camada ou grupo se mandam. Um vectorizado tem milhares, e o painel não os mostra todos.
 const FILHOS: u64 = 300;
@@ -110,6 +111,23 @@ fn escondidos(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, na_esc
     }
 }
 
+/// O que não se vê, até dentro dos grupos, e o que o esconde: objectos (ele próprio incluído) e camadas.
+fn por_mostrar(nos: &[std::sync::Arc<Node>], objectos: &[u64], camadas: &[u64], saida: &mut Vec<Value>) {
+    for n in nos {
+        let (mut objectos, mut camadas) = (objectos.to_vec(), camadas.to_vec());
+        let camada = matches!(n.kind, NodeKind::Layer { .. });
+        if !n.visible {
+            if camada { &mut camadas } else { &mut objectos }.push(n.id.0);
+        }
+        if !camada && !(objectos.is_empty() && camadas.is_empty()) {
+            saida.push(json!({"id": n.id.0, "objectos": objectos, "camadas": camadas}));
+        }
+        if let NodeKind::Layer { children, .. } | NodeKind::Group { children, .. } = &n.kind {
+            por_mostrar(children, &objectos, &camadas, saida);
+        }
+    }
+}
+
 /// Os objectos que se vêem, de cima para baixo, com medidas contadas do canto da primeira prancheta.
 fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de: Option<u64>, preso: bool, saida: &mut Vec<Value>) {
     for (indice, n) in nos.iter().enumerate().rev().filter(|(_, n)| n.visible) {
@@ -172,7 +190,39 @@ impl Motor {
         camadas_presas(&d.layers, &mut presas);
         let mut por_ver = Vec::new();
         escondidos(d, &d.layers, folha.origin(), false, &mut por_ver);
-        Ok(json!({"escondidos": por_ver, "x": folha.x0, "y": folha.y0, "largura": folha.width(), "altura": folha.height(), "pranchetas": d.artboards.len(), "camadasPresas": presas, "partes": v}))
+        let mut mostrar = Vec::new();
+        por_mostrar(&d.layers, &[], &[], &mut mostrar);
+        Ok(json!({"porMostrar": mostrar, "escondidos": por_ver, "x": folha.x0, "y": folha.y0, "largura": folha.width(), "altura": folha.height(), "pranchetas": d.artboards.len(), "camadasPresas": presas, "partes": v}))
+    }
+
+    /// `para` fica com o que `de` tinha à volta da imagem: opacidade, mistura, efeitos e máscara de opacidade. E `de` sai.
+    pub fn herdar(&mut self, p: &Value) -> Feito {
+        let [de, para] = ["de", "para"].map(|c| p[c].as_u64());
+        let (Some(de), Some(para)) = (de, para) else { return Err(Erro::novo("pedido_invalido", "herdar")) };
+        self.executar("appearance.copyFrom", &json!({"source": de, "ids": [para]}))?;
+        let doc = |m: &Self| m.sessao.active().map(|a| (a.doc.clone(), a.selection.objects.clone()));
+        let mascara = doc(self).and_then(|(d, _)| d.node(vectorcraft_doc::NodeId(de)).and_then(|n| n.extras().mask.as_deref().map(|m| (m.clip, m.invert, m.disabled, m.linked))));
+        if let Some((clip, invert, disabled, linked)) = mascara {
+            self.executar("transparency.releaseOpacityMask", &json!({"ids": [de]}))?;
+            // Fica seleccionado o que saiu da máscara, com o que ela tapava.
+            let soltos: Vec<u64> = doc(self).map(|(_, s)| s.iter().map(|i| i.0).filter(|i| *i != de).collect()).unwrap_or_default();
+            let arte = match soltos[..] {
+                [] => None,
+                [uma] => Some(uma),
+                _ => self.executar("object.group", &json!({"ids": soltos}))?["id"].as_u64(),
+            };
+            if let Some(arte) = arte {
+                // A máscara é a que estiver por cima.
+                let onde = doc(self).and_then(|(d, _)| d.position(vectorcraft_doc::NodeId(para)).map(|(pai, i, _)| (pai.map(|n| n.0), i)));
+                if let Some((pai, i)) = onde {
+                    self.executar("node.move", &json!({"id": arte, "parent": pai, "index": i + 1}))?;
+                }
+                self.executar("transparency.makeOpacityMask", &json!({"ids": [para, arte], "clip": clip, "invert": invert}))?;
+                self.executar("transparency.setOpacityMask", &json!({"ids": [para], "disabled": disabled, "linked": linked}))?;
+            }
+        }
+        self.executar("edit.clear", &json!({"ids": [de]}))?;
+        so(Value::Null)
     }
 
     pub fn estado(&mut self) -> Result<Value, Erro> {

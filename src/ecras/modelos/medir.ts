@@ -71,7 +71,8 @@ export type AvisoDaMedida =
   | { tipo: "texto_fora" | "preso_fora"; id: number }
   | { tipo: "texto_nao_cabe"; id: number }
   | { tipo: "imagem_cortada"; id: number; /** 0 a 1 do que se deixa de ver. */ parte: number }
-  | { tipo: "sobrepostos"; id: number; com: number };
+  | { tipo: "sobrepostos"; id: number; com: number }
+  | { tipo: "letra_em_falta"; id: 0; letra: string };
 
 const comum = ([ax, ay, al, aa]: Limites, [bx, by, bl, ba]: Limites) =>
   Math.max(0, Math.min(ax + al, bx + bl) - Math.max(ax, bx)) * Math.max(0, Math.min(ay + aa, by + ba) - Math.max(ay, by));

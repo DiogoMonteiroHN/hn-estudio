@@ -145,7 +145,7 @@ test("os modelos do programa são neutros e passam para todas as medidas sem nad
     assert.ok(ficha.miniatura.startsWith("data:image/svg+xml"));
     const caixas = f.passos(t).filter((p: any) => p.id !== "layer.setProps").map((p: any) => p.params.box ?? p.params.rect);
     const partes = ficha.partes.map((p: any, i: number) => ({ id: p.id, papel: p.papel, limites: caixas[i] }));
-    const vista = (l: any[], larg: number, alt: number) => ({ largura: larg, altura: alt, partes: l.map((d) => ({ id: d.id, limites: d.limites, dentroDe: null })) });
+    const vista = (l: any[], larg: number, alt: number) => ({ largura: larg, altura: alt, letras: [], partes: l.map((d) => ({ id: d.id, limites: d.limites, dentroDe: null })) });
     for (const para of [POST, STORY, DEITADA, { largura: 1080, altura: 1080 }]) {
       const depois = m.passarParaMedida(partes, f.folha, para);
       const avisos = m.avisosDe(vista(depois, para.largura, para.altura), { antes: { ...f.folha, partes }, partes: ficha.partes });
@@ -159,6 +159,6 @@ test("um texto que não cabe avisa-se sempre: dentro de um grupo, ou posto à m�
   const antes = { largura: 1080, altura: 1920, partes: [{ id: 4, papel: "preso", limites: [90, 1700, 900, 100] }] };
   const partes = [{ id: 4, nome: "Rodapé", tipo: "outra", papel: "preso", muda: false }];
   const p = (id: number, dentroDe: number | null, naoCabe: boolean) => ({ id, dentroDe, naoCabe, limites: [90, 1700, 900, 100] });
-  const a = { largura: 1080, altura: 1920, partes: [p(4, null, false), p(3, 4, true), p(12, null, true)] };
+  const a = { largura: 1080, altura: 1920, letras: [], partes: [p(4, null, false), p(3, 4, true), p(12, null, true)] };
   assert.deepEqual(m.avisosDe(a, { antes, partes }), [{ tipo: "texto_nao_cabe", id: 3 }, { tipo: "texto_nao_cabe", id: 12 }]);
 });

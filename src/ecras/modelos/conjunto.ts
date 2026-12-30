@@ -199,8 +199,11 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           const c = conjuntoDe(antes);
           const parte = c.partes[n];
           const agora = await m.abrir(t.caminho).catch(() => { throw paraErro({ codigo: "medida_nao_abre", detalhe: `${folhaDa(c.medida).largura} × ${folhaDa(c.medida).altura}` }); });
-          if (!agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
-          const aberto = await f(m, parte);
+          // Escondida também se muda: quando voltasse a mostrar-se, trazia o preço antigo.
+          const esconder = agora.partes.some((p) => p.id === parte.id) ? null : await m.mostrar(parte.id);
+          if (!esconder && !agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
+          const feito = await f(m, parte);
+          const aberto = esconder ? { ...feito, ...(await esconder(feito.nova ?? parte.id)) } : feito;
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
           const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id), ...(p === parte && aberto.lugar && { lugar: aberto.lugar }) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
           const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});

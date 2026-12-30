@@ -290,6 +290,16 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     let no_drive = match subido {
         Some(f) => f,
         None => {
+            // Uma versão nova de um que já saiu de lá, ou que alguém mudou entretanto, recusa-se antes de subir o ficheiro.
+            if let (Some(id), Some(ficheiro)) = (dados["equipa"]["id"].as_str(), dados["equipa"]["ficheiro"].as_str()) {
+                validar_id(id).map_err(|e| Erro::novo("pedido_invalido", e))?;
+                let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id&id=eq.{id}&seccao=eq.modelos&retirado_em=is.null")).await?;
+                match la.first() {
+                    None => return Err(Erro::novo("ja_retirado", "")),
+                    Some(l) if l["drive_file_id"] != ficheiro => return Err(Erro::novo("mudou_no_hub", "")),
+                    _ => {}
+                }
+            }
             let zip = DePassagem::novo();
             let (de, d, para) = (modelo.clone(), dados.clone(), zip.0.clone());
             a_parte(move || embrulhar(&de, &d, &para)).await?;

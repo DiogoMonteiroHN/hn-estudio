@@ -39,6 +39,7 @@ export function fraseDoAviso(t: ReturnType<typeof useTextos>["t"], a: AvisoDaMed
   const nome = (id: number) => aberto.partes.find((p) => p.id === id)?.nome ?? "?";
   if (a.tipo === "imagem_cortada") return t("md.a.imagem_cortada", { nome: nome(a.id), n: Math.max(1, Math.round(a.parte * 100)) });
   if (a.tipo === "sobrepostos") return t("md.a.sobrepostos", { nome: nome(a.id), outro: nome(a.com) });
+  if (a.tipo === "letra_em_falta") return t("md.a.letra_em_falta", { nome: a.letra });
   return t(`md.a.${a.tipo}`, { nome: nome(a.id) });
 }
 

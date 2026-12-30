@@ -444,6 +444,34 @@ fn as_partes_e_o_texto_que_nao_cabe() {
     assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
 }
 
+/// Trocar uma imagem no módulo Modelos: a nova fica com a opacidade, a mistura e a máscara da antiga.
+#[test]
+fn o_que_a_antiga_tinha_passa_para_a_nova() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let forma = |m: &mut Motor, x: f64| fazer(m, "shape.rectangle", json!({"x": x, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    for quantas in [1, 2] {
+        let (de, para) = (forma(&mut m, 10.0), forma(&mut m, 60.0));
+        fazer(&mut m, "object.setProps", json!({"ids": [de], "opacity": 40, "blend": "Multiply"}));
+        let mut tapa = forma(&mut m, 15.0);
+        if quantas == 2 {
+            let outra = forma(&mut m, 20.0);
+            tapa = fazer(&mut m, "object.group", json!({"ids": [tapa, outra]}))["id"].as_u64().unwrap();
+        }
+        fazer(&mut m, "transparency.makeOpacityMask", json!({"ids": [de, tapa], "clip": false, "invert": true}));
+        fazer(&mut m, "transparency.setOpacityMask", json!({"ids": [de], "linked": false}));
+        let antes = pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().len();
+        pedir(&mut m, json!({"pedido": "herdar", "de": de, "para": para}));
+        let doc = &m.sessao.active().unwrap().doc;
+        let n = doc.node(vectorcraft_doc::NodeId(para)).unwrap();
+        let mascara = n.extras().mask.as_deref().expect("perdeu a máscara");
+        assert_eq!((mascara.clip, mascara.invert, mascara.disabled, mascara.linked), (false, true, false, false));
+        assert!((n.opacity - 0.4).abs() < 1e-6, "{}", n.opacity);
+        assert!(doc.node(vectorcraft_doc::NodeId(de)).is_none());
+        assert_eq!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().len(), antes - 1, "ficou alguma coisa a mais na folha");
+    }
+}
+
 #[test]
 fn o_escondido_vai_a_parte_e_o_texto_de_um_recorte_continua_a_avisar() {
     let mut m = aberto();

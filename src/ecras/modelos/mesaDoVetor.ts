@@ -16,7 +16,7 @@ interface ParteDoVetor extends ParteVista {
   imagem: number | null; imagemTrancada?: boolean;
   limitesDaImagem: Limites | null;
 }
-interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; trancado: boolean; limites: Limites | null }[] }
+interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; trancado: boolean; limites: Limites | null }[]; porMostrar: { id: number; objectos: number[]; camadas: number[] }[] }
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "vetor", pedido }).catch((e) => { throw paraErro(e); });
 const fazer = async <T,>(id: string, p: Record<string, unknown> = {}) => (await pedir<{ resultado: T }>({ pedido: "fazer", id, p })).resultado;
@@ -29,8 +29,10 @@ async function ver(): Promise<Partes> {
   if (v.pranchetas !== 1) throw paraErro({ codigo: "varias_pranchetas", detalhe: String(v.pranchetas) });
   return v;
 }
+/** As letras que faltam ao que está aberto. */
+let letras: string[] = [];
 const visto = (v: Partes): Aberto => ({
-  largura: v.largura, altura: v.altura,
+  largura: v.largura, altura: v.altura, letras,
   partes: v.partes.map(({ id, nome, tipo, limites, dentroDe, preso, texto, naoCabe, cor }) => ({ id, nome, tipo, limites, dentroDe, preso, ...(texto !== undefined && { texto, naoCabe }), ...(cor !== undefined && { cor }) })),
 });
 const trancar = async (ids: number[], locked: boolean) => { if (ids.length) await fazer("object.setProps", { ids, locked }); };
@@ -52,6 +54,7 @@ const escalar = (id: number, s: number, dx: number, dy: number) => fazer("object
 export const mesaDoVetor: Mesa = {
   async abrir(caminho) {
     await pedir({ pedido: "abrir", caminho, vista: VISTA });
+    letras = [...new Set((await fazer<{ fonts: { family: string }[] }>("text.missingFonts")).fonts.map((f) => f.family))];
     return visto(await ver());
   },
   // Os modelos do programa são todos da Foto.
@@ -59,7 +62,15 @@ export const mesaDoVetor: Mesa = {
   estado: async () => visto(await ver()),
   async mudarTexto(id, text) {
     const v = await ver();
-    await comTudoSolto(v, () => fazer("text.setText", { id, text }));
+    const era = v.partes.find((p) => p.id === id)?.texto ?? "";
+    // Só o bocado que mudou: pôr o texto todo de novo perdia as cores e os pesos que lá houvesse.
+    const [a, b] = [[...era], [...text]];
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    let f = 0;
+    while (f < a.length - i && f < b.length - i && a[a.length - 1 - f] === b[b.length - 1 - f]) f++;
+    const bytes = (x: string[]) => new TextEncoder().encode(x.join("")).length;
+    await comTudoSolto(v, () => fazer("text.editRange", { id, start: bytes(a.slice(0, i)), end: bytes(a.slice(0, a.length - f)), insert: b.slice(i, b.length - f).join("") }));
     return visto(await ver());
   },
   async mudarCor(id, color) {
@@ -74,6 +85,10 @@ export const mesaDoVetor: Mesa = {
     if (!velha?.imagem || !velha.limites) throw paraErro({ codigo: "sem_camada", detalhe: "" });
     const [x, y, l, a] = velha.limites;
     const nova = await comTudoSolto(v, async () => {
+      // A nova entra sem nada do que a antiga tinha: fica uma cópia para lhe passar a opacidade, a mistura, os efeitos e a máscara.
+      const { ids: [copia] } = await fazer<{ ids: number[] }>("edit.duplicate", { ids: [velha.imagem] });
+      // Fora da moldura, que só pode ter uma imagem dentro.
+      await fazer("node.move", { id: copia, parent: velha.pai, index: velha.indice + 1 });
       await fazer("select.set", { ids: [velha.imagem] });
       await pedir({ pedido: "colocar", caminho, params: { replace: true } });
       const posta = (await ver()).partes.find((p) => p.pai === velha.pai && p.indice === velha.indice);
@@ -82,6 +97,7 @@ export const mesaDoVetor: Mesa = {
       const s = Math.max(l / il, a / ia);
       // As partes contam-se do canto da prancheta; o motor conta do canto do documento.
       await escalar(posta.imagem, s, v.x + x + l / 2 - (v.x + ix + il / 2) * s, v.y + y + a / 2 - (v.y + iy + ia / 2) * s);
+      await pedir({ pedido: "herdar", de: copia, para: posta.imagem });
       // Já estava numa moldura: é a mesma, com outra imagem dentro.
       if (posta.imagem !== posta.id) return posta.id;
       if (Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5) return posta.id;
@@ -94,6 +110,17 @@ export const mesaDoVetor: Mesa = {
     });
     await fazer("select.none");
     return { ...visto(await ver()), nova };
+  },
+  async mostrar(id) {
+    const v = await ver();
+    const p = v.porMostrar.find((x) => x.id === id);
+    if (!p) return v.partes.some((x) => x.id === id) ? async () => visto(await ver()) : null;
+    const por = async (objectos: number[], visible: boolean) => {
+      if (p.camadas.length) await fazer("layer.setProps", { ids: p.camadas, visible });
+      if (objectos.length) await fazer("object.setProps", { ids: objectos, visible });
+    };
+    await por(p.objectos, true);
+    return async (agora) => { await por(p.objectos.map((x) => (x === id ? agora : x)), false); return visto(await ver()); };
   },
   async passarPara(partes: ParteDoModelo[], para: Folha) {
     const v = await ver();
