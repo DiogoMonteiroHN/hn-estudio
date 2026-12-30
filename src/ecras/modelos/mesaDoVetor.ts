@@ -2,9 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { paraErro } from "../../motores/erro";
 import type { Limites } from "../foto/tipos";
-import { passarParaMedida, type Folha } from "./medir";
+import { passarParaMedida, type Folha, type Parte } from "./medir";
 import type { Mesa } from "./mesa";
-import { paraMedir } from "./partes";
+import { encheAFolha, paraMedir } from "./partes";
 import type { Aberto, ParteDoModelo, ParteVista } from "./tipos";
 
 interface ParteDoVetor extends ParteVista {
@@ -13,10 +13,10 @@ interface ParteDoVetor extends ParteVista {
   pai: number | null;
   indice: number;
   /** A imagem que mostra: ela própria, ou a que está dentro da moldura. */
-  imagem: number | null;
+  imagem: number | null; imagemTrancada?: boolean;
   limitesDaImagem: Limites | null;
 }
-interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[] }
+interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; trancado: boolean; limites: Limites | null }[] }
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "vetor", pedido }).catch((e) => { throw paraErro(e); });
 const fazer = async <T,>(id: string, p: Record<string, unknown> = {}) => (await pedir<{ resultado: T }>({ pedido: "fazer", id, p })).resultado;
@@ -36,11 +36,12 @@ const visto = (v: Partes): Aberto => ({
 const trancar = async (ids: number[], locked: boolean) => { if (ids.length) await fazer("object.setProps", { ids, locked }); };
 /** Um objecto trancado, ou num grupo ou numa camada trancados, não se deixa mexer: solta-se tudo, faz-se, e fica como estava. */
 async function comTudoSolto<T>(v: Partes, f: () => Promise<T>): Promise<T> {
-  const presos = v.partes.filter((p) => p.trancado).map((p) => p.id);
+  const presos = [...[...v.partes, ...v.escondidos].filter((p) => p.trancado).map((p) => p.id), ...v.partes.flatMap((p) => (p.imagemTrancada && p.imagem && p.imagem !== p.id ? [p.imagem] : []))];
   if (v.camadasPresas.length) await fazer("layer.setProps", { ids: v.camadasPresas, locked: false });
   await trancar(presos, false);
   const r = await f();
-  const ha = new Set((await ver()).partes.map((p) => p.id));
+  const agora = await ver();
+  const ha = new Set([...agora.partes, ...agora.escondidos].flatMap((p) => ("imagem" in p && p.imagem ? [p.id, p.imagem] : [p.id])));
   await trancar(presos.filter((id) => ha.has(id)), true);
   if (v.camadasPresas.length) await fazer("layer.setProps", { ids: v.camadasPresas, locked: true });
   return r;
@@ -98,10 +99,14 @@ export const mesaDoVetor: Mesa = {
     const v = await ver();
     const de = { largura: v.largura, altura: v.altura };
     if (de.largura === para.largura && de.altura === para.altura) return visto(v);
-    const lugares = passarParaMedida(paraMedir(v.partes, partes, de), de, para);
+    const vistas = paraMedir(v.partes, partes, de);
+    // O que está escondido também anda, sem contar para o sítio do que se vê: quando se mostrar, tem de estar na folha.
+    const porVer = v.escondidos.flatMap((p): Parte[] => (p.limites ? [{ id: p.id, limites: p.limites, papel: encheAFolha(p.limites, de) ? "fundo" : "preso" }] : []));
+    const dosPorVer = new Set(porVer.map((p) => p.id));
+    const lugares = [...passarParaMedida(vistas, de, para), ...(porVer.length ? passarParaMedida([...vistas, ...porVer], de, para).filter((l) => dosPorVer.has(l.id)) : [])];
     await comTudoSolto(v, async () => {
       for (const { id, escala, limites } of lugares) {
-        const antes = v.partes.find((p) => p.id === id)?.limites;
+        const antes = [...v.partes, ...v.escondidos].find((p) => p.id === id)?.limites;
         if (antes) await escalar(id, escala, v.x + limites[0] - (v.x + antes[0]) * escala, v.y + limites[1] - (v.y + antes[1]) * escala);
       }
       await fazer("artboard.setProps", { index: 0, width: para.largura, height: para.altura });

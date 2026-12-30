@@ -56,6 +56,9 @@ class Recusa extends Error {
   }
 }
 
+/** Espera que a entrega em curso acabe: só com o trabalho ainda aberto é que fica escrito nele que se entregou. */
+export const entregaAcabada = async () => { while (aEntregar(e)) await new Promise((r) => setTimeout(r, 200)); };
+
 /** O que já subiu e ficou por gravar na peça, para não subir outra vez. Só enquanto o editor está aberto. */
 let porGravar: { pecaId: string; versao: string; extensao: string; ficheiro: ResultadoDaSubida["ficheiro"] } | null = null;
 

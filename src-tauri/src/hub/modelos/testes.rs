@@ -17,6 +17,8 @@ struct AFingir {
     sem_acesso: bool,
     /// A gravação da linha falha as primeiras N vezes.
     falha_a_gravar: Mutex<u32>,
+    /// Grava, mas a resposta perde-se, as primeiras N vezes.
+    perde_a_resposta: Mutex<u32>,
     linhas: Mutex<Vec<Value>>,
     subidos: Mutex<Vec<Vec<u8>>>,
     /// O que se pediu para escrever: método, filtro e corpo.
@@ -40,11 +42,18 @@ async fn ficheiros(State(f): S, metodo: Method, RawQuery(q): RawQuery, corpo: By
         *falhas -= 1;
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"message": "falhou"}))).into_response();
     }
+    let mut perdidas = f.perde_a_resposta.lock().unwrap();
+    let perdeu = *perdidas > 0;
+    *perdidas = perdidas.saturating_sub(1);
+    let sem_resposta = || (StatusCode::BAD_GATEWAY, Json(json!({"message": "caiu"}))).into_response();
     if metodo == Method::POST {
         let mut l = corpo;
         l["id"] = json!(LINHA);
         l["criado_por"] = json!(QUEM);
         linhas.push(l);
+        if perdeu {
+            return sem_resposta();
+        }
         return (StatusCode::CREATED, Json(json!([{ "id": LINHA }]))).into_response();
     }
     let mut mudadas = vec![];
@@ -54,7 +63,7 @@ async fn ficheiros(State(f): S, metodo: Method, RawQuery(q): RawQuery, corpo: By
         }
         mudadas.push(json!({ "id": l["id"] }));
     }
-    Json(mudadas).into_response()
+    if perdeu { sem_resposta() } else { Json(mudadas).into_response() }
 }
 
 async fn hub_a_fingir(f: AFingir) -> (ClienteDoHub, Arc<AFingir>) {
@@ -100,7 +109,7 @@ impl Pasta {
     fn modelo(&self, nome: &str, conteudo: &str, mais: Value) -> PathBuf {
         let c = self.0.join(format!("{nome}.hnfoto"));
         std::fs::write(&c, conteudo).unwrap();
-        let mut d = json!({ "nome": nome, "marca": "marca_um", "versao": 1, "partes": [{ "id": 1, "papel": "texto" }], "por": "Só aqui", "origem": "C:/privado", "miniatura": "data:image/png;base64,AA" });
+        let mut d = json!({ "nome": nome, "marca": "marca_um", "versao": 1, "medidas": ["story"], "partes": [{ "id": 1, "nome": "Título", "tipo": "texto", "muda": true }], "por": "Só aqui", "origem": "C:/privado", "miniatura": "data:image/png;base64,AA" });
         for (k, v) in mais.as_object().unwrap() {
             d[k] = v.clone();
         }
@@ -161,8 +170,24 @@ async fn registado_no_hub_e_por_arrumar_aqui_nao_se_regista_duas_vezes() {
     assert!(m.exists());
     std::fs::remove_dir(&no_lugar).unwrap();
     partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap();
-    assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len(), f.escritas.lock().unwrap().len()), (1, 1, 1));
+    assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len(), f.escritas.lock().unwrap()[1].0.as_str()), (1, 1, "PATCH"));
     assert!(!m.exists() && no_lugar.is_file());
+}
+
+#[tokio::test]
+async fn se_so_a_resposta_do_hub_se_perder_nao_ha_duas_linhas_nem_culpa_de_outra_pessoa() {
+    let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "hub");
+    partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
+    assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len()), (1, 1));
+    // O mesmo numa versão nova.
+    *f.perde_a_resposta.lock().unwrap() = 1;
+    let m = p.modelo("Story", "dois", json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": "drive1" } }));
+    partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
+    let linhas = f.linhas.lock().unwrap().clone();
+    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
 }
 
 #[tokio::test]
@@ -244,8 +269,10 @@ fn um_ficheiro_estragado_ou_enorme_nao_deixa_nada_para_tras() {
         z.finish().unwrap();
         c
     };
-    let ficha = r#"{"partes":[],"miniatura":"https://exemplo.pt/x.png","equipa":{"id":"x"}}"#;
+    let ficha = r#"{"nome":"N","versao":1,"medidas":["story"],"partes":[{"id":1,"nome":"T","tipo":"texto","muda":true}],"miniatura":"https://exemplo.pt/x.png","equipa":{"id":"x"}}"#;
     let abre = |c: &Path| desembrulhar(c, &p.equipa(), "n");
+    // Uma ficha a meio não entra: rebentava a lista a toda a gente.
+    assert_eq!(abre(&zip_com(&[("modelo.json", r#"{"nome":"N","versao":1,"partes":[]}"#), ("documento.hnfoto", "x")])).unwrap_err().codigo, "modelo_estragado");
     std::fs::write(p.0.join("lixo"), "não é zip").unwrap();
     assert_eq!(abre(&p.0.join("lixo")).unwrap_err().codigo, "modelo_estragado");
     assert_eq!(abre(&zip_com(&[("modelo.json", "{}"), ("documento.hnfoto", "x")])).unwrap_err().codigo, "modelo_estragado");

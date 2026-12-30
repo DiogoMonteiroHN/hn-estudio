@@ -91,10 +91,10 @@ function computador() {
     foto_pixeis: ({ pedido }) => comPixeis(motores.daFoto, pedido),
     foto_partilhar: () => false,
     vetor_pedir: async ({ pedido }) => junto(await motores.doVetor.pedir(pedido)),
-    modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir(pedido)).v; },
+    modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir({ ...pedido, soLer: true })).v; },
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
-    modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c }); escrever(c, dados); return ler(c); },
+    modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
     modelos_lista: () => { if (falso.erroDosMeus) throw { codigo: "outro", detalhe: falso.erroDosMeus }; return listar(modelos, ["hnfoto", "hnvetor"]); },
     modelos_guardar: ({ ferramenta, trabalho, nome, dados }) => copiar(trabalho, livre(modelos, nome, EXT[ferramenta]), dados),
     modelos_nova_versao: ({ trabalho, modelo, dados }) => { const v = ler(modelo).dados; copiar(modelo, path.join(modelos, "Anteriores", `${path.parse(modelo).name} v${v.versao}${path.extname(modelo)}`), v); return copiar(trabalho, modelo, dados); },
@@ -577,6 +577,69 @@ funcao("partilhar uma versão nova mostra a frase que a equipa já tinha", async
   assert.deepEqual(pc.falso.partilhados, [{ nome: "Com frase", uso: "Anúncio de curso", novaDe: null }, { nome: "Com frase", uso: "Anúncio de curso", novaDe: "h1" }]);
 }, { antes: trabalhoDaFoto });
 
+funcao("fechar o programa a meio de começar não estraga o modelo", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Intacto" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Intacto").waitFor();
+  const c = pc.COMANDOS.modelos_lista()[0].caminho;
+  const antes = readFileSync(c);
+  pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  await comecar(p, "Intacto", ["Deitad"], "Não chega a haver");
+  await ha(p, "Não consegui: disco cheio");
+  // Larga-se o motor como quando o programa fecha: o que ele tem aberto já está noutra medida.
+  const { filho } = pc.motores.foto;
+  const saiu = new Promise((r) => filho.once("exit", r));
+  filho.stdin.end();
+  await saiu;
+  assert.ok(readFileSync(c).equals(antes), "o modelo mudou");
+}, { antes: trabalhoDaFoto });
+
+funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seguir: nada sai com o antigo", async (p, pc) => {
+  const cor = async (v) => { for (const t of v) t.cor = (await camadas(t.caminho)).camadas.find((c) => c.nome === "Fundo" && c.tipo === "forma").cor.toLowerCase(); return v.map((t) => t.cor); };
+  const campo = () => p.locator(".modelos-campos input:not([type=color]):not([type=checkbox])").first();
+  await comecar(p, "Só texto", ["Story", "Post"], "Primeira");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  await campo().fill("#1f55e0");
+  await botao(p, "Quadrado").click();
+  await p.locator(".modelos-folha img").nth(2).waitFor();
+  await guardado(p);
+  assert.deepEqual(await cor(noConjunto(pc)), ["#1f55e0", "#1f55e0", "#1f55e0"]);
+  // A gravação falha: não se exporta, e à segunda vai a cor nova.
+  const gravar = pc.COMANDOS.modelos_gravar;
+  pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  await campo().fill("#0a7a3c");
+  await botao(p, "Exportar todas").click();
+  await ha(p, "Não consegui: disco cheio");
+  await p.waitForTimeout(400);
+  assert.deepEqual(existsSync(pc.falso.exportar) ? readdirSync(pc.falso.exportar) : [], []);
+  assert.equal(await p.getByText("Exportado").count(), 0);
+  pc.COMANDOS.modelos_gravar = gravar;
+  await botao(p, "Exportar todas").click();
+  await ha(p, "Saida");
+  assert.deepEqual(await cor(noConjunto(pc)), ["#0a7a3c", "#0a7a3c", "#0a7a3c"]);
+  // Começa-se outra a meio de gravar esta.
+  pc.COMANDOS.modelos_gravar = async (a) => { await new Promise((r) => setTimeout(r, 400)); return gravar(a); };
+  await campo().fill("#222222");
+  await botao(p, "Modelos").click();
+  await comecar(p, "Só texto", ["Story", "Post"], "Segunda");
+  await p.getByRole("heading", { level: 1, name: "Segunda" }).waitFor();
+  await p.locator(".modelos-folha img").nth(1).waitFor({ timeout: 60_000 });
+  await guardado(p);
+  assert.deepEqual(await cor(noConjunto(pc).filter((t) => t.dados.titulo === "Primeira")), ["#222222", "#222222", "#222222"]);
+});
+
+funcao("um modelo da equipa com uma medida desconhecida não deixa a lista por abrir", async (p) => {
+  await cartao(p, "Do futuro").waitFor();
+  await p.getByLabel("Destino").selectOption({ label: "Story" });
+  await cartao(p, "Do futuro").waitFor();
+  await cartao(p, "Do futuro").click();
+  await p.locator(".modelos-detalhe").getByText("Versão 2").waitFor();
+  assert.ok(!(await p.locator(".modelos-detalhe").innerText()).includes("Pessoa Um"), "diz que a versão 2 é de quem partilhou a primeira");
+}, { antes: (pc) => {
+  pc.COMANDOS.hub_modelos_lista = () => [{ id: "h9", marca: "aurora", nome: "Do futuro", uso: null, ficheiro: "z.hnfoto", criado_em: "2026-01-03T10:00:00Z", por: "Pessoa Um", modelo: { caminho: "z.hnfoto", mexido_ms: 1, dados: { nome: "Do futuro", ferramenta: "foto", marca: "aurora", medidas: ["pinterest", "story"], partes: [], versao: 2, guardado_em: "2026-02-20T10:00:00Z", miniatura: null, largura: 1080, altura: 1920 } } }];
+} });
+
 funcao("começar com uma peça do meu trabalho: já na medida do destino, e só esse trabalho a leva", async (p, pc) => {
   await cartao(p, "Só texto").click();
   await botao(p, "Começar com uma peça do meu trabalho").click();
@@ -766,7 +829,7 @@ funcao("Vetor: em milímetros sai com os píxeis que o ecrã diz, e um grupo tra
   await p.getByRole("textbox", { name: "Título", exact: true }).blur();
   await guardado(p);
   assert.equal(await p.getByRole("alert").count(), 0);
-  for (const t of noConjunto(pc, "vetor")) { const v = await partesDoVetor(t.caminho); assert.equal(parte(v, "Título").texto, "Novo"); assert.ok(parte(v, "Cartão").trancado && parte(v, "Retrato").dentroDe === parte(v, "Cartão").id); }
+  for (const t of noConjunto(pc, "vetor")) { const v = await partesDoVetor(t.caminho); assert.equal(parte(v, "Título").texto, "Novo"); const [selo] = v.escondidos; assert.ok(selo.trancado && Math.abs(selo.limites[2] / v.largura - 30 / ((100 / 25.4) * 72)) < 0.01 && selo.limites[1] + selo.limites[3] <= v.altura, `o escondido ficou em ${selo.limites}`); assert.ok(parte(v, "Cartão").trancado && parte(v, "Retrato").dentroDe === parte(v, "Cartão").id); }
   await botao(p, "Exportar todas").click();
   await ha(p, "Saida");
   assert.deepEqual(readdirSync(pc.falso.exportar).map((f) => pngDe(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350"]);
@@ -785,6 +848,8 @@ funcao("Vetor: em milímetros sai com os píxeis que o ecrã diz, e um grupo tra
   const g = await f("object.group");
   await f("object.setProps", { ids: [g.id], name: "Cartão" });
   await f("object.setProps", { ids: [t.id, g.id], locked: true });
+  const selo = await f("shape.rectangle", { x: 240, y: 240, width: 30, height: 30 });
+  await f("object.setProps", { ids: [selo.id], name: "Selo", visible: false, locked: true });
   const c = path.join(pc.pasta, "Vetor", "Pequeno.hnvetor");
   await m.pedir({ pedido: "guardar", caminho: c });
   m.parar();

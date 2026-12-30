@@ -443,3 +443,21 @@ fn as_partes_e_o_texto_que_nao_cabe() {
     fazer(&mut m, "object.setProps", json!({"ids": [p[0]["id"]], "locked": true}));
     assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
 }
+
+#[test]
+fn o_escondido_vai_a_parte_e_o_texto_de_um_recorte_continua_a_avisar() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let e = fazer(&mut m, "shape.rectangle", json!({"x": 10, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    fazer(&mut m, "object.setProps", json!({"ids": [e], "visible": false, "locked": true}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert!(v["partes"].as_array().unwrap().iter().all(|p| p["id"] != json!(e)));
+    assert_eq!((v["escondidos"][0]["id"].as_u64(), &v["escondidos"][0]["trancado"]), (Some(e), &json!(true)));
+
+    let t = fazer(&mut m, "text.create", json!({"x": 60, "y": 60, "text": "Uma frase muito maior do que a caixa, semanas", "size": 30, "area": {"width": 60, "height": 30}}))["id"].as_u64().unwrap();
+    let forma = fazer(&mut m, "shape.rectangle", json!({"x": 50, "y": 50, "width": 100, "height": 100}))["id"].as_u64().unwrap();
+    fazer(&mut m, "select.set", json!({"ids": [t, forma]}));
+    fazer(&mut m, "object.clippingMask.make", json!({}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert!(v["partes"].as_array().unwrap().iter().any(|p| p["id"] == json!(t) && p["naoCabe"] == true));
+}

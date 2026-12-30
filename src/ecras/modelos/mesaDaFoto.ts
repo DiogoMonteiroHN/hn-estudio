@@ -18,6 +18,7 @@ const NENHUMA = { transparency: false, pixels: false, position: false, all: fals
 const PEDACO = 1024;
 const nome = () => traduzir(linguaAgora().lingua, "f.camada.fotografia");
 const todas = (v: Camada[]): Camada[] => v.flatMap((c) => [c, ...todas(c.filhas ?? [])]);
+const asDe = (c: Camada) => ({ transparency: c.trancas.transparencia, pixels: c.trancas.pixeis, position: c.trancas.posicao, all: c.trancas.tudo });
 const NADA_PRESO = (c: Camada) => !(c.trancas.tudo || c.trancas.posicao || c.trancas.pixeis);
 /**
  * O motor recusa mexer numa camada se ela, um grupo em que está ou o que tem dentro estiver trancado; e uma máscara solta fica
@@ -33,7 +34,7 @@ function soltar(d: Documento, menos?: number): { antes: Passo[]; depois: Passo[]
   const mascarasPresas = (linked: boolean, v = mascaras): Passo[] => v.map(({ id, layer }) => ({ id, params: { layer, linked } }));
   return {
     antes: [...presas.map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: NENHUMA } })), ...mascarasPresas(true)],
-    depois: [...mascarasPresas(false, mascaras.filter((m) => m.layer !== menos)), ...presas.filter((c) => c.id !== menos).map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: { transparency: c.trancas.transparencia, pixels: c.trancas.pixeis, position: c.trancas.posicao, all: c.trancas.tudo } } }))],
+    depois: [...mascarasPresas(false, mascaras.filter((m) => m.layer !== menos)), ...presas.filter((c) => c.id !== menos).map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: asDe(c) } }))],
   };
 }
 const comTudoSolto = (d: Documento, passos: Passo[]): Passo[] => { const { antes, depois } = soltar(d); return [...antes, ...passos, ...depois]; };
@@ -119,8 +120,8 @@ export const mesaDaFoto: Mesa = {
   },
   /** O que fica preso tranca-se no trabalho novo: na Foto não se arrasta sem querer, e destranca-se nas camadas. */
   async prender(partes) {
-    const ha = new Set(todas((await estado()).camadas).map((c) => c.id));
-    return visto(await fazer(partes.filter((p) => !p.muda && ha.has(p.id)).map((p) => ({ id: "layer.setProps", params: { layer: p.id, locks: { ...NENHUMA, position: true } } }))));
+    const presas = new Set(partes.filter((p) => !p.muda).map((p) => p.id));
+    return visto(await fazer(todas((await estado()).camadas).filter((c) => presas.has(c.id)).map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: { ...asDe(c), position: true } } }))));
   },
   async imagem(lado) {
     const { largura, altura } = await estado();

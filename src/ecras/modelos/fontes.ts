@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Chave } from "../../lingua/textos";
 import { paraErro, type ErroDoMotor } from "../../motores/erro";
+import { MEDIDAS } from "../foto/medidas";
 import { DE_FABRICA } from "./deFabrica";
 import type { Ferramenta, Ficha, FicheiroDeModelo, Modelo, ModeloDaEquipa } from "./tipos";
 
@@ -23,12 +24,14 @@ export const api = {
   retirar: (id: string, ficheiro: string) => chamar<void>("hub_modelos_retirar", { id, ficheiro }),
 };
 
+/** Só o que esta versão do programa conhece: uma medida de uma versão mais nova não pode deixar a lista por abrir. */
+const conhecida = (f: Ficha | null | undefined): Ficha | null => (f && Array.isArray(f.partes) && Array.isArray(f.medidas) ? { ...f, medidas: f.medidas.filter((x) => MEDIDAS.some((m) => m.id === x)) } : null);
 const nomeDoFicheiro = (c: string) => (c.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "");
 export const doComputador = (f: FicheiroDeModelo): Modelo => ({
-  chave: `c:${f.caminho}`, de: "computador", nome: f.dados?.nome ?? nomeDoFicheiro(f.caminho), marca: f.dados?.marca ?? null, ficha: f.dados, caminho: f.caminho, equipa: null,
+  chave: `c:${f.caminho}`, de: "computador", nome: f.dados?.nome ?? nomeDoFicheiro(f.caminho), marca: f.dados?.marca ?? null, ficha: conhecida(f.dados), caminho: f.caminho, equipa: null,
 });
 export const daEquipa = (m: ModeloDaEquipa): Modelo => ({
-  chave: `e:${m.id}`, de: "equipa", nome: m.nome, marca: m.marca, ficha: m.modelo?.dados ?? null, caminho: m.modelo?.caminho ?? null,
+  chave: `e:${m.id}`, de: "equipa", nome: m.nome, marca: m.marca, ficha: conhecida(m.modelo?.dados), caminho: m.modelo?.caminho ?? null,
   equipa: { id: m.id, ficheiro: m.ficheiro, por: m.por, em: m.criado_em, uso: m.uso },
 });
 

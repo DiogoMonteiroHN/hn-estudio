@@ -116,7 +116,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "registado", "origem"] {
+        for k in ["equipa", "por", "subido", "origem"] {
             o.remove(k);
         }
     }
@@ -142,8 +142,13 @@ fn desembrulhar(ficheiro: &Path, pasta: &Path, nome: &str) -> Resultado<Trabalho
     let mut ficha = String::new();
     z.by_name("modelo.json").map_err(|e| mau(&e.to_string()))?.take(MAIOR_FICHA).read_to_string(&mut ficha).map_err(|e| mau(&e.to_string()))?;
     let mut dados: Value = serde_json::from_str(&ficha).map_err(|e| mau(&e.to_string()))?;
-    if !dados["partes"].is_array() {
-        return Err(mau("partes"));
+    // O que o ecrã precisa de encontrar. Uma ficha a meio não pode deixar a lista toda por abrir.
+    let cadeias = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    let partes = dados["partes"].as_array().is_some_and(|a| a.iter().all(|p| p["id"].is_u64() && p["nome"].is_string() && p["tipo"].is_string() && p["muda"].is_boolean()));
+    for (certo, campo) in [(partes, "partes"), (cadeias(&dados["medidas"]), "medidas"), (dados["nome"].is_string(), "nome"), (dados["versao"].is_u64(), "versao")] {
+        if !certo {
+            return Err(mau(campo));
+        }
     }
     // A miniatura mostra-se tal como vem: só pode ser uma imagem que já cá está, nunca um endereço.
     if !dados["miniatura"].as_str().is_some_and(|m| m.starts_with("data:image/")) {
@@ -184,6 +189,9 @@ impl Drop for DePassagem {
 async fn trazer(hub: &ClienteDoHub, ficheiro: &str, pasta: PathBuf) -> Resultado<Trabalho> {
     use futures_util::StreamExt;
     let nome = id_do_drive(ficheiro)?.to_owned();
+    // Um de cada vez: a lista pode pedir o mesmo outra vez antes de o primeiro chegar.
+    static VEZ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _vez = VEZ.lock().await;
     if let Some(t) = ja_ca_esta(&pasta, &nome) {
         return Ok(t);
     }
@@ -228,11 +236,14 @@ async fn permissoes(hub: &ClienteDoHub) -> Resultado<Permissoes> {
 async fn alterar(hub: &ClienteDoHub, id: &str, ficheiro: &str, corpo: Value) -> Resultado<()> {
     validar_id(id).map_err(|e| Erro::novo("pedido_invalido", e))?;
     let filtro = format!("id=eq.{id}&seccao=eq.modelos&retirado_em=is.null");
+    let novo = corpo["drive_file_id"].as_str().map(str::to_owned);
     let r = hub.escrever::<Value>(reqwest::Method::PATCH, &format!("marketing_marca_ficheiros?{filtro}&drive_file_id=eq.{}&select=id", id_do_drive(ficheiro)?), corpo).await;
     let Err(frase) = r else { return Ok(()) };
     let agora: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id&{filtro}")).await?;
     Err(match agora.first() {
         None => Erro::novo("ja_retirado", ""),
+        // O Hub gravou e foi só a resposta que se perdeu.
+        Some(l) if novo.is_some() && l["drive_file_id"].as_str() == novo.as_deref() => return Ok(()),
         Some(l) if l["drive_file_id"] != ficheiro => Erro::novo("mudou_no_hub", ""),
         _ => do_hub(frase),
     })
@@ -286,9 +297,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     }
     let da_equipa = (dados["equipa"]["id"].as_str().map(str::to_owned), dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
     match da_equipa {
-        // O Hub já o tem, e só faltou arrumar o ficheiro neste computador: registar outra vez fazia dois.
-        _ if dados["registado"] == json!(no_drive.file_id) => {}
-        // Uma versão nova de um que a equipa já tem: a mesma linha, com o ficheiro novo.
+        // Uma versão nova de um que a equipa já tem, ou este mesmo, que o Hub já tem e só faltou arrumar aqui: a mesma linha.
         (Some(id), Some(ficheiro)) => {
             alterar(hub, &id, &ficheiro, corpo).await?;
             dados["equipa"]["ficheiro"] = json!(no_drive.file_id);
@@ -297,11 +306,12 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
             let mut linha = corpo;
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
-            let nova = hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?;
+            // Pode já lá estar, se da outra vez foi só a resposta que se perdeu: registar outra vez fazia dois.
+            let ja: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id&seccao=eq.modelos&retirado_em=is.null&drive_file_id=eq.{}", no_drive.file_id)).await?;
+            let nova = if ja.is_empty() { hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)? } else { ja };
             dados["equipa"] = json!({ "id": nova.first().map(|l| l["id"].clone()), "ficheiro": no_drive.file_id });
         }
     }
-    dados["registado"] = json!(no_drive.file_id);
     trabalhos::escrever_dados(&modelo, &dados)?;
     a_parte(move || {
         // O ficheiro é o mesmo: passa para o sítio dos da equipa em vez de se descarregar.

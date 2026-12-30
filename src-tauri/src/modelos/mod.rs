@@ -110,6 +110,35 @@ fn copiar(de: &Path, para: &Path) -> Resultado<()> {
     Ok(r?)
 }
 
+/// O documento e a ficha mudam os dois ou nenhum: a ficha sabe o número de cada camada, e com um documento de outra altura
+/// apontava para camadas que já lá não estão.
+fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce() -> Resultado<()>) -> Resultado<Trabalho> {
+    let havia = caminho.exists();
+    let antes = caminho.with_extension("antes");
+    if havia {
+        std::fs::copy(caminho, &antes)?;
+    }
+    let r = escrever().and_then(|()| trabalhos::escrever_dados(caminho, dados));
+    if r.is_ok() || !havia {
+        let _ = std::fs::remove_file(&antes);
+    }
+    if let Err(e) = r {
+        // Se nem isto se conseguir, a cópia fica ao lado, com o nome de «antes».
+        let _ = if havia { std::fs::rename(&antes, caminho) } else { std::fs::remove_file(caminho) };
+        return Err(e);
+    }
+    trabalhos::ler(caminho)
+}
+
+/// O que fica de uma partilha que não acabou é do modelo em que se carregou, e de mais nenhum.
+fn sem_partilha_a_meio(dados: &Value) -> Value {
+    let mut d = dados.clone();
+    if let Some(o) = d.as_object_mut() {
+        o.remove("subido");
+    }
+    d
+}
+
 fn com_ficha(caminho: &Path, dados: &Value) -> Resultado<Trabalho> {
     if let Err(e) = trabalhos::escrever_dados(caminho, dados) {
         let _ = std::fs::remove_file(caminho); // sem ficha não se sabia o que se pode mudar
@@ -139,9 +168,21 @@ fn nova_versao(pasta: &Path, modelo: &Path, trabalho: &Path, dados: &Value) -> R
     let velha = trabalhos::ler(modelo)?;
     let nome = format!("{} v{}", modelo.file_stem().unwrap_or_default().to_string_lossy(), velha.dados["versao"].as_u64().unwrap_or(1));
     guardar(&pasta.join(ANTERIORES), modelo, &nome, &velha.dados)?;
-    copiar(trabalho, modelo)?;
-    trabalhos::escrever_dados(modelo, dados)?;
-    trabalhos::ler(modelo)
+    let mut dados = sem_partilha_a_meio(dados);
+    // A ligação à equipa é a que está no disco: uma partilha que ficou a meio pode tê-la mudado depois de o ecrã a ler.
+    if velha.dados["equipa"].is_object() {
+        dados["equipa"] = velha.dados["equipa"].clone();
+    }
+    os_dois(modelo, &dados, || copiar(trabalho, modelo))
+}
+
+/// Outro modelo, sem ligação nenhuma ao da equipa.
+fn duplicar(pasta: &Path, modelo: &Path, nome: &str, dados: &Value) -> Resultado<Trabalho> {
+    let mut dados = sem_partilha_a_meio(dados);
+    if let Some(o) = dados.as_object_mut() {
+        o.remove("equipa");
+    }
+    guardar(pasta, modelo, nome, &dados)
 }
 
 fn mudar_nome(pasta: &Path, modelo: &Path, nome: &str) -> Resultado<Trabalho> {
@@ -174,8 +215,10 @@ const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "partes", "ler", "fazer", 
 const COM_PIXEIS: &[&str] = &["tela", "miniatura"];
 
 #[tauri::command]
-pub async fn modelos_pedir(motores: tauri::State<'_, MotoresDosModelos>, app: tauri::AppHandle, ferramenta: String, pedido: Value) -> Resultado<Value> {
+pub async fn modelos_pedir(motores: tauri::State<'_, MotoresDosModelos>, app: tauri::AppHandle, ferramenta: String, mut pedido: Value) -> Resultado<Value> {
     conferir(&pedido, PEDIDOS)?;
+    // O que se abre aqui pode ser um modelo. Se o programa fechar a meio, o motor não grava por cima dele.
+    pedido["soLer"] = json!(true);
     let motor = motores.de(&ferramenta)?;
     a_parte(move || motor.pedir(&app, pedido).map(|(v, _)| v)).await
 }
@@ -215,9 +258,7 @@ pub async fn modelos_gravar(motores: tauri::State<'_, MotoresDosModelos>, app: t
             Some(c) => trabalhos::nosso(tipo, &pasta, &c)?,
             None => trabalhos::nome_livre(tipo, &pasta, &titulo)?,
         };
-        motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho}))?;
-        trabalhos::escrever_dados(&caminho, &dados)?;
-        trabalhos::ler(&caminho)
+        os_dois(&caminho, &dados, || motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho, "soLer": true})).map(|_| ()))
     })
     .await
 }
@@ -250,12 +291,12 @@ pub async fn modelos_nova_versao(app: tauri::AppHandle, ferramenta: String, trab
     .await
 }
 
-/// Uma cópia neste computador, mesmo de um da equipa. A ficha vem do ecrã, que lhe tira a ligação ao Hub.
+/// Uma cópia neste computador, mesmo de um da equipa.
 #[tauri::command]
 pub async fn modelos_duplicar(app: tauri::AppHandle, modelo: String, nome: String, dados: Value) -> Resultado<Trabalho> {
     a_parte(move || {
         let pasta = pasta(&app)?;
-        guardar(&pasta, &qualquer(&pasta, &modelo)?, &nome, &dados)
+        duplicar(&pasta, &qualquer(&pasta, &modelo)?, &nome, &dados)
     })
     .await
 }
@@ -304,6 +345,43 @@ mod testes {
     }
     fn conteudo(c: impl AsRef<Path>) -> String {
         std::fs::read_to_string(c).unwrap()
+    }
+
+    #[test]
+    fn se_a_ficha_nao_se_gravar_o_documento_volta_ao_de_antes() {
+        let r = Raiz::nova();
+        std::fs::create_dir_all(r.modelos()).unwrap();
+        let c = r.modelos().join("A.hnfoto");
+        std::fs::write(&c, "um").unwrap();
+        // Uma pasta no lugar da ficha: é o que acontece quando o antivírus a tem presa.
+        std::fs::create_dir(c.with_extension("json")).unwrap();
+        assert!(os_dois(&c, &json!({}), || Ok(std::fs::write(&c, "dois")?)).is_err());
+        assert_eq!(std::fs::read_to_string(&c).unwrap(), "um");
+        std::fs::remove_dir(c.with_extension("json")).unwrap();
+        os_dois(&c, &json!({"nome": "A"}), || Ok(std::fs::write(&c, "dois")?)).unwrap();
+        assert_eq!(std::fs::read_to_string(&c).unwrap(), "dois");
+        assert!(!c.with_extension("antes").exists());
+        // Um ficheiro novo que não chegou a ter ficha não fica para trás.
+        let n = r.modelos().join("B.hnfoto");
+        std::fs::create_dir(n.with_extension("json")).unwrap();
+        assert!(os_dois(&n, &json!({}), || Ok(std::fs::write(&n, "x")?)).is_err());
+        assert!(!n.exists());
+    }
+
+    #[test]
+    fn uma_partilha_a_meio_nao_passa_para_a_copia_nem_para_a_versao_nova() {
+        let r = Raiz::nova();
+        std::fs::create_dir_all(r.modelos()).unwrap();
+        let c = r.modelos().join("A.hnfoto");
+        std::fs::write(&c, "um").unwrap();
+        let a_meio = json!({"nome": "A", "versao": 1, "subido": {"fileId": "d1"}, "equipa": {"id": "x", "ficheiro": "d1"}});
+        trabalhos::escrever_dados(&c, &a_meio).unwrap();
+        let copia = duplicar(&r.modelos(), &c, "A (cópia)", &a_meio).unwrap();
+        assert!(copia.dados.get("subido").is_none() && copia.dados.get("equipa").is_none());
+        // O ecrã ainda não sabia da ligação à equipa: a que está no disco é que vale.
+        let nova = nova_versao(&r.modelos(), &c, Path::new(&copia.caminho), &json!({"nome": "A", "versao": 2, "subido": {"fileId": "d1"}})).unwrap();
+        assert!(nova.dados.get("subido").is_none());
+        assert_eq!(nova.dados["equipa"]["id"], "x");
     }
 
     #[test]

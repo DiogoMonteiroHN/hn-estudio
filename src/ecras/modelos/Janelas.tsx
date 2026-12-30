@@ -9,7 +9,7 @@ import { Janela } from "../foto/campos";
 import { medidaDaPeca, semForma } from "../foto/medidas";
 import { motor as motorDaFoto } from "../foto/motor";
 import type { PecaDaFoto, Trabalho } from "../foto/tipos";
-import { daFoto } from "../foto/trabalho";
+import { abrirPeca, daFoto, fotoAgora } from "../foto/trabalho";
 import { useFilaDoHub, useSessaoDoHub } from "../inicio/hub";
 import { Entrar } from "../inicio/LigacaoAoHub";
 import { EscolherMedidas, useAbrirNoEditor, useTextos } from "./comum";
@@ -30,6 +30,8 @@ export function Comecar({ modelo, comPeca, fechar }: { modelo: Modelo; comPeca: 
   const [erro, setErro] = useState<ErroDoMotor | null>(null);
   const [aFazer, setAFazer] = useState(false);
   useEffect(() => { if (comPeca) motorDaFoto.trabalhos().then(setTrabalhos, (e) => setErro(paraErro(e))); }, [comPeca]);
+  /** Já se criou e só faltou abrir: carregar outra vez não cria outro. */
+  const [criado, setCriado] = useState<TrabalhoDoConjunto | null>(null);
   const daPeca = peca && !semForma(peca.destinos) ? medidaDaPeca(peca.destinos).id : null;
   const jaTem = peca ? trabalhos?.find((x) => x.dados?.peca?.id === peca.id) : undefined;
   const escolher = (p: PecaDaFoto) => {
@@ -49,18 +51,29 @@ export function Comecar({ modelo, comPeca, fechar }: { modelo: Modelo; comPeca: 
     const f = modelo.ficha!.ferramenta;
     // Sem medida certa (site, impressos), a peça fica no trabalho da primeira.
     const { feitos, erro: falhou } = await comecarDoModelo({ modelo, medidas, titulo: titulo.trim(), peca, medidaDaPeca: daPeca ?? medidas[0], t });
-    if (medidas.length === 1) return abrirNoEditor(f, feitos[0]);
+    if (medidas.length === 1) { setCriado(feitos[0]); return abrirNoEditor(f, feitos[0]); }
     void abrirConjunto(feitos, falhou);
     nav.ir("modelosMedidas");
+    return null;
+  });
+  // O trabalho continua o mesmo, mas com a peça como está agora no Hub: o destino pode ter mudado.
+  const continuar = () => abrir(async () => {
+    if (!(await abrirPeca(peca!))) return fotoAgora().erro;
+    nav.ir("fotoEditar");
     return null;
   });
   return (
     <Janela titulo={t(comPeca ? "md.comecar_peca" : "md.comecar")} fechar={() => !aFazer && fechar()}>
       <p className="mut sem-espaco">{t("md.comecar.sobre", { nome: modelo.nome })}</p>
-      {comPeca && !peca ? <EscolherPeca onEscolher={escolher} /> : jaTem ? (
+      {criado ? (
+        <div className="foto-pergunta" role="alert">
+          <p className="sem-espaco">{t("md.criado", { nome: criado.dados?.titulo ?? titulo })}</p>
+          <div className="foto-linha"><Botao variante="principal" disabled={aFazer} onClick={() => void abrir(() => abrirNoEditor(modelo.ficha!.ferramenta, criado))}>{t("f.continuar")}</Botao></div>
+        </div>
+      ) : comPeca && !peca ? <EscolherPeca onEscolher={escolher} /> : jaTem ? (
         <div className="foto-pergunta" role="alert">
           <p className="sem-espaco">{t("md.ja_tem", { nome: peca!.titulo })}</p>
-          <div className="foto-linha"><Botao variante="principal" disabled={aFazer} onClick={() => void abrir(() => abrirNoEditor("foto", jaTem as unknown as TrabalhoDoConjunto))}>{t("f.continuar")}</Botao><Botao onClick={() => setPeca(null)}>{t("md.outra_peca")}</Botao></div>
+          <div className="foto-linha"><Botao variante="principal" disabled={aFazer} onClick={() => void continuar()}>{t("f.continuar")}</Botao><Botao onClick={() => setPeca(null)}>{t("md.outra_peca")}</Botao></div>
         </div>
       ) : (
         <>
@@ -72,7 +85,7 @@ export function Comecar({ modelo, comPeca, fechar }: { modelo: Modelo; comPeca: 
       )}
       {erro && <p className="aviso-erro sem-espaco" role="alert">{dizer(erro)}</p>}
       {aFazer && <p className="mut sem-espaco" role="status">{t("md.a_fazer")}</p>}
-      {(!comPeca || (peca && !jaTem)) && (
+      {!criado && (!comPeca || (peca && !jaTem)) && (
         <div className="foto-linha foto-fim">
           <Botao disabled={aFazer} onClick={fechar}>{t("md.cancelar")}</Botao>
           <Botao variante="principal" disabled={aFazer || !titulo.trim() || !medidas.length || (comPeca && !trabalhos)} onClick={() => void comecar()}>{t("md.comecar")}</Botao>

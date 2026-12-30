@@ -142,8 +142,9 @@ export function Modelos() {
 function Versao({ m, marca }: { m: Modelo; marca: string }) {
   const { t, dia } = useTextos();
   if (m.de === "programa") return <p className="mut sem-espaco">{t("md.de.programa.sobre")}</p>;
-  const quando = dia(m.equipa?.em ?? m.ficha?.guardado_em);
-  const por = m.equipa?.por ?? m.ficha?.por;
+  const quando = dia(m.ficha?.guardado_em ?? m.equipa?.em);
+  // O Hub só diz quem partilhou a primeira: numa versão nova, dizer esse nome era enganar.
+  const por = m.equipa ? (m.ficha && m.ficha.versao > 1 ? null : m.equipa.por) : m.ficha?.por;
   return (
     <p className="mut sem-espaco">
       {m.ficha && t("md.versao", { n: m.ficha.versao })}{quando && ` · ${quando}`}{por && ` · ${t("md.guardado_por", { nome: por })}`}<br />

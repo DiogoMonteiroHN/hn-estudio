@@ -48,6 +48,22 @@ fn nao_cabe(t: &TextLayer, ppp: f32) -> bool {
     matches!(t.shape, TextShape::Box { .. }) && photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp).overflows(&t.text)
 }
 
+/// Um texto em branco não tem tinta, e os limites dele são zero no canto da folha: o sítio dele é o da caixa.
+fn sem_letras(t: &TextLayer, limites: &Value) -> Option<Value> {
+    if limites[2].as_i64().unwrap_or(0) > 0 {
+        return None;
+    }
+    let [a, b, c, d, e, f] = t.transform.m;
+    let (x, y, l, h) = match t.shape {
+        TextShape::Box { x, y, width, height } => (f64::from(x), f64::from(y), f64::from(width), f64::from(height)),
+        _ => (0.0, 0.0, 0.0, 0.0),
+    };
+    let cantos = [(x, y), (x + l, y), (x, y + h), (x + l, y + h)].map(|(x, y)| (a * x + c * y + e, b * x + d * y + f));
+    let (x0, y0) = cantos.iter().fold((f64::MAX, f64::MAX), |m, k| (m.0.min(k.0), m.1.min(k.1)));
+    let (x1, y1) = cantos.iter().fold((f64::MIN, f64::MIN), |m, k| (m.0.max(k.0), m.1.max(k.1)));
+    Some(json!([x0.round() as i64, y0.round() as i64, (x1 - x0).round() as i64, (y1 - y0).round() as i64]))
+}
+
 /// O rectângulo que a máscara deixa ver, dentro dos limites da camada: numa fotografia cortada pela moldura, é a moldura.
 /// `None` se a máscara não esconde o que está à volta.
 fn pela_mascara(m: &LayerMask, limites: &Value) -> Option<Value> {
@@ -108,6 +124,11 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
         if let Some(r) = pela_mascara(m, &vista["bounds"]) {
             v["visto"] = r;
         }
+    }
+    if let LayerContent::Text(t) = &l.content
+        && let Some(r) = sem_letras(t, &vista["bounds"])
+    {
+        v["visto"] = r;
     }
     if let Some(m) = &l.vector_mask {
         v["mascaraVectorial"] = json!({"ligada": m.enabled, "presa": m.linked});

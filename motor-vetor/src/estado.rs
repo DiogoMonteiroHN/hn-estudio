@@ -99,6 +99,17 @@ fn camadas_presas(nos: &[std::sync::Arc<Node>], saida: &mut Vec<u64>) {
     }
 }
 
+/// Os objectos escondidos, e os que estão em camadas escondidas. Não contam para nada do que se vê, mas andam com o resto.
+fn escondidos(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, na_escondida: bool, saida: &mut Vec<Value>) {
+    for n in nos {
+        if let NodeKind::Layer { children, .. } = &n.kind {
+            escondidos(doc, children, canto, na_escondida || !n.visible, saida);
+        } else if (na_escondida || !n.visible) && !matches!(n.kind, NodeKind::Path { guide: true, .. }) {
+            saida.push(json!({"id": n.id.0, "trancado": n.locked, "limites": limites(doc, n, canto)}));
+        }
+    }
+}
+
 /// Os objectos que se vêem, de cima para baixo, com medidas contadas do canto da primeira prancheta.
 fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de: Option<u64>, preso: bool, saida: &mut Vec<Value>) {
     for (indice, n) in nos.iter().enumerate().rev().filter(|(_, n)| n.visible) {
@@ -121,6 +132,7 @@ fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de:
             "indice": indice,
             "pai": doc.parent_of(n.id).map(|p| p.0),
             "imagem": imagem,
+            "imagemTrancada": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).is_some_and(|i| i.locked),
             "limitesDaImagem": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).map(|i| limites(doc, i, canto)),
             "limites": limites(doc, n, canto),
             "tipo": match &n.kind {
@@ -140,8 +152,11 @@ fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de:
             _ => {}
         }
         saida.push(v);
-        if let (NodeKind::Group { children, .. }, false) = (&n.kind, imagem.is_some()) {
-            partes(doc, children, canto, dentro_de.or(Some(n.id.0)), preso, saida);
+        if let NodeKind::Group { children, .. } = &n.kind {
+            let mut dentro = Vec::new();
+            partes(doc, children, canto, dentro_de.or(Some(n.id.0)), preso, &mut dentro);
+            // Uma moldura com uma fotografia é uma só coisa, menos o que lá se escreveu: isso muda-se, e pode não caber.
+            saida.extend(dentro.into_iter().filter(|p| imagem.is_none() || p["tipo"] == "texto"));
         }
     }
 }
@@ -155,7 +170,9 @@ impl Motor {
         partes(d, &d.layers, folha.origin(), None, false, &mut v);
         let mut presas = Vec::new();
         camadas_presas(&d.layers, &mut presas);
-        Ok(json!({"x": folha.x0, "y": folha.y0, "largura": folha.width(), "altura": folha.height(), "pranchetas": d.artboards.len(), "camadasPresas": presas, "partes": v}))
+        let mut por_ver = Vec::new();
+        escondidos(d, &d.layers, folha.origin(), false, &mut por_ver);
+        Ok(json!({"escondidos": por_ver, "x": folha.x0, "y": folha.y0, "largura": folha.width(), "altura": folha.height(), "pranchetas": d.artboards.len(), "camadasPresas": presas, "partes": v}))
     }
 
     pub fn estado(&mut self) -> Result<Value, Erro> {

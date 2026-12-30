@@ -305,6 +305,31 @@ fn o_editor_fechou_de_repente_e_nada_se_perde() {
 }
 
 #[test]
+fn o_que_se_abre_so_para_ler_nunca_se_grava_sozinho() {
+    let mut b = Banco::com(32, 32, "#ffffff");
+    let (c, outro) = (b.em("modelo.hnfoto"), b.em("trabalho.hnfoto"));
+    b.pedir(json!({"pedido": "guardar", "caminho": c}));
+    let antes = std::fs::read(&c).unwrap();
+    b.pedir(json!({"pedido": "abrir", "caminho": c, "soLer": true}));
+    b.fazer("layer.new.layer", json!({"name": "Só no trabalho"}));
+    b.m.ultima_vontade();
+    assert!(std::fs::read(&c).unwrap() == antes);
+    b.pedir(json!({"pedido": "guardar", "caminho": outro, "soLer": true}));
+    let gravado = std::fs::read(&outro).unwrap();
+    b.fazer("layer.new.layer", json!({"name": "A meio"}));
+    b.m.ultima_vontade();
+    assert!(std::fs::read(&outro).unwrap() == gravado);
+}
+
+#[test]
+fn um_texto_em_branco_esta_no_sitio_da_caixa() {
+    let mut b = Banco::com(600, 600, "#ffffff");
+    b.fazer("type.create", json!({"box": [100, 400, 300, 80], "text": "x", "size": 40, "color": "#101010"}));
+    let v = b.fazer("type.edit", json!({"text": ""}));
+    assert_eq!(v["estado"]["camadas"][0]["visto"], json!([100, 400, 300, 80]));
+}
+
+#[test]
 fn o_psd_vai_e_volta_e_avisa_do_que_nao_leva() {
     let mut b = Banco::com(200, 100, "#ffffff");
     b.fazer("type.create", json!({"x": 10, "y": 50, "text": "Título", "size": 30, "color": "#101010"}));

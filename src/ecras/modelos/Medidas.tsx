@@ -58,7 +58,7 @@ function UmConjunto() {
   /** A parte em cada medida onde ainda existe: na Foto pode ter-se apagado numa. */
   const vistas = (n: number) => abertas.map((m) => vistaDe(m, n)).filter((p): p is ParteVista => !!p);
   const faltam = MEDIDAS.filter((m) => !e.medidas.some((x) => doConjunto(x).medida === m.id));
-  const acertar = async (m: MedidaAberta) => { await tudoGravado(); const agora = conjuntoAgora().medidas.find((x) => x.trabalho.caminho === m.trabalho.caminho) ?? m; setErro(await abrirNoEditor(e.ferramenta, agora.trabalho)); };
+  const acertar = async (m: MedidaAberta) => { if (!(await tudoGravado())) return; const agora = conjuntoAgora().medidas.find((x) => x.trabalho.caminho === m.trabalho.caminho) ?? m; setErro(await abrirNoEditor(e.ferramenta, agora.trabalho)); };
   const falhou = erro ?? e.erro;
   return (
     <div className="ecra modelos">
@@ -124,8 +124,12 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
     if (!p) return;
     ultimo.current = p;
     // Só o último que se mandou devolve o campo ao que está gravado: um mais antigo a chegar apagava o que se escreveu depois.
-    // Se falhou, o que se escreveu fica no campo.
-    void mandar.current(p.v).then((certo) => { if (certo && !porIr.current && ultimo.current === p) setVivo(null); });
+    // Se falhou, o que se escreveu fica no campo, e volta a mandar-se antes de sair, exportar ou juntar uma medida.
+    void mandar.current(p.v).then((certo) => {
+      if (porIr.current || ultimo.current !== p) return;
+      if (certo) setVivo(null);
+      else porIr.current = p;
+    });
   }, []);
   useEffect(() => { porMandar.add(ja); return () => { porMandar.delete(ja); ja(); }; }, [ja]);
   const mudar = (v: T) => {
@@ -168,7 +172,7 @@ function Exportar() {
   async function gravar(onde: string, sobrepor: boolean) {
     setFeito(null);
     setPasta(onde);
-    await tudoGravado();
+    if (!(await tudoGravado())) return;
     const nome = (m: IdDaMedida) => `${onde.replace(/[\\/]+$/, "")}/${nomeDeFicheiro(`${e.titulo} ${medida(m).nome}`)}.${e.ferramenta === "foto" ? "jpg" : "png"}`;
     setFeito(await exportarTodas(nome, sobrepor, aceite));
   }

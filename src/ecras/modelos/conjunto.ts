@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { paraErro, type ErroDoMotor } from "../../motores/erro";
 import { motor as motorDaFoto } from "../foto/motor";
+import { entregaAcabada } from "../foto/entregar";
 import type { PecaDaFoto } from "../foto/tipos";
 import { largarSe as largarDaFoto } from "../foto/trabalho";
 import { motor as motorDoVetor } from "../vetor/motor";
@@ -35,7 +36,14 @@ export const useConjunto = () => useSyncExternalStore((f) => (ouvintes.add(f), (
 export const calarErro = () => mudar({ erro: null });
 
 const conjuntoDe = (t: TrabalhoDoConjunto) => t.dados?.conjunto as Conjunto;
-const largar = (f: Ferramenta, caminhos: string[]) => (f === "foto" ? largarDaFoto : largarDoVetor)(caminhos);
+async function largar(f: Ferramenta, caminhos: string[]) {
+  if (f === "vetor") return largarDoVetor(caminhos);
+  await entregaAcabada();
+  return largarDaFoto(caminhos);
+}
+/** A última ficha que se gravou de cada medida, mesmo que entretanto se tenha aberto outra peça no ecrã. */
+const gravadas = new Map<string, TrabalhoDoConjunto>();
+const aMaisNova = (t: TrabalhoDoConjunto) => { const g = gravadas.get(t.caminho); return g && g.mexido_ms >= t.mexido_ms ? g : t; };
 const trabalhosDe = async (f: Ferramenta) => (await (f === "foto" ? motorDaFoto : motorDoVetor).trabalhos()) as unknown as TrabalhoDoConjunto[];
 
 const ORDEM: IdDaMedida[] = ["story", "post", "quadrado", "deitada"];
@@ -52,7 +60,9 @@ export async function conjuntos(): Promise<TrabalhoDoConjunto[][]> {
 
 async function gravarMedida(m: Mesa, f: Ferramenta, caminho: string | null, titulo: string, aberto: Aberto, conjunto: Conjunto, resto: Record<string, unknown>) {
   const miniatura = paraDataUrl(await m.imagem(MINIATURA));
-  return gravar(f, caminho, titulo, { ...resto, titulo, largura: aberto.largura, altura: aberto.altura, miniatura, conjunto });
+  const t = await gravar(f, caminho, titulo, { ...resto, titulo, largura: aberto.largura, altura: aberto.altura, miniatura, conjunto });
+  gravadas.set(t.caminho, t);
+  return t;
 }
 
 export interface Comeco {
@@ -121,7 +131,7 @@ async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
 /** Uma medida que não abre diz porquê no sítio dela, e as outras vêem-se na mesma. */
 export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMotor | null = null): Promise<unknown> {
   const c = conjuntoDe(trabalhos[0]);
-  mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
+  mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos.map(aMaisNova)).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
   return comEspera(async () => {
     mudar({ erro: falhou });
     await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
@@ -144,30 +154,37 @@ export async function relerConjunto(id: string): Promise<boolean> {
   return !!este;
 }
 /** O que estiver a gravar-se acaba primeiro: a meio, umas medidas ficavam com o texto novo e outras com o velho. */
-export const fecharConjunto = async () => { const antes = e.erro; await tudoGravado(); if (!e.erro || e.erro === antes) mudar(VAZIO); };
+export const fecharConjunto = async () => { if (await tudoGravado()) mudar(VAZIO); };
 
 type Mudanca = (m: Mesa, parte: ParteDoModelo) => Promise<Aberto & { nova?: number }>;
 /** `n`: a parte, pela ordem do modelo. O número da camada já pode não ser o mesmo em todas as medidas. */
 export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
   const { id, ferramenta, titulo } = e;
   if (!id) return Promise.resolve(false);
+  // As medidas desta peça ficam sabidas aqui: abrir outra a meio não pode deixar umas com o texto novo e outras com o velho.
+  const medidas = new Map(e.medidas.filter((x) => !x.erro).map((x) => [x.trabalho.caminho, x.trabalho]));
   return comEspera(async () => {
-    await largar(ferramenta, e.medidas.map((x) => x.trabalho.caminho));
+    await largar(ferramenta, [...medidas.keys()]);
     let falhou: unknown = null;
-    for (const { trabalho: { caminho } } of e.medidas) {
+    const vistas = new Set<string>();
+    for (;;) {
+      // Uma medida que se estava a juntar quando se escreveu também leva a mudança.
+      if (e.id === id) for (const x of e.medidas) if (!x.erro) medidas.set(x.trabalho.caminho, x.trabalho);
+      const caminho = [...medidas.keys()].find((c) => !vistas.has(c));
+      if (!caminho) break;
+      vistas.add(caminho);
       try {
         await naMesa(ferramenta, async (m) => {
           // Só aqui dentro: enquanto se esperava pela vez, a mudança de antes pode ter trocado o número de uma camada.
-          const antes = e.id === id ? e.medidas.find((x) => x.trabalho.caminho === caminho) : null;
-          if (!antes || antes.erro) return;
-          const c = conjuntoDe(antes.trabalho);
+          const antes = aMaisNova(medidas.get(caminho)!);
+          const c = conjuntoDe(antes);
           const parte = c.partes[n];
           const agora = await m.abrir(caminho);
-          if (!agora.partes.some((p) => p.id === parte.id)) return por(id, caminho, await ver(m, antes.trabalho, agora)); // apagou-se nesta medida
+          if (!agora.partes.some((p) => p.id === parte.id)) return por(id, caminho, await ver(m, antes, agora)); // apagou-se nesta medida
           const aberto = await f(m, parte);
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
           const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
-          por(id, caminho, await ver(m, await gravarMedida(m, ferramenta, caminho, titulo, aberto, conjunto, antes.trabalho.dados ?? {}), aberto));
+          por(id, caminho, await ver(m, await gravarMedida(m, ferramenta, caminho, titulo, aberto, conjunto, antes.dados ?? {}), aberto));
         });
       } catch (x) {
         falhou ??= x;
@@ -175,14 +192,15 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
     }
     if (falhou) throw falhou;
     return true;
-  }).then((r) => r === true);
+  }).then((r) => { if (r !== true) falhas++; return r === true; });
 }
 
 /** Uma medida a mais, feita da que já existe com a forma mais parecida, para levar o que entretanto se escreveu. */
-export function juntarMedida(medida: IdDaMedida): Promise<boolean> {
+export async function juntarMedida(medida: IdDaMedida): Promise<boolean> {
+  if (!(await tudoGravado())) return false; // a cópia faz-se do ficheiro: tem de lá estar o que se acabou de escrever
   const { id, ferramenta, titulo } = e;
   const boas = e.medidas.filter((x) => !x.erro);
-  if (!id || !boas.length || e.medidas.some((x) => conjuntoDe(x.trabalho).medida === medida)) return Promise.resolve(false);
+  if (!id || !boas.length || e.medidas.some((x) => conjuntoDe(x.trabalho).medida === medida)) return false;
   const para = folhaDa(medida);
   const forma = (x: MedidaAberta) => Math.abs(Math.log((x.trabalho.dados!.largura / x.trabalho.dados!.altura) / (para.largura / para.altura)));
   const de = boas.reduce((a, b) => (forma(b) < forma(a) ? b : a)).trabalho;
@@ -222,8 +240,14 @@ export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: bo
 }
 /** O que se escreveu ou escolheu há menos de um segundo e ainda não se mandou gravar (Medidas.tsx). */
 export const porMandar = new Set<() => void>();
-/** Manda o que falta e espera que acabe de se gravar: antes de sair, de exportar ou de abrir uma medida na Foto ou no Vetor. */
-export async function tudoGravado() {
+let falhas = 0;
+/**
+ * Manda o que falta, o que falhou incluído, e espera que acabe de se gravar: antes de sair, de exportar, de juntar uma medida ou
+ * de abrir uma na Foto ou no Vetor. `false`: não se gravou, e o que está no disco não é o que se vê nos campos.
+ */
+export async function tudoGravado(): Promise<boolean> {
+  const antes = falhas;
   porMandar.forEach((f) => f());
   while (aEspera > 0) await naMesa(e.ferramenta, async () => undefined).then(() => new Promise((r) => setTimeout(r, 20)));
+  return falhas === antes;
 }
