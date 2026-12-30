@@ -88,7 +88,7 @@ export const mesaDoVetor: Mesa = {
     // Um fundo sem moldura enche a folha: o que a antiga tinha para fora dela não é tamanho a que a nova tenha de chegar.
     const fundo = velha.imagem === velha.id && encheAFolha(velha.limites, v);
     const [x, y, l, a] = fundo ? [0, 0, v.largura, v.altura] : velha.limites;
-    const nova = await comTudoSolto(v, async () => {
+    const porNoLugar = async (): Promise<{ nova: number; imagem: number }> => {
       // A nova entra sem nada do que a antiga tinha: fica uma cópia para lhe passar a opacidade, a mistura, os efeitos e a máscara.
       const { ids: [copia] } = await fazer<{ ids: number[] }>("edit.duplicate", { ids: [velha.imagem] });
       // Fora da moldura, que só pode ter uma imagem dentro.
@@ -103,17 +103,24 @@ export const mesaDoVetor: Mesa = {
       await escalar(posta.imagem, s, v.x + x + l / 2 - (v.x + ix + il / 2) * s, v.y + y + a / 2 - (v.y + iy + ia / 2) * s);
       await pedir({ pedido: "herdar", de: copia, para: posta.imagem });
       // Já estava numa moldura: é a mesma, com outra imagem dentro.
-      if (posta.imagem !== posta.id) return posta.id;
+      const { imagem } = posta;
+      if (imagem !== posta.id) return { nova: posta.id, imagem };
       if (fundo || (Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5)) {
         await fazer("object.setProps", { ids: [posta.id], name: velha.nome });
-        return posta.id;
+        return { nova: posta.id, imagem };
       }
       const moldura = await fazer<{ id: number }>("shape.rectangle", { x: v.x + x, y: v.y + y, width: l, height: a, parent: velha.pai, align: false });
       await fazer("select.set", { ids: [posta.imagem, moldura.id] });
       const grupo = await fazer<{ id: number }>("object.clippingMask.make");
       await fazer("node.move", { id: grupo.id, parent: velha.pai, index: velha.indice });
       await fazer("object.setProps", { ids: [grupo.id], name: velha.nome });
-      return grupo.id;
+      return { nova: grupo.id, imagem };
+    };
+    const nova = await comTudoSolto(v, async () => {
+      const posto = await porNoLugar();
+      // O que era da antiga não volta sozinho: o número é outro.
+      await trancar([...(velha.trancado ? [posto.nova] : []), ...(velha.imagem !== velha.id && velha.imagemTrancada ? [posto.imagem] : [])], true);
+      return posto.nova;
     });
     await fazer("select.none");
     return { ...visto(await ver()), nova };

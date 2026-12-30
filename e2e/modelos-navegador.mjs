@@ -1487,6 +1487,7 @@ funcao("Vetor: o texto guarda as cores, a imagem trocada guarda os efeitos, o es
   await mexer(daMedida(pc, "quadrado", "vetor"), "vetor", async (f, m) => {
     const v = (await m.pedir({ pedido: "partes" })).v;
     await f("object.setProps", { ids: ["Título", "Retrato"].map((n) => parte(v, n).id), visible: false });
+    await f("object.setProps", { ids: [parte(v, "Retrato").id], locked: true });
   });
   const titulo = p.getByRole("textbox", { name: "Título", exact: true });
   await titulo.fill("Curso de Julho já");
@@ -1500,6 +1501,7 @@ funcao("Vetor: o texto guarda as cores, a imagem trocada guarda os efeitos, o es
     assert.deepEqual(["Título", "Retrato"].map((n) => porMostrar.some((x) => x.id === ids[n])), m === "post" ? [false, false] : [true, true], `${m}: deixou de estar como estava`);
     await f("object.setProps", { ids: [ids["Título"], ids.Retrato], visible: true });
     const v = (await motor.pedir({ pedido: "partes" })).v;
+    assert.equal(parte(v, "Retrato").trancado, m === "quadrado", `${m}: a tranca não ficou como estava`);
     assert.equal(parte(v, "Título").texto, "Curso de Julho já", m);
     const t = (await f("document.node", { id: ids["Título"] }));
     const cores = JSON.stringify(t);
