@@ -20,10 +20,12 @@ function noEixo(inicio: number, tamanho: number, folhaDe: number, folhaPara: num
   const novo = tamanho * escala;
   const centro = inicio + tamanho / 2;
   const ponta = folhaDe * PONTA;
-  const meio = (folhaPara - 2 * ponta * margem) / (folhaDe - 2 * ponta);
-  const centroNovo = centro <= ponta ? centro * margem
-    : centro >= folhaDe - ponta ? folhaPara - (folhaDe - centro) * margem
-    : ponta * margem + (centro - ponta) * meio;
+  // Numa arte muito comprida as duas pontas não cabiam na folha nova, e o meio andava ao contrário: encolhem até caber.
+  const naPonta = Math.min(margem, (folhaPara * 0.45) / ponta);
+  const meio = (folhaPara - 2 * ponta * naPonta) / (folhaDe - 2 * ponta);
+  const centroNovo = centro <= ponta ? centro * naPonta
+    : centro >= folhaDe - ponta ? folhaPara - (folhaDe - centro) * naPonta
+    : ponta * naPonta + (centro - ponta) * meio;
   const sitio = centroNovo - novo / 2;
   // O que estava todo dentro da folha, e cabe na nova, não fica cortado pela conta.
   const estavaDentro = inicio >= 0 && inicio + tamanho <= folhaDe;

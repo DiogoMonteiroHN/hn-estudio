@@ -171,3 +171,12 @@ test("um grupo com tudo escondido e um texto em branco têm sítio: andam com a 
   // Toda escondida pela máscara: vale o sítio da própria camada.
   assert.deepEqual(m.sitioDe(camada(5, "objecto", "Retrato", [10, 20, 300, 400], { visto: [0, 0, 0, 0] })), [10, 20, 300, 400]);
 });
+
+test("numa arte muito comprida, o que estava à esquerda continua à esquerda", () => {
+  const partes = [900, 1400, 1900].map((x, id) => ({ id, papel: "texto", limites: [x, 200, 200, 60] }));
+  for (const [de, para, eixo] of [[{ largura: 3000, altura: 500 }, { largura: 1080, altura: 1350 }, 0], [{ largura: 500, altura: 3000 }, { largura: 1920, altura: 1080 }, 1]] as const) {
+    const v = m.passarParaMedida(partes.map((p) => ({ ...p, limites: eixo ? [200, p.limites[0], 60, 60] : p.limites })), de, para);
+    const centros = v.map((l: any) => l.limites[eixo] + l.limites[eixo + 2] / 2);
+    assert.ok(centros[0] < centros[1] && centros[1] < centros[2], centros.join(" "));
+  }
+});

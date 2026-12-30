@@ -1300,6 +1300,30 @@ funcao("a fotografia trocada guarda os filtros; inclinada, não se troca em nenh
   await f("filter.blur.gaussianBlur", { radius: 6 });
 }) });
 
+funcao("abrir no editor a meio de trocar os ficheiros espera, e abre já o novo", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Preço novo");
+  await guardado(p);
+  const trocar = pc.COMANDOS.modelos_trocar;
+  let soltar, chegou;
+  const espera = new Promise((ok) => { soltar = ok; });
+  const aMeio = new Promise((ok) => { chegou = ok; });
+  pc.COMANDOS.modelos_trocar = async (a) => { chegou(); await espera; return trocar(a); };
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("19,90 €");
+  await titulo.blur();
+  await aMeio;
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: "Foto", exact: true }).or(p.getByRole("button", { name: /^Foto/ })).first().click();
+  await p.getByRole("button", { name: /Preço novo/ }).first().click();
+  await p.waitForTimeout(1500);
+  assert.equal(await p.getByText("Camadas", { exact: true }).count(), 0, "abriu com os ficheiros a meio de trocar");
+  soltar();
+  await p.getByText("Camadas", { exact: true }).first().waitFor();
+  await p.getByRole("button", { name: /^Esconder/ }).first().click();
+  await p.waitForTimeout(4000);
+  for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "19,90 €", t.dados.conjunto.medida);
+});
+
 funcao("Vetor: uma fotografia inclinada não se troca, e diz-se", async (p, pc) => {
   await guardarModelo(p, "Desenho", { nome: "Inclinada" });
   await botao(p, "Guardar modelo").click();

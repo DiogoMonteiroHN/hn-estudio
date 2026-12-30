@@ -444,6 +444,21 @@ fn as_partes_e_o_texto_que_nao_cabe() {
     assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
 }
 
+/// Com dois preenchimentos, a cor que se diz é a de cima, que é a que se vê e a que se muda.
+#[test]
+fn a_cor_de_uma_forma_e_a_de_cima() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let a = fazer(&mut m, "shape.rectangle", json!({"x": 10, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    fazer(&mut m, "paint.setFill", json!({"ids": [a], "color": "#ffffff"}));
+    fazer(&mut m, "appearance.addFill", json!({"ids": [a]}));
+    fazer(&mut m, "paint.setFill", json!({"ids": [a], "color": "#1f55e0"}));
+    assert_eq!(m.sessao.active().unwrap().doc.node(vectorcraft_doc::NodeId(a)).unwrap().appearance.items.iter().filter(|i| matches!(i, vectorcraft_doc::AppearanceItem::Fill(_))).count(), 2);
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap().iter().find(|p| p["id"] == a).unwrap();
+    assert_eq!(p["cor"].as_str().map(str::to_lowercase).as_deref(), Some("#1f55e0"));
+}
+
 /// Um grupo que se vê, com tudo escondido lá dentro, tem sítio na mesma: sem ele não andava com a medida.
 #[test]
 fn um_grupo_com_tudo_escondido_tem_sitio() {

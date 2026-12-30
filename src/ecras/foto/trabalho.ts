@@ -1,6 +1,6 @@
 // O trabalho de Foto aberto. Vive fora dos componentes: sai-se do ecrã, volta-se, e está como ficou.
 // Guarda sozinho na pasta dos trabalhos, pouco depois de cada mudança.
-import { comAFichaDeAgora } from "../modelos/fichaDeAgora";
+import { abrirForaDaTroca, comAFichaDeAgora } from "../modelos/fichaDeAgora";
 import { useSyncExternalStore } from "react";
 import { linguaAgora, traduzir } from "../../lingua/lingua";
 import type { PecaNaFila } from "../inicio/hub";
@@ -220,11 +220,11 @@ export async function largarSe(caminhos: string[]) {
 
 export function abrirTrabalho(tr: Trabalho) {
   if (e.fase === "aberto" && e.caminho === tr.caminho) return Promise.resolve(true);
-  return abrirCom(async () => {
+  return abrirForaDaTroca(() => abrirCom(async () => {
     const r = await motor.abrir(tr.caminho, t("f.camada.fotografia"));
     const dados = (await comAFichaDeAgora(motor.trabalhos, tr)) ?? trabalhoNovo(nomeSemExtensao(tr.caminho), null, null, r.estado);
     return { r, trabalho: { ...tr, dados }, avisos: r.resultado.avisos, noDisco: r.estado.revisao };
-  });
+  }));
 }
 
 /** A peça do Hub: continua o trabalho dela, se já houver neste computador, ou começa um na medida do destino. */

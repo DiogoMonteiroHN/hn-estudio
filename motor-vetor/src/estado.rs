@@ -4,7 +4,7 @@
 use craft_geom::Point;
 use serde_json::{Value, json};
 use vectorcraft_color::{Color, Paint};
-use vectorcraft_doc::{AppearanceItem, Document, Node, NodeKind};
+use vectorcraft_doc::{Document, Node, NodeKind};
 
 use crate::avisos::Erro;
 use crate::motor::Motor;
@@ -61,15 +61,12 @@ fn objecto(n: &Node) -> Value {
     v
 }
 
-/// A cor lisa com que está cheio; `None` se for um degradê, um padrão ou nada.
+/// A cor lisa que se vê, a do preenchimento de cima (é esse que se muda); `None` se for um degradê, um padrão ou nada.
 fn cor_da_forma(n: &Node) -> Option<String> {
-    n.appearance.items.iter().find_map(|i| match i {
-        AppearanceItem::Fill(f) => match &f.paint {
-            Paint::Solid { color, .. } => Some(color.to_hex()),
-            _ => None,
-        },
-        AppearanceItem::Stroke(_) => None,
-    })
+    match &n.appearance.fill()?.paint {
+        Paint::Solid { color, .. } => Some(color.to_hex()),
+        _ => None,
+    }
 }
 
 /// A imagem que isto mostra: ela própria, ou a que está dentro de uma moldura (um grupo de recorte com uma só imagem).

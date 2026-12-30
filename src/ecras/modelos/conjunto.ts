@@ -1,5 +1,6 @@
 // Uma peça em várias medidas: cada medida é um trabalho normal da Foto ou do Vetor, e a ficha de cada um diz a que conjunto
 // pertence. O modelo só se lê. Vive fora dos componentes: sai-se do ecrã a meio de uma gravação e ela acaba.
+import { trocarSozinho } from "./fichaDeAgora";
 import { useSyncExternalStore } from "react";
 import { paraErro, type ErroDoMotor } from "../../motores/erro";
 import { motor as motorDaFoto } from "../foto/motor";
@@ -184,51 +185,48 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
   if (!id) return Promise.resolve(false);
   const aVista = e.medidas.filter((x) => !x.erro).map((x) => x.trabalho.caminho);
   return comEspera(() => naFila(async () => {
+    // As medidas lêem-se do disco: entretanto pode ter-se aberto outra peça, ou juntado uma medida a esta.
+    const medidas = porOrdem((await trabalhosDe(ferramenta)).filter((t) => t.dados?.conjunto?.id === id));
+    const caminhos = medidas.map((t) => t.caminho);
+    const falta = aVista.find((c) => !caminhos.includes(c));
+    if (falta || !caminhos.length) throw paraErro({ codigo: "ficheiro_nao_encontrado", detalhe: falta ?? "" });
+    await largar(ferramenta, caminhos);
+    const vez = crypto.randomUUID();
+    const feitas: MedidaAberta[] = [];
+    const aTrocar: TrabalhoDoConjunto[] = [];
     try {
-      // As medidas lêem-se do disco: entretanto pode ter-se aberto outra peça, ou juntado uma medida a esta.
-      const medidas = porOrdem((await trabalhosDe(ferramenta)).filter((t) => t.dados?.conjunto?.id === id));
-      const caminhos = medidas.map((t) => t.caminho);
-      const falta = aVista.find((c) => !caminhos.includes(c));
-      if (falta || !caminhos.length) throw paraErro({ codigo: "ficheiro_nao_encontrado", detalhe: falta ?? "" });
-      await largar(ferramenta, caminhos);
-      const vez = crypto.randomUUID();
-      const feitas: MedidaAberta[] = [];
-      const aTrocar: TrabalhoDoConjunto[] = [];
-      try {
-        for (const t of medidas) feitas.push(await naMesa(ferramenta, async (m) => {
-          // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
-          const antes = await doDisco(ferramenta, t);
-          const c = conjuntoDe(antes);
-          const parte = c.partes[n];
-          const agora = await m.abrir(t.caminho).catch(() => { throw paraErro({ codigo: "medida_nao_abre", detalhe: `${folhaDa(c.medida).largura} × ${folhaDa(c.medida).altura}` }); });
-          // Escondida também se muda: quando voltasse a mostrar-se, trazia o preço antigo.
-          const esconder = agora.partes.some((p) => p.id === parte.id) ? null : await m.mostrar(parte.id);
-          if (!esconder && !agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
-          const feito = await f(m, parte);
-          const aberto = esconder ? { ...feito, ...(await esconder(feito.nova ?? parte.id)) } : feito;
-          const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
-          const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id), ...(p === parte && aberto.lugar && { lugar: aberto.lugar }) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
-          const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});
-          await preparar(ferramenta, vez, t.caminho, dados);
-          aTrocar.push(antes);
-          return ver(m, { ...antes, dados }, aberto);
-        }));
-      } catch (x) {
-        await trocar(ferramenta, vez, []).catch(() => undefined);
-        throw x;
-      }
-      // Até aqui nenhum ficheiro mudou. Se entretanto se abriu um deles no editor, larga-se: se lá se mexeu, a troca recusa-se.
-      await largar(ferramenta, caminhos).catch(async (x) => { await trocar(ferramenta, vez, []).catch(() => undefined); throw x; });
-      const trocados = await trocar(ferramenta, vez, aTrocar).catch(async (x) => {
-        // Se nem voltar atrás se conseguiu, o ecrã mostra o que ficou nos ficheiros, e o campo diz que estão diferentes.
-        for (const t of medidas) por(id, t.caminho, await lerMedida(ferramenta, t));
-        throw x;
-      });
-      for (const m of feitas) por(id, m.trabalho.caminho, { ...m, trabalho: trocados.find((t) => t.caminho === m.trabalho.caminho) ?? m.trabalho });
-      await largar(ferramenta, caminhos); // quem o abriu durante a troca pode ter lido o de antes
+      for (const t of medidas) feitas.push(await naMesa(ferramenta, async (m) => {
+        // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
+        const antes = await doDisco(ferramenta, t);
+        const c = conjuntoDe(antes);
+        const parte = c.partes[n];
+        const agora = await m.abrir(t.caminho).catch(() => { throw paraErro({ codigo: "medida_nao_abre", detalhe: `${folhaDa(c.medida).largura} × ${folhaDa(c.medida).altura}` }); });
+        // Escondida também se muda: quando voltasse a mostrar-se, trazia o preço antigo.
+        const esconder = agora.partes.some((p) => p.id === parte.id) ? null : await m.mostrar(parte.id);
+        if (!esconder && !agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
+        const feito = await f(m, parte);
+        const aberto = esconder ? { ...feito, ...(await esconder(feito.nova ?? parte.id)) } : feito;
+        const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
+        const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id), ...(p === parte && aberto.lugar && { lugar: aberto.lugar }) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
+        const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});
+        await preparar(ferramenta, vez, t.caminho, dados);
+        aTrocar.push(antes);
+        return ver(m, { ...antes, dados }, aberto);
+      }));
     } catch (x) {
+      await trocar(ferramenta, vez, []).catch(() => undefined);
       throw x;
     }
+    // Até aqui nenhum ficheiro mudou. Se entretanto se abriu um deles no editor, larga-se: se lá se mexeu, a troca recusa-se.
+    const trocados = await trocarSozinho(
+      () => largar(ferramenta, caminhos).catch(async (x) => { await trocar(ferramenta, vez, []).catch(() => undefined); throw x; }),
+      () => trocar(ferramenta, vez, aTrocar),
+    ).catch(async (x) => {
+      // Se nem voltar atrás se conseguiu, o ecrã mostra o que ficou nos ficheiros, e o campo diz que estão diferentes.
+      for (const t of medidas) por(id, t.caminho, await lerMedida(ferramenta, t));
+      throw x;
+    });
+    for (const m of feitas) por(id, m.trabalho.caminho, { ...m, trabalho: trocados.find((t) => t.caminho === m.trabalho.caminho) ?? m.trabalho });
     return true;
   })).then((r) => { if (r !== true) falhas++; return r === true; });
 }

@@ -976,6 +976,9 @@ parte (`npm test`).
 | O computador desliga-se a meio de trocar as medidas: voltam todas ao que eram | testes |
 | O que falhou com o ecrã já fechado diz-se ao voltar | navegador |
 | A fotografia trocada guarda os filtros que tinha (desfoque, por exemplo) | navegador |
+| Abrir uma medida na Foto ou no Vetor enquanto os ficheiros se trocam: espera e abre já a nova | navegador (Foto) |
+| Uma arte muito comprida passa para as medidas sem trocar a ordem das partes | testes |
+| Forma do Vetor com vários preenchimentos: mostra-se e muda-se a cor de cima | testes |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
