@@ -110,23 +110,17 @@ fn copiar(de: &Path, para: &Path) -> Resultado<()> {
     Ok(r?)
 }
 
-/// O documento e a ficha mudam os dois ou nenhum: a ficha sabe o número de cada camada, e com um documento de outra altura
-/// apontava para camadas que já lá não estão.
-fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce() -> Resultado<()>) -> Resultado<Trabalho> {
-    let havia = caminho.exists();
-    let antes = caminho.with_extension("antes");
-    if havia {
-        std::fs::copy(caminho, &antes)?;
+/// O documento e a ficha de um modelo mudam os dois ou nenhum: a ficha sabe o número de cada camada, e com um documento de outra
+/// altura apontava para camadas que já lá não estão. Faz-se como a troca das medidas, que se repõe ao abrir se a luz faltar.
+fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce(&Path) -> Resultado<()>) -> Resultado<Trabalho> {
+    let prontos = a_parte_de(caminho.parent().unwrap_or(Path::new("")), &crate::projecto::novo_id())?;
+    std::fs::create_dir_all(&prontos)?;
+    let novo = prontos.join(caminho.file_name().unwrap_or_default());
+    let r = escrever(&novo).and_then(|()| trabalhos::escrever_dados(&novo, dados)).and_then(|()| trocar_ficheiros(&prontos, &[caminho]));
+    if !prontos.join(A_MEIO).exists() {
+        let _ = std::fs::remove_dir_all(&prontos);
     }
-    let r = escrever().and_then(|()| trabalhos::escrever_dados(caminho, dados));
-    if r.is_ok() || !havia {
-        let _ = std::fs::remove_file(&antes);
-    }
-    if let Err(e) = r {
-        // Se nem isto se conseguir, a cópia fica ao lado, com o nome de «antes».
-        let _ = if havia { std::fs::rename(&antes, caminho) } else { std::fs::remove_file(caminho) };
-        return Err(e);
-    }
+    r?;
     trabalhos::ler(caminho)
 }
 
@@ -180,26 +174,43 @@ fn tirar_a_marca(prontos: &Path) {
     }
 }
 
+/// Sem isto, a luz a faltar logo a seguir deixava o nome do ficheiro no disco e o conteúdo por escrever.
+fn ate_ao_disco(c: &Path) -> std::io::Result<()> {
+    std::fs::File::options().write(true).open(c)?.sync_all()
+}
+
 /// Põe no lugar as versões preparadas, todas ou nenhuma. Se alguém gravou um dos trabalhos entretanto, não se lhe mexe.
 fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<Trabalho>> {
-    let mut pares = Vec::new();
     for (t, mexido_ms, dados) in trabalhos {
         let agora = trabalhos::ler(t)?;
         if agora.mexido_ms != *mexido_ms || agora.dados != *dados {
             return Err(Erro::novo("mudou_entretanto", ""));
         }
-        let novo = prontos.join(t.file_name().unwrap_or_default());
+    }
+    trocar_ficheiros(prontos, &trabalhos.iter().map(|(t, ..)| t.as_path()).collect::<Vec<_>>())?;
+    trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
+}
+
+/// Cada documento com a sua ficha. `prontos` tem as versões novas, com os mesmos nomes.
+fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
+    let mut pares = Vec::new();
+    for t in documentos {
         // A cópia faz-se antes de se trocar o primeiro: sem espaço para ela, não se começa.
-        for (novo, velho) in [(novo.clone(), t.clone()), (novo.with_extension("json"), t.with_extension("json"))] {
-            let antes = prontos.join(format!("{}.antes", velho.file_name().unwrap_or_default().to_string_lossy()));
+        for velho in [t.to_path_buf(), t.with_extension("json")] {
+            let nome = velho.file_name().unwrap_or_default();
+            let (novo, antes) = (prontos.join(nome), prontos.join(format!("{}.antes", nome.to_string_lossy())));
             std::fs::copy(&velho, &antes)?;
+            ate_ao_disco(&novo)?;
+            ate_ao_disco(&antes)?;
             pares.push((novo, velho, antes));
         }
     }
     if pares.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
+    // A marca só depois de as cópias estarem mesmo no disco: é ela que diz que se pode repor.
     std::fs::write(prontos.join(A_MEIO), "")?;
+    ate_ao_disco(&prontos.join(A_MEIO))?;
     for (n, (novo, velho, _)) in pares.iter().enumerate() {
         if let Err(e) = por_no_lugar(novo, velho) {
             let mut voltaram = true;
@@ -214,7 +225,7 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<
         }
     }
     tirar_a_marca(prontos);
-    trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
+    Ok(())
 }
 
 /// O computador desligou-se a meio de uma troca: umas medidas ficaram novas e outras velhas, ou um documento com a ficha do outro.
@@ -237,11 +248,16 @@ fn acabar_o_que_ficou_a_meio(pasta: &Path) {
         if pares.iter().any(|(_, velho)| mexido(velho).is_none_or(|m| m > quando)) {
             continue;
         }
+        // Uma cópia vazia não chegou ao disco: não se põe por cima de nada.
+        if pares.iter().any(|(antes, _)| std::fs::metadata(antes).map_or(true, |m| m.len() == 0)) {
+            continue;
+        }
         // Copia-se, em vez de mudar de sítio: se isto também ficar a meio, da próxima vez ainda há de onde repor.
         let repor = |(antes, velho): &(PathBuf, PathBuf)| -> std::io::Result<()> {
             let novo = prontos.join("a-repor");
             std::fs::copy(antes, &novo)?;
             std::fs::File::options().write(true).open(&novo)?.set_modified(quando)?;
+            ate_ao_disco(&novo)?;
             por_no_lugar(&novo, velho)
         };
         if pares.iter().all(|p| repor(p).is_ok()) {
@@ -250,9 +266,9 @@ fn acabar_o_que_ficou_a_meio(pasta: &Path) {
     }
 }
 
-/// Ao abrir o programa, antes de alguém ler os trabalhos.
+/// Ao abrir o programa, antes de alguém ler os trabalhos e os modelos.
 pub fn arrancar(app: &tauri::AppHandle) {
-    for tipo in [&FOTO, &VETOR] {
+    for tipo in [&FOTO, &VETOR, &MODELO_DA_FOTO] {
         if let Ok(p) = trabalhos::pasta(tipo, app) {
             acabar_o_que_ficou_a_meio(&p);
         }
@@ -339,7 +355,7 @@ fn nova_versao(pasta: &Path, modelo: &Path, trabalho: &Path, dados: &Value) -> R
     if velha.dados["equipa"].is_object() {
         dados["equipa"] = velha.dados["equipa"].clone();
     }
-    os_dois(modelo, &dados, || copiar(trabalho, modelo))
+    os_dois(modelo, &dados, |novo| copiar(trabalho, novo))
 }
 
 /// Outro modelo, sem ligação nenhuma ao da equipa.
@@ -434,7 +450,11 @@ pub async fn modelos_gravar(motores: tauri::State<'_, MotoresDosModelos>, app: t
     a_parte(move || {
         let tipo = dos_trabalhos(&ferramenta)?;
         let caminho = trabalhos::nome_livre(tipo, &trabalhos::pasta(tipo, &app)?, &titulo)?;
-        os_dois(&caminho, &dados, || motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho, "soLer": true})).map(|_| ()))
+        if let Err(e) = motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho, "soLer": true})) {
+            let _ = std::fs::remove_file(&caminho);
+            return Err(e);
+        }
+        com_ficha(&caminho, &dados)
     })
     .await
 }
@@ -529,19 +549,35 @@ mod testes {
         std::fs::create_dir_all(r.modelos()).unwrap();
         let c = r.modelos().join("A.hnfoto");
         std::fs::write(&c, "um").unwrap();
-        // Uma pasta no lugar da ficha: é o que acontece quando o antivírus a tem presa.
-        std::fs::create_dir(c.with_extension("json")).unwrap();
-        assert!(os_dois(&c, &json!({}), || Ok(std::fs::write(&c, "dois")?)).is_err());
-        assert_eq!(std::fs::read_to_string(&c).unwrap(), "um");
-        std::fs::remove_dir(c.with_extension("json")).unwrap();
-        os_dois(&c, &json!({"nome": "A"}), || Ok(std::fs::write(&c, "dois")?)).unwrap();
-        assert_eq!(std::fs::read_to_string(&c).unwrap(), "dois");
-        assert!(!c.with_extension("antes").exists());
+        std::fs::write(c.with_extension("json"), "{}").unwrap();
+        // A ficha nova não se consegue escrever.
+        assert!(os_dois(&c, &json!({}), |p| Ok(std::fs::create_dir(p.with_extension("json"))?)).is_err());
+        assert_eq!(conteudo(&c), "um");
+        os_dois(&c, &json!({"nome": "A"}), |p| Ok(std::fs::write(p, "dois")?)).unwrap();
+        assert_eq!(conteudo(&c), "dois");
+        assert_eq!(std::fs::read_dir(r.modelos()).unwrap().count(), 2, "ficou a pasta das cópias");
         // Um ficheiro novo que não chegou a ter ficha não fica para trás.
         let n = r.modelos().join("B.hnfoto");
+        std::fs::write(&n, "x").unwrap();
         std::fs::create_dir(n.with_extension("json")).unwrap();
-        assert!(os_dois(&n, &json!({}), || Ok(std::fs::write(&n, "x")?)).is_err());
+        assert!(com_ficha(&n, &json!({})).is_err());
         assert!(!n.exists());
+    }
+
+    #[test]
+    fn uma_copia_vazia_nao_se_poe_por_cima_de_nada() {
+        let r = Raiz::nova();
+        let (p, prontos) = (r.modelos(), r.modelos().join(".a-mudar-x"));
+        std::fs::create_dir_all(&prontos).unwrap();
+        for (f, antes) in [("A.hnfoto", ""), ("A.json", "um")] {
+            std::fs::write(p.join(f), "um").unwrap();
+            std::fs::write(prontos.join(format!("{f}.antes")), antes).unwrap();
+            std::fs::write(prontos.join(f), "dois").unwrap();
+        }
+        std::fs::write(prontos.join(A_MEIO), "").unwrap();
+        acabar_o_que_ficou_a_meio(&p);
+        assert_eq!(conteudo(p.join("A.hnfoto")), "um");
+        assert!(prontos.exists());
     }
 
     #[test]

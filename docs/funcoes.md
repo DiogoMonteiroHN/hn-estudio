@@ -974,6 +974,7 @@ parte (`npm test`).
 | Se uma medida não se grava, nenhuma muda: os ficheiros ficam iguais, byte a byte. O que não se consegue gravar diz «Por gravar» e não deixa exportar; «Largar a mudança» devolve o campo ao que está nos ficheiros | navegador |
 | A medida que se junta depois fica igual à que nasce com as outras, e avisa do mesmo | navegador |
 | O computador desliga-se a meio de trocar as medidas: voltam todas ao que eram | testes |
+| O computador desliga-se a meio de guardar a versão nova de um modelo: volta a anterior, documento e ficha | testes |
 | O que falhou com o ecrã já fechado diz-se ao voltar | navegador |
 | A fotografia trocada guarda os filtros que tinha (desfoque, por exemplo) | navegador |
 | Abrir uma medida na Foto ou no Vetor enquanto os ficheiros se trocam: espera e abre já a nova | navegador (Foto) |
