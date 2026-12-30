@@ -300,6 +300,9 @@ async fn sem_ligacao_e_sem_sessao_nao_sao_culpa_do_hub() {
     let hub = ClienteDoHub::de_teste("http://127.0.0.1:9");
     assert_eq!(partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap_err().codigo, "sem_rede");
     assert_eq!(do_hub(crate::hub::cliente::explicar_erro(401, "")).codigo, "sem_sessao");
+    let recusada = crate::hub::sessao::explicar_recusa(400, r#"{"error_code":"invalid_grant","msg":"Invalid Refresh Token"}"#);
+    assert_eq!(do_hub(recusada).codigo, "sem_sessao");
+    assert_eq!(permissoes(&ClienteDoHub::default()).await.unwrap_err().codigo, "sem_sessao");
     let e = do_hub(crate::hub::cliente::explicar_erro(400, r#"{"message":"A marca não existe."}"#));
     assert_eq!((e.codigo.as_str(), e.detalhe.as_str()), ("hub", "A marca não existe."));
 }

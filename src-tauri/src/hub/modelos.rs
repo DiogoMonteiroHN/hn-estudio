@@ -44,7 +44,7 @@ fn do_hub(frase: String) -> Erro {
     let comeca = |v: &[&str]| v.iter().any(|c| frase.starts_with(c));
     let codigo = if comeca(&["Sem ligação ao Hub", "O Hub demorou", "A ligação ao Hub caiu"]) {
         "sem_rede"
-    } else if comeca(&["A sessão do Hub", "Entra primeiro"]) {
+    } else if comeca(&["A sessão do Hub", "A sessão expirou", "Entra primeiro"]) {
         "sem_sessao"
     } else {
         "hub"
@@ -236,6 +236,10 @@ pub struct Permissoes {
 }
 
 async fn permissoes(hub: &ClienteDoHub) -> Resultado<Permissoes> {
+    if let Err(e) = hub.sessao_valida().await {
+        // Sem rede a sessão fica guardada; recusada ou por entrar, não há.
+        return Err(Erro::novo(if hub.tem_sessao().await { "sem_rede" } else { "sem_sessao" }, e));
+    }
     let (partilhar, retirar) = tokio::try_join!(
         hub.chamar::<Option<bool>>("marketing_marcas_pode_gerir", json!({})),
         hub.chamar::<Option<bool>>("marketing_marcas_pode_retirar", json!({})),

@@ -549,6 +549,7 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
       assert.ok(era.every((v, i) => Math.abs(v - limites[i]) <= 2), `${t.dados.conjunto.medida}, ${n}: a imagem saiu da moldura: ${limites}, e era ${era}`);
     });
     const s = de(agora, "Suave");
+    assert.equal(s.tipo, "objecto", "a imagem ficou cortada de vez");
     assert.ok(Math.abs(s.mascaraDensidade - 0.5) < 0.01 && s.mascaraEsbater === 4, `perderam-se os acertos da máscara: ${s.mascaraDensidade}, ${s.mascaraEsbater}`);
   }
   for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);

@@ -78,25 +78,30 @@ export const mesaDaFoto: Mesa = {
     const [nx, ny, nl, na] = nova.limites;
     const s = Math.max(l / nl, a / na);
     const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
-    // Uma máscara que não esconde o que está à volta deixava a imagem nova sair da moldura: corta-se a imagem antes de a receber.
     const esconde = !!velha.visto || velha.recortada;
     const temMascara = velha.mascara !== null;
-    const de = { layer: id, to: nova.id };
-    const fim = await fazer([
+    const cortada = await fazer([
       { id: "edit.transform", params: { layers: [nova.id], matrix } },
       ...(esconde ? [] : [
         { id: "select.rect", params: { x: Math.round(x), y: Math.round(y), width: Math.round(l), height: Math.round(a) } },
         { id: "layer.layerMask.revealSelection", params: { layer: nova.id } },
-        ...(temMascara ? [{ id: "layer.smartObjects.rasterize", params: { layer: nova.id } }, { id: "layer.layerMask.apply", params: { layer: nova.id } }] : []),
+        // A máscara antiga não esconde o que está à volta: o corte vai para dentro de um objecto inteligente, onde a imagem continua
+        // inteira, e a máscara fica por cima com os acertos dela.
+        ...(temMascara ? [{ id: "layer.select", params: { layer: nova.id } }, { id: "layer.smartObjects.convertToSmartObject", params: {} }] : []),
       ]),
+    ]);
+    const fica = !esconde && temMascara ? cortada.activa : nova.id; // o objecto é outra camada
+    if (fica === null || fica === undefined) throw paraErro({ codigo: "outro", detalhe: "colocar" });
+    const de = { layer: id, to: fica };
+    const fim = await fazer([
       ...(temMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
       ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
-      ...(velha.efeitos?.lista.length ? [{ id: "layer.layerStyle.copyLayerStyle", params: { layer: id } }, { id: "layer.layerStyle.pasteLayerStyle", params: { layer: nova.id } }] : []),
-      { id: "layer.setProps", params: { layer: nova.id, opacity: velha.opacidade, blend: velha.mistura, fill: velha.enchimento, clipped: velha.recortada } },
+      ...(velha.efeitos?.lista.length ? [{ id: "layer.layerStyle.copyLayerStyle", params: { layer: id } }, { id: "layer.layerStyle.pasteLayerStyle", params: { layer: fica } }] : []),
+      { id: "layer.setProps", params: { layer: fica, name: velha.nome, opacity: velha.opacidade, blend: velha.mistura, fill: velha.enchimento, clipped: velha.recortada } },
       { id: "layer.delete", params: { layer: id } },
       ...depois,
     ]);
-    return { ...visto(fim), nova: nova.id };
+    return { ...visto(fim), nova: fica };
   },
   async passarPara(partes: ParteDoModelo[], para: Folha) {
     const d = await estado();
