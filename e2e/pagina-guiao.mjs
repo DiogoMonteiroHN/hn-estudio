@@ -488,8 +488,8 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       },
       "Juntar linha e coluna, fundo da célula": async () => {
         await botao("Linha por baixo"); await botao("Coluna à direita"); await escolher("Fundo da célula", "[Black]", ".vetor-painel");
-        assert.equal((await estado()).texto.tabela.fundo, "[Black]"); await c.tirar("pagina-tabela.png");
-        await escolher("Fundo da célula", "[None]", ".vetor-painel"); assert.equal((await estado()).texto.tabela.fundo, "[None]");
+        assert.equal((await estado()).celula.fundo, "[Black]"); await c.tirar("pagina-tabela.png");
+        await escolher("Fundo da célula", "[None]", ".vetor-painel"); assert.equal((await estado()).celula.fundo, "[None]");
       },
       "Escolher a linha e juntar as células": async () => { await menu("Tabela", "Seleccionar", "Linha"); await botao("Juntar células"); assert.equal((await estado()).erro, null); await botao("Separar células"); assert.equal((await estado()).erro, null); },
     },

@@ -69,7 +69,7 @@ export interface TextoEscolhido {
     align: string; autoLeading: number; leftIndent: number; rightIndent: number; firstLineIndent: number; spaceBefore: number; spaceAfter: number;
     dropCapLines: number; dropCapChars: number; hyphenate: boolean; listType: string; keepWithNext: number;
   };
-  estilo: string; estiloLetra: string; marcado: boolean; tabela: { tabela: number; linha: number; coluna: number; fundo: string | null; traco: string | null } | null;
+  estilo: string; estiloLetra: string; marcado: boolean; tabela: { tabela: number; linha: number; coluna: number } | null;
 }
 
 /** O que os painéis mostram. */
@@ -91,6 +91,8 @@ export interface Estado {
   conteudo: boolean;
   texto: TextoEscolhido | null;
   celulas: boolean;
+  /** O fundo e o traço das células escolhidas; nulo onde não são todas iguais. */
+  celula: { fundo: string | null; traco: string | null } | null;
   desfazer: string | null;
   refazer: string | null;
   ferramenta: string;

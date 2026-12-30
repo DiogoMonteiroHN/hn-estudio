@@ -426,6 +426,18 @@ fn varias_imagens_de_seguida_ficam_todas_e_uma_moldura_escolhida_recebe_so_a_pri
     fazer(&mut m, "selection.set", json!({"ids": [id]}));
     pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
     assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 3);
+    // A última que se pôs também se troca, depois de se lhe mexer; e trinta de uma vez não fogem da página.
+    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 4);
+    fazer(&mut m, "transform.set", json!({"width": 60, "content": false}));
+    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 4);
+    for _ in 0..30 {
+        pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    }
+    let folha = doc(&m).spread(SpreadRef::Doc(0)).unwrap();
+    assert_eq!(folha.items.len(), 34);
+    assert!(folha.items.iter().all(|i| i.visible_bounds().x0 >= 0.0 && doc(&m).item(i.id).is_some_and(|i| i.xf.as_coeffs()[4] < 300.0)));
     std::fs::remove_file(f).unwrap();
 }
 
@@ -492,8 +504,25 @@ fn texto_cortado_numa_tabela_dentro_de_outra_tambem_trava() {
     fazer(&mut m, "table.setRowHeight", json!({"height": 14, "mode": "exactly"}));
     pedir(&mut m, json!({"pedido": "texto", "texto": "Uma frase comprida que não cabe de maneira nenhuma numa linha só desta célula, nem que se queira muito."}));
     fazer(&mut m, "table.setCell", json!({"fill": "[Black]"}));
-    let t = pedir(&mut m, json!({"pedido": "estado"}))["texto"]["tabela"].clone();
+    let t = pedir(&mut m, json!({"pedido": "estado"}))["celula"].clone();
     assert_eq!(t["fundo"], "[Black]");
     let v = m.problemas().unwrap();
     assert!(v.iter().any(|p| p.codigo == "celula_cheia"), "{:?}", v.iter().map(|p| p.codigo).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_cor_da_celula_so_se_diz_quando_e_a_de_todas() {
+    let mut m = aberto();
+    let id = fazer(&mut m, "frame.create", json!({"rect": [20, 20, 280, 380], "content": "text", "text": "x"}))["id"].as_u64().unwrap();
+    let historia = doc(&m).item(ItemId(id)).and_then(|i| i.text_frame()).unwrap().story.0;
+    fazer(&mut m, "text.select", json!({"story": historia, "anchor": 0, "focus": 0}));
+    fazer(&mut m, "table.insert", json!({"rows": 1, "cols": 3}));
+    fazer(&mut m, "table.setCell", json!({"fill": "[Black]", "stroke": {"weight": 0}}));
+    let ler = |m: &mut Motor| pedir(m, json!({"pedido": "estado"}))["celula"].clone();
+    // Sem espessura não há traço, mesmo com cor.
+    assert_eq!(ler(&mut m), json!({"fundo": "[Black]", "traco": "[None]"}));
+    fazer(&mut m, "table.selectRow", json!({}));
+    assert_eq!(ler(&mut m)["fundo"], Value::Null);
+    fazer(&mut m, "table.setCell", json!({"fill": "[Black]", "stroke": {"color": "[Black]", "weight": 0.5}}));
+    assert_eq!(ler(&mut m), json!({"fundo": "[Black]", "traco": "[Black]"}));
 }

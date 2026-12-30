@@ -280,7 +280,8 @@ impl Motor {
         }
         let (nome, bytes) = ler(&caminho)?;
         let mut params = json!({"name": nome, "base64": em_base64(&bytes), "embed": true});
-        // A que se acabou de pôr fica escolhida, mas a seguinte não lhe toma o lugar: várias de uma vez são várias.
+        // A que se acabou de pôr fica escolhida, mas a seguinte não lhe toma o lugar: várias de uma vez são várias. Basta
+        // mexer nela para passar a ser uma imagem como as outras, que se pode trocar.
         let ja_posta = self.posta.map(|(id, _)| id);
         let moldura = self.sessao.active().and_then(|s| {
             let id = *s.selection.items.first().filter(|i| s.selection.items.len() == 1 && Some(i.0) != ja_posta)?;
@@ -293,7 +294,7 @@ impl Motor {
                 let c = self.vista.a_mesa(self.vista.largura / 2.0, self.vista.altura / 2.0);
                 let mesa = self.sessao.layout();
                 if let Some((r, q)) = mesa.spread_at(c) {
-                    let desvio = self.posta.map_or(0.0, |(_, n)| f64::from(n) * 14.0);
+                    let desvio = self.posta.map_or(0.0, |(_, n)| f64::from(n % 8) * 14.0);
                     params["x"] = json!(q.x + desvio);
                     params["y"] = json!(q.y + desvio);
                     params["spread"] = match r {

@@ -1,6 +1,6 @@
 //! A letra que se escolhe com o cursor parado: vale para o que se escrever a seguir. O motor de origem deita-a fora
 //! (docs/gaps.md dele, #289), e quem escolhe 20 pt e começa a escrever ficava com o corpo antigo.
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use designcraft_doc::TextSel;
 use crate::protocolo::Erro;
@@ -80,5 +80,5 @@ impl Motor {
 
 #[cfg(test)]
 pub fn attrs(size: f64) -> Value {
-    json!({"attrs": {"size": size}})
+    serde_json::json!({"attrs": {"size": size}})
 }

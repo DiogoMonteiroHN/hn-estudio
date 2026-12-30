@@ -123,7 +123,12 @@ impl Atende for Motor {
                 }
                 self.quadro(Value::Null)
             }
-            "ponteiro" => self.ponteiro(p),
+            "ponteiro" => {
+                if p["eventos"].as_array().is_some_and(|v| v.iter().any(|e| e["t"] == "baixo")) {
+                    self.posta = None;
+                }
+                self.ponteiro(p)
+            }
             "tecla" => self.tecla(p),
             "texto" => {
                 let t = texto(p, "texto")?;
@@ -259,6 +264,7 @@ impl Motor {
         if self.para_o_que_vier(id, parametros) {
             return self.quadro(Value::Null);
         }
+        self.posta = None;
         let r = self.executar(id, parametros)?;
         if id == "edit.selectAll" {
             self.so_da_folha(parametros);

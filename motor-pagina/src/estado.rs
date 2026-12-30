@@ -2,7 +2,7 @@
 //! medidas vão em pontos, como o motor as tem; quem as passa a milímetros é o ecrã.
 
 use designcraft_color::Color;
-use designcraft_doc::{Content, Document, Item, ItemId, SpreadRef, TextSel};
+use designcraft_doc::{CellRange, Content, Document, Item, ItemId, Selection, SpreadRef, TextSel};
 use designcraft_geom::Rect;
 use serde_json::{Value, json};
 
@@ -14,9 +14,19 @@ fn hex(c: &Color) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-fn celula<'a>(doc: &'a Document, t: &TextSel) -> Option<&'a designcraft_doc::Cell> {
-    let c = t.cell?;
-    doc.story(t.story)?.find_table(c.table)?.cell(c.row, c.col)
+/// O fundo e o traço das células escolhidas. Nulo onde não são todas iguais (ou os quatro lados), para o ecrã não dizer
+/// de todas o que só é verdade de uma. Um lado sem espessura não tem traço, tenha a cor que tiver.
+fn celulas(doc: &Document, sel: &Selection) -> Option<Value> {
+    let (historia, tabela, quais) = match (sel.cells, sel.text.and_then(|t| Some((t.story, t.cell?)))) {
+        (Some(c), _) => (c.story, c.table, c.range),
+        (None, Some((h, c))) => (h, c.table, CellRange::cell(c.row, c.col)),
+        _ => return None,
+    };
+    let t = doc.story(historia)?.find_table(tabela)?;
+    let v: Vec<&designcraft_doc::Cell> = t.selected_owners(quais).into_iter().filter_map(|(l, c)| t.cell(l, c)).collect();
+    let igual = |nomes: Vec<&str>| nomes.first().filter(|p| nomes.iter().all(|n| n == *p)).map(|n| n.to_string());
+    let traco = v.iter().flat_map(|c| &c.strokes).map(|s| if s.is_visible() { s.color.as_str() } else { "[None]" }).collect();
+    Some(json!({"fundo": igual(v.iter().map(|c| c.fill.as_str()).collect()), "traco": igual(traco)}))
 }
 
 /// A letra e o parágrafo no sítio do cursor, já com o que vem dos estilos.
@@ -33,7 +43,7 @@ fn do_texto(doc: &Document, t: &TextSel) -> Option<Value> {
         "estilo": para.style,
         "estiloLetra": f.style,
         "marcado": !r.is_empty(),
-        "tabela": t.cell.filter(|c| c.footnote_id().is_none()).map(|c| json!({"tabela": c.table, "linha": c.row, "coluna": c.col, "fundo": celula(doc, t).map(|x| x.fill.clone()), "traco": celula(doc, t).map(|x| x.strokes[0].color.clone())})),
+        "tabela": t.cell.filter(|c| c.footnote_id().is_none()).map(|c| json!({"tabela": c.table, "linha": c.row, "coluna": c.col})),
     }))
 }
 
@@ -161,6 +171,7 @@ impl Motor {
             "conteudo": sel.content,
             "texto": texto,
             "celulas": sel.cells.is_some(),
+            "celula": celulas(d, sel),
             "desfazer": st.history.undo.last().map(|e| e.label.clone()),
             "refazer": st.history.redo.last().map(|e| e.label.clone()),
             "ferramenta": self.sessao.tool_id(),

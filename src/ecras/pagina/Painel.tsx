@@ -157,13 +157,12 @@ function Imagem({ o }: { o: Objecto }) {
 function Tabela({ estado }: { estado: Estado }) {
   const { t } = useLingua();
   const [folga, setFolga] = useState(emPt(1));
-  const celula = estado.texto?.tabela;
   const b = (id: string, nome: Chave) => <button type="button" className="botao botao-secundario" data-accao={id} onClick={() => void fazer(id)}>{t(nome)}</button>;
   return (
     <Seccao id="pg.tabela" nome={t("pg.menu.tabela")}>
       <div className="pagina-botoes">{b("table.insertRowBelow", "pg.t.linha_abaixo")}{b("table.insertColumnRight", "pg.t.coluna_dir")}{b("table.deleteRow", "pg.t.tirar_linha")}{b("table.deleteColumn", "pg.t.tirar_coluna")}{b("table.merge", "pg.t.juntar")}{b("table.unmerge", "pg.t.separar")}</div>
-      <EscolherAmostra nome={t("pg.t.fundo")} valor={celula?.fundo ?? "[None]"} estado={estado} onMudar={(fill) => void fazer("table.setCell", { fill })} />
-      <EscolherAmostra nome={t("vt.p.traco")} valor={celula?.traco ?? "[None]"} estado={estado} onMudar={(color) => void fazer("table.setCell", { stroke: { color, ...(color !== "[None]" && { weight: 0.5 }) } })} />
+      <EscolherAmostra nome={t("pg.t.fundo")} valor={estado.celula?.fundo ?? ""} estado={estado} onMudar={(fill) => void fazer("table.setCell", { fill })} />
+      <EscolherAmostra nome={t("vt.p.traco")} valor={estado.celula?.traco ?? ""} estado={estado} onMudar={(color) => void fazer("table.setCell", { stroke: { color, ...(color !== "[None]" && { weight: 0.5 }) } })} />
       <div className="vetor-dois"><Numero nome={t("pg.x.folga")} unidade="mm" min={0} valor={emMm(folga)} onMudar={(v) => { setFolga(emPt(v)); void fazer("table.setCell", { insets: emPt(v) }); }} /></div>
       <Escolha nome={t("pg.x.texto_na_caixa")} valor="" de={[["", "—"], ...lista(t, "pg.vj", ["top", "center", "bottom"])]} onMudar={(vj) => vj && void fazer("table.setCell", { vj })} />
     </Seccao>

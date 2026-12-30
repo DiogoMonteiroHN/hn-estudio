@@ -55,7 +55,7 @@ export function EscolherAmostra({ nome, valor, estado, onMudar }: { nome: string
           <span className={`vetor-quadrado ${hex ? "" : "vetor-sem-cor"}`} style={{ background: hex }} />
           <select value={valor} onChange={(e) => onMudar(e.target.value)} aria-label={nome}>
             {estado.amostras.map((a) => <option key={a.nome} value={a.nome}>{nomeDe(t, a.nome)}</option>)}
-            {!estado.amostras.some((a) => a.nome === valor) && <option value={valor}>{nomeDe(t, valor)}</option>}
+            {!estado.amostras.some((a) => a.nome === valor) && <option value={valor}>{valor ? nomeDe(t, valor) : "—"}</option>}
           </select>
           <button type="button" className="foto-ic" aria-expanded={nova} title={t("pg.cor_nova")} aria-label={`${nome}: ${t("pg.cor_nova")}`} onClick={() => setNova(!nova)}>+</button>
         </span>
