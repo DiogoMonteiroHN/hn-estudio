@@ -980,6 +980,9 @@ parte (`npm test`).
 | Abrir uma medida na Foto ou no Vetor enquanto os ficheiros se trocam: espera e abre já a nova | navegador (Foto) |
 | Uma arte muito comprida passa para as medidas sem trocar a ordem das partes | testes |
 | Forma do Vetor com vários preenchimentos: mostra-se e muda-se a cor de cima | testes |
+| Fundo trocado: enche a folha, sem ampliar pelo que o antigo tinha para fora dela | navegador (Foto e Vetor) |
+| Programa aberto duas vezes: o segundo espera que a troca do primeiro acabe | testes |
+| Versão nova depois de se perder a resposta do Hub: fica na mesma linha, sem repetir o modelo | testes (Hub inventado) |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

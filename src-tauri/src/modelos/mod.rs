@@ -191,6 +191,13 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<
     trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
 }
 
+/// Um programa de cada vez a trocar ou a repor: aberto duas vezes, o segundo tomava a troca do primeiro por uma falha de luz.
+fn so_um() -> std::io::Result<std::fs::File> {
+    let f = std::fs::File::options().create(true).truncate(false).write(true).open(std::env::temp_dir().join("hn-estudio-modelos.trinco"))?;
+    f.lock()?; // larga-se sozinho quando o ficheiro se fecha, ou quando o programa acaba
+    Ok(f)
+}
+
 /// Cada documento com a sua ficha. `prontos` tem as versões novas, com os mesmos nomes.
 fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
     let mut pares = Vec::new();
@@ -208,6 +215,7 @@ fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
     if pares.is_empty() {
         return Ok(());
     }
+    let _trinco = so_um()?;
     // A marca só depois de as cópias estarem mesmo no disco: é ela que diz que se pode repor.
     std::fs::write(prontos.join(A_MEIO), "")?;
     ate_ao_disco(&prontos.join(A_MEIO))?;
@@ -231,6 +239,7 @@ fn trocar_ficheiros(prontos: &Path, documentos: &[&Path]) -> Resultado<()> {
 /// O computador desligou-se a meio de uma troca: umas medidas ficaram novas e outras velhas, ou um documento com a ficha do outro.
 /// Voltam todas ao que eram. Se alguém já mexeu numa delas depois disso, não se toca em nada e os originais ficam onde estão.
 fn acabar_o_que_ficou_a_meio(pasta: &Path) {
+    let Ok(_trinco) = so_um() else { return };
     let mexido = |c: &Path| std::fs::metadata(c).and_then(|m| m.modified()).ok();
     for prontos in std::fs::read_dir(pasta).into_iter().flatten().flatten().map(|f| f.path()) {
         let Some(quando) = mexido(&prontos.join(A_MEIO)) else { continue };
@@ -317,6 +326,7 @@ fn sem_partilha_a_meio(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
         o.remove("subido");
+        o.remove("subidoAntes");
     }
     d
 }
@@ -354,6 +364,11 @@ fn nova_versao(pasta: &Path, modelo: &Path, trabalho: &Path, dados: &Value) -> R
     // A ligação à equipa é a que está no disco: uma partilha que ficou a meio pode tê-la mudado depois de o ecrã a ler.
     if velha.dados["equipa"].is_object() {
         dados["equipa"] = velha.dados["equipa"].clone();
+    }
+    // O que subiu e não se soube se ficou registado: ao partilhar esta, pergunta-se primeiro ao Hub por esse ficheiro.
+    let por_saber = [&velha.dados["subido"]["fileId"], &velha.dados["subidoAntes"]].into_iter().find(|v| v.is_string());
+    if let Some(f) = por_saber {
+        dados["subidoAntes"] = f.clone();
     }
     os_dois(modelo, &dados, |novo| copiar(trabalho, novo))
 }
@@ -565,6 +580,29 @@ mod testes {
     }
 
     #[test]
+    fn repor_espera_que_a_troca_do_outro_programa_acabe() {
+        let r = Raiz::nova();
+        let (p, prontos) = (r.modelos(), r.modelos().join(".a-mudar-x"));
+        std::fs::create_dir_all(&prontos).unwrap();
+        for f in ["A.hnfoto", "A.json"] {
+            std::fs::write(p.join(f), "um").unwrap();
+            std::fs::write(prontos.join(format!("{f}.antes")), "um").unwrap();
+            std::fs::write(prontos.join(f), "dois").unwrap();
+        }
+        let trinco = so_um().unwrap();
+        std::fs::write(prontos.join(A_MEIO), "").unwrap();
+        let outro = { let p = p.clone(); std::thread::spawn(move || acabar_o_que_ficou_a_meio(&p)) };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        for f in ["A.hnfoto", "A.json"] {
+            por_no_lugar(&prontos.join(f), &p.join(f)).unwrap();
+        }
+        tirar_a_marca(&prontos);
+        drop(trinco);
+        outro.join().unwrap();
+        assert_eq!(conteudo(p.join("A.hnfoto")), "dois");
+    }
+
+    #[test]
     fn uma_copia_vazia_nao_se_poe_por_cima_de_nada() {
         let r = Raiz::nova();
         let (p, prontos) = (r.modelos(), r.modelos().join(".a-mudar-x"));
@@ -672,6 +710,8 @@ mod testes {
         let nova = nova_versao(&r.modelos(), &c, Path::new(&copia.caminho), &json!({"nome": "A", "versao": 2, "subido": {"fileId": "d1"}})).unwrap();
         assert!(nova.dados.get("subido").is_none());
         assert_eq!(nova.dados["equipa"]["id"], "x");
+        assert_eq!(nova.dados["subidoAntes"], "d1", "não se sabe se este chegou ao Hub: tem de se perguntar");
+        assert!(duplicar(&r.modelos(), &c, "Outra", &nova.dados).unwrap().dados.get("subidoAntes").is_none());
     }
 
     #[test]

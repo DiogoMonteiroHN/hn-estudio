@@ -81,7 +81,9 @@ export const mesaDaFoto: Mesa = {
     const agora = vistoDe(sitio.irmas, sitio.i) ?? [0, 0, d.largura, d.altura];
     // A moldura não se adivinha pelo que se vê, que muda com cada imagem. Se na Foto se mexeu nela, vale o que lá ficou.
     const naoMexida = lugar?.ficou.every((v, i) => Math.abs(v - agora[i]) <= 1);
-    const moldura = lugar && naoMexida ? lugar.moldura : agora;
+    // Um fundo sem moldura enche a folha: o que a antiga tinha para fora dela não é tamanho a que a nova tenha de chegar.
+    const fundo = velha.mascara === null && !velha.mascaraVectorial && !velha.recortada && encheAFolha(agora, d);
+    const moldura = fundo ? [0, 0, d.largura, d.altura] as const : lugar && naoMexida ? lugar.moldura : agora;
     const [x, y, l, a] = moldura;
     // Solta-se só para pôr a nova; as trancas voltam no fim, quando a antiga já saiu.
     const { antes, depois } = soltar(d, id);
@@ -93,7 +95,7 @@ export const mesaDaFoto: Mesa = {
     const temMascara = velha.mascara !== null;
     const naFolha = x < d.largura && y < d.altura && x + l > 0 && y + a > 0; // fora dela não há o que seleccionar
     // Sem nada que esconda o que sobra, a imagem cabe. Um fundo enche sempre: o que sobra dele fica fora da folha.
-    const aSolta = !velha.mascaraVectorial && !velha.recortada && (temMascara ? !velha.visto : !naFolha) && !encheAFolha(moldura, d);
+    const aSolta = !velha.mascaraVectorial && !velha.recortada && (temMascara ? !velha.visto : !naFolha) && !encheAFolha([x, y, l, a], d);
     const s = (aSolta ? Math.min : Math.max)(l / nl, a / na);
     const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
     const de = { layer: id, to: nova.id };
@@ -102,7 +104,7 @@ export const mesaDaFoto: Mesa = {
       ...(velha.filtros?.length ? [{ id: "layer.smartFilter.transfer", params: { from: id, to: nova.id, copy: true } }] : []),
       ...(temMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
       ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
-      ...(temMascara || velha.mascaraVectorial || velha.recortada || !naFolha ? [] : [
+      ...(temMascara || velha.mascaraVectorial || velha.recortada || !naFolha || fundo ? [] : [
         { id: "select.rect", params: { x: Math.round(x), y: Math.round(y), width: Math.round(l), height: Math.round(a) } },
         { id: "layer.layerMask.revealSelection", params: { layer: nova.id } },
       ]),
@@ -112,8 +114,8 @@ export const mesaDaFoto: Mesa = {
       ...depois,
     ]);
     const novo = onde(fim.camadas, nova.id);
-    const ficou = (novo && vistoDe(novo.irmas, novo.i)) ?? moldura;
-    return { ...visto(fim), nova: nova.id, lugar: { moldura, ficou } };
+    const ficou = (novo && vistoDe(novo.irmas, novo.i)) ?? [x, y, l, a];
+    return { ...visto(fim), nova: nova.id, lugar: { moldura: [x, y, l, a], ficou } };
   },
   async mostrar(id) {
     // Esconde-a ela própria, um grupo em que está, ou a forma que a recorta.

@@ -175,6 +175,19 @@ async fn registado_no_hub_e_por_arrumar_aqui_nao_se_regista_duas_vezes() {
 }
 
 #[tokio::test]
+async fn uma_versao_nova_depois_de_se_perder_a_resposta_fica_na_mesma_linha() {
+    let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "um", json!({}));
+    assert!(partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.is_err());
+    // Em vez de repetir, guardou-se a versão 2: o ficheiro que subiu fica por confirmar.
+    let m = p.modelo("Story", "dois", json!({ "versao": 2, "subidoAntes": "drive1" }));
+    partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
+    let linhas = f.linhas.lock().unwrap().clone();
+    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+}
+
+#[tokio::test]
 async fn se_so_a_resposta_do_hub_se_perder_nao_ha_duas_linhas_nem_culpa_de_outra_pessoa() {
     let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
     let p = Pasta::nova();

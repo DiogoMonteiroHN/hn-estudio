@@ -1324,15 +1324,40 @@ funcao("abrir no editor a meio de trocar os ficheiros espera, e abre já o novo"
   for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "19,90 €", t.dados.conjunto.medida);
 });
 
+/** Um post com uma fotografia deitada de fundo, que passa dos dois lados da folha. */
+const comFundoDeitado = (ferramenta) => async (pc) => {
+  if (ferramenta === "foto") return mexer(await trabalhoDaFoto(pc), "foto", async (f) => {
+    const id = (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id;
+    const l = (await f("edit.transform", { layer: id, scaleX: 400, scaleY: 400 })).camadas.find((c) => c.id === id).limites;
+    await f("edit.transform", { layers: [id], matrix: [1, 0, 0, 1, 540 - l[0] - l[2] / 2, 675 - l[1] - l[3] / 2] });
+  });
+  await trabalhoDoVetor(pc);
+  await mexer(path.join(pc.pasta, "Vetor", "Desenho.hnvetor"), "vetor", async (f, m) => f("object.transform", { ids: [(await m.pedir({ pedido: "partes" })).v.partes.find((x) => x.nome === "Retrato").id], matrix: [4, 0, 0, 4, 540 - 4 * 540, 675 - 4 * 720] }));
+};
+for (const [ferramenta, original] of [["foto", "Cartaz"], ["vetor", "Desenho"]]) funcao(`${ferramenta === "foto" ? "Foto" : "Vetor"}: um fundo trocado enche a folha, e não o que o antigo tinha para fora dela`, async (p, pc) => {
+  await guardarModelo(p, original, { nome: "De fundo" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "De fundo", ["Post", "Quadrado"], "Fundos");
+  await guardado(p);
+  for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Trocar: Retrato" }).click(); await guardado(p); }
+  assert.deepEqual(await p.getByRole("alert").allTextContents(), []);
+  for (const [m, l, a] of [["post", 1080, 1350], ["quadrado", 1080, 1080]]) {
+    const c = daMedida(pc, m, ferramenta);
+    const v = ferramenta === "foto" ? (await camadas(c)).camadas.find((x) => x.nome === "Retrato").limites : (await partesDoVetor(c)).partes.find((x) => x.nome === "Retrato").limites;
+    assert.ok(Math.abs(v[2] - Math.max(l, a * 4 / 3)) < 3 && Math.abs(v[3] - Math.max(a, l * 3 / 4)) < 3, `${m}: ${v}`);
+  }
+}, { antes: comFundoDeitado(ferramenta) });
+
 funcao("Vetor: uma fotografia inclinada não se troca, e diz-se", async (p, pc) => {
   await guardarModelo(p, "Desenho", { nome: "Inclinada" });
   await botao(p, "Guardar modelo").click();
   await comecar(p, "Inclinada", ["Post", "Quadrado"], "De lado");
   await guardado(p);
-  const eram = noConjunto(pc).map((t) => readFileSync(t.caminho));
+  const eram = noConjunto(pc, "vetor").map((t) => readFileSync(t.caminho));
+  assert.equal(eram.length, 2);
   await p.getByRole("button", { name: "Trocar: Retrato" }).click();
   await ha(p, "está inclinada ou deformada");
-  assert.ok(noConjunto(pc).every((t, i) => readFileSync(t.caminho).equals(eram[i])), "mudou uma medida");
+  assert.ok(noConjunto(pc, "vetor").every((t, i) => readFileSync(t.caminho).equals(eram[i])), "mudou uma medida");
 }, { antes: async (pc) => {
   await trabalhoDoVetor(pc);
   await mexer(path.join(pc.pasta, "Vetor", "Desenho.hnvetor"), "vetor", async (f, m) => f("object.rotate", { ids: [(await m.pedir({ pedido: "partes" })).v.partes.find((x) => x.nome === "Retrato").id], angle: 15 }));

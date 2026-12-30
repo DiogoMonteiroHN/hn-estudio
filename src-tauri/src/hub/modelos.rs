@@ -130,7 +130,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "origem"] {
+        for k in ["equipa", "por", "subido", "subidoAntes", "origem"] {
             o.remove(k);
         }
     }
@@ -283,6 +283,19 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     }
     let marcas: Vec<Marca> = descargas::ler(hub, &format!("marketing_marcas?select=nome&activa=is.true&codigo=eq.{marca}")).await?;
     let Some(pasta_da_marca) = marcas.into_iter().next() else { return Err(Erro::novo("sem_marca", marca)) };
+
+    // Uma versão anterior subiu e a resposta perdeu-se: se afinal ficou registada, esta é a versão nova dessa linha.
+    if let Some(antes) = dados["subidoAntes"].as_str().map(str::to_owned) {
+        id_do_drive(&antes)?;
+        let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,nome&drive_file_id=eq.{antes}&seccao=eq.modelos&retirado_em=is.null")).await?;
+        if let Some(l) = la.first() {
+            dados["equipa"] = json!({ "id": l["id"], "ficheiro": antes, "nome": l["nome"] });
+        }
+        if let Some(o) = dados.as_object_mut() {
+            o.remove("subidoAntes");
+        }
+        trabalhos::escrever_dados(&modelo, &dados)?;
+    }
 
     let ficheiro_original = format!("{}.{EXTENSAO}", modelo.file_stem().unwrap_or_default().to_string_lossy());
     // Já tinha subido e só falhou o registo: não sobe outra vez.

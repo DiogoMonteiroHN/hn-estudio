@@ -85,7 +85,9 @@ export const mesaDoVetor: Mesa = {
     const velha = v.partes.find((p) => p.id === id);
     if (!velha?.imagem || !velha.limites) throw paraErro({ codigo: "sem_camada", detalhe: "" });
     if (velha.imagemInclinada) throw paraErro({ codigo: "imagem_inclinada", detalhe: velha.nome });
-    const [x, y, l, a] = velha.limites;
+    // Um fundo sem moldura enche a folha: o que a antiga tinha para fora dela não é tamanho a que a nova tenha de chegar.
+    const fundo = velha.imagem === velha.id && encheAFolha(velha.limites, v);
+    const [x, y, l, a] = fundo ? [0, 0, v.largura, v.altura] : velha.limites;
     const nova = await comTudoSolto(v, async () => {
       // A nova entra sem nada do que a antiga tinha: fica uma cópia para lhe passar a opacidade, a mistura, os efeitos e a máscara.
       const { ids: [copia] } = await fazer<{ ids: number[] }>("edit.duplicate", { ids: [velha.imagem] });
@@ -102,7 +104,7 @@ export const mesaDoVetor: Mesa = {
       await pedir({ pedido: "herdar", de: copia, para: posta.imagem });
       // Já estava numa moldura: é a mesma, com outra imagem dentro.
       if (posta.imagem !== posta.id) return posta.id;
-      if (Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5) return posta.id;
+      if (fundo || Math.abs(il * s - l) < 0.5 && Math.abs(ia * s - a) < 0.5) return posta.id;
       const moldura = await fazer<{ id: number }>("shape.rectangle", { x: v.x + x, y: v.y + y, width: l, height: a, parent: velha.pai, align: false });
       await fazer("select.set", { ids: [posta.imagem, moldura.id] });
       const grupo = await fazer<{ id: number }>("object.clippingMask.make");
