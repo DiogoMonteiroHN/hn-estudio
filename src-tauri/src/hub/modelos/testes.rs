@@ -193,7 +193,7 @@ async fn se_so_a_resposta_do_hub_se_perder_nao_ha_duas_linhas_nem_culpa_de_outra
 }
 
 #[tokio::test]
-async fn um_que_ja_la_esteve_acaba_de_se_arrumar_mas_uma_falha_do_hub_nunca_passa_por_partilhado() {
+async fn so_se_diz_partilhado_quando_o_hub_tem_mesmo_o_que_se_pediu() {
     let (hub, f) = hub_a_fingir(AFingir::default()).await;
     let p = Pasta::nova();
     let a_meio = |ficheiro: &str| json!({ "equipa": { "id": LINHA, "ficheiro": ficheiro }, "subido": { "fileId": "drive1", "fileName": "m.hnmod", "fileUrl": "https://exemplo.pt/m", "mimeType": "x", "size": "1" } });
@@ -202,11 +202,17 @@ async fn um_que_ja_la_esteve_acaba_de_se_arrumar_mas_uma_falha_do_hub_nunca_pass
     *f.falha_a_gravar.lock().unwrap() = 1;
     let m = p.modelo("Novo", "documento", a_meio("drive1"));
     assert_eq!(partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap_err().codigo, "hub");
-    // Alguém pôs uma versão mais nova por cima: esta já lá esteve, e aqui só falta sair de «por partilhar».
+    // Alguém pôs uma versão mais nova por cima: diz-se, e o modelo continua nos da pessoa.
     f.linhas.lock().unwrap()[0]["drive_file_id"] = json!("drive7");
-    partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap();
-    assert!(!m.exists());
-    assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "drive7");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
+    assert!(m.exists());
+    // A linha já tem este ficheiro e a ficha daqui não sabe: acaba, com a frase corrigida.
+    f.linhas.lock().unwrap()[0]["drive_file_id"] = json!("drive1");
+    let v2 = p.modelo("Dois", "documento", a_meio("drive0"));
+    partilhar(&hub, None, "s", v2.clone(), Some("Workshop"), p.equipa()).await.unwrap();
+    assert!(!v2.exists());
+    assert_eq!(f.linhas.lock().unwrap()[0]["uso"], "Workshop");
+    f.linhas.lock().unwrap()[0]["drive_file_id"] = json!("drive7");
     // Retirado por alguém: não se diz que está partilhado, e o ficheiro fica nos da pessoa.
     let m = p.modelo("Retirado", "documento", a_meio("drive1"));
     f.linhas.lock().unwrap()[0]["retirado_em"] = json!("2026-01-01");

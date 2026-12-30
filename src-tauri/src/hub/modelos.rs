@@ -300,13 +300,12 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     match da_equipa {
         // Uma versão nova de um que a equipa já tem, ou este mesmo, que o Hub já tem e só faltou arrumar aqui: a mesma linha.
         (Some(id), Some(ficheiro)) => {
-            let r = alterar(hub, &id, &ficheiro, corpo).await;
-            // Este já lá tinha chegado, e entretanto alguém pôs outro por cima: aqui só falta arrumar. Se o retiraram, fica onde
-            // está: na pasta da equipa ninguém o via.
-            let ja_la_esteve = ficheiro == no_drive.file_id && r.as_ref().is_err_and(|e| e.codigo == "mudou_no_hub");
-            if !ja_la_esteve {
-                r?;
-            }
+            // Primeiro vê-se o que lá está: este pode já ter chegado da outra vez, com o nome ou a frase por corrigir. Se está outro,
+            // é de outra pessoa: não se escreve por cima, e o modelo fica nos da própria, onde se vê.
+            validar_id(&id).map_err(|e| Erro::novo("pedido_invalido", e))?;
+            let la: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id&id=eq.{id}&seccao=eq.modelos&retirado_em=is.null")).await?;
+            let ja_chegou = la.first().is_some_and(|l| l["drive_file_id"] == no_drive.file_id);
+            alterar(hub, &id, if ja_chegou { &no_drive.file_id } else { &ficheiro }, corpo).await?;
             dados["equipa"]["ficheiro"] = json!(no_drive.file_id);
         }
         _ => {

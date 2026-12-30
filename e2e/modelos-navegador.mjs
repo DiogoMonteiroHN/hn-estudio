@@ -643,6 +643,18 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   await guardado(p);
   const depois = pc.ler(t.caminho).dados;
   assert.equal(depois.entrega?.quando, "2026-01-05T10:00:00Z", "perdeu-se a nota da entrega");
+  // Só uma medida falha: a outra volta ao que era, e não ficam diferentes.
+  const gravar = pc.COMANDOS.modelos_gravar;
+  const titulos = async () => { const v = []; for (const x of noConjunto(pc)) v.push(JSON.stringify((await camadas(x.caminho)).camadas).includes("Depois de entregar")); return v; };
+  let gravadas = 0;
+  pc.COMANDOS.modelos_gravar = (a) => { if (a.dados.conjunto.medida === "post") throw { codigo: "outro", detalhe: "ficheiro preso" }; gravadas++; return gravar(a); };
+  await p.getByLabel("Título").fill("Só numa");
+  await ha(p, "Não consegui: ficheiro preso");
+  await p.waitForTimeout(300);
+  assert.equal(gravadas, 2, "o story grava-se e volta atrás");
+  assert.deepEqual(await titulos(), [true, true]);
+  await botao(p, "Largar a mudança").click();
+  await guardado(p);
   pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
   // Sem sair do campo: grava-se sozinho, falha, e o primeiro carregar no botão chega.
   await p.getByLabel("Título").fill("Não se grava");

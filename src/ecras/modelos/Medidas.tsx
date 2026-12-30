@@ -77,8 +77,8 @@ function UmConjunto() {
             const diferente = v.some((x) => (p.tipo === "texto" ? x.texto !== v[0].texto : p.tipo === "cor" && x.cor !== v[0].cor));
             return (
               <div key={n} className="modelos-campo">
-                {p.tipo === "texto" && <Texto nome={p.nome} valor={v[0].texto ?? ""} onMudar={(s) => mudarEmTodas(n, (m, q) => m.mudarTexto(q.id, s))} />}
-                {p.tipo === "cor" && <Cor nome={p.nome} valor={v[0].cor ?? "#FFFFFF"} daMarca={cores} onMudar={(c) => mudarEmTodas(n, (m, q) => m.mudarCor(q.id, c))} />}
+                {p.tipo === "texto" && <Texto nome={p.nome} valor={v[0].texto ?? ""} onMudar={(s) => mudarEmTodas(n, (m, q) => m.mudarTexto(q.id, s), (m, q, era) => m.mudarTexto(q.id, era.texto ?? ""))} />}
+                {p.tipo === "cor" && <Cor nome={p.nome} valor={v[0].cor ?? "#FFFFFF"} daMarca={cores} onMudar={(c) => mudarEmTodas(n, (m, q) => m.mudarCor(q.id, c), (m, q, era) => m.mudarCor(q.id, era.cor ?? "#FFFFFF"))} />}
                 {p.tipo === "imagem" && <Imagem nome={p.nome} disabled={e.aFazer} onMudar={(c) => void mudarEmTodas(n, (m, q) => m.trocarImagem(q.id, c))} />}
                 {diferente && <span className="mut pequeno">{t("md.v.diferente")}</span>}
               </div>
