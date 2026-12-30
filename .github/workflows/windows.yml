@@ -157,7 +157,7 @@ jobs:
           New-Item -ItemType Directory -Force $modelos, "$env:APPDATA/$env:IDENTIFICADOR" | Out-Null
           New-Item -ItemType Junction -Path "$env:APPDATA/$env:IDENTIFICADOR/modelos" -Target $modelos | Out-Null
       - name: Testes · percorrer os ecrãs (claro e escuro) e importar → corte → exportar
-        timeout-minutes: 15
+        timeout-minutes: 25
         working-directory: e2e
         env:
           HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe

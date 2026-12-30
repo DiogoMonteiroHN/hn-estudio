@@ -19,17 +19,22 @@ function naFila<T>(f: () => Promise<T>): Promise<T> {
   return r;
 }
 
-interface WebView2 { addEventListener(t: "sharedbufferreceived", f: (e: { getBuffer(): ArrayBuffer }) => void, o?: { once: boolean }): void }
+interface AvisoDaMemoria { getBuffer(): ArrayBuffer; additionalData?: { de?: string } }
+interface WebView2 { addEventListener(t: "sharedbufferreceived", f: (e: AvisoDaMemoria) => void): void; removeEventListener(t: "sharedbufferreceived", f: (e: AvisoDaMemoria) => void): void }
 let memoria: Promise<ArrayBuffer | null> | null = null;
 /** No Windows, a memória por onde passam as telas (src-tauri/src/vetor/partilha.rs). Pede-se uma vez; sem ela, vêm na resposta. */
 export const memoriaPartilhada = () =>
   (memoria ??= new Promise((ok) => {
-    const sem = (porque: unknown) => { if (window.__hnTeste) window.__hnTeste.vetorSemMemoria = String(porque); ok(null); };
     const w = (window as { chrome?: { webview?: WebView2 } }).chrome?.webview;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    // A Foto recebe a memória dela pelo mesmo aviso: só serve a que diz ser do Vetor.
+    const ouvir = (e: AvisoDaMemoria) => { if (e.additionalData?.de === "vetor") { largar(); ok(e.getBuffer()); } };
+    const largar = () => { clearTimeout(espera); w?.removeEventListener("sharedbufferreceived", ouvir); };
+    const sem = (porque: unknown) => { largar(); if (window.__hnTeste) window.__hnTeste.vetorSemMemoria = String(porque); ok(null); };
     if (!w?.addEventListener) return sem("não é o WebView2");
-    const espera = setTimeout(() => sem("a página não a recebeu em 6 segundos"), 6000);
-    w.addEventListener("sharedbufferreceived", (e) => { clearTimeout(espera); ok(e.getBuffer()); }, { once: true });
-    invoke("vetor_partilhar").catch((e) => { clearTimeout(espera); sem(e); });
+    espera = setTimeout(() => sem("a página não a recebeu em 6 segundos"), 6000);
+    w.addEventListener("sharedbufferreceived", ouvir);
+    invoke("vetor_partilhar").catch(sem);
   }));
 
 /** Quatro bytes com o tamanho do JSON, o JSON, e a tela em RGBA, se não veio pela memória partilhada. */

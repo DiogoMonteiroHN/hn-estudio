@@ -22,6 +22,7 @@ pub mod grande;
 pub mod guardado;
 pub mod ia;
 pub mod marca;
+pub mod marcas;
 pub mod placas;
 pub mod sessao;
 pub mod teste;

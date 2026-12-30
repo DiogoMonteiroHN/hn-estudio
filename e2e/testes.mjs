@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { remote } from "webdriverio";
 import { envatoAFingir, testarEnvato } from "./envato.mjs";
 import { gerarFotografia, testarFoto } from "./foto.mjs";
+import { testarJunto } from "./junto.mjs";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURAS = path.join(aqui, "capturas");
@@ -30,6 +31,7 @@ const ECRAS = [
   { id: "hoje", cliques: ["O meu trabalho"], titulo: "O meu trabalho", tambem: "Entrar com a conta do Hub" },
   { id: "filmar", cliques: ["Voltar ao Estúdio", "Filmar"], titulo: "Filmar", tambem: "Telemóvel do Davi" },
   { id: "definicoes", cliques: ["Voltar ao Estúdio", "Definições"], titulo: "Definições", tambem: "Ligação ao Hub" },
+  { id: "marcas", cliques: ["Voltar ao Estúdio", "Marcas"], titulo: "Marcas", tambem: "Entrar com a conta do Hub" },
   { id: "pecas", cliques: ["Voltar ao Estúdio", "Vídeo"], titulo: "Peças", tambem: "Entrar com a conta do Hub" },
   { id: "montar", cliques: ["Montar"], titulo: "Começar uma peça", tambem: "Fazer só uma capa" },
   { id: "entregar", cliques: ["Entregar"], titulo: "Entregar", tambem: "Fazer a capa" },
@@ -63,7 +65,7 @@ function previstos() {
     nomes.push(...ECRAS.map((e) => `${tema} · ${e.id}`));
     for (const s of SEPARADORES) for (const modo of ["Profissional", "Simples"]) nomes.push(`${tema} · montar · ${s.nome} · ${modo}`);
   }
-  for (const f of ["testes.mjs", "envato.mjs", "foto.mjs"]) {
+  for (const f of ["testes.mjs", "envato.mjs", "foto.mjs", "junto.mjs"]) {
     const codigo = readFileSync(path.join(aqui, f), "utf8");
     nomes.push(...[...codigo.matchAll(/\bpasso\("([^"]+)"/g)].map((m) => `corte · ${m[1]}`), ...[...codigo.matchAll(/const nome\s=\s"([^"]+)"/g)].map((m) => m[1]));
   }
@@ -2220,6 +2222,7 @@ async function main() {
     }
 
     await testarFoto(browser, erros, { capturas: CAPTURAS, exportar: pastaExportar, fotografia: process.env.HN_TESTE_FOTO, passar, falhar });
+    await testarJunto(browser, erros, { capturas: CAPTURAS, passar, falhar });
 
     // Capa com um vídeo de verdade (gerado): o fotograma tem de chegar ao canvas.
     const video = gerarVideo();

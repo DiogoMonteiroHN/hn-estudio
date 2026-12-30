@@ -3,6 +3,7 @@
 // O que ainda não passou para aqui conta-se com `node scripts/textos-por-traduzir.mjs`.
 
 import { daFoto } from "./textos-foto.ts";
+import { dasMarcas } from "./textos-marcas.ts"; // Marcas
 import { VETOR } from "./vetor.gerado.ts";
 
 /** Uma coluna da tabela dos textos do Vetor, que vêm com as cinco línguas lado a lado. */
@@ -10,6 +11,7 @@ const doVetor = (i: 0 | 1 | 2 | 3 | 4) => Object.fromEntries(Object.entries(VETO
 
 export const PT = {
   ...doVetor(0),
+  ...dasMarcas(0),
   "estudio": "Estúdio",
   "voltar": "Voltar ao Estúdio",
   "em_breve": "Em breve",
@@ -327,6 +329,7 @@ export type Textos = Record<Chave, string>;
 
 const EN: Textos = {
   ...doVetor(1),
+  ...dasMarcas(1),
   "estudio": "Studio",
   "voltar": "Back to Studio",
   "em_breve": "Coming soon",
@@ -635,6 +638,7 @@ const EN: Textos = {
 
 const FR: Textos = {
   ...doVetor(2),
+  ...dasMarcas(2),
   "estudio": "Studio",
   "voltar": "Retour au Studio",
   "em_breve": "Bientôt",
@@ -943,6 +947,7 @@ const FR: Textos = {
 
 const IT: Textos = {
   ...doVetor(3),
+  ...dasMarcas(3),
   "estudio": "Studio",
   "voltar": "Torna allo Studio",
   "em_breve": "In arrivo",
@@ -1251,6 +1256,7 @@ const IT: Textos = {
 
 const ES: Textos = {
   ...doVetor(4),
+  ...dasMarcas(4),
   "estudio": "Estudio",
   "voltar": "Volver al Estudio",
   "em_breve": "Próximamente",

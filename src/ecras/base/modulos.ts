@@ -3,7 +3,7 @@
 import type { Chave } from "../../lingua/textos";
 import type { NomeIcone } from "./Icone";
 
-export type Modulo = "foto" | "vetor" | "video" | "filmar" | "trabalho" | "definicoes";
+export type Modulo = "foto" | "vetor" | "video" | "filmar" | "trabalho" | "marcas" | "definicoes";
 /** Os itens da barra de um módulo com mais de um ecrã. */
 export interface ItemDaBarra {
   ecra: string;
@@ -21,7 +21,7 @@ export const MODULOS: { id: string; nome: Chave; icone: NomeIcone; abre?: string
   { id: "trabalho", nome: "m.trabalho", icone: "hoje", abre: "hoje", cor: "info" },
   { id: "modelos", nome: "m.modelos", icone: "modelos", cor: "info" },
   { id: "biblioteca", nome: "m.biblioteca", icone: "biblioteca", cor: "info" },
-  { id: "marcas", nome: "m.marcas", icone: "marcas", cor: "info" },
+  { id: "marcas", nome: "m.marcas", icone: "marcas", abre: "marcas", cor: "info" },
   { id: "definicoes", nome: "m.definicoes", icone: "definicoes", abre: "definicoes", cor: "neutra" },
 ];
 
@@ -40,6 +40,7 @@ export const BARRAS: Record<Modulo, ItemDaBarra[]> = {
   ],
   filmar: [],
   trabalho: [],
+  marcas: [],
   definicoes: [],
 };
 
@@ -49,6 +50,7 @@ export const ONDE: Record<string, { modulo: Modulo | null; aEditar?: boolean }> 
   hoje: { modulo: "trabalho" },
   filmar: { modulo: "filmar" },
   definicoes: { modulo: "definicoes" },
+  marcas: { modulo: "marcas" },
   pecas: { modulo: "video" },
   montar: { modulo: "video", aEditar: true },
   destino: { modulo: "video", aEditar: true },

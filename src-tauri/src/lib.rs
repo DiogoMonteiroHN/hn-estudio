@@ -240,6 +240,12 @@ pub fn run() {
             hub::hub_marcas,
             hub::hub_placas,
             hub::hub_marca_ficheiro,
+            // Marcas
+            hub::marcas::hub_marcas_lista,
+            hub::marcas::hub_marcas_ficha,
+            hub::marcas::hub_marcas_amostra,
+            hub::marcas::hub_marcas_descarregar,
+            hub::marcas::hub_marcas_parar,
             hub::hub_projecto_situacao,
             hub::hub_projecto_enviar,
             hub::hub_projecto_trazer,

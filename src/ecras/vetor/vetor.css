@@ -45,16 +45,16 @@
 .vetor-corpo .botao { min-height: 30px; padding: 0 10px; font-size: 12px; }
 .vetor-corpo .foto-campo { grid-template-columns: 96px minmax(0, 1fr); }
 .vetor-numero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; font-size: 12px; min-width: 0; }
-.vetor-numero input, .vetor-hex, .vetor-escrito, .vetor-escrever-cor select, .vetor-juntar, .foto-opcoes select { min-width: 0; width: 100%; min-height: 30px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+.vetor-numero input, .vetor-hex, .vetor-escrito, .vetor-escrever-cor select, .vetor-juntar, .vetor .foto-opcoes select { min-width: 0; width: 100%; min-height: 30px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
 .vetor-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; align-items: end; }
 .vetor-dois .vetor-numero { grid-template-columns: minmax(0, 1fr) auto; }
 .vetor-dois .vetor-numero > span:first-child { grid-column: 1 / -1; color: var(--mut); }
 .vetor-valores { display: flex; flex-direction: column; gap: 10px; }
 .vetor-valores .vetor-numero { grid-template-columns: 170px 110px auto; justify-content: start; }
-.foto-opcoes .vetor-numero input { width: 62px; }
-.foto-opcoes .foto-campo { display: flex; }
-.foto-opcoes .foto-campo select { width: auto; max-width: 170px; }
-.foto-opcoes.foto-opcoes { max-height: 124px; overflow-y: auto; }
+.vetor .foto-opcoes .vetor-numero input { width: 62px; }
+.vetor .foto-opcoes .foto-campo { display: flex; }
+.vetor .foto-opcoes .foto-campo select { width: auto; max-width: 170px; }
+.vetor .foto-opcoes { max-height: 124px; overflow-y: auto; }
 .vetor-transformar { display: flex; gap: 12px; }
 .vetor-ref { display: grid; grid-template-columns: repeat(3, 14px); gap: 5px; align-content: center; }
 .vetor-ref button { width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-campo); border-radius: 4px; background: var(--input); }
@@ -116,4 +116,4 @@
 
 /* Fora da folha, o «A trabalhar» com o «Parar» fica na linha onde está. */
 .vetor-a-abrir { display: flex; align-items: center; gap: 12px; }
-.vetor-a-abrir .foto-demora, dialog .foto-demora { position: static; transform: none; width: fit-content; }
+.vetor-a-abrir .foto-demora, .vetor dialog .foto-demora { position: static; transform: none; width: fit-content; }

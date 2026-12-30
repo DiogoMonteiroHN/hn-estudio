@@ -724,3 +724,39 @@ está no computador só se escreve depois de lhe mudar a letra.
 
 **Onde está:** o ecrã em `src/ecras/vetor/`, a ponte em `src-tauri/src/vetor/` e `src-tauri/src/motores/` (comum à Foto), o motor em
 `motor-vetor/`. Os trabalhos ficam em `Documentos/HN Estúdio/Vetor`.
+
+## Módulo Marcas (29/12/2026)
+
+Uma linha por função. **Resultado:** `passou` = usada no ecrã, no Chromium, com um Hub, um Drive e marcas inventados, e o resultado
+conferido (`node e2e/marcas-navegador.mjs`); `testes` = a parte do computador contra um Hub e um Drive a fingir
+(`cargo test --lib hub::marca`). A descarga foi
+ainda corrida uma vez, em Linux, contra o Drive verdadeiro, com um ficheiro de cada formato que lá há. No Windows (corrida #237) passaram os `testes`
+e abriu-se o módulo em claro e escuro, sem entrar no Hub. **Ninguém o usou ainda com uma conta no Hub verdadeiro.**
+
+| Função | Resultado |
+|---|---|
+| Abrir as Marcas a partir do Início; entrar com a conta do Hub; entrar outra vez quando a sessão acaba | passou |
+| Lista das marcas, com contas, cores, secções e licenças; procurar uma marca | passou, testes |
+| Sem ligação, sem permissão, erro do Hub, sem marcas, marca que saiu do Hub, marca sem ficheiros: cada um com a sua frase | passou, testes |
+| Ler outra vez do Hub; uma falha não apaga o que se via | passou |
+| Copiar HEX, RGB, CMYK e Pantone; o que falta diz «Por preencher no Hub»; copiar as cores todas | passou |
+| Miniaturas com a transparência, sobre xadrez, claro ou escuro; miniatura que falha, com o motivo | passou, testes |
+| Amostra das letras com o texto que se escrever | passou |
+| Filtrar por secção e formato, procurar, limpar os filtros | passou |
+| Tom de voz: ler e copiar | passou |
+| Licenças: válida, a acabar em 30 dias, passou, sem data, falta; ver ou copiar a ligação | passou |
+| Registo que é só uma ligação: copiar | passou |
+| Abrir no Hub e ver no Drive | endereço conferido; abrir o navegador não testado |
+| Descarregar um, vários ou a marca toda, com as licenças por confirmar ditas antes | passou, testes |
+| Escolher a pasta na janela do Windows | não testado |
+| Ficheiros que já existem: outro nome, deixar, substituir ou cancelar | passou, testes |
+| Andamento, parar, descarregar os que faltam, continuar noutro módulo | passou, testes |
+| Falha a meio, disco cheio, limite do Drive, ficheiro não partilhado | passou, testes |
+| Abrir a pasta | passou até ao pedido; o Explorador não testado |
+| Limpar o que ficou a meio se o Estúdio se fechar durante uma descarga | testes |
+| Só com o teclado; foco preso na pergunta e devolvido ao sair; regras WCAG 2.1 AA com o axe | passou, com uma excepção em baixo |
+| Leitor de ecrã verdadeiro (Narrador, NVDA) | não testado |
+| Claro e escuro; cinco línguas a 1100 × 700 sem nada cortado | passou; as traduções não foram revistas por quem fala as línguas |
+
+- O branco sobre o cor-de-rosa dos botões principais tem 4,44 de contraste, e a regra pede 4,5. É o botão comum a todos os
+  módulos e não se mudou aqui.

@@ -84,7 +84,7 @@ pub fn formato_do_ficheiro(formato: Option<&str>, original: Option<&str>, mime: 
     .into()
 }
 
-fn validar_codigo(codigo: &str) -> Result<(), String> {
+pub(super) fn validar_codigo(codigo: &str) -> Result<(), String> {
     if !codigo.is_empty() && codigo.len() <= 64 && codigo.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
         Ok(())
     } else {
@@ -92,7 +92,7 @@ fn validar_codigo(codigo: &str) -> Result<(), String> {
     }
 }
 
-fn validar_id(id: &str) -> Result<(), String> {
+pub(super) fn validar_id(id: &str) -> Result<(), String> {
     if id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         Ok(())
     } else {
