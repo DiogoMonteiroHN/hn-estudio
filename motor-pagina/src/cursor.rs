@@ -43,6 +43,19 @@ impl Motor {
         true
     }
 
+    /// A letra que está à espera do que se escrever usa esta cor.
+    pub fn escolhida_usa(&self, cor: &str) -> bool {
+        self.vale() && self.escolhida.comandos.iter().any(|(_, p)| p["attrs"].as_object().is_some_and(|a| a.values().any(|v| v == cor)))
+    }
+
+    pub fn trocar_na_escolhida(&mut self, cor: &str, por: &str) {
+        for (_, p) in &mut self.escolhida.comandos {
+            for v in p.get_mut("attrs").and_then(Value::as_object_mut).into_iter().flat_map(|a| a.values_mut()).filter(|v| **v == cor) {
+                *v = Value::from(por);
+            }
+        }
+    }
+
     /// Põe no `letra` do estado o que está escolhido para o texto que vier.
     pub fn letra_escolhida(&self, texto: &mut Value) {
         if !self.vale() {

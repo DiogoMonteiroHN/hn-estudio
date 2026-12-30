@@ -570,10 +570,52 @@ fn uma_cor_em_uso_nao_se_apaga() {
     assert_eq!((cor(&m), doc(&m).swatch("Azul").is_some()), ("Verde".into(), false));
     fazer(&mut m, "edit.undo", json!({}));
     assert_eq!((cor(&m), doc(&m).swatch("Azul").is_some()), ("Azul".into(), true));
-    // Um degradê guarda a cor que mostra: não prende a amostra.
+    // Um degradê guarda a cor que mostra: não prende a amostra. Quando se troca, troca também nele.
     fazer(&mut m, "swatch.create", json!({"name": "Rosa", "color": "#e8604c"}));
     fazer(&mut m, "swatch.create", json!({"name": "D", "gradient": {"stops": [{"location": 0, "swatch": "Rosa"}, {"location": 100, "swatch": "[Black]"}]}}));
+    let degrade = |m: &Motor| json!(doc(m).swatch("D").unwrap().value).to_string();
+    assert!(degrade(&m).contains("Rosa"));
+    fazer(&mut m, "swatch.delete", json!({"name": "Rosa", "por": "Verde"}));
+    assert!(degrade(&m).contains("Verde") && !degrade(&m).contains("Rosa"));
+    fazer(&mut m, "edit.undo", json!({}));
     fazer(&mut m, "swatch.delete", json!({"name": "Rosa"}));
+    // Um tom da própria cor não a pode substituir.
+    m.sessao.edit(|d, _| {
+        let mut tom = d.swatch("Azul").unwrap().clone();
+        tom.name = "Tom".into();
+        tom.value = designcraft_color::SwatchValue::Tint { base: "Azul".into(), tint: 0.5 };
+        d.swatches.push(tom);
+        Ok(())
+    }).unwrap();
+    let r = m.responder(&json!({"pedido": "fazer", "id": "swatch.delete", "p": {"name": "Azul", "por": "Tom"}})).map(drop).map_err(|e| e.codigo);
+    assert_eq!(r, Err("pedido_invalido".into()));
+}
+
+#[test]
+fn trocar_uma_directa_nao_mexe_na_tinta_da_que_fica() {
+    let mut m = aberto();
+    for nome in ["Velha", "Nova"] {
+        fazer(&mut m, "swatch.create", json!({"name": nome, "spot": true, "color": {"c": 0, "m": 50, "y": 100, "k": 0}}));
+    }
+    fazer(&mut m, "ink.options", json!({"ink": "Velha", "toProcess": true}));
+    fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Nova"}));
+    assert!(doc(&m).inks.to_process.is_empty(), "{:?}", doc(&m).inks);
+}
+
+#[test]
+fn a_cor_a_espera_do_que_se_escrever_tambem_se_troca() {
+    let mut m = aberto();
+    for nome in ["Coral", "Areia"] {
+        fazer(&mut m, "swatch.create", json!({"name": nome, "color": "#e8604c"}));
+    }
+    ferramenta(&mut m, "type");
+    gesto(&mut m, &[e(40.0, 50.0), e(100.0, 100.0), e(260.0, 180.0)]);
+    fazer(&mut m, "type.char", json!({"attrs": {"fill": "Coral"}}));
+    let r = m.responder(&json!({"pedido": "fazer", "id": "swatch.delete", "p": {"name": "Coral"}})).map(drop).map_err(|e| e.codigo);
+    assert_eq!(r, Err("cor_em_uso".into()));
+    fazer(&mut m, "swatch.delete", json!({"name": "Coral", "por": "Areia"}));
+    pedir(&mut m, json!({"pedido": "texto", "texto": "a"}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "estado"}))["texto"]["letra"]["fill"], "Areia");
 }
 
 #[test]
@@ -615,11 +657,31 @@ fn a_letra_muda_em_todas_as_celulas_escolhidas() {
     let texto = serde_json::to_string(doc(&m)).unwrap();
     assert_eq!(texto.matches("\"size\":31.0").count(), 3, "as três células da linha, e mais nenhuma");
     assert!(m.sessao.active().unwrap().selection.cells.is_some());
-    // Ainda sem nada escrito, o negrito fica para quando se escrever; e volta atrás. A letra de partida já é negrita.
-    let estilo = |m: &mut Motor| pedir(m, json!({"pedido": "estado"}))["texto"]["letra"]["fontStyle"].clone();
-    assert_eq!(estilo(&mut m), "Bold");
+    // O negrito pega nas cheias e nas vazias, e cada uma parte da letra que tem: o itálico de uma não se perde.
+    let letras = |m: &Motor| -> Vec<String> {
+        let c = m.sessao.active().unwrap().selection.cells.unwrap();
+        let d = doc(m);
+        let t = d.story(c.story).unwrap().find_table(c.table).unwrap();
+        (0..3).map(|i| {
+            let st = &t.cell(0, i).unwrap().text;
+            d.styles.resolve_char(&d.styles.resolve_para(&st.paras[0]).1, &st.chars[0].format).font_style
+        }).collect()
+    };
+    assert_eq!(letras(&m), ["Bold", "Bold", "Bold"]);
     fazer(&mut m, "type.bold", json!({}));
-    assert_eq!(estilo(&mut m), "Regular");
+    assert_eq!(letras(&m), ["Regular", "Regular", "Regular"]);
+    // Uma cheia e em itálico no meio das vazias.
+    let c = m.sessao.active().unwrap().selection.cells.unwrap();
+    let guardada = m.sessao.active().unwrap().selection.clone();
+    m.sessao.edit(|d, _| {
+        let st = d.text_story_mut(c.story, Some(designcraft_doc::CellAddr { table: c.table, row: 0, col: 1 })).unwrap();
+        st.insert(0, "Preço");
+        st.format_chars(0.."Preço".len(), |f| f.over.font_style = Some("Italic".into()));
+        Ok(())
+    }).unwrap();
+    m.sessao.active_mut().unwrap().selection = guardada;
     fazer(&mut m, "type.bold", json!({}));
-    assert_eq!(estilo(&mut m), "Bold");
+    assert_eq!(letras(&m), ["Bold", "Bold Italic", "Bold"]);
+    fazer(&mut m, "edit.undo", json!({}));
+    assert_eq!(letras(&m), ["Regular", "Italic", "Regular"], "num passo só");
 }

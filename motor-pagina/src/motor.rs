@@ -20,6 +20,11 @@ use crate::vista::{Modo, Vista};
 /// Quanto anda um objecto com uma seta, em pontos: um quarto de milímetro. Com Shift, dez vezes mais.
 const PASSO: f64 = 72.0 / 25.4 / 4.0;
 
+/// Uma cor lisa, das que podem ficar no lugar de outra.
+pub fn cor_lisa(s: &designcraft_color::Swatch) -> bool {
+    matches!(s.value, designcraft_color::SwatchValue::Color { .. } | designcraft_color::SwatchValue::Paper { .. })
+}
+
 /// O que está na última tela mandada: enquanto for igual, não se desenha outra vez.
 struct Desenhado {
     doc: Arc<Document>,
@@ -273,6 +278,10 @@ impl Motor {
 
     /// Várias alterações que se desfazem num passo só. Se uma falhar, fica tudo como estava.
     fn num_passo<T>(&mut self, nome: &str, f: impl FnOnce(&mut Self) -> Result<T, Erro>) -> Result<T, Erro> {
+        // Um arrasto que não teve fim (o rato largado fora da janela) fecha-se primeiro, como em qualquer comando.
+        if self.sessao.active().is_some_and(|s| s.interaction.is_some()) {
+            self.sessao.commit_interaction()?;
+        }
         self.sessao.begin_interaction(nome)?;
         let r = f(self);
         match r {
@@ -289,17 +298,28 @@ impl Motor {
         let nome = texto(p, "name")?.to_string();
         let so_a_cor = json!({"name": nome});
         if let Some(por) = p["por"].as_str() {
-            if por == nome || self.sessao.active().is_none_or(|s| s.doc.swatch(por).is_none()) {
+            // Só por uma cor lisa: um tom desta cor ficaria a depender de si próprio, e um degradê não entra noutro.
+            if por == nome || !self.sessao.active().and_then(|s| s.doc.swatch(por)).is_some_and(cor_lisa) {
                 return Err(Erro::novo("pedido_invalido", por));
             }
-            return self.num_passo("Delete Swatch", |m| {
+            let r = self.num_passo("Delete Swatch", |m| {
                 m.sessao.edit(|d, _| {
-                    d.forget_gradient_stop_swatch(&nome);
+                    // As definições de tinta e os grupos são de cada cor: a que fica guarda os seus.
+                    let (tintas, grupos) = (d.inks.clone(), d.color_groups.clone());
                     d.rename_swatch_refs(&nome, por);
+                    (d.inks, d.color_groups) = (tintas, grupos);
+                    d.inks.to_process.retain(|n| *n != nome);
+                    d.inks.aliases.retain(|(a, b)| *a != nome && *b != nome);
+                    d.refresh_gradient_stops();
                     Ok(())
                 })?;
                 m.executar("swatch.delete", &so_a_cor)
-            });
+            })?;
+            self.trocar_na_escolhida(&nome, por);
+            return Ok(r);
+        }
+        if self.escolhida_usa(&nome) {
+            return Err(Erro::novo("cor_em_uso", nome));
         }
         if let Some(doc) = self.sessao.active().map(|s| &s.doc) {
             // O motor sabe seguir uma cor por todo o documento quando ela muda de nome: se o novo não aparece, ninguém a usa.
@@ -318,28 +338,59 @@ impl Motor {
         self.executar("swatch.delete", &so_a_cor)
     }
 
-    /// Um comando com células escolhidas. O negrito e o itálico do motor só pegam em letras que já lá estão: numa linha de
-    /// títulos ainda vazia muda-se a letra das células, para quando se escrever. O que nem assim pega, diz-se.
+    /// Um comando com células escolhidas. O negrito, o itálico e o estilo de letra do motor saltam as células vazias: numa
+    /// linha de títulos por escrever muda-se a letra delas, para quando se escrever. Cada célula parte da letra que tem.
     fn nas_celulas(&mut self, id: &str, p: &Value) -> Result<Value, Erro> {
-        let antes = self.sessao.active().map(|s| s.doc.clone());
-        let r = self.executar(id, p);
-        let mudou = self.sessao.active().map(|s| &s.doc) != antes.as_ref();
-        if mudou || !matches!(id, "type.bold" | "type.italic" | "style.character.apply") {
-            return r;
+        let Some((doc, escolha)) = self.sessao.active().and_then(|s| Some((s.doc.clone(), s.selection.cells?))) else { return self.executar(id, p) };
+        let Some(tabela) = doc.story(escolha.story).and_then(|x| x.find_table(escolha.table)) else { return self.executar(id, p) };
+        let casas = tabela.selected_owners(escolha.range);
+        let vazia = |&(r, c): &(usize, usize)| tabela.cell(r, c).is_some_and(|x| x.text.is_empty());
+        let vazias: Vec<(usize, usize)> = casas.iter().copied().filter(vazia).collect();
+        if vazias.is_empty() || !matches!(id, "type.bold" | "type.italic" | "style.character.apply") {
+            return self.executar(id, p);
         }
-        if id != "style.character.apply" {
-            let letra = self.estado()?["texto"]["letra"].clone();
-            let (familia, estilo) = (letra["fontFamily"].as_str().unwrap_or_default(), letra["fontStyle"].as_str().unwrap_or_default());
-            let db = designcraft_fonts::FontDb::global();
-            let (peso, inclinada) = db.traits_of(familia, estilo);
-            let negrito = id == "type.bold";
-            let ligar = p["on"].as_bool().unwrap_or(if negrito { peso < 650.0 } else { !inclinada });
-            let (b, i) = if negrito { (Some(ligar), None) } else { (None, Some(ligar)) };
-            if let Some(novo) = db.linked_style(familia, estilo, b, i).filter(|n| n != estilo) {
-                return self.executar("type.char", &json!({"attrs": {"fontStyle": novo}}));
+        let db = designcraft_fonts::FontDb::global().scoped(doc.font_scope);
+        let letra = |&(r, c): &(usize, usize)| {
+            let st = &tabela.cell(r, c)?.text;
+            let (_, base) = doc.styles.resolve_para(st.paras.first()?);
+            Some(doc.styles.resolve_char(&base, &st.chars.first()?.format))
+        };
+        let negrito = id == "type.bold";
+        // Liga ou desliga conforme a primeira célula, e para todas o mesmo.
+        let ligar = p["on"].as_bool().or_else(|| {
+            let l = letra(casas.first()?)?;
+            let (peso, inclinada) = db.traits_of(&l.font_family, &l.font_style);
+            Some(if negrito { peso < 650.0 } else { !inclinada })
+        }).unwrap_or(true);
+        let (b, i) = if negrito { (Some(ligar), None) } else { (None, Some(ligar)) };
+        let estilo = |casa: &(usize, usize)| letra(casa).and_then(|l| db.linked_style(&l.font_family, &l.font_style, b, i).filter(|n| *n != l.font_style));
+        let nome = p["name"].as_str();
+        let novas: Vec<_> = vazias.iter().map(|v| (*v, if nome.is_some() { None } else { estilo(v) })).collect();
+        self.num_passo("Character", |m| {
+            if vazias.len() < casas.len() || nome.is_some() {
+                let r = m.executar(id, &if nome.is_some() { p.clone() } else { json!({"on": ligar}) });
+                // «Nada a mudar» nas cheias não impede as vazias de mudar.
+                if r.is_err() && novas.iter().all(|(_, n)| n.is_none()) {
+                    return r;
+                }
             }
-        }
-        Err(Erro::novo("celulas_vazias", ""))
+            m.sessao.edit(|d, _| {
+                for ((row, col), novo) in novas {
+                    let casa = designcraft_doc::CellAddr { table: escolha.table, row, col };
+                    let Some(st) = d.text_story_mut(escolha.story, Some(casa)) else { continue };
+                    let Some(run) = st.chars.first_mut() else { continue };
+                    if let Some(nome) = nome {
+                        run.format.style = nome.to_string();
+                    }
+                    if let Some(novo) = novo {
+                        run.format.over.font_style = Some(novo);
+                    }
+                    st.rev = st.rev.wrapping_add(1);
+                }
+                Ok(())
+            })?;
+            Ok(Value::Null)
+        })
     }
 
     /// Muda a forma ou o tamanho dos cantos sem mexer no resto: cada canto de cada objecto fica com o que já tinha.

@@ -56,7 +56,7 @@ export function Marca({ estado, marcas, porLogotipo }: { estado: Estado; marcas:
         {aTrocar && estado.amostras.some((a) => a.nome === aTrocar.nome) && (
           <div role="alert" data-trocar-cor>
             <p className="sem-espaco">{t("pg.erro.cor_em_uso", { detalhe: aTrocar.nome })}</p>
-            <EscolherAmostra nome={t("pg.trocar_por")} valor={aTrocar.por} estado={{ ...estado, amostras: estado.amostras.filter((a) => a.nome !== aTrocar.nome && a.nome !== "[None]") }} onMudar={(por) => setATrocar({ ...aTrocar, por })} />
+            <EscolherAmostra nome={t("pg.trocar_por")} valor={aTrocar.por} estado={{ ...estado, amostras: estado.amostras.filter((a) => a.lisa && a.nome !== aTrocar.nome) }} onMudar={(por) => setATrocar({ ...aTrocar, por })} />
             <div className="pagina-botoes">
               <button type="button" className="botao botao-secundario" onClick={() => { void fazer("swatch.delete", { name: aTrocar.nome, por: aTrocar.por }); setATrocar(null); }}>{t("pg.trocar_e_apagar")}</button>
               <button type="button" className="botao botao-secundario" onClick={() => setATrocar(null)}>{t("f.cancelar")}</button>

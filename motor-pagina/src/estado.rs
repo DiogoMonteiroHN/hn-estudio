@@ -141,7 +141,7 @@ impl Motor {
                 json!({"caixa": [b.x0, b.y0, b.x1, b.y1], "origem": s.xf.as_coeffs(), "paginas": paginas})
             })
             .collect();
-        let amostras: Vec<Value> = d.swatches.iter().map(|s| json!({"nome": s.name, "hex": d.resolve_color(&s.name, 1.0).map(|c| hex(&c))})).collect();
+        let amostras: Vec<Value> = d.swatches.iter().map(|s| json!({"nome": s.name, "lisa": crate::motor::cor_lisa(s), "hex": d.resolve_color(&s.name, 1.0).map(|c| hex(&c))})).collect();
         let sel = &st.selection;
         let escolhidos: Vec<Value> = sel.items.iter().take(1).filter_map(|i| d.item(*i)).map(|i| objecto(d, i)).collect();
         // Com uma caixa escolhida e sem cursor, mostra-se a letra do princípio do texto dela.

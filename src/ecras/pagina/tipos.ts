@@ -84,7 +84,8 @@ export interface Estado {
   camadas: Camada[];
   camada: number;
   estilos: { paragraph: string[]; character: string[]; object: string[] };
-  amostras: { nome: string; hex: string | null }[];
+  /** `lisa`: nem tom, nem degradê, nem «nenhuma». */
+  amostras: { nome: string; hex: string | null; lisa: boolean }[];
   objecto: Objecto | null;
   lugar: { caixa: Caixa; pagina: Ponto; regua: Ponto; indice: number | null; roda: number } | null;
   quantos: number;
