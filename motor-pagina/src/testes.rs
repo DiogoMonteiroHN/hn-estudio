@@ -538,4 +538,10 @@ fn o_numero_de_pagina_que_nao_cabe_na_mestra_trava_e_diz_se_qual() {
     let p = v.iter().find(|p| p.codigo == "numero_nao_cabe").expect("não avisou");
     assert!(p.grave && p.pagina.is_none());
     assert_eq!((p.detalhe.as_str(), p.mestra.is_some()), ("#", true));
+    // Com o número à vista e só linhas vazias de fora, não se diz que ele falta.
+    let mut m = caderno(0);
+    fazer(&mut m, "frame.create", json!({"spread": {"kind": "parent", "index": 0}, "rect": [20, 370, 60, 386], "content": "text", "text": "\u{e000}\n\n\n"}));
+    let v = m.problemas().unwrap();
+    assert!(v.iter().all(|p| p.codigo != "numero_nao_cabe" && !p.grave), "{:?}", v.iter().map(|p| p.codigo).collect::<Vec<_>>());
+    assert!(v.iter().any(|p| p.codigo == "texto_nao_cabe"), "as linhas vazias deviam ficar de fora");
 }

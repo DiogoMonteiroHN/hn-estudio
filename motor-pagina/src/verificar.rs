@@ -60,7 +60,7 @@ fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
         // O número de página não tem desenho: diz-se com «#». As âncoras de tabelas e objectos (outros sinais do motor), com «▫».
         let detalhe: String = h.text.trim_start().chars().map(sinal_visivel).filter(|c| !c.is_control()).take(40).collect();
         let base = |quantas: u64, chave: String, grave: bool| Problema {
-            codigo: if h.text.trim() == "\u{e000}" { "numero_nao_cabe" } else { "texto_nao_cabe" },
+            codigo: "texto_nao_cabe",
             chave,
             detalhe: detalhe.clone(),
             quantas,
@@ -73,7 +73,9 @@ fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
             // Só parágrafos vazios de fora: não se perde nada à vista.
             let vazio = resto.chars().all(char::is_whitespace);
             let quantas = resto.chars().count() as u64;
-            saida.push(base(quantas, format!("texto_nao_cabe:{}:{quantas}", h.id.0), !vazio));
+            // Só se diz que falta o número de página quando é ele que fica de fora.
+            let codigo = if resto.trim() == "\u{e000}" { "numero_nao_cabe" } else { "texto_nao_cabe" };
+            saida.push(Problema { codigo, ..base(quantas, format!("texto_nao_cabe:{}:{quantas}", h.id.0), !vazio) });
         }
         let celulas = composta.frames.iter().map(cheias).sum::<u64>();
         if celulas > 0 {
