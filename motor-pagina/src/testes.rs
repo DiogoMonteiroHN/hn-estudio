@@ -600,14 +600,38 @@ fn trocar_uma_directa_nao_mexe_na_tinta_da_que_fica() {
     fazer(&mut m, "ink.options", json!({"ink": "Velha", "toProcess": true}));
     fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Nova"}));
     assert!(doc(&m).inks.to_process.is_empty(), "{:?}", doc(&m).inks);
-    // Uma terceira que saía na chapa da apagada passa para a chapa da que fica.
-    for nome in ["Outra", "Terceira"] {
+}
+
+/// Que ligações e conversões ficam quando «Velha» se troca por «Nova».
+fn tintas_depois(ligar: &[(&str, &str)], converter: &[&str]) -> (Vec<String>, Vec<String>) {
+    let mut m = aberto();
+    for nome in ["Velha", "Nova", "Terceira", "Ouro"] {
         fazer(&mut m, "swatch.create", json!({"name": nome, "spot": true, "color": {"c": 0, "m": 50, "y": 100, "k": 0}}));
     }
-    fazer(&mut m, "ink.options", json!({"ink": "Terceira", "alias": "Outra"}));
-    fazer(&mut m, "swatch.delete", json!({"name": "Outra", "por": "Nova"}));
-    let ligadas: Vec<_> = doc(&m).inks.aliases.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-    assert_eq!(ligadas, [("Terceira", "Nova")]);
+    for (a, b) in ligar {
+        fazer(&mut m, "ink.options", json!({"ink": a, "alias": b}));
+    }
+    for n in converter {
+        fazer(&mut m, "ink.options", json!({"ink": n, "toProcess": true}));
+    }
+    fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Nova"}));
+    let t = &doc(&m).inks;
+    (t.aliases.iter().map(|(a, b)| format!("{a}>{b}")).collect(), t.to_process.iter().map(|n| n.to_string()).collect())
+}
+
+#[test]
+fn quem_estava_ligado_a_cor_apagada_sai_onde_saia() {
+    let nada: Vec<String> = vec![];
+    let l = |s: &str| vec![s.to_string()];
+    // Saía na chapa da apagada: passa para a da que fica, também quando a que fica saía lá.
+    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &[]), (l("Terceira>Nova"), nada.clone()));
+    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Nova", "Velha")], &[]), (l("Terceira>Nova"), nada.clone()));
+    // A que fica sai em quadricromia: a terceira fica com chapa sua.
+    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &["Nova"]), (nada.clone(), l("Nova")));
+    // Pela apagada ia-se dar ao ouro, ou à quadricromia: continua.
+    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Velha", "Ouro")], &[]), (l("Terceira>Ouro"), nada.clone()));
+    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Velha", "Ouro")], &["Velha"]), (l("Terceira>Ouro"), nada));
+    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &["Velha"]), (vec![], l("Terceira")));
 }
 
 #[test]

@@ -20,6 +20,43 @@ use crate::vista::{Modo, Vista};
 /// Quanto anda um objecto com uma seta, em pontos: um quarto de milímetro. Com Shift, dez vezes mais.
 const PASSO: f64 = 72.0 / 25.4 / 4.0;
 
+/// Tira das definições de tinta a cor `nome`, que se troca por `por`. Quem estava ligado a ela continua a sair onde saía; só
+/// se saía na chapa dela é que passa para a da cor que fica.
+fn tintas_sem(d: &mut Document, nome: &str, por: &str) {
+    use designcraft_color::{ColorType, SwatchValue};
+    let destino = d.inks.aliases.iter().find(|(a, _)| a == nome).map(|(_, b)| b.clone());
+    // Como no PDF: a ligação segue-se primeiro, e a conversão para quadricromia só conta em quem está na ponta.
+    let convertida = destino.is_none() && d.inks.to_process.iter().any(|n| n == nome);
+    let dependentes: Vec<String> = d.inks.aliases.iter().filter(|(a, b)| b == nome && a != nome).map(|(a, _)| a.clone()).collect();
+    d.inks.to_process.retain(|n| n != nome);
+    d.inks.aliases.retain(|(a, b)| a != nome && b != nome);
+    let chapa = |d: &Document| {
+        let directa = d.swatch(por).is_some_and(|s| matches!(s.value, SwatchValue::Color { color_type: ColorType::Spot, .. }));
+        (directa && !d.inks.to_process.iter().any(|n| n == por)).then(|| por.to_string())
+    };
+    let alvo = if convertida { None } else { destino.or_else(|| chapa(d)) };
+    for dep in dependentes {
+        let Some(alvo) = &alvo else {
+            if convertida && !d.inks.to_process.contains(&dep) {
+                d.inks.to_process.push(dep);
+            }
+            continue;
+        };
+        // Seguir a cadeia a partir do alvo: se lá se volta à própria cor, ligá-la fechava um ciclo.
+        let (mut ponta, mut passos) = (Some(alvo.clone()), 0);
+        while let Some(p) = ponta.take().filter(|p| *p != dep && passos <= d.inks.aliases.len()) {
+            passos += 1;
+            match d.inks.aliases.iter().find(|(a, _)| *a == p) {
+                Some((_, b)) => ponta = Some(b.clone()),
+                None => {
+                    d.inks.aliases.push((dep.clone(), alvo.clone()));
+                    break;
+                }
+            }
+        }
+    }
+}
+
 /// Uma cor lisa, das que podem ficar no lugar de outra.
 pub fn cor_lisa(s: &designcraft_color::Swatch) -> bool {
     matches!(s.value, designcraft_color::SwatchValue::Color { .. } | designcraft_color::SwatchValue::Paper { .. })
@@ -310,15 +347,7 @@ impl Motor {
                     let (tintas, grupos) = (d.inks.clone(), d.color_groups.clone());
                     d.rename_swatch_refs(&nome, por);
                     (d.inks, d.color_groups) = (tintas, grupos);
-                    d.inks.to_process.retain(|n| *n != nome);
-                    d.inks.aliases.retain(|(a, _)| *a != nome);
-                    // Quem saía na chapa da que se apaga passa a sair na da que fica, se ela tiver chapa sua.
-                    let directa = d.swatch(por).is_some_and(|s| matches!(s.value, designcraft_color::SwatchValue::Color { color_type: designcraft_color::ColorType::Spot, .. }));
-                    let ligada = d.inks.aliases.iter().any(|(a, _)| a == por);
-                    d.inks.aliases.retain(|(a, b)| *b != nome || (directa && !ligada && a != por));
-                    for (_, b) in d.inks.aliases.iter_mut().filter(|(_, b)| *b == nome) {
-                        *b = por.to_string();
-                    }
+                    tintas_sem(d, &nome, por);
                     d.refresh_gradient_stops();
                     Ok(())
                 })?;
