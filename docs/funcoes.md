@@ -975,6 +975,9 @@ parte (`npm test`).
 | A medida que se junta depois fica igual à que nasce com as outras, e avisa do mesmo | navegador |
 | O computador desliga-se a meio de trocar as medidas: voltam todas ao que eram | testes |
 | O que falhou com o ecrã já fechado diz-se ao voltar | navegador |
+| A fotografia trocada guarda os filtros que tinha (desfoque, por exemplo) | navegador |
+| Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
+| Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
 | Teclado, cinco línguas, claro e escuro, 1024 × 700 | navegador |
 

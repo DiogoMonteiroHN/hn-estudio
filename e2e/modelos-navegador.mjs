@@ -1280,6 +1280,40 @@ funcao("abrir na Foto a partir de uma lista de antes da troca não traz de volta
   }
 });
 
+funcao("a fotografia trocada guarda os filtros; inclinada, não se troca em nenhuma medida e diz-se", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Com filtro" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Com filtro", ["Post", "Quadrado"], "Filtros");
+  await guardado(p);
+  const retrato = async (m) => (await camadas(daMedida(pc, m))).camadas.find((c) => c.nome === "Retrato");
+  const trocar = p.getByRole("button", { name: "Trocar: Retrato" });
+  await trocar.click();
+  await guardado(p);
+  for (const m of ["post", "quadrado"]) assert.deepEqual((await retrato(m)).filtros.map((f) => [f.command, f.params.radius]), [["filter.blur.gaussianBlur", 6]], m);
+  await mexer(daMedida(pc, "quadrado"), "foto", async (f) => f("edit.transform", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id, rotate: 15 }));
+  const eram = noConjunto(pc).map((t) => readFileSync(t.caminho));
+  await trocar.click();
+  await ha(p, "está inclinada ou deformada");
+  assert.ok(noConjunto(pc).every((t, i) => readFileSync(t.caminho).equals(eram[i])), "mudou uma medida");
+}, { antes: async (pc) => mexer(await trabalhoDaFoto(pc), "foto", async (f) => {
+  await f("layer.select", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id });
+  await f("filter.blur.gaussianBlur", { radius: 6 });
+}) });
+
+funcao("Vetor: uma fotografia inclinada não se troca, e diz-se", async (p, pc) => {
+  await guardarModelo(p, "Desenho", { nome: "Inclinada" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Inclinada", ["Post", "Quadrado"], "De lado");
+  await guardado(p);
+  const eram = noConjunto(pc).map((t) => readFileSync(t.caminho));
+  await p.getByRole("button", { name: "Trocar: Retrato" }).click();
+  await ha(p, "está inclinada ou deformada");
+  assert.ok(noConjunto(pc).every((t, i) => readFileSync(t.caminho).equals(eram[i])), "mudou uma medida");
+}, { antes: async (pc) => {
+  await trabalhoDoVetor(pc);
+  await mexer(path.join(pc.pasta, "Vetor", "Desenho.hnvetor"), "vetor", async (f, m) => f("object.rotate", { ids: [(await m.pedir({ pedido: "partes" })).v.partes.find((x) => x.nome === "Retrato").id], angle: 15 }));
+} });
+
 async function trabalhoDoVetor(pc, pranchetas = 1) {
   const m = new Motor(process.env.HN_VETOR);
   const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;

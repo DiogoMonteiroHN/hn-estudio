@@ -15,8 +15,10 @@ import { escreveu, mandou, estarNoEcra, gravou, largarMudancas, naoGravou, abrir
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
-/** Num botão que se desliga enquanto se grava: carregar nele tirava o cursor do campo, isso mandava gravar, e o carregar perdia-se. */
+/** Num botão que se desliga enquanto se grava: carregar nele tirava o cursor do campo, isso mandava gravar, e o carregar perdia-se.
+ *  Quem precisa do que está no campo tira-lhe o cursor já no clique (`receberOCursor`): a cor escrita à mão só se aceita ao sair. */
 const semTirarOCursor = (x: MouseEvent) => x.preventDefault();
+const receberOCursor = (x: MouseEvent<HTMLButtonElement>) => x.currentTarget.focus();
 const doConjunto = (m: MedidaAberta) => m.trabalho.dados?.conjunto as Conjunto;
 
 export function Medidas() {
@@ -87,7 +89,7 @@ function UmConjunto() {
             );
           })}
           {faltam.length > 0 && primeira && (
-            <div className="modelos-campo"><b>{t("md.v.juntar")}</b><div className="foto-linha">{faltam.map((m) => <Botao key={m.id} disabled={e.aFazer} onMouseDown={semTirarOCursor} onClick={() => void juntarMedida(m.id)}>{t(m.nome)}</Botao>)}</div></div>
+            <div className="modelos-campo"><b>{t("md.v.juntar")}</b><div className="foto-linha">{faltam.map((m) => <Botao key={m.id} disabled={e.aFazer} onMouseDown={semTirarOCursor} onClick={(x) => { receberOCursor(x); void juntarMedida(m.id); }}>{t(m.nome)}</Botao>)}</div></div>
           )}
           <Exportar />
         </Cartao>
@@ -163,7 +165,7 @@ function Imagem({ nome, disabled, onMudar }: { nome: string; disabled: boolean; 
     const c = (await testeGanchos()).foto ?? (await open({ multiple: false, filters: [{ name: t("f.imagens"), extensions: IMAGENS }] }));
     if (typeof c === "string") onMudar(c);
   };
-  return <div className="modelos-topo"><b className="cresce">{nome}</b><Botao aria-label={`${t("md.v.trocar")}: ${nome}`} disabled={disabled} onMouseDown={semTirarOCursor} onClick={() => void escolher()}>{t("md.v.trocar")}</Botao></div>;
+  return <div className="modelos-topo"><b className="cresce">{nome}</b><Botao aria-label={`${t("md.v.trocar")}: ${nome}`} disabled={disabled} onMouseDown={semTirarOCursor} onClick={(x) => { receberOCursor(x); void escolher(); }}>{t("md.v.trocar")}</Botao></div>;
 }
 
 function Exportar() {
@@ -193,7 +195,7 @@ function Exportar() {
     <div className="modelos-campo">
       <TextoAMais textos={aMais} aceite={aceite} onAceitar={setAceite} />
       {jaExiste && <div className="foto-pergunta" role="alert"><p className="sem-espaco">{t("md.v.ja_existem")}</p><div className="foto-linha"><Botao onClick={() => void gravar(jaExiste, true)}>{t("f.original.por_cima")}</Botao></div></div>}
-      <Botao variante="principal" disabled={!prontas || e.aFazer || (aMais.length > 0 && !aceite)} onMouseDown={semTirarOCursor} onClick={() => void escolher()}>{t("md.v.exportar")}</Botao>
+      <Botao variante="principal" disabled={!prontas || e.aFazer || (aMais.length > 0 && !aceite)} onMouseDown={semTirarOCursor} onClick={(x) => { receberOCursor(x); void escolher(); }}>{t("md.v.exportar")}</Botao>
       {feito && <div role="status"><b>{t("f.exportado")}</b>{feito.map((c) => <span key={c} className="mut pequeno foto-caminho">{c}</span>)}</div>}
     </div>
   );

@@ -68,7 +68,7 @@ export const mesaDaFoto: Mesa = {
     return visto(await fazer(comTudoSolto(d, [c?.tipo === "forma" ? { id: "shape.edit", params: { layer: id, fill: cor } } : { id: "layer.fill.solidColor.set", params: { layer: id, color: cor } }])));
   },
   /**
-   * A imagem nova enche a moldura da antiga sem esticar, e fica com o que ela tinha: máscaras, recorte, efeitos, opacidade e
+   * A imagem nova enche a moldura da antiga sem esticar, e fica com o que ela tinha: filtros, máscaras, recorte, efeitos, opacidade e
    * mistura. O que sobra fica escondido, e acerta-se depois na Foto. Com uma máscara que não esconde o que está à volta, a imagem
    * cabe dentro da moldura em vez de a encher: o que sobrasse tapava o resto da arte.
    */
@@ -77,6 +77,7 @@ export const mesaDaFoto: Mesa = {
     const sitio = onde(d.camadas, id);
     if (!sitio) throw paraErro({ codigo: "sem_camada", detalhe: "" });
     const velha = sitio.irmas[sitio.i];
+    if (velha.inclinada) throw paraErro({ codigo: "imagem_inclinada", detalhe: velha.nome });
     const agora = vistoDe(sitio.irmas, sitio.i) ?? [0, 0, d.largura, d.altura];
     // A moldura não se adivinha pelo que se vê, que muda com cada imagem. Se na Foto se mexeu nela, vale o que lá ficou.
     const naoMexida = lugar?.ficou.every((v, i) => Math.abs(v - agora[i]) <= 1);
@@ -98,6 +99,7 @@ export const mesaDaFoto: Mesa = {
     const de = { layer: id, to: nova.id };
     const fim = await fazer([
       { id: "edit.transform", params: { layers: [nova.id], matrix } },
+      ...(velha.filtros?.length ? [{ id: "layer.smartFilter.transfer", params: { from: id, to: nova.id, copy: true } }] : []),
       ...(temMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
       ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
       ...(temMascara || velha.mascaraVectorial || velha.recortada || !naFolha ? [] : [

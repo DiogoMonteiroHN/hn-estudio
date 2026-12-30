@@ -222,7 +222,11 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 })),
             });
         }
-        LayerContent::Smart(_) => {
+        LayerContent::Smart(o) => {
+            // Trocar por outra imagem punha-a direita: o módulo Modelos tem de o saber antes.
+            let [a, b, c, d, ..] = o.transform.m.map(f64::abs);
+            let folga = (a + b + c + d) * 1e-6;
+            v["inclinada"] = json!(a.max(d) > folga && b.max(c) > folga || o.perspective.is_some() || o.warp.as_ref().is_some_and(|w| !w.is_identity()));
             v["filtros"] = vista["smartFilters"].clone();
             v["filtrosLigados"] = vista["smartFiltersEnabled"].clone();
         }

@@ -15,6 +15,7 @@ interface ParteDoVetor extends ParteVista {
   /** A imagem que mostra: ela própria, ou a que está dentro da moldura. */
   imagem: number | null; imagemTrancada?: boolean;
   limitesDaImagem: Limites | null;
+  imagemInclinada: boolean;
 }
 interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; trancado: boolean; limites: Limites | null }[]; porMostrar: { id: number; objectos: number[]; camadas: number[] }[] }
 
@@ -83,6 +84,7 @@ export const mesaDoVetor: Mesa = {
     const v = await ver();
     const velha = v.partes.find((p) => p.id === id);
     if (!velha?.imagem || !velha.limites) throw paraErro({ codigo: "sem_camada", detalhe: "" });
+    if (velha.imagemInclinada) throw paraErro({ codigo: "imagem_inclinada", detalhe: velha.nome });
     const [x, y, l, a] = velha.limites;
     const nova = await comTudoSolto(v, async () => {
       // A nova entra sem nada do que a antiga tinha: fica uma cópia para lhe passar a opacidade, a mistura, os efeitos e a máscara.

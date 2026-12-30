@@ -84,6 +84,14 @@ fn imagem_de(n: &Node) -> Option<u64> {
     }
 }
 
+/// Rodada fora dos quartos de volta, ou enviesada: a moldura direita à volta dela não é o sítio dela.
+fn inclinada(n: &Node) -> bool {
+    let NodeKind::Image(i) = &n.kind else { return false };
+    let [a, b, c, d, ..] = i.xf.as_coeffs().map(f64::abs);
+    let folga = (a + b + c + d) * 1e-6;
+    a.max(d) > folga && b.max(c) > folga
+}
+
 fn limites(doc: &Document, n: &Node, canto: Point) -> Value {
     n.geometric_bounds_in(Some(doc)).map_or(Value::Null, |r| json!([r.x0 - canto.x, r.y0 - canto.y, r.width(), r.height()]))
 }
@@ -152,6 +160,7 @@ fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de:
             "imagem": imagem,
             "imagemTrancada": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).is_some_and(|i| i.locked),
             "limitesDaImagem": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).map(|i| limites(doc, i, canto)),
+            "imagemInclinada": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).is_some_and(inclinada),
             "limites": limites(doc, n, canto),
             "tipo": match &n.kind {
                 NodeKind::Text(_) => "texto",

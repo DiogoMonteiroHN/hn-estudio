@@ -82,6 +82,8 @@ export interface Camada {
   filtros?: { command: string; params: Record<string, unknown>; visible: boolean }[];
   preenchimento?: { tipo: "degrade" } | { tipo: "padrao"; nome: string; escala: number; angulo: number };
   filtrosLigados?: boolean;
+  /** De um objecto: está rodado, enviesado ou deformado. */
+  inclinada?: boolean;
 }
 
 export interface Documento {

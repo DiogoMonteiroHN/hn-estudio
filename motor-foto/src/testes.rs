@@ -402,6 +402,19 @@ fn um_ficheiro_mau_nao_leva_o_que_estava_aberto() {
 }
 
 #[test]
+fn diz_se_uma_imagem_colocada_esta_inclinada() {
+    let mut b = Banco::com(200, 200, "#ffffff");
+    let c = b.em("logo.png");
+    b.pedir(json!({"pedido": "exportar", "caminho": c}));
+    b.pedir(json!({"pedido": "colocar", "caminho": c, "nome": "Logótipo"}));
+    let id = b.estado()["activa"].clone();
+    for (rodar, inclinada) in [(0, false), (90, false), (15, true), (-15, false)] {
+        b.fazer("edit.transform", json!({"layer": id, "rotate": rodar}));
+        assert_eq!(b.estado()["camadas"][0]["inclinada"], json!(inclinada), "{rodar}");
+    }
+}
+
+#[test]
 fn coloca_uma_imagem_e_transforma_a_sem_perder_qualidade() {
     let mut o = Banco::com(100, 50, "#ff00ff");
     let c = o.em("logo.png");

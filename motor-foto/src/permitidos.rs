@@ -299,6 +299,7 @@ pub const PERMITIDOS: &[&str] = &[
     "layer.smartFilter.delete",
     "layer.smartFilter.setParams",
     "layer.smartFilter.setVisible",
+    "layer.smartFilter.transfer",
     "layer.smartObjects.convertToLayers",
     "layer.smartObjects.convertToSmartObject",
     "layer.smartObjects.newSmartObjectViaCopy",
