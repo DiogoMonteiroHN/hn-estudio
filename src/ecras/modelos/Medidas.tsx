@@ -11,7 +11,7 @@ import { EscolherCor } from "../foto/campos";
 import { IMAGENS } from "../foto/Editor";
 import { MEDIDAS } from "../foto/medidas";
 import { fraseDoAviso, Miniatura, useAbrirNoEditor, useCoresDaMarca, useTextos } from "./comum";
-import { escreveu, mandou, falhouAoSair, gravou, largarMudancas, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
+import { escreveu, mandou, estarNoEcra, gravou, largarMudancas, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
@@ -50,6 +50,7 @@ function UmConjunto() {
   const [erro, setErro] = useState<ErroDoMotor | null>(null);
   // De volta da Foto ou do Vetor: o que lá se acertou lê-se do disco. Acabado de criar, já se está a abrir.
   useEffect(() => { const c = conjuntoAgora(); if (c.id && !c.aFazer) void relerConjunto(c.id); }, []);
+  useEffect(estarNoEcra, []);
   const abertas = e.medidas.filter((m) => m.aberto);
   const primeira = abertas[0];
   const partes = primeira ? doConjunto(primeira).partes : [];
@@ -131,7 +132,7 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
     void mandar.current(p.v).then((certo) => {
       if (porIr.current || ultimo.current !== p) return;
       if (certo) { setVivo(null); gravou(ja); return; }
-      if (saiu.current) return falhouAoSair();
+      if (saiu.current) return; // diz-se quando se voltar
       porIr.current = p;
       naoGravou(ja, () => { porIr.current = null; mandou(ja); setVivo(null); });
     });

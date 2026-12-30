@@ -40,6 +40,7 @@ pub fn run() {
         .manage(pagina::MotorDaPagina::default())
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
+            modelos::arrancar(app.handle()); // antes da janela: ninguém lê os trabalhos enquanto se repõem
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
             camadas::arrancar(app.handle());
             corte::sitios::arrancar(app.handle());

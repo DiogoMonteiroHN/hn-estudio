@@ -972,13 +972,17 @@ parte (`npm test`).
 | Sem sessão, sem permissão, disco ou Hub que não respondem: cada um com a sua frase | navegador, testes |
 | O programa fecha a meio de começar um trabalho: o modelo fica igual, byte a byte | navegador (motor da Foto), testes (Foto) |
 | Se uma medida não se grava, nenhuma muda: os ficheiros ficam iguais, byte a byte. O que não se consegue gravar diz «Por gravar» e não deixa exportar; «Largar a mudança» devolve o campo ao que está nos ficheiros | navegador |
+| A medida que se junta depois fica igual à que nasce com as outras, e avisa do mesmo | navegador |
+| O computador desliga-se a meio de trocar as medidas: voltam todas ao que eram | testes |
+| O que falhou com o ecrã já fechado diz-se ao voltar | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
 | Teclado, cinco línguas, claro e escuro, 1024 × 700 | navegador |
 
 **Não testado:** partilhar com o Hub e o Drive verdadeiros (a primeira partilha é do Diogo, com um modelo de teste); leitor de ecrã; as
 traduções lidas por quem fala cada língua.
 
-**Limites:** fechar o programa enquanto o ecrã diz «Por gravar» ou que está a gravar perde o que se acabou de escrever. Se o computador se desligar no instante em que as medidas se trocam, umas podem ficar novas e outras velhas; o ecrã diz que
-estão diferentes e os originais ficam na pasta `.a-mudar-…`, ao lado dos trabalhos. Uma faixa de cor de lado a lado
+**Limites:** fechar o programa enquanto o ecrã diz «Por gravar» ou que está a gravar perde o que se acabou de escrever. Se o computador se desligar no instante em que as medidas se trocam, ao abrir o
+programa voltam todas ao que eram antes; se entretanto se mexeu numa delas, não se toca em nada e os originais ficam na pasta
+`.a-mudar-…`, ao lado dos trabalhos. Uma faixa de cor de lado a lado
 mantém a largura na medida deitada, não se estica até às pontas. Uma imagem com máscara aberta (que não
 esconde o que está à volta) troca-se por outra que cabe na moldura em vez de a encher: podem ficar margens. Um desenho do Vetor com mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.

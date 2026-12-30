@@ -20,7 +20,8 @@ export interface Mesa {
   trocarImagem: (id: number, caminho: string, lugar?: LugarDaImagem) => Promise<Aberto & { nova: number; lugar?: LugarDaImagem }>;
   /** Mostra uma parte escondida, para se mudar como as outras, e devolve como se volta a esconder. `null`: não existe aqui. */
   mostrar: (id: number) => Promise<((agora: number) => Promise<Aberto>) | null>;
-  passarPara: (partes: ParteDoModelo[], para: Folha) => Promise<Aberto>;
+  /** `modelo`: a folha do modelo, quando o que está aberto já é uma medida tirada dele. */
+  passarPara: (partes: ParteDoModelo[], para: Folha, modelo?: Folha) => Promise<Aberto>;
   prender: (partes: ParteDoModelo[]) => Promise<Aberto>;
   /** `lado`: o maior, mais ou menos, em píxeis. */
   imagem: (lado: number) => Promise<Imagem>;

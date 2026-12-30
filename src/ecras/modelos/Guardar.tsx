@@ -74,6 +74,8 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
   const [medidas, setMedidas] = useState<IdDaMedida[]>([]);
   /** A chave do modelo de que isto é uma versão nova; vazio, é um modelo novo. */
   const [de, setDe] = useState("");
+  /** O que se propôs ao abrir: cada escolha de «Guardar como» parte daqui, e não do que a escolha anterior deixou. */
+  const [proposta, setProposta] = useState<{ partes: ParteDoModelo[]; medidas: IdDaMedida[] } | null>(null);
   const [vista, setVista] = useState<number | null>(null);
   const [erro, setErro] = useState<ErroDoMotor | null>(null);
   const [aGuardar, setAGuardar] = useState(false);
@@ -86,8 +88,10 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
       if (!vivo) return;
       setAberto(a);
       setImagem(i);
-      setPartes(comoEstava(partesDoModelo(a.partes, a), conjunto?.partes ?? []));
-      setMedidas([medidaDaFolha(a) ?? "post"]);
+      const p = { partes: comoEstava(partesDoModelo(a.partes, a), conjunto?.partes ?? []), medidas: [medidaDaFolha(a) ?? "post"] as IdDaMedida[] };
+      setProposta(p);
+      setPartes(p.partes);
+      setMedidas(p.medidas);
     })().catch((e) => vivo && setErro(paraErro(e)));
     return () => { vivo = false; };
   }, [f, trabalho.caminho]);
@@ -95,8 +99,12 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
   const irmaos = todos.filter((m) => m.de !== "programa" && m.ficha?.ferramenta === f && m.caminho);
   const escolherVersao = (chave: string) => {
     setDe(chave);
+    if (!proposta) return;
     const m = irmaos.find((x) => x.chave === chave);
-    if (m?.ficha) { const { partes: eram } = m.ficha; setPartes((v) => comoEstava(v, eram)); setNome(m.nome); setMarca(m.marca ?? ""); setMedidas(m.ficha.medidas); }
+    setPartes(comoEstava(proposta.partes, m?.ficha?.partes ?? []));
+    setNome(m?.nome ?? trabalho.titulo);
+    setMarca((m ? m.marca : trabalho.marca) ?? "");
+    setMedidas(m?.ficha?.medidas ?? proposta.medidas);
   };
   async function guardar() {
     if (!aberto) return;

@@ -122,7 +122,7 @@ export const mesaDoVetor: Mesa = {
     await por(p.objectos, true);
     return async (agora) => { await por(p.objectos.map((x) => (x === id ? agora : x)), false); return visto(await ver()); };
   },
-  async passarPara(partes: ParteDoModelo[], para: Folha) {
+  async passarPara(partes: ParteDoModelo[], para: Folha, modelo?: Folha) {
     const v = await ver();
     const de = { largura: v.largura, altura: v.altura };
     if (de.largura === para.largura && de.altura === para.altura) return visto(v);
@@ -130,7 +130,7 @@ export const mesaDoVetor: Mesa = {
     // O que está escondido também anda, sem contar para o sítio do que se vê: quando se mostrar, tem de estar na folha.
     const porVer = v.escondidos.flatMap((p): Parte[] => (p.limites ? [{ id: p.id, limites: p.limites, papel: encheAFolha(p.limites, de) ? "fundo" : "preso" }] : []));
     const dosPorVer = new Set(porVer.map((p) => p.id));
-    const lugares = [...passarParaMedida(vistas, de, para), ...(porVer.length ? passarParaMedida([...vistas, ...porVer], de, para).filter((l) => dosPorVer.has(l.id)) : [])];
+    const lugares = [...passarParaMedida(vistas, de, para, modelo), ...(porVer.length ? passarParaMedida([...vistas, ...porVer], de, para, modelo).filter((l) => dosPorVer.has(l.id)) : [])];
     await comTudoSolto(v, async () => {
       for (const { id, escala, limites } of lugares) {
         const antes = [...v.partes, ...v.escondidos].find((p) => p.id === id)?.limites;

@@ -207,6 +207,43 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<
     trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
 }
 
+/// O computador desligou-se a meio de uma troca: umas medidas ficaram novas e outras velhas, ou um documento com a ficha do outro.
+/// Voltam todas ao que eram. Se alguém já mexeu numa delas depois disso, não se toca em nada e os originais ficam onde estão.
+fn acabar_o_que_ficou_a_meio(pasta: &Path) {
+    let mexido = |c: &Path| std::fs::metadata(c).and_then(|m| m.modified()).ok();
+    for prontos in std::fs::read_dir(pasta).into_iter().flatten().flatten().map(|f| f.path()) {
+        let Some(quando) = mexido(&prontos.join(A_MEIO)) else { continue };
+        if !prontos.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".a-mudar-")) {
+            continue;
+        }
+        let pares: Vec<(PathBuf, PathBuf)> = std::fs::read_dir(&prontos).into_iter().flatten().flatten().map(|f| f.path())
+            .filter_map(|antes| Some((antes.clone(), pasta.join(antes.file_name()?.to_string_lossy().strip_suffix(".antes")?))))
+            .collect();
+        if pares.iter().any(|(_, velho)| mexido(velho).is_none_or(|m| m > quando)) {
+            continue;
+        }
+        // Copia-se, em vez de mudar de sítio: se isto também ficar a meio, da próxima vez ainda há de onde repor.
+        let repor = |(antes, velho): &(PathBuf, PathBuf)| -> std::io::Result<()> {
+            let novo = prontos.join("a-repor");
+            std::fs::copy(antes, &novo)?;
+            std::fs::File::options().write(true).open(&novo)?.set_modified(quando)?;
+            por_no_lugar(&novo, velho)
+        };
+        if pares.iter().all(|p| repor(p).is_ok()) {
+            let _ = std::fs::remove_dir_all(&prontos);
+        }
+    }
+}
+
+/// Ao abrir o programa, antes de alguém ler os trabalhos.
+pub fn arrancar(app: &tauri::AppHandle) {
+    for tipo in [&FOTO, &VETOR] {
+        if let Ok(p) = trabalhos::pasta(tipo, app) {
+            acabar_o_que_ficou_a_meio(&p);
+        }
+    }
+}
+
 /// Grava ao lado a versão nova do que está aberto no motor. O trabalho fica como está até `modelos_trocar`.
 #[tauri::command]
 pub async fn modelos_preparar(motores: tauri::State<'_, MotoresDosModelos>, app: tauri::AppHandle, ferramenta: String, vez: String, caminho: String, dados: Value) -> Resultado<()> {
@@ -528,6 +565,31 @@ mod testes {
         preparar();
         trocar(&prontos, &lidos()).unwrap();
         assert!(estao("dois") && !prontos.join(A_MEIO).exists());
+    }
+
+    #[test]
+    fn se_a_luz_faltar_a_meio_da_troca_voltam_todas_ao_que_eram() {
+        for mexeram in [false, true] {
+            let r = Raiz::nova();
+            let (p, prontos) = (r.modelos(), r.modelos().join(".a-mudar-x"));
+            std::fs::create_dir_all(&prontos).unwrap();
+            let ficheiros = ["A.hnfoto", "A.json", "B.hnfoto", "B.json"];
+            for f in ficheiros {
+                std::fs::write(p.join(f), "um").unwrap();
+                std::fs::write(prontos.join(format!("{f}.antes")), "um").unwrap();
+                std::fs::write(prontos.join(f), "dois").unwrap();
+            }
+            std::fs::write(prontos.join(A_MEIO), "").unwrap();
+            // Só o primeiro documento chegou ao lugar: a ficha dele ainda é a antiga.
+            std::fs::rename(prontos.join("A.hnfoto"), p.join("A.hnfoto")).unwrap();
+            if mexeram {
+                let depois = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+                std::fs::File::options().write(true).open(p.join("B.hnfoto")).unwrap().set_modified(depois).unwrap();
+            }
+            acabar_o_que_ficou_a_meio(&p);
+            assert_eq!(std::fs::read_to_string(p.join("A.hnfoto")).unwrap(), if mexeram { "dois" } else { "um" });
+            assert_eq!(prontos.exists(), mexeram, "os originais só saem depois de repostos");
+        }
     }
 
     #[test]

@@ -129,7 +129,7 @@ export const mesaDaFoto: Mesa = {
     await por(escondidas, true);
     return async (agora) => visto(await por(escondidas.map((x) => (x === id ? agora : x)), false));
   },
-  async passarPara(partes: ParteDoModelo[], para: Folha) {
+  async passarPara(partes: ParteDoModelo[], para: Folha, modelo?: Folha) {
     const d = await estado();
     const de = { largura: d.largura, altura: d.altura };
     if (de.largura === para.largura && de.altura === para.altura) return visto(d);
@@ -141,7 +141,7 @@ export const mesaDaFoto: Mesa = {
       if (ha.has(c.id) || !limites || baseDe(d.camadas, i)) return [];
       return [{ id: c.id, limites, papel: encheAFolha(limites, de) ? "fundo" : c.tipo === "texto" ? "texto" : "preso" }];
     });
-    const lugares = new Map([...passarParaMedida([...vistas, ...resto], de, para).filter((l) => !ha.has(l.id)), ...passarParaMedida(vistas, de, para)].map((l) => [l.id, l]));
+    const lugares = new Map([...passarParaMedida([...vistas, ...resto], de, para, modelo).filter((l) => !ha.has(l.id)), ...passarParaMedida(vistas, de, para, modelo)].map((l) => [l.id, l]));
     const passos = d.camadas.flatMap((c, i): Passo[] => {
       // O que está recortado anda com a forma que o recorta, com a mesma conta.
       const guia = baseDe(d.camadas, i) ?? c;

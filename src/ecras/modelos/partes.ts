@@ -21,9 +21,11 @@ const juntar = (v: Limites[]): Limites | null => {
   const [x, y] = [Math.min(...v.map((l) => l[0])), Math.min(...v.map((l) => l[1]))];
   return [x, y, Math.max(...v.map((l) => l[0] + l[2])) - x, Math.max(...v.map((l) => l[1] + l[3])) - y];
 };
-/** Onde está uma camada. De um grupo o motor não diz: é o que se vê dentro dele, e o que o enche todo (uma cor) não conta. */
+/** Uma máscara que esconde tudo deixa um rectângulo sem tamanho: disso não se tira escala nenhuma. */
+const comArea = (l: Limites | null | undefined) => (l && l[2] > 0 && l[3] > 0 ? l : null);
+/** Onde está uma camada; toda escondida pela máscara, é onde ela própria está. De um grupo o motor não diz: é o que se vê dentro dele, e o que o enche todo (uma cor) não conta. */
 export function sitioDe(c: Camada): Limites | null {
-  if (!c.filhas) return c.visto ?? c.limites;
+  if (!c.filhas) return comArea(c.visto) ?? c.limites;
   const f = c.filhas;
   const dentro = f.map((x, i) => (x.visivel ? vistoDe(f, i) : null)).filter((l) => l !== null);
   return cruzar(juntar(dentro), c.visto ?? null);
@@ -32,7 +34,7 @@ export function sitioDe(c: Camada): Limites | null {
 export function vistoDe(camadas: Camada[], i: number): Limites | null {
   const c = camadas[i];
   const base = baseDe(camadas, i);
-  return cruzar(sitioDe(c), base && sitioDe(base));
+  return comArea(cruzar(sitioDe(c), base && sitioDe(base))) ?? sitioDe(c);
 }
 
 /** As camadas da Foto que se vêem, de cima para baixo. De um grupo vão ele e o que tem dentro; o recortado anda com a forma que o recorta. */

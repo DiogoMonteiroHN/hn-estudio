@@ -43,10 +43,12 @@ function pousadaEm(p: Parte, partes: Parte[], folha: Folha): Parte | null {
     .sort((b, c) => area(c.limites) - area(b.limites))[0] ?? null;
 }
 
-export function passarParaMedida(partes: Parte[], de: Folha, para: Folha): Lugar[] {
+/** `modelo`: a folha de que `de` já foi tirada. Sem ela, o que as fotografias encolheram na primeira passagem encolhia outra vez. */
+export function passarParaMedida(partes: Parte[], de: Folha, para: Folha, modelo: Folha = de): Lugar[] {
   // O texto e o logótipo seguem o lado menor: do story para o post ficam do mesmo tamanho e continuam a ler-se.
   const margem = menor(para) / menor(de);
-  const cabe = Math.min(para.largura / de.largura, para.altura / de.altura);
+  const quanto = (f: Folha) => Math.min(f.largura / modelo.largura, f.altura / modelo.altura);
+  const cabe = quanto(para) / quanto(de);
   const sozinha = ({ id, papel, limites: [x, y, l, a] }: Parte): Lugar => {
     if (papel === "fundo") {
       const escala = Math.max(para.largura / l, para.altura / a);

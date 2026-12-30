@@ -1133,6 +1133,91 @@ funcao("uma selecção esquecida não parte as camadas, e o que está escondido 
 } });
 const conjuntoNoDisco = (pc, medida, f = "foto") => noConjunto(pc, f).find((t) => t.dados.conjunto.medida === medida).dados.conjunto;
 
+funcao("a medida que se junta depois fica como se tivesse nascido com as outras, e avisa do mesmo", async (p, pc) => {
+  const TODAS_AS_MEDIDAS = { Story: "story", Post: "post", Quadrado: "quadrado", Deitad: "deitada" };
+  const como = async (titulo) => {
+    const v = {};
+    for (const [n, m] of Object.entries(TODAS_AS_MEDIDAS)) {
+      const t = noConjunto(pc).find((x) => x.dados.conjunto.titulo === titulo && x.dados.conjunto.medida === m);
+      v[n] = (await camadas(t.caminho)).camadas.map((c) => [c.nome, c.limites]);
+    }
+    return v;
+  };
+  const avisos = () => p.locator(".modelos-lado > li").evaluateAll((v) => v.map((l) => [...l.querySelectorAll(".modelos-avisos li, .chip")].map((x) => x.textContent)));
+  await comecar(p, "Cartaz", TODAS, "Juntas");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  const eram = await avisos();
+  await botao(p, "Outras peças").click();
+  await botao(p, "Começar de um modelo").click();
+  await comecar(p, "Cartaz", ["Deitad", "Quadrado"], "Aos poucos");
+  await guardado(p);
+  for (const [i, n] of ["Post", "Story"].entries()) { await p.getByRole("button", { name: n, exact: true }).click(); await p.locator(".modelos-folha img").nth(2 + i).waitFor(); await guardado(p); }
+  assert.deepEqual(await avisos(), eram);
+  const [a, b] = [await como("Juntas"), await como("Aos poucos")];
+  for (const n of Object.keys(a)) for (const [i, [nome, l]] of a[n].entries()) {
+    if (nome !== "Retrato") continue;
+    const m = b[n][i][1];
+    assert.ok(Math.abs(l[2] - m[2]) <= 3 && Math.abs(l[3] - m[3]) <= 3, `${n}: ${nome} ficou ${m} em vez de ${l}`);
+  }
+}, { antes: async (pc) => {
+  const c = await trabalhoDaFoto(pc);
+  const e = await camadas(c);
+  const para = path.join(pc.pasta, "Modelos", "Cartaz.hnfoto");
+  copyFileSync(c, para);
+  const partes = e.camadas.map((x) => ({ id: x.id, nome: x.nome, tipo: x.nome === "Título" ? "texto" : "imagem", papel: { Título: "texto", Fundo: "fundo", Retrato: "imagem", Logótipo: "preso" }[x.nome], muda: x.nome !== "Logótipo" }));
+  pc.escrever(para, { nome: "Cartaz", ferramenta: "foto", marca: null, medidas: ["story", "post", "quadrado", "deitada"], largura: 1080, altura: 1350, partes, versao: 1, guardado_em: "2026-01-05T10:00:00Z", miniatura: null });
+} });
+
+funcao("uma fotografia toda escondida pela máscara troca-se com o tamanho que tinha", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Escondida" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Escondida", ["Post", "Quadrado"], "Máscaras");
+  await guardado(p);
+  const retrato = async () => (await camadas(daMedida(pc, "quadrado"))).camadas.find((c) => c.nome === "Retrato");
+  const era = (await retrato()).limites;
+  await mexer(daMedida(pc, "quadrado"), "foto", async (f) => f("layer.layerMask.hideAll", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id }));
+  await p.getByRole("button", { name: "Trocar: Retrato" }).click();
+  await guardado(p);
+  assert.deepEqual(await p.getByRole("alert").allTextContents(), []);
+  const l = (await retrato()).limites;
+  assert.ok(Math.abs(l[3] - era[3]) <= 3 && l[2] >= era[2] - 3, `ficou ${l}, e a moldura era ${era}`);
+}, { antes: trabalhoDaFoto });
+
+funcao("mudar de ideias em «Guardar como» não deixa nada do modelo anterior", async (p) => {
+  await guardarModelo(p, "Cartaz", { nome: "Campanha", marca: "Aurora Inventada" });
+  const parte = (n) => p.locator(".modelos-forma .modelos-partes").getByLabel(n, { exact: true });
+  await parte("Título").selectOption("preso");
+  await janelaDeMedidas(p, "Story").setChecked(true);
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Campanha").waitFor();
+  await guardarModelo(p, "Cartaz");
+  const estado = async () => [await p.getByLabel("Nome", { exact: true }).inputValue(), await p.getByRole("combobox", { name: "Marca", exact: true }).inputValue(), await parte("Título").inputValue(), await janelaDeMedidas(p, "Story").isChecked()];
+  const era = await estado();
+  const como = p.getByRole("combobox", { name: /Guardar como/ });
+  await como.selectOption({ index: 1 });
+  const outro = await estado();
+  assert.deepEqual([outro[0], outro[2], outro[3]], ["Campanha", "preso", true]);
+  await como.selectOption({ index: 0 });
+  assert.deepEqual(await estado(), era);
+}, { antes: trabalhoDaFoto });
+const janelaDeMedidas = (p, n) => p.locator(".modelos-medidas").getByRole("checkbox", { name: new RegExp(n, "i") });
+
+funcao("trocar a imagem, sair e falhar: ao voltar diz-se", async (p, pc) => {
+  await comecar(p, "Título e fotografia", ["Story", "Post"], "Sair já");
+  await guardado(p);
+  let deixa;
+  pc.COMANDOS.modelos_preparar = () => new Promise((_, nao) => { deixa = () => nao({ codigo: "outro", detalhe: "disco cheio" }); });
+  await p.getByRole("button", { name: "Trocar: Fotografia" }).click();
+  while (!deixa) await p.waitForTimeout(50);
+  await p.getByRole("button", { name: "Modelos" }).first().click();
+  await p.locator(".modelos-campos").waitFor({ state: "detached" });
+  deixa();
+  await p.waitForTimeout(500);
+  await botao(p, "Várias medidas").click();
+  await ha(p, "Não consegui: disco cheio");
+});
+
 async function trabalhoDoVetor(pc, pranchetas = 1) {
   const m = new Motor(process.env.HN_VETOR);
   const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;

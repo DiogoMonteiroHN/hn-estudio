@@ -128,10 +128,12 @@ const por = (id: string, caminho: string, nova: MedidaAberta) => { if (e.id === 
 let aEspera = 0;
 async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
   aEspera++;
+  const { id } = e;
   mudar({ aFazer: true, erro: null });
   try {
     return await f();
   } catch (x) {
+    if (id && !noEcra) porDizer.set(id, paraErro(x));
     mudar({ erro: paraErro(x) });
     return null;
   } finally {
@@ -225,7 +227,6 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
       for (const m of feitas) por(id, m.trabalho.caminho, { ...m, trabalho: trocados.find((t) => t.caminho === m.trabalho.caminho) ?? m.trabalho });
       await largar(ferramenta, caminhos); // quem o abriu durante a troca pode ter lido o de antes
     } catch (x) {
-      ultimaFalha = { id, erro: paraErro(x) };
       throw x;
     }
     return true;
@@ -248,10 +249,10 @@ export async function juntarMedida(medida: IdDaMedida): Promise<boolean> {
       const ficha = await doDisco(ferramenta, de);
       const c = conjuntoDe(ficha);
       const origem = await m.abrir(de.caminho);
-      const antes = { largura: origem.largura, altura: origem.altura, partes: paraMedir(origem.partes, c.partes, origem) };
-      const aberto = await m.passarPara(c.partes, para);
+      // As contas e os avisos são contra o modelo, e não contra esta medida, que já vem encolhida e pode já estar mal.
+      const aberto = await m.passarPara(c.partes, para, c.antes);
       const dados = { ...ficha.dados, ...(ferramenta === "foto" && { peca: null, entrega: null }) };
-      return ver(m, await gravarNova(m, ferramenta, titulo, aberto, { ...c, partes: levarLugares(c.partes, origem, aberto), medida, antes }, dados), aberto);
+      return ver(m, await gravarNova(m, ferramenta, titulo, aberto, { ...c, partes: levarLugares(c.partes, origem, aberto), medida }, dados), aberto);
     });
     if (e.id === id) mudar({ medidas: [...e.medidas, nova].sort((a, b) => ORDEM.indexOf(conjuntoDe(a.trabalho).medida) - ORDEM.indexOf(conjuntoDe(b.trabalho).medida)) });
     return true;
@@ -292,9 +293,10 @@ const falhados = new Map<() => void, () => void>();
 export const naoGravou = (mandar: () => void, repor: () => void) => { falhados.set(mandar, repor); mudar({ porGravar: falhados.size }); };
 export const gravou = (mandar: () => void) => { if (falhados.delete(mandar)) mudar({ porGravar: falhados.size }); };
 /** Falhou depois de se sair do ecrã: diz-se quando se voltar. */
-let ultimaFalha: { id: string; erro: ErroDoMotor } | null = null;
+/** O que falhou com o ecrã já fechado: diz-se quando se voltar a abrir a peça. */
 const porDizer = new Map<string, ErroDoMotor>();
-export const falhouAoSair = () => { if (ultimaFalha) porDizer.set(ultimaFalha.id, ultimaFalha.erro); };
+let noEcra = false;
+export const estarNoEcra = () => { noEcra = true; return () => { noEcra = false; }; };
 /** A saída quando não há maneira de gravar: os campos voltam ao que está nos ficheiros. */
 export const largarMudancas = () => { [...falhados.values()].forEach((f) => f()); falhados.clear(); mudar({ porGravar: 0, erro: null }); };
 let falhas = 0;
