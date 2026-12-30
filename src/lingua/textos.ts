@@ -3,6 +3,7 @@
 // O que ainda não passou para aqui conta-se com `node scripts/textos-por-traduzir.mjs`.
 
 import { daFoto } from "./textos-foto.ts";
+import { daBiblioteca } from "./textos-biblioteca.ts"; // Biblioteca
 import { dasMarcas } from "./textos-marcas.ts"; // Marcas
 import { dosModelos } from "./textos-modelos.ts";
 import { VETOR } from "./vetor.gerado.ts";
@@ -13,6 +14,7 @@ const doVetor = (i: 0 | 1 | 2 | 3 | 4) => Object.fromEntries(Object.entries(VETO
 export const PT = {
   ...doVetor(0),
   ...dasMarcas(0),
+  ...daBiblioteca(0),
   ...dosModelos(0),
   "estudio": "Estúdio",
   "voltar": "Voltar ao Estúdio",
@@ -332,6 +334,7 @@ export type Textos = Record<Chave, string>;
 const EN: Textos = {
   ...doVetor(1),
   ...dasMarcas(1),
+  ...daBiblioteca(1),
   ...dosModelos(1),
   "estudio": "Studio",
   "voltar": "Back to Studio",
@@ -642,6 +645,7 @@ const EN: Textos = {
 const FR: Textos = {
   ...doVetor(2),
   ...dasMarcas(2),
+  ...daBiblioteca(2),
   ...dosModelos(2),
   "estudio": "Studio",
   "voltar": "Retour au Studio",
@@ -952,6 +956,7 @@ const FR: Textos = {
 const IT: Textos = {
   ...doVetor(3),
   ...dasMarcas(3),
+  ...daBiblioteca(3),
   ...dosModelos(3),
   "estudio": "Studio",
   "voltar": "Torna allo Studio",
@@ -1262,6 +1267,7 @@ const IT: Textos = {
 const ES: Textos = {
   ...doVetor(4),
   ...dasMarcas(4),
+  ...daBiblioteca(4),
   ...dosModelos(4),
   "estudio": "Estudio",
   "voltar": "Volver al Estudio",

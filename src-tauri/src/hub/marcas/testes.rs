@@ -1,4 +1,5 @@
 //! Contra um Hub e um Drive a fingir, com marcas inventadas. Nunca fala com os verdadeiros.
+use super::super::descargas::{a_correr, anotar, limpar, trazer, FIM_DO_PARCIAL};
 use super::*;
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -7,6 +8,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::Duration;
 
 const ID: &str = "00000000-0000-4000-8000-0000000000";
 
@@ -307,7 +309,7 @@ async fn parar_deixa_os_completos_e_apaga_o_que_ia_a_meio() {
     assert_eq!(acabou(fim).iter().map(|x| x.como.clone()).collect::<Vec<_>>(), [Como::Descarregado, Como::Parado]);
     assert_eq!(p.tudo(), ["Marca Um", "Marca Um/Logótipos", "Marca Um/Logótipos/Principal.png"]);
     assert_eq!(avisos.lock().unwrap()[0].bytes_total, Some(10));
-    assert!(A_CORRER.lock().unwrap().as_ref().unwrap().get("a-parar").is_none());
+    assert!(!a_correr("a-parar"));
 }
 
 #[tokio::test]
@@ -440,7 +442,7 @@ async fn disco_cheio_na_ultima_escrita_nao_passa_por_descarregado() {
     std::os::unix::fs::symlink("/dev/full", &parcial).unwrap();
     let ped = pedido(&p, &[1], None);
     let a = planear(ler_ficheiros(&hub, "marca_um").await.unwrap(), &ped).remove(0);
-    assert_eq!(trazer(&hub, &a, &parcial, &ped, &|_| {}).await.unwrap_err().codigo, "disco");
+    assert_eq!(trazer(&hub, &a, &parcial, &Lote { pasta: &ped.pasta, se_existir: None }, &|_| {}).await.unwrap_err().codigo, "disco");
     assert!(p.tudo().is_empty(), "{:?}", p.tudo());
 }
 

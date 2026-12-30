@@ -16,7 +16,7 @@ use tokio::io::AsyncWriteExt;
 use super::cliente::ClienteDoHub;
 use super::drive::{encontrar_ou_criar, enviar_ficheiro, limite_da_subida, Acesso, FicheiroNoDrive};
 use super::marca::{validar_codigo, validar_id};
-use super::marcas;
+use super::descargas;
 use crate::modelos::{ferramenta_de, meu, pasta_da_equipa};
 use crate::motores::trabalhos::{self, Trabalho};
 use crate::motores::{a_parte, Erro, Resultado};
@@ -29,8 +29,8 @@ const PASTA_DOS_MODELOS: &str = "Modelos";
 const MAIOR_FICHA: u64 = 4 << 20;
 const MAIOR_DOCUMENTO: u64 = if cfg!(test) { 1000 } else { 2 << 30 };
 
-impl From<marcas::Erro> for Erro {
-    fn from(e: marcas::Erro) -> Self {
+impl From<descargas::Erro> for Erro {
+    fn from(e: descargas::Erro) -> Self {
         Self::novo(e.codigo, e.detalhe)
     }
 }
@@ -76,13 +76,13 @@ fn ja_ca_esta(pasta: &Path, ficheiro: &str) -> Option<Trabalho> {
 }
 
 async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquipa>> {
-    let linhas: Vec<Linha> = marcas::ler(
+    let linhas: Vec<Linha> = descargas::ler(
         hub,
         &format!("marketing_marca_ficheiros?select=id,marca_codigo,nome,uso,drive_file_id,criado_em,criado_por&seccao=eq.modelos&formato=eq.{FORMATO}&retirado_em=is.null&order=nome.asc,id.asc&limit=1000"),
     )
     .await?;
     if linhas.is_empty() {
-        marcas::confirmar_acesso(hub).await?; // vazio por não haver, ou por a conta não os poder ver?
+        descargas::confirmar_acesso(hub).await?; // vazio por não haver, ou por a conta não os poder ver?
     }
     #[derive(Deserialize)]
     struct Pessoa {
@@ -93,7 +93,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
     quem.sort_unstable();
     quem.dedup();
     // Só dá os nomes: sem eles, a lista vê-se na mesma.
-    let pessoas: Vec<Pessoa> = if quem.is_empty() { vec![] } else { marcas::ler(hub, &format!("profiles?select=id,full_name&id=in.({})", quem.join(","))).await.unwrap_or_default() };
+    let pessoas: Vec<Pessoa> = if quem.is_empty() { vec![] } else { descargas::ler(hub, &format!("profiles?select=id,full_name&id=in.({})", quem.join(","))).await.unwrap_or_default() };
     Ok(linhas
         .into_iter()
         .filter_map(|l| {
@@ -196,7 +196,7 @@ async fn trazer(hub: &ClienteDoHub, ficheiro: &str, pasta: PathBuf) -> Resultado
         return Ok(t);
     }
     let caiu = || Erro::novo("sem_rede", "");
-    let mut fluxo = marcas::abrir_no_drive(hub, &nome).await?.bytes_stream();
+    let mut fluxo = descargas::abrir_no_drive(hub, &nome).await?.bytes_stream();
     let zip = DePassagem::novo();
     let mut f = tokio::fs::File::create(&zip.0).await?;
     let mut total = 0;
@@ -239,7 +239,7 @@ async fn alterar(hub: &ClienteDoHub, id: &str, ficheiro: &str, corpo: Value) -> 
     let pedido = corpo.as_object().cloned().unwrap_or_default();
     let r = hub.escrever::<Value>(reqwest::Method::PATCH, &format!("marketing_marca_ficheiros?{filtro}&drive_file_id=eq.{}&select=id", id_do_drive(ficheiro)?), corpo).await;
     let Err(frase) = r else { return Ok(()) };
-    let agora: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id,nome,uso&{filtro}")).await?;
+    let agora: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id,nome,uso&{filtro}")).await?;
     Err(match agora.first() {
         None => Erro::novo("ja_retirado", ""),
         // O Hub gravou e foi só a resposta que se perdeu: está lá tudo o que se pediu, e não só o mesmo ficheiro.
@@ -263,7 +263,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     struct Marca {
         nome: String,
     }
-    let marcas: Vec<Marca> = marcas::ler(hub, &format!("marketing_marcas?select=nome&activa=is.true&codigo=eq.{marca}")).await?;
+    let marcas: Vec<Marca> = descargas::ler(hub, &format!("marketing_marcas?select=nome&activa=is.true&codigo=eq.{marca}")).await?;
     let Some(pasta_da_marca) = marcas.into_iter().next() else { return Err(Erro::novo("sem_marca", marca)) };
 
     let ficheiro_original = format!("{}.{EXTENSAO}", modelo.file_stem().unwrap_or_default().to_string_lossy());
@@ -305,7 +305,7 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         }
         _ => format!("drive_file_id=eq.{}", no_drive.file_id),
     };
-    let la: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
+    let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
     let ja_chegou = la.into_iter().next().filter(|l| l["drive_file_id"] == no_drive.file_id);
     let id = match (ja_chegou, da_equipa) {
         // Fica no Hub o nome e a frase que a pessoa acabou de mandar, como quando se muda o nome.

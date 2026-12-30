@@ -267,6 +267,13 @@ pub fn run() {
             hub::marcas::hub_marcas_amostra,
             hub::marcas::hub_marcas_descarregar,
             hub::marcas::hub_marcas_parar,
+            // Biblioteca
+            hub::biblioteca::hub_biblioteca_pasta,
+            hub::biblioteca::hub_biblioteca_percorrer,
+            hub::biblioteca::hub_biblioteca_amostra,
+            hub::biblioteca::hub_biblioteca_descarregar,
+            hub::biblioteca::hub_biblioteca_copiar,
+            hub::biblioteca::hub_biblioteca_parar,
             hub::hub_projecto_situacao,
             hub::hub_projecto_enviar,
             hub::hub_projecto_trazer,
