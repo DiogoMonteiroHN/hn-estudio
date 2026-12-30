@@ -55,6 +55,10 @@ fn pela_mascara(m: &LayerMask, limites: &Value) -> Option<Value> {
         return None;
     }
     let r = m.surface.content_bounds();
+    // Uma camada de cor ou um ajuste não têm limites seus: vê-se deles o que a máscara deixar.
+    if limites.is_null() {
+        return Some(json!([r.x0, r.y0, r.width(), r.height()]));
+    }
     let [x, y, w, h] = std::array::from_fn(|i| limites[i].as_i64().unwrap_or(0));
     let (x0, y0) = (x.max(r.x0.into()), y.max(r.y0.into()));
     let (x1, y1) = ((x + w).min((r.x0 + r.width() as i32).into()), (y + h).min((r.y0 + r.height() as i32).into()));

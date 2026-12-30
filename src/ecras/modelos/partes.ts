@@ -6,13 +6,32 @@ import type { Aberto, Conjunto, IdDaMedida, ParteDoModelo, ParteVista, TipoDePar
 
 const TIPO: Partial<Record<Camada["tipo"], TipoDeParte>> = { texto: "texto", objecto: "imagem", pixeis: "imagem", cor: "cor", forma: "cor" };
 
-/** As camadas da Foto que se vêem, de cima para baixo. De um grupo vão ele e o que tem dentro. */
+/** A camada que recorta esta (a primeira de baixo que não é ela mesma recortada); `null` se não está recortada em nenhuma. */
+export function baseDe(camadas: Camada[], i: number): Camada | null {
+  if (!camadas[i].recortada) return null;
+  return camadas.slice(i + 1).find((c) => !c.recortada) ?? null;
+}
+const cruzar = (a: Limites | null, b: Limites | null): Limites | null => {
+  if (!a || !b) return a ?? b;
+  const [x, y] = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  return [x, y, Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - x), Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - y)];
+};
+/** O que se vê de uma camada: a máscara e a forma que a recorta tapam o resto. */
+export function vistoDe(camadas: Camada[], i: number): Limites | null {
+  const c = camadas[i];
+  const base = baseDe(camadas, i);
+  return cruzar(c.visto ?? c.limites, base && (base.visto ?? base.limites));
+}
+
+/** As camadas da Foto que se vêem, de cima para baixo. De um grupo vão ele e o que tem dentro; o recortado anda com a forma que o recorta. */
 export function partesDaFoto(camadas: Camada[], dentroDe: number | null = null): ParteVista[] {
-  return camadas.filter((c) => c.visivel).flatMap((c) => {
+  return camadas.flatMap((c, i) => {
+    const base = baseDe(camadas, i);
+    if (!c.visivel || base?.visivel === false) return [];
     // Um ajuste ou um filtro não tem sítio na folha: vale para tudo o que está por baixo.
     if (c.tipo === "ajuste" || c.tipo === "filtro") return [];
     const p: ParteVista = {
-      id: c.id, nome: c.nome, tipo: TIPO[c.tipo] ?? "outra", limites: c.visto ?? c.limites, dentroDe, preso: c.trancas.tudo || c.trancas.posicao,
+      id: c.id, nome: c.nome, tipo: c.tipo === "cor" && !c.cor ? "outra" : TIPO[c.tipo] ?? "outra", limites: vistoDe(camadas, i), dentroDe: dentroDe ?? base?.id ?? null, preso: c.trancas.tudo || c.trancas.posicao,
       ...(c.texto && { texto: c.texto.texto, naoCabe: c.texto.naoCabe }), ...((c.tipo === "cor" || c.tipo === "forma") && { cor: c.cor ?? null }),
     };
     return [p, ...partesDaFoto(c.filhas ?? [], dentroDe ?? c.id)];

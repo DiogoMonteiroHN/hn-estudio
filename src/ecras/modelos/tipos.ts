@@ -58,7 +58,7 @@ export interface Modelo {
   /** `null`: é da equipa e ainda não chegou a este computador. */
   ficha: Ficha | null;
   caminho: string | null;
-  equipa: { id: string; ficheiro: string; por: string | null; em: string | null } | null;
+  equipa: { id: string; ficheiro: string; por: string | null; em: string | null; uso: string | null } | null;
 }
 
 /** O que liga as medidas de uma mesma peça: vai na ficha do trabalho de cada uma (`dados.conjunto`). */

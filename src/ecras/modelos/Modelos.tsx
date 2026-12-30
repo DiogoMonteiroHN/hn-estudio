@@ -15,7 +15,7 @@ import type { Modelo } from "./tipos";
 import "./modelos.css";
 
 const SEM_FILTROS: Filtros = { nome: "", marca: "", medida: "", ferramenta: "" };
-type Aberta = "comecar" | "peca" | "nome" | "apagar" | "partilhar" | null;
+type Aberta = "comecar" | "peca" | "nome" | "apagar" | "partilhar";
 
 export function Modelos() {
   const { t, n, erro: dizer, medida } = useTextos();
@@ -25,7 +25,9 @@ export function Modelos() {
   const { meus, equipa, porTrazer, semTrazer, reler, todos } = useModelos(quem, t);
   const [filtros, setFiltros] = useState(SEM_FILTROS);
   const [chave, setChave] = useState<string | null>(null);
-  const [aberta, setAberta] = useState<Aberta>(null);
+  const [aberta, setAberta] = useState<{ qual: Aberta; m: Modelo } | null>(null);
+  /** A janela trata do modelo em que se carregou, mesmo que a lista mude por trás dela. */
+  const abrir = (qual: Aberta, m: Modelo) => () => setAberta({ qual, m });
   const [erro, setErro] = useState<ErroDoMotor | null>(null);
   const [dito, setDito] = useState<string | null>(null);
   const [pode, setPode] = useState({ partilhar: false, retirar: false });
@@ -114,25 +116,25 @@ export function Modelos() {
                 <ul className="modelos-partes" aria-label={t("md.partes")}>
                   {escolhido.ficha.partes.map((p, i) => <li key={i}><span className="cresce">{p.nome}</span><span className={`chip ${p.muda ? "chip-ok" : ""}`.trim()}>{t(p.muda ? "md.muda" : "md.preso")}</span></li>)}
                 </ul>
-                <Botao variante="principal" onClick={() => setAberta("comecar")}>{t("md.comecar")}</Botao>
-                {escolhido.ficha.ferramenta === "foto" && <Botao onClick={() => setAberta("peca")}>{t("md.comecar_peca")}</Botao>}
+                <Botao variante="principal" onClick={abrir("comecar", escolhido)}>{t("md.comecar")}</Botao>
+                {escolhido.ficha.ferramenta === "foto" && <Botao onClick={abrir("peca", escolhido)}>{t("md.comecar_peca")}</Botao>}
               </>
             ) : <p className="mut sem-espaco">{t(escolhido.de === "computador" ? "md.e.modelo_estragado" : "md.por_trazer.sobre")}</p>}
             <div className="foto-linha">
-              {escolhido.de === "computador" && pode.partilhar && escolhido.ficha && <Botao onClick={() => setAberta("partilhar")}>{t("md.partilhar")}</Botao>}
+              {escolhido.de === "computador" && pode.partilhar && escolhido.ficha && <Botao onClick={abrir("partilhar", escolhido)}>{t("md.partilhar")}</Botao>}
               {escolhido.de !== "programa" && escolhido.ficha && <Botao onClick={() => void duplicar(escolhido)}>{t("md.duplicar")}</Botao>}
-              {(escolhido.de === "computador" || (escolhido.de === "equipa" && pode.partilhar)) && <Botao onClick={() => setAberta("nome")}>{t("md.mudar_nome")}</Botao>}
-              {escolhido.de === "computador" && <Botao onClick={() => setAberta("apagar")}>{t("md.apagar")}</Botao>}
-              {escolhido.de === "equipa" && pode.retirar && <Botao onClick={() => setAberta("apagar")}>{t("md.retirar")}</Botao>}
+              {(escolhido.de === "computador" || (escolhido.de === "equipa" && pode.partilhar)) && <Botao onClick={abrir("nome", escolhido)}>{t("md.mudar_nome")}</Botao>}
+              {escolhido.de === "computador" && <Botao onClick={abrir("apagar", escolhido)}>{t("md.apagar")}</Botao>}
+              {escolhido.de === "equipa" && pode.retirar && <Botao onClick={abrir("apagar", escolhido)}>{t("md.retirar")}</Botao>}
             </div>
           </aside>
         )}
       </div>
 
-      {escolhido && (aberta === "comecar" || aberta === "peca") && <Comecar modelo={escolhido} comPeca={aberta === "peca"} fechar={() => setAberta(null)} />}
-      {escolhido && aberta === "nome" && <MudarNome modelo={escolhido} fechar={() => setAberta(null)} feito={(nome, c) => feito(t("md.nome_mudado", { nome }), c)} />}
-      {escolhido && aberta === "apagar" && <Apagar modelo={escolhido} fechar={() => setAberta(null)} feito={() => feito(t(escolhido.de === "equipa" ? "md.retirado" : "md.apagado", { nome: escolhido.nome }), null)} />}
-      {escolhido && aberta === "partilhar" && <Partilhar modelo={escolhido} marca={nomeDaMarca(escolhido.marca)} fechar={() => setAberta(null)} feito={() => feito(t("md.partilhado", { nome: escolhido.nome }), null)} />}
+      {(aberta?.qual === "comecar" || aberta?.qual === "peca") && <Comecar modelo={aberta.m} comPeca={aberta.qual === "peca"} fechar={() => setAberta(null)} />}
+      {aberta?.qual === "nome" && <MudarNome modelo={aberta.m} fechar={() => setAberta(null)} feito={(nome, c) => feito(t("md.nome_mudado", { nome }), c)} />}
+      {aberta?.qual === "apagar" && <Apagar modelo={aberta.m} fechar={() => setAberta(null)} feito={() => feito(t(aberta.m.de === "equipa" ? "md.retirado" : "md.apagado", { nome: aberta.m.nome }), null)} />}
+      {aberta?.qual === "partilhar" && <Partilhar modelo={aberta.m} marca={nomeDaMarca(aberta.m.marca)} usoDeAgora={todos.find((x) => x.equipa && x.equipa.id === aberta.m.ficha?.equipa?.id)?.equipa?.uso} fechar={() => setAberta(null)} feito={() => feito(t("md.partilhado", { nome: aberta.m.nome }), null)} />}
     </div>
   );
 }

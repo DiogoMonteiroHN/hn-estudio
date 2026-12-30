@@ -10,7 +10,7 @@ import { largarSe as largarDoVetor } from "../vetor/trabalho";
 import { DE_FABRICA } from "./deFabrica";
 import type { AvisoDaMedida } from "./medir";
 import { gravar, naMesa, paraDataUrl, type Mesa } from "./mesa";
-import { avisosDe, folhaDa, medidaDaFolha, paraMedir, textosQueNaoCabem } from "./partes";
+import { avisosDe, folhaDa, paraMedir, textosQueNaoCabem } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, IdDaMedida, Modelo, ParteDoModelo, TrabalhoDoConjunto } from "./tipos";
 
 /** O lado maior da imagem com que se vê cada medida, e o da miniatura que fica na ficha. */
@@ -63,27 +63,39 @@ export interface Comeco {
   medidaDaPeca: IdDaMedida | null;
   t: Parameters<(typeof DE_FABRICA)[number]["passos"]>[0];
 }
-/** Um trabalho por medida. O modelo abre-se, nunca se grava: o que se cria são ficheiros novos. */
-export function comecarDoModelo({ modelo, medidas, titulo, peca, medidaDaPeca, t }: Comeco): Promise<TrabalhoDoConjunto[]> {
+/**
+ * Um trabalho por medida. O modelo abre-se, nunca se grava: o que se cria são ficheiros novos. Se uma medida falhar, ficam as que
+ * já se fizeram e `erro` diz porquê: a que falta junta-se depois, em vez de se criarem todas outra vez.
+ */
+export function comecarDoModelo({ modelo, medidas, titulo, peca, medidaDaPeca, t }: Comeco): Promise<{ feitos: TrabalhoDoConjunto[]; erro: ErroDoMotor | null }> {
   const ficha = modelo.ficha;
   if (!ficha) return Promise.reject(paraErro({ codigo: "sem_modelo", detalhe: "" }));
   const f = ficha.ferramenta;
   const id = crypto.randomUUID();
   return naMesa(f, async (m) => {
     const feitos: TrabalhoDoConjunto[] = [];
-    for (const medida of ORDEM.filter((x) => medidas.includes(x))) {
+    const fazer = async (medida: IdDaMedida) => {
       const fabrica = modelo.de === "programa" ? DE_FABRICA.find((x) => `p:${x.id}` === modelo.chave) : null;
       const original = fabrica ? await m.fabricar(fabrica.folha, fabrica.passos(t)) : await m.abrir(modelo.caminho as string);
       const partes: ParteDoModelo[] = fabrica ? fabrica.partes(t, original.partes) : ficha.partes;
       const antes = { largura: original.largura, altura: original.altura, partes: paraMedir(original.partes, partes, original) };
-      // A medida em que o modelo foi feito fica como está; um modelo em pontos ou em milímetros também.
-      if (medidaDaFolha(original) !== medida) await m.passarPara(partes, folhaDa(medida));
+      // Um modelo com a forma certa e outro tamanho (em milímetros, ou ao dobro) também passa: o que o ecrã diz é o que sai.
+      await m.passarPara(partes, folhaDa(medida));
       const aberto = await m.prender(partes);
       const conjunto: Conjunto = { id, titulo, ferramenta: f, medida, marca: ficha.marca, partes, antes, modelo: { nome: modelo.nome, versao: ficha.versao, caminho: modelo.caminho, equipa: modelo.equipa && { id: modelo.equipa.id, ficheiro: modelo.equipa.ficheiro } } };
       // A peça do Hub só fica no trabalho da medida dela: há um por peça, e é esse que se entrega.
       feitos.push(await gravarMedida(m, f, null, titulo, aberto, conjunto, { origem: null, ...(f === "foto" && { peca: medida === medidaDaPeca ? peca : null, entrega: null }) }));
+    };
+    // A da peça primeiro: é a que se entrega, e sem ela não se começa.
+    for (const medida of ORDEM.filter((x) => medidas.includes(x)).sort((a, b) => Number(b === medidaDaPeca) - Number(a === medidaDaPeca))) {
+      try {
+        await fazer(medida);
+      } catch (x) {
+        if (!feitos.length) throw x;
+        return { feitos, erro: paraErro(x) };
+      }
     }
-    return feitos;
+    return { feitos, erro: null };
   });
 }
 
@@ -107,10 +119,11 @@ async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
 }
 
 /** Uma medida que não abre diz porquê no sítio dela, e as outras vêem-se na mesma. */
-export function abrirConjunto(trabalhos: TrabalhoDoConjunto[]): Promise<unknown> {
+export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMotor | null = null): Promise<unknown> {
   const c = conjuntoDe(trabalhos[0]);
   mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
   return comEspera(async () => {
+    mudar({ erro: falhou });
     await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
     for (const { trabalho } of e.medidas) {
       if (e.id !== c.id) return;
@@ -130,7 +143,8 @@ export async function relerConjunto(id: string): Promise<boolean> {
   else if (v) mudar(VAZIO);
   return !!este;
 }
-export const fecharConjunto = () => mudar({ ...VAZIO, aFazer: aEspera > 0 });
+/** O que estiver a gravar-se acaba primeiro: a meio, umas medidas ficavam com o texto novo e outras com o velho. */
+export const fecharConjunto = async () => { const antes = e.erro; await tudoGravado(); if (!e.erro || e.erro === antes) mudar(VAZIO); };
 
 type Mudanca = (m: Mesa, parte: ParteDoModelo) => Promise<Aberto & { nova?: number }>;
 /** `n`: a parte, pela ordem do modelo. O número da camada já pode não ser o mesmo em todas as medidas. */
@@ -206,5 +220,10 @@ export function exportarTodas(nome: (medida: IdDaMedida) => string, sobrepor: bo
     return saida;
   });
 }
-/** Espera pelo que estiver a gravar-se: antes de abrir uma medida na Foto ou no Vetor. */
-export const tudoGravado = async () => { while (aEspera > 0) await naMesa(e.ferramenta, async () => undefined).then(() => new Promise((r) => setTimeout(r, 20))); };
+/** O que se escreveu ou escolheu há menos de um segundo e ainda não se mandou gravar (Medidas.tsx). */
+export const porMandar = new Set<() => void>();
+/** Manda o que falta e espera que acabe de se gravar: antes de sair, de exportar ou de abrir uma medida na Foto ou no Vetor. */
+export async function tudoGravado() {
+  porMandar.forEach((f) => f());
+  while (aEspera > 0) await naMesa(e.ferramenta, async () => undefined).then(() => new Promise((r) => setTimeout(r, 20)));
+}

@@ -48,9 +48,9 @@ export function Comecar({ modelo, comPeca, fechar }: { modelo: Modelo; comPeca: 
   const comecar = () => abrir(async () => {
     const f = modelo.ficha!.ferramenta;
     // Sem medida certa (site, impressos), a peça fica no trabalho da primeira.
-    const feitos = await comecarDoModelo({ modelo, medidas, titulo: titulo.trim(), peca, medidaDaPeca: daPeca ?? medidas[0], t });
-    if (feitos.length === 1) return abrirNoEditor(f, feitos[0]);
-    void abrirConjunto(feitos);
+    const { feitos, erro: falhou } = await comecarDoModelo({ modelo, medidas, titulo: titulo.trim(), peca, medidaDaPeca: daPeca ?? medidas[0], t });
+    if (medidas.length === 1) return abrirNoEditor(f, feitos[0]);
+    void abrirConjunto(feitos, falhou);
     nav.ir("modelosMedidas");
     return null;
   });
@@ -153,9 +153,10 @@ export function Apagar({ modelo, fechar, feito }: { modelo: Modelo; fechar: () =
 }
 
 /** Um passo à parte de guardar, com o aviso de quem consegue abrir o ficheiro (condição do Diogo, 30/12/2026). */
-export function Partilhar({ modelo, marca, fechar, feito }: { modelo: Modelo; marca: string; fechar: () => void; feito: () => void }) {
+/** `usoDeAgora`: a frase que a versão da equipa já tem; sem se saber qual é, não se lhe mexe. */
+export function Partilhar({ modelo, marca, usoDeAgora, fechar, feito }: { modelo: Modelo; marca: string; usoDeAgora: string | null | undefined; fechar: () => void; feito: () => void }) {
   const { t, erro: dizer } = useTextos();
-  const [uso, setUso] = useState("");
+  const [uso, setUso] = useState(usoDeAgora ?? "");
   const [li, setLi] = useState(false);
   const { erro, aFazer, correr } = usePedido();
   const id = useRef(crypto.randomUUID());
@@ -180,7 +181,7 @@ export function Partilhar({ modelo, marca, fechar, feito }: { modelo: Modelo; ma
           {aFazer && <div className="foto-progresso" role="status"><progress value={parte ?? undefined} max={1} /><span className="mut">{t("md.a_partilhar")}</span></div>}
           <div className="foto-linha foto-fim">
             <Botao disabled={aFazer} onClick={fechar}>{t("md.cancelar")}</Botao>
-            <Botao variante="principal" disabled={aFazer || !li} onClick={() => void correr(async () => { await api.partilhar(id.current, modelo.caminho as string, uso.trim()); feito(); })}>{t("md.partilhar.sim")}</Botao>
+            <Botao variante="principal" disabled={aFazer || !li} onClick={() => void correr(async () => { await api.partilhar(id.current, modelo.caminho as string, nova && usoDeAgora === undefined && !uso.trim() ? null : uso.trim()); feito(); })}>{t("md.partilhar.sim")}</Botao>
           </div>
         </>
       )}

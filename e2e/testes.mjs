@@ -38,6 +38,7 @@ const ECRAS = [
   { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
   { id: "foto", titulo: "Foto", tambem: "Começar de novo" },
+  { id: "modelos", cliques: ["Voltar ao Estúdio", "Modelos"], titulo: "Modelos", tambem: "Sem sessão no Hub" },
 ];
 
 /** Os separadores do Montar e um texto que cada um tem de mostrar em Simples, com um projecto já analisado. */

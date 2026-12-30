@@ -112,6 +112,7 @@ function computador() {
       const m = ler(modelo);
       const ficheiro = `${path.parse(modelo).name}-${Date.now()}${path.extname(modelo)}`;
       falso.partilhados.push({ nome: m.dados.nome, uso });
+      falso.partilhados.at(-1).novaDe = m.dados.equipa?.id ?? null;
       if (m.dados.equipa) falso.equipa = falso.equipa.filter((x) => x.id !== m.dados.equipa.id);
       falso.equipa.push({ id: `h${falso.partilhados.length}`, marca: m.dados.marca, nome: m.dados.nome, uso: uso || null, ficheiro, criado_em: new Date().toISOString(), por: falso.quem.nome });
       const { equipa: _, ...dados } = m.dados;
@@ -443,6 +444,139 @@ funcao("o que não se consegue ler nunca aparece como «não há»", async (p, p
   await p.getByText("Não consegui ler os modelos da equipa.").waitFor({ state: "detached" });
 }, { antes: (pc) => { pc.falso.erroDaEquipa = "sem_rede"; pc.falso.erroDosMeus = "disco"; } });
 
+/** Grupo com logótipo trancado, retrato recortado num círculo, máscara solta, faixa de cor com máscara, camada escondida e duas ligadas. */
+async function trabalhoDificil(pc) {
+  const m = new Motor(process.env.HN_FOTO);
+  const f = async (...passos) => (await m.pedir({ pedido: "fazer", passos: passos.map(([id, params]) => ({ id, params })) })).v.estado;
+  const por = async (ficheiro, nome, [x, y, l]) => {
+    const e = (await m.pedir({ pedido: "colocar", caminho: path.join(pc.pasta, ficheiro), nome })).v.estado;
+    const c = e.camadas.flatMap((q) => [q, ...(q.filhas ?? [])]).find((q) => q.id === e.activa);
+    const s = l / c.limites[2];
+    await f(["edit.transform", { layers: [c.id], matrix: [s, 0, 0, s, x - c.limites[0] * s, y - c.limites[1] * s] }]);
+    return c.id;
+  };
+  writeFileSync(path.join(pc.pasta, "logo.png"), png(200, 100, [20, 20, 30]));
+  writeFileSync(path.join(pc.pasta, "retrato.png"), png(600, 600, [60, 120, 200]));
+  await m.pedir({ pedido: "novo", largura: 1080, altura: 1920, cor: "#fbe3ec", nome: "D", nomeDoFundo: "Fundo" });
+  await f(["select.rect", { x: 0, y: 1500, width: 1080, height: 300 }], ["layer.newFillLayer.solidColor", {}], ["layer.setProps", { name: "Faixa" }]);
+  const circulo = (await f(["shape.create", { kind: "ellipse", rect: [240, 600, 600, 600], fill: "#ffffff" }], ["layer.setProps", { name: "Círculo" }])).activa;
+  const retrato = await por("retrato.png", "Retrato", [240, 600, 600]);
+  await f(["layer.createClippingMask", { layer: retrato }], ["layer.setProps", { layer: retrato, opacity: 0.8 }], ["layer.layerStyle.dropShadow", { layer: retrato }]);
+  const solta = await por("retrato.png", "Solta", [700, 1000, 300]);
+  await f(["select.rect", { x: 750, y: 1050, width: 200, height: 200, ellipse: true }], ["layer.layerMask.revealSelection", { layer: solta }], ["layer.layerMask.linked", { layer: solta, linked: false }]);
+  const logo = await por("logo.png", "Logótipo", [60, 60, 200]);
+  const cartao = await por("retrato.png", "No grupo", [60, 200, 100]);
+  await f(["layer.vectorMask.revealAll", { layer: cartao }], ["layer.vectorMask.linked", { layer: cartao, linked: false }]);
+  await f(["layer.select", { layer: logo }], ["layer.select", { layer: cartao, mode: "add" }], ["layer.groupLayers", {}], ["layer.setProps", { name: "Cartão" }]);
+  await f(["layer.setProps", { layer: logo, locks: { transparency: false, pixels: false, position: true, all: false } }]);
+  const escondida = await por("retrato.png", "Escondida", [60, 1700, 100]);
+  await f(["layer.setProps", { layer: escondida, visible: false }]);
+  const t = (await f(["type.create", { text: "Curso", box: [90, 1540, 900, 200], size: 90, color: "#17171c", align: "center" }], ["layer.setProps", { name: "Título" }])).activa;
+  await f(["layer.setProps", { layer: t, locks: { transparency: false, pixels: false, position: false, all: true } }]);
+  await f(["layer.select", { layer: t }], ["layer.select", { layer: circulo, mode: "add" }], ["layer.linkLayers", {}]);
+  const c = path.join(pc.pasta, "Foto", "Difícil.hnfoto");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Difícil", largura: 1080, altura: 1920, miniatura: null, origem: null, peca: null });
+}
+funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas passa inteiro e deixa-se mudar", async (p, pc) => {
+  await guardarModelo(p, "Difícil", { nome: "Difícil" });
+  await p.locator(".modelos-forma .modelos-partes").getByLabel("Título", { exact: true }).selectOption("muda");
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Difícil").waitFor();
+  const antes = await camadas(pc.COMANDOS.modelos_lista()[0].caminho);
+  await comecar(p, "Difícil", TODAS, "Difícil em quatro");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  const todas = (v) => v.flatMap((c) => [c, ...todas(c.filhas ?? [])]);
+  const de = (e, n) => { const c = todas(e.camadas).filter((x) => x.nome === n); assert.equal(c.length, 1, `${n}: ${c.length}`); return c[0]; };
+  const ver = async (depoisDeTrocar) => {
+    for (const t of noConjunto(pc)) {
+      const e = await camadas(t.caminho);
+      const onde = t.dados.conjunto.medida;
+      const [c, r, s, f, titulo] = ["Círculo", "Retrato", "Solta", "Faixa", "Título"].map((n) => de(e, n));
+      assert.ok(Math.abs(c.limites[2] / c.limites[3] - 1) < 0.01 && Math.abs(c.limites[2] - 600) <= 2, `${onde}: o círculo ficou ${c.limites}`);
+      assert.ok(r.recortada && Math.abs(r.opacidade - 0.8) < 0.01 && r.efeitos.lista.length === 1, `${onde}: o retrato perdeu o recorte, a opacidade ou a sombra`);
+      assert.ok(r.limites[0] <= c.limites[0] + 1 && r.limites[1] <= c.limites[1] + 1 && r.limites[0] + r.limites[2] >= c.limites[0] + c.limites[2] - 1 && r.limites[1] + r.limites[3] >= c.limites[1] + c.limites[3] - 1, `${onde}: o retrato ${r.limites} não enche o círculo ${c.limites}`);
+      const esperado = (200 / 300) * (de(antes, "Solta").limites[2] * Math.min(e.largura / 1080, e.altura / 1920));
+      assert.ok(Math.abs(s.visto[2] - esperado) <= 2 && Math.abs(s.visto[3] - esperado) <= 2, `${onde}: a máscara solta ficou ${s.visto}, e não ${esperado}`);
+      if (!depoisDeTrocar) assert.equal(s.mascaraPresa, false);
+      assert.ok(titulo.limites[1] >= f.visto[1] - 1 && titulo.limites[1] + titulo.limites[3] <= f.visto[1] + f.visto[3] + 1, `${onde}: o título ${titulo.limites} saiu da faixa ${f.visto}`);
+      assert.ok(de(e, "No grupo").mascaraVectorial, `${onde}: perdeu-se a máscara vectorial`);
+      if (!depoisDeTrocar) assert.equal(de(e, "No grupo").mascaraVectorial.presa, false);
+      const l = de(e, "Logótipo");
+      assert.ok(l.trancas.posicao && Math.abs(l.limites[0] - 60) <= 1 && Math.abs(l.limites[1] - 60) <= 1 && Math.abs(l.limites[2] - 200) <= 1, `${onde}: o logótipo ficou ${l.limites}`);
+      const x = de(e, "Escondida");
+      assert.ok(!x.visivel && x.limites[1] + x.limites[3] <= e.altura, `${onde}: a camada escondida ficou para trás: ${x.limites}`);
+    }
+  };
+  await ver(false);
+  await p.screenshot({ path: path.join(CAPTURAS, "modelos-dificil.png"), fullPage: true });
+  for (const n of ["Retrato", "No grupo", "Solta"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.equal(await p.getByRole("alert").count(), 0, `trocar ${n}`); }
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Julho");
+  // Sai-se logo a seguir a escrever: tem de ficar em todas.
+  await botao(p, "Outras peças").click();
+  await cartao(p, "Difícil em quatro").waitFor();
+  await ver(true);
+  for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);
+}, { antes: trabalhoDificil });
+
+funcao("a cor escolhida mesmo antes de sair fica em todas as medidas", async (p, pc) => {
+  await comecar(p, "Só texto", TODAS, "Cores");
+  await guardado(p);
+  await p.locator(".modelos-campos input:not([type=color]):not([type=checkbox])").first().fill("#1f55e0");
+  await botao(p, "Outras peças").click();
+  await cartao(p, "Cores").waitFor();
+  for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Fundo" && c.tipo === "forma").cor.toLowerCase(), "#1f55e0", t.dados.conjunto.medida);
+});
+
+funcao("se uma medida falha ao começar, as outras ficam e a que falta junta-se depois", async (p, pc) => {
+  const gravar = pc.COMANDOS.modelos_gravar;
+  let falhou = false;
+  pc.COMANDOS.modelos_gravar = (a) => { if (!falhou && a.dados.conjunto.medida === "story") { falhou = true; throw { codigo: "outro", detalhe: "disco cheio" }; } return gravar(a); };
+  await comecar(p, "Só texto", ["Story", "Post"], "Meia");
+  await ha(p, "Não consegui: disco cheio");
+  assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida), ["post"]);
+  await p.getByRole("button", { name: "Story", exact: true }).click();
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  await guardado(p);
+  assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida).sort(), ["post", "story"]);
+});
+
+funcao("a janela aberta trata do modelo em que se carregou, mesmo que a lista mude por trás", async (p, pc) => {
+  await botao(p, "Começar um trabalho").click();
+  await janela(p).getByText("A partir de «Título e fotografia»").waitFor();
+  pc.soltar();
+  await cartao(p, "Chegou agora").waitFor();
+  await janela(p).getByText("A partir de «Título e fotografia»").waitFor();
+}, { antes: (pc) => {
+  const espera = new Promise((ok) => { pc.soltar = ok; });
+  pc.COMANDOS.hub_modelos_lista = async () => { await espera; return [{ id: "h9", marca: "aurora", nome: "Chegou agora", uso: "Aula", ficheiro: "z.hnfoto", criado_em: null, por: null, modelo: { caminho: "z.hnfoto", mexido_ms: 1, dados: { nome: "Chegou agora", ferramenta: "foto", marca: "aurora", medidas: ["story"], partes: [], versao: 1, guardado_em: "", miniatura: null, largura: 1080, altura: 1920 } } }]; };
+} });
+
+funcao("partilhar uma versão nova mostra a frase que a equipa já tinha", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Com frase", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  const partilhar = async (frase) => {
+    await botao(p, "Partilhar com a equipa…").click();
+    if (frase) await janela(p).getByLabel("Para que serve (opcional)").fill(frase);
+    const valor = await janela(p).getByLabel("Para que serve (opcional)").inputValue();
+    await janela(p).getByLabel("Este modelo pode ser visto por quem tiver o link").check();
+    await janela(p).getByRole("button", { name: "Partilhar com a equipa", exact: true }).click();
+    await ha(p, "Partilhado com a equipa: «Com frase».");
+    return valor;
+  };
+  await cartao(p, "Com frase").click();
+  await partilhar("Anúncio de curso");
+  await botao(p, "Guardar um trabalho como modelo").click();
+  await cartao(p, "Cartaz").click();
+  await p.getByRole("combobox", { name: "Guardar como" }).selectOption({ label: "Versão 2 de «Com frase»" });
+  await botao(p, "Guardar modelo").click();
+  await p.locator(".modelos-cartao").filter({ hasText: "Só neste computador" }).click();
+  assert.equal(await partilhar(), "Anúncio de curso");
+  assert.deepEqual(pc.falso.partilhados, [{ nome: "Com frase", uso: "Anúncio de curso", novaDe: null }, { nome: "Com frase", uso: "Anúncio de curso", novaDe: "h1" }]);
+}, { antes: trabalhoDaFoto });
+
 funcao("começar com uma peça do meu trabalho: já na medida do destino, e só esse trabalho a leva", async (p, pc) => {
   await cartao(p, "Só texto").click();
   await botao(p, "Começar com uma peça do meu trabalho").click();
@@ -477,6 +611,30 @@ funcao("acertar uma medida na Foto, voltar, e juntar outra medida", async (p, pc
   await guardado(p);
   assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida).sort(), ["post", "quadrado", "story"]);
 });
+
+funcao("na Foto, um texto que não cabe avisa antes de exportar e antes de entregar", async (p, pc) => {
+  await cartao(p, "Só texto").click();
+  await botao(p, "Começar com uma peça do meu trabalho").click();
+  await janela(p).getByRole("button", { name: /Peça inventada/ }).click();
+  await janela(p).getByRole("checkbox", { name: /Post/ }).check();
+  await janela(p).getByRole("button", { name: "Começar um trabalho" }).click();
+  await guardado(p);
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Uma frase grande de mais para esta caixa que antes perdia as últimas palavras sem ninguém dar por isso e que dura três semanas inteiras ".repeat(4));
+  await p.getByRole("textbox", { name: "Título", exact: true }).blur();
+  await guardado(p);
+  await p.getByRole("button", { name: /Acertar e entregar esta|Acertar só esta: Story/ }).first().click();
+  for (const [abrir, seguir] of [["Exportar", "Escolher onde gravar"], ["Entregar para aprovação", "Entregar para aprovação"]]) {
+    await botao(p, abrir).click();
+    await janela(p).getByText("Há um texto que não cabe na caixa").waitFor();
+    assert.ok(await janela(p).getByRole("button", { name: seguir, exact: true }).isDisabled(), `${abrir}: deixava seguir sem se dizer que sim`);
+    await p.screenshot({ path: path.join(CAPTURAS, `modelos-foto-aviso-${abrir.split(" ")[0]}.png`) });
+    await janela(p).getByLabel("Já vi, sai assim mesmo").check();
+    assert.ok(await janela(p).getByRole("button", { name: seguir, exact: true }).isEnabled(), `${abrir}: não deixa seguir depois de aceitar`);
+    await p.keyboard.press("Escape");
+    await janela(p).waitFor({ state: "detached" });
+  }
+  assert.deepEqual(existsSync(pc.falso.exportar) ? readdirSync(pc.falso.exportar) : [], []);
+}, { antes: (pc) => { pc.falso.fila = [{ id: "p1", titulo: "Peça inventada", tipo: "Stories", tipo_codigo: "stories", e_video: false, estado: "por_fazer", prazo: "2027-01-15", destinos: ["instagram_stories"], marca: "aurora", notas: [], resumo: "" }]; } });
 
 funcao("tudo com o teclado: escolher, começar e fechar com Esc", async (p) => {
   await cartao(p, "Só texto").focus();
@@ -594,6 +752,44 @@ funcao("Vetor: guardar como modelo, quatro medidas, texto, cor e imagem, e expor
   for (const f of readdirSync(pc.falso.exportar)) copyFileSync(path.join(pc.falso.exportar, f), path.join(CAPTURAS, `vetor-${f}`));
   assert.ok(original.equals(readFileSync(m.caminho)), "o modelo mudou");
 }, { antes: (pc) => trabalhoDoVetor(pc), vetor: true });
+funcao("Vetor: em milímetros sai com os píxeis que o ecrã diz, e um grupo trancado deixa-se mudar", async (p, pc) => {
+  await guardarModelo(p, "Pequeno", { nome: "Pequeno" });
+  // Trancados, propõem-se como presos.
+  for (const n of ["Título", "Retrato"]) await p.locator(".modelos-forma .modelos-partes").getByLabel(n, { exact: true }).selectOption("muda");
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Pequeno", ["Quadrado", "Post"], "Pequenos");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  await p.getByRole("button", { name: "Trocar: Retrato" }).click();
+  await guardado(p);
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Novo");
+  await p.getByRole("textbox", { name: "Título", exact: true }).blur();
+  await guardado(p);
+  assert.equal(await p.getByRole("alert").count(), 0);
+  for (const t of noConjunto(pc, "vetor")) { const v = await partesDoVetor(t.caminho); assert.equal(parte(v, "Título").texto, "Novo"); assert.ok(parte(v, "Cartão").trancado && parte(v, "Retrato").dentroDe === parte(v, "Cartão").id); }
+  await botao(p, "Exportar todas").click();
+  await ha(p, "Saida");
+  assert.deepEqual(readdirSync(pc.falso.exportar).map((f) => pngDe(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350"]);
+}, { vetor: true, antes: async (pc) => {
+  const m = new Motor(process.env.HN_VETOR);
+  const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;
+  writeFileSync(path.join(pc.pasta, "retrato.png"), png(600, 600, [60, 120, 200]));
+  const lado = (100 / 25.4) * 72;
+  await m.pedir({ pedido: "novo", largura: lado, altura: lado, vista: { x: 0, y: 0, zoom: 1, largura: 100, altura: 100 } });
+  await m.pedir({ pedido: "colocar", caminho: path.join(pc.pasta, "retrato.png"), params: { rect: [60, 100, 120, 120] } });
+  const r = (await m.pedir({ pedido: "partes" })).v.partes[0].id;
+  await f("object.setProps", { ids: [r], name: "Retrato" });
+  const t = await f("text.create", { x: 20, y: 20, text: "Olá", size: 24, area: { width: 200, height: 50 } });
+  await f("object.setProps", { ids: [t.id], name: "Título" });
+  await f("select.set", { ids: [r, t.id] });
+  const g = await f("object.group");
+  await f("object.setProps", { ids: [g.id], name: "Cartão" });
+  await f("object.setProps", { ids: [t.id, g.id], locked: true });
+  const c = path.join(pc.pasta, "Vetor", "Pequeno.hnvetor");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Pequeno", largura: lado, altura: lado, miniatura: null, origem: null });
+} });
 funcao("Vetor: um desenho com duas pranchetas diz porque não serve", async (p) => {
   await botao(p, "Guardar um trabalho como modelo").click();
   await cartao(p, "Desenho").click();

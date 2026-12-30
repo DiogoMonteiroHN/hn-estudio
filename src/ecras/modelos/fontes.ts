@@ -18,7 +18,7 @@ export const api = {
   daEquipa: () => chamar<ModeloDaEquipa[]>("hub_modelos_lista"),
   trazer: (ficheiro: string) => chamar<FicheiroDeModelo>("hub_modelos_trazer", { ficheiro }),
   pode: () => chamar<{ partilhar: boolean; retirar: boolean }>("hub_modelos_pode"),
-  partilhar: (subidaId: string, modelo: string, uso: string) => chamar<FicheiroDeModelo>("hub_modelos_partilhar", { subidaId, modelo, uso }),
+  partilhar: (subidaId: string, modelo: string, uso: string | null) => chamar<FicheiroDeModelo>("hub_modelos_partilhar", { subidaId, modelo, uso }),
   mudarNomeDaEquipa: (id: string, ficheiro: string, nome: string) => chamar<void>("hub_modelos_mudar_nome", { id, ficheiro, nome }),
   retirar: (id: string, ficheiro: string) => chamar<void>("hub_modelos_retirar", { id, ficheiro }),
 };
@@ -29,7 +29,7 @@ export const doComputador = (f: FicheiroDeModelo): Modelo => ({
 });
 export const daEquipa = (m: ModeloDaEquipa): Modelo => ({
   chave: `e:${m.id}`, de: "equipa", nome: m.nome, marca: m.marca, ficha: m.modelo?.dados ?? null, caminho: m.modelo?.caminho ?? null,
-  equipa: { id: m.id, ficheiro: m.ficheiro, por: m.por, em: m.criado_em },
+  equipa: { id: m.id, ficheiro: m.ficheiro, por: m.por, em: m.criado_em, uso: m.uso },
 });
 
 type Lido<T> = { lista: T; erro: null } | { lista: null; erro: ErroDoMotor } | null;

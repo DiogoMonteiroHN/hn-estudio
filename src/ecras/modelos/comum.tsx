@@ -2,7 +2,7 @@
 import { useCallback } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { PT, type Chave } from "../../lingua/textos";
-import type { ErroDoMotor } from "../../motores/erro";
+import { paraErro, type ErroDoMotor } from "../../motores/erro";
 import { useNavegacao } from "../base/navegacao";
 import { useMarcaDaPeca, coresDeDestaque } from "../capa/marca";
 import { Ic } from "../foto/icones";
@@ -72,8 +72,11 @@ export function useAbrirNoEditor() {
 
 /** O que está no disco é o que se vê: se o trabalho está aberto no editor, grava-se antes de o ler. */
 export async function gravarSeAberto(f: Ferramenta, caminho: string) {
-  if (f === "foto" && fotoAgora().caminho === caminho) await fotoEmDia();
-  if (f === "vetor" && vetorAgora().caminho === caminho) await vetorEmDia();
+  const agora = f === "foto" ? fotoAgora : vetorAgora;
+  if (agora().caminho !== caminho) return;
+  await (f === "foto" ? fotoEmDia : vetorEmDia)();
+  // Sem isto ficava no modelo o que lá estava antes da última mudança, e ninguém dava por isso.
+  if (agora().guardado !== "guardado") throw paraErro({ codigo: "por_guardar", detalhe: agora().erro?.detalhe ?? "" });
 }
 
 export function useCoresDaMarca(codigo: string | null) {

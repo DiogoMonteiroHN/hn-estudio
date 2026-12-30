@@ -180,6 +180,14 @@ jobs:
           HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe
           HN_IDENTIFICADOR: ${{ env.IDENTIFICADOR }}
         run: node vetor.mjs
+      - name: Testes · Modelos, na app verdadeira
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        working-directory: e2e
+        env:
+          HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe
+          HN_IDENTIFICADOR: ${{ env.IDENTIFICADOR }}
+        run: node modelos.mjs
       - name: Testes · subir as capturas
         if: always()
         uses: actions/upload-artifact@v4

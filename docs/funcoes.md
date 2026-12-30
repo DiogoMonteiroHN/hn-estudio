@@ -760,3 +760,40 @@ e abriu-se o módulo em claro e escuro, sem entrar no Hub. **Ninguém o usou ain
 
 - O branco sobre o cor-de-rosa dos botões principais tem 4,44 de contraste, e a regra pede 4,5. É o botão comum a todos os
   módulos e não se mudou aqui.
+
+## Módulo Modelos (30/12/2026)
+
+Uma linha por função. **Resultado:** `navegador` = usada no ecrã, no Chromium, com os motores verdadeiros da Foto e do Vetor e um Hub
+inventado, e o ficheiro conferido depois (`node e2e/modelos-navegador.mjs`); `programa` = na app verdadeira, sem Hub
+(`node e2e/modelos.mjs`); `testes` = a parte do computador contra um Hub e um Drive a fingir (`cargo test --lib modelos`) ou a conta à
+parte (`npm test`).
+
+| Função | Resultado |
+|---|---|
+| Lista com miniatura; procurar; filtrar por marca, destino e ferramenta; limpar | navegador |
+| Três modelos neutros que vêm com o programa, nas quatro medidas, e exportados | navegador, programa (um deles) |
+| Guardar um trabalho da Foto ou do Vetor como modelo, a dizer o que se muda e o que fica preso | navegador, programa |
+| O que está trancado, o logótipo e as formas propõem-se como presos | navegador, testes |
+| Começar um trabalho sem tocar no modelo (o ficheiro do modelo fica igual, byte a byte) | navegador |
+| Começar com uma peça de «O meu trabalho», já na medida do destino; só esse trabalho leva a peça | navegador |
+| Story, post, quadrado e deitada a partir da mesma peça; juntar outra medida depois | navegador, programa |
+| Escrever, mudar a cor e trocar a imagem em todas as medidas; sair logo a seguir não perde nada | navegador, programa |
+| Acertar só uma medida na Foto e voltar | navegador |
+| Logótipo nunca esticado; grupos, recortes, máscaras presas e soltas, trancas, camadas ligadas e escondidas | navegador |
+| Texto que não cabe: aviso em cada medida, e não se exporta sem dizer que se aceita | navegador, programa |
+| O mesmo aviso dentro da Foto (exportar e entregar) e do Vetor (exportar): não deixa seguir sem se dizer que sim | navegador (Foto), programa (exportar nos dois) |
+| Aviso de imagem cortada e de coisas umas por cima das outras | navegador, testes |
+| Exportar todas, com os píxeis certos; no Vetor também a partir de um desenho em milímetros | navegador, programa |
+| Versão nova (guarda a anterior), duplicar, mudar o nome, apagar com confirmação | navegador, programa, testes |
+| Partilhar com a equipa: diz antes que quem tiver o link abre o ficheiro; versão nova; retirar | navegador, testes |
+| Partilha que falha a meio: repetir não sobe nem regista duas vezes | testes |
+| Versão da equipa mudada por outra pessoa entretanto: não se escreve por cima | testes |
+| Sem sessão, sem permissão, disco ou Hub que não respondem: cada um com a sua frase | navegador, testes |
+| Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
+| Teclado, cinco línguas, claro e escuro, 1024 × 700 | navegador |
+
+**Não testado:** partilhar com o Hub e o Drive verdadeiros (a primeira partilha é do Diogo, com um modelo de teste); leitor de ecrã; as
+traduções lidas por quem fala cada língua.
+
+**Limites:** uma faixa de cor de lado a lado mantém a largura na medida deitada, não se estica até às pontas. Um desenho do Vetor com
+mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.

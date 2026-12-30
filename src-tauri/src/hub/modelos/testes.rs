@@ -119,7 +119,7 @@ async fn partilhar_sobe_regista_e_outro_computador_traz_o_mesmo() {
     let (hub, f) = hub_a_fingir(AFingir::default()).await;
     let p = Pasta::nova();
     let m = p.modelo("Story", "documento", json!({}));
-    let t = partilhar(&hub, None, "s", m.clone(), "Story", p.equipa()).await.unwrap();
+    let t = partilhar(&hub, None, "s", m.clone(), Some("Story"), p.equipa()).await.unwrap();
     assert_eq!(PathBuf::from(&t.caminho), p.equipa().join("drive1.hnfoto"));
     assert!(!m.exists() && !m.with_extension("json").exists(), "já é da equipa: não fica duas vezes na lista");
     assert_eq!(*f.pastas.lock().unwrap(), [("Marcas".into(), None), ("Marca Um".into(), Some("pasta-Marcas".into())), ("Modelos".into(), Some("pasta-MarcaUm".into()))]);
@@ -143,10 +143,36 @@ async fn se_o_registo_falhar_o_modelo_fica_e_nao_sobe_duas_vezes() {
     let (hub, f) = hub_a_fingir(AFingir { falha_a_gravar: Mutex::new(1), ..Default::default() }).await;
     let p = Pasta::nova();
     let m = p.modelo("Story", "documento", json!({}));
-    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "hub");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "hub");
     assert!(m.exists());
-    partilhar(&hub, None, "s", m, "", p.equipa()).await.unwrap();
+    partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
     assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn registado_no_hub_e_por_arrumar_aqui_nao_se_regista_duas_vezes() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    // Uma pasta no lugar do ficheiro: é o que acontece quando outro programa o tem preso.
+    let no_lugar = p.equipa().join("drive1.hnfoto");
+    std::fs::create_dir(&no_lugar).unwrap();
+    assert!(partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.is_err());
+    assert!(m.exists());
+    std::fs::remove_dir(&no_lugar).unwrap();
+    partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap();
+    assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len(), f.escritas.lock().unwrap().len()), (1, 1, 1));
+    assert!(!m.exists() && no_lugar.is_file());
+}
+
+#[tokio::test]
+async fn sem_se_saber_a_frase_da_equipa_nao_se_lhe_mexe() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    f.linhas.lock().unwrap().push(json!({ "id": LINHA, "marca_codigo": "marca_um", "nome": "Story", "drive_file_id": "velho", "uso": "Anúncio de curso" }));
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "dois", json!({ "equipa": { "id": LINHA, "ficheiro": "velho" } }));
+    partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap();
+    assert_eq!(f.linhas.lock().unwrap()[0]["uso"], "Anúncio de curso");
 }
 
 #[tokio::test]
@@ -154,9 +180,9 @@ async fn sem_permissao_ou_sem_marca_nada_sobe() {
     let (hub, f) = hub_a_fingir(AFingir { sem_permissao: true, ..Default::default() }).await;
     let p = Pasta::nova();
     let m = p.modelo("Story", "documento", json!({}));
-    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "sem_permissao");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "sem_permissao");
     let s = p.modelo("Sem marca", "documento", json!({ "marca": null }));
-    assert_eq!(partilhar(&hub, None, "s", s.clone(), "", p.equipa()).await.unwrap_err().codigo, "sem_marca");
+    assert_eq!(partilhar(&hub, None, "s", s.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "sem_marca");
     assert!(m.exists() && s.exists());
     assert!(f.subidos.lock().unwrap().is_empty() && f.pastas.lock().unwrap().is_empty() && f.escritas.lock().unwrap().is_empty());
 }
@@ -170,11 +196,11 @@ async fn uma_versao_nova_muda_a_mesma_linha_e_nunca_por_cima_da_de_outra_pessoa(
     let da_equipa = |ficheiro: &str| json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": ficheiro } });
     // Alguém já partilhou outra versão desde que se abriu esta.
     let m = p.modelo("Story", "dois", da_equipa("mais-velho"));
-    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
     assert!(m.exists());
     assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "velho");
 
-    partilhar(&hub, None, "s", p.modelo("Story", "dois", da_equipa("velho")), "", p.equipa()).await.unwrap();
+    partilhar(&hub, None, "s", p.modelo("Story", "dois", da_equipa("velho")), Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
     assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
 }

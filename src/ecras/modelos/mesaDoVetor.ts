@@ -34,9 +34,9 @@ const visto = (v: Partes): Aberto => ({
   partes: v.partes.map(({ id, nome, tipo, limites, dentroDe, preso, texto, naoCabe, cor }) => ({ id, nome, tipo, limites, dentroDe, preso, ...(texto !== undefined && { texto, naoCabe }), ...(cor !== undefined && { cor }) })),
 });
 const trancar = async (ids: number[], locked: boolean) => { if (ids.length) await fazer("object.setProps", { ids, locked }); };
-/** Um objecto trancado, ou numa camada trancada, não se deixa mexer: destranca-se, faz-se, e fica como estava. */
-async function comTudoSolto<T>(v: Partes, ids: number[], f: () => Promise<T>): Promise<T> {
-  const presos = v.partes.filter((p) => p.trancado && ids.includes(p.id)).map((p) => p.id);
+/** Um objecto trancado, ou num grupo ou numa camada trancados, não se deixa mexer: solta-se tudo, faz-se, e fica como estava. */
+async function comTudoSolto<T>(v: Partes, f: () => Promise<T>): Promise<T> {
+  const presos = v.partes.filter((p) => p.trancado).map((p) => p.id);
   if (v.camadasPresas.length) await fazer("layer.setProps", { ids: v.camadasPresas, locked: false });
   await trancar(presos, false);
   const r = await f();
@@ -58,12 +58,12 @@ export const mesaDoVetor: Mesa = {
   estado: async () => visto(await ver()),
   async mudarTexto(id, text) {
     const v = await ver();
-    await comTudoSolto(v, [id], () => fazer("text.setText", { id, text }));
+    await comTudoSolto(v, () => fazer("text.setText", { id, text }));
     return visto(await ver());
   },
   async mudarCor(id, color) {
     const v = await ver();
-    await comTudoSolto(v, [id], () => fazer("paint.setFill", { ids: [id], color }));
+    await comTudoSolto(v, () => fazer("paint.setFill", { ids: [id], color }));
     return visto(await ver());
   },
   /** A imagem nova enche a moldura da antiga sem esticar, e fica no mesmo lugar da pilha. */
@@ -72,7 +72,7 @@ export const mesaDoVetor: Mesa = {
     const velha = v.partes.find((p) => p.id === id);
     if (!velha?.imagem || !velha.limites) throw paraErro({ codigo: "sem_camada", detalhe: "" });
     const [x, y, l, a] = velha.limites;
-    const nova = await comTudoSolto(v, [id], async () => {
+    const nova = await comTudoSolto(v, async () => {
       await fazer("select.set", { ids: [velha.imagem] });
       await pedir({ pedido: "colocar", caminho, params: { replace: true } });
       const posta = (await ver()).partes.find((p) => p.pai === velha.pai && p.indice === velha.indice);
@@ -99,7 +99,7 @@ export const mesaDoVetor: Mesa = {
     const de = { largura: v.largura, altura: v.altura };
     if (de.largura === para.largura && de.altura === para.altura) return visto(v);
     const lugares = passarParaMedida(paraMedir(v.partes, partes, de), de, para);
-    await comTudoSolto(v, lugares.map((l) => l.id), async () => {
+    await comTudoSolto(v, async () => {
       for (const { id, escala, limites } of lugares) {
         const antes = v.partes.find((p) => p.id === id)?.limites;
         if (antes) await escalar(id, escala, v.x + limites[0] - (v.x + antes[0]) * escala, v.y + limites[1] - (v.y + antes[1]) * escala);
@@ -119,6 +119,6 @@ export const mesaDoVetor: Mesa = {
     const d = new DataView(r);
     return { largura: d.getUint32(0, true), altura: d.getUint32(4, true), pixeis: new Uint8ClampedArray(r, 8) };
   },
-  /** Um píxel por ponto: um story sai com 1080 × 1920. */
+  /** A folha está em pontos, e a 72 por polegada um ponto é um píxel: um story sai com 1080 × 1920. */
   exportar: async (caminho, sobrepor) => void (await pedir({ pedido: "exportar", caminho, opcoes: { ppi: 72 }, sobrepor: sobrepor ? [caminho] : [] })),
 };

@@ -116,7 +116,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "origem"] {
+        for k in ["equipa", "por", "subido", "registado", "origem"] {
             o.remove(k);
         }
     }
@@ -239,7 +239,7 @@ async fn alterar(hub: &ClienteDoHub, id: &str, ficheiro: &str, corpo: Value) -> 
 }
 
 /// Sobe o modelo e regista-o nas Marcas. Só depois de registado deixa de ser «só deste computador».
-async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id: &str, modelo: PathBuf, uso: &str, equipa: PathBuf) -> Resultado<Trabalho> {
+async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id: &str, modelo: PathBuf, uso: Option<&str>, equipa: PathBuf) -> Resultado<Trabalho> {
     let mut dados = trabalhos::ler(&modelo)?.dados;
     let nome = dados["nome"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| Erro::novo("modelo_estragado", "nome"))?.to_owned();
     let marca = dados["marca"].as_str().unwrap_or_default().to_owned();
@@ -277,20 +277,32 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         }
     };
     id_do_drive(&no_drive.file_id)?;
-    let corpo = json!({
-        "nome": nome, "uso": uso, "drive_file_id": no_drive.file_id, "drive_file_url": no_drive.file_url, "ficheiro_original": ficheiro_original,
+    let mut corpo = json!({
+        "nome": nome, "drive_file_id": no_drive.file_id, "drive_file_url": no_drive.file_url, "ficheiro_original": ficheiro_original,
         "mime_type": no_drive.mime_type, "tamanho": no_drive.size,
     });
-    match (dados["equipa"]["id"].as_str(), dados["equipa"]["ficheiro"].as_str()) {
+    if let Some(uso) = uso {
+        corpo["uso"] = json!(uso);
+    }
+    let da_equipa = (dados["equipa"]["id"].as_str().map(str::to_owned), dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
+    match da_equipa {
+        // O Hub já o tem, e só faltou arrumar o ficheiro neste computador: registar outra vez fazia dois.
+        _ if dados["registado"] == json!(no_drive.file_id) => {}
         // Uma versão nova de um que a equipa já tem: a mesma linha, com o ficheiro novo.
-        (Some(id), Some(ficheiro)) => alterar(hub, id, ficheiro, corpo).await?,
+        (Some(id), Some(ficheiro)) => {
+            alterar(hub, &id, &ficheiro, corpo).await?;
+            dados["equipa"]["ficheiro"] = json!(no_drive.file_id);
+        }
         _ => {
             let mut linha = corpo;
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
-            hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?;
+            let nova = hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?;
+            dados["equipa"] = json!({ "id": nova.first().map(|l| l["id"].clone()), "ficheiro": no_drive.file_id });
         }
     }
+    dados["registado"] = json!(no_drive.file_id);
+    trabalhos::escrever_dados(&modelo, &dados)?;
     a_parte(move || {
         // O ficheiro é o mesmo: passa para o sítio dos da equipa em vez de se descarregar.
         std::fs::create_dir_all(&equipa)?;
@@ -327,9 +339,9 @@ pub async fn hub_modelos_pode(hub: tauri::State<'_, ClienteDoHub>) -> Resultado<
 
 /// `uso`: a frase que o Hub mostra por baixo do nome.
 #[tauri::command]
-pub async fn hub_modelos_partilhar(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle, subida_id: String, modelo: String, uso: String) -> Resultado<Trabalho> {
+pub async fn hub_modelos_partilhar(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle, subida_id: String, modelo: String, uso: Option<String>) -> Resultado<Trabalho> {
     let (pasta, equipa) = da_equipa(&app)?;
-    partilhar(&hub, Some(&app), &subida_id, meu(&pasta, &modelo)?, &uso, equipa).await
+    partilhar(&hub, Some(&app), &subida_id, meu(&pasta, &modelo)?, uso.as_deref(), equipa).await
 }
 
 #[tauri::command]

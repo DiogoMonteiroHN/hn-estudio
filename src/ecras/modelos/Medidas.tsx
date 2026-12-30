@@ -11,7 +11,7 @@ import { EscolherCor } from "../foto/campos";
 import { IMAGENS } from "../foto/Editor";
 import { MEDIDAS } from "../foto/medidas";
 import { fraseDoAviso, Miniatura, useAbrirNoEditor, useCoresDaMarca, useTextos } from "./comum";
-import { abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
+import { abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
@@ -64,7 +64,7 @@ function UmConjunto() {
     <div className="ecra modelos">
       <Cabecalho titulo={e.titulo} sobre={t("md.v.nota")}>
         <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : "md.v.guardado")}</span>
-        <Botao onClick={fecharConjunto}>{t("md.v.outras")}</Botao>
+        <Botao onClick={() => void fecharConjunto()}>{t("md.v.outras")}</Botao>
       </Cabecalho>
       {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
       <div className="modelos-corpo ao-contrario">
@@ -75,8 +75,8 @@ function UmConjunto() {
             const diferente = v.some((x) => (p.tipo === "texto" ? x.texto !== v[0].texto : p.tipo === "cor" && x.cor !== v[0].cor));
             return (
               <div key={n} className="modelos-campo">
-                {p.tipo === "texto" && <Texto nome={p.nome} valor={v[0].texto ?? ""} onMudar={(s) => void mudarEmTodas(n, (m, q) => m.mudarTexto(q.id, s))} />}
-                {p.tipo === "cor" && <Cor nome={p.nome} valor={v[0].cor ?? "#FFFFFF"} daMarca={cores} onMudar={(c) => void mudarEmTodas(n, (m, q) => m.mudarCor(q.id, c))} />}
+                {p.tipo === "texto" && <Texto nome={p.nome} valor={v[0].texto ?? ""} onMudar={(s) => mudarEmTodas(n, (m, q) => m.mudarTexto(q.id, s))} />}
+                {p.tipo === "cor" && <Cor nome={p.nome} valor={v[0].cor ?? "#FFFFFF"} daMarca={cores} onMudar={(c) => mudarEmTodas(n, (m, q) => m.mudarCor(q.id, c))} />}
                 {p.tipo === "imagem" && <Imagem nome={p.nome} disabled={e.aFazer} onMudar={(c) => void mudarEmTodas(n, (m, q) => m.trocarImagem(q.id, c))} />}
                 {diferente && <span className="mut pequeno">{t("md.v.diferente")}</span>}
               </div>
@@ -110,21 +110,24 @@ function UmConjunto() {
 }
 
 /** Espera que se pare de escrever ou de arrastar: cada mudança grava todas as medidas. Ao sair do campo, vai logo. */
-function useAoParar<T>(valor: T, onMudar: (v: T) => void) {
+function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
   const [vivo, setVivo] = useState<T | null>(null);
   const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
   const porIr = useRef<{ v: T } | null>(null);
+  const ultimo = useRef<{ v: T } | null>(null);
   const mandar = useRef(onMudar);
   mandar.current = onMudar;
   const ja = useCallback(() => {
     if (relogio.current) clearTimeout(relogio.current);
     const p = porIr.current;
     porIr.current = null;
-    if (p) mandar.current(p.v);
+    if (!p) return;
+    ultimo.current = p;
+    // Só o último que se mandou devolve o campo ao que está gravado: um mais antigo a chegar apagava o que se escreveu depois.
+    // Se falhou, o que se escreveu fica no campo.
+    void mandar.current(p.v).then((certo) => { if (certo && !porIr.current && ultimo.current === p) setVivo(null); });
   }, []);
-  useEffect(() => ja, [ja]);
-  // Chegou o que se mandou, e nada mais se escreveu entretanto.
-  useEffect(() => { if (!porIr.current) setVivo(null); }, [valor]);
+  useEffect(() => { porMandar.add(ja); return () => { porMandar.delete(ja); ja(); }; }, [ja]);
   const mudar = (v: T) => {
     setVivo(v);
     porIr.current = { v };
@@ -133,11 +136,11 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => void) {
   };
   return { mostrado: vivo ?? valor, mudar, ja };
 }
-function Texto({ nome, valor, onMudar }: { nome: string; valor: string; onMudar: (v: string) => void }) {
+function Texto({ nome, valor, onMudar }: { nome: string; valor: string; onMudar: (v: string) => Promise<boolean> }) {
   const { mostrado, mudar, ja } = useAoParar(valor, onMudar);
   return <label className="modelos-linha">{nome}<textarea className="campo" rows={Math.min(5, mostrado.split("\n").length + 1)} value={mostrado} onChange={(e) => mudar(e.target.value)} onBlur={ja} /></label>;
 }
-function Cor({ nome, valor, daMarca, onMudar }: { nome: string; valor: string; daMarca: ReturnType<typeof useCoresDaMarca>; onMudar: (v: string) => void }) {
+function Cor({ nome, valor, daMarca, onMudar }: { nome: string; valor: string; daMarca: ReturnType<typeof useCoresDaMarca>; onMudar: (v: string) => Promise<boolean> }) {
   const { mostrado, mudar } = useAoParar(valor, onMudar);
   return <EscolherCor nome={nome} cor={mostrado} daMarca={daMarca} onMudar={mudar} />;
 }
@@ -165,6 +168,7 @@ function Exportar() {
   async function gravar(onde: string, sobrepor: boolean) {
     setFeito(null);
     setPasta(onde);
+    await tudoGravado();
     const nome = (m: IdDaMedida) => `${onde.replace(/[\\/]+$/, "")}/${nomeDeFicheiro(`${e.titulo} ${medida(m).nome}`)}.${e.ferramenta === "foto" ? "jpg" : "png"}`;
     setFeito(await exportarTodas(nome, sobrepor, aceite));
   }
