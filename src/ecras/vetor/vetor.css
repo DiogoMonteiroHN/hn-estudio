@@ -1,0 +1,119 @@
+/* Módulo Vetor. Aproveita a grelha e as peças da Foto (foto.css); aqui só o que é dele. Cores em src/tema/tema.css. */
+.vetor { grid-template-columns: 50px minmax(0, 1fr) 312px; }
+.vetor .foto-topo { padding: 6px 12px; }
+.vetor-menus { display: flex; }
+.vetor-menu-topo { position: relative; }
+.vetor-menu-topo > button { padding: 6px 9px; border: 0; border-radius: var(--raio-chip); background: none; color: var(--fg); font-size: 13px; }
+.vetor-menu-topo > button:hover, .vetor-menu-topo > button[aria-expanded="true"] { background: var(--lane); }
+.vetor-menu.foto-menu { right: auto; bottom: auto; width: 290px; max-height: calc(100vh - 90px); z-index: 20; }
+.vetor-menu-topo > .vetor-menu { top: calc(100% + 4px); left: 0; }
+.vetor-ferramentas .vetor-menu { position: fixed; }
+.vetor-menu button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; color: var(--fg); }
+.vetor-menu button:disabled { opacity: 0.4; }
+.vetor-menu button[aria-checked="true"] { color: var(--pri-text); }
+.vetor-menu kbd { font: inherit; font-size: 11px; color: var(--mut); white-space: nowrap; }
+.vetor-visto { width: 12px; flex: none; }
+.vetor-dentro { margin-left: 14px; border-left: 1px solid var(--border); padding-left: 2px; }
+
+.vetor-ferramentas { grid-area: fer; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0; border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
+.vetor-grupo { position: relative; flex: none; }
+.vetor-grupo .foto-ic { height: 31px; }
+.vetor-seta { position: absolute; right: 0; bottom: 0; width: 13px; height: 13px; padding: 0; border: 0; background: linear-gradient(135deg, transparent 72%, var(--mut) 0); border-radius: 0 0 var(--raio-chip); }
+.vetor-seta:hover { background: linear-gradient(135deg, transparent 55%, var(--pri-text) 0); }
+
+.vetor-meio { overflow: hidden; background: var(--palco-claro); }
+.vetor-tela { position: absolute; inset: 0; overflow: hidden; outline: 0; background: var(--palco-claro); touch-action: none; user-select: none; }
+.com-reguas .vetor-tela { inset: 20px 0 0 20px; }
+.vetor-tela canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.vetor-tela:focus-visible { box-shadow: inset 0 0 0 1px var(--border-campo); }
+.vetor-regua { position: absolute; z-index: 1; background: var(--card); color: var(--mut); touch-action: none; }
+.vetor-regua.cima { left: 20px; top: 0; width: calc(100% - 20px); height: 20px; border-bottom: 1px solid var(--border); cursor: ns-resize; }
+.vetor-regua.lado { left: 0; top: 20px; width: 20px; height: calc(100% - 20px); border-right: 1px solid var(--border); cursor: ew-resize; }
+.vetor-regua.canto { left: 0; top: 0; width: 20px; height: 20px; font-size: 9px; display: grid; place-items: center; }
+.vetor-guia-nova { position: absolute; z-index: 2; left: 0; right: 0; border-top: 1px dashed #1f55e0; pointer-events: none; }
+.vetor-guia-nova.em-pe { right: auto; top: 0; bottom: 0; border-top: 0; border-left: 1px dashed #1f55e0; }
+
+.vetor-lado { gap: 8px; }
+.vetor-lado > .segmentos button { flex: 1; }
+.vetor-painel { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.vetor-escolhido { margin: 0 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.vetor-seccao { flex: none; border: 1px solid var(--border); border-radius: 12px; }
+.vetor-seccao > header { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-right: 6px; }
+.vetor-seccao > header > button:not(.foto-ic) { flex: 1; display: flex; gap: 7px; padding: 8px 12px; border: 0; background: none; color: var(--fg); font-weight: 700; font-size: 13px; text-align: left; }
+.vetor-seccao .foto-ic { width: 30px; height: 30px; }
+.vetor-corpo { display: flex; flex-direction: column; gap: 9px; padding: 2px 12px 12px; }
+.vetor-corpo .botao { min-height: 30px; padding: 0 10px; font-size: 12px; }
+.vetor-corpo .foto-campo { grid-template-columns: 96px minmax(0, 1fr); }
+.vetor-numero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; font-size: 12px; min-width: 0; }
+.vetor-numero input, .vetor-hex, .vetor-escrito, .vetor-escrever-cor select, .vetor-juntar, .foto-opcoes select { min-width: 0; width: 100%; min-height: 30px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+.vetor-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; align-items: end; }
+.vetor-dois .vetor-numero { grid-template-columns: minmax(0, 1fr) auto; }
+.vetor-dois .vetor-numero > span:first-child { grid-column: 1 / -1; color: var(--mut); }
+.vetor-valores { display: flex; flex-direction: column; gap: 10px; }
+.vetor-valores .vetor-numero { grid-template-columns: 170px 110px auto; justify-content: start; }
+.foto-opcoes .vetor-numero input { width: 62px; }
+.foto-opcoes .foto-campo { display: flex; }
+.foto-opcoes .foto-campo select { width: auto; max-width: 170px; }
+.foto-opcoes.foto-opcoes { max-height: 124px; overflow-y: auto; }
+.vetor-transformar { display: flex; gap: 12px; }
+.vetor-ref { display: grid; grid-template-columns: repeat(3, 14px); gap: 5px; align-content: center; }
+.vetor-ref button { width: 14px; height: 14px; padding: 0; border: 1px solid var(--border-campo); border-radius: 4px; background: var(--input); }
+.vetor-ref button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); }
+.vetor-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.vetor-botoes .vetor-numero { margin-left: 6px; width: 130px; }
+
+.vetor-duas-tintas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.vetor-duas-tintas button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: none; color: var(--fg); font-size: 12px; }
+.vetor-duas-tintas button[aria-pressed="true"] { border-color: var(--pri-text); color: var(--pri-text); background: var(--pri-soft); }
+.vetor-quadrado { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--border-campo); border-radius: 5px; }
+.vetor-sem-cor { background: linear-gradient(to top right, #fff 46%, #d92d20 47% 53%, #fff 54%) !important; }
+.vetor-tinta { display: flex; flex-direction: column; gap: 9px; }
+.vetor-escrever-cor { display: grid; grid-template-columns: 34px 74px minmax(0, 1fr); gap: 6px; align-items: center; }
+.vetor-cor-livre { width: 34px; height: 30px; padding: 2px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); }
+.vetor-canais { grid-column: 1 / -1; display: flex; gap: 6px; }
+.vetor-gradiente { position: relative; height: 18px; margin: 2px 8px 12px; border: 1px solid var(--border-campo); border-radius: 5px; }
+.vetor-gradiente button { position: absolute; top: 9px; width: 15px; height: 15px; margin-left: -8px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #17171c99; }
+.vetor-gradiente button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--brand); }
+.vetor-pilha, .vetor-lista, .vetor-arvore, .vetor-arvore ul { list-style: none; margin: 0; padding: 0; }
+.vetor-pilha li { display: flex; align-items: center; border-radius: var(--raio-chip); }
+.vetor-pilha li[aria-current="true"] { background: var(--pri-soft); }
+.vetor-pilha li > .cresce { display: flex; align-items: center; gap: 7px; padding: 4px; border: 0; background: none; color: var(--fg); font-size: 12px; text-align: left; }
+.vetor-pilha .foto-ic { width: 25px; }
+.vetor-efeito { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--border); border-radius: var(--raio-chip); }
+.vetor-efeito legend { display: flex; align-items: center; font-weight: 600; font-size: 12px; }
+.vetor-efeito .vetor-numero { grid-template-columns: minmax(0, 1fr) 72px 22px; }
+.vetor-global { border-radius: 50% !important; }
+
+.vetor-arvore { max-height: 46vh; overflow: auto; margin: 0 -8px; }
+.vetor-no { position: relative; display: flex; align-items: center; min-height: 30px; padding-right: 6px; border-radius: var(--raio-chip); font-size: 12px; cursor: default; user-select: none; touch-action: none; }
+.vetor-no:hover { background: var(--lane); }
+.vetor-no[aria-selected="true"] { background: var(--pri-soft); color: var(--pri-text); }
+.vetor-no .foto-ic { width: 24px; height: 26px; }
+.vetor-no .foto-ic svg { width: 15px; height: 15px; }
+.vetor-no.escondida .foto-camada-nome { opacity: 0.45; }
+.vetor-no.largar-above { box-shadow: inset 0 2px var(--brand); }
+.vetor-no.largar-below { box-shadow: inset 0 -2px var(--brand); }
+.vetor-no.largar-into { box-shadow: inset 0 0 0 2px var(--brand); }
+.vetor-abre { width: 16px; padding: 0; border: 0; background: none; color: var(--mut); }
+.vetor-apagado:not(:focus-visible) { opacity: 0; }
+.vetor-no:hover .vetor-apagado { opacity: 0.5; }
+.vetor-cor-camada { width: 5px; height: 16px; margin-right: 6px; border-radius: 3px; flex: none; }
+.vetor-mais-nos { padding: 4px 30px; font-size: 12px; }
+.vetor-lista { max-height: 240px; overflow-y: auto; }
+.vetor-lista button { display: flex; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--raio-chip); background: none; color: var(--fg); font-size: 12px; text-align: left; }
+.vetor-lista button.mut { color: var(--mut); }
+.vetor-lista button:hover { background: var(--lane); }
+.vetor-lista button[aria-pressed="true"] { background: var(--pri-soft); color: var(--pri-text); }
+.vetor-medida-sua { display: flex; flex-direction: column; justify-content: center; gap: 8px; width: 190px; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.vetor-medida-sua .vetor-numero { grid-template-columns: 56px minmax(0, 1fr) auto; }
+.vetor-que-marca { max-width: 320px; }
+.vetor-logotipos { max-height: 300px; }
+@media (max-width: 1180px) { .vetor { grid-template-columns: 50px minmax(0, 1fr) 280px; } .vetor .foto-titulo { display: none; } }
+.vetor-tabela { display: grid; gap: 6px; font-size: 12px; }
+.vetor-tabela textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--border-campo); border-radius: var(--raio-chip); background: var(--input); color: var(--fg); font: 12px/1.5 ui-monospace, monospace; resize: vertical; }
+/* Apanha o que se escreve num texto do desenho; o texto vê-se no desenho. */
+.vetor-escrita { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+
+/* Fora da folha, o «A trabalhar» com o «Parar» fica na linha onde está. */
+.vetor-a-abrir { display: flex; align-items: center; gap: 12px; }
+.vetor-a-abrir .foto-demora, dialog .foto-demora { position: static; transform: none; width: fit-content; }

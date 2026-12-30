@@ -17,10 +17,12 @@ servidor (RLS e funções `security definer`). Nenhuma chave de serviço nem cre
 | «Aprovado» / «Alterações pedidas» e a nota | lidos da peça; a aprovação continua no Hub (`marketing_aprovar`, `marketing_pedir_ajuste`) |
 | Pasta da peça no Drive | `drive_folder_id`; sem pasta, cria-a como o Hub (`Criativos/<título> — <id[..6]>`) com `google-drive-find-or-create-folder` e grava-a na peça |
 | Subir ficheiros | `google-drive-upload` em modo streaming. Brutos → `Brutos/`; projecto, vídeo final e capa → pasta da peça. O vídeo final passa a ser o vídeo da peça pela regra do Hub (vídeo troca vídeo; a imagem da Foto só passa a ser a da peça se lá não estiver um vídeo) |
+| Marcas e logótipos (Vetor) | `marketing_marcas` e os logótipos não retirados de cada uma; só leitura. O Hub só os dá a quem tem acesso ao módulo de Marketing. |
+| Pedidos de placa (Vetor) | `grafica_pedidos` (tipo «placa») + a tarefa em `personal_tasks`, com as regras do Hub: vê-os quem vê a tarefa. O nome e o escalão saem do texto que o próprio Hub escreve na tarefa. Só leitura: acabar o pedido continua no Hub. A função `placas_o_estado()` não se usa: só responde a quem gere as placas, e quem as desenha pode não ter esse acesso. |
 
 Comandos (`invoke`): `hub_entrar`, `hub_retomar_sessao`, `hub_sair`, `hub_quem_entrou`, `hub_fila`,
 `hub_estado_da_peca`, `hub_comecar_edicao`, `hub_parar_edicao`, `hub_entregar`, `hub_pasta_da_peca`,
-`hub_subir_para_a_peca`, `hub_testar_subida`. Evento `hub://subida` com o progresso.
+`hub_subir_para_a_peca`, `hub_testar_subida`, `hub_marcas`, `hub_placas`. Evento `hub://subida` com o progresso.
 
 Outro Supabase (ex.: testes): compilar com `HN_HUB_URL` e `HN_HUB_CHAVE_PUBLICA`.
 

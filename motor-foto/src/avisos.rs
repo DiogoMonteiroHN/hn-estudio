@@ -4,17 +4,7 @@
 use photocraft_engine::EngineError;
 use serde::Serialize;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct Erro {
-    pub codigo: &'static str,
-    pub detalhe: String,
-}
-
-impl Erro {
-    pub fn novo(codigo: &'static str, detalhe: impl Into<String>) -> Self {
-        Self { codigo, detalhe: detalhe.into() }
-    }
-}
+pub use crate::protocolo::Erro;
 
 impl From<EngineError> for Erro {
     fn from(e: EngineError) -> Self {
@@ -49,15 +39,10 @@ const ERROS: &[(&[&str], &str)] = &[
 ];
 
 pub fn codigo_do_erro(detalhe: &str) -> &'static str {
-    let t = detalhe.to_lowercase();
-    // O número do sistema é igual em todas as línguas do Windows; a frase não. Lê-se inteiro: o 32 não é um 3.
-    let numero = t.split_once("os error ").map(|(_, r)| r.chars().take_while(char::is_ascii_digit).collect::<String>());
-    match numero.as_deref() {
-        Some("28" | "112") => return "disco_cheio",
-        Some("5" | "13" | "32" | "33") => return "sem_permissao",
-        Some("2" | "3") => return "ficheiro_nao_encontrado",
-        _ => {}
+    if let Some(c) = crate::protocolo::codigo_do_sistema(detalhe) {
+        return c;
     }
+    let t = detalhe.to_lowercase();
     ERROS.iter().find(|(sinais, _)| sinais.iter().any(|s| t.contains(s))).map_or("outro", |(_, c)| c)
 }
 

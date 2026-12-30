@@ -407,7 +407,7 @@ test("nos testes automáticos nunca se entrega", async () => {
 
 test("a lista das licenças é a das dependências de agora", () => {
   const lock = createHash("sha256").update(readFileSync(join(raiz, "motor-foto/Cargo.lock"), "utf8").replace(/\r\n?/g, "\n")).digest("hex");
-  assert.ok(readFileSync(join(raiz, "motor-foto/LICENCAS.txt"), "utf8").includes(lock), "o Cargo.lock mudou: correr scripts/licencas-foto.mjs");
+  assert.ok(readFileSync(join(raiz, "motor-foto/LICENCAS.txt"), "utf8").includes(lock), "o Cargo.lock mudou: correr scripts/licencas-motor.mjs foto");
 });
 
 test("o nome de quem fez o motor não aparece no ecrã", () => {

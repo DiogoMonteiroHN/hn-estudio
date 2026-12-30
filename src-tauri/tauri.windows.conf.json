@@ -3,10 +3,12 @@
     "externalBin": [
       "binaries/ffmpeg",
       "binaries/ffprobe",
-      "binaries/hn-foto"
+      "binaries/hn-foto",
+      "binaries/hn-vetor"
     ],
     "resources": {
       "../motor-foto/LICENCAS.txt": "licencas/foto-LICENCAS.txt",
+      "../motor-vetor/LICENCAS.txt": "licencas/vetor-LICENCAS.txt",
       "binaries/ffmpeg-LICENSE.txt": "licencas/ffmpeg-LICENSE.txt",
       "binaries/ffmpeg-VERSAO.txt": "licencas/ffmpeg-VERSAO.txt",
       "binaries/whisper/*": "whisper/",

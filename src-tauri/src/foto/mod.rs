@@ -3,74 +3,42 @@
 //! (`src/ecras/foto/`).
 
 mod partilha;
-mod processo;
-mod trabalhos;
 
 use std::sync::Arc;
 
-use serde::Serialize;
 use serde_json::{json, Value};
 
-pub use processo::Motor;
-use trabalhos::Trabalho;
+use crate::motores::trabalhos::{self, Tipo, Trabalho};
+use crate::motores::{a_parte, conferir, Erro, Motor, Resultado};
 
-/// Um erro que o ecrã diz na língua de quem está a usar: o código escolhe a frase, o detalhe é o que o sistema disse.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Erro {
-    pub codigo: String,
-    pub detalhe: String,
-}
+const TIPO: Tipo = Tipo { nome: "Foto", extensao: "hnfoto" };
 
-impl Erro {
-    fn novo(codigo: &str, detalhe: impl std::fmt::Display) -> Self {
-        Self { codigo: codigo.into(), detalhe: detalhe.to_string() }
+/// O motor da Foto, guardado pelo Tauri.
+pub struct MotorDaFoto(Arc<Motor>);
+
+impl Default for MotorDaFoto {
+    fn default() -> Self {
+        Self(Arc::new(Motor::novo("hn-foto")))
     }
-}
-
-impl From<std::io::Error> for Erro {
-    fn from(e: std::io::Error) -> Self {
-        use std::io::ErrorKind as K;
-        let codigo = match e.kind() {
-            K::NotFound => "ficheiro_nao_encontrado",
-            K::PermissionDenied => "sem_permissao",
-            K::StorageFull => "disco_cheio",
-            _ => "outro",
-        };
-        Self::novo(codigo, e)
-    }
-}
-
-type Resultado<T> = Result<T, Erro>;
-
-/// Fora do fio da janela: um pedido pode demorar segundos (abrir um PSD grande).
-async fn a_parte<T: Send + 'static>(f: impl FnOnce() -> Resultado<T> + Send + 'static) -> Resultado<T> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| Erro::novo("outro", e))?
 }
 
 /// O que o ecrã pode mandar fazer ao motor directamente. Gravar o trabalho passa por `foto_guardar`, que sabe onde.
 const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "fazer", "colocar", "desfazer", "refazer", "largar", "aceitar", "ir_para", "consultar", "histograma", "exportar", "fontes", "fechar"];
 const COM_PIXEIS: &[&str] = &["tela", "miniatura", "seleccao"];
 
-fn conferir(pedido: &Value, lista: &[&str]) -> Resultado<()> {
-    match pedido["pedido"].as_str() {
-        Some(p) if lista.contains(&p) => Ok(()),
-        p => Err(Erro::novo("pedido_invalido", p.unwrap_or("—"))),
-    }
-}
-
 #[tauri::command]
-pub async fn foto_pedir(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, pedido: Value) -> Resultado<Value> {
+pub async fn foto_pedir(motor: tauri::State<'_, MotorDaFoto>, app: tauri::AppHandle, pedido: Value) -> Resultado<Value> {
     conferir(&pedido, PEDIDOS)?;
-    let motor = motor.inner().clone();
+    let motor = motor.0.clone();
     a_parte(move || motor.pedir(&app, pedido).map(|(v, _)| v)).await
 }
 
 /// Imagem do motor: largura e altura (4 bytes cada, little-endian) e os píxeis a seguir.
 #[tauri::command]
-pub async fn foto_pixeis(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, pedido: Value) -> Result<tauri::ipc::Response, Erro> {
+pub async fn foto_pixeis(motor: tauri::State<'_, MotorDaFoto>, app: tauri::AppHandle, pedido: Value) -> Result<tauri::ipc::Response, Erro> {
     conferir(&pedido, COM_PIXEIS)?;
     let pedido_com_partilha = pedido["partilha"].as_bool() == Some(true);
-    let motor = motor.inner().clone();
+    let motor = motor.0.clone();
     a_parte(move || {
         let (v, dados) = motor.pedir(&app, pedido)?;
         let lado = |k: &str| u32::try_from(v[k].as_u64().unwrap_or(0)).unwrap_or(0).to_le_bytes();
@@ -95,22 +63,22 @@ pub async fn foto_partilhar(janela: tauri::WebviewWindow) -> bool {
 
 /// Pára o motor a meio do que está a fazer. O próximo pedido lança outro, sem nenhum documento aberto.
 #[tauri::command]
-pub fn foto_parar(motor: tauri::State<'_, Arc<Motor>>) {
-    motor.parar();
+pub fn foto_parar(motor: tauri::State<'_, MotorDaFoto>) {
+    motor.0.parar();
 }
 
 /// Os trabalhos de Foto deste computador, o mexido há menos tempo primeiro.
 #[tauri::command]
 pub async fn foto_trabalhos(app: tauri::AppHandle) -> Resultado<Vec<Trabalho>> {
-    a_parte(move || trabalhos::listar(&trabalhos::pasta(&app)?)).await
+    a_parte(move || trabalhos::listar(&TIPO, &trabalhos::pasta(&TIPO, &app)?)).await
 }
 
 /// Dá sítio a um trabalho novo e grava nele o que está aberto no motor.
 #[tauri::command]
-pub async fn foto_criar(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, titulo: String, dados: Value) -> Resultado<Trabalho> {
-    let motor = motor.inner().clone();
+pub async fn foto_criar(motor: tauri::State<'_, MotorDaFoto>, app: tauri::AppHandle, titulo: String, dados: Value) -> Resultado<Trabalho> {
+    let motor = motor.0.clone();
     a_parte(move || {
-        let caminho = trabalhos::nome_livre(&trabalhos::pasta(&app)?, &titulo)?;
+        let caminho = trabalhos::nome_livre(&TIPO, &trabalhos::pasta(&TIPO, &app)?, &titulo)?;
         motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho}))?;
         trabalhos::escrever_dados(&caminho, &dados)?;
         trabalhos::ler(&caminho)
@@ -120,10 +88,10 @@ pub async fn foto_criar(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHand
 
 /// Grava o trabalho aberto por cima de si próprio. Só escreve na pasta dos trabalhos.
 #[tauri::command]
-pub async fn foto_guardar(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, caminho: String, dados: Value) -> Resultado<Value> {
-    let motor = motor.inner().clone();
+pub async fn foto_guardar(motor: tauri::State<'_, MotorDaFoto>, app: tauri::AppHandle, caminho: String, dados: Value) -> Resultado<Value> {
+    let motor = motor.0.clone();
     a_parte(move || {
-        let caminho = trabalhos::nosso(&trabalhos::pasta(&app)?, &caminho)?;
+        let caminho = trabalhos::nosso(&TIPO, &trabalhos::pasta(&TIPO, &app)?, &caminho)?;
         let (v, _) = motor.pedir(&app, json!({"pedido": "guardar", "caminho": caminho}))?;
         trabalhos::escrever_dados(&caminho, &dados)?;
         Ok(v)
@@ -134,16 +102,16 @@ pub async fn foto_guardar(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHa
 /// O que se sabe de um trabalho além da imagem (se já foi entregue, por exemplo), sem gravar a imagem.
 #[tauri::command]
 pub async fn foto_anotar(app: tauri::AppHandle, caminho: String, dados: Value) -> Resultado<()> {
-    a_parte(move || trabalhos::escrever_dados(&trabalhos::nosso(&trabalhos::pasta(&app)?, &caminho)?, &dados)).await
+    a_parte(move || trabalhos::escrever_dados(&trabalhos::nosso(&TIPO, &trabalhos::pasta(&TIPO, &app)?, &caminho)?, &dados)).await
 }
 
 /// Põe no documento uma imagem que não está no disco: um logótipo do Hub, ou o que se colou.
 #[tauri::command]
-pub async fn foto_colocar_bytes(motor: tauri::State<'_, Arc<Motor>>, app: tauri::AppHandle, extensao: String, bytes: Vec<u8>, pedido: Value) -> Resultado<Value> {
+pub async fn foto_colocar_bytes(motor: tauri::State<'_, MotorDaFoto>, app: tauri::AppHandle, extensao: String, bytes: Vec<u8>, pedido: Value) -> Resultado<Value> {
     if !["png", "jpg", "jpeg", "webp", "svg"].contains(&extensao.as_str()) {
         return Err(Erro::novo("formato_desconhecido", extensao));
     }
-    let motor = motor.inner().clone();
+    let motor = motor.0.clone();
     a_parte(move || {
         let ficheiro = std::env::temp_dir().join(format!("hn-foto-{}.{extensao}", crate::projecto::novo_id()));
         std::fs::write(&ficheiro, bytes)?;
@@ -164,9 +132,9 @@ pub async fn foto_para_entregar(app: tauri::AppHandle, titulo: String, extensao:
         return Err(Erro::novo("formato_desconhecido", extensao));
     }
     a_parte(move || {
-        let pasta = trabalhos::pasta(&app)?.join("Entregues");
+        let pasta = trabalhos::pasta(&TIPO, &app)?.join("Entregues");
         std::fs::create_dir_all(&pasta)?;
-        Ok(trabalhos::livre(&pasta, &titulo, &extensao).to_string_lossy().into_owned())
+        Ok(trabalhos::livre(&TIPO, &pasta, &titulo, &extensao).to_string_lossy().into_owned())
     })
     .await
 }

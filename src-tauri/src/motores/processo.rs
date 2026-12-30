@@ -1,6 +1,6 @@
 //! O processo do motor: um de cada vez, um pedido de cada vez.
 //!
-//! Protocolo em `motor-foto/src/main.rs`: vai uma linha de JSON, vem um cabeçalho de 8 bytes, um JSON e os dados.
+//! Protocolo em `motor-comum/protocolo.rs`: vai uma linha de JSON, vem um cabeçalho de 8 bytes, um JSON e os dados.
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
@@ -13,8 +13,8 @@ use tauri::Manager;
 
 use super::{Erro, Resultado};
 
-/// Uma resposta maior do que isto não é do nosso motor: a maior tela tem 1024×1024 píxeis.
-const RESPOSTA_MAX: usize = 64 << 20;
+/// Uma resposta maior do que isto não é dos nossos motores: a maior tela é a do Vetor, um ecrã de 8192×8192.
+const RESPOSTA_MAX: usize = (8192 * 8192 * 4) + (16 << 20);
 
 struct Ligado {
     entrada: ChildStdin,
@@ -22,8 +22,9 @@ struct Ligado {
     filho: Arc<Mutex<Child>>,
 }
 
-#[derive(Default)]
 pub struct Motor {
+    /// `hn-foto` ou `hn-vetor`.
+    programa: &'static str,
     ligado: Mutex<Option<Ligado>>,
     /// Fora do cadeado de cima, para se poder parar o motor enquanto ele trabalha.
     filho: Mutex<Option<Arc<Mutex<Child>>>>,
@@ -38,8 +39,8 @@ fn abrir<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Do ambiente do editor só passa o que o sistema precisa: o motor é código de terceiros e abre ficheiros de fora.
 const AMBIENTE: &[&str] = &["SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOME", "LANG"];
 
-fn lancar(fontes: Option<PathBuf>) -> Resultado<Ligado> {
-    let mut c = Command::new(crate::corte::ferramentas::caminho("hn-foto"));
+fn lancar(programa: &str, fontes: Option<PathBuf>) -> Resultado<Ligado> {
+    let mut c = Command::new(crate::corte::ferramentas::caminho(programa));
     c.env_clear().envs(AMBIENTE.iter().filter_map(|n| std::env::var_os(n).map(|v| (n, v))));
     if let Some(f) = fontes {
         c.arg("--fontes").arg(f);
@@ -76,6 +77,10 @@ fn trocar(l: &mut Ligado, linha: &str) -> std::io::Result<(Value, Vec<u8>)> {
 }
 
 impl Motor {
+    pub fn novo(programa: &'static str) -> Self {
+        Self { programa, ligado: Mutex::default(), filho: Mutex::default(), numero: AtomicU64::default() }
+    }
+
     /// Faz um pedido e espera pela resposta. Se o motor cair, diz `motor_parou`: o próximo pedido lança outro.
     pub fn pedir(&self, app: &tauri::AppHandle, pedido: Value) -> Resultado<(Value, Vec<u8>)> {
         let fontes = app.path().resource_dir().ok().map(|p| p.join("legendas")).filter(|p| p.is_dir());
@@ -89,7 +94,7 @@ impl Motor {
             if !matches!(pedido["pedido"].as_str(), Some("novo" | "abrir" | "fontes" | "fechar")) {
                 return Err(Erro::novo("motor_parou", ""));
             }
-            let l = lancar(fontes)?;
+            let l = lancar(self.programa, fontes)?;
             *abrir(&self.filho) = Some(l.filho.clone());
             *ligado = Some(l);
         }
@@ -143,7 +148,7 @@ mod testes {
             eprintln!("sem HN_HN_FOTO: o motor de verdade não foi experimentado");
             return;
         }
-        let m = Motor::default();
+        let m = Motor::novo("hn-foto");
         let pedir = |p: Value| m.pedir_com(None, p);
         assert_eq!(pedir(json!({"pedido": "estado"})).unwrap_err().codigo, "motor_parou"); // ainda nenhum
         let (v, _) = pedir(json!({"pedido": "novo", "largura": 64, "altura": 32, "cor": "#ff0000"})).unwrap();
