@@ -1,0 +1,231 @@
+//! Contra um Hub e um Drive a fingir, com uma marca inventada. Nunca fala com os verdadeiros.
+use super::*;
+use axum::body::Bytes;
+use axum::extract::{RawQuery, State};
+use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use std::sync::{Arc, Mutex};
+
+const LINHA: &str = "00000000-0000-4000-8000-000000000001";
+const QUEM: &str = "00000000-0000-4000-8000-0000000000aa";
+
+#[derive(Default)]
+struct AFingir {
+    sem_permissao: bool,
+    sem_acesso: bool,
+    /// A gravação da linha falha as primeiras N vezes.
+    falha_a_gravar: Mutex<u32>,
+    linhas: Mutex<Vec<Value>>,
+    subidos: Mutex<Vec<Vec<u8>>>,
+    /// O que se pediu para escrever: método, filtro e corpo.
+    escritas: Mutex<Vec<(String, String, Value)>>,
+    pastas: Mutex<Vec<(String, Option<String>)>>,
+}
+type S = State<Arc<AFingir>>;
+
+async fn ficheiros(State(f): S, metodo: Method, RawQuery(q): RawQuery, corpo: Bytes) -> Response {
+    let q = q.unwrap_or_default();
+    let valor = |k: &str| q.split('&').find_map(|p| p.strip_prefix(&format!("{k}=eq.")).map(str::to_owned));
+    let serve = |l: &Value| ["id", "drive_file_id"].iter().all(|k| valor(k).is_none_or(|v| l[*k] == v.as_str())) && l["retirado_em"].is_null();
+    let mut linhas = f.linhas.lock().unwrap();
+    if metodo == Method::GET {
+        return Json(linhas.iter().filter(|l| serve(l)).cloned().collect::<Vec<_>>()).into_response();
+    }
+    let corpo: Value = serde_json::from_slice(&corpo).unwrap();
+    f.escritas.lock().unwrap().push((metodo.to_string(), q.clone(), corpo.clone()));
+    let mut falhas = f.falha_a_gravar.lock().unwrap();
+    if *falhas > 0 {
+        *falhas -= 1;
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"message": "falhou"}))).into_response();
+    }
+    if metodo == Method::POST {
+        let mut l = corpo;
+        l["id"] = json!(LINHA);
+        l["criado_por"] = json!(QUEM);
+        linhas.push(l);
+        return (StatusCode::CREATED, Json(json!([{ "id": LINHA }]))).into_response();
+    }
+    let mut mudadas = vec![];
+    for l in linhas.iter_mut().filter(|l| serve(l)) {
+        for (k, v) in corpo.as_object().unwrap() {
+            l[k] = v.clone();
+        }
+        mudadas.push(json!({ "id": l["id"] }));
+    }
+    Json(mudadas).into_response()
+}
+
+async fn hub_a_fingir(f: AFingir) -> (ClienteDoHub, Arc<AFingir>) {
+    let f = Arc::new(f);
+    let r = Router::new()
+        .route("/rest/v1/marketing_marca_ficheiros", any(ficheiros))
+        .route("/rest/v1/marketing_marcas", get(|| async { Json(json!([{ "nome": "Marca Um" }])) }))
+        .route("/rest/v1/profiles", get(|| async { Json(json!([{ "id": QUEM, "full_name": "Pessoa Um" }])) }))
+        .route("/rest/v1/rpc/has_module_permission", get(|State(f): S| async move { Json(json!(!f.sem_acesso)) }))
+        .route("/rest/v1/rpc/marketing_marcas_pode_gerir", post(|State(f): S| async move { Json(json!(!f.sem_permissao)) }))
+        .route("/rest/v1/rpc/marketing_marcas_pode_retirar", post(|| async { Json(json!(false)) }))
+        .route("/functions/v1/google-drive-find-or-create-folder", post(|State(f): S, Json(c): Json<Value>| async move {
+            assert_eq!(c["department_code"], "marketing");
+            let nome = c["name"].as_str().unwrap().to_owned();
+            f.pastas.lock().unwrap().push((nome.clone(), c["parentId"].as_str().map(Into::into)));
+            Json(json!({ "id": format!("pasta-{}", nome.replace(' ', "")), "folderId": format!("pasta-{}", nome.replace(' ', "")), "name": nome, "url": null }))
+        }))
+        .route("/functions/v1/google-drive-upload", post(|State(f): S, b: Bytes| async move {
+            let mut s = f.subidos.lock().unwrap();
+            s.push(b.to_vec());
+            Json(json!({ "fileId": format!("drive{}", s.len()), "fileName": "m.hnmod", "fileUrl": "https://exemplo.pt/m", "mimeType": "application/octet-stream", "size": b.len().to_string() }))
+        }))
+        .route("/uc", get(|State(f): S| async move {
+            ([("content-type", "application/octet-stream")], f.subidos.lock().unwrap().last().cloned().unwrap_or_default())
+        }))
+        .with_state(f.clone());
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, r).await.unwrap() });
+    (ClienteDoHub::de_teste(&base), f)
+}
+
+struct Pasta(PathBuf);
+impl Pasta {
+    fn nova() -> Self {
+        let p = std::env::temp_dir().join(format!("hn-modelos-hub-{}", crate::projecto::novo_id()));
+        std::fs::create_dir_all(p.join("Equipa")).unwrap();
+        Self(p)
+    }
+    fn equipa(&self) -> PathBuf {
+        self.0.join("Equipa")
+    }
+    fn modelo(&self, nome: &str, conteudo: &str, mais: Value) -> PathBuf {
+        let c = self.0.join(format!("{nome}.hnfoto"));
+        std::fs::write(&c, conteudo).unwrap();
+        let mut d = json!({ "nome": nome, "marca": "marca_um", "versao": 1, "partes": [{ "id": 1, "papel": "texto" }], "por": "Só aqui", "origem": "C:/privado", "miniatura": "data:image/png;base64,AA" });
+        for (k, v) in mais.as_object().unwrap() {
+            d[k] = v.clone();
+        }
+        trabalhos::escrever_dados(&c, &d).unwrap();
+        c
+    }
+}
+impl Drop for Pasta {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[tokio::test]
+async fn partilhar_sobe_regista_e_outro_computador_traz_o_mesmo() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    let t = partilhar(&hub, None, "s", m.clone(), "Story", p.equipa()).await.unwrap();
+    assert_eq!(PathBuf::from(&t.caminho), p.equipa().join("drive1.hnfoto"));
+    assert!(!m.exists() && !m.with_extension("json").exists(), "já é da equipa: não fica duas vezes na lista");
+    assert_eq!(*f.pastas.lock().unwrap(), [("Marcas".into(), None), ("Marca Um".into(), Some("pasta-Marcas".into())), ("Modelos".into(), Some("pasta-MarcaUm".into()))]);
+    let (metodo, _, corpo) = f.escritas.lock().unwrap()[0].clone();
+    assert_eq!(metodo, "POST");
+    assert_eq!((&corpo["marca_codigo"], &corpo["seccao"], &corpo["nome"], &corpo["ficheiro_original"], &corpo["drive_file_id"]), (&json!("marca_um"), &json!("modelos"), &json!("Story"), &json!("Story.hnmod"), &json!("drive1")));
+
+    // Noutro computador.
+    let q = Pasta::nova();
+    let lista = listar(&hub, &q.equipa()).await.unwrap();
+    assert_eq!((lista.len(), lista[0].por.as_deref(), lista[0].modelo.is_none()), (1, Some("Pessoa Um"), true));
+    let veio = trazer(&hub, &lista[0].ficheiro, q.equipa()).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&veio.caminho).unwrap(), "documento");
+    assert_eq!((&veio.dados["nome"], &veio.dados["ferramenta"]), (&json!("Story"), &json!("foto")));
+    assert!(veio.dados.get("origem").is_none() && veio.dados.get("por").is_none(), "o que é só deste computador não sobe");
+    assert!(listar(&hub, &q.equipa()).await.unwrap()[0].modelo.is_some());
+}
+
+#[tokio::test]
+async fn se_o_registo_falhar_o_modelo_fica_e_nao_sobe_duas_vezes() {
+    let (hub, f) = hub_a_fingir(AFingir { falha_a_gravar: Mutex::new(1), ..Default::default() }).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "hub");
+    assert!(m.exists());
+    partilhar(&hub, None, "s", m, "", p.equipa()).await.unwrap();
+    assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn sem_permissao_ou_sem_marca_nada_sobe() {
+    let (hub, f) = hub_a_fingir(AFingir { sem_permissao: true, ..Default::default() }).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Story", "documento", json!({}));
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "sem_permissao");
+    let s = p.modelo("Sem marca", "documento", json!({ "marca": null }));
+    assert_eq!(partilhar(&hub, None, "s", s.clone(), "", p.equipa()).await.unwrap_err().codigo, "sem_marca");
+    assert!(m.exists() && s.exists());
+    assert!(f.subidos.lock().unwrap().is_empty() && f.pastas.lock().unwrap().is_empty() && f.escritas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn uma_versao_nova_muda_a_mesma_linha_e_nunca_por_cima_da_de_outra_pessoa() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let linha = json!({ "id": LINHA, "marca_codigo": "marca_um", "nome": "Story", "drive_file_id": "velho", "criado_por": null, "uso": null, "criado_em": null });
+    f.linhas.lock().unwrap().push(linha);
+    let p = Pasta::nova();
+    let da_equipa = |ficheiro: &str| json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": ficheiro } });
+    // Alguém já partilhou outra versão desde que se abriu esta.
+    let m = p.modelo("Story", "dois", da_equipa("mais-velho"));
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), "", p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
+    assert!(m.exists());
+    assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "velho");
+
+    partilhar(&hub, None, "s", p.modelo("Story", "dois", da_equipa("velho")), "", p.equipa()).await.unwrap();
+    let linhas = f.linhas.lock().unwrap().clone();
+    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+}
+
+#[tokio::test]
+async fn retirar_e_mudar_o_nome_so_tocam_na_linha_que_se_ve() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    f.linhas.lock().unwrap().push(json!({ "id": LINHA, "marca_codigo": "marca_um", "nome": "Story", "drive_file_id": "d1" }));
+    alterar(&hub, LINHA, "d1", json!({ "nome": "Outro" })).await.unwrap();
+    assert_eq!(f.linhas.lock().unwrap()[0]["nome"], "Outro");
+    for (_, q, _) in f.escritas.lock().unwrap().iter() {
+        for filtro in [format!("id=eq.{LINHA}"), "seccao=eq.modelos".into(), "retirado_em=is.null".into(), "drive_file_id=eq.d1".into()] {
+            assert!(q.contains(&filtro), "{q}");
+        }
+    }
+    alterar(&hub, LINHA, "d1", json!({ "retirado_em": "2026-12-30T00:00:00Z" })).await.unwrap();
+    assert_eq!(alterar(&hub, LINHA, "d1", json!({ "nome": "x" })).await.unwrap_err().codigo, "ja_retirado");
+    assert_eq!(alterar(&hub, "eq.tudo", "d1", json!({})).await.unwrap_err().codigo, "pedido_invalido");
+    assert_eq!(alterar(&hub, LINHA, "d1&id=neq.x", json!({})).await.unwrap_err().codigo, "pedido_invalido");
+}
+
+#[tokio::test]
+async fn sem_acesso_nao_se_diz_que_nao_ha_modelos() {
+    let p = Pasta::nova();
+    let (hub, _) = hub_a_fingir(AFingir { sem_acesso: true, ..Default::default() }).await;
+    assert_eq!(listar(&hub, &p.equipa()).await.unwrap_err().codigo, "sem_permissao");
+    let (hub, _) = hub_a_fingir(AFingir::default()).await;
+    assert!(listar(&hub, &p.equipa()).await.unwrap().is_empty());
+}
+
+#[test]
+fn um_ficheiro_estragado_ou_enorme_nao_deixa_nada_para_tras() {
+    let p = Pasta::nova();
+    let zip_com = |partes: &[(&str, &str)]| {
+        let c = p.0.join("z.hnmod");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&c).unwrap());
+        for (n, t) in partes {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(t.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        c
+    };
+    let ficha = r#"{"partes":[],"miniatura":"https://exemplo.pt/x.png","equipa":{"id":"x"}}"#;
+    let abre = |c: &Path| desembrulhar(c, &p.equipa(), "n");
+    std::fs::write(p.0.join("lixo"), "não é zip").unwrap();
+    assert_eq!(abre(&p.0.join("lixo")).unwrap_err().codigo, "modelo_estragado");
+    assert_eq!(abre(&zip_com(&[("modelo.json", "{}"), ("documento.hnfoto", "x")])).unwrap_err().codigo, "modelo_estragado");
+    assert_eq!(abre(&zip_com(&[("modelo.json", ficha), ("../fora.hnfoto", "x")])).unwrap_err().codigo, "modelo_estragado");
+    assert_eq!(abre(&zip_com(&[("modelo.json", ficha), ("documento.hnfoto", &"x".repeat(1001))])).unwrap_err().codigo, "grande_de_mais");
+    assert_eq!(std::fs::read_dir(p.equipa()).unwrap().count(), 0);
+    let bom = abre(&zip_com(&[("modelo.json", ficha), ("documento.hnvetor", "x")])).unwrap();
+    assert_eq!((&bom.dados["miniatura"], &bom.dados["ferramenta"], bom.dados.get("equipa")), (&Value::Null, &json!("vetor"), None));
+}

@@ -40,7 +40,7 @@ fn erro(codigo: &'static str, detalhe: impl ToString) -> Erro {
 // ── Ler do Hub ──
 
 /// `GET /rest/v1/<caminho>`, com o motivo da falha em código. Repete uma vez se não houver resposta.
-async fn ler<T: DeserializeOwned>(hub: &ClienteDoHub, caminho: &str) -> Result<T, Erro> {
+pub(super) async fn ler<T: DeserializeOwned>(hub: &ClienteDoHub, caminho: &str) -> Result<T, Erro> {
     let s = match hub.sessao_valida().await {
         Ok(s) => s,
         // Sem rede a sessão fica guardada; recusada ou por entrar, não há.
@@ -72,7 +72,7 @@ async fn ler<T: DeserializeOwned>(hub: &ClienteDoHub, caminho: &str) -> Result<T
 }
 
 /// O Hub não devolveu linhas: foi por não haver, ou por a conta não as poder ver?
-async fn confirmar_acesso(hub: &ClienteDoHub) -> Result<(), Erro> {
+pub(super) async fn confirmar_acesso(hub: &ClienteDoHub) -> Result<(), Erro> {
     let s = hub.sessao_valida().await.map_err(|e| erro("sem_sessao", e))?;
     let pode: Option<bool> =
         ler(hub, &format!("rpc/has_module_permission?_user_id={}&_module_name=marketing&_permission_type=can_access", s.utilizador_id)).await?;
@@ -330,7 +330,7 @@ async fn ler_pagina(r: reqwest::Response) -> Result<String, Erro> {
 }
 
 /// Abre o ficheiro no Drive; a resposta vem por ler.
-async fn abrir_no_drive(hub: &ClienteDoHub, id: &str) -> Result<reqwest::Response, Erro> {
+pub(super) async fn abrir_no_drive(hub: &ClienteDoHub, id: &str) -> Result<reqwest::Response, Erro> {
     let (site, conteudo) = drive(hub);
     let mut r = pedir_ao_drive(hub, &format!("{site}/uc?export=download&id={id}")).await?;
     if r.status().is_success() && e_pagina(&r) {

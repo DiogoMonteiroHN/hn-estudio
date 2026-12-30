@@ -10,8 +10,9 @@ import { build } from "esbuild";
 const pasta = mkdtempSync(join(tmpdir(), "hn-modelos-"));
 let m: any;
 before(async () => {
-  const outfile = join(pasta, "medir.mjs");
-  await build({ entryPoints: [fileURLToPath(new URL("../src/ecras/modelos/medir.ts", import.meta.url))], outfile, bundle: true, format: "esm", logLevel: "silent" });
+  const outfile = join(pasta, "tudo.mjs");
+  const contents = ["ecras/modelos/medir", "ecras/modelos/partes", "ecras/modelos/lista", "ecras/modelos/deFabrica", "lingua/lingua"].map((f) => `export * from "./${f}";`).join("");
+  await build({ stdin: { contents, resolveDir: fileURLToPath(new URL("../src", import.meta.url)), loader: "ts" }, outfile, bundle: true, format: "esm", logLevel: "silent" });
   m = await import(pathToFileURL(outfile).href);
 });
 after(() => rmSync(pasta, { recursive: true, force: true }));
@@ -31,13 +32,13 @@ const de = (lugares: any[], id: number) => lugares.find((l) => l.id === id);
 test("nenhuma parte muda de forma, em medida nenhuma", () => {
   for (const para of [POST, DEITADA, { largura: 1080, altura: 1080 }, STORY])
     for (const l of m.passarParaMedida(arte(), STORY, para)) {
-      const [, , largura, altura] = arte().find((p) => p.id === l.id)!.limites;
+      const [, , largura, altura] = arte().find((p: any) => p.id === l.id)!.limites;
       assert.ok(Math.abs(l.limites[2] / l.limites[3] - largura / altura) < 1e-9);
     }
 });
 
 test("a mesma medida deixa tudo onde estava", () => {
-  for (const l of m.passarParaMedida(arte(), STORY, STORY)) l.limites.forEach((v: number, i: number) => assert.ok(Math.abs(v - arte().find((p) => p.id === l.id)!.limites[i]) < 1e-9));
+  for (const l of m.passarParaMedida(arte(), STORY, STORY)) l.limites.forEach((v: number, i: number) => assert.ok(Math.abs(v - arte().find((p: any) => p.id === l.id)!.limites[i]) < 1e-9));
 });
 
 test("do story para o post: o logótipo fica no canto e do mesmo tamanho, e a linha de baixo à mesma distância do fim", () => {
@@ -79,4 +80,74 @@ test("avisa do que ficou cortado, fora ou por cima, e não do que já estava ass
   const jaFora = [{ id: 2, papel: "imagem", limites: [-300, 700, 600, 600] }];
   assert.deepEqual(ver([igual(2, [-300, 300, 600, 600])], [], jaFora), []);
   assert.deepEqual(ver([igual(4, [64, 64, 160, 80])]), []);
+});
+
+// ── Partes, lista e modelos do programa ──
+const T0 = { transparencia: false, pixeis: false, posicao: false, tudo: false };
+const camada = (id: number, tipo: string, nome: string, limites: number[] | null, mais: object = {}) => ({ id, tipo, nome, limites, visivel: true, trancas: T0, ...mais }) as never;
+
+test("as partes de um trabalho: o que muda e o que fica preso", () => {
+  const folha = { largura: 1080, altura: 1920 };
+  const vistas = m.partesDaFoto([
+    camada(9, "ajuste", "Curvas", null),
+    camada(8, "objecto", "Logótipo", [80, 80, 200, 80]),
+    camada(7, "texto", "Título", [90, 300, 900, 200], { texto: { texto: "Olá", naoCabe: true } }),
+    camada(6, "objecto", "Fotografia", [-200, 700, 1600, 900], { visto: [140, 700, 800, 900] }),
+    camada(5, "texto", "Escondido", [0, 0, 10, 10], { visivel: false, texto: { texto: "x", naoCabe: false } }),
+    camada(4, "grupo", "Rodapé", [90, 1700, 900, 100], { filhas: [camada(3, "texto", "Linha", [100, 1710, 300, 60], { texto: { texto: "y", naoCabe: false } })] }),
+    camada(1, "cor", "Fundo", null, { cor: "#ffffff" }),
+  ]);
+  const partes = m.partesDoModelo(vistas, folha);
+  assert.deepEqual(partes.map((p: any) => [p.id, p.papel, p.muda]), [[8, "preso", false], [7, "texto", true], [6, "imagem", true], [4, "preso", false], [3, "texto", true], [1, "fundo", true]]);
+  // Anda o grupo inteiro, não o que tem dentro; e de uma fotografia com máscara conta o que se vê.
+  const medir = m.paraMedir(vistas, partes, folha);
+  assert.deepEqual(medir.map((p: any) => p.id), [8, 7, 6, 4, 1]);
+  assert.deepEqual(medir.find((p: any) => p.id === 6)?.limites, [140, 700, 800, 900]);
+  // Soltar uma imagem trata-a como fotografia; prendê-la, como o logótipo.
+  assert.equal(m.marcar(partes[0], true).papel, "imagem");
+  assert.equal(m.marcar(partes[2], false).papel, "preso");
+  assert.equal(m.marcar(partes[5], false).papel, "fundo");
+});
+
+test("a medida de uma folha", () => {
+  assert.equal(m.medidaDaFolha({ largura: 2160, altura: 3840 }), "story");
+  assert.equal(m.medidaDaFolha({ largura: 300, altura: 400 }), null);
+});
+
+test("procurar e filtrar: os do programa aparecem em qualquer marca", () => {
+  const ficha = { ferramenta: "foto", medidas: ["story"] };
+  const lista = [{ chave: "a", de: "computador", nome: "Promoção de curso", marca: "x", ficha }, { chave: "b", de: "programa", nome: "Só texto", marca: null, ficha }, { chave: "c", de: "equipa", nome: "Curso", marca: "y", ficha: null }] as never;
+  const f = { nome: "", marca: "", medida: "", ferramenta: "" } as const;
+  assert.deepEqual(m.filtrar(lista, { ...f, nome: "promocao" }).map((x: any) => x.chave), ["a"]);
+  assert.deepEqual(m.filtrar(lista, { ...f, marca: "x" }).map((x: any) => x.chave), ["a", "b"]);
+  assert.deepEqual(m.filtrar(lista, { ...f, medida: "post" }), []);
+  assert.deepEqual(m.filtrar(lista, f).length, 3);
+  assert.equal(m.nomeDaCopia("Curso", ["Curso"], "cópia"), "Curso (cópia)");
+  assert.equal(m.nomeDaCopia("Curso", ["Curso (cópia)"], "cópia"), "Curso (cópia 2)");
+});
+
+test("os modelos do programa são neutros e passam para todas as medidas sem nada por cima de nada", () => {
+  const t = (c: string) => m.traduzir("pt", c);
+  for (const f of m.DE_FABRICA) {
+    const { ficha, marca } = f.cartao(t);
+    assert.equal(marca, null);
+    assert.ok(ficha.miniatura.startsWith("data:image/svg+xml"));
+    const caixas = f.passos(t).filter((p: any) => p.id !== "layer.setProps").map((p: any) => p.params.box ?? p.params.rect);
+    const partes = ficha.partes.map((p: any, i: number) => ({ id: p.id, papel: p.papel, limites: caixas[i] }));
+    const vista = (l: any[], larg: number, alt: number) => ({ largura: larg, altura: alt, partes: l.map((d) => ({ id: d.id, limites: d.limites, dentroDe: null })) });
+    for (const para of [POST, STORY, DEITADA, { largura: 1080, altura: 1080 }]) {
+      const depois = m.passarParaMedida(partes, f.folha, para);
+      const avisos = m.avisosDe(vista(depois, para.largura, para.altura), { antes: { ...f.folha, partes }, partes: ficha.partes });
+      // Uma fotografia que enche a folha perde sempre um bocado: isso avisa-se, e é o único aviso.
+      assert.deepEqual(avisos.filter((a: any) => a.tipo !== "imagem_cortada" || ficha.partes[a.id].tipo !== "imagem"), [], `${f.id} em ${para.largura}×${para.altura}`);
+    }
+  }
+});
+
+test("um texto que não cabe avisa-se sempre: dentro de um grupo, ou posto à mão depois", () => {
+  const antes = { largura: 1080, altura: 1920, partes: [{ id: 4, papel: "preso", limites: [90, 1700, 900, 100] }] };
+  const partes = [{ id: 4, nome: "Rodapé", tipo: "outra", papel: "preso", muda: false }];
+  const p = (id: number, dentroDe: number | null, naoCabe: boolean) => ({ id, dentroDe, naoCabe, limites: [90, 1700, 900, 100] });
+  const a = { largura: 1080, altura: 1920, partes: [p(4, null, false), p(3, 4, true), p(12, null, true)] };
+  assert.deepEqual(m.avisosDe(a, { antes, partes }), [{ tipo: "texto_nao_cabe", id: 3 }, { tipo: "texto_nao_cabe", id: 12 }]);
 });

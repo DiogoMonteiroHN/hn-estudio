@@ -33,6 +33,8 @@ export interface TextoDaCamada {
   paragrafo: { alinhar: string; primeira: number; esquerda: number; direita: number; antes: number; depois: number; hifenizar: boolean };
   /** "Point", {Paragraph…} ou {Path…}. */
   caixa: unknown;
+  /** Há linhas que não cabem na caixa: o motor não as desenha. */
+  naoCabe: boolean;
   /** Onde o texto está e como foi esticado ou rodado: a, b, c, d, x, y. */
   matriz: number[];
   deformado: unknown;
@@ -55,6 +57,8 @@ export interface Camada {
   /** Tem máscara: ligada ou desligada. `null`: não tem. */
   mascara: boolean | null;
   limites: Limites | null;
+  /** Com máscara: o que ela deixa ver, em vez da camada inteira. */
+  visto?: Limites;
   aberto?: boolean;
   filhas?: Camada[];
   ajuste?: { tipo: string; valores: Record<string, unknown>; semEfeito: boolean };

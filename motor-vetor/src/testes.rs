@@ -409,3 +409,37 @@ fn voltar_ao_ecra_traz_a_tela() {
     assert_eq!(tela(&mut m, false), 0);
     assert!(tela(&mut m, true) > 0);
 }
+
+/// O que o módulo Modelos lê: as partes, o que é cada uma, e o texto que não cabe na caixa.
+#[test]
+fn as_partes_e_o_texto_que_nao_cabe() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    // A prancheta fora da origem: as medidas contam-se do canto dela.
+    fazer(&mut m, "artboard.setProps", json!({"index": 0, "x": 100, "y": 50, "width": 300, "height": 400}));
+    let fundo = fazer(&mut m, "shape.rectangle", json!({"x": 100, "y": 50, "width": 300, "height": 400}))["id"].as_u64().unwrap();
+    fazer(&mut m, "paint.setFill", json!({"ids": [fundo], "color": "#e6007e"}));
+    let texto = fazer(&mut m, "text.create", json!({"x": 120, "y": 80, "text": "Uma linha", "size": 20, "area": {"width": 200, "height": 40}}))["id"].as_u64().unwrap();
+
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert_eq!((&v["largura"], &v["altura"], &v["pranchetas"]), (&json!(300.0), &json!(400.0), &json!(1)));
+    let p = v["partes"].as_array().unwrap();
+    assert_eq!(p.iter().map(|p| (p["id"].as_u64().unwrap(), p["tipo"].as_str().unwrap())).collect::<Vec<_>>(), [(texto, "texto"), (fundo, "cor")]);
+    assert_eq!(p[1]["cor"], "#e6007e");
+    let l: Vec<f64> = p[1]["limites"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect();
+    assert!(l.iter().zip([0.0, 0.0, 300.0, 400.0]).all(|(a, b)| (a - b).abs() < 1.0), "{l:?}");
+    assert_eq!((&p[0]["texto"], &p[0]["naoCabe"]), (&json!("Uma linha"), &json!(false)));
+
+    fazer(&mut m, "text.setText", json!({"id": texto, "text": "Uma frase muito maior do que a caixa, que perdia as últimas palavras sem ninguém dar por isso, semanas"}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "partes"}))["partes"][0]["naoCabe"], true);
+
+    // Num grupo, vai o grupo e o que tem dentro; e o que está trancado diz-se.
+    fazer(&mut m, "select.set", json!({"ids": [texto, fundo]}));
+    fazer(&mut m, "object.group", json!({}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap();
+    assert_eq!((&p[0]["tipo"], &p[0]["dentroDe"]), (&json!("outra"), &Value::Null));
+    assert_eq!((&p[1]["dentroDe"], &p[1]["naoCabe"]), (&p[0]["id"], &json!(true)));
+    fazer(&mut m, "object.setProps", json!({"ids": [p[0]["id"]], "locked": true}));
+    assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
+}

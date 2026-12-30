@@ -206,6 +206,17 @@ export function abrirFicheiro(caminho: string, peca: PecaDaFoto | null = null) {
   });
 }
 
+/** Outro módulo vai escrever nestes ficheiros: se um deles é o que está aberto, grava-se e larga-se, para não haver dois a escrever. */
+export async function largarSe(caminhos: string[]) {
+  if (!e.caminho || !caminhos.includes(e.caminho)) return;
+  if (e.fase === "aberto") {
+    await sair();
+    await emDia();
+    if (e.guardado !== "guardado" || emCurso()) throw new ErroDaFoto("por_guardar", e.erro?.detalhe ?? "");
+  }
+  mudar(VAZIO);
+}
+
 export function abrirTrabalho(tr: Trabalho) {
   if (e.fase === "aberto" && e.caminho === tr.caminho) return Promise.resolve(true);
   return abrirCom(async () => {

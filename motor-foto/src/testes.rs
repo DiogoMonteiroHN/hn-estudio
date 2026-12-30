@@ -707,3 +707,30 @@ fn a_reducao_rapida_tem_a_mesma_medida_e_a_certa_nao_muda() {
     assert_eq!(rapida.dados.len(), certa.dados.len());
     assert!(b.tentar(pedido(false)).ok().unwrap().dados == certa.dados);
 }
+
+#[test]
+fn o_texto_que_nao_cabe_na_caixa_diz_se() {
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("type.create", json!({"text": "Gel que dura três semanas", "size": 60, "box": [20, 20, 300, 80]}));
+    let texto = |b: &mut Banco| b.estado()["camadas"][0].clone();
+    let t = texto(&mut b);
+    assert_eq!(t["texto"]["naoCabe"], true, "{t}");
+    b.fazer("type.edit", json!({"layer": t["id"], "text": "Gel"}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);
+    // Um texto sem caixa nunca se corta.
+    b.fazer("type.create", json!({"text": "Gel que dura três semanas", "size": 200, "x": 10, "y": 300}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);
+}
+
+#[test]
+fn uma_fotografia_com_mascara_diz_o_que_se_ve() {
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("shape.create", json!({"kind": "rect", "rect": [100, 50, 400, 300], "fill": "#2040a0"}));
+    let c = b.estado()["camadas"][0].clone();
+    assert!(c.get("visto").is_none());
+    b.pedir(json!({"pedido": "fazer", "passos": [{"id": "select.rect", "params": {"x": 200, "y": 100, "width": 500, "height": 100}}, {"id": "layer.layerMask.revealSelection", "params": {"layer": c["id"]}}]}));
+    let c = b.estado()["camadas"][0].clone();
+    assert_eq!((&c["limites"], &c["visto"]), (&json!([100, 50, 400, 300]), &json!([200, 100, 300, 100])));
+    b.fazer("edit.transform", json!({"layer": c["id"], "matrix": [0.5, 0, 0, 0.5, 0, 0]}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([100, 50, 150, 50]));
+}

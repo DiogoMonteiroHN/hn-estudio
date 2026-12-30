@@ -1,6 +1,6 @@
 //! O que o ecrã precisa de saber do documento, com os nossos nomes.
 
-use photocraft_doc::{Document, Layer, LayerContent, text::TextAlign};
+use photocraft_doc::{Document, Layer, LayerContent, LayerMask, TextLayer, text::{TextAlign, TextShape}};
 use photocraft_engine::DocState;
 use serde_json::{Value, json};
 
@@ -43,6 +43,24 @@ fn alvo_na_mascara(v: &Value) -> bool {
     v["channels"]["target"]["kind"].as_str() == Some("layerMask")
 }
 
+/// O texto passa da caixa. As linhas que não cabem não se desenham, e nada no desenho o diz.
+fn nao_cabe(t: &TextLayer, ppp: f32) -> bool {
+    matches!(t.shape, TextShape::Box { .. }) && photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp).overflows(&t.text)
+}
+
+/// O rectângulo que a máscara deixa ver, dentro dos limites da camada: numa fotografia cortada pela moldura, é a moldura.
+/// `None` se a máscara não esconde o que está à volta.
+fn pela_mascara(m: &LayerMask, limites: &Value) -> Option<Value> {
+    if !m.enabled || m.density < 1.0 || m.surface.default_pixel().first().is_none_or(|p| *p > 0.0) {
+        return None;
+    }
+    let r = m.surface.content_bounds();
+    let [x, y, w, h] = std::array::from_fn(|i| limites[i].as_i64().unwrap_or(0));
+    let (x0, y0) = (x.max(r.x0.into()), y.max(r.y0.into()));
+    let (x1, y1) = ((x + w).min((r.x0 + r.width() as i32).into()), (y + h).min((r.y0 + r.height() as i32).into()));
+    Some(json!([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]))
+}
+
 /// De cima para baixo, como se lêem no painel.
 fn camadas(doc: &Document, lista: &[Layer], vistas: &Value) -> Vec<Value> {
     lista.iter().rev().enumerate().map(|(i, l)| camada(doc, l, &vistas[i])).collect()
@@ -83,6 +101,9 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
         v["mascaraPresa"] = json!(m.linked);
         v["mascaraDensidade"] = json!(m.density);
         v["mascaraEsbater"] = json!(m.feather);
+        if let Some(r) = pela_mascara(m, &vista["bounds"]) {
+            v["visto"] = r;
+        }
     }
     if let Some(m) = &l.vector_mask {
         v["mascaraVectorial"] = json!({"ligada": m.enabled, "presa": m.linked});
@@ -132,6 +153,7 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 "vertical": t.orientation == photocraft_doc::text::Orientation::Vertical,
                 "suavizar": t.antialias,
                 "caixa": t.shape,
+                "naoCabe": nao_cabe(t, doc.resolution_dpi),
                 "matriz": t.transform.m,
                 "deformado": t.warp,
                 "italico": letra.as_ref().map(|s| s.italic),

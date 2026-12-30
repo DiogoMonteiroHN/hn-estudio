@@ -177,3 +177,9 @@ a.botao { display: inline-flex; align-items: center; box-sizing: border-box; tex
 
 /* Só para leitores de ecrã */
 .so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* O aviso do texto que não cabe: antes de exportar ou entregar, na Foto, no Vetor e nos Modelos. */
+.texto-a-mais { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--raio-p); background: var(--warn-soft); line-height: 1.45; }
+.texto-a-mais b { color: var(--warn); }
+.texto-a-mais ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.texto-a-mais label { display: flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 600; }

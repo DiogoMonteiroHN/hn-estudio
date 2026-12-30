@@ -1,9 +1,10 @@
 //! O que os painéis mostram: o documento, as camadas, a selecção e as tintas. As medidas vão em pontos, como o motor as
 //! tem; quem as passa a milímetros é o ecrã.
 
+use craft_geom::Point;
 use serde_json::{Value, json};
-use vectorcraft_color::Color;
-use vectorcraft_doc::{Node, NodeKind};
+use vectorcraft_color::{Color, Paint};
+use vectorcraft_doc::{AppearanceItem, Document, Node, NodeKind};
 
 use crate::avisos::Erro;
 use crate::motor::Motor;
@@ -59,7 +60,104 @@ fn objecto(n: &Node) -> Value {
     v
 }
 
+/// A cor lisa com que está cheio; `None` se for um degradê, um padrão ou nada.
+fn cor_da_forma(n: &Node) -> Option<String> {
+    n.appearance.items.iter().find_map(|i| match i {
+        AppearanceItem::Fill(f) => match &f.paint {
+            Paint::Solid { color, .. } => Some(color.to_hex()),
+            _ => None,
+        },
+        AppearanceItem::Stroke(_) => None,
+    })
+}
+
+/// A imagem que isto mostra: ela própria, ou a que está dentro de uma moldura (um grupo de recorte com uma só imagem).
+fn imagem_de(n: &Node) -> Option<u64> {
+    match &n.kind {
+        NodeKind::Image(_) => Some(n.id.0),
+        NodeKind::Group { children, clip: true } => {
+            let mut v = children.iter().filter(|f| matches!(f.kind, NodeKind::Image(_)));
+            v.next().filter(|_| v.next().is_none()).map(|f| f.id.0)
+        }
+        _ => None,
+    }
+}
+
+fn limites(doc: &Document, n: &Node, canto: Point) -> Value {
+    n.geometric_bounds_in(Some(doc)).map_or(Value::Null, |r| json!([r.x0 - canto.x, r.y0 - canto.y, r.width(), r.height()]))
+}
+
+/// As camadas trancadas: o que está nelas não se mexe enquanto o estiverem.
+fn camadas_presas(nos: &[std::sync::Arc<Node>], saida: &mut Vec<u64>) {
+    for n in nos {
+        if let NodeKind::Layer { children, .. } = &n.kind {
+            if n.locked {
+                saida.push(n.id.0);
+            }
+            camadas_presas(children, saida);
+        }
+    }
+}
+
+/// Os objectos que se vêem, de cima para baixo, com medidas contadas do canto da primeira prancheta.
+fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de: Option<u64>, preso: bool, saida: &mut Vec<Value>) {
+    for (indice, n) in nos.iter().enumerate().rev().filter(|(_, n)| n.visible) {
+        let preso = preso || n.locked;
+        if let NodeKind::Layer { children, .. } = &n.kind {
+            partes(doc, children, canto, dentro_de, preso, saida);
+            continue;
+        }
+        if matches!(n.kind, NodeKind::Path { guide: true, .. }) {
+            continue;
+        }
+        let imagem = imagem_de(n);
+        let mut v = json!({
+            "id": n.id.0,
+            "nome": n.display_name(),
+            "dentroDe": dentro_de,
+            "preso": preso,
+            "trancado": n.locked,
+            // O lugar na pilha, para o que tomar o lugar disto ficar onde isto estava.
+            "indice": indice,
+            "pai": doc.parent_of(n.id).map(|p| p.0),
+            "imagem": imagem,
+            "limitesDaImagem": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).map(|i| limites(doc, i, canto)),
+            "limites": limites(doc, n, canto),
+            "tipo": match &n.kind {
+                NodeKind::Text(_) => "texto",
+                _ if imagem.is_some() => "imagem",
+                NodeKind::Path { .. } | NodeKind::Compound { .. } => "cor",
+                _ => "outra",
+            },
+        });
+        match &n.kind {
+            NodeKind::Text(t) => {
+                v["texto"] = json!(t.plain_text());
+                // As linhas que não cabem na caixa não se desenham.
+                v["naoCabe"] = json!(vectorcraft_text::layout(vectorcraft_text::FontDb::global(), t).overflow);
+            }
+            NodeKind::Path { .. } | NodeKind::Compound { .. } => v["cor"] = json!(cor_da_forma(n)),
+            _ => {}
+        }
+        saida.push(v);
+        if let (NodeKind::Group { children, .. }, false) = (&n.kind, imagem.is_some()) {
+            partes(doc, children, canto, dentro_de.or(Some(n.id.0)), preso, saida);
+        }
+    }
+}
+
 impl Motor {
+    /// O documento visto como partes que se podem mudar (módulo Modelos), e os textos que não cabem na caixa.
+    pub fn partes(&mut self) -> Result<Value, Erro> {
+        let d = &self.sessao.active().ok_or_else(|| Erro::novo("sem_documento", ""))?.doc;
+        let folha = d.artboards.first().ok_or_else(|| Erro::novo("sem_documento", ""))?.rect;
+        let mut v = Vec::new();
+        partes(d, &d.layers, folha.origin(), None, false, &mut v);
+        let mut presas = Vec::new();
+        camadas_presas(&d.layers, &mut presas);
+        Ok(json!({"x": folha.x0, "y": folha.y0, "largura": folha.width(), "altura": folha.height(), "pranchetas": d.artboards.len(), "camadasPresas": presas, "partes": v}))
+    }
+
     pub fn estado(&mut self) -> Result<Value, Erro> {
         let doc = self.executar("document.inspect", &json!({"childLimit": FILHOS}))?;
         let mut tintas = self.executar("paint.proxies", &json!({}))?;

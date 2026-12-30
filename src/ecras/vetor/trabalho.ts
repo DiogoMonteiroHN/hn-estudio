@@ -359,6 +359,15 @@ export const abrirBytes = (bytes: Uint8Array, extensao: string, titulo: string) 
     const q = await motor.bytes("abrir", bytes, extensao, e.vista);
     return { q, trabalho: await motor.criar(titulo, novos(titulo, null)), avisos: q.resultado.avisos };
   });
+/** Outro módulo vai escrever nestes ficheiros: se um deles é o que está aberto, grava-se e larga-se, para não haver dois a escrever. */
+export async function largarSe(caminhos: string[]) {
+  if (!e.caminho || !caminhos.includes(e.caminho)) return;
+  if (e.fase === "aberto") {
+    await emDia();
+    if (e.guardado !== "guardado") throw paraErro({ codigo: "por_guardar", detalhe: e.erro?.detalhe ?? "" });
+  }
+  mudar({ ...VAZIO, vista: e.vista });
+}
 export function abrirTrabalho(tr: Trabalho) {
   if (e.fase === "aberto" && e.caminho === tr.caminho) return Promise.resolve(true);
   return abrirCom(async () => {

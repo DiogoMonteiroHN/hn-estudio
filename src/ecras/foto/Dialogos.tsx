@@ -2,6 +2,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
+import { TextoAMais } from "../base/TextoAMais";
 import { Botao } from "../base/componentes";
 import { testeGanchos } from "../corte/api";
 import { nomeDeFicheiro } from "../entregar/entrega";
@@ -11,6 +12,7 @@ import { aEntregar, calarEntrega, entregarFoto, medidaDaEntrega, recomecarEntreg
 import { medidaDaPeca, MEDIDAS, mesmaForma } from "./medidas";
 import { fraseDoErro, frasesDosAvisos } from "./mensagens";
 import { motor, paraErro, type ErroDaFoto, type Exportado } from "./motor";
+import { textosAMais } from "./textoAMais";
 import type { DadosDoTrabalho, Documento } from "./tipos";
 import { emDia, versaoDe } from "./trabalho";
 
@@ -30,6 +32,8 @@ export function Exportar({ doc, dados, fechar }: { doc: Documento; dados: DadosD
   const [feito, setFeito] = useState<Exportado | null>(null);
   /** O sítio escolhido é o do ficheiro original: pergunta-se antes. */
   const [original, setOriginal] = useState<string | null>(null);
+  const aMais = textosAMais(doc.camadas);
+  const [aceite, setAceite] = useState(false);
   const medida = formato === "psd" ? doc : (outras.find((m) => m.largura === largura) ?? doc);
 
   async function gravar(caminho: string, porCimaDoOriginal: boolean) {
@@ -77,6 +81,7 @@ export function Exportar({ doc, dados, fechar }: { doc: Documento; dados: DadosD
           </select>
         </label>
       )}
+      {!feito && <TextoAMais textos={aMais} aceite={aceite} onAceitar={setAceite} />}
       {original && (
         <div className="foto-pergunta" role="alert">
           <p className="sem-espaco">{t("f.original.sobre")}</p>
@@ -92,7 +97,7 @@ export function Exportar({ doc, dados, fechar }: { doc: Documento; dados: DadosD
           {avisos.length > 0 && <Avisos titulo={t("f.avisos.gravar")} frases={avisos} />}
         </div>
       )}
-      {!original && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
+      {!original && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar || (aMais.length > 0 && !aceite)} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
     </Janela>
   );
 }
@@ -119,6 +124,8 @@ export function Entregar({ doc, dados, fechar, recortar }: { doc: Documento; dad
   const estado = useEntregaDaFoto();
   const [formato, setFormato] = useState<"jpg" | "png">("jpg");
   useEffect(() => void recomecarEntrega(), []);
+  const aMais = textosAMais(doc.camadas);
+  const [aceite, setAceite] = useState(false);
   const { peca, entrega } = dados;
   if (!peca) return null;
   const medida = medidaDaEntrega(doc.largura, doc.altura, peca.destinos);
@@ -147,11 +154,12 @@ export function Entregar({ doc, dados, fechar, recortar }: { doc: Documento; dad
           </div>
           <p className="mut sem-espaco">{t("f.ent.sobre")}</p>
           {doc.largura < medida.largura * 0.9 && <Avisos frases={[t("f.ent.pequena", { l: doc.largura, a: doc.altura })]} />}
+          {!aCorrer && <TextoAMais textos={aMais} aceite={aceite} onAceitar={setAceite} />}
           {entrega?.paraAprovar && <p className="mut sem-espaco">{t(entrega.versao === versaoDe(doc) ? "f.ent.ja_igual" : "f.ent.ja_outra")}</p>}
           {espera && <p className="mut sem-espaco" role="status">{t("f.ent.outra", { nome: espera.titulo })}</p>}
           {e.erro && <p className="aviso-erro sem-espaco" role="alert">{t(e.erro.chave)}{e.erro.detalhe && ` ${e.erro.detalhe}`}</p>}
           {aCorrer && <div className="foto-progresso" role="status"><progress value={e.passo === "subir" ? e.fraccao : undefined} max={1} /><span className="mut">{t(`f.ent.${e.passo as "exportar" | "subir" | "aprovar"}`)}</span></div>}
-          <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante="principal" disabled={aCorrer || !!espera} onClick={() => void entregarFoto(formato)}>{t("f.entregar")}</Botao></div>
+          <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante="principal" disabled={aCorrer || !!espera || (aMais.length > 0 && !aceite)} onClick={() => void entregarFoto(formato, aceite)}>{t("f.entregar")}</Botao></div>
         </>
       )}
     </Janela>

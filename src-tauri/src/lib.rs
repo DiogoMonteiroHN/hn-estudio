@@ -10,6 +10,7 @@ pub mod entregar;
 pub mod foto;
 pub mod ensaio;
 pub mod janela;
+pub mod modelos;
 pub mod motion;
 mod motores;
 mod hub;
@@ -34,6 +35,7 @@ pub fn run() {
         .manage(claquete::EstadoClaquete::default())
         .manage(foto::MotorDaFoto::default())
         .manage(vetor::MotorDoVetor::default())
+        .manage(modelos::MotoresDosModelos::default())
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
@@ -147,6 +149,23 @@ pub fn run() {
             vetor::vetor_guardar,
             vetor::vetor_anotar,
             vetor::vetor_bytes,
+            // Modelos
+            modelos::modelos_pedir,
+            modelos::modelos_pixeis,
+            modelos::modelos_largar,
+            modelos::modelos_gravar,
+            modelos::modelos_lista,
+            modelos::modelos_guardar,
+            modelos::modelos_nova_versao,
+            modelos::modelos_duplicar,
+            modelos::modelos_mudar_nome,
+            modelos::modelos_apagar,
+            hub::modelos::hub_modelos_lista,
+            hub::modelos::hub_modelos_trazer,
+            hub::modelos::hub_modelos_pode,
+            hub::modelos::hub_modelos_partilhar,
+            hub::modelos::hub_modelos_mudar_nome,
+            hub::modelos::hub_modelos_retirar,
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
             ritmo::encaixe::ritmo_acabar, // ritmo
