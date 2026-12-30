@@ -170,6 +170,16 @@ fn por_no_lugar(de: &Path, para: &Path) -> std::io::Result<()> {
     std::fs::rename(de, para)
 }
 
+/// A marca que ficasse por apagar fazia repor as versões antigas ao abrir o programa: insiste-se, como com os outros ficheiros.
+fn tirar_a_marca(prontos: &Path) {
+    for _ in 0..5 {
+        if std::fs::remove_file(prontos.join(A_MEIO)).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 /// Põe no lugar as versões preparadas, todas ou nenhuma. Se alguém gravou um dos trabalhos entretanto, não se lhe mexe.
 fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<Trabalho>> {
     let mut pares = Vec::new();
@@ -199,11 +209,11 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<
             if !voltaram {
                 return Err(Erro::novo("originais_a_parte", prontos.to_string_lossy()));
             }
-            let _ = std::fs::remove_file(prontos.join(A_MEIO));
+            tirar_a_marca(prontos);
             return Err(e.into());
         }
     }
-    let _ = std::fs::remove_file(prontos.join(A_MEIO));
+    tirar_a_marca(prontos);
     trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
 }
 
@@ -219,6 +229,11 @@ fn acabar_o_que_ficou_a_meio(pasta: &Path) {
         let pares: Vec<(PathBuf, PathBuf)> = std::fs::read_dir(&prontos).into_iter().flatten().flatten().map(|f| f.path())
             .filter_map(|antes| Some((antes.clone(), pasta.join(antes.file_name()?.to_string_lossy().strip_suffix(".antes")?))))
             .collect();
+        // Já não há nenhuma por pôr no lugar: a troca acabou, e foi só a marca que ficou.
+        if !pares.iter().any(|(_, velho)| velho.file_name().is_some_and(|n| prontos.join(n).exists())) {
+            let _ = std::fs::remove_dir_all(&prontos);
+            continue;
+        }
         if pares.iter().any(|(_, velho)| mexido(velho).is_none_or(|m| m > quando)) {
             continue;
         }
@@ -590,6 +605,21 @@ mod testes {
             assert_eq!(std::fs::read_to_string(p.join("A.hnfoto")).unwrap(), if mexeram { "dois" } else { "um" });
             assert_eq!(prontos.exists(), mexeram, "os originais só saem depois de repostos");
         }
+    }
+
+    #[test]
+    fn uma_troca_acabada_nao_se_desfaz_por_a_marca_ter_ficado() {
+        let r = Raiz::nova();
+        let (p, prontos) = (r.modelos(), r.modelos().join(".a-mudar-x"));
+        std::fs::create_dir_all(&prontos).unwrap();
+        for f in ["A.hnfoto", "A.json"] {
+            std::fs::write(p.join(f), "dois").unwrap();
+            std::fs::write(prontos.join(format!("{f}.antes")), "um").unwrap();
+        }
+        std::fs::write(prontos.join(A_MEIO), "").unwrap();
+        acabar_o_que_ficou_a_meio(&p);
+        assert_eq!(std::fs::read_to_string(p.join("A.hnfoto")).unwrap(), "dois");
+        assert!(!prontos.exists());
     }
 
     #[test]

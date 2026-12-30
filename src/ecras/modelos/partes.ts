@@ -25,9 +25,11 @@ const juntar = (v: Limites[]): Limites | null => {
 const comArea = (l: Limites | null | undefined) => (l && l[2] > 0 && l[3] > 0 ? l : null);
 /** Onde está uma camada; toda escondida pela máscara, é onde ela própria está. De um grupo o motor não diz: é o que se vê dentro dele, e o que o enche todo (uma cor) não conta. */
 export function sitioDe(c: Camada): Limites | null {
-  if (!c.filhas) return comArea(c.visto) ?? c.limites;
+  if (!c.filhas) return comArea(c.visto) ?? comArea(c.limites) ?? c.visto ?? c.limites; // um texto em branco só tem o ponto onde está
   const f = c.filhas;
-  const dentro = f.map((x, i) => (x.visivel ? vistoDe(f, i) : null)).filter((l) => l !== null);
+  // Com tudo escondido lá dentro, conta o que está escondido: o grupo tem de andar na mesma.
+  const contam = f.some((x) => x.visivel) ? f.filter((x) => x.visivel) : f;
+  const dentro = contam.map((x) => vistoDe(f, f.indexOf(x))).filter((l) => l !== null);
   return cruzar(juntar(dentro), c.visto ?? null);
 }
 /** O que se vê de uma camada: a máscara e a forma que a recorta tapam o resto. */

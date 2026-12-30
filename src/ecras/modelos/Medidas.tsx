@@ -1,6 +1,6 @@
 // Várias medidas: o que se escreve à esquerda vai para todas; à direita vê-se cada uma, com o que ficou mal nela.
 import { open } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { paraErro, type ErroDoMotor } from "../../motores/erro";
 import { Botao, Cabecalho, Cartao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
@@ -15,6 +15,8 @@ import { escreveu, mandou, estarNoEcra, gravou, largarMudancas, naoGravou, abrir
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
+/** Num botão que se desliga enquanto se grava: carregar nele tirava o cursor do campo, isso mandava gravar, e o carregar perdia-se. */
+const semTirarOCursor = (x: MouseEvent) => x.preventDefault();
 const doConjunto = (m: MedidaAberta) => m.trabalho.dados?.conjunto as Conjunto;
 
 export function Medidas() {
@@ -65,8 +67,7 @@ function UmConjunto() {
     <div className="ecra modelos">
       <Cabecalho titulo={e.titulo} sobre={t("md.v.nota")}>
         <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : e.porGravar || e.aEscrever ? "md.v.por_gravar" : "md.v.guardado")}</span>
-        {/* Sem tirar o cursor do campo: sair dele mandava gravar outra vez, e o carregar perdia-se. */}
-        {e.porGravar > 0 && <Botao disabled={e.aFazer} onMouseDown={(x) => x.preventDefault()} onClick={() => { setErro(null); largarMudancas(); }}>{t("md.v.largar")}</Botao>}
+        {e.porGravar > 0 && <Botao disabled={e.aFazer} onMouseDown={semTirarOCursor} onClick={() => { setErro(null); largarMudancas(); }}>{t("md.v.largar")}</Botao>}
         <Botao onClick={() => void fecharConjunto()}>{t("md.v.outras")}</Botao>
       </Cabecalho>
       {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
@@ -86,7 +87,7 @@ function UmConjunto() {
             );
           })}
           {faltam.length > 0 && primeira && (
-            <div className="modelos-campo"><b>{t("md.v.juntar")}</b><div className="foto-linha">{faltam.map((m) => <Botao key={m.id} disabled={e.aFazer} onClick={() => void juntarMedida(m.id)}>{t(m.nome)}</Botao>)}</div></div>
+            <div className="modelos-campo"><b>{t("md.v.juntar")}</b><div className="foto-linha">{faltam.map((m) => <Botao key={m.id} disabled={e.aFazer} onMouseDown={semTirarOCursor} onClick={() => void juntarMedida(m.id)}>{t(m.nome)}</Botao>)}</div></div>
           )}
           <Exportar />
         </Cartao>
@@ -162,7 +163,7 @@ function Imagem({ nome, disabled, onMudar }: { nome: string; disabled: boolean; 
     const c = (await testeGanchos()).foto ?? (await open({ multiple: false, filters: [{ name: t("f.imagens"), extensions: IMAGENS }] }));
     if (typeof c === "string") onMudar(c);
   };
-  return <div className="modelos-topo"><b className="cresce">{nome}</b><Botao aria-label={`${t("md.v.trocar")}: ${nome}`} disabled={disabled} onClick={() => void escolher()}>{t("md.v.trocar")}</Botao></div>;
+  return <div className="modelos-topo"><b className="cresce">{nome}</b><Botao aria-label={`${t("md.v.trocar")}: ${nome}`} disabled={disabled} onMouseDown={semTirarOCursor} onClick={() => void escolher()}>{t("md.v.trocar")}</Botao></div>;
 }
 
 function Exportar() {
@@ -192,7 +193,7 @@ function Exportar() {
     <div className="modelos-campo">
       <TextoAMais textos={aMais} aceite={aceite} onAceitar={setAceite} />
       {jaExiste && <div className="foto-pergunta" role="alert"><p className="sem-espaco">{t("md.v.ja_existem")}</p><div className="foto-linha"><Botao onClick={() => void gravar(jaExiste, true)}>{t("f.original.por_cima")}</Botao></div></div>}
-      <Botao variante="principal" disabled={!prontas || e.aFazer || (aMais.length > 0 && !aceite)} onClick={() => void escolher()}>{t("md.v.exportar")}</Botao>
+      <Botao variante="principal" disabled={!prontas || e.aFazer || (aMais.length > 0 && !aceite)} onMouseDown={semTirarOCursor} onClick={() => void escolher()}>{t("md.v.exportar")}</Botao>
       {feito && <div role="status"><b>{t("f.exportado")}</b>{feito.map((c) => <span key={c} className="mut pequeno foto-caminho">{c}</span>)}</div>}
     </div>
   );

@@ -162,3 +162,12 @@ test("um texto que não cabe avisa-se sempre: dentro de um grupo, ou posto à m�
   const a = { largura: 1080, altura: 1920, letras: [], partes: [p(4, null, false), p(3, 4, true), p(12, null, true)] };
   assert.deepEqual(m.avisosDe(a, { antes, partes }), [{ tipo: "texto_nao_cabe", id: 3 }, { tipo: "texto_nao_cabe", id: 12 }]);
 });
+
+test("um grupo com tudo escondido e um texto em branco têm sítio: andam com a medida", () => {
+  const texto = { texto: { texto: "", naoCabe: false } };
+  const dentro = [camada(2, "pixeis", "Selo", [100, 1700, 200, 100], { visivel: false }), camada(3, "texto", "Preço", [400, 1700, 300, 80], { visivel: false, ...texto })];
+  assert.deepEqual(m.sitioDe(camada(1, "grupo", "Promoção", null, { filhas: dentro })), [100, 1700, 600, 100]);
+  assert.deepEqual(m.sitioDe(camada(4, "texto", "Data", [0, 0, 0, 0], { visto: [300, 1700, 0, 0], ...texto })), [300, 1700, 0, 0]);
+  // Toda escondida pela máscara: vale o sítio da própria camada.
+  assert.deepEqual(m.sitioDe(camada(5, "objecto", "Retrato", [10, 20, 300, 400], { visto: [0, 0, 0, 0] })), [10, 20, 300, 400]);
+});

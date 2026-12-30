@@ -1218,6 +1218,68 @@ funcao("trocar a imagem, sair e falhar: ao voltar diz-se", async (p, pc) => {
   await ha(p, "Não consegui: disco cheio");
 });
 
+funcao("a gravação que falha já com outra peça aberta diz-se ao voltar à primeira", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Primeira");
+  await guardado(p);
+  const preparar = pc.COMANDOS.modelos_preparar;
+  let deixa;
+  pc.COMANDOS.modelos_preparar = () => new Promise((_, nao) => { deixa = () => { pc.COMANDOS.modelos_preparar = preparar; nao({ codigo: "outro", detalhe: "disco cheio" }); }; });
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("19,90 €");
+  await titulo.blur();
+  while (!deixa) await p.waitForTimeout(50);
+  await p.getByRole("button", { name: "Modelos" }).first().click();
+  await cartao(p, "Só texto").waitFor();
+  // A segunda peça começa com a primeira ainda por gravar.
+  await comecar(p, "Só texto", ["Story", "Post"], "Segunda");
+  await p.waitForTimeout(1500);
+  deixa();
+  await guardado(p);
+  assert.deepEqual(await p.getByRole("alert").allTextContents(), [], "a falha é da outra peça");
+  await botao(p, "Outras peças").click();
+  await cartao(p, "Primeira").click();
+  await ha(p, "Não consegui: disco cheio");
+});
+
+funcao("escrever e carregar logo em «Exportar todas» exporta com o texto novo", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Depressa");
+  await guardado(p);
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Agosto");
+  const b = await botao(p, "Exportar todas").boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await p.waitForTimeout(150);
+  await p.mouse.up();
+  await ha(p, "Saida");
+  assert.equal(readdirSync(pc.falso.exportar).length, 2);
+  for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "Agosto");
+});
+
+funcao("abrir na Foto a partir de uma lista de antes da troca não traz de volta a ficha antiga", async (p, pc) => {
+  await comecar(p, "Título e fotografia", ["Story", "Post"], "Lista velha");
+  await guardado(p);
+  const trocar = pc.COMANDOS.modelos_trocar;
+  let soltar, chegou;
+  const espera = new Promise((ok) => { soltar = ok; });
+  const aMeio = new Promise((ok) => { chegou = ok; });
+  pc.COMANDOS.modelos_trocar = async (a) => { chegou(); await espera; return trocar(a); };
+  await p.getByRole("button", { name: "Trocar: Fotografia" }).click();
+  await aMeio;
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: "Foto", exact: true }).or(p.getByRole("button", { name: /^Foto/ })).first().click();
+  await p.getByRole("button", { name: /Lista velha/ }).first().waitFor();
+  soltar();
+  await p.waitForTimeout(3000);
+  await p.getByRole("button", { name: /Lista velha/ }).first().click();
+  await p.getByText("Camadas", { exact: true }).first().waitFor();
+  await p.getByRole("button", { name: /^Esconder/ }).first().click();
+  await p.waitForTimeout(4000);
+  for (const t of noConjunto(pc)) {
+    const id = t.dados.conjunto.partes.find((x) => x.nome === "Fotografia").id;
+    assert.ok((await camadas(t.caminho)).camadas.some((c) => c.id === id), `${t.dados.conjunto.medida}: a ficha aponta para uma camada que já não existe`);
+  }
+});
+
 async function trabalhoDoVetor(pc, pranchetas = 1) {
   const m = new Motor(process.env.HN_VETOR);
   const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;

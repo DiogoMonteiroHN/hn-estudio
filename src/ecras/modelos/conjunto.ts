@@ -133,8 +133,9 @@ async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
   try {
     return await f();
   } catch (x) {
-    if (id && !noEcra) porDizer.set(id, paraErro(x));
-    mudar({ erro: paraErro(x) });
+    // Já se saiu, ou está à vista outra peça: guarda-se para quando se voltar a esta.
+    if (id && !(noEcra && e.id === id)) porDizer.set(id, paraErro(x));
+    if (e.id === id) mudar({ erro: paraErro(x) });
     return null;
   } finally {
     if (--aEspera === 0) mudar({ aFazer: false });
@@ -148,11 +149,10 @@ const lerMedida = (f: Ferramenta, trabalho: TrabalhoDoConjunto): Promise<MedidaA
 /** Uma medida que não abre diz porquê no sítio dela, e as outras vêem-se na mesma. */
 export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMotor | null = null): Promise<unknown> {
   const c = conjuntoDe(trabalhos[0]);
-  const porAvisar = porDizer.get(c.id) ?? null;
-  porDizer.delete(c.id);
   mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
   return comEspera(() => naFila(async () => {
-    mudar({ erro: falhou ?? porAvisar });
+    // Só agora: o que estava na fila antes disto também pode ter falhado.
+    if (e.id === c.id) { mudar({ erro: falhou ?? porDizer.get(c.id) ?? e.erro }); porDizer.delete(c.id); }
     await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
     for (const { trabalho } of e.medidas) {
       if (e.id !== c.id) return;

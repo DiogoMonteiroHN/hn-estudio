@@ -1,5 +1,6 @@
 // O desenho aberto. Vive fora dos componentes: sai-se do ecrã, volta-se, e está como ficou. Guarda sozinho na pasta dos
 // trabalhos, pouco depois de cada mudança.
+import { comAFichaDeAgora } from "../modelos/fichaDeAgora";
 import { dentroDosLimites } from "./escolhas";
 import { useSyncExternalStore } from "react";
 import { ErroDoMotor, paraErro } from "../../motores/erro";
@@ -372,7 +373,7 @@ export function abrirTrabalho(tr: Trabalho) {
   if (e.fase === "aberto" && e.caminho === tr.caminho) return Promise.resolve(true);
   return abrirCom(async () => {
     const q = await motor.abrir(tr.caminho, e.vista, { origem: tr.dados?.origem });
-    return { q, trabalho: { ...tr, dados: tr.dados ?? novos(nomeSemExtensao(tr.caminho), null) }, avisos: q.resultado.avisos };
+    return { q, trabalho: { ...tr, dados: (await comAFichaDeAgora(motor.trabalhos, tr)) ?? novos(nomeSemExtensao(tr.caminho), null) }, avisos: q.resultado.avisos };
   });
 }
 /** Depois de o motor cair: a última gravação. */

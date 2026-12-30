@@ -444,6 +444,19 @@ fn as_partes_e_o_texto_que_nao_cabe() {
     assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
 }
 
+/// Um grupo que se vê, com tudo escondido lá dentro, tem sítio na mesma: sem ele não andava com a medida.
+#[test]
+fn um_grupo_com_tudo_escondido_tem_sitio() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let [a, b] = [10.0, 60.0].map(|x| fazer(&mut m, "shape.rectangle", json!({"x": x, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap());
+    let g = fazer(&mut m, "object.group", json!({"ids": [a, b]}))["id"].clone();
+    fazer(&mut m, "object.setProps", json!({"ids": [a, b], "visible": false}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap().iter().find(|p| p["id"] == g).expect("o grupo vê-se");
+    assert!(p["limites"][2].as_f64().is_some_and(|l| l > 0.0), "{p}");
+}
+
 /// Trocar uma imagem no módulo Modelos: a nova fica com a opacidade, a mistura e a máscara da antiga.
 #[test]
 fn o_que_a_antiga_tinha_passa_para_a_nova() {
