@@ -62,6 +62,17 @@ test("o que estava por baixo continua por baixo, e o que cabe não sai da folha"
   }
 });
 
+test("o texto pousado numa faixa anda com ela; uma moldura à volta de tudo não leva nada", () => {
+  const faixa = [{ id: 1, papel: "preso", limites: [90, 860, 900, 300] }, { id: 2, papel: "texto", limites: [140, 890, 800, 240] }];
+  for (const para of [STORY, DEITADA, { largura: 1080, altura: 1080 }, { largura: 2160, altura: 2700 }]) {
+    const [f, t] = m.passarParaMedida(faixa, POST, para);
+    [50, 30].forEach((v, i) => assert.ok(Math.abs(t.limites[i] - f.limites[i] - v * f.escala) < 1e-9));
+    assert.equal(t.escala, f.escala);
+  }
+  const moldura = [{ id: 1, papel: "preso", limites: [40, 40, 1000, 1270] }, faixa[1]];
+  assert.deepEqual(m.passarParaMedida(moldura, POST, DEITADA)[1], m.passarParaMedida([faixa[1]], POST, DEITADA)[0]);
+});
+
 test("o fundo enche a folha toda", () => {
   for (const para of [POST, DEITADA]) {
     const [x, y, l, a] = de(m.passarParaMedida(arte(), STORY, para), 1).limites;

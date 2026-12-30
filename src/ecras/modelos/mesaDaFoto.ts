@@ -14,6 +14,8 @@ const estado = async () => (await pedir<Resposta>({ pedido: "estado" })).estado;
 const fazer = async (passos: Passo[]) => (passos.length ? (await pedir<Resposta>({ pedido: "fazer", passos })).estado : estado());
 
 const NENHUMA = { transparency: false, pixels: false, position: false, all: false };
+/** O motor não dá mais do que isto de cada vez, em cada sentido (PEDACO_MAX em motor-foto). */
+const PEDACO = 1024;
 const nome = () => traduzir(linguaAgora().lingua, "f.camada.fotografia");
 const todas = (v: Camada[]): Camada[] => v.flatMap((c) => [c, ...todas(c.filhas ?? [])]);
 const destrancar = (camadas: Camada[]): Passo[] => camadas.filter((c) => c.trancas.tudo || c.trancas.posicao || c.trancas.pixeis).map((c) => ({ id: "layer.setProps", params: { layer: c.id, locks: NENHUMA } }));
@@ -79,7 +81,8 @@ export const mesaDaFoto: Mesa = {
   },
   async imagem(lado) {
     const { largura, altura } = await estado();
-    const f = Math.max(1, Math.round(Math.max(largura, altura) / lado));
+    const maior = Math.max(largura, altura);
+    const f = Math.max(1, Math.round(maior / lado), Math.ceil(maior / PEDACO));
     const b = await invoke<ArrayBuffer | number[]>("modelos_pixeis", { ferramenta: "foto", pedido: { pedido: "tela", x: 0, y: 0, l: largura, a: altura, f } }).catch((e) => { throw paraErro(e); });
     const r = b instanceof ArrayBuffer ? b : new Uint8Array(b).buffer;
     const v = new DataView(r);

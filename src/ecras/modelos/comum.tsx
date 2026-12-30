@@ -25,7 +25,7 @@ export function useTextos() {
   const erro = (e: ErroDoMotor) => {
     if (e.codigo === "texto_a_mais") return t("tam.recusa");
     const k = [`md.e.${e.codigo}`, `f.erro.${e.codigo}`].find((x) => x in PT);
-    return k ? t(k as Chave) : t("md.e.outro", { detalhe: e.detalhe || e.codigo });
+    return k ? t(k as Chave, { detalhe: e.detalhe ?? "" }) : t("md.e.outro", { detalhe: e.detalhe || e.codigo });
   };
   const medida = (id: IdDaMedida) => {
     const m = MEDIDAS.find((x) => x.id === id) as (typeof MEDIDAS)[number];

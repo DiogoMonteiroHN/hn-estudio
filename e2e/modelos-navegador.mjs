@@ -1,0 +1,611 @@
+// O módulo Modelos num navegador, sem o Tauri e com os motores verdadeiros da Foto e do Vetor atrás: cada função usada com o
+// rato ou o teclado, e o resultado conferido nos ficheiros. O Hub é inventado: aqui nunca se fala com o verdadeiro. A parte
+// Rust tem os seus testes (src-tauri/src/modelos e src-tauri/src/hub/modelos/testes.rs).
+//
+//   npm run build && HN_FOTO=/caminho/hn-foto HN_VETOR=/caminho/hn-vetor node e2e/modelos-navegador.mjs [parte do nome de um ensaio]
+//   (sem HN_VETOR saltam-se os do Vetor, e diz-se; HN_CAPTURAS: onde ficam as capturas; HN_AXE: caminho do axe.min.js, opcional)
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { deflateSync, crc32 } from "node:zlib";
+
+const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CAPTURAS = process.env.HN_CAPTURAS ?? path.join(raiz, "e2e/capturas");
+mkdirSync(CAPTURAS, { recursive: true });
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+// As letras que vêm com o editor.
+const LETRAS = path.join(raiz, "src-tauri/recursos/legendas");
+/** O mesmo que src-tauri/src/motores/processo.rs: vai uma linha, vêm 8 bytes de medidas, o JSON e os dados. */
+class Motor {
+  constructor(programa) { this.programa = programa; this.filho = null; this.espera = []; this.resto = Buffer.alloc(0); this.n = 0; }
+  lancar() {
+    this.resto = Buffer.alloc(0);
+    const f = (this.filho = spawn(this.programa, ["--fontes", LETRAS], { stdio: ["pipe", "pipe", "ignore"] }));
+    f.stdout.on("data", (b) => { this.resto = Buffer.concat([this.resto, b]); this.ver(); });
+    f.on("exit", () => { if (this.filho === f) { this.filho = null; for (const e of this.espera.splice(0)) e.nao({ codigo: "motor_parou", detalhe: "" }); } });
+  }
+  ver() {
+    while (this.resto.length >= 8) {
+      const [c, d] = [this.resto.readUInt32LE(0), this.resto.readUInt32LE(4)];
+      if (this.resto.length < 8 + c + d) return;
+      const v = JSON.parse(this.resto.subarray(8, 8 + c).toString());
+      const dados = Buffer.from(this.resto.subarray(8 + c, 8 + c + d));
+      this.resto = this.resto.subarray(8 + c + d);
+      const e = this.espera.shift();
+      if (v.erro) e.nao(v.erro); else e.sim({ v: v.ok, dados });
+    }
+  }
+  pedir(pedido) {
+    if (!this.filho) {
+      if (!["novo", "abrir"].includes(pedido.pedido)) return Promise.reject({ codigo: "motor_parou", detalhe: "" });
+      this.lancar();
+    }
+    return new Promise((sim, nao) => { this.espera.push({ sim, nao }); this.filho.stdin.write(`${JSON.stringify({ ...pedido, n: ++this.n })}\n`); });
+  }
+  parar() { this.filho?.kill(); this.filho = null; for (const e of this.espera.splice(0)) e.nao({ codigo: "motor_parou", detalhe: "" }); }
+}
+
+/** Um PNG de uma cor, para trocar por outro. */
+function png(largura, altura, [r, g, b]) {
+  const linha = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: largura }, () => Buffer.from([r, g, b])))]);
+  const bloco = (nome, dados) => { const c = Buffer.concat([Buffer.from(nome), dados]); const t = Buffer.alloc(4), s = Buffer.alloc(4); t.writeUInt32BE(dados.length); s.writeUInt32BE(crc32(c) >>> 0); return Buffer.concat([t, c, s]); };
+  const h = Buffer.alloc(13); h.writeUInt32BE(largura, 0); h.writeUInt32BE(altura, 4); h[8] = 8; h[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloco("IHDR", h), bloco("IDAT", deflateSync(Buffer.concat(Array.from({ length: altura }, () => linha)))), bloco("IEND", Buffer.alloc(0))]);
+}
+
+const EXT = { foto: "hnfoto", vetor: "hnvetor" };
+const doLado = (c) => c.replace(/\.[^.]+$/, ".json");
+/** Um computador inteiro a fingir: pastas suas, motores seus e um Hub inventado. */
+function computador() {
+  const pasta = mkdtempSync(path.join(tmpdir(), "hn-modelos-"));
+  for (const p of ["Foto", "Vetor", "Modelos/Equipa", "Modelos/Anteriores", "Saida"]) mkdirSync(path.join(pasta, p), { recursive: true });
+  const motores = { foto: new Motor(process.env.HN_FOTO), vetor: new Motor(process.env.HN_VETOR), daFoto: new Motor(process.env.HN_FOTO), doVetor: new Motor(process.env.HN_VETOR) };
+  const pastaDe = (f) => path.join(pasta, f === "foto" ? "Foto" : "Vetor");
+  const ler = (c) => ({ caminho: c, mexido_ms: statSync(c).mtimeMs, dados: existsSync(doLado(c)) ? JSON.parse(readFileSync(doLado(c), "utf8")) : null });
+  const escrever = (c, dados) => { writeFileSync(`${doLado(c)}~`, JSON.stringify(dados)); renameSync(`${doLado(c)}~`, doLado(c)); };
+  const listar = (p, exts) => readdirSync(p).filter((f) => exts.some((e) => f.endsWith(`.${e}`))).map((f) => ler(path.join(p, f))).sort((a, b) => b.mexido_ms - a.mexido_ms);
+  const livre = (p, nome, ext) => { for (let n = 1; ; n++) { const c = path.join(p, `${nome}${n > 1 ? ` (${n})` : ""}`); if (!["hnfoto", "hnvetor", "json"].some((e) => existsSync(`${c}.${e}`))) return `${c}.${ext}`; } };
+  const copiar = (de, para, dados) => { copyFileSync(de, para); escrever(para, dados); return ler(para); };
+  const comPixeis = async (m, pedido) => { const { v, dados } = await m.pedir(pedido); const h = Buffer.alloc(8); h.writeUInt32LE(v.largura, 0); h.writeUInt32LE(v.altura, 4); return Buffer.concat([h, dados]); };
+  const junto = ({ v, dados }) => { const j = Buffer.from(JSON.stringify(v)); const n = Buffer.alloc(4); n.writeUInt32LE(j.length); return Buffer.concat([n, j, dados]); };
+  const modelos = path.join(pasta, "Modelos");
+  const quem = { utilizador_id: "1", email: "ensaio@exemplo.pt", nome: "Pessoa de Ensaio", idioma: null };
+  const falso = { quem, equipa: [], pode: { partilhar: true, retirar: true }, erroDaEquipa: null, erroDaPartilha: null, partilhados: [], fila: [], foto: path.join(pasta, "nova.png"), exportar: path.join(pasta, "Saida"), pedidos: [] };
+  writeFileSync(falso.foto, png(400, 300, [230, 15, 125]));
+  const editor = (n, m, ferramenta) => ({
+    [`${n}_trabalhos`]: () => listar(pastaDe(ferramenta), [EXT[ferramenta]]),
+    [`${n}_criar`]: async ({ titulo, dados }) => { const c = livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await m.pedir({ pedido: "guardar", caminho: c }); escrever(c, dados); return ler(c); },
+    [`${n}_guardar`]: async ({ caminho, dados }) => { const { v } = await m.pedir({ pedido: "guardar", caminho }); escrever(caminho, dados); return v; },
+    [`${n}_anotar`]: ({ caminho, dados }) => escrever(caminho, dados),
+    [`${n}_parar`]: () => m.parar(),
+  });
+  const COMANDOS = {
+    ...editor("foto", motores.daFoto, "foto"), ...editor("vetor", motores.doVetor, "vetor"),
+    foto_pedir: async ({ pedido }) => (await motores.daFoto.pedir(pedido)).v,
+    foto_pixeis: ({ pedido }) => comPixeis(motores.daFoto, pedido),
+    foto_partilhar: () => false,
+    vetor_pedir: async ({ pedido }) => junto(await motores.doVetor.pedir(pedido)),
+    modelos_pedir: async ({ ferramenta, pedido }) => { falso.pedidos.push(pedido); return (await motores[ferramenta].pedir(pedido)).v; },
+    modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
+    modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
+    modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c }); escrever(c, dados); return ler(c); },
+    modelos_lista: () => { if (falso.erroDosMeus) throw { codigo: "outro", detalhe: falso.erroDosMeus }; return listar(modelos, ["hnfoto", "hnvetor"]); },
+    modelos_guardar: ({ ferramenta, trabalho, nome, dados }) => copiar(trabalho, livre(modelos, nome, EXT[ferramenta]), dados),
+    modelos_nova_versao: ({ trabalho, modelo, dados }) => { const v = ler(modelo).dados; copiar(modelo, path.join(modelos, "Anteriores", `${path.parse(modelo).name} v${v.versao}${path.extname(modelo)}`), v); return copiar(trabalho, modelo, dados); },
+    modelos_duplicar: ({ modelo, nome, dados }) => copiar(modelo, livre(modelos, nome, path.extname(modelo).slice(1)), dados),
+    modelos_mudar_nome: ({ modelo, nome }) => { const para = livre(modelos, nome, path.extname(modelo).slice(1)); const d = { ...ler(modelo).dados, nome }; renameSync(modelo, para); unlinkSync(doLado(modelo)); escrever(para, d); return ler(para); },
+    modelos_apagar: ({ modelo }) => { unlinkSync(modelo); unlinkSync(doLado(modelo)); },
+    hub_retomar_sessao: () => falso.quem,
+    hub_fila: () => falso.fila,
+    hub_marcas: () => [{ codigo: "aurora", nome: "Aurora Inventada" }, { codigo: "bruma", nome: "Bruma Inventada" }],
+    hub_marca: ({ codigo }) => ({ codigo, nome: codigo, sigla: null, cor_fundo: null, cor_letra: null, cores: [{ nome: "Azul", grupo: "principal", hex: "#1f55e0" }], logotipos: [] }),
+    hub_modelos_pode: () => falso.pode,
+    hub_modelos_lista: () => { if (falso.erroDaEquipa) throw { codigo: falso.erroDaEquipa, detalhe: "" }; return falso.equipa.map((m) => ({ ...m, modelo: existsSync(path.join(modelos, "Equipa", m.ficheiro)) ? ler(path.join(modelos, "Equipa", m.ficheiro)) : null })); },
+    hub_modelos_partilhar: ({ modelo, uso }) => {
+      if (falso.erroDaPartilha) throw { codigo: falso.erroDaPartilha, detalhe: "" };
+      const m = ler(modelo);
+      const ficheiro = `${path.parse(modelo).name}-${Date.now()}${path.extname(modelo)}`;
+      falso.partilhados.push({ nome: m.dados.nome, uso });
+      if (m.dados.equipa) falso.equipa = falso.equipa.filter((x) => x.id !== m.dados.equipa.id);
+      falso.equipa.push({ id: `h${falso.partilhados.length}`, marca: m.dados.marca, nome: m.dados.nome, uso: uso || null, ficheiro, criado_em: new Date().toISOString(), por: falso.quem.nome });
+      const { equipa: _, ...dados } = m.dados;
+      const r = copiar(modelo, path.join(modelos, "Equipa", ficheiro), dados);
+      unlinkSync(modelo); unlinkSync(doLado(modelo));
+      return r;
+    },
+    hub_modelos_mudar_nome: ({ id, nome }) => { falso.equipa = falso.equipa.map((m) => (m.id === id ? { ...m, nome } : m)); },
+    hub_modelos_retirar: ({ id }) => { falso.equipa = falso.equipa.filter((m) => m.id !== id); },
+    teste_ganchos: () => ({ importar: null, exportar: falso.exportar, musica: null, pasta: null, foto: falso.foto, vetor: null, vetor_colocar: null, envato: false }),
+  };
+  return { pasta, modelos, falso, COMANDOS, motores, ler, escrever, pastaDe, listar, fechar: () => { for (const m of Object.values(motores)) m.parar(); rmSync(pasta, { recursive: true, force: true }); } };
+}
+
+// ── O servidor: a página e, por trás de cada pedido, o computador de quem pede ──
+const TIPOS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png" };
+const computadores = new Map();
+const servidor = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (u.pathname.startsWith("/ponte/")) {
+    let corpo = "";
+    for await (const b of req) corpo += b;
+    const [, , qual, c] = u.pathname.split("/");
+    try {
+      const f = computadores.get(qual).COMANDOS[c];
+      if (!f) throw `sem ${c} neste ensaio`;
+      const r = await f(JSON.parse(corpo || "{}"));
+      res.writeHead(200, { "content-type": Buffer.isBuffer(r) ? "application/octet-stream" : "application/json" }).end(Buffer.isBuffer(r) ? r : JSON.stringify(r ?? null));
+    } catch (e) {
+      res.writeHead(299, { "content-type": "application/json" }).end(JSON.stringify(e instanceof Error ? { codigo: "outro", detalhe: e.message } : e));
+    }
+    return;
+  }
+  const f = path.join(raiz, "dist", path.normalize(u.pathname === "/" ? "index.html" : u.pathname));
+  if (!existsSync(f)) return void res.writeHead(404).end();
+  res.writeHead(200, { "content-type": TIPOS[path.extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
+});
+await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
+const ENDERECO = `http://127.0.0.1:${servidor.address().port}/`;
+function aFingir(qual) {
+  let n = 0;
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+    transformCallback: () => ++n,
+    invoke: async (c, a) => {
+      if (c.startsWith("plugin:")) return c === "plugin:event|listen" ? ++n : null;
+      const r = await fetch(`/ponte/${qual}/${c}`, { method: "POST", body: JSON.stringify(a ?? {}) });
+      if (r.status === 299) throw await r.json();
+      return r.headers.get("content-type") === "application/octet-stream" ? r.arrayBuffer() : r.json();
+    },
+  };
+}
+
+const navegador = await chromium.launch();
+const testes = [];
+const resultados = [];
+const funcao = (nome, fazer, opcoes = {}) => testes.push({ nome, fazer, opcoes });
+async function correr({ nome, fazer, opcoes }, i) {
+  if (opcoes.vetor && !process.env.HN_VETOR) return resultados.push({ nome, saltado: true });
+  const pc = computador();
+  computadores.set(String(i), pc);
+  const contexto = await navegador.newContext({ viewport: opcoes.ecra ?? { width: 1440, height: 900 } });
+  const p = await contexto.newPage();
+  p.setDefaultTimeout(20_000);
+  const consola = [];
+  p.on("pageerror", (e) => consola.push(String(e)));
+  p.on("console", (m) => m.type() === "error" && consola.push(m.text()));
+  await p.addInitScript(aFingir, String(i));
+  try {
+    await opcoes.antes?.(pc);
+    await p.goto(ENDERECO);
+    await p.getByRole("button", { name: "Modelos" }).first().click();
+    await fazer(p, pc);
+    assert.deepEqual(consola, [], "erros na consola");
+    resultados.push({ nome, ok: true });
+  } catch (e) {
+    resultados.push({ nome, ok: false, motivo: String(e?.message ?? e).split("\n").slice(0, 14).join("\n") + (consola.length ? `\nconsola: ${consola.join("\n")}` : "") });
+    await p.screenshot({ path: path.join(CAPTURAS, `modelos-falhou-${i}.png`) }).catch(() => undefined);
+  }
+  await contexto.close();
+  pc.fechar();
+}
+
+const ha = (p, texto) => p.getByText(texto, { exact: false }).first().waitFor();
+const cartao = (p, nome) => p.locator(".modelos-cartao").filter({ hasText: nome }).first();
+const botao = (p, nome) => p.getByRole("button", { name: nome, exact: true });
+const janela = (p) => p.getByRole("dialog");
+const guardado = async (p) => { await p.waitForTimeout(60); await p.getByRole("status").filter({ hasText: /^Guardado$/ }).waitFor({ timeout: 60_000 }); };
+const jpeg = (c) => { const b = readFileSync(c); for (let i = 2; i < b.length;) { const m = b[i + 1]; if (m >= 0xc0 && m <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2); } };
+const pngDe = (c) => { const b = readFileSync(c); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+async function comecar(p, modelo, medidas, nome) {
+  await cartao(p, modelo).click();
+  await botao(p, "Começar um trabalho").click();
+  if (nome) await janela(p).getByLabel("Nome do trabalho").fill(nome);
+  for (const m of ["Story", "Post", "Quadrado", "Deitad"]) {
+    const c = janela(p).getByRole("checkbox", { name: new RegExp(m, "i") });
+    await c.setChecked(medidas.includes(m));
+  }
+  await janela(p).getByRole("button", { name: "Começar um trabalho" }).click();
+}
+const TODAS = ["Story", "Post", "Quadrado", "Deitad"];
+/** As camadas de um trabalho, lidas por um motor à parte. */
+async function camadas(c) {
+  const m = new Motor(process.env.HN_FOTO);
+  try { const { v } = await m.pedir({ pedido: "abrir", caminho: c, nomeDaCamada: "x" }); return v.estado; } finally { m.parar(); }
+}
+async function trabalhoDaFoto(pc, nome = "Cartaz") {
+  const m = new Motor(process.env.HN_FOTO);
+  const f = (...passos) => m.pedir({ pedido: "fazer", passos: passos.map(([id, params]) => ({ id, params })) });
+  await m.pedir({ pedido: "novo", largura: 1080, altura: 1350, cor: "#fbe3ec", nome, nomeDoFundo: "Fundo" });
+  writeFileSync(path.join(pc.pasta, "logo.png"), png(200, 100, [20, 20, 30]));
+  writeFileSync(path.join(pc.pasta, "retrato.png"), png(600, 600, [60, 120, 200]));
+  const { v } = await m.pedir({ pedido: "colocar", caminho: path.join(pc.pasta, "retrato.png"), nome: "Retrato" });
+  const r = v.estado.camadas.find((c) => c.id === v.estado.activa);
+  await f(["edit.transform", { layer: r.id, matrix: [1, 0, 0, 1, 240 - r.limites[0], 420 - r.limites[1]] }]);
+  const l = (await m.pedir({ pedido: "colocar", caminho: path.join(pc.pasta, "logo.png"), nome: "Logótipo" })).v.estado;
+  const g = l.camadas.find((c) => c.id === l.activa);
+  await f(["edit.transform", { layer: g.id, matrix: [1, 0, 0, 1, 60 - g.limites[0], 60 - g.limites[1]] }]);
+  await f(["type.create", { text: "Curso de Verão", box: [90, 200, 900, 180], size: 90, color: "#17171c", align: "center" }], ["layer.setProps", { name: "Título" }]);
+  const c = path.join(pc.pasta, "Foto", `${nome}.hnfoto`);
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: nome, largura: 1080, altura: 1350, miniatura: null, origem: null, peca: null });
+  return c;
+}
+async function guardarModelo(p, trabalho, { nome, marca } = {}) {
+  await botao(p, "Guardar um trabalho como modelo").click();
+  await cartao(p, trabalho).click();
+  await botao(p, "Guardar modelo").waitFor();
+  if (nome) await p.getByLabel("Nome", { exact: true }).fill(nome);
+  if (marca) await p.getByRole("combobox", { name: "Marca", exact: true }).selectOption({ label: marca });
+}
+const noConjunto = (pc, f = "foto") => pc.COMANDOS[`${f}_trabalhos`]().filter((t) => t.dados?.conjunto);
+
+funcao("os modelos do programa: procurar, filtrar e limpar", async (p) => {
+  await p.getByRole("heading", { level: 1, name: "Modelos" }).waitFor();
+  assert.equal(await p.locator(".modelos-cartao").count(), 3);
+  await p.getByLabel("Procurar pelo nome").fill("TITULO");
+  assert.equal(await p.locator(".modelos-cartao").count(), 1);
+  await p.getByLabel("Ferramenta").selectOption("vetor");
+  await ha(p, "Nenhum modelo com estes filtros.");
+  await botao(p, "Limpar os filtros").click();
+  assert.equal(await p.locator(".modelos-cartao").count(), 3);
+  await cartao(p, "Só texto").click();
+  assert.equal(await p.getByRole("button", { name: "Apagar…" }).count(), 0, "um modelo do programa não se apaga");
+});
+
+for (const modelo of ["Título e fotografia", "Só texto", "Fotografia inteira com faixa"])
+  funcao(`«${modelo}» nas quatro medidas, sem avisos de texto nem de sobreposição, e exportado`, async (p, pc) => {
+    await comecar(p, modelo, TODAS, "Ensaio");
+    await p.getByRole("heading", { level: 1, name: "Ensaio" }).waitFor();
+    await guardado(p);
+    await p.locator(".modelos-folha img").nth(3).waitFor();
+    const avisos = await p.locator(".modelos-avisos li").allTextContents();
+    assert.deepEqual(avisos.filter((a) => !/fica cortada/.test(a)), []);
+    if (modelo === TODOS[2]) {
+      for (const t of noConjunto(pc)) {
+        const e = await camadas(t.caminho);
+        const [f, l] = ["Faixa", "Título"].map((n) => e.camadas.find((c) => c.nome === n).limites);
+        assert.ok(l[0] >= f[0] && l[1] >= f[1] && l[0] + l[2] <= f[0] + f[2] && l[1] + l[3] <= f[1] + f[3], `${t.dados.conjunto.medida}: o título saiu da faixa: ${l} em ${f}`);
+      }
+    } else assert.deepEqual(avisos, []);
+    assert.equal(noConjunto(pc).length, 4);
+    await p.screenshot({ path: path.join(CAPTURAS, `modelos-medidas-${TODOS.indexOf(modelo)}.png`), fullPage: true });
+    await botao(p, "Exportar todas").click();
+    await ha(p, "Saida");
+    const saiu = readdirSync(pc.falso.exportar).sort();
+    assert.deepEqual(saiu.map((f) => jpeg(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350", "1080x1920", "1920x1080"], saiu.join());
+    // Outra vez para a mesma pasta: pergunta antes de gravar por cima.
+    await botao(p, "Exportar todas").click();
+    await ha(p, "Já há ficheiros com estes nomes nessa pasta.");
+  });
+const TODOS = ["Título e fotografia", "Só texto", "Fotografia inteira com faixa"];
+
+funcao("o texto que não cabe avisa em cada medida e trava a exportação até se dizer que sim", async (p, pc) => {
+  await comecar(p, "Título e fotografia", ["Story", "Post"], "Semanas");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("Uma frase grande de mais para esta caixa, que antes perdia as últimas palavras sem ninguém dar por isso: dura três semanas");
+  await titulo.blur();
+  await ha(p, "não cabe na caixa: faltam palavras na imagem");
+  await guardado(p);
+  assert.equal(await p.locator(".modelos-avisos li").filter({ hasText: "não cabe na caixa" }).count(), 2);
+  assert.ok(await botao(p, "Exportar todas").isDisabled());
+  assert.equal(readdirSync(pc.falso.exportar).length, 0);
+  await p.getByLabel("Já vi, sai assim mesmo").check();
+  assert.ok(await botao(p, "Exportar todas").isEnabled());
+  // Mudou o texto: o sim já não vale.
+  await titulo.fill("Outra frase também grande de mais para esta caixa, que antes perdia as últimas palavras sem ninguém dar por isso: dura duas semanas");
+  await titulo.blur();
+  await guardado(p);
+  assert.ok(await botao(p, "Exportar todas").isDisabled());
+  await titulo.fill("Curto");
+  await titulo.blur();
+  await guardado(p);
+  assert.ok(await botao(p, "Exportar todas").isEnabled());
+  for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "Curto");
+});
+
+funcao("trocar a imagem e a cor em todas as medidas, sem esticar", async (p, pc) => {
+  await comecar(p, "Título e fotografia", ["Story", "Deitad"], "Trocas");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  const antes = Object.fromEntries(await Promise.all(noConjunto(pc).map(async (t) => [t.caminho, (await camadas(t.caminho)).camadas.find((c) => c.nome === "Fotografia").limites])));
+  await p.getByRole("button", { name: "Trocar: Fotografia" }).click();
+  await guardado(p);
+  // Uma segunda vez: a camada já é outra em cada medida.
+  await p.getByRole("button", { name: "Trocar: Fotografia" }).click();
+  await guardado(p);
+  for (const t of noConjunto(pc)) {
+    const e = await camadas(t.caminho);
+    const fotos = e.camadas.filter((c) => c.nome === "Fotografia");
+    assert.equal(fotos.length, 1);
+    const [f] = fotos;
+    assert.equal(f.tipo, "objecto");
+    assert.ok(Math.abs(f.limites[2] / f.limites[3] - 4 / 3) < 0.02, `esticada: ${f.limites}`);
+    f.visto.forEach((v, i) => assert.ok(Math.abs(v - antes[t.caminho][i]) <= 2, `${f.visto} em vez de ${antes[t.caminho]}`));
+    assert.ok(t.dados.conjunto.partes.some((q) => q.id === f.id), "a ficha ficou com o número da camada que já não há");
+  }
+  assert.deepEqual(await p.locator(".modelos-avisos li").allTextContents(), []);
+});
+
+funcao("guardar um trabalho como modelo, começar dele, e o modelo não muda", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Curso de ensaio", marca: "Aurora Inventada" });
+  const linhas = await p.locator(".modelos-forma .modelos-partes li").allTextContents();
+  assert.equal(linhas.length, 4, linhas.join());
+  const valor = (n) => p.locator(".modelos-forma .modelos-partes").getByLabel(n, { exact: true }).inputValue();
+  assert.deepEqual([await valor("Logótipo"), await valor("Título"), await valor("Retrato")], ["preso", "muda", "muda"]);
+  await p.getByRole("checkbox", { name: /Story/ }).check();
+  await p.screenshot({ path: path.join(CAPTURAS, "modelos-guardar.png") });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Curso de ensaio").waitFor();
+  const [m] = pc.COMANDOS.modelos_lista();
+  assert.deepEqual([m.dados.nome, m.dados.marca, m.dados.versao, m.dados.medidas.length], ["Curso de ensaio", "aurora", 1, 2]);
+  assert.equal(pc.falso.partilhados.length, 0, "guardar não partilha");
+  const original = readFileSync(m.caminho);
+  await comecar(p, "Curso de ensaio", TODAS, "Curso de Julho");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Curso de Julho");
+  await p.getByRole("textbox", { name: "Título", exact: true }).blur();
+  await guardado(p);
+  assert.equal(await p.getByRole("button", { name: "Trocar: Logótipo" }).count(), 0, "o que está preso não se oferece para mudar");
+  for (const t of noConjunto(pc)) {
+    const e = await camadas(t.caminho);
+    const l = e.camadas.find((c) => c.nome === "Logótipo");
+    assert.ok(Math.abs(l.limites[2] / l.limites[3] - 2) < 0.02, `logótipo esticado: ${l.limites}`);
+    assert.ok(l.trancas.posicao, "o logótipo devia estar preso");
+    assert.ok(Math.abs(l.limites[0] - 60) <= 1 && Math.abs(l.limites[1] - 60) <= 1, `fora do canto: ${l.limites}`);
+  }
+  assert.ok(original.equals(readFileSync(m.caminho)), "o modelo mudou");
+}, { antes: trabalhoDaFoto });
+
+funcao("versão nova, duplicar, mudar o nome e apagar com confirmação", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Base", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Base").waitFor();
+  await botao(p, "Guardar um trabalho como modelo").click();
+  await cartao(p, "Cartaz").click();
+  await p.getByRole("combobox", { name: "Guardar como" }).selectOption({ label: "Versão 2 de «Base»" });
+  await botao(p, "Guardar modelo").click();
+  await ha(p, "Versão 2");
+  assert.equal(pc.COMANDOS.modelos_lista().length, 1);
+  assert.equal(readdirSync(path.join(pc.modelos, "Anteriores")).filter((f) => f.endsWith(".hnfoto")).length, 1);
+  await cartao(p, "Base").click();
+  await botao(p, "Duplicar").click();
+  await ha(p, "Duplicado: «Base (cópia)»");
+  await botao(p, "Mudar o nome").click();
+  await janela(p).getByLabel("Nome", { exact: true }).fill("Base de Outono");
+  await p.keyboard.press("Enter");
+  await ha(p, "O modelo chama-se agora «Base de Outono».");
+  await botao(p, "Apagar…").click();
+  await janela(p).getByRole("button", { name: "Cancelar" }).click();
+  assert.equal(pc.COMANDOS.modelos_lista().length, 2);
+  await botao(p, "Apagar…").click();
+  await janela(p).getByRole("button", { name: "Apagar o modelo" }).click();
+  await ha(p, "Apagado: «Base de Outono».");
+  assert.deepEqual(pc.COMANDOS.modelos_lista().map((m) => m.dados.nome), ["Base"]);
+}, { antes: trabalhoDaFoto });
+
+funcao("partilhar diz primeiro que o link abre o ficheiro; depois começa-se do da equipa e retira-se", async (p, pc) => {
+  await guardarModelo(p, "Cartaz", { nome: "Da equipa", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Da equipa").click();
+  await botao(p, "Partilhar com a equipa…").click();
+  await janela(p).getByText("Quem tiver o link abre o ficheiro").waitFor();
+  const sim = janela(p).getByRole("button", { name: "Partilhar com a equipa", exact: true });
+  assert.ok(await sim.isDisabled(), "partilhava sem se confirmar o aviso");
+  await p.screenshot({ path: path.join(CAPTURAS, "modelos-partilhar.png") });
+  await janela(p).getByLabel("Este modelo pode ser visto por quem tiver o link").check();
+  pc.falso.erroDaPartilha = "sem_permissao";
+  await sim.click();
+  await janela(p).getByText("A tua conta não pode fazer isto no Hub.").waitFor();
+  pc.falso.erroDaPartilha = null;
+  await sim.click();
+  await ha(p, "Partilhado com a equipa: «Da equipa».");
+  assert.equal(pc.falso.partilhados.length, 1);
+  await cartao(p, "Da equipa").click();
+  await botao(p, "Retirar…").waitFor();
+  await comecar(p, "Da equipa", ["Post", "Story"], "Do modelo da equipa");
+  await guardado(p);
+  assert.equal(noConjunto(pc).length, 2);
+  assert.equal(noConjunto(pc)[0].dados.conjunto.modelo.equipa.id, "h1");
+  await botao(p, "Outras peças").click();
+  await botao(p, "Começar de um modelo").click();
+  await cartao(p, "Da equipa").click();
+  await botao(p, "Retirar…").click();
+  await janela(p).getByRole("button", { name: "Retirar o modelo" }).click();
+  await ha(p, "Retirado da equipa: «Da equipa».");
+  assert.equal(await cartao(p, "Da equipa").count(), 0);
+}, { antes: trabalhoDaFoto });
+
+funcao("sem licença para partilhar não há botões de partilhar nem de retirar", async (p) => {
+  await guardarModelo(p, "Cartaz", { nome: "Meu", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Meu").click();
+  await botao(p, "Duplicar").waitFor();
+  assert.equal(await botao(p, "Partilhar com a equipa…").count(), 0);
+}, { antes: async (pc) => { pc.falso.pode = { partilhar: false, retirar: false }; await trabalhoDaFoto(pc); } });
+
+funcao("o que não se consegue ler nunca aparece como «não há»", async (p, pc) => {
+  await ha(p, "Não consegui ler os modelos da equipa.");
+  await ha(p, "Não consegui ler os modelos deste computador.");
+  pc.falso.erroDaEquipa = null;
+  pc.falso.erroDosMeus = null;
+  await botao(p, "Tentar outra vez").first().click();
+  await p.getByText("Não consegui ler os modelos da equipa.").waitFor({ state: "detached" });
+}, { antes: (pc) => { pc.falso.erroDaEquipa = "sem_rede"; pc.falso.erroDosMeus = "disco"; } });
+
+funcao("começar com uma peça do meu trabalho: já na medida do destino, e só esse trabalho a leva", async (p, pc) => {
+  await cartao(p, "Só texto").click();
+  await botao(p, "Começar com uma peça do meu trabalho").click();
+  await janela(p).getByRole("button", { name: /Peça inventada/ }).click();
+  assert.equal(await janela(p).getByLabel("Nome do trabalho").inputValue(), "Peça inventada");
+  await janela(p).getByText("É nesse trabalho que se entrega.").waitFor();
+  const story = janela(p).getByRole("checkbox", { name: /Story/ });
+  assert.ok((await story.isChecked()) && (await story.isDisabled()));
+  await janela(p).getByRole("checkbox", { name: /Post/ }).check();
+  await janela(p).getByRole("button", { name: "Começar um trabalho" }).click();
+  await guardado(p);
+  const v = noConjunto(pc);
+  assert.deepEqual(v.map((t) => [t.dados.conjunto.medida, t.dados.peca?.id ?? null]).sort(), [["post", null], ["story", "p1"]]);
+  await p.getByRole("button", { name: /Acertar e entregar esta|Acertar só esta: Story/ }).first().waitFor();
+}, { antes: (pc) => { pc.falso.fila = [{ id: "p1", titulo: "Peça inventada", tipo: "Stories", tipo_codigo: "stories", e_video: false, estado: "por_fazer", prazo: "2027-01-15", destinos: ["instagram_stories"], marca: "aurora", notas: [], resumo: "" }]; } });
+
+funcao("acertar uma medida na Foto, voltar, e juntar outra medida", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Vai e vem");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  await p.getByRole("button", { name: /^Acertar só esta: Story/ }).click();
+  await p.locator(".foto-editor, .foto").first().waitFor();
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: "Modelos" }).first().click();
+  await botao(p, "Várias medidas").click();
+  await p.getByRole("heading", { level: 1, name: "Vai e vem" }).or(cartao(p, "Vai e vem")).first().waitFor();
+  if (await cartao(p, "Vai e vem").count()) await cartao(p, "Vai e vem").click();
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  await p.getByRole("button", { name: "Quadrado", exact: true }).click();
+  await p.locator(".modelos-folha img").nth(2).waitFor();
+  await guardado(p);
+  assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida).sort(), ["post", "quadrado", "story"]);
+});
+
+funcao("tudo com o teclado: escolher, começar e fechar com Esc", async (p) => {
+  await cartao(p, "Só texto").focus();
+  await p.keyboard.press("Enter");
+  await botao(p, "Começar um trabalho").focus();
+  await p.keyboard.press("Enter");
+  await janela(p).waitFor();
+  await p.keyboard.press("Escape");
+  await janela(p).waitFor({ state: "detached" });
+});
+
+for (const [codigo, tema] of [["pt", "claro"], ["en", "escuro"], ["fr", "claro"], ["it", "escuro"], ["es", "claro"]])
+  funcao(`os três ecrãs em ${codigo}, tema ${tema}`, async (p) => {
+    await p.locator(".topo-lingua").selectOption(codigo);
+    if ((await p.evaluate(() => document.documentElement.dataset.tema)) !== tema) await p.locator(".topo-tema").click();
+    const ver = async (nome) => {
+      const mau = await p.evaluate(() => {
+        const sobra = [...document.querySelectorAll(".modelos *")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === "visible" && e.clientWidth > 0 && e.children.length === 0).map((e) => e.textContent.slice(0, 60));
+        return { chaves: document.body.innerText.match(/\b(md|tam|f|vt|m)\.[a-z_]+[a-z_.]*/g), larga: document.documentElement.scrollWidth > document.documentElement.clientWidth, sobra };
+      });
+      assert.deepEqual(mau, { chaves: null, larga: false, sobra: [] }, nome);
+      if (process.env.HN_AXE) {
+        await p.addScriptTag({ path: process.env.HN_AXE });
+        const v = await p.evaluate(async () => (await window.axe.run(document.querySelector(".modelos"), { runOnly: ["wcag2a", "wcag2aa"] })).violations.map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target).join(" | ")}`));
+        assert.deepEqual(v, [], `axe, ${nome}`);
+      }
+      await p.screenshot({ path: path.join(CAPTURAS, `modelos-${nome}-${codigo}.png`) });
+    };
+    await p.locator(".modelos-cartao").first().waitFor();
+    await ver("lista");
+    await p.locator(".modelos-detalhe .botao-principal").click();
+    await janela(p).locator("input[type=checkbox]:not(:checked)").first().check();
+    await ver("comecar");
+    await janela(p).locator(".botao-principal").click();
+    await p.locator(".modelos-folha img").nth(1).waitFor();
+    await ver("medidas");
+  });
+
+funcao("num ecrã pequeno (1024 × 700) nada sai fora", async (p) => {
+  await p.locator(".modelos-cartao").first().waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  await p.screenshot({ path: path.join(CAPTURAS, "modelos-pequeno.png") });
+}, { ecra: { width: 1024, height: 700 } });
+
+// ── O Vetor ──
+async function trabalhoDoVetor(pc, pranchetas = 1) {
+  const m = new Motor(process.env.HN_VETOR);
+  const f = async (id, p) => (await m.pedir({ pedido: "fazer", id, p })).v.resultado;
+  writeFileSync(path.join(pc.pasta, "retrato.png"), png(600, 600, [60, 120, 200]));
+  await m.pedir({ pedido: "novo", largura: 1080, altura: 1350, vista: { x: 0, y: 0, zoom: 1, largura: 100, altura: 100 } });
+  const fundo = await f("shape.rectangle", { x: 0, y: 0, width: 1080, height: 1350 });
+  await f("paint.setFill", { ids: [fundo.id], color: "#fbe3ec" });
+  await f("object.setProps", { ids: [fundo.id], name: "Fundo" });
+  await f("select.none");
+  await m.pedir({ pedido: "colocar", caminho: path.join(pc.pasta, "retrato.png"), params: { rect: [240, 420, 600, 600] } });
+  let v = (await m.pedir({ pedido: "partes" })).v;
+  await f("object.setProps", { ids: [v.partes[0].id], name: "Retrato" });
+  const logo = await f("shape.rectangle", { x: 60, y: 60, width: 200, height: 100 });
+  await f("object.setProps", { ids: [logo.id], name: "Logótipo" });
+  const t = await f("text.create", { x: 90, y: 200, text: "Curso de Verão", size: 90, area: { width: 900, height: 180 } });
+  await f("object.setProps", { ids: [t.id], name: "Título" });
+  if (pranchetas > 1) await f("artboard.new", { x: 1200, y: 0, width: 300, height: 300 });
+  const c = path.join(pc.pasta, "Vetor", "Desenho.hnvetor");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Desenho", largura: 1080, altura: 1350, miniatura: null, origem: null });
+}
+async function partesDoVetor(c) {
+  const m = new Motor(process.env.HN_VETOR);
+  try { await m.pedir({ pedido: "abrir", caminho: c, vista: { x: 0, y: 0, zoom: 1, largura: 100, altura: 100 } }); return (await m.pedir({ pedido: "partes" })).v; } finally { m.parar(); }
+}
+const parte = (v, nome) => v.partes.find((q) => q.nome === nome);
+
+funcao("Vetor: guardar como modelo, quatro medidas, texto, cor e imagem, e exportar", async (p, pc) => {
+  await guardarModelo(p, "Desenho", { nome: "Modelo do Vetor", marca: "Aurora Inventada" });
+  await botao(p, "Guardar modelo").click();
+  await cartao(p, "Modelo do Vetor").waitFor();
+  const [m] = pc.COMANDOS.modelos_lista();
+  const original = readFileSync(m.caminho);
+  await comecar(p, "Modelo do Vetor", TODAS, "Vetorial");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  const cabem = await p.locator(".modelos-avisos li").allTextContents();
+  assert.deepEqual(cabem.filter((a) => /não cabe|esticad/.test(a)), []);
+  for (const t of noConjunto(pc, "vetor")) {
+    const v = await partesDoVetor(t.caminho);
+    const l = parte(v, "Logótipo");
+    assert.ok(Math.abs(l.limites[2] / l.limites[3] - 2) < 0.02, `logótipo esticado: ${l.limites}`);
+    assert.ok(Math.abs(l.limites[0] - 60) < 1.5 && Math.abs(l.limites[1] - 60) < 1.5, `${t.dados.conjunto.medida}: fora do canto: ${l.limites}`);
+    assert.ok(l.trancado, "o logótipo devia estar preso");
+    const f = parte(v, "Fundo").limites;
+    assert.ok(f[0] <= 1 && f[1] <= 1 && f[0] + f[2] >= v.largura - 1 && f[1] + f[3] >= v.altura - 1, `o fundo não enche: ${f}`);
+  }
+  await p.screenshot({ path: path.join(CAPTURAS, "modelos-vetor.png"), fullPage: true });
+  const antes = Object.fromEntries(await Promise.all(noConjunto(pc, "vetor").map(async (t) => [t.caminho, parte(await partesDoVetor(t.caminho), "Retrato")])));
+  for (let i = 0; i < 2; i++) { await p.getByRole("button", { name: "Trocar: Retrato" }).click(); await guardado(p); }
+  for (const t of noConjunto(pc, "vetor")) {
+    const r = parte(await partesDoVetor(t.caminho), "Retrato");
+    assert.ok(Math.abs(r.limitesDaImagem[2] / r.limitesDaImagem[3] - 4 / 3) < 0.02, `esticada: ${r.limitesDaImagem}`);
+    r.limites.forEach((x, i) => assert.ok(Math.abs(x - antes[t.caminho].limites[i]) < 2, `moldura ${r.limites} em vez de ${antes[t.caminho].limites}`));
+    assert.equal(r.indice, antes[t.caminho].indice, "mudou de lugar na pilha");
+  }
+  const titulo = p.getByRole("textbox", { name: "Título", exact: true });
+  await titulo.fill("Uma frase grande de mais para esta caixa, que antes perdia as últimas palavras sem ninguém dar por isso: dura três semanas");
+  await titulo.blur();
+  await ha(p, "não cabe na caixa: faltam palavras na imagem");
+  await guardado(p);
+  assert.ok(await botao(p, "Exportar todas").isDisabled());
+  await titulo.fill("Curso de Julho");
+  await titulo.blur();
+  await guardado(p);
+  await botao(p, "Exportar todas").click();
+  await ha(p, "Saida");
+  assert.deepEqual(readdirSync(pc.falso.exportar).map((f) => pngDe(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350", "1080x1920", "1920x1080"]);
+  for (const f of readdirSync(pc.falso.exportar)) copyFileSync(path.join(pc.falso.exportar, f), path.join(CAPTURAS, `vetor-${f}`));
+  assert.ok(original.equals(readFileSync(m.caminho)), "o modelo mudou");
+}, { antes: (pc) => trabalhoDoVetor(pc), vetor: true });
+funcao("Vetor: um desenho com duas pranchetas diz porque não serve", async (p) => {
+  await botao(p, "Guardar um trabalho como modelo").click();
+  await cartao(p, "Desenho").click();
+  await ha(p, "Este desenho tem 2 pranchetas.");
+}, { antes: (pc) => trabalhoDoVetor(pc, 2), vetor: true });
+
+const so = process.argv[2];
+const fila = testes.map((t, i) => [t, i]).filter(([t]) => !so || t.nome.includes(so));
+await Promise.all(Array.from({ length: 2 }, async () => { for (let x; (x = fila.shift());) await correr(...x); }));
+await navegador.close();
+servidor.close();
+for (const r of resultados) console.log(r.saltado ? `– ${r.nome} (saltado: falta HN_VETOR)` : `${r.ok ? "✓" : "✗"} ${r.nome}${r.ok ? "" : `\n    ${r.motivo.replaceAll("\n", "\n    ")}`}`);
+const maus = resultados.filter((r) => r.ok === false).length;
+console.log(`\n${resultados.filter((r) => r.ok).length} certos, ${maus} errados, ${resultados.filter((r) => r.saltado).length} saltados`);
+process.exit(maus ? 1 : 0);

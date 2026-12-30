@@ -31,7 +31,7 @@ function fabricar(id: string, nome: Chave, pecas: Peca[]): DeFabrica {
     passos: (t) => pecas.flatMap((p): Passo[] => {
       const [x, y, width, height] = p.caixa;
       const novo: Passo = p.texto
-        ? { id: "type.create", params: { text: t(p.texto), box: p.caixa, size: p.tamanho, color: p.cor, align: p.alinhar ?? "left", font: "Montserrat" } }
+        ? { id: "type.create", params: { text: t(p.texto), box: p.caixa, size: p.tamanho, color: p.cor, align: p.alinhar ?? "left", font: "Montserrat", weight: 700 } }
         : { id: "shape.create", params: { kind: "rect", rect: [x, y, width, height], fill: p.cor, stroke: null } };
       return [novo, { id: "layer.setProps", params: { name: t(p.nome) } }];
     }),
