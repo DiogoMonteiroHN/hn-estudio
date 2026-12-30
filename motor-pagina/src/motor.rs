@@ -20,43 +20,6 @@ use crate::vista::{Modo, Vista};
 /// Quanto anda um objecto com uma seta, em pontos: um quarto de milímetro. Com Shift, dez vezes mais.
 const PASSO: f64 = 72.0 / 25.4 / 4.0;
 
-/// Tira das definições de tinta a cor `nome`, que se troca por `por`. Quem estava ligado a ela continua a sair onde saía; só
-/// se saía na chapa dela é que passa para a da cor que fica.
-fn tintas_sem(d: &mut Document, nome: &str, por: &str) {
-    use designcraft_color::{ColorType, SwatchValue};
-    let destino = d.inks.aliases.iter().find(|(a, _)| a == nome).map(|(_, b)| b.clone());
-    // Como no PDF: a ligação segue-se primeiro, e a conversão para quadricromia só conta em quem está na ponta.
-    let convertida = destino.is_none() && d.inks.to_process.iter().any(|n| n == nome);
-    let dependentes: Vec<String> = d.inks.aliases.iter().filter(|(a, b)| b == nome && a != nome).map(|(a, _)| a.clone()).collect();
-    d.inks.to_process.retain(|n| n != nome);
-    d.inks.aliases.retain(|(a, b)| a != nome && b != nome);
-    let chapa = |d: &Document| {
-        let directa = d.swatch(por).is_some_and(|s| matches!(s.value, SwatchValue::Color { color_type: ColorType::Spot, .. }));
-        (directa && !d.inks.to_process.iter().any(|n| n == por)).then(|| por.to_string())
-    };
-    let alvo = if convertida { None } else { destino.or_else(|| chapa(d)) };
-    for dep in dependentes {
-        let Some(alvo) = &alvo else {
-            if convertida && !d.inks.to_process.contains(&dep) {
-                d.inks.to_process.push(dep);
-            }
-            continue;
-        };
-        // Seguir a cadeia a partir do alvo: se lá se volta à própria cor, ligá-la fechava um ciclo.
-        let (mut ponta, mut passos) = (Some(alvo.clone()), 0);
-        while let Some(p) = ponta.take().filter(|p| *p != dep && passos <= d.inks.aliases.len()) {
-            passos += 1;
-            match d.inks.aliases.iter().find(|(a, _)| *a == p) {
-                Some((_, b)) => ponta = Some(b.clone()),
-                None => {
-                    d.inks.aliases.push((dep.clone(), alvo.clone()));
-                    break;
-                }
-            }
-        }
-    }
-}
-
 /// Uma cor lisa, das que podem ficar no lugar de outra.
 pub fn cor_lisa(s: &designcraft_color::Swatch) -> bool {
     matches!(s.value, designcraft_color::SwatchValue::Color { .. } | designcraft_color::SwatchValue::Paper { .. })
@@ -335,24 +298,16 @@ impl Motor {
     fn apagar_cor(&mut self, p: &Value) -> Result<Value, Erro> {
         const NOVO: &str = "hn-estudio:cor-que-se-quer-apagar";
         let nome = texto(p, "name")?.to_string();
-        let so_a_cor = json!({"name": nome});
+        // Outras cores directas saem na chapa desta: sem ela mudavam de tinta na gráfica, e isso não se decide aqui.
+        if self.sessao.active().is_some_and(|s| s.doc.inks.aliases.iter().any(|(a, b)| *b == nome && *a != nome)) {
+            return Err(Erro::novo("cor_com_outras_ligadas", nome));
+        }
         if let Some(por) = p["por"].as_str() {
             // Só por uma cor lisa: um tom desta cor ficaria a depender de si próprio, e um degradê não entra noutro.
             if por == nome || !self.sessao.active().and_then(|s| s.doc.swatch(por)).is_some_and(cor_lisa) {
                 return Err(Erro::novo("pedido_invalido", por));
             }
-            let r = self.num_passo("Delete Swatch", |m| {
-                m.sessao.edit(|d, _| {
-                    // As definições de tinta e os grupos são de cada cor: a que fica guarda os seus.
-                    let (tintas, grupos) = (d.inks.clone(), d.color_groups.clone());
-                    d.rename_swatch_refs(&nome, por);
-                    (d.inks, d.color_groups) = (tintas, grupos);
-                    tintas_sem(d, &nome, por);
-                    d.refresh_gradient_stops();
-                    Ok(())
-                })?;
-                m.executar("swatch.delete", &so_a_cor)
-            })?;
+            let r = self.tirar_cor(&nome, Some(por))?;
             self.trocar_na_escolhida(&nome, por);
             return Ok(r);
         }
@@ -373,7 +328,26 @@ impl Motor {
                 return Err(Erro::novo("cor_em_uso", nome));
             }
         }
-        self.executar("swatch.delete", &so_a_cor)
+        self.tirar_cor(&nome, None)
+    }
+
+    fn tirar_cor(&mut self, nome: &str, por: Option<&str>) -> Result<Value, Erro> {
+        self.num_passo("Delete Swatch", |m| {
+            m.sessao.edit(|d, _| {
+                if let Some(por) = por {
+                    // As definições de tinta e os grupos são de cada cor: a que fica guarda os seus.
+                    let (tintas, grupos) = (d.inks.clone(), d.color_groups.clone());
+                    d.rename_swatch_refs(nome, por);
+                    (d.inks, d.color_groups) = (tintas, grupos);
+                    d.refresh_gradient_stops();
+                }
+                // Uma cor nova com o mesmo nome não herda as definições da que se apagou.
+                d.inks.to_process.retain(|n| n != nome);
+                d.inks.aliases.retain(|(a, _)| a != nome);
+                Ok(())
+            })?;
+            m.executar("swatch.delete", &json!({"name": nome}))
+        })
     }
 
     /// Um comando com células escolhidas. O negrito, o itálico e o estilo de letra do motor saltam as células vazias: numa

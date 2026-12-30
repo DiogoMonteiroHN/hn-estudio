@@ -602,36 +602,20 @@ fn trocar_uma_directa_nao_mexe_na_tinta_da_que_fica() {
     assert!(doc(&m).inks.to_process.is_empty(), "{:?}", doc(&m).inks);
 }
 
-/// Que ligações e conversões ficam quando «Velha» se troca por «Nova».
-fn tintas_depois(ligar: &[(&str, &str)], converter: &[&str]) -> (Vec<String>, Vec<String>) {
+#[test]
+fn uma_cor_com_outras_na_chapa_dela_nao_se_apaga() {
     let mut m = aberto();
-    for nome in ["Velha", "Nova", "Terceira", "Ouro"] {
+    for nome in ["Velha", "Nova", "Terceira"] {
         fazer(&mut m, "swatch.create", json!({"name": nome, "spot": true, "color": {"c": 0, "m": 50, "y": 100, "k": 0}}));
     }
-    for (a, b) in ligar {
-        fazer(&mut m, "ink.options", json!({"ink": a, "alias": b}));
+    fazer(&mut m, "ink.options", json!({"ink": "Terceira", "alias": "Velha"}));
+    for p in [json!({"name": "Velha"}), json!({"name": "Velha", "por": "Nova"})] {
+        assert_eq!(erro(&mut m, json!({"pedido": "fazer", "id": "swatch.delete", "p": p})).codigo, "cor_com_outras_ligadas");
     }
-    for n in converter {
-        fazer(&mut m, "ink.options", json!({"ink": n, "toProcess": true}));
-    }
-    fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Nova"}));
-    let t = &doc(&m).inks;
-    (t.aliases.iter().map(|(a, b)| format!("{a}>{b}")).collect(), t.to_process.iter().map(|n| n.to_string()).collect())
-}
-
-#[test]
-fn quem_estava_ligado_a_cor_apagada_sai_onde_saia() {
-    let nada: Vec<String> = vec![];
-    let l = |s: &str| vec![s.to_string()];
-    // Saía na chapa da apagada: passa para a da que fica, também quando a que fica saía lá.
-    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &[]), (l("Terceira>Nova"), nada.clone()));
-    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Nova", "Velha")], &[]), (l("Terceira>Nova"), nada.clone()));
-    // A que fica sai em quadricromia: a terceira fica com chapa sua.
-    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &["Nova"]), (nada.clone(), l("Nova")));
-    // Pela apagada ia-se dar ao ouro, ou à quadricromia: continua.
-    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Velha", "Ouro")], &[]), (l("Terceira>Ouro"), nada.clone()));
-    assert_eq!(tintas_depois(&[("Terceira", "Velha"), ("Velha", "Ouro")], &["Velha"]), (l("Terceira>Ouro"), nada));
-    assert_eq!(tintas_depois(&[("Terceira", "Velha")], &["Velha"]), (vec![], l("Terceira")));
+    // A que está ligada, essa pode ir, e não deixa ligações para trás.
+    fazer(&mut m, "swatch.delete", json!({"name": "Terceira"}));
+    assert!(doc(&m).inks.aliases.is_empty());
+    fazer(&mut m, "swatch.delete", json!({"name": "Velha"}));
 }
 
 #[test]
