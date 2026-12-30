@@ -609,13 +609,9 @@ fn uma_cor_com_outras_na_chapa_dela_nao_se_apaga() {
         fazer(&mut m, "swatch.create", json!({"name": nome, "spot": true, "color": {"c": 0, "m": 50, "y": 100, "k": 0}}));
     }
     fazer(&mut m, "ink.options", json!({"ink": "Terceira", "alias": "Velha"}));
-    for p in [json!({"name": "Velha"}), json!({"name": "Velha", "por": "Nova"})] {
+    for p in [json!({"name": "Velha"}), json!({"name": "Velha", "por": "Nova"}), json!({"name": "Velha", "por": "Terceira"})] {
         assert_eq!(erro(&mut m, json!({"pedido": "fazer", "id": "swatch.delete", "p": p})).codigo, "cor_com_outras_ligadas");
     }
-    // Trocá-la pela própria que lhe está ligada junta as duas.
-    fazer(&mut m, "swatch.delete", json!({"name": "Velha", "por": "Terceira"}));
-    assert!(doc(&m).inks.aliases.is_empty());
-    fazer(&mut m, "edit.undo", json!({}));
     // Uma ligação de uma cor que não está na lista (vem assim de alguns IDML) não prende ninguém.
     m.sessao.edit(|d, _| { d.inks.aliases.push(("PANTONE 186 C".into(), "Nova".into())); Ok(()) }).unwrap();
     fazer(&mut m, "swatch.delete", json!({"name": "Nova"}));

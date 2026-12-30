@@ -306,8 +306,7 @@ impl Motor {
         let nome = texto(p, "name")?.to_string();
         // Outras cores directas saem na chapa desta: sem ela mudavam de tinta na gráfica, e isso não se decide aqui.
         // As ligações a cores que não existem, ou que não são directas, não contam: ao imprimir também não.
-        let fica = p["por"].as_str().unwrap_or_default();
-        if self.sessao.active().is_some_and(|s| directa(&s.doc, &nome) && s.doc.inks.aliases.iter().any(|(a, b)| *b == nome && *a != nome && a != fica && directa(&s.doc, a))) {
+        if self.sessao.active().is_some_and(|s| directa(&s.doc, &nome) && s.doc.inks.aliases.iter().any(|(a, b)| *b == nome && *a != nome && directa(&s.doc, a))) {
             return Err(Erro::novo("cor_com_outras_ligadas", nome));
         }
         if let Some(por) = p["por"].as_str() {
