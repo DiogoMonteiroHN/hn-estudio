@@ -236,14 +236,14 @@ async fn permissoes(hub: &ClienteDoHub) -> Resultado<Permissoes> {
 async fn alterar(hub: &ClienteDoHub, id: &str, ficheiro: &str, corpo: Value) -> Resultado<()> {
     validar_id(id).map_err(|e| Erro::novo("pedido_invalido", e))?;
     let filtro = format!("id=eq.{id}&seccao=eq.modelos&retirado_em=is.null");
-    let novo = corpo["drive_file_id"].as_str().map(str::to_owned);
+    let pedido = corpo.as_object().cloned().unwrap_or_default();
     let r = hub.escrever::<Value>(reqwest::Method::PATCH, &format!("marketing_marca_ficheiros?{filtro}&drive_file_id=eq.{}&select=id", id_do_drive(ficheiro)?), corpo).await;
     let Err(frase) = r else { return Ok(()) };
-    let agora: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id&{filtro}")).await?;
+    let agora: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id,nome,uso&{filtro}")).await?;
     Err(match agora.first() {
         None => Erro::novo("ja_retirado", ""),
-        // O Hub gravou e foi só a resposta que se perdeu.
-        Some(l) if novo.is_some() && l["drive_file_id"].as_str() == novo.as_deref() => return Ok(()),
+        // O Hub gravou e foi só a resposta que se perdeu: está lá tudo o que se pediu, e não só o mesmo ficheiro.
+        Some(l) if ["drive_file_id", "nome", "uso"].iter().all(|c| pedido.get(*c).is_none_or(|v| &l[*c] == v)) => return Ok(()),
         Some(l) if l["drive_file_id"] != ficheiro => Erro::novo("mudou_no_hub", ""),
         _ => do_hub(frase),
     })
@@ -299,17 +299,29 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     match da_equipa {
         // Uma versão nova de um que a equipa já tem, ou este mesmo, que o Hub já tem e só faltou arrumar aqui: a mesma linha.
         (Some(id), Some(ficheiro)) => {
-            alterar(hub, &id, &ficheiro, corpo).await?;
+            let r = alterar(hub, &id, &ficheiro, corpo).await;
+            // Este já lá tinha chegado, e entretanto alguém pôs outro por cima ou o retirou: aqui só falta arrumar.
+            let ja_la_esteve = ficheiro == no_drive.file_id && r.as_ref().is_err_and(|e| ["mudou_no_hub", "ja_retirado"].contains(&e.codigo.as_str()));
+            if !ja_la_esteve {
+                r?;
+            }
             dados["equipa"]["ficheiro"] = json!(no_drive.file_id);
         }
         _ => {
-            let mut linha = corpo;
+            let mut linha = corpo.clone();
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
             // Pode já lá estar, se da outra vez foi só a resposta que se perdeu: registar outra vez fazia dois.
             let ja: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id&seccao=eq.modelos&retirado_em=is.null&drive_file_id=eq.{}", no_drive.file_id)).await?;
-            let nova = if ja.is_empty() { hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)? } else { ja };
-            dados["equipa"] = json!({ "id": nova.first().map(|l| l["id"].clone()), "ficheiro": no_drive.file_id });
+            let id = match ja.first().and_then(|l| l["id"].as_str()) {
+                // O nome ou a frase podem ter-se corrigido entre as duas vezes.
+                Some(id) => {
+                    alterar(hub, id, &no_drive.file_id, corpo).await?;
+                    json!(id)
+                }
+                None => hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone()),
+            };
+            dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id });
         }
     }
     trabalhos::escrever_dados(&modelo, &dados)?;

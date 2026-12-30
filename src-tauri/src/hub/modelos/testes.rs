@@ -180,14 +180,36 @@ async fn se_so_a_resposta_do_hub_se_perder_nao_ha_duas_linhas_nem_culpa_de_outra
     let p = Pasta::nova();
     let m = p.modelo("Story", "documento", json!({}));
     assert_eq!(partilhar(&hub, None, "s", m.clone(), Some(""), p.equipa()).await.unwrap_err().codigo, "hub");
-    partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
+    // Entretanto corrigiu-se a frase: a que fica no Hub é a nova.
+    partilhar(&hub, None, "s", m, Some("Workshop"), p.equipa()).await.unwrap();
     assert_eq!((f.subidos.lock().unwrap().len(), f.linhas.lock().unwrap().len()), (1, 1));
+    assert_eq!(f.linhas.lock().unwrap()[0]["uso"], "Workshop");
     // O mesmo numa versão nova.
     *f.perde_a_resposta.lock().unwrap() = 1;
     let m = p.modelo("Story", "dois", json!({ "versao": 2, "equipa": { "id": LINHA, "ficheiro": "drive1" } }));
     partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
     assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+}
+
+#[tokio::test]
+async fn um_que_ja_la_esteve_acaba_de_se_arrumar_mas_uma_falha_do_hub_nunca_passa_por_partilhado() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let p = Pasta::nova();
+    let a_meio = |ficheiro: &str| json!({ "equipa": { "id": LINHA, "ficheiro": ficheiro }, "subido": { "fileId": "drive1", "fileName": "m.hnmod", "fileUrl": "https://exemplo.pt/m", "mimeType": "x", "size": "1" } });
+    f.linhas.lock().unwrap().push(json!({ "id": LINHA, "seccao": "modelos", "nome": "Antigo", "drive_file_id": "drive1", "uso": "Curso" }));
+    // O Hub não gravou o nome novo: o ficheiro ser o mesmo não chega para se dizer que sim.
+    *f.falha_a_gravar.lock().unwrap() = 1;
+    let m = p.modelo("Novo", "documento", a_meio("drive1"));
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap_err().codigo, "hub");
+    // Alguém pôs uma versão mais nova por cima: esta já lá esteve, e aqui só falta sair de «por partilhar».
+    f.linhas.lock().unwrap()[0]["drive_file_id"] = json!("drive7");
+    partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap();
+    assert!(!m.exists());
+    assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "drive7");
+    // Uma que nunca lá esteve não passa por cima da de outra pessoa.
+    let m = p.modelo("Outro", "documento", a_meio("drive5"));
+    assert_eq!(partilhar(&hub, None, "s", m, Some("Curso"), p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
 }
 
 #[tokio::test]

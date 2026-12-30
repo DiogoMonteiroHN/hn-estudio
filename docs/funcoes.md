@@ -789,6 +789,8 @@ parte (`npm test`).
 | Partilha que falha a meio: repetir não sobe nem regista duas vezes | testes |
 | Versão da equipa mudada por outra pessoa entretanto: não se escreve por cima | testes |
 | Sem sessão, sem permissão, disco ou Hub que não respondem: cada um com a sua frase | navegador, testes |
+| O programa fecha a meio de começar um trabalho: o modelo fica igual, byte a byte | navegador (motor da Foto), testes (Foto) |
+| O que não se consegue gravar diz «Por gravar» e não deixa exportar; «Deixar como estava» desfaz | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
 | Teclado, cinco línguas, claro e escuro, 1024 × 700 | navegador |
 

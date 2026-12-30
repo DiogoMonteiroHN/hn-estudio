@@ -614,9 +614,11 @@ funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seg
   await p.waitForTimeout(400);
   assert.deepEqual(existsSync(pc.falso.exportar) ? readdirSync(pc.falso.exportar) : [], []);
   assert.equal(await p.getByText("Exportado").count(), 0);
+  await ha(p, "Por gravar");
   pc.COMANDOS.modelos_gravar = gravar;
   await botao(p, "Exportar todas").click();
   await ha(p, "Saida");
+  await guardado(p);
   assert.deepEqual(await cor(noConjunto(pc)), ["#0a7a3c", "#0a7a3c", "#0a7a3c"]);
   // Começa-se outra a meio de gravar esta.
   pc.COMANDOS.modelos_gravar = async (a) => { await new Promise((r) => setTimeout(r, 400)); return gravar(a); };
@@ -627,6 +629,28 @@ funcao("mudar a cor e exportar, juntar medida ou começar outra peça logo a seg
   await p.locator(".modelos-folha img").nth(1).waitFor({ timeout: 60_000 });
   await guardado(p);
   assert.deepEqual(await cor(noConjunto(pc).filter((t) => t.dados.titulo === "Primeira")), ["#222222", "#222222", "#222222"]);
+});
+
+funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gravar há saída", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Peça");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  // Entregou-se na Foto: só a ficha muda, a imagem é a mesma.
+  const [t] = noConjunto(pc).filter((x) => x.dados.conjunto.medida === "story");
+  pc.escrever(t.caminho, { ...t.dados, entrega: { quando: "2026-01-05T10:00:00Z" } });
+  await p.getByLabel("Título").fill("Depois de entregar");
+  await p.getByLabel("Título").blur();
+  await guardado(p);
+  const depois = pc.ler(t.caminho).dados;
+  assert.equal(depois.entrega?.quando, "2026-01-05T10:00:00Z", "perdeu-se a nota da entrega");
+  pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  await p.getByLabel("Título").fill("Não se grava");
+  await botao(p, "Outras peças").click();
+  await ha(p, "Não consegui: disco cheio");
+  await botao(p, "Deixar como estava").click();
+  await p.waitForFunction(() => document.querySelector(".modelos-campos textarea")?.value === "Depois de entregar");
+  await botao(p, "Outras peças").click();
+  await p.locator(".modelos-campos").waitFor({ state: "detached" });
 });
 
 funcao("um modelo da equipa com uma medida desconhecida não deixa a lista por abrir", async (p) => {

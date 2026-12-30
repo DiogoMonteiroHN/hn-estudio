@@ -11,7 +11,7 @@ import { EscolherCor } from "../foto/campos";
 import { IMAGENS } from "../foto/Editor";
 import { MEDIDAS } from "../foto/medidas";
 import { fraseDoAviso, Miniatura, useAbrirNoEditor, useCoresDaMarca, useTextos } from "./comum";
-import { abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
+import { deixarComoEstava, gravou, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
@@ -63,10 +63,10 @@ function UmConjunto() {
   return (
     <div className="ecra modelos">
       <Cabecalho titulo={e.titulo} sobre={t("md.v.nota")}>
-        <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : "md.v.guardado")}</span>
+        <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : e.porGravar ? "md.v.por_gravar" : "md.v.guardado")}</span>
         <Botao onClick={() => void fecharConjunto()}>{t("md.v.outras")}</Botao>
       </Cabecalho>
-      {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
+      {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} {e.porGravar > 0 && <Botao disabled={e.aFazer} onClick={() => { setErro(null); deixarComoEstava(); }}>{t("md.v.deixar")}</Botao>} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
       <div className="modelos-corpo ao-contrario">
         <Cartao className="modelos-campos" rotulo={t("md.v.em_todas")}>
           {partes.map((p, n) => {
@@ -115,6 +115,7 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
   const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
   const porIr = useRef<{ v: T } | null>(null);
   const ultimo = useRef<{ v: T } | null>(null);
+  const saiu = useRef(false);
   const mandar = useRef(onMudar);
   mandar.current = onMudar;
   const ja = useCallback(() => {
@@ -127,11 +128,13 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
     // Se falhou, o que se escreveu fica no campo, e volta a mandar-se antes de sair, exportar ou juntar uma medida.
     void mandar.current(p.v).then((certo) => {
       if (porIr.current || ultimo.current !== p) return;
-      if (certo) setVivo(null);
-      else porIr.current = p;
+      if (certo) { setVivo(null); gravou(ja); return; }
+      if (saiu.current) return;
+      porIr.current = p;
+      naoGravou(ja, () => { porIr.current = null; setVivo(null); });
     });
   }, []);
-  useEffect(() => { porMandar.add(ja); return () => { porMandar.delete(ja); ja(); }; }, [ja]);
+  useEffect(() => { saiu.current = false; porMandar.add(ja); return () => { saiu.current = true; porMandar.delete(ja); ja(); gravou(ja); }; }, [ja]);
   const mudar = (v: T) => {
     setVivo(v);
     porIr.current = { v };
