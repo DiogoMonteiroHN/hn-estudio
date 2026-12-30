@@ -13,6 +13,25 @@ const visto = (d: Documento): Aberto => ({ largura: d.largura, altura: d.altura,
 const estado = async () => (await pedir<Resposta>({ pedido: "estado" })).estado;
 const fazer = async (passos: Passo[]) => (passos.length ? (await pedir<Resposta>({ pedido: "fazer", passos })).estado : estado());
 
+/**
+ * Fecha a camada e o corte dela num objecto inteligente, que é outra camada. `null` se ele não ficar do tamanho do corte, como num PNG
+ * com transparência: a moldura encolhia para a troca seguinte, e fica antes o corte à vista.
+ */
+async function guardarOCorte(id: number): Promise<number | null> {
+  const corte = todas((await estado()).camadas).find((c) => c.id === id)?.visto;
+  if (!corte?.[2] || !corte[3]) return null;
+  let d: Documento;
+  try {
+    d = await fazer([{ id: "layer.select", params: { layer: id } }, { id: "layer.smartObjects.convertToSmartObject", params: {} }]);
+  } catch {
+    return null; // nada para se ver dentro do corte
+  }
+  const feito = todas(d.camadas).find((c) => c.id === d.activa);
+  if (feito?.limites && corte.every((v, i) => Math.abs(v - (feito.limites as number[])[i]) <= 1)) return feito.id;
+  await pedir({ pedido: "desfazer" });
+  return null;
+}
+
 const NENHUMA = { transparency: false, pixels: false, position: false, all: false };
 /** O motor não dá mais do que isto de cada vez, em cada sentido (PEDACO_MAX em motor-foto). */
 const PEDACO = 1024;
@@ -79,22 +98,21 @@ export const mesaDaFoto: Mesa = {
     const s = Math.max(l / nl, a / na);
     const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
     const esconde = !!velha.visto || velha.recortada;
-    const temMascara = velha.mascara !== null;
-    const cortada = await fazer([
+    await fazer([
       { id: "edit.transform", params: { layers: [nova.id], matrix } },
       ...(esconde ? [] : [
         { id: "select.rect", params: { x: Math.round(x), y: Math.round(y), width: Math.round(l), height: Math.round(a) } },
         { id: "layer.layerMask.revealSelection", params: { layer: nova.id } },
-        // A máscara antiga não esconde o que está à volta: o corte vai para dentro de um objecto inteligente, onde a imagem continua
-        // inteira, e a máscara fica por cima com os acertos dela.
-        ...(temMascara ? [{ id: "layer.select", params: { layer: nova.id } }, { id: "layer.smartObjects.convertToSmartObject", params: {} }] : []),
       ]),
     ]);
-    const fica = !esconde && temMascara ? cortada.activa : nova.id; // o objecto é outra camada
-    if (fica === null || fica === undefined) throw paraErro({ codigo: "outro", detalhe: "colocar" });
+    // A máscara antiga não esconde o que está à volta: o corte vai para dentro de um objecto inteligente, onde a imagem continua
+    // inteira, e a máscara fica por cima com os acertos dela.
+    const dentro = !esconde && velha.mascara !== null ? await guardarOCorte(nova.id) : null;
+    const levaMascara = velha.mascara !== null && (esconde || dentro !== null);
+    const fica = dentro ?? nova.id;
     const de = { layer: id, to: fica };
     const fim = await fazer([
-      ...(temMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
+      ...(levaMascara ? [{ id: "layer.layerMask.moveTo", params: de }] : []),
       ...(velha.mascaraVectorial ? [{ id: "layer.vectorMask.moveTo", params: de }] : []),
       ...(velha.efeitos?.lista.length ? [{ id: "layer.layerStyle.copyLayerStyle", params: { layer: id } }, { id: "layer.layerStyle.pasteLayerStyle", params: { layer: fica } }] : []),
       { id: "layer.setProps", params: { layer: fica, name: velha.nome, opacity: velha.opacidade, blend: velha.mistura, fill: velha.enchimento, clipped: velha.recortada } },

@@ -325,7 +325,7 @@ fn apagar(modelo: &Path) -> Resultado<()> {
 }
 
 /// O que o ecrã pode pedir ao motor deste módulo. Gravar passa por `modelos_gravar`, que sabe onde.
-const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "partes", "ler", "fazer", "colocar", "exportar", "fechar"];
+const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "partes", "ler", "fazer", "colocar", "desfazer", "exportar", "fechar"];
 const COM_PIXEIS: &[&str] = &["tela", "miniatura"];
 
 #[tauri::command]

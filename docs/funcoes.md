@@ -840,4 +840,5 @@ traduções lidas por quem fala cada língua.
 
 **Limites:** fechar o programa enquanto o ecrã diz «Por gravar» ou que está a gravar perde o que se acabou de escrever. Se o computador se desligar no instante em que as medidas se trocam, umas podem ficar novas e outras velhas; o ecrã diz que
 estão diferentes e os originais ficam na pasta `.a-mudar-…`, ao lado dos trabalhos. Uma faixa de cor de lado a lado
-mantém a largura na medida deitada, não se estica até às pontas. Um desenho do Vetor com mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.
+mantém a largura na medida deitada, não se estica até às pontas. Trocar por um PNG com transparência uma
+imagem com máscara aberta (que não esconde o que está à volta) fica com a moldura certa, mas perde os acertos dessa máscara. Um desenho do Vetor com mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.

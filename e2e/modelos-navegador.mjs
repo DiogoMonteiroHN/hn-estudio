@@ -52,10 +52,11 @@ class Motor {
 }
 
 /** Um PNG de uma cor, para trocar por outro. */
-function png(largura, altura, [r, g, b]) {
-  const linha = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: largura }, () => Buffer.from([r, g, b])))]);
+/** `opaco(x)`: as colunas que se vêem; as outras são transparentes. */
+function png(largura, altura, [r, g, b], opaco) {
+  const linha = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: largura }, (_, x) => Buffer.from(opaco ? [r, g, b, opaco(x) ? 255 : 0] : [r, g, b])))]);
   const bloco = (nome, dados) => { const c = Buffer.concat([Buffer.from(nome), dados]); const t = Buffer.alloc(4), s = Buffer.alloc(4); t.writeUInt32BE(dados.length); s.writeUInt32BE(crc32(c) >>> 0); return Buffer.concat([t, c, s]); };
-  const h = Buffer.alloc(13); h.writeUInt32BE(largura, 0); h.writeUInt32BE(altura, 4); h[8] = 8; h[9] = 2;
+  const h = Buffer.alloc(13); h.writeUInt32BE(largura, 0); h.writeUInt32BE(altura, 4); h[8] = 8; h[9] = opaco ? 6 : 2;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloco("IHDR", h), bloco("IDAT", deflateSync(Buffer.concat(Array.from({ length: altura }, () => linha)))), bloco("IEND", Buffer.alloc(0))]);
 }
 
@@ -483,6 +484,8 @@ async function trabalhoDificil(pc) {
   // Meia transparência e margem esbatida; e uma tapada de todo.
   const suave = await por("retrato.png", "Suave", [300, 1200, 200]);
   await f(["layer.layerMask.revealAll", { layer: suave }], ["layer.layerMask.edit", { layer: suave, density: 50, feather: 4 }]);
+  const vazia = await por("retrato.png", "Vazia", [300, 960, 200]);
+  await f(["layer.layerMask.revealAll", { layer: vazia }]);
   const tapada = await por("retrato.png", "Tapada", [540, 1200, 100]);
   await f(["select.rect", { x: 500, y: 1160, width: 200, height: 200 }], ["layer.layerMask.revealAll", { layer: tapada }], ["layer.select", { layer: tapada }], ["channel.target", { channel: "mask" }], ["edit.fill", { contents: "color", color: "#000000" }], ["channel.target", { channel: "composite" }], ["select.deselect", {}]);
   const logo = await por("logo.png", "Logótipo", [60, 60, 200]);
@@ -533,9 +536,23 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   };
   await ver(false);
   await p.screenshot({ path: path.join(CAPTURAS, "modelos-dificil.png"), fullPage: true });
-  const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => { const e = await camadas(t.caminho); return [t.caminho, ["Aberta", "Suave", "Tapada"].map((n) => de(e, n).limites)]; })));
+  const eram = new Map(await Promise.all(noConjunto(pc).map(async (t) => { const e = await camadas(t.caminho); return [t.caminho, ["Aberta", "Suave", "Tapada", "Vazia"].map((n) => de(e, n).limites)]; })));
   // Duas vezes a mesma: a moldura não cresce de uma para a outra.
   for (const n of ["Retrato", "No grupo", "Solta", "Aberta", "Aberta", "Suave", "Tapada"]) { await p.getByRole("button", { name: `Trocar: ${n}` }).click(); await guardado(p); assert.deepEqual(await p.getByRole("alert").allTextContents(), [], `trocar ${n}`); }
+  // Um PNG de que só se vê uma tira dentro da moldura, e outro de que não se vê nada: a moldura fica a mesma para a troca seguinte.
+  const inteira = pc.falso.foto;
+  const pontas = (x) => x < 20 || x >= 380;
+  for (const [nome, opaco] of [["tira", (x) => pontas(x) || (x >= 190 && x < 210)], ["vazio", pontas]]) {
+    pc.falso.foto = path.join(pc.pasta, `${nome}.png`);
+    writeFileSync(pc.falso.foto, png(400, 100, [230, 15, 125], opaco));
+    // Começa-se com a máscara aberta, que é o caso que se quer provar.
+    await p.getByRole("button", { name: `Trocar: ${nome === "tira" ? "Aberta" : "Vazia"}` }).click();
+    await guardado(p);
+    assert.deepEqual(await p.getByRole("alert").allTextContents(), [], nome);
+  }
+  pc.falso.foto = inteira;
+  await p.getByRole("button", { name: "Trocar: Aberta" }).click();
+  await guardado(p);
   await p.getByRole("textbox", { name: "Título", exact: true }).fill("Julho");
   // Sai-se logo a seguir a escrever: tem de ficar em todas.
   await botao(p, "Outras peças").click();
@@ -543,8 +560,9 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   await ver(true);
   for (const t of noConjunto(pc)) {
     const agora = await camadas(t.caminho);
-    ["Aberta", "Suave", "Tapada"].forEach((n, q) => {
-      const { limites } = de(agora, n);
+    ["Aberta", "Suave", "Tapada", "Vazia"].forEach((n, q) => {
+      const c = de(agora, n);
+      const limites = c.visto ?? c.limites;
       const era = eram.get(t.caminho)[q];
       assert.ok(era.every((v, i) => Math.abs(v - limites[i]) <= 2), `${t.dados.conjunto.medida}, ${n}: a imagem saiu da moldura: ${limites}, e era ${era}`);
     });
