@@ -797,5 +797,6 @@ parte (`npm test`).
 **Não testado:** partilhar com o Hub e o Drive verdadeiros (a primeira partilha é do Diogo, com um modelo de teste); leitor de ecrã; as
 traduções lidas por quem fala cada língua.
 
-**Limites:** uma faixa de cor de lado a lado mantém a largura na medida deitada, não se estica até às pontas. Um desenho do Vetor com
+**Limites:** se o computador se desligar no instante em que as medidas se trocam, umas podem ficar novas e outras velhas; o ecrã diz que
+estão diferentes e os originais ficam na pasta `.a-mudar-…`, ao lado dos trabalhos. uma faixa de cor de lado a lado mantém a largura na medida deitada, não se estica até às pontas. Um desenho do Vetor com
 mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.

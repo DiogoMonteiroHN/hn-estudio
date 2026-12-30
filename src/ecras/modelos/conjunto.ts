@@ -171,19 +171,18 @@ const naFila = <T,>(f: () => Promise<T>): Promise<T> => { const r = fila.then(f)
 export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
   const { id, ferramenta, titulo } = e;
   if (!id) return Promise.resolve(false);
-  const semAbrir = e.medidas.filter((x) => x.erro).map((x) => x.trabalho.caminho);
   const aVista = e.medidas.filter((x) => !x.erro).map((x) => x.trabalho.caminho);
   return comEspera(() => naFila(async () => {
     try {
       // As medidas lêem-se do disco: entretanto pode ter-se aberto outra peça, ou juntado uma medida a esta.
-      const medidas = porOrdem((await trabalhosDe(ferramenta)).filter((t) => t.dados?.conjunto?.id === id && !semAbrir.includes(t.caminho)));
+      const medidas = porOrdem((await trabalhosDe(ferramenta)).filter((t) => t.dados?.conjunto?.id === id));
       const caminhos = medidas.map((t) => t.caminho);
       const falta = aVista.find((c) => !caminhos.includes(c));
       if (falta || !caminhos.length) throw paraErro({ codigo: "ficheiro_nao_encontrado", detalhe: falta ?? "" });
       await largar(ferramenta, caminhos);
       const vez = crypto.randomUUID();
       const feitas: MedidaAberta[] = [];
-      const aTrocar: { caminho: string; mexido_ms: number }[] = [];
+      const aTrocar: TrabalhoDoConjunto[] = [];
       try {
         for (const t of medidas) feitas.push(await naMesa(ferramenta, async (m) => {
           // Largar o editor pode ter gravado o que lá estava: a ficha lê-se outra vez.
@@ -197,7 +196,7 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
           const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});
           await preparar(ferramenta, vez, t.caminho, dados);
-          aTrocar.push({ caminho: t.caminho, mexido_ms: antes.mexido_ms });
+          aTrocar.push(antes);
           return ver(m, { ...antes, dados }, aberto);
         }));
       } catch (x) {

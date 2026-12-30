@@ -55,7 +55,7 @@ export const gravar = (ferramenta: Ferramenta, titulo: string, dados: unknown) =
 export const preparar = (ferramenta: Ferramenta, vez: string, caminho: string, dados: unknown) =>
   invoke<void>("modelos_preparar", { ferramenta, vez, caminho, dados }).catch((e) => { throw paraErro(e); });
 /** Põe todas no lugar, ou nenhuma. Lista vazia: deita fora o que se preparou. */
-export const trocar = (ferramenta: Ferramenta, vez: string, trabalhos: { caminho: string; mexido_ms: number }[]) =>
+export const trocar = (ferramenta: Ferramenta, vez: string, trabalhos: TrabalhoDoConjunto[]) =>
   invoke<TrabalhoDoConjunto[]>("modelos_trocar", { ferramenta, vez, trabalhos }).catch((e) => { throw paraErro(e); });
 
 export function paraDataUrl(i: Imagem, tipo = "image/jpeg"): string {

@@ -103,7 +103,7 @@ function computador() {
     },
     modelos_trocar: ({ ferramenta, vez, trabalhos }) => {
       const d = path.join(pastaDe(ferramenta), `.a-mudar-${vez}`);
-      if (trabalhos.some((t) => ler(t.caminho).mexido_ms !== t.mexido_ms)) throw { codigo: "mudou_entretanto", detalhe: "" };
+      if (trabalhos.some((t) => ler(t.caminho).mexido_ms !== t.mexido_ms || JSON.stringify(ler(t.caminho).dados) !== JSON.stringify(t.dados))) throw { codigo: "mudou_entretanto", detalhe: "" };
       for (const { caminho: c } of trabalhos) for (const x of [c, doLado(c)]) renameSync(path.join(d, path.basename(x)), x);
       rmSync(d, { recursive: true, force: true });
       return trabalhos.map((t) => ler(t.caminho));

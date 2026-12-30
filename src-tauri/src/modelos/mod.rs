@@ -130,12 +130,16 @@ fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce() -> Resultado<(
     trabalhos::ler(caminho)
 }
 
-/// Um trabalho a trocar, e a data que tinha quando se leu.
+/// Um trabalho a trocar, como estava quando se leu: a data do documento, e a ficha, onde a Foto anota a entrega.
 #[derive(serde::Deserialize)]
 pub struct ATrocar {
     caminho: String,
     mexido_ms: u64,
+    dados: Value,
 }
+
+/// Enquanto a troca corre, fica este ficheiro ao pé das cópias. Se ainda lá estiver depois, as cópias são precisas: não se apagam.
+const A_MEIO: &str = "a-meio";
 
 /// Onde se preparam as versões novas de uma peça: numa pasta à parte, para nenhum trabalho mudar enquanto não estiverem todas.
 fn a_parte_de(pasta: &Path, vez: &str) -> Resultado<PathBuf> {
@@ -149,7 +153,7 @@ fn a_parte_de(pasta: &Path, vez: &str) -> Resultado<PathBuf> {
 fn limpar_esquecidos(pasta: &Path) {
     let velho = |c: &Path| std::fs::metadata(c).and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|d| d.as_secs() > 86_400));
     for c in std::fs::read_dir(pasta).into_iter().flatten().flatten().map(|f| f.path()) {
-        if c.is_dir() && c.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".a-mudar-")) && velho(&c) {
+        if c.is_dir() && c.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".a-mudar-")) && !c.join(A_MEIO).exists() && velho(&c) {
             let _ = std::fs::remove_dir_all(c);
         }
     }
@@ -167,10 +171,11 @@ fn por_no_lugar(de: &Path, para: &Path) -> std::io::Result<()> {
 }
 
 /// Põe no lugar as versões preparadas, todas ou nenhuma. Se alguém gravou um dos trabalhos entretanto, não se lhe mexe.
-fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64)]) -> Resultado<Vec<Trabalho>> {
+fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64, Value)]) -> Resultado<Vec<Trabalho>> {
     let mut pares = Vec::new();
-    for (t, mexido_ms) in trabalhos {
-        if trabalhos::ler(t)?.mexido_ms != *mexido_ms {
+    for (t, mexido_ms, dados) in trabalhos {
+        let agora = trabalhos::ler(t)?;
+        if agora.mexido_ms != *mexido_ms || agora.dados != *dados {
             return Err(Erro::novo("mudou_entretanto", ""));
         }
         let novo = prontos.join(t.file_name().unwrap_or_default());
@@ -181,15 +186,24 @@ fn trocar(prontos: &Path, trabalhos: &[(PathBuf, u64)]) -> Resultado<Vec<Trabalh
             pares.push((novo, velho, antes));
         }
     }
+    if pares.is_empty() {
+        return Ok(Vec::new());
+    }
+    std::fs::write(prontos.join(A_MEIO), "")?;
     for (n, (novo, velho, _)) in pares.iter().enumerate() {
         if let Err(e) = por_no_lugar(novo, velho) {
+            let mut voltaram = true;
             for (_, velho, antes) in &pares[..n] {
-                let _ = por_no_lugar(antes, velho);
+                voltaram &= por_no_lugar(antes, velho).is_ok();
+            }
+            if voltaram {
+                let _ = std::fs::remove_file(prontos.join(A_MEIO));
             }
             return Err(e.into());
         }
     }
-    trabalhos.iter().map(|(t, _)| trabalhos::ler(t)).collect()
+    let _ = std::fs::remove_file(prontos.join(A_MEIO));
+    trabalhos.iter().map(|(t, ..)| trabalhos::ler(t)).collect()
 }
 
 /// Grava ao lado a versão nova do que está aberto no motor. O trabalho fica como está até `modelos_trocar`.
@@ -219,9 +233,11 @@ pub async fn modelos_trocar(app: tauri::AppHandle, ferramenta: String, vez: Stri
         let tipo = dos_trabalhos(&ferramenta)?;
         let pasta = trabalhos::pasta(tipo, &app)?;
         let prontos = a_parte_de(&pasta, &vez)?;
-        let nossos = trabalhos.into_iter().map(|t| Ok((trabalhos::nosso(tipo, &pasta, &t.caminho)?, t.mexido_ms))).collect::<Resultado<Vec<_>>>()?;
+        let nossos = trabalhos.into_iter().map(|t| Ok((trabalhos::nosso(tipo, &pasta, &t.caminho)?, t.mexido_ms, t.dados))).collect::<Resultado<Vec<_>>>()?;
         let r = trocar(&prontos, &nossos);
-        let _ = std::fs::remove_dir_all(&prontos);
+        if !prontos.join(A_MEIO).exists() {
+            let _ = std::fs::remove_dir_all(&prontos);
+        }
         r
     })
     .await
@@ -476,7 +492,7 @@ mod testes {
             v.iter().for_each(|c| escrever(&prontos.join(c.file_name().unwrap()), "dois"));
         };
         let estao = |t: &str| v.iter().all(|c| std::fs::read_to_string(c).unwrap() == t && trabalhos::ler(c).unwrap().dados["t"] == t);
-        let lidos = || v.clone().map(|c| (c.clone(), trabalhos::ler(&c).unwrap().mexido_ms));
+        let lidos = || v.clone().map(|c| { let t = trabalhos::ler(&c).unwrap(); (c, t.mexido_ms, t.dados) });
         v.iter().for_each(|c| escrever(c, "um"));
         // A última não se consegue pôr no lugar: as outras três voltam.
         preparar();
@@ -489,8 +505,14 @@ mod testes {
         antigos[1].1 -= 1;
         assert_eq!(trocar(&prontos, &antigos).unwrap_err().codigo, "mudou_entretanto");
         assert!(estao("um"));
+        // Entregou-se na Foto: só a ficha mudou, e a nota da entrega não se perde.
+        let mut antigos = lidos();
+        antigos[0].2 = json!({"t": "um", "entrega": null});
+        assert_eq!(trocar(&prontos, &antigos).unwrap_err().codigo, "mudou_entretanto");
+        assert!(estao("um") && !prontos.join(A_MEIO).exists());
+        preparar();
         trocar(&prontos, &lidos()).unwrap();
-        assert!(estao("dois"));
+        assert!(estao("dois") && !prontos.join(A_MEIO).exists());
     }
 
     #[test]
