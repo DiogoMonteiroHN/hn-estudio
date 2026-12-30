@@ -72,7 +72,8 @@ try {
     segurar: (k) => teclado({ type: "keyDown", value: tecla(k) }),
     largar: (k) => teclado({ type: "keyUp", value: tecla(k) }),
     tecla: (k) => {
-      const v = k.split("+").filter(Boolean).map(tecla);
+      // Uma maiúscula, para o WebDriver, é a letra com o Shift: «Control+A» saía Ctrl+Shift+A, que é outro atalho.
+      const v = k.split("+").filter(Boolean).map((x) => tecla(x.length === 1 ? x.toLowerCase() : x));
       return teclado(...v.map((value) => ({ type: "keyDown", value })), ...v.reverse().map((value) => ({ type: "keyUp", value })));
     },
     escrever: (t) => teclado(...[...t].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }])),

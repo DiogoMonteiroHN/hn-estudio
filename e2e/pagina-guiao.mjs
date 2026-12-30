@@ -213,7 +213,8 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
     assert.ok(objecto?.caixaDeTexto, "a caixa não ficou escolhida");
     const [, , x1, y1] = objecto.caixa;
     // O quadrado de saída da caixa fica no canto de baixo, à direita; o do texto a mais é vermelho.
-    await tocar(x1, y1 - 8); await arrastar(60, 200, 300, 500);
+    // Está a 12 pontos do ecrã do canto, seja qual for o zoom.
+    await tocar(x1, y1 - 12 / (await estado()).vista.zoom); await arrastar(60, 200, 300, 500);
   };
   const quantos = async () => { await ferramenta("selection"); await c.tecla("Control+Shift+A"); await menu("Editar", "Seleccionar tudo"); return (await estado()).quantos; };
   const colarImagem = async () => {
@@ -221,7 +222,7 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
     await c.js((b) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(b)], "a.png", { type: "image/png" })); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, [...png(60, 40)]);
     return ate(async () => { const e = await estado(); return e.objecto?.imagem && e; }, async () => `a imagem não ficou: ${JSON.stringify((await estado()).erro)}`);
   };
-  let ultimo = null, vistaAntes = null;
+  let ultimo = null, vistaAntes = null, outra = null;
   const forma = async () => { await caixaDeForma(60, 60, 160, 120); ultimo = (await estado()).desfazer; };
   const passo = (e) => !!e.desfazer && e.desfazer !== ultimo;
   const criou = (e) => passo(e) && e.quantos === 1;
@@ -258,12 +259,13 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
         assert.equal(t.letra.language, "Portuguese");
       },
       "Escolher a letra na lista": async () => {
-        await c.tecla("Control+A"); await feito(); await escolher("Letra", "Inter", ".foto-opcoes");
-        assert.equal((await estado()).texto.letra.fontFamily, "Inter");
+        await c.tecla("Control+A"); await feito(); outra = await c.js(() => { const v = [...document.querySelectorAll(".foto-opcoes select option")].map((o) => o.value); return ["Inter", "Arial", "Segoe UI"].find((x) => v.includes(x)); });
+        assert.ok(outra, "não há outra letra na lista"); await escolher("Letra", outra, ".foto-opcoes");
+        assert.equal((await estado()).texto.letra.fontFamily, outra);
       },
       "Desfazer e refazer": async () => {
         await botao("Desfazer"); assert.equal((await estado()).texto.letra.fontFamily, "Montserrat");
-        await botao("Refazer"); assert.equal((await estado()).texto.letra.fontFamily, "Inter");
+        await botao("Refazer"); assert.equal((await estado()).texto.letra.fontFamily, outra);
       },
       "Recuos, espaços, capitular e lista no painel": async () => {
         await numero("Espaço antes", 3, ".vetor-painel"); await numero("Capitular", 3, ".vetor-painel"); await escolher("Lista", "bullets", ".vetor-painel");
@@ -556,8 +558,10 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
         const maus = [];
         const cortados = () => c.js(() => [...document.querySelectorAll(".pagina button, .pagina label, dialog button, dialog label, dialog p, dialog li")].filter((x) => x.getClientRects().length && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== "inline" && getComputedStyle(x).overflow !== "visible" && x.textContent.trim()).map((x) => x.textContent.trim().slice(0, 40)));
         const porTraduzir = () => c.js(() => (document.body.innerText.match(/\b(pg|vt|f|m|v)\.[a-z_]+(\.[a-z_]+)*\b/g) ?? []));
+        const lingua = (l) => c.js((l) => { const x = [...document.querySelectorAll("select")].find((x) => [...x.options].some((o) => o.value === "fr") && x.options.length === 5); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(x, l); x.dispatchEvent(new Event("change", { bubbles: true })); }, l);
+        try {
         for (const l of ["pt", "en", "fr", "it", "es"]) {
-          await c.js((l) => { const x = [...document.querySelectorAll("select")].find((x) => [...x.options].some((o) => o.value === "fr") && x.options.length === 5); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(x, l); x.dispatchEvent(new Event("change", { bubbles: true })); }, l);
+          await lingua(l); await feito();
           for (const tema of l === "pt" || l === "fr" ? ["claro", "escuro"] : ["claro"]) {
             await c.js((x) => window.__hnTeste.tema(x), tema); await feito();
             for (const x of ["propriedades", "estilos", "camadas", "marca"]) { await separador(x); maus.push(...(await cortados()).map((y) => `${l} ${x}: ${y}`), ...(await porTraduzir()).map((y) => `${l} ${x}: ${y}`)); if (tema === "escuro" || x === "estilos") await c.tirar(`pagina-${l}-${tema}-${x}.png`); }
@@ -565,6 +569,8 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
             maus.push(...(await cortados()).map((y) => `${l} exportar: ${y}`), ...(await porTraduzir()).map((y) => `${l} exportar: ${y}`)); await c.tirar(`pagina-${l}-${tema}-exportar.png`); await c.tecla("Escape");
           }
         }
+        // Os grupos seguintes procuram as coisas pelo nome em português.
+        } finally { await lingua("pt"); await feito(); }
         await c.js(() => window.__hnTeste.tema("claro"));
         assert.deepEqual([...new Set(maus)], []);
       },

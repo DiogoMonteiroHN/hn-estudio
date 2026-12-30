@@ -130,7 +130,7 @@ await pagina.goto(`http://127.0.0.1:${servidor.address().port}/`);
 const m = pagina.mouse;
 const condutor = {
   js: (f, ...a) => pagina.evaluate(`(${f})(...${JSON.stringify(a)})`),
-  mover: (x, y) => m.move(x, y),
+  mover: (x, y) => m.move(Math.round(x), Math.round(y)), // como o WebDriver, que só aceita posições inteiras
   baixo: () => m.down(),
   cima: () => m.up(),
   segurar: (k) => pagina.keyboard.down(k),
