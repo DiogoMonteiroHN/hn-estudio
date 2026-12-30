@@ -259,11 +259,58 @@ impl Motor {
         if self.para_o_que_vier(id, parametros) {
             return self.quadro(Value::Null);
         }
-        let r = self.executar(id, parametros)?;
+        if id == "swatch.delete" {
+            self.cor_livre(parametros)?;
+        }
+        let r = if id == "object.cornerOptions" { self.cantos(parametros)? } else { self.executar(id, parametros)? };
         if id == "edit.selectAll" {
             self.so_da_folha(parametros);
         }
         self.quadro(r)
+    }
+
+    /// Uma cor em uso não se apaga: o motor tirava-a da lista e o que a usava deixava de se ver, sem ninguém dar por isso.
+    fn cor_livre(&self, p: &Value) -> Result<(), Erro> {
+        const NOVO: &str = "hn-estudio:cor-que-se-quer-apagar";
+        let Some(doc) = self.sessao.active().map(|s| &s.doc) else { return Ok(()) };
+        let nomes = p["names"].as_array().into_iter().flatten().chain([&p["name"]]).filter_map(Value::as_str);
+        for nome in nomes {
+            // O motor sabe seguir uma cor por todo o documento quando ela muda de nome: se o nome novo não aparece, ninguém a usa.
+            let mut outro = Document::clone(doc);
+            outro.rename_swatch_refs(nome, NOVO);
+            // A cor com que nasce o próximo objecto, os grupos e as tintas não são coisas que se vejam.
+            outro.settings.new_object = doc.settings.new_object.clone();
+            outro.color_groups = doc.color_groups.clone();
+            outro.inks = doc.inks.clone();
+            if serde_json::to_string(&outro).map_err(|e| Erro::novo("outro", e.to_string()))?.contains(NOVO) {
+                return Err(Erro::novo("cor_em_uso", nome));
+            }
+        }
+        Ok(())
+    }
+
+    /// Muda a forma ou o tamanho dos cantos sem mexer no resto: cada canto de cada objecto fica com o que já tinha.
+    fn cantos(&mut self, p: &Value) -> Result<Value, Erro> {
+        const TAMANHO: f64 = 11.34; // 4 mm, para uma forma nova num canto sem tamanho
+        let Some((passos, ids)) = self.sessao.active().map(|s| (s.history.undo.len(), s.selection.items.clone())) else { return self.executar("object.cornerOptions", p) };
+        if !p["ids"].is_null() || !p["corners"].is_null() || ids.is_empty() {
+            return self.executar("object.cornerOptions", p);
+        }
+        let mut r = Value::Null;
+        for id in ids {
+            let Some(it) = self.sessao.active().and_then(|s| s.doc.item(id)) else { continue };
+            let cantos: Vec<Value> = json!(it.corners)["corners"].as_array().into_iter().flatten().map(|c| {
+                let forma = if p["shape"].is_null() { &c["shape"] } else { &p["shape"] };
+                let tamanho = p["size"].as_f64().or(c["size"].as_f64().filter(|t| *t > 0.0)).unwrap_or(TAMANHO);
+                // Um canto direito num objecto que tem outros redondos continua direito quando só se muda o tamanho.
+                if forma == "none" { json!({"shape": "none", "size": c["size"]}) } else { json!({"shape": forma, "size": tamanho}) }
+            }).collect();
+            r = self.executar("object.cornerOptions", &json!({"ids": [id.0], "corners": cantos}))?;
+        }
+        if let Some(s) = self.sessao.active_mut() {
+            s.history.undo.truncate(passos + 1); // um passo só no «Desfazer»
+        }
+        Ok(r)
     }
 
     /// «Seleccionar tudo» é tudo o que está na folha que se vê: o motor escolhe o documento inteiro, e apagar a seguir

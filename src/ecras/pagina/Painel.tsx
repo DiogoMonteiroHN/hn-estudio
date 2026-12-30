@@ -128,7 +128,7 @@ function CaixaDeTexto({ o }: { o: Objecto }) {
   const { t } = useLingua();
   const c = o.caixaDeTexto!;
   const por = (p: Record<string, unknown>) => void fazer("object.textFrameOptions", p);
-  const lado = (nome: Chave, i: number) => <Numero nome={t(nome)} unidade="mm" min={0} valor={emMm(c.inset[i])} onMudar={(v) => por({ inset: c.inset.map((x, j) => (j === i ? emPt(v) : x)) })} />;
+  const lado = (nome: Chave, i: number) => <Numero nome={t(nome)} unidade="mm" min={0} valor={emMm(c.inset[i])} onMudar={(v) => por({ inset: c.inset.map((_, j) => (j === i ? emPt(v) : null)) })} />;
   return (
     <Seccao id="pg.caixa" nome={t("pg.p.caixa")}>
       <div className="vetor-dois">
@@ -173,18 +173,18 @@ function Aspecto({ estado, o }: { estado: Estado; o: Objecto }) {
   const { t } = useLingua();
   const { cheio, traco } = o;
   const canto = o.cantos.corners[0] ?? { shape: "none", size: 0 };
-  const cantos = (p: Partial<typeof canto>) => void fazer("object.cornerOptions", { ...canto, ...p });
+  const cantos = (p: Partial<typeof canto>) => void fazer("object.cornerOptions", p);
   return (
     <Seccao id="pg.aspecto" nome={t("vt.p.aspecto")}>
       <EscolherAmostra nome={t("vt.p.preenchimento")} valor={cheio.swatch} estado={estado} onMudar={(swatch) => void fazer("object.fill", { swatch })} />
       <EscolherAmostra nome={t("vt.p.traco")} valor={traco.swatch} estado={estado} onMudar={(swatch) => void fazer("object.stroke", { swatch })} />
       <div className="vetor-dois">
-        <Numero nome={t("pg.x.intensidade")} unidade="%" min={0} max={100} valor={cheio.tint * 100} onMudar={(v) => void fazer("object.fill", { swatch: cheio.swatch, tint: v / 100 })} />
+        <Numero nome={t("pg.x.intensidade")} unidade="%" min={0} max={100} valor={cheio.tint * 100} onMudar={(v) => void fazer("object.fill", { tint: v / 100 })} />
         <Numero nome={t("vt.x.espessura")} unidade="pt" min={0} max={1000} valor={traco.weight} onMudar={(weight) => void fazer("object.stroke", { weight })} />
       </div>
       <Escolha nome={t("vt.x.alinhar_traco")} valor={traco.align} de={lista(t, "vt.al", ["center", "inside", "outside"])} onMudar={(align) => void fazer("object.stroke", { align })} />
       <Escolha nome={t("pg.x.tipo_traco")} valor={traco.type.kind} de={lista(t, "pg.st", ["solid", "dashed", "dotted", "thinThin", "wavy"])} onMudar={(kind) => void fazer("object.stroke", { type: kind === "dashed" ? { kind, pattern: [12, 6] } : { kind } })} />
-      <Escolha nome={t("vt.x.cantos")} valor={canto.shape} de={lista(t, "pg.ct", ["none", "rounded", "inverseRounded", "bevel", "inset", "fancy"])} onMudar={(shape) => cantos({ shape, size: canto.size || emPt(4) })} />
+      <Escolha nome={t("vt.x.cantos")} valor={canto.shape} de={lista(t, "pg.ct", ["none", "rounded", "inverseRounded", "bevel", "inset", "fancy"])} onMudar={(shape) => cantos({ shape })} />
       {canto.shape !== "none" && <div className="vetor-dois"><Numero nome={t("vt.x.tamanho")} unidade="mm" min={0} valor={emMm(canto.size)} onMudar={(v) => cantos({ size: emPt(v) })} /></div>}
     </Seccao>
   );

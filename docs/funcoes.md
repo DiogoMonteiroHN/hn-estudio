@@ -786,6 +786,7 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | caixas · Texto na vertical e crescer com o texto | Linux, Windows |
 | colar · Desenhar por cima do texto em que se estava a escrever | Linux, Windows |
 | colar · Desenhar, copiar e colar logo a seguir, sem esperar pelos painéis | Linux, Windows |
+| colar · O que se copiou noutro módulo avisa, e não escreve o nome dele | Linux |
 | colar · Texto para outro programa | Linux, Windows |
 | colar · Texto vindo de outro programa | Linux, Windows |
 | exportar · «Ver onde» leva à caixa cortada | Linux, Windows |
@@ -825,6 +826,7 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | marca · Cor da marca no preenchimento | Linux |
 | marca · Cor nova em tintas, com nome | Linux, Windows |
 | marca · Logótipo da marca na página | Linux |
+| marca · Uma cor em uso não se apaga; sem uso, apaga-se | Linux |
 | menu-editar · Todas as entradas do menu Editar | Linux, Windows |
 | menu-objecto · Todas as entradas do menu Objecto | Linux, Windows |
 | menu-paginas · Todas as entradas do menu Páginas | Linux, Windows |

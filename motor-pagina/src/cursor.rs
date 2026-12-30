@@ -19,7 +19,9 @@ pub struct Escolhida {
 
 impl Motor {
     fn cursor(&self) -> Option<TextSel> {
-        self.sessao.active()?.selection.text.filter(|t| t.range().is_empty())
+        // Com células escolhidas o motor deixa um cursor vazio na primeira, mas o comando é para elas.
+        let s = &self.sessao.active()?.selection;
+        s.text.filter(|t| t.range().is_empty() && s.cells.is_none())
     }
 
     fn vale(&self) -> bool {

@@ -1,4 +1,5 @@
 // O ecrã de paginar: menus e opções em cima, ferramentas e páginas à esquerda, a folha ao meio, e à direita o que se regula.
+import { COPIA, deOutroModulo } from "../base/copia";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
@@ -57,7 +58,7 @@ export function Editor() {
 
 const SEPARADORES = ["propriedades", "estilos", "camadas", "marca"] as const;
 /** Os objectos que se copiam cá dentro ficam no motor. Isto fica na área de transferência do sistema, para se saber qual foi a última. */
-const MARCA_DE_COPIA = "HN Estúdio Página";
+const MARCA_DE_COPIA = COPIA.pagina;
 
 function Aberto() {
   const { t } = useLingua();
@@ -161,6 +162,7 @@ function Aberto() {
       const { vista, estado: e } = paginaAgora();
       return void fazer("edit.paste", { spread: folhaDoMotor(e!, folhaAVista(e!.folhas, vista)) });
     }
+    if (deOutroModulo(texto, "pagina")) return setDica(t("pg.outro_modulo"));
     // O motor sabe se o texto é o que se copiou aqui, e nesse caso traz a formatação dele.
     if (estaAEscrever()) return void (texto && fazer(simples ? "edit.pasteWithoutFormatting" : "edit.paste", { text: texto.replace(/\r\n?/g, "\n"), ...(html && !simples && { html }) }));
     if (imagem) return void imagem.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), imagem.type.slice(6)));

@@ -545,3 +545,61 @@ fn o_numero_de_pagina_que_nao_cabe_na_mestra_trava_e_diz_se_qual() {
     assert!(v.iter().all(|p| p.codigo != "numero_nao_cabe" && !p.grave), "{:?}", v.iter().map(|p| p.codigo).collect::<Vec<_>>());
     assert!(v.iter().any(|p| p.codigo == "texto_nao_cabe"), "as linhas vazias deviam ficar de fora");
 }
+
+#[test]
+fn uma_cor_em_uso_nao_se_apaga() {
+    let mut m = aberto();
+    for nome in ["Azul", "Verde", "Livre"] {
+        fazer(&mut m, "swatch.create", json!({"name": nome, "color": "#1e4491"}));
+    }
+    fazer(&mut m, "frame.create", json!({"spread": 0, "rect": [20, 20, 60, 60]}));
+    fazer(&mut m, "object.fill", json!({"swatch": "Azul"}));
+    fazer(&mut m, "edit.deselectAll", json!({}));
+    com_texto(&mut m, [40.0, 100.0, 260.0, 180.0], "Preço");
+    fazer(&mut m, "type.char", json!({"attrs": {"fill": "Verde"}}));
+    // Sem nada escolhido fica para o próximo objecto: isso não conta como uso.
+    fazer(&mut m, "edit.deselectAll", json!({}));
+    fazer(&mut m, "object.fill", json!({"swatch": "Livre"}));
+    let mut apagar = |n: &str| m.responder(&json!({"pedido": "fazer", "id": "swatch.delete", "p": {"name": n}})).map(drop).map_err(|e| e.codigo);
+    assert_eq!(apagar("Azul"), Err("cor_em_uso".into()));
+    assert_eq!(apagar("Verde"), Err("cor_em_uso".into()));
+    assert_eq!(apagar("Livre"), Ok(()));
+}
+
+#[test]
+fn mudar_varios_de_uma_vez_deixa_a_cada_um_o_que_e_dele() {
+    let mut m = aberto();
+    fazer(&mut m, "swatch.create", json!({"name": "Azul", "color": "#1e4491"}));
+    let mut ids = Vec::new();
+    for (x, forma, tam, cor) in [(20, "rounded", 5, "Azul"), (100, "bevel", 9, "[Black]")] {
+        let id = fazer(&mut m, "frame.create", json!({"spread": 0, "rect": [x, 20, x + 60, 80]}))["id"].clone();
+        fazer(&mut m, "object.cornerOptions", json!({"ids": [id], "shape": forma, "size": tam}));
+        fazer(&mut m, "object.fill", json!({"ids": [id], "swatch": cor}));
+        ids.push(id);
+    }
+    fazer(&mut m, "selection.set", json!({"ids": ids}));
+    let ver = |m: &Motor| -> Vec<(Value, String)> { doc(m).spread(SpreadRef::Doc(0)).unwrap().items.iter().map(|i| (json!(i.corners)["corners"][0].clone(), i.fill.swatch.clone())).collect() };
+    let antes = ver(&m);
+    fazer(&mut m, "object.fill", json!({"tint": 0.5}));
+    fazer(&mut m, "object.cornerOptions", json!({"size": 3}));
+    let v = ver(&m);
+    assert_eq!(v, [(json!({"shape": "rounded", "size": 3.0}), "Azul".into()), (json!({"shape": "bevel", "size": 3.0}), "[Black]".into())]);
+    fazer(&mut m, "edit.undo", json!({}));
+    assert_eq!(ver(&m), antes, "os cantos dos dois desfazem-se num passo só");
+    fazer(&mut m, "object.cornerOptions", json!({"shape": "inset"}));
+    assert_eq!(ver(&m)[1].0, json!({"shape": "inset", "size": 9.0}));
+}
+
+#[test]
+fn a_letra_muda_em_todas_as_celulas_escolhidas() {
+    let mut m = aberto();
+    com_texto(&mut m, [40.0, 50.0, 260.0, 180.0], "");
+    ferramenta(&mut m, "type");
+    gesto(&mut m, &[e(60.0, 60.0)]);
+    fazer(&mut m, "table.insert", json!({"rows": 2, "cols": 3}));
+    fazer(&mut m, "table.selectRow", json!({}));
+    fazer(&mut m, "type.char", json!({"attrs": {"size": 31}}));
+    let texto = serde_json::to_string(doc(&m)).unwrap();
+    assert_eq!(texto.matches("\"size\":31.0").count(), 3, "as três células da linha, e mais nenhuma");
+    assert!(m.sessao.active().unwrap().selection.cells.is_some());
+}

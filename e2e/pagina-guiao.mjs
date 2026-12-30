@@ -513,6 +513,13 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       "Escolher a linha e juntar as células": async () => { await menu("Tabela", "Seleccionar", "Linha"); await botao("Juntar células"); assert.equal((await estado()).erro, null); await botao("Separar células"); assert.equal((await estado()).erro, null); },
     },
     marca: {
+      "Uma cor em uso não se apaga; sem uso, apaga-se": async () => {
+        await c.js(() => window.__hnTeste.paginaFazer("swatch.create", { name: "Coral", color: "#e8604c" })); await caixaDeForma(); await c.js(() => window.__hnTeste.paginaFazer("object.fill", { swatch: "Coral" }));
+        await separador("marca"); const ha = async () => (await estado()).amostras.some((a) => a.nome === "Coral");
+        await clicar("button", "Apagar: Coral"); await ate(async () => (await estado()).erro?.codigo === "cor_em_uso", "deixou apagar uma cor em uso"); await c.tirar("pagina-cor-em-uso.png"); assert.equal(await ha(), true);
+        await c.js(() => window.__hnTeste.paginaFazer("object.fill", { swatch: "[Black]" })); await clicar("button", "Apagar: Coral"); await ate(async () => !(await ha()), "não apagou a cor sem uso");
+        await c.tecla("Delete"); await feito();
+      },
       ...(c.hub && {
         "Cor da marca no preenchimento": async () => {
           await caixaDeForma(); await separador("marca"); await clicar(".foto-amostras button", "Azul");
@@ -531,6 +538,12 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       "Texto vindo de outro programa": async () => {
         await caixaDeTexto("Antes: "); await c.porNaArea("Verniz gel, 12 cores — 9,90 €"); await c.tecla("Control+V");
         await ate(async () => (await estado()) && (await achar("12 cores — 9,90 €")).length === 1, "o texto não chegou à caixa");
+      },
+      "O que se copiou noutro módulo avisa, e não escreve o nome dele": async () => {
+        await ferramenta("selection"); await c.tecla("Control+Shift+A"); await feito(); const antes = await quantos();
+        await c.tecla("Control+Shift+A"); await c.porNaArea("HN Estúdio Vetor"); await c.tecla("Control+V");
+        await ate(() => c.js(() => document.body.innerText.includes("O que se copiou noutro módulo não se cola aqui")), "não avisou");
+        assert.equal(await quantos(), antes);
       },
       "Texto para outro programa": async () => {
         await caixaDeTexto("Acção de formação à tarde"); await c.tecla("Control+A"); await feito(); await c.tecla("Control+C"); await feito();
