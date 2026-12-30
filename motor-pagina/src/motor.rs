@@ -20,6 +20,12 @@ use crate::vista::{Modo, Vista};
 /// Quanto anda um objecto com uma seta, em pontos: um quarto de milímetro. Com Shift, dez vezes mais.
 const PASSO: f64 = 72.0 / 25.4 / 4.0;
 
+/// Uma cor directa: a que tem tinta própria na gráfica.
+fn directa(d: &Document, nome: &str) -> bool {
+    use designcraft_color::{ColorType, SwatchValue};
+    d.swatch(nome).is_some_and(|s| matches!(s.value, SwatchValue::Color { color_type: ColorType::Spot, .. }))
+}
+
 /// Uma cor lisa, das que podem ficar no lugar de outra.
 pub fn cor_lisa(s: &designcraft_color::Swatch) -> bool {
     matches!(s.value, designcraft_color::SwatchValue::Color { .. } | designcraft_color::SwatchValue::Paper { .. })
@@ -299,7 +305,9 @@ impl Motor {
         const NOVO: &str = "hn-estudio:cor-que-se-quer-apagar";
         let nome = texto(p, "name")?.to_string();
         // Outras cores directas saem na chapa desta: sem ela mudavam de tinta na gráfica, e isso não se decide aqui.
-        if self.sessao.active().is_some_and(|s| s.doc.inks.aliases.iter().any(|(a, b)| *b == nome && *a != nome)) {
+        // As ligações a cores que não existem, ou que não são directas, não contam: ao imprimir também não.
+        let fica = p["por"].as_str().unwrap_or_default();
+        if self.sessao.active().is_some_and(|s| directa(&s.doc, &nome) && s.doc.inks.aliases.iter().any(|(a, b)| *b == nome && *a != nome && a != fica && directa(&s.doc, a))) {
             return Err(Erro::novo("cor_com_outras_ligadas", nome));
         }
         if let Some(por) = p["por"].as_str() {
@@ -343,7 +351,7 @@ impl Motor {
                 }
                 // Uma cor nova com o mesmo nome não herda as definições da que se apagou.
                 d.inks.to_process.retain(|n| n != nome);
-                d.inks.aliases.retain(|(a, _)| a != nome);
+                d.inks.aliases.retain(|(a, b)| a != nome && b != nome);
                 Ok(())
             })?;
             m.executar("swatch.delete", &json!({"name": nome}))
