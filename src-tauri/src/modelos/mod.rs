@@ -130,11 +130,61 @@ fn os_dois(caminho: &Path, dados: &Value, escrever: impl FnOnce() -> Resultado<(
     trabalhos::ler(caminho)
 }
 
+/// Uma cópia do documento e da ficha de cada trabalho antes de se mudarem todos. `repor` devolve-os tal e qual: desfazer com a
+/// edição ao contrário perdia as palavras a negrito, os degradês e as cores ligadas.
+fn copias(trabalhos: &[PathBuf], fazer: &str) -> Resultado<()> {
+    let ao_lado = |c: &Path| {
+        let mut n = c.as_os_str().to_owned();
+        n.push(".copia");
+        PathBuf::from(n)
+    };
+    let ficheiros = || trabalhos.iter().flat_map(|t| [t.clone(), t.with_extension("json")]);
+    let mut erro = None;
+    for f in ficheiros() {
+        let copia = ao_lado(&f);
+        let r = match fazer {
+            "guardar" if f.exists() => std::fs::copy(&f, &copia).map(|_| ()),
+            "repor" if copia.exists() => std::fs::rename(&copia, &f),
+            "largar" if copia.exists() => std::fs::remove_file(&copia),
+            "guardar" | "repor" | "largar" => Ok(()),
+            outro => return Err(Erro::novo("pedido_invalido", outro)),
+        };
+        if let Err(e) = r {
+            // Ao repor, um que falhe não impede os outros.
+            erro.get_or_insert(e);
+            if fazer == "guardar" {
+                break;
+            }
+        }
+    }
+    match erro {
+        None => Ok(()),
+        Some(e) => {
+            if fazer == "guardar" {
+                let _ = copias(trabalhos, "largar");
+            }
+            Err(e.into())
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn modelos_copias(app: tauri::AppHandle, ferramenta: String, caminhos: Vec<String>, fazer: String) -> Resultado<()> {
+    a_parte(move || {
+        let tipo = dos_trabalhos(&ferramenta)?;
+        let pasta = trabalhos::pasta(tipo, &app)?;
+        let nossos = caminhos.iter().map(|c| trabalhos::nosso(tipo, &pasta, c)).collect::<Resultado<Vec<_>>>()?;
+        copias(&nossos, &fazer)
+    })
+    .await
+}
+
 /// O que fica de uma partilha que não acabou é do modelo em que se carregou, e de mais nenhum.
 fn sem_partilha_a_meio(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
         o.remove("subido");
+        o.remove("enviado");
     }
     d
 }
@@ -366,6 +416,33 @@ mod testes {
         std::fs::create_dir(n.with_extension("json")).unwrap();
         assert!(os_dois(&n, &json!({}), || Ok(std::fs::write(&n, "x")?)).is_err());
         assert!(!n.exists());
+    }
+
+    #[test]
+    fn as_copias_repoem_tudo_como_estava() {
+        let r = Raiz::nova();
+        std::fs::create_dir_all(r.modelos()).unwrap();
+        let v = ["A", "B"].map(|n| r.modelos().join(format!("{n}.hnfoto")));
+        for c in &v {
+            std::fs::write(c, "um").unwrap();
+            trabalhos::escrever_dados(c, &json!({"n": 1})).unwrap();
+        }
+        copias(&v, "guardar").unwrap();
+        std::fs::write(&v[0], "dois").unwrap();
+        trabalhos::escrever_dados(&v[0], &json!({"n": 2})).unwrap();
+        copias(&v, "repor").unwrap();
+        for c in &v {
+            assert_eq!((std::fs::read_to_string(c).unwrap().as_str(), &trabalhos::ler(c).unwrap().dados["n"]), ("um", &json!(1)));
+        }
+        copias(&v, "guardar").unwrap();
+        copias(&v, "largar").unwrap();
+        assert_eq!(std::fs::read_dir(r.modelos()).unwrap().count(), 4);
+        // Se falta um, não se fica com metade das cópias.
+        let falta = [v[0].clone(), r.modelos().join("B.hnfoto")];
+        std::fs::remove_file(&falta[1]).unwrap();
+        std::fs::create_dir(&falta[1]).unwrap();
+        assert!(copias(&falta, "guardar").is_err());
+        assert!(!r.modelos().join("A.hnfoto.copia").exists());
     }
 
     #[test]

@@ -95,6 +95,13 @@ function computador() {
     modelos_pixeis: ({ ferramenta, pedido }) => comPixeis(motores[ferramenta], pedido),
     modelos_largar: () => { motores.foto.parar(); motores.vetor.parar(); },
     modelos_gravar: async ({ ferramenta, caminho, titulo, dados }) => { const c = caminho ?? livre(pastaDe(ferramenta), titulo, EXT[ferramenta]); await motores[ferramenta].pedir({ pedido: "guardar", caminho: c, soLer: true }); escrever(c, dados); return ler(c); },
+    modelos_copias: ({ caminhos, fazer }) => {
+      for (const c of caminhos.flatMap((x) => [x, doLado(x)])) {
+        if (fazer === "guardar") writeFileSync(`${c}.copia`, readFileSync(c));
+        else if (fazer === "repor") renameSync(`${c}.copia`, c);
+        else unlinkSync(`${c}.copia`);
+      }
+    },
     modelos_lista: () => { if (falso.erroDosMeus) throw { codigo: "outro", detalhe: falso.erroDosMeus }; return listar(modelos, ["hnfoto", "hnvetor"]); },
     modelos_guardar: ({ ferramenta, trabalho, nome, dados }) => copiar(trabalho, livre(modelos, nome, EXT[ferramenta]), dados),
     modelos_nova_versao: ({ trabalho, modelo, dados }) => { const v = ler(modelo).dados; copiar(modelo, path.join(modelos, "Anteriores", `${path.parse(modelo).name} v${v.versao}${path.extname(modelo)}`), v); return copiar(trabalho, modelo, dados); },
@@ -647,11 +654,17 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   const gravar = pc.COMANDOS.modelos_gravar;
   const titulos = async () => { const v = []; for (const x of noConjunto(pc)) v.push(JSON.stringify((await camadas(x.caminho)).camadas).includes("Depois de entregar")); return v; };
   let gravadas = 0;
+  const bytes = () => noConjunto(pc).map((x) => `${path.basename(x.caminho)} ${crc32(readFileSync(x.caminho))} ${crc32(JSON.stringify(x.dados))}`).sort();
+  const eram = bytes();
   pc.COMANDOS.modelos_gravar = (a) => { if (a.dados.conjunto.medida === "post") throw { codigo: "outro", detalhe: "ficheiro preso" }; gravadas++; return gravar(a); };
   await p.getByLabel("Título").fill("Só numa");
   await ha(p, "Não consegui: ficheiro preso");
   await p.waitForTimeout(300);
-  assert.equal(gravadas, 2, "o story grava-se e volta atrás");
+  await botao(p, "Outras peças").click(); // tenta outra vez e volta a falhar
+  await p.waitForTimeout(1500);
+  assert.ok(gravadas >= 1, "o story chegou a gravar-se");
+  assert.deepEqual(bytes(), eram, "os ficheiros não voltaram ao que eram");
+  assert.ok(!readdirSync(pc.pastaDe("foto")).some((x) => x.endsWith(".copia")), "ficaram cópias para trás");
   assert.deepEqual(await titulos(), [true, true]);
   await botao(p, "Largar a mudança").click();
   await guardado(p);

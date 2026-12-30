@@ -51,6 +51,10 @@ export function naMesa<T>(ferramenta: Ferramenta, f: (m: Mesa) => Promise<T>): P
 export const gravar = (ferramenta: Ferramenta, caminho: string | null, titulo: string, dados: unknown) =>
   invoke<TrabalhoDoConjunto>("modelos_gravar", { ferramenta, caminho, titulo, dados }).catch((e) => { throw paraErro(e); });
 
+/** Uma cópia de cada trabalho antes de se mudarem todos, para os pôr tal como estavam se algum falhar. */
+export const copias = (ferramenta: Ferramenta, caminhos: string[], fazer: "guardar" | "repor" | "largar") =>
+  invoke<void>("modelos_copias", { ferramenta, caminhos, fazer }).catch((e) => { throw paraErro(e); });
+
 export function paraDataUrl(i: Imagem, tipo = "image/jpeg"): string {
   const c = Object.assign(document.createElement("canvas"), { width: i.largura, height: i.altura });
   c.getContext("2d")!.putImageData(new ImageData(i.pixeis, i.largura, i.altura), 0, 0);

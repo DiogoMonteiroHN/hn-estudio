@@ -116,7 +116,7 @@ async fn listar(hub: &ClienteDoHub, pasta: &Path) -> Resultado<Vec<ModeloDaEquip
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "origem"] {
+        for k in ["equipa", "por", "subido", "enviado", "origem"] {
             o.remove(k);
         }
     }
@@ -297,34 +297,47 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         corpo["uso"] = json!(uso);
     }
     let da_equipa = (dados["equipa"]["id"].as_str().map(str::to_owned), dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
-    match da_equipa {
-        // Uma versão nova de um que a equipa já tem, ou este mesmo, que o Hub já tem e só faltou arrumar aqui: a mesma linha.
-        (Some(id), Some(ficheiro)) => {
-            // Primeiro vê-se o que lá está: este pode já ter chegado da outra vez, com o nome ou a frase por corrigir. Se está outro,
-            // é de outra pessoa: não se escreve por cima, e o modelo fica nos da própria, onde se vê.
-            validar_id(&id).map_err(|e| Erro::novo("pedido_invalido", e))?;
-            let la: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id&id=eq.{id}&seccao=eq.modelos&retirado_em=is.null")).await?;
-            let ja_chegou = la.first().is_some_and(|l| l["drive_file_id"] == no_drive.file_id);
-            alterar(hub, &id, if ja_chegou { &no_drive.file_id } else { &ficheiro }, corpo).await?;
-            dados["equipa"]["ficheiro"] = json!(no_drive.file_id);
+    // Primeiro vê-se o que lá está: este ficheiro pode já ter chegado da outra vez, e só a resposta se ter perdido.
+    let qual = match &da_equipa {
+        (Some(id), Some(_)) => {
+            validar_id(id).map_err(|e| Erro::novo("pedido_invalido", e))?;
+            format!("id=eq.{id}")
+        }
+        _ => format!("drive_file_id=eq.{}", no_drive.file_id),
+    };
+    let la: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
+    let ja_chegou = la.into_iter().next().filter(|l| l["drive_file_id"] == no_drive.file_id);
+    // O nome e a frase, por três lados: o que se mandou da outra vez, o que lá está, e o que se quer agora.
+    let iguais = |a: &Value, b: &Value| ["nome", "uso"].iter().all(|c| corpo.get(*c).is_none() || a[*c] == b[*c]);
+    let antes = std::mem::replace(&mut dados["enviado"], json!({ "nome": corpo["nome"], "uso": corpo["uso"] }));
+    let id = match (ja_chegou, da_equipa) {
+        (Some(l), _) => {
+            let id = l["id"].as_str().unwrap_or_default().to_owned();
+            // Se aqui nada mudou, só falta arrumar: o que alguém tenha corrigido no Hub fica.
+            if !iguais(&l, &corpo) && !iguais(&antes, &corpo) {
+                if !iguais(&l, &antes) {
+                    return Err(Erro::novo("mudou_no_hub", ""));
+                }
+                trabalhos::escrever_dados(&modelo, &dados)?;
+                alterar(hub, &id, &no_drive.file_id, corpo).await?;
+            }
+            json!(id)
+        }
+        // Uma versão nova de um que a equipa já tem: a mesma linha, com o ficheiro novo.
+        (None, (Some(id), Some(ficheiro))) => {
+            trabalhos::escrever_dados(&modelo, &dados)?;
+            alterar(hub, &id, &ficheiro, corpo).await?;
+            json!(id)
         }
         _ => {
-            let mut linha = corpo.clone();
+            trabalhos::escrever_dados(&modelo, &dados)?;
+            let mut linha = corpo;
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
-            // Pode já lá estar, se da outra vez foi só a resposta que se perdeu: registar outra vez fazia dois.
-            let ja: Vec<Value> = marcas::ler(hub, &format!("marketing_marca_ficheiros?select=id&seccao=eq.modelos&retirado_em=is.null&drive_file_id=eq.{}", no_drive.file_id)).await?;
-            let id = match ja.first().and_then(|l| l["id"].as_str()) {
-                // O nome ou a frase podem ter-se corrigido entre as duas vezes.
-                Some(id) => {
-                    alterar(hub, id, &no_drive.file_id, corpo).await?;
-                    json!(id)
-                }
-                None => hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone()),
-            };
-            dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id });
+            hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone())
         }
-    }
+    };
+    dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id });
     trabalhos::escrever_dados(&modelo, &dados)?;
     a_parte(move || {
         // O ficheiro é o mesmo: passa para o sítio dos da equipa em vez de se descarregar.
