@@ -12,7 +12,7 @@ import { DE_FABRICA } from "./deFabrica";
 import type { AvisoDaMedida } from "./medir";
 import { gravar, naMesa, paraDataUrl, preparar, trocar, type Mesa } from "./mesa";
 import { avisosDe, folhaDa, paraMedir, textosQueNaoCabem } from "./partes";
-import type { Aberto, Conjunto, Ferramenta, IdDaMedida, Modelo, ParteDoModelo, TrabalhoDoConjunto } from "./tipos";
+import type { Aberto, Conjunto, Ferramenta, IdDaMedida, Modelo, ParteDoModelo, TrabalhoDoConjunto, LugarDaImagem } from "./tipos";
 
 /** O lado maior da imagem com que se vê cada medida, e o da miniatura que fica na ficha. */
 const A_VER = 900;
@@ -160,7 +160,7 @@ export async function relerConjunto(id: string): Promise<boolean> {
 /** O que estiver a gravar-se acaba primeiro: a meio, umas medidas ficavam com o texto novo e outras com o velho. */
 export const fecharConjunto = async () => { if (await tudoGravado()) mudar(vazio()); };
 
-type Mudanca = (m: Mesa, parte: ParteDoModelo) => Promise<Aberto & { nova?: number }>;
+type Mudanca = (m: Mesa, parte: ParteDoModelo) => Promise<Aberto & { nova?: number; lugar?: LugarDaImagem }>;
 /** Uma mudança inteira de cada vez: duas ao mesmo tempo gravavam por cima uma da outra, medida sim, medida não. */
 let fila: Promise<unknown> = Promise.resolve();
 const naFila = <T,>(f: () => Promise<T>): Promise<T> => { const r = fila.then(f); fila = r.catch(() => undefined); return r; };
@@ -193,7 +193,7 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
           if (!agora.partes.some((p) => p.id === parte.id)) return ver(m, antes, agora); // apagou-se nesta medida
           const aberto = await f(m, parte);
           const outro = (x: number) => (aberto.nova !== undefined && x === parte.id ? aberto.nova : x);
-          const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
+          const conjunto = { ...c, partes: c.partes.map((p) => ({ ...p, id: outro(p.id), ...(p === parte && aberto.lugar && { lugar: aberto.lugar }) })), antes: { ...c.antes, partes: c.antes.partes.map((p) => ({ ...p, id: outro(p.id) })) } };
           const dados = await fichaDe(m, titulo, aberto, conjunto, antes.dados ?? {});
           await preparar(ferramenta, vez, t.caminho, dados);
           aTrocar.push(antes);

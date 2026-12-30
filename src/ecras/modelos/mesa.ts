@@ -6,7 +6,7 @@ import type { Passo } from "../foto/tipos";
 import type { Folha } from "./medir";
 import { mesaDaFoto } from "./mesaDaFoto";
 import { mesaDoVetor } from "./mesaDoVetor";
-import type { Aberto, Ferramenta, ParteDoModelo, TrabalhoDoConjunto } from "./tipos";
+import type { Aberto, Ferramenta, ParteDoModelo, TrabalhoDoConjunto, LugarDaImagem } from "./tipos";
 
 export interface Imagem { largura: number; altura: number; pixeis: Uint8ClampedArray<ArrayBuffer> }
 export interface Mesa {
@@ -17,7 +17,7 @@ export interface Mesa {
   mudarTexto: (id: number, texto: string) => Promise<Aberto>;
   mudarCor: (id: number, cor: string) => Promise<Aberto>;
   /** `nova`: a imagem que ficou no lugar da outra é outra camada. */
-  trocarImagem: (id: number, caminho: string) => Promise<Aberto & { nova: number }>;
+  trocarImagem: (id: number, caminho: string, lugar?: LugarDaImagem) => Promise<Aberto & { nova: number; lugar?: LugarDaImagem }>;
   passarPara: (partes: ParteDoModelo[], para: Folha) => Promise<Aberto>;
   prender: (partes: ParteDoModelo[]) => Promise<Aberto>;
   /** `lado`: o maior, mais ou menos, em píxeis. */

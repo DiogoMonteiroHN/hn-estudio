@@ -79,7 +79,7 @@ function UmConjunto() {
               <div key={n} className="modelos-campo">
                 {p.tipo === "texto" && <Texto nome={p.nome} valor={v[0].texto ?? ""} onMudar={(s) => mudarEmTodas(n, (m, q) => m.mudarTexto(q.id, s))} />}
                 {p.tipo === "cor" && <Cor nome={p.nome} valor={v[0].cor ?? "#FFFFFF"} daMarca={cores} onMudar={(c) => mudarEmTodas(n, (m, q) => m.mudarCor(q.id, c))} />}
-                {p.tipo === "imagem" && <Imagem nome={p.nome} disabled={e.aFazer} onMudar={(c) => void mudarEmTodas(n, (m, q) => m.trocarImagem(q.id, c))} />}
+                {p.tipo === "imagem" && <Imagem nome={p.nome} disabled={e.aFazer} onMudar={(c) => void mudarEmTodas(n, (m, q) => m.trocarImagem(q.id, c, q.lugar))} />}
                 {diferente && <span className="mut pequeno">{t("md.v.diferente")}</span>}
               </div>
             );
