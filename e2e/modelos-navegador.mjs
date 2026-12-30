@@ -627,6 +627,12 @@ funcao("a moldura de uma imagem trocada segue para a medida que se junta e para 
   await p.locator(".modelos-folha img").nth(2).waitFor();
   await guardado(p);
   await quadradaNoLugarDaTira(["story", "post", "quadrado"], "Segunda");
+  await por("Paisagem", 400, 300);
+  for (const t of noConjunto(pc).filter((t) => t.dados.conjunto.titulo === "Segunda")) {
+    const e = await camadas(t.caminho);
+    const [x, y, l, a] = e.camadas.find((c) => c.nome === "Paisagem").limites;
+    assert.ok(x <= 0 && y <= 0 && x + l >= e.largura && y + a >= e.altura, `${t.dados.conjunto.medida}: o fundo não enche a folha: ${[x, y, l, a]}`);
+  }
   // Guardado como modelo com a tira lá dentro: a peça que se começa dele tem a moldura inteira.
   await por("Pequena", 400, 100);
   const segunda = noConjunto(pc).filter((t) => t.dados.conjunto.titulo === "Segunda");

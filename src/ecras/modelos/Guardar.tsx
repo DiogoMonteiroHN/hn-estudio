@@ -10,12 +10,13 @@ import { useMarcas } from "../vetor/doHub";
 import { motor as motorDoVetor } from "../vetor/motor";
 import { DA_FERRAMENTA, EscolherMedidas, gravarSeAberto, Miniatura, useTextos } from "./comum";
 import { naMesa, paraDataUrl } from "./mesa";
+import { lerParaGuardar } from "./conjunto";
 import { api, useModelos } from "./fontes";
 import { marcar, medidaDaFolha, partesDoModelo } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, Ficha, IdDaMedida, ParteDoModelo } from "./tipos";
 import "./modelos.css";
 
-interface Recente { ferramenta: Ferramenta; caminho: string; mexido_ms: number; titulo: string; miniatura: string | null; marca: string | null; conjunto: Conjunto | null }
+interface Recente { ferramenta: Ferramenta; caminho: string; mexido_ms: number; titulo: string; miniatura: string | null; marca: string | null }
 
 export function Guardar() {
   const [escolhido, setEscolhido] = useState<Recente | null>(null);
@@ -32,7 +33,7 @@ function EscolherTrabalho({ onEscolher }: { onEscolher: (r: Recente) => void }) 
     let vivo = true;
     const ler = async (ferramenta: Ferramenta) => (await (ferramenta === "foto" ? motorDaFoto : motorDoVetor).trabalhos()).map((x): Recente => {
       const d = x.dados as { titulo?: string; miniatura?: string | null; peca?: { marca?: string | null } | null; conjunto?: Conjunto } | null;
-      return { ferramenta, caminho: x.caminho, mexido_ms: x.mexido_ms, titulo: d?.titulo ?? x.caminho.split(/[\\/]/).pop() ?? "", miniatura: d?.miniatura ?? null, marca: d?.peca?.marca ?? d?.conjunto?.marca ?? null, conjunto: d?.conjunto ?? null };
+      return { ferramenta, caminho: x.caminho, mexido_ms: x.mexido_ms, titulo: d?.titulo ?? x.caminho.split(/[\\/]/).pop() ?? "", miniatura: d?.miniatura ?? null, marca: d?.peca?.marca ?? d?.conjunto?.marca ?? null };
     });
     void Promise.allSettled([ler("foto"), ler("vetor")]).then((r) => {
       if (!vivo) return;
@@ -81,16 +82,16 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
     let vivo = true;
     void (async () => {
       await gravarSeAberto(f, trabalho.caminho);
-      const [a, i] = await naMesa(f, async (m) => [await m.abrir(trabalho.caminho), paraDataUrl(await m.imagem(900))] as const);
+      const { aberto: a, imagem: i, conjunto } = await lerParaGuardar(f, trabalho.caminho);
       if (!vivo) return;
       setAberto(a);
       setImagem(i);
-      const eram = new Map((trabalho.conjunto?.partes ?? []).map((p) => [p.id, p.lugar]));
+      const eram = new Map((conjunto?.partes ?? []).map((p) => [p.id, p.lugar]));
       setPartes(partesDoModelo(a.partes, a).map((p) => ({ ...p, lugar: eram.get(p.id) })));
       setMedidas([medidaDaFolha(a) ?? "post"]);
     })().catch((e) => vivo && setErro(paraErro(e)));
     return () => { vivo = false; };
-  }, [f, trabalho.caminho, trabalho.conjunto]);
+  }, [f, trabalho.caminho]);
 
   const irmaos = todos.filter((m) => m.de !== "programa" && m.ficha?.ferramenta === f && m.caminho);
   const escolherVersao = (chave: string) => {

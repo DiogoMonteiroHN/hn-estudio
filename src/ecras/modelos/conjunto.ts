@@ -50,6 +50,13 @@ const porOrdem = (v: TrabalhoDoConjunto[]) => [...v].sort((a, b) => ORDEM.indexO
 /** A ficha como está no disco: a Foto também lá escreve (a entrega, a peça), e a que o ecrã leu pode já ser velha. */
 const doDisco = async (f: Ferramenta, t: TrabalhoDoConjunto) => (await trabalhosDe(f)).find((x) => x.caminho === t.caminho && x.dados?.conjunto) ?? t;
 
+/** Um trabalho aberto e a ficha dele, lidos do disco ao mesmo tempo: uma mudança a meio trocava os números das camadas a um só deles. */
+export const lerParaGuardar = (f: Ferramenta, caminho: string) => naFila(() => naMesa(f, async (m) => {
+  const aberto = await m.abrir(caminho);
+  const conjunto = (await trabalhosDe(f)).find((x) => x.caminho === caminho)?.dados?.conjunto ?? null;
+  return { aberto, imagem: paraDataUrl(await m.imagem(900)), conjunto };
+}));
+
 /** As peças em várias medidas que há neste computador, a última mexida primeiro. */
 export async function conjuntos(): Promise<TrabalhoDoConjunto[][]> {
   const todos = (await Promise.all([trabalhosDe("foto"), trabalhosDe("vetor")])).flat().filter((t) => t.dados?.conjunto?.id);
@@ -94,7 +101,7 @@ export function comecarDoModelo({ modelo, medidas, titulo, peca, medidaDaPeca, t
       // Um modelo com a forma certa e outro tamanho (em milímetros, ou ao dobro) também passa: o que o ecrã diz é o que sai.
       await m.passarPara(partes, folhaDa(medida));
       const aberto = await m.prender(partes);
-      const conjunto: Conjunto = { id, titulo, ferramenta: f, medida, marca: ficha.marca, partes: levarLugares(partes, original.partes, aberto.partes), antes, modelo: { nome: modelo.nome, versao: ficha.versao, caminho: modelo.caminho, equipa: modelo.equipa && { id: modelo.equipa.id, ficheiro: modelo.equipa.ficheiro } } };
+      const conjunto: Conjunto = { id, titulo, ferramenta: f, medida, marca: ficha.marca, partes: levarLugares(partes, original, aberto), antes, modelo: { nome: modelo.nome, versao: ficha.versao, caminho: modelo.caminho, equipa: modelo.equipa && { id: modelo.equipa.id, ficheiro: modelo.equipa.ficheiro } } };
       // A peça do Hub só fica no trabalho da medida dela: há um por peça, e é esse que se entrega.
       feitos.push(await gravarNova(m, f, titulo, aberto, conjunto, { origem: null, ...(f === "foto" && { peca: medida === medidaDaPeca ? peca : null, entrega: null }) }));
     };
@@ -237,7 +244,7 @@ export async function juntarMedida(medida: IdDaMedida): Promise<boolean> {
       const antes = { largura: origem.largura, altura: origem.altura, partes: paraMedir(origem.partes, c.partes, origem) };
       const aberto = await m.passarPara(c.partes, para);
       const dados = { ...ficha.dados, ...(ferramenta === "foto" && { peca: null, entrega: null }) };
-      return ver(m, await gravarNova(m, ferramenta, titulo, aberto, { ...c, partes: levarLugares(c.partes, origem.partes, aberto.partes), medida, antes }, dados), aberto);
+      return ver(m, await gravarNova(m, ferramenta, titulo, aberto, { ...c, partes: levarLugares(c.partes, origem, aberto), medida, antes }, dados), aberto);
     });
     if (e.id === id) mudar({ medidas: [...e.medidas, nova].sort((a, b) => ORDEM.indexOf(conjuntoDe(a.trabalho).medida) - ORDEM.indexOf(conjuntoDe(b.trabalho).medida)) });
     return true;

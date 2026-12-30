@@ -60,11 +60,12 @@ export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModel
 export const marcar = (p: ParteDoModelo, muda: boolean): ParteDoModelo =>
   ({ ...p, muda, papel: p.papel === "fundo" || p.papel === "texto" ? p.papel : muda && p.tipo === "imagem" ? "imagem" : "preso" });
 
-/** Passar para outra medida leva também a moldura guardada de cada imagem, com a mesma escala. Se já não valia, cai. */
-export const levarLugares = (partes: ParteDoModelo[], antes: ParteVista[], depois: ParteVista[]): ParteDoModelo[] =>
+/** Passar para outra medida leva também a moldura guardada de cada imagem, com a mesma escala. Se já não valia, cai. A de um fundo é a folha. */
+export const levarLugares = (partes: ParteDoModelo[], antes: Folha & { partes: ParteVista[] }, depois: Folha & { partes: ParteVista[] }): ParteDoModelo[] =>
   partes.map(({ lugar, ...p }) => {
-    const [de, para] = [antes, depois].map((v) => v.find((q) => q.id === p.id)?.limites);
+    const [de, para] = [antes, depois].map((v) => v.partes.find((q) => q.id === p.id)?.limites);
     if (!lugar || !de || !para || lugar.ficou.some((v, i) => Math.abs(v - de[i]) > 1)) return p;
+    if (encheAFolha(lugar.moldura, antes)) return { ...p, lugar: { moldura: [0, 0, depois.largura, depois.altura], ficou: para } };
     const s = Math.max(para[2], para[3]) / Math.max(de[2], de[3]);
     const [x, y, l, a] = lugar.moldura;
     return { ...p, lugar: { moldura: [para[0] + (x - de[0]) * s, para[1] + (y - de[1]) * s, l * s, a * s], ficou: para } };
