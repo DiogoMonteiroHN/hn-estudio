@@ -98,7 +98,7 @@ function aFingir(opcoes) {
   };
   const F = (window.falso = {
     drive, quem: opcoes.semConta ? null : quem, erro: opcoes.erro ?? null, erroEm: {}, cortada: [], pasta: "C:\\Ensaio\\Biblioteca", existem: null, erroDaDescarga: null, resultado: null, porVer: [], demora: 30, demoraDoPercurso: 20, porVerDoPercurso: [],
-    pedidos: [], copias: [], abertas: [], janelas: [], percursos: 0, parados: [], pedidas: [], aoMesmoTempo: 0, maximo: 0, solucos: 1, erroDaCopia: null, motores: [], importados: [], gravados: {}, seguirMotor: opcoes.motores, projectos: { "C:\\ultimo.hnproj": { id: "p1", revisao: 3, brutos: [], peca: { titulo: "Vídeo aberto", id_hub: null } } },
+    pedidos: [], copias: [], abertas: [], janelas: [], percursos: 0, parados: [], pedidas: [], aoMesmoTempo: 0, maximo: 0, solucos: 1, erroDaCopia: null, motores: [], importados: [], gravados: {}, seguirMotor: opcoes.motores, projectos: { "C:\\ultimo.hnproj": { ...opcoes.vazio, id: "p1", revisao: 3 } },
   });
   if (opcoes.ultimo) localStorage.setItem("hn-estudio.corte.ultimo-projecto", "C:\\ultimo.hnproj");
   const chamadas = {}, ouvintes = {}, paradas = new Set();
@@ -176,11 +176,17 @@ function aFingir(opcoes) {
     },
     hub_biblioteca_parar: ({ id }) => { F.parados.push(id); paradas.add(id); },
     capa_abrir_pasta: ({ pasta }) => void F.abertas.push(pasta),
-    projecto_novo: ({ titulo }) => ({ id: "novo", revisao: 0, brutos: [], peca: { titulo, id_hub: null } }),
+    projecto_novo: ({ titulo }) => ({ ...opcoes.vazio, id: "novo", peca: { ...opcoes.vazio.peca, titulo } }),
     projecto_caminho_por_omissao: ({ id }) => `C:\\${id}.hnproj`,
     projecto_gravar: ({ caminho, projecto }) => (F.gravados[caminho] = F.projectos[caminho] = { ...projecto, revisao: projecto.revisao + 1 }),
     projecto_abrir: async ({ caminho }) => (await espera(F.demoraDoProjecto ?? 0), F.projectos[caminho] ?? (() => { throw "Não encontro o projecto."; })()),
-    brutos_importar: ({ caminhos }) => { F.importados.push(caminhos); return new Promise(() => undefined); },
+    brutos_importar: ({ caminhos }) => { F.importados.push(caminhos);
+      const media = (c) => ({
+        duracao_ms: 9000, bits: 8, rotacao: 0, cor: { curva: "rec709", gamut: "rec709", fonte: "manual" }, audio: { canais: 2, taxa_hz: 48000, codec: "aac" },
+        ...(c.endsWith(".wav") ? { largura: null, altura: null, fps_num: null, fps_den: null, codec_video: null } : { largura: 1920, altura: 1080, fps_num: 25, fps_den: 1, codec_video: "h264" }),
+      });
+      return caminhos.map((c) => ({ caminho: c, na_rede: false, erro: null, aviso: null, bruto: { id: "b1", nome: c.split("/").pop(), original: { caminho: c, disco: null, tamanho_bytes: 1, modificado_em: null, resumo: "r1" }, comprimido: null, media: media(c), claquete: null, ruido_da_sala: null } }));
+    },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
   window.__TAURI_INTERNALS__ = {
@@ -205,6 +211,8 @@ function aFingir(opcoes) {
   };
 }
 
+// Um projecto acabado de criar, como o programa o grava (projecto::novo).
+const VAZIO = JSON.parse(readFileSync(new URL("../testes/dados/projecto-vazio.json", import.meta.url), "utf8"));
 const navegadores = await Promise.all(Array.from({ length: 4 }, () => chromium.launch()));
 const resultados = [];
 const testes = [];
@@ -216,7 +224,7 @@ async function correr(navegador, { nome, fazer, opcoes }) {
   const consola = [];
   p.on("pageerror", (e) => consola.push(String(e)));
   p.on("console", (m) => m.type() === "error" && consola.push(m.text()));
-  await p.addInitScript(aFingir, { ...opcoes, pasta: PASTA });
+  await p.addInitScript(aFingir, { ...opcoes, pasta: PASTA, vazio: VAZIO });
   try {
     await p.goto(ENDERECO);
     if (!opcoes.noInicio) await p.getByRole("button", { name: "Biblioteca", exact: true }).click();
@@ -239,6 +247,7 @@ const pasta = (p, nome) => p.locator(".bl-pastas button").filter({ hasText: nome
 const entrar = async (p, nome) => { await pasta(p, nome).click(); await p.getByRole("heading", { level: 1, name: nome }).waitFor(); };
 const embaixo = (p) => p.getByRole("region", { name: "Descarga" });
 const ficha = async (p, nome) => { await p.getByRole("button", { name: nome, exact: true }).click(); const d = p.getByRole("dialog", { name: nome }); await d.waitFor(); return d; };
+const noMontar = async (p, nome) => { await ha(p, "1 vídeo importado, 0:09"); await p.locator("summary").filter({ hasText: "importado" }).click(); await ha(p, nome); assert.equal(await p.getByText("Esta parte falhou").count(), 0); };
 const tipos = (p) => p.getByRole("group", { name: "Tipo de ficheiro" });
 
 funcao("abrir a Biblioteca a partir do Início", async (p) => {
@@ -578,6 +587,9 @@ funcao("vídeo: começar um projecto novo com ele", async (p) => {
   const { importados, gravados } = await falso(p, "(F) => F");
   assert.deepEqual(importados, [[`${PASTA}/Filme.mp4`]]);
   assert.equal(gravados["C:\\novo.hnproj"].peca.titulo, "Filme");
+  await p.waitForFunction(() => window.falso.gravados["C:\\novo.hnproj"].brutos.length === 1);
+  assert.equal(await falso(p, "(F) => F.gravados['C:\\\\novo.hnproj'].brutos[0].original.caminho"), `${PASTA}/Filme.mp4`);
+  await noMontar(p, "Filme.mp4");
 }, { outroModulo: true });
 funcao("vídeo: quem sai enquanto o projecto abre não é puxado para o Vídeo", async (p) => {
   const d = await ficha(p, "Filme.mp4");
@@ -607,6 +619,9 @@ funcao("som: juntar ao projecto aberto", async (p) => {
   await p.getByRole("dialog").getByRole("button", { name: "Juntar a «Vídeo aberto»" }).click();
   await p.waitForFunction(() => window.falso.importados.length === 1);
   assert.deepEqual(await falso(p, "(F) => [F.importados, 'C:\\\\novo.hnproj' in F.gravados]"), [[[`${PASTA}/Locução.wav`]], false]);
+  await p.waitForFunction(() => window.falso.gravados["C:\\ultimo.hnproj"]?.brutos.length === 1);
+  assert.equal(await falso(p, "(F) => F.gravados['C:\\\\ultimo.hnproj'].brutos[0].original.caminho"), `${PASTA}/Locução.wav`);
+  await noMontar(p, "Locução.wav");
 }, { outroModulo: true, ultimo: true });
 if (MOTORES.foto && MOTORES.vetor) {
   // Um motor só tem um documento de cada vez: vai tudo num teste.

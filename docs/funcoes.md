@@ -765,7 +765,9 @@ e abriu-se o módulo em claro e escuro, sem entrar no Hub. **Ninguém o usou ain
 
 Uma linha por função. **Resultado:** `passou` = usada no ecrã, no Chromium em Linux, com um Hub, um Drive, pastas e ficheiros
 inventados, e o resultado conferido (`node e2e/biblioteca-navegador.mjs`); `testes` = a parte do computador contra um Hub e um Drive
-a fingir (`cargo test --lib hub::biblioteca`). **Ninguém a usou ainda com uma conta no Hub verdadeiro, nem em Windows.**
+a fingir (`cargo test --lib hub::biblioteca`). Na corrida de ensaio n.º 246 (30/12/2026), em
+Windows: esses testes passaram todos e a Biblioteca abriu no programa, em claro e escuro, até ao pedido da conta. **Ninguém a usou
+ainda com uma conta no Hub verdadeiro, e com ficheiros o ecrã só se viu em Linux.**
 
 | Função | Resultado |
 |---|---|
@@ -786,7 +788,7 @@ a fingir (`cargo test --lib hub::biblioteca`). **Ninguém a usou ainda com uma c
 | Falha a meio, disco cheio, ficheiro não partilhado, documento do Google | passou, testes |
 | Abrir na Foto e no Vetor: a cópia chega ao módulo; o que ele recusa diz-se na Biblioteca | passou, com os motores verdadeiros em Linux |
 | Pôr uma imagem no trabalho aberto da Foto ou do Vetor | passou, com os motores verdadeiros em Linux; se entretanto se abrir outro trabalho, não se põe nada |
-| Vídeo e som: juntar ao projecto aberto ou começar um novo | passou até ao pedido de importação; a importação não testada daqui |
+| Vídeo e som: juntar ao projecto aberto ou começar um novo | passou: o ficheiro fica gravado no projecto certo; a leitura do vídeo é a do «Importar brutos», que passou em Windows na mesma corrida |
 | A cópia fica em `Documentos/HN Estúdio/Biblioteca`; o original nunca se altera | testes (não há nenhum pedido de escrita ao Drive) |
 | Ver no Drive e abrir no Hub | endereço conferido; abrir o navegador não testado |
 | Só com o teclado; regras WCAG 2.1 AA com o axe | passou, com a excepção do botão comum dita nas Marcas |
