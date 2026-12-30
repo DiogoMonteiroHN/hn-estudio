@@ -488,8 +488,16 @@ pub async fn hub_modelos_mudar_nome(hub: tauri::State<'_, ClienteDoHub>, app: ta
 /// Deixa de se ver nas Marcas e aqui. O ficheiro continua no Drive, como no Hub.
 #[tauri::command]
 pub async fn hub_modelos_retirar(hub: tauri::State<'_, ClienteDoHub>, app: tauri::AppHandle, id: String, ficheiro: String) -> Resultado<()> {
-    alterar(&hub, &id, &ficheiro, json!({ "retirado_em": chrono::Utc::now().to_rfc3339() })).await?;
-    lembrar_um(&pasta_da_equipa(&app)?, &id, |_| None);
+    retirar(&hub, &id, &ficheiro, &pasta_da_equipa(&app)?).await
+}
+
+async fn retirar(hub: &ClienteDoHub, id: &str, ficheiro: &str, equipa: &Path) -> Resultado<()> {
+    match alterar(hub, id, ficheiro, json!({ "retirado_em": chrono::Utc::now().to_rfc3339() })).await {
+        // Já lá não está: foi outra pessoa, ou fomos nós e só a resposta se perdeu. É o que se queria.
+        Err(e) if e.codigo != "ja_retirado" => return Err(e),
+        _ => {}
+    }
+    lembrar_um(equipa, id, |_| None);
     Ok(())
 }
 

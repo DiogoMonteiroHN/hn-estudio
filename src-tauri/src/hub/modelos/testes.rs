@@ -364,6 +364,20 @@ async fn sem_rede_veem_se_os_da_ultima_lista_que_ja_ca_estao() {
 }
 
 #[tokio::test]
+async fn retirar_com_a_resposta_perdida_esta_retirado() {
+    let (hub, f) = hub_a_fingir(AFingir::default()).await;
+    let p = Pasta::nova();
+    partilhar(&hub, None, "s", p.modelo("Story", "documento", json!({})), Some(""), p.equipa()).await.unwrap();
+    assert_eq!(guardados(&p.equipa()).len(), 1);
+    *f.falha_a_gravar.lock().unwrap() = 1;
+    assert!(retirar(&hub, LINHA, "drive1", &p.equipa()).await.is_err(), "o Hub não gravou: não se diz que saiu");
+    assert_eq!(guardados(&p.equipa()).len(), 1);
+    *f.perde_a_resposta.lock().unwrap() = 1;
+    retirar(&hub, LINHA, "drive1", &p.equipa()).await.unwrap();
+    assert!(!f.linhas.lock().unwrap()[0]["retirado_em"].is_null() && guardados(&p.equipa()).is_empty());
+}
+
+#[tokio::test]
 async fn sem_acesso_nao_se_diz_que_nao_ha_modelos() {
     let p = Pasta::nova();
     let (hub, _) = hub_a_fingir(AFingir { sem_acesso: true, ..Default::default() }).await;

@@ -4,8 +4,8 @@ import { paraErro } from "../../motores/erro";
 import type { Limites } from "../foto/tipos";
 import { passarParaMedida, type Folha, type Parte } from "./medir";
 import type { Mesa } from "./mesa";
-import { encheAFolha, paraMedir } from "./partes";
-import type { Aberto, ParteDoModelo, ParteVista } from "./tipos";
+import { encheAFolha, paraMedir, paraMedirEscondida } from "./partes";
+import type { Aberto, ParteDoModelo, ParteVista, TipoDeParte } from "./tipos";
 
 interface ParteDoVetor extends ParteVista {
   /** Trancado ele próprio, e não a camada em que está. */
@@ -17,7 +17,7 @@ interface ParteDoVetor extends ParteVista {
   limitesDaImagem: Limites | null;
   imagemInclinada: boolean;
 }
-interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; trancado: boolean; limites: Limites | null }[]; porMostrar: { id: number; objectos: number[]; camadas: number[] }[] }
+interface Partes extends Folha { x: number; y: number; pranchetas: number; camadasPresas: number[]; partes: ParteDoVetor[]; escondidos: { id: number; nome: string; tipo: TipoDeParte; trancado: boolean; limites: Limites | null }[]; porMostrar: { id: number; objectos: number[]; camadas: number[] }[] }
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "vetor", pedido }).catch((e) => { throw paraErro(e); });
 const fazer = async <T,>(id: string, p: Record<string, unknown> = {}) => (await pedir<{ resultado: T }>({ pedido: "fazer", id, p })).resultado;
@@ -142,7 +142,7 @@ export const mesaDoVetor: Mesa = {
     if (de.largura === para.largura && de.altura === para.altura) return visto(v);
     const vistas = paraMedir(v.partes, partes, de);
     // O que está escondido também anda, sem contar para o sítio do que se vê: quando se mostrar, tem de estar na folha.
-    const porVer = v.escondidos.flatMap((p): Parte[] => (p.limites ? [{ id: p.id, limites: p.limites, papel: encheAFolha(p.limites, de) ? "fundo" : "preso" }] : []));
+    const porVer = v.escondidos.flatMap((p): Parte[] => (p.limites ? [paraMedirEscondida({ ...p, preso: p.trancado, limites: p.limites }, partes, de)] : []));
     const dosPorVer = new Set(porVer.map((p) => p.id));
     const lugares = [...passarParaMedida(vistas, de, para, modelo), ...(porVer.length ? passarParaMedida([...vistas, ...porVer], de, para, modelo).filter((l) => dosPorVer.has(l.id)) : [])];
     await comTudoSolto(v, async () => {

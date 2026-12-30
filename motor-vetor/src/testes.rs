@@ -508,6 +508,7 @@ fn o_escondido_vai_a_parte_e_o_texto_de_um_recorte_continua_a_avisar() {
     fazer(&mut m, "object.setProps", json!({"ids": [e], "visible": false, "locked": true}));
     let v = pedir(&mut m, json!({"pedido": "partes"}));
     assert!(v["partes"].as_array().unwrap().iter().all(|p| p["id"] != json!(e)));
+    assert!(v["escondidos"][0]["tipo"].is_string() && v["escondidos"][0]["nome"].is_string());
     assert_eq!((v["escondidos"][0]["id"].as_u64(), &v["escondidos"][0]["trancado"]), (Some(e), &json!(true)));
 
     let t = fazer(&mut m, "text.create", json!({"x": 60, "y": 60, "text": "Uma frase muito maior do que a caixa, semanas", "size": 30, "area": {"width": 60, "height": 30}}))["id"].as_u64().unwrap();

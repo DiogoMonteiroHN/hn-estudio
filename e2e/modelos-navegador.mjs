@@ -1347,6 +1347,26 @@ funcao("abrir no editor a meio de trocar os ficheiros espera, e abre já o novo"
   for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "19,90 €", t.dados.conjunto.medida);
 });
 
+// Uma fotografia escondida já no modelo cabe na folha deitada, como caberia à vista.
+for (const [ferramenta, original] of [["foto", "Cartaz"], ["vetor", "Desenho"]]) funcao(`${ferramenta === "foto" ? "Foto" : "Vetor"}: uma fotografia escondida encolhe como se estivesse à vista`, async (p, pc) => {
+  const ler = async (c) => ferramenta === "foto" ? (await camadas(c)).camadas.find((x) => x.nome === "Retrato").limites : (await partesDoVetor(c)).escondidos.find((x) => x.nome === "Retrato").limites;
+  const era = await ler(pc.COMANDOS[`${ferramenta}_trabalhos`]()[0].caminho);
+  await guardarModelo(p, original, { nome: "Tapada" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Tapada", ["Story", "Deitad"], "Tapadas");
+  await guardado(p);
+  const [story, deitada] = [await ler(daMedida(pc, "story", ferramenta)), await ler(daMedida(pc, "deitada", ferramenta))];
+  const folha = ferramenta === "foto" ? await camadas(pc.COMANDOS.modelos_lista()[0].caminho) : await partesDoVetor(pc.COMANDOS.modelos_lista()[0].caminho);
+  const escala = Math.min(1920 / folha.largura, 1080 / folha.altura);
+  assert.ok(Math.abs(deitada[3] - era[3] * escala) < 3, `ficou ${deitada}, era ${era} numa folha de ${folha.largura} × ${folha.altura}; no story ${story}`);
+  assert.ok(deitada[1] >= -1 && deitada[1] + deitada[3] <= 1081, `sai da folha: ${deitada}`);
+}, { antes: async (pc) => {
+  await (ferramenta === "foto" ? trabalhoDaFoto(pc) : trabalhoDoVetor(pc));
+  await mexer(pc.COMANDOS[`${ferramenta}_trabalhos`]()[0].caminho, ferramenta, async (f, m) => ferramenta === "foto"
+    ? f("layer.setProps", { layer: (await f("select.all", {})).camadas.find((c) => c.nome === "Retrato").id, visible: false })
+    : f("object.setProps", { ids: [(await m.pedir({ pedido: "partes" })).v.partes.find((x) => x.nome === "Retrato").id], visible: false }));
+}, vetor: ferramenta === "vetor" });
+
 /** Um post com uma fotografia deitada de fundo, que passa dos dois lados da folha. */
 const comFundoDeitado = (ferramenta) => async (pc) => {
   if (ferramenta === "foto") return mexer(await trabalhoDaFoto(pc), "foto", async (f) => {

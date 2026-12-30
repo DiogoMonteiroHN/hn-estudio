@@ -987,6 +987,8 @@ parte (`npm test`).
 | Sem internet ou sem sessão: vêem-se os modelos da equipa que já estão no computador, e diz-se que podem não ser os mais recentes | navegador e testes (Hub inventado) |
 | Texto pousado num selo que sai um pouco do cartão: fica no selo em todas as medidas | testes |
 | Versão nova no Vetor: um texto sem nome próprio guarda «muda» ou «preso», mesmo com outras letras | testes |
+| Uma fotografia escondida cabe na folha nova, como se estivesse à vista | navegador (Foto e Vetor) |
+| Retirar um da equipa com a resposta do Hub perdida: fica retirado, sem erro | testes (Hub inventado) |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

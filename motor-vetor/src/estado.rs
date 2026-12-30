@@ -81,6 +81,15 @@ fn imagem_de(n: &Node) -> Option<u64> {
     }
 }
 
+fn tipo_de(n: &Node) -> &'static str {
+    match &n.kind {
+        NodeKind::Text(_) => "texto",
+        _ if imagem_de(n).is_some() => "imagem",
+        NodeKind::Path { .. } | NodeKind::Compound { .. } => "cor",
+        _ => "outra",
+    }
+}
+
 /// Rodada fora dos quartos de volta, ou enviesada: a moldura direita à volta dela não é o sítio dela.
 fn inclinada(n: &Node) -> bool {
     let NodeKind::Image(i) = &n.kind else { return false };
@@ -111,7 +120,7 @@ fn escondidos(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, na_esc
         if let NodeKind::Layer { children, .. } = &n.kind {
             escondidos(doc, children, canto, na_escondida || !n.visible, saida);
         } else if (na_escondida || !n.visible) && !matches!(n.kind, NodeKind::Path { guide: true, .. }) {
-            saida.push(json!({"id": n.id.0, "trancado": n.locked, "limites": limites(doc, n, canto)}));
+            saida.push(json!({"id": n.id.0, "nome": n.display_name(), "tipo": tipo_de(n), "trancado": n.locked, "limites": limites(doc, n, canto)}));
         }
     }
 }
@@ -159,12 +168,7 @@ fn partes(doc: &Document, nos: &[std::sync::Arc<Node>], canto: Point, dentro_de:
             "limitesDaImagem": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).map(|i| limites(doc, i, canto)),
             "imagemInclinada": imagem.and_then(|i| doc.node(vectorcraft_doc::NodeId(i))).is_some_and(inclinada),
             "limites": limites(doc, n, canto),
-            "tipo": match &n.kind {
-                NodeKind::Text(_) => "texto",
-                _ if imagem.is_some() => "imagem",
-                NodeKind::Path { .. } | NodeKind::Compound { .. } => "cor",
-                _ => "outra",
-            },
+            "tipo": tipo_de(n),
         });
         match &n.kind {
             NodeKind::Text(t) => {

@@ -5,7 +5,7 @@ import { paraErro } from "../../motores/erro";
 import type { Camada, Documento, Passo, Resposta } from "../foto/tipos";
 import { passarParaMedida, type Folha, type Parte } from "./medir";
 import type { Mesa } from "./mesa";
-import { baseDe, encheAFolha, paraMedir, partesDaFoto, sitioDe, vistoDe } from "./partes";
+import { baseDe, encheAFolha, paraMedir, paraMedirEscondida, partesDaFoto, sitioDe, TIPO, vistoDe } from "./partes";
 import type { Aberto, ParteDoModelo } from "./tipos";
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "foto", pedido }).catch((e) => { throw paraErro(e); });
@@ -146,7 +146,7 @@ export const mesaDaFoto: Mesa = {
     const resto = d.camadas.flatMap((c, i): Parte[] => {
       const limites = sitioDe(c);
       if (ha.has(c.id) || !limites || baseDe(d.camadas, i)) return [];
-      return [{ id: c.id, limites, papel: encheAFolha(limites, de) ? "fundo" : c.tipo === "texto" ? "texto" : "preso" }];
+      return [paraMedirEscondida({ id: c.id, nome: c.nome, tipo: TIPO[c.tipo] ?? "outra", preso: c.trancas.tudo || c.trancas.posicao, limites }, partes, de)];
     });
     const lugares = new Map([...passarParaMedida([...vistas, ...resto], de, para, modelo).filter((l) => !ha.has(l.id)), ...passarParaMedida(vistas, de, para, modelo)].map((l) => [l.id, l]));
     const passos = d.camadas.flatMap((c, i): Passo[] => {

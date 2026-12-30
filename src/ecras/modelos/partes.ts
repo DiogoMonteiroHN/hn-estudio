@@ -4,7 +4,7 @@ import type { Camada, Limites } from "../foto/tipos";
 import { avisosDaMedida, type AvisoDaMedida, type Folha, type Papel, type Parte } from "./medir";
 import type { Aberto, Conjunto, IdDaMedida, ParteDoModelo, ParteVista, TipoDeParte } from "./tipos";
 
-const TIPO: Partial<Record<Camada["tipo"], TipoDeParte>> = { texto: "texto", objecto: "imagem", pixeis: "imagem", cor: "cor", forma: "cor" };
+export const TIPO: Partial<Record<Camada["tipo"], TipoDeParte>> = { texto: "texto", objecto: "imagem", pixeis: "imagem", cor: "cor", forma: "cor" };
 
 /** A camada que recorta esta (a primeira de baixo que não é ela mesma recortada); `null` se não está recortada em nenhuma. */
 export function baseDe(camadas: Camada[], i: number): Camada | null {
@@ -109,6 +109,10 @@ export function paraMedir(vistas: ParteVista[], partes: ParteDoModelo[], folha: 
   const papeis = new Map(partes.map((p) => [p.id, p.papel]));
   return vistas.filter((p) => p.dentroDe === null).map((p) => ({ id: p.id, papel: papeis.get(p.id) ?? papelDe(p, folha), limites: p.limites ?? [0, 0, folha.largura, folha.altura] }));
 }
+
+/** O que está escondido anda como se estivesse à vista: uma fotografia tem de caber na folha no dia em que se mostrar. */
+export const paraMedirEscondida = (p: Pick<ParteVista, "id" | "nome" | "tipo" | "preso"> & { limites: Limites }, partes: ParteDoModelo[], folha: Folha): Parte =>
+  ({ id: p.id, limites: p.limites, papel: partes.find((q) => q.id === p.id)?.papel ?? papelDe({ ...p, dentroDe: null }, folha) });
 
 /** Os textos que não cabem na caixa, incluindo os de dentro de um grupo. */
 export const textosQueNaoCabem = (vistas: ParteVista[]) => vistas.filter((p) => p.naoCabe).map((p) => p.id);
