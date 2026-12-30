@@ -760,3 +760,126 @@ e abriu-se o módulo em claro e escuro, sem entrar no Hub. **Ninguém o usou ain
 
 - O branco sobre o cor-de-rosa dos botões principais tem 4,44 de contraste, e a regra pede 4,5. É o botão comum a todos os
   módulos e não se mudou aqui.
+
+## Módulo Página (30/12/2026)
+
+A nossa versão do InDesign: folhetos, livretos e manuais. O motor é código aberto de terceiros, num processo à parte.
+
+**Prova:** o mesmo guião (`e2e/pagina-guiao.mjs`) usa cada função com o rato e o teclado e confere o resultado no documento ou no
+ficheiro que saiu. `Linux` = passou com o ecrã num Chromium e o motor verdadeiro (`e2e/pagina-navegador.mjs`). `Windows` = passou no
+editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em Windows.
+
+<!-- pagina:tabela -->
+| Função | Prova |
+|---|---|
+| aspecto · Claro e escuro, nas cinco línguas | Linux |
+| caixas · Colunas e folga por dentro | Linux |
+| caixas · Desligar as caixas | Linux |
+| caixas · Ligar duas caixas: o texto que não cabe passa para a segunda | Linux |
+| caixas · Texto na vertical e crescer com o texto | Linux |
+| colar · Desenhar por cima do texto em que se estava a escrever | Linux |
+| colar · Desenhar, copiar e colar logo a seguir, sem esperar pelos painéis | Linux |
+| colar · Texto para outro programa | Linux |
+| colar · Texto vindo de outro programa | Linux |
+| exportar · «Ver onde» leva à caixa cortada | Linux |
+| exportar · Com texto cortado não deixa exportar, e só sai depois de aceite | Linux |
+| exportar · IDML, e voltar a trazê-lo: avisa primeiro e só abre com um sim | Linux |
+| exportar · PDF para a gráfica, com sangria e marcas | Linux |
+| exportar · PDF para ver no ecrã | Linux |
+| exportar · PNG de cada página | Linux |
+| ferramentas · addAnchor: põe um ponto no traçado | Linux |
+| ferramentas · convertDirection: faz de um canto uma curva | Linux |
+| ferramentas · deleteAnchor: tira um ponto do traçado | Linux |
+| ferramentas · directSelection: puxa um canto da forma | Linux |
+| ferramentas · ellipse, pelo teclado: escolhe-se só com o teclado | Linux |
+| ferramentas · ellipse: faz uma elipse | Linux |
+| ferramentas · ellipseFrame: faz uma moldura redonda | Linux |
+| ferramentas · erase: apaga parte do traço | Linux |
+| ferramentas · eyedropper: leva o aspecto de um objecto para outro | Linux |
+| ferramentas · freeTransform: puxa e roda na mesma ferramenta | Linux |
+| ferramentas · gradientSwatch: põe um degradê | Linux |
+| ferramentas · hand: arrasta a página | Linux |
+| ferramentas · line: faz uma linha | Linux |
+| ferramentas · measure: mede sem mexer em nada | Linux |
+| ferramentas · pen: faz um traçado ponto a ponto | Linux |
+| ferramentas · pencil: desenha à mão | Linux |
+| ferramentas · polygon: faz um polígono | Linux |
+| ferramentas · polygonFrame: faz uma moldura de vários lados | Linux |
+| ferramentas · rectangle: faz um rectângulo | Linux |
+| ferramentas · rectangleFrame: faz uma moldura | Linux |
+| ferramentas · rotate: roda | Linux |
+| ferramentas · scale: aumenta | Linux |
+| ferramentas · scissors: corta o contorno | Linux |
+| ferramentas · shear: inclina | Linux |
+| ferramentas · smooth: alisa o traço | Linux |
+| ferramentas · type: faz uma caixa de texto | Linux |
+| ferramentas · typeOnPath: escreve ao longo de uma linha | Linux |
+| ferramentas · zoom: aproxima | Linux |
+| marca · Cor da marca no preenchimento | Linux |
+| marca · Cor nova em tintas, com nome | Linux |
+| marca · Logótipo da marca na página | Linux |
+| menu-editar · Todas as entradas do menu Editar | Linux |
+| menu-objecto · Todas as entradas do menu Objecto | Linux |
+| menu-paginas · Todas as entradas do menu Páginas | Linux |
+| menu-tabela · Todas as entradas do menu Tabela | Linux |
+| menu-texto · Todas as entradas do menu Texto | Linux |
+| menu-ver · Todas as entradas do menu Ver | Linux |
+| objectos · Alinhar ao centro da página | Linux |
+| objectos · Arrastar com o rato | Linux |
+| objectos · Camadas: nova, esconder e apagar | Linux |
+| objectos · Cantos redondos | Linux |
+| objectos · Desenhar um rectângulo e pô-lo no sítio em milímetros | Linux |
+| objectos · Guia tirada da régua | Linux |
+| objectos · Opacidade, sombra e texto à volta | Linux |
+| objectos · Pôr uma imagem e encaixá-la | Linux |
+| objectos · Preenchimento, traço e intensidade | Linux |
+| objectos · Puxar por um canto | Linux |
+| paginas · Clicar numa página da coluna leva lá | Linux |
+| paginas · Índice pelos títulos | Linux |
+| paginas · Inserir páginas pela janela | Linux |
+| paginas · Margens e colunas | Linux |
+| paginas · Mover e apagar páginas | Linux |
+| paginas · Numeração que recomeça | Linux |
+| paginas · Página-mestra com número de página | Linux |
+| tabela · Escolher a linha e juntar as células | Linux |
+| tabela · Juntar linha e coluna, fundo da célula | Linux |
+| tabela · Tabela nova, escrever e saltar de célula | Linux |
+| texto · Caixa de texto com o rato, e escrever | Linux |
+| texto · Corpo, entrelinha e alinhamento na barra | Linux |
+| texto · Desfazer e refazer | Linux |
+| texto · Enter faz um parágrafo novo e Backspace volta atrás | Linux |
+| texto · Escolher a letra na lista | Linux |
+| texto · Estilo de parágrafo: criar, mudar o nome e voltar a aplicar | Linux |
+| texto · Guarda sozinho e reabre igual | Linux |
+| texto · Passar as mudanças para o estilo | Linux |
+| texto · Procurar e trocar | Linux |
+| texto · Recuos, espaços, capitular e lista no painel | Linux |
+<!-- /pagina:tabela -->
+
+| À parte do guião | Prova |
+|---|---|
+| Abrir quatro IDML verdadeiros do InDesign (7, 8, 84 e 63 páginas), mexer e exportar em PDF | Linux |
+| Abrir um INDD pelo ecrã | por provar |
+| Leitor de ecrã verdadeiro (Narrador, NVDA) | por provar |
+| Traduções revistas por quem fala as línguas | por fazer |
+
+**Texto igual ao InDesign?** Com as letras instaladas, comparou-se onde acaba cada linha no PDF do InDesign e no nosso, em linhas de 5 ou
+mais palavras de sete documentos públicos (Linux). Em texto normal: 368 de 373 linhas (98,7 %) iguais. Num livro com o texto justificado e com
+espaço entre letras: 598 de 859 (69,6 %); aí o texto muda de linha e pode deixar de caber. O ecrã diz, antes de abrir, quantos
+parágrafos estão nesse caso.
+
+**O que não se deixa passar:** texto que não cabe, letra que falta no computador e imagem perdida travam a exportação até se corrigir ou
+se marcar cada aviso. Várias imagens perdidas são um aviso só, com os nomes todos. Antes de abrir um ficheiro do InDesign diz-se o que muda,
+e o original nunca se toca.
+
+**Fora desta versão, e porquê:**
+- Gravar em INDD: o motor não o faz. Sai IDML, que o InDesign abre.
+- Ferramentas Página, Intervalo, Recolher e Colocar conteúdo, Texto vertical, Tema de cor, Nota e Difusão de degradê: não são precisas para folhetos e manuais.
+- Documentos fiscais e rótulos com texto legal: fora por decisão.
+
+**Limites conhecidos do motor:** o espaço entre pares de letras «óptico» não é igual ao do InDesign; as ligações dentro de tabelas perdem-se ao
+abrir um IDML; o corrector ortográfico só sabe inglês, por isso não está no ecrã; não há PDF/X-3 (há X-4); as letras têm de estar
+instaladas em Windows, não basta uma pasta do trabalho. Cada PDF pesa pelo menos 2 MB, que são o perfil de cor da impressão.
+
+**Onde está:** o ecrã em `src/ecras/pagina/`, a ponte em `src-tauri/src/pagina/` e `src-tauri/src/motores/` (comum), o motor em
+`motor-pagina/`. Os trabalhos ficam em `Documentos/HN Estúdio/Página`.

@@ -98,7 +98,7 @@ export const corteRecuperar = (caminho: string, projecto: Projecto) =>
   invoke<Analise | null>("corte_recuperar", { caminho, projecto });
 
 
-export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null; pasta: string | null; foto?: string | null; vetor?: string | null; vetor_colocar?: string | null; envato: boolean }
+export interface GanchosDeTeste { importar: string | null; exportar: string | null; musica: string | null; pasta: string | null; foto?: string | null; vetor?: string | null; vetor_colocar?: string | null; pagina?: string | null; pagina_colocar?: string | null; envato: boolean }
 let ganchos: Promise<GanchosDeTeste> | null = null;
 /** Ganchos dos testes automáticos (HN_TESTE_IMPORTAR / HN_TESTE_EXPORTAR / HN_TESTE_MUSICA / HN_TESTE_PASTA / HN_TESTE_FOTO); null no uso normal. */
 export const testeGanchos = () =>

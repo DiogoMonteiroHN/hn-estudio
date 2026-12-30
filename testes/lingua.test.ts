@@ -43,7 +43,7 @@ test("os valores entram na frase", () => {
 
 test("cada módulo que abre leva a um ecrã com sítio na moldura; os outros não abrem nada", () => {
   for (const m of MODULOS) if (m.abre) assert.equal(ONDE[m.abre]?.modulo, m.id);
-  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["pagina", "modelos", "biblioteca"]);
+  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["modelos", "biblioteca"]);
   for (const [modulo, itens] of Object.entries(BARRAS)) for (const i of itens) assert.equal(ONDE[i.ecra]?.modulo, modulo);
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   for (const ecra of Object.keys(ONDE)) assert.match(app, new RegExp(`^  ${ecra}: \\w+,`, "m"), `${ecra} não está em App.tsx`);
@@ -55,6 +55,13 @@ test("os números do Início são só o que falta fazer", () => {
   assert.deepEqual(porFazer([p("por_fazer"), p("em_edicao", false), p("alteracoes_pedidas"), p("para_aprovar"), p("aprovado")]), { trabalho: 3, video: 2, foto: 1 });
   // Um story tanto se faz em vídeo como em imagem: conta nos dois.
   assert.deepEqual(porFazer([p("por_fazer", true, "stories")]), { trabalho: 1, video: 1, foto: 1 });
+});
+
+test("a folha de estilos da Página só mexe na Página", () => {
+  const css = readFileSync(new URL("../src/ecras/pagina/pagina.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const seletores = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((x) => !x.startsWith("@")).flatMap((x) => x.split(/,(?![^()]*\))/)).map((x) => x.trim());
+  assert.ok(seletores.length > 20);
+  assert.deepEqual(seletores.filter((x) => !x.includes("pagina")), []);
 });
 
 test("a folha de estilos do Vetor não chega à Foto: depois de abertas, ficam as duas carregadas", () => {

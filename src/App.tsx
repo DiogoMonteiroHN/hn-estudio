@@ -13,6 +13,8 @@ import { Editor as FotoEditor } from "./ecras/foto/Editor";
 import { Pagina as FotoPagina } from "./ecras/foto/Pagina";
 import { Editor as VetorEditor } from "./ecras/vetor/Editor";
 import { Pagina as VetorPagina } from "./ecras/vetor/Pagina";
+import { Editor as PaginaEditor } from "./ecras/pagina/Editor";
+import { Pagina as PaginaPagina } from "./ecras/pagina/Pagina";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
 import { Marcas } from "./ecras/marcas/Marcas";
@@ -35,6 +37,8 @@ const ECRAS: Record<string, ComponentType> = {
   fotoEditar: FotoEditor,
   vetor: VetorPagina,
   vetorEditar: VetorEditor,
+  pagina: PaginaPagina,
+  paginaEditar: PaginaEditor,
   definicoes: Definicoes,
   marcas: Marcas,
 };

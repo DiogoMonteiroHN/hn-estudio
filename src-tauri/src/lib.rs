@@ -20,6 +20,7 @@ pub mod ritmo;
 pub mod imagem;
 // Camadas: pessoa, fundo e distância de um plano
 pub mod camadas;
+pub mod pagina;
 pub mod vetor;
 
 /// Devolve a versão do editor, para o ecrã confirmar que a parte Rust responde.
@@ -34,6 +35,7 @@ pub fn run() {
         .manage(claquete::EstadoClaquete::default())
         .manage(foto::MotorDaFoto::default())
         .manage(vetor::MotorDoVetor::default())
+        .manage(pagina::MotorDaPagina::default())
         .setup(|app| {
             ensaio::arrancar(app); // antes de tudo: decide as pastas e o cofre
             janela::criar_janela_principal(app)?; // F4: janela principal (ver janela/mod.rs)
@@ -147,6 +149,14 @@ pub fn run() {
             vetor::vetor_guardar,
             vetor::vetor_anotar,
             vetor::vetor_bytes,
+            pagina::pagina_pedir,
+            pagina::pagina_partilhar,
+            pagina::pagina_parar,
+            pagina::pagina_trabalhos,
+            pagina::pagina_criar,
+            pagina::pagina_guardar,
+            pagina::pagina_anotar,
+            pagina::pagina_bytes,
             ritmo::ritmo_contar, // ritmo
             ritmo::encaixe::ritmo_encaixar, // ritmo
             ritmo::encaixe::ritmo_acabar, // ritmo
