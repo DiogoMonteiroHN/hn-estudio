@@ -380,7 +380,8 @@ export const CASOS = {
     soVista: true,
     gesto: (k) => k.clicar(120, 120),
     confere: async (k) => { k.certo((await k.mesa()).frente === "#C2185B", `a cor da frente ficou ${(await k.mesa()).frente}`); },
-    extra: async (k) => { await k.clicar(290, 310, ["Alt"]); k.certo((await k.mesa()).fundo === "#1E50C8", `Alt devia dar a do fundo: ${(await k.mesa()).fundo}`); await k.opcao("lado", "31"); await k.clicar(470, 210); const f = (await k.mesa()).frente; k.certo(/^#(7F|80|81|82|83|84)/.test(f), `a média da trama deu ${f}`); },
+    extra: async (k) => { await k.clicar(290, 310, ["Alt"]); k.certo((await k.mesa()).fundo === "#1E50C8", `Alt devia dar a do fundo: ${(await k.mesa()).fundo}`); await k.opcao("lado", "31"); await k.clicar(470, 210); const f = (await k.mesa()).frente; k.certo(/^#(7F|80|81|82|83|84)/.test(f), `a média da trama deu ${f}`); await k.tecla("d");}, // as cores ficam para o ensaio seguinte
+
   },
   amostrador: {
     soEstado: async (k) => js2(k, () => document.querySelectorAll(".foto-regua").length),
