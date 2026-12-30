@@ -131,7 +131,7 @@ export function Exportar({ estado, dados, ir, fechar }: { estado: Estado; dados:
   }, [estado.revisao]);
   const ext = FORMATOS.find((f) => f[0] === formato)![2];
   const graves = v?.problemas.filter((p) => p.grave) ?? [];
-  const leves = v ? [...v.problemas.filter((p) => !p.grave), ...(formato === "pdf_grafica" ? v.avisos : [])] : [];
+  const leves = v ? [...v.problemas.filter((p) => !p.grave), ...v.avisos.filter((p) => formato === "pdf_grafica" || p.codigo === "sinal_em_falta")] : [];
   const perde = v ? frasesDoIdml(t, v.idml) : [];
   const faltam = graves.filter((p) => !aceites.includes(p.chave));
 

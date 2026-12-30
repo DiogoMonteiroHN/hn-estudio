@@ -32,6 +32,11 @@ fn pagina_de(doc: &Document, id: ItemId) -> Option<String> {
     Some(doc.page_name(doc.first_page_of_spread(si) + pi))
 }
 
+/// As células com texto por mostrar, também as das tabelas que estão dentro de outras.
+fn cheias(f: &designcraft_compose::FrameText) -> u64 {
+    f.tables.iter().flat_map(|t| &t.cells).map(|c| u64::from(c.overset) + c.text.frames.first().map_or(0, cheias)).sum()
+}
+
 fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
     let mut saida = Vec::new();
     for h in doc.stories.values() {
@@ -53,7 +58,7 @@ fn excessos(sessao: &Session, doc: &Document) -> Vec<Problema> {
             let quantas = resto.chars().count() as u64;
             saida.push(base(quantas, format!("texto_nao_cabe:{}:{quantas}", h.id.0), !vazio));
         }
-        let celulas = composta.frames.iter().flat_map(|f| &f.tables).flat_map(|t| &t.cells).filter(|c| c.overset).count() as u64;
+        let celulas = composta.frames.iter().map(cheias).sum::<u64>();
         if celulas > 0 {
             saida.push(Problema { codigo: "celula_cheia", ..base(celulas, format!("celula_cheia:{}:{celulas}", h.id.0), true) });
         }

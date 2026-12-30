@@ -1,7 +1,7 @@
 //! De ponta a ponta: o que o ecrã manda (rato e teclas, em píxeis) e o que fica no documento.
 
 use super::*;
-use designcraft_doc::{Content, ItemId};
+use designcraft_doc::{Content, ItemId, SpreadRef};
 
 const LETRAS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src-tauri/recursos/legendas");
 
@@ -387,4 +387,113 @@ fn a_letra_escolhida_com_o_cursor_parado_vale_para_o_que_se_escreve() {
     pedir(&mut m, json!({"pedido": "fazer", "id": "edit.undo"}));
     pedir(&mut m, json!({"pedido": "fazer", "id": "edit.undo"}));
     assert_eq!(historia(&m, id), "Antes ");
+}
+
+/// Uma imagem de um píxel, para pôr na página.
+fn imagem_de_prova(nome: &str) -> String {
+    let c = std::env::temp_dir().join(format!("hn-pagina-{}-{nome}.svg", std::process::id()));
+    std::fs::write(&c, r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#c00"/></svg>"##).unwrap();
+    c.to_string_lossy().into_owned()
+}
+
+/// Um caderno de quatro páginas de frente, visto de longe, com a folha `i` ao centro.
+fn caderno(ver: usize) -> Motor {
+    let mut m = Motor::novo(Some(Path::new(LETRAS)));
+    pedir(&mut m, json!({"pedido": "novo", "largura": 300, "altura": 400, "paginas": 4, "frente": true, "margens": [20, 20, 20, 20]}));
+    ver_folha(&mut m, ver);
+    m
+}
+
+fn ver_folha(m: &mut Motor, i: usize) {
+    let c = m.sessao.layout().slots[i].bounds.center();
+    pedir(m, json!({"pedido": "quadro", "vista": {"x": c.x - 400.0, "y": c.y - 400.0, "zoom": 1, "largura": 800, "altura": 800}}));
+}
+
+fn quantos_em(m: &Motor, onde: SpreadRef) -> usize {
+    doc(m).spread(onde).unwrap().items.len()
+}
+
+#[test]
+fn varias_imagens_de_seguida_ficam_todas_e_uma_moldura_escolhida_recebe_so_a_primeira() {
+    let mut m = aberto();
+    let f = imagem_de_prova("varias");
+    for _ in 0..3 {
+        pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    }
+    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 3);
+    // Quem escolhe uma imagem já posta e põe outra quer trocá-la.
+    let id = doc(&m).spread(SpreadRef::Doc(0)).unwrap().items[0].id.0;
+    fazer(&mut m, "selection.set", json!({"ids": [id]}));
+    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    assert_eq!(quantos_em(&m, SpreadRef::Doc(0)), 3);
+    std::fs::remove_file(f).unwrap();
+}
+
+#[test]
+fn a_imagem_fica_na_mestra_que_se_esta_a_ver() {
+    let mut m = caderno(0);
+    let f = imagem_de_prova("mestra");
+    fazer(&mut m, "layout.parents.edit", json!({"on": true}));
+    assert!(m.sessao.active().unwrap().editing_parents, "não passou às mestras");
+    ver_folha(&mut m, 0);
+    pedir(&mut m, json!({"pedido": "colocar", "caminho": f}));
+    assert_eq!((quantos_em(&m, SpreadRef::Parent(0)), quantos_em(&m, SpreadRef::Doc(0))), (1, 0));
+    std::fs::remove_file(f).unwrap();
+}
+
+#[test]
+fn seleccionar_tudo_e_colar_ficam_na_folha_a_vista() {
+    let mut m = caderno(1);
+    for s in [0, 1, 1, 2] {
+        fazer(&mut m, "frame.create", json!({"spread": s, "rect": [320, 50, 380, 100]}));
+    }
+    let q = pedir(&mut m, json!({"pedido": "fazer", "id": "edit.selectAll", "p": {"folha": 1}}));
+    assert_eq!(q["seleccao"].as_array().map(Vec::len).unwrap_or_else(|| m.sessao.active().unwrap().selection.items.len()), 2);
+    fazer(&mut m, "edit.clear", json!({}));
+    assert_eq!([0, 1, 2].map(|i| quantos_em(&m, SpreadRef::Doc(i))), [1, 0, 1]);
+}
+
+#[test]
+fn o_x_e_o_y_contam_da_pagina_seja_qual_for_a_regua_do_documento() {
+    for regua in ["spread", "page", "spine"] {
+        let mut m = caderno(1);
+        fazer(&mut m, "document.preferences", json!({"rulerOrigin": regua}));
+        // Na página da direita da folha dupla, que começa nos 300 pontos.
+        fazer(&mut m, "frame.create", json!({"spread": 1, "rect": [350, 50, 410, 100]}));
+        let l = pedir(&mut m, json!({"pedido": "estado"}))["lugar"].clone();
+        let n = |k: &str, i: usize| l[k][i].as_f64().unwrap();
+        assert_eq!(n("pagina", 0), 300.0, "{regua}");
+        // O que o ecrã manda para «X = 30, Y = 40» a contar do canto da página.
+        fazer(&mut m, "transform.set", json!({"x": 30.0 + n("pagina", 0) - n("regua", 0), "y": 40.0 + n("pagina", 1) - n("regua", 1), "ref": 0, "content": false}));
+        let c = pedir(&mut m, json!({"pedido": "estado"}))["lugar"]["caixa"].clone();
+        assert!((c[0].as_f64().unwrap() - 330.0).abs() < 0.01 && (c[1].as_f64().unwrap() - 40.0).abs() < 0.01, "{regua}: {c}");
+    }
+}
+
+#[test]
+fn o_que_se_copiou_cola_se_noutro_documento() {
+    let mut m = caderno(0);
+    let id = fazer(&mut m, "frame.create", json!({"rect": [50, 50, 90, 90]}))["id"].clone();
+    fazer(&mut m, "selection.set", json!({"ids": [id]}));
+    fazer(&mut m, "edit.copy", json!({}));
+    pedir(&mut m, json!({"pedido": "novo", "largura": 300, "altura": 400, "paginas": 2, "frente": false}));
+    fazer(&mut m, "edit.paste", json!({"spread": 1}));
+    assert_eq!((quantos_em(&m, SpreadRef::Doc(0)), quantos_em(&m, SpreadRef::Doc(1))), (0, 1));
+}
+
+#[test]
+fn texto_cortado_numa_tabela_dentro_de_outra_tambem_trava() {
+    let mut m = aberto();
+    let id = fazer(&mut m, "frame.create", json!({"rect": [20, 20, 280, 380], "content": "text", "text": "x"}))["id"].as_u64().unwrap();
+    let historia = doc(&m).item(ItemId(id)).and_then(|i| i.text_frame()).unwrap().story.0;
+    fazer(&mut m, "text.select", json!({"story": historia, "anchor": 0, "focus": 0}));
+    fazer(&mut m, "table.insert", json!({"rows": 1, "cols": 1}));
+    fazer(&mut m, "table.insert", json!({"rows": 1, "cols": 1}));
+    fazer(&mut m, "table.setRowHeight", json!({"height": 14, "mode": "exactly"}));
+    pedir(&mut m, json!({"pedido": "texto", "texto": "Uma frase comprida que não cabe de maneira nenhuma numa linha só desta célula, nem que se queira muito."}));
+    fazer(&mut m, "table.setCell", json!({"fill": "[Black]"}));
+    let t = pedir(&mut m, json!({"pedido": "estado"}))["texto"]["tabela"].clone();
+    assert_eq!(t["fundo"], "[Black]");
+    let v = m.problemas().unwrap();
+    assert!(v.iter().any(|p| p.codigo == "celula_cheia"), "{:?}", v.iter().map(|p| p.codigo).collect::<Vec<_>>());
 }

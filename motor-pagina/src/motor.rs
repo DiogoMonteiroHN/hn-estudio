@@ -42,6 +42,8 @@ pub struct Motor {
     /// Onde está o rato, para o cursor.
     rato: Option<(Point, Mods)>,
     pub revisao_dita: Option<(u64, u64)>,
+    /// A imagem que se acabou de pôr, enquanto for a escolhida, e quantas já se puseram de seguida.
+    pub posta: Option<(u64, u32)>,
     /// A letra escolhida com o cursor parado, à espera do texto.
     pub escolhida: crate::cursor::Escolhida,
     /// O que os comandos podem ler e escrever: nada. Abrir, gravar e exportar têm pedidos próprios.
@@ -175,6 +177,7 @@ impl Motor {
             espera: None,
             desenhado: None,
             rato: None,
+            posta: None,
             revisao_dita: None,
             escolhida: Default::default(),
             fechado: AutomationRoots::none(),
@@ -194,6 +197,7 @@ impl Motor {
         self.desenhado = None;
         self.revisao_dita = None;
         self.rato = None;
+        self.posta = None;
     }
 
     pub fn executar(&mut self, id: &str, p: &Value) -> Result<Value, Erro> {
@@ -232,8 +236,8 @@ impl Motor {
                 d.history.undo.clear();
             }
         }
-        self.largar();
-        self.sessao = nova;
+        self.espera = None;
+        self.trocar(nova);
         self.quadro(Value::Null)
     }
 
@@ -256,7 +260,20 @@ impl Motor {
             return self.quadro(Value::Null);
         }
         let r = self.executar(id, parametros)?;
+        if id == "edit.selectAll" {
+            self.so_da_folha(parametros);
+        }
         self.quadro(r)
+    }
+
+    /// «Seleccionar tudo» é tudo o que está na folha que se vê: o motor escolhe o documento inteiro, e apagar a seguir
+    /// levaria as páginas que não estão à vista.
+    fn so_da_folha(&mut self, p: &Value) {
+        let Some(folha) = p["folha"].as_u64() else { return };
+        let Some(s) = self.sessao.active_mut().filter(|s| s.selection.text.is_none()) else { return };
+        let qual = if s.editing_parents { designcraft_doc::SpreadRef::Parent(folha as usize) } else { designcraft_doc::SpreadRef::Doc(folha as usize) };
+        let doc = s.doc.clone();
+        s.selection.items.retain(|i| doc.find(*i).is_some_and(|l| l.spread == qual));
     }
 
     fn ponteiro(&mut self, p: &Value) -> Feito {
@@ -349,6 +366,9 @@ impl Motor {
         let Some(st) = self.sessao.active() else { return Err(Erro::novo("sem_documento", "")) };
         let (doc, uid, revisao) = (st.doc.clone(), st.uid, st.revision);
         let seleccao: Vec<u64> = st.selection.items.iter().map(|i| i.0).collect();
+        if self.posta.is_some_and(|(id, _)| seleccao != [id]) {
+            self.posta = None;
+        }
         let texto = st.selection.text.is_some();
         let mestras = st.editing_parents;
         let mut dados = Vec::new();

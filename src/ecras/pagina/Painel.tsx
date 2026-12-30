@@ -60,15 +60,15 @@ function Posicao({ estado }: { estado: Estado }) {
   const [x0, y0, x1, y1] = l.caixa;
   const [larg, alt] = [x1 - x0, y1 - y0];
   const [fx, fy] = [(ref % 3) / 2, Math.floor(ref / 3) / 2];
-  const por = (p: Record<string, number>) => void fazer("transform.set", { ...p, ref });
-  // Contam-se a partir do canto da página, como a pessoa as mede na folha; o motor conta do canto da folha dupla.
+  const por = (p: Record<string, number>) => void fazer("transform.set", { ...p, ref, content: false });
+  // Contam-se a partir do canto da página, como a pessoa as mede na folha; o motor conta de onde a régua do documento tiver o zero. Os valores são da moldura, mesmo com a imagem escolhida lá dentro.
   return (
     <Seccao id="pg.posicao" nome={t("pg.p.posicao")}>
       <div className="vetor-transformar">
         <div className="vetor-ref" role="group" aria-label={t("vt.x.ref")}>{Array.from({ length: 9 }, (_, i) => <button key={i} type="button" aria-pressed={ref === i} aria-label={`${t("vt.x.ref")} ${i + 1}`} onClick={() => setRef(i)} />)}</div>
         <div className="vetor-dois">
-          <Numero nome="X" unidade="mm" valor={centesimas(emMm(x0 + larg * fx - l.pagina[0]))} onMudar={(v) => por({ x: emPt(v) + l.pagina[0] })} />
-          <Numero nome="Y" unidade="mm" valor={centesimas(emMm(y0 + alt * fy - l.pagina[1]))} onMudar={(v) => por({ y: emPt(v) + l.pagina[1] })} />
+          <Numero nome="X" unidade="mm" valor={centesimas(emMm(x0 + larg * fx - l.pagina[0]))} onMudar={(v) => por({ x: emPt(v) + l.pagina[0] - l.regua[0] })} />
+          <Numero nome="Y" unidade="mm" valor={centesimas(emMm(y0 + alt * fy - l.pagina[1]))} onMudar={(v) => por({ y: emPt(v) + l.pagina[1] - l.regua[1] })} />
           <Numero nome={t("vt.x.largura")} unidade="mm" min={0.1} valor={centesimas(emMm(larg))} onMudar={(v) => por({ width: emPt(v), ...(juntas && larg > 0 && { height: (alt * emPt(v)) / larg }) })} />
           <Numero nome={t("vt.x.altura")} unidade="mm" min={0} valor={centesimas(emMm(alt))} onMudar={(v) => por({ height: emPt(v), ...(juntas && alt > 0 && { width: (larg * emPt(v)) / alt }) })} />
         </div>
@@ -157,13 +157,13 @@ function Imagem({ o }: { o: Objecto }) {
 function Tabela({ estado }: { estado: Estado }) {
   const { t } = useLingua();
   const [folga, setFolga] = useState(emPt(1));
-  const cor = "[None]";
+  const celula = estado.texto?.tabela;
   const b = (id: string, nome: Chave) => <button type="button" className="botao botao-secundario" data-accao={id} onClick={() => void fazer(id)}>{t(nome)}</button>;
   return (
     <Seccao id="pg.tabela" nome={t("pg.menu.tabela")}>
       <div className="pagina-botoes">{b("table.insertRowBelow", "pg.t.linha_abaixo")}{b("table.insertColumnRight", "pg.t.coluna_dir")}{b("table.deleteRow", "pg.t.tirar_linha")}{b("table.deleteColumn", "pg.t.tirar_coluna")}{b("table.merge", "pg.t.juntar")}{b("table.unmerge", "pg.t.separar")}</div>
-      <EscolherAmostra nome={t("pg.t.fundo")} valor={cor} estado={estado} onMudar={(fill) => void fazer("table.setCell", { fill })} />
-      <EscolherAmostra nome={t("vt.p.traco")} valor={cor} estado={estado} onMudar={(color) => void fazer("table.setCell", { stroke: { color, ...(color !== "[None]" && { weight: 0.5 }) } })} />
+      <EscolherAmostra nome={t("pg.t.fundo")} valor={celula?.fundo ?? "[None]"} estado={estado} onMudar={(fill) => void fazer("table.setCell", { fill })} />
+      <EscolherAmostra nome={t("vt.p.traco")} valor={celula?.traco ?? "[None]"} estado={estado} onMudar={(color) => void fazer("table.setCell", { stroke: { color, ...(color !== "[None]" && { weight: 0.5 }) } })} />
       <div className="vetor-dois"><Numero nome={t("pg.x.folga")} unidade="mm" min={0} valor={emMm(folga)} onMudar={(v) => { setFolga(emPt(v)); void fazer("table.setCell", { insets: emPt(v) }); }} /></div>
       <Escolha nome={t("pg.x.texto_na_caixa")} valor="" de={[["", "—"], ...lista(t, "pg.vj", ["top", "center", "bottom"])]} onMudar={(vj) => vj && void fazer("table.setCell", { vj })} />
     </Seccao>

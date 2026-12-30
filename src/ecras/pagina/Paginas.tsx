@@ -16,7 +16,9 @@ export function Paginas({ folha: aqui, inserir }: { folha: number; inserir: () =
   const [desenhos, setDesenhos] = useState<Record<number, string>>({});
   const caixa = useRef<HTMLUListElement>(null);
   const chave = estado ? `${estado.abertura}.${estado.aEditarMestras}` : "";
-  useEffect(() => setDesenhos({}), [chave]);
+  const [descida, setDescida] = useState(0);
+  const jaFeitas = useRef(new Map<number, string>());
+  useEffect(() => { setDesenhos({}); jaFeitas.current.clear(); }, [chave]);
   // Só se desenham as que se vêem na coluna, uma de cada vez, e depois de a mão parar: um catálogo tem dezenas.
   useEffect(() => {
     if (!estado || !caixa.current) return;
@@ -29,19 +31,21 @@ export function Paginas({ folha: aqui, inserir }: { folha: number; inserir: () =
         while (vivo && estaAMeio()) await new Promise((ok) => setTimeout(ok, 200));
         if (!vivo) return;
         const i = Number(li.dataset.folha);
+        const versao = `${chave}.${estado.revisao}`;
+        if (jaFeitas.current.get(i) === versao) continue; // descer a coluna não volta a desenhar o que já está em dia
         const d = await miniatura(i, LADO);
         if (!vivo) return;
-        if (d) setDesenhos((x) => ({ ...x, [i]: d }));
+        if (d) { jaFeitas.current.set(i, versao); setDesenhos((x) => ({ ...x, [i]: d })); }
       }
-    }, 500);
+    }, 300);
     return () => { vivo = false; clearTimeout(relogio); };
-  }, [estado?.revisao, chave, aqui]);
+  }, [estado?.revisao, chave, aqui, descida]);
   useEffect(() => { caixa.current?.querySelector(`[data-folha="${aqui}"]`)?.scrollIntoView({ block: "nearest" }); }, [aqui]);
   if (!estado) return null;
   const nasMestras = estado.aEditarMestras;
   return (
     <aside className="pagina-coluna" aria-label={t("pg.menu.paginas")}>
-      <ul ref={caixa} className="pagina-folhas">
+      <ul ref={caixa} className="pagina-folhas" onScroll={(e) => setDescida(Math.round(e.currentTarget.scrollTop / 80))}>
         {estado.folhas.map((f, i) => {
           const nome = nasMestras ? nomeDaMestra(estado.mestras[i]?.label ?? "") : nomeDaFolha(f);
           const m = [...new Set(f.paginas.map((p) => p.mestra).filter((x): x is string => !!x))].map((x) => x.split("-")[0]).join(" ");

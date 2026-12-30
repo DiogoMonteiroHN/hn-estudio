@@ -80,7 +80,7 @@ function Aberto() {
   agora.current = contexto;
   const serve = (e: Entrada) => pode(e.preciso, contexto, estaAEscrever()) && (e.id !== "edit.undo" || !!estado.desfazer) && (e.id !== "edit.redo" || !!estado.refazer);
 
-  useEffect(() => { if (window.__hnTeste) Object.assign(window.__hnTeste, { pagina: paginaAgora, paginaFeito: tudoFeito }); }, []);
+  useEffect(() => { if (window.__hnTeste) Object.assign(window.__hnTeste, { pagina: paginaAgora, paginaFeito: tudoFeito, paginaFazer: fazer }); }, []);
   useEffect(() => () => void guardarJa(), []); // sair do ecrã grava já
   useEffect(lerTeclado, []);
   useEffect(() => {
@@ -154,7 +154,10 @@ function Aberto() {
   };
 
   const colar = (texto: string, imagem: Blob | null | undefined, html = "", simples = false) => {
-    if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
+    if (texto === MARCA_DE_COPIA) {
+      const { vista, estado: e } = paginaAgora();
+      return void fazer("edit.paste", { spread: folhaDoMotor(e!, folhaAVista(e!.folhas, vista)) });
+    }
     // O motor sabe se o texto é o que se copiou aqui, e nesse caso traz a formatação dele.
     if (estaAEscrever()) return void (texto && fazer(simples ? "edit.pasteWithoutFormatting" : "edit.paste", { text: texto.replace(/\r\n?/g, "\n"), ...(html && !simples && { html }) }));
     if (imagem) return void imagem.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), imagem.type.slice(6)));

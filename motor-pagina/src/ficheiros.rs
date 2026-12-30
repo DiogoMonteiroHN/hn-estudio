@@ -163,7 +163,10 @@ impl Motor {
         r
     }
 
-    fn trocar(&mut self, nova: Session) {
+    pub fn trocar(&mut self, mut nova: Session) {
+        // O que se copiou num trabalho cola-se no seguinte.
+        nova.clipboard = self.sessao.clipboard.take();
+        nova.text_clipboard = self.sessao.text_clipboard.take();
         self.sessao = nova;
         self.esquecer();
     }
@@ -277,8 +280,10 @@ impl Motor {
         }
         let (nome, bytes) = ler(&caminho)?;
         let mut params = json!({"name": nome, "base64": em_base64(&bytes), "embed": true});
+        // A que se acabou de pôr fica escolhida, mas a seguinte não lhe toma o lugar: várias de uma vez são várias.
+        let ja_posta = self.posta.map(|(id, _)| id);
         let moldura = self.sessao.active().and_then(|s| {
-            let id = *s.selection.items.first().filter(|_| s.selection.items.len() == 1)?;
+            let id = *s.selection.items.first().filter(|i| s.selection.items.len() == 1 && Some(i.0) != ja_posta)?;
             let it = s.doc.item(id)?;
             (it.is_empty_graphic_frame() || matches!(it.content, designcraft_doc::Content::Graphic(_))).then_some(id.0)
         });
@@ -288,11 +293,13 @@ impl Motor {
                 let c = self.vista.a_mesa(self.vista.largura / 2.0, self.vista.altura / 2.0);
                 let mesa = self.sessao.layout();
                 if let Some((r, q)) = mesa.spread_at(c) {
-                    params["x"] = json!(q.x);
-                    params["y"] = json!(q.y);
-                    if let designcraft_doc::SpreadRef::Doc(i) = r {
-                        params["spread"] = json!(i);
-                    }
+                    let desvio = self.posta.map_or(0.0, |(_, n)| f64::from(n) * 14.0);
+                    params["x"] = json!(q.x + desvio);
+                    params["y"] = json!(q.y + desvio);
+                    params["spread"] = match r {
+                        designcraft_doc::SpreadRef::Doc(i) => json!(i),
+                        designcraft_doc::SpreadRef::Parent(i) => json!({"kind": "parent", "index": i}),
+                    };
                 }
             }
         }
@@ -302,6 +309,8 @@ impl Motor {
             }
         }
         let r = self.executar("file.place", &params)?;
+        let quantas = self.posta.map_or(0, |(_, n)| n) + 1;
+        self.posta = r["id"].as_u64().map(|id| (id, quantas));
         self.quadro(json!({"avisos": avisos(&os_avisos(&r)), "objecto": r["id"]}))
     }
 

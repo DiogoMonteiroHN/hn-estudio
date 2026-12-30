@@ -14,6 +14,11 @@ fn hex(c: &Color) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+fn celula<'a>(doc: &'a Document, t: &TextSel) -> Option<&'a designcraft_doc::Cell> {
+    let c = t.cell?;
+    doc.story(t.story)?.find_table(c.table)?.cell(c.row, c.col)
+}
+
 /// A letra e o parágrafo no sítio do cursor, já com o que vem dos estilos.
 fn do_texto(doc: &Document, t: &TextSel) -> Option<Value> {
     let h = doc.text_story(t.story, t.cell)?;
@@ -28,7 +33,7 @@ fn do_texto(doc: &Document, t: &TextSel) -> Option<Value> {
         "estilo": para.style,
         "estiloLetra": f.style,
         "marcado": !r.is_empty(),
-        "tabela": t.cell.filter(|c| c.footnote_id().is_none()).map(|c| json!({"tabela": c.table, "linha": c.row, "coluna": c.col})),
+        "tabela": t.cell.filter(|c| c.footnote_id().is_none()).map(|c| json!({"tabela": c.table, "linha": c.row, "coluna": c.col, "fundo": celula(doc, t).map(|x| x.fill.clone()), "traco": celula(doc, t).map(|x| x.strokes[0].color.clone())})),
     }))
 }
 
@@ -85,8 +90,10 @@ fn lugar(doc: &Document, sel: &[ItemId]) -> Option<Value> {
         SpreadRef::Doc(si) => Some(doc.first_page_of_spread(si) + pi),
         _ => None,
     };
+    // De onde o motor conta o X e o Y que lhe dão: um ficheiro do InDesign pode trazer a régua por página, ou o zero mudado.
+    let regua = doc.ruler_origin(l.spread, b.center().x)?;
     let m = doc.item(primeiro)?.xf.as_coeffs();
-    Some(json!({"caixa": [b.x0, b.y0, b.x1, b.y1], "pagina": [p.x0, p.y0], "indice": indice, "roda": -m[1].atan2(m[0]).to_degrees()}))
+    Some(json!({"caixa": [b.x0, b.y0, b.x1, b.y1], "pagina": [p.x0, p.y0], "regua": [regua.x, regua.y], "indice": indice, "roda": -m[1].atan2(m[0]).to_degrees()}))
 }
 
 impl Motor {

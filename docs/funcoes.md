@@ -773,6 +773,11 @@ editor instalado (`e2e/pagina.mjs`). O que só tem `Linux` não está provado em
 | Função | Prova |
 |---|---|
 | aspecto · Claro e escuro, nas cinco línguas | Linux |
+| caderno · As miniaturas aparecem ao descer a coluna | Linux |
+| caderno · Copiar numa página e colar noutra | Linux |
+| caderno · Sangria diferente em cada lado não se perde | Linux |
+| caderno · Seleccionar tudo e apagar só mexe na página à vista | Linux |
+| caderno · Várias imagens seguidas ficam todas | Linux |
 | caixas · Colunas e folga por dentro | Linux |
 | caixas · Desligar as caixas | Linux |
 | caixas · Ligar duas caixas: o texto que não cabe passa para a segunda | Linux |

@@ -77,8 +77,14 @@ export const MARGENS = c("pg.margens", "layout.marginsAndColumns", undefined, {
     ...(x.pagina === null ? { parent: x.estado.mestras[x.folha]?.label } : onde === "esta" ? { pages: [x.pagina] } : {}),
   }),
 });
+/** Um campo só enquanto a sangria é igual a toda a volta; um ficheiro do InDesign pode tê-la diferente em cada lado. */
+const sangrias = ({ sangria: [cima, baixo, dentro, fora] }: Estado) =>
+  [baixo, dentro, fora].every((x) => Math.abs(x - cima) < 0.01)
+    ? [mm("bleed", "vt.g.sangria", cima, 0, 200)]
+    : [mm("top", "pg.x.sangria_cima", cima, 0, 200), mm("bottom", "pg.x.sangria_baixo", baixo, 0, 200), mm("inside", "pg.x.sangria_dentro", dentro, 0, 200), mm("outside", "pg.x.sangria_fora", fora, 0, 200)];
 export const DOCUMENTO = c("pg.documento", "layout.documentSetup", "Ctrl+Alt+P", {
-  campos: ({ estado: e }) => [mm("width", "vt.x.largura", e.medida.pageWidth, 12), mm("height", "vt.x.altura", e.medida.pageHeight, 12), mm("bleed", "vt.g.sangria", e.sangria[0], 0, 200), sim("facingPages", "pg.x.frente", e.medida.facingPages), sim("adjustLayout", "pg.x.ajustar")],
+  monta: ({ bleed, top, bottom, inside, outside, ...v }) => ({ ...v, bleed: bleed ?? [top, bottom, inside, outside] }),
+  campos: ({ estado: e }) => [mm("width", "vt.x.largura", e.medida.pageWidth, 12), mm("height", "vt.x.altura", e.medida.pageHeight, 12), ...sangrias(e), sim("facingPages", "pg.x.frente", e.medida.facingPages), sim("adjustLayout", "pg.x.ajustar")],
 });
 export const INSERIR = c("pg.inserir", "layout.pages.insert", "Ctrl+Shift+P", {
   preciso: "pagina",
@@ -102,11 +108,11 @@ export const MESTRAS = c("pg.editar_mestras", "#mestras");
 export const MENUS: { nome: Chave; dentro: NoDoMenu[] }[] = [
   { nome: "vt.menu.editar", dentro: [
     c("vt.edit.undo", "edit.undo", "Ctrl+Z"), c("vt.edit.redo", "edit.redo", "Ctrl+Shift+Z", { tambem: "Ctrl+Y" }), null,
-    c("vt.edit.cut", "edit.cut", "Ctrl+X"), c("vt.edit.copy", "edit.copy", "Ctrl+C"), c("vt.edit.paste", "edit.paste", "Ctrl+V"), c("pg.colar_simples", "edit.pasteWithoutFormatting", "Ctrl+Shift+V", { preciso: "cursor" }), c("vt.edit.pasteInPlace", "edit.pasteInPlace", "Ctrl+Alt+Shift+V"), obj("pg.colar_dentro", "edit.pasteInto", "Ctrl+Alt+V"), null,
+    c("vt.edit.cut", "edit.cut", "Ctrl+X"), c("vt.edit.copy", "edit.copy", "Ctrl+C"), c("vt.edit.paste", "edit.paste", "Ctrl+V"), c("pg.colar_simples", "edit.pasteWithoutFormatting", "Ctrl+Shift+V", { preciso: "cursor" }), c("vt.edit.pasteInPlace", "edit.pasteInPlace", "Ctrl+Alt+Shift+V", { monta: (_, x) => ({ spread: folhaDoMotor(x.estado, x.folha) }) }), obj("pg.colar_dentro", "edit.pasteInto", "Ctrl+Alt+V"), null,
     obj("vt.edit.duplicate", "edit.duplicate", "Ctrl+Alt+Shift+D"),
     obj("pg.repetir", "edit.stepAndRepeat", "Ctrl+Alt+U", { campos: () => [num("count", "pg.x.vezes", 1, 1, 500), mm("dx", "vt.x.horizontal", emPt(5)), mm("dy", "vt.x.vertical", emPt(5))], monta: (v) => ({ ...v, count: Math.round(v.count) }) }),
     c("vt.edit.clear", "edit.clear"), null,
-    c("pg.tudo", "edit.selectAll", "Ctrl+A"), c("pg.nada", "edit.deselectAll", "Ctrl+Shift+A"), null, PROCURAR,
+    c("pg.tudo", "edit.selectAll", "Ctrl+A", { monta: (_, x) => ({ folha: x.folha }) }), c("pg.nada", "edit.deselectAll", "Ctrl+Shift+A"), null, PROCURAR,
   ] },
   { nome: "pg.menu.paginas", dentro: [
     INSERIR, APAGAR_PAGINAS, c("pg.duplicar_folha", "layout.pages.duplicateSpread", undefined, { preciso: "pagina", monta: (_, x) => ({ spread: x.folha }) }),

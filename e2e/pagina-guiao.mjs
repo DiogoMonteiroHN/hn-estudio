@@ -6,7 +6,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const MENUS = { "menu-editar": "Editar", "menu-paginas": "Páginas", "menu-objecto": "Objecto", "menu-texto": "Texto", "menu-tabela": "Tabela", "menu-ver": "Ver" };
-export const GRUPOS = ["texto", "ferramentas", "caixas", "objectos", "paginas", "tabela", "marca", "colar", "aspecto", "exportar", ...Object.keys(MENUS), "reais"];
+export const GRUPOS = ["texto", "ferramentas", "caixas", "objectos", "paginas", "caderno", "tabela", "marca", "colar", "aspecto", "exportar", ...Object.keys(MENUS), "reais"];
 
 function crc(b) { let c = ~0; for (const x of b) { c ^= x; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }
 /** Uma imagem de uma cor só, feita aqui: nenhuma prova usa imagens de ninguém. */
@@ -449,6 +449,35 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
         assert.equal((await achar("Vernizes")).length, 2);
       },
     },
+    // Fora da primeira página: o que se faz fica na página que se está a ver.
+    caderno: {
+      "As miniaturas aparecem ao descer a coluna": async () => {
+        await menu("Páginas", "Inserir páginas…"); await numero("Quantas", 14, "dialog"); await botao("Aplicar"); await espera(1200);
+        assert.ok(!(await c.js(() => !!document.querySelector('.pagina-folhas [data-folha="15"] img'))), "a última já estava desenhada: a prova não prova nada");
+        await c.js(() => { const x = document.querySelector(".pagina-folhas"); x.scrollTop = x.scrollHeight; });
+        await ate(() => c.js(() => !!document.querySelector('.pagina-folhas [data-folha="15"] img')), "a miniatura da última página ficou em branco");
+      },
+      "Copiar numa página e colar noutra": async () => {
+        await c.js(() => document.querySelector('.pagina-folhas [data-folha="0"]').scrollIntoView()); await clicar('.pagina-folhas [data-folha="0"] button'); await feito(); await caixaDeForma(); await c.tecla("Control+C"); await feito();
+        await clicar('.pagina-folhas [data-folha="2"] button'); await feito(); await c.tecla("Control+V"); await feito();
+        assert.equal((await estado()).lugar.indice, 2);
+        await menu("Editar", "Colar no mesmo sítio"); assert.equal((await estado()).lugar.indice, 2);
+      },
+      "Seleccionar tudo e apagar só mexe na página à vista": async () => {
+        await c.tecla("Control+A"); await feito(); assert.equal((await estado()).quantos, 2); await c.tecla("Delete"); await feito();
+        await clicar('.pagina-folhas [data-folha="0"] button'); await feito(); await c.tecla("Control+A"); await feito(); assert.equal((await estado()).quantos, 1);
+      },
+      "Sangria diferente em cada lado não se perde": async () => {
+        await c.js(() => window.__hnTeste.paginaFazer("layout.documentSetup", { bleed: [9, 9, 0, 9] })); await feito();
+        await menu("Páginas", "Medida do documento…"); await botao("Aplicar"); const e = await estado();
+        assert.ok(e.sangria.every((x, i) => perto(x, [9, 9, 0, 9][i], 0.02)), JSON.stringify(e.sangria));
+      },
+      "Várias imagens seguidas ficam todas": async () => {
+        await c.tecla("Control+A"); await c.tecla("Delete"); await feito(); await colarImagem();
+        for (let i = 0; i < 2; i++) { const a = (await estado()).objecto.id; await c.js((b) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(b)], "a.png", { type: "image/png" })); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, [...png(60, 40)]); await ate(async () => (await estado()).objecto?.id !== a, "a imagem tomou o lugar da outra"); }
+        await c.tecla("Control+A"); await feito(); assert.equal((await estado()).quantos, 3);
+      },
+    },
     tabela: {
       "Tabela nova, escrever e saltar de célula": async () => {
         await caixaDeTexto("", 60, 60, 460, 400);
@@ -459,7 +488,8 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       },
       "Juntar linha e coluna, fundo da célula": async () => {
         await botao("Linha por baixo"); await botao("Coluna à direita"); await escolher("Fundo da célula", "[Black]", ".vetor-painel");
-        assert.equal((await estado()).erro, null); await c.tirar("pagina-tabela.png");
+        assert.equal((await estado()).texto.tabela.fundo, "[Black]"); await c.tirar("pagina-tabela.png");
+        await escolher("Fundo da célula", "[None]", ".vetor-painel"); assert.equal((await estado()).texto.tabela.fundo, "[None]");
       },
       "Escolher a linha e juntar as células": async () => { await menu("Tabela", "Seleccionar", "Linha"); await botao("Juntar células"); assert.equal((await estado()).erro, null); await botao("Separar células"); assert.equal((await estado()).erro, null); },
     },
