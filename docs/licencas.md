@@ -108,3 +108,14 @@ Não vão no instalador: o editor descarrega-os na primeira vez (149 MB), de uma
 - **MPL-2.0:** um componente (`acadrust`), usado sem alterações; o endereço do código está na lista.
 - O nome e os logótipos de quem fez o motor são marcas deles e não aparecem no produto.
 
+## O motor da Página (hn-pagina.exe) — MIT ou Apache-2.0, com componentes de outras licenças abertas
+- **O quê:** o programa que pagina, abre e grava no módulo Página, ao lado de `hn-estudio.exe`. O editor chama-o como programa separado,
+  sem as variáveis de ambiente do editor. O código que o liga é nosso (`motor-pagina/`, `motor-comum/`).
+- **De onde:** `github.com/storytold/designcraft`, sempre a revisão `a7202d5b8dcbb00ba294524d9f4d8f91fa8cbf8c`. É código de terceiros que não
+  foi auditado: compila-se num trabalho do GitHub sem segredos nem a credencial do repositório.
+- **Os avisos:** `licencas\pagina-LICENCAS.txt` na instalação (`motor-pagina/LICENCAS.txt` no repositório): 387 componentes, com letras,
+  ícones, padrões de partir palavras e perfis de cor. Gera-se com `scripts/licencas-motor.mjs pagina`; um teste falha se o `Cargo.lock`
+  mudar e a lista não.
+- **MPL-2.0:** só o `option-ext` 0.2.0, usado sem alterações; o endereço do código está na lista.
+- **Letra que vai com o módulo:** a Montserrat (OFL 1.1), com o texto da licença ao lado (`letras\OFL.txt`).
+- O nome e os logótipos de quem fez o motor são marcas deles e não aparecem no produto.

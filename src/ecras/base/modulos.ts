@@ -3,7 +3,7 @@
 import type { Chave } from "../../lingua/textos";
 import type { NomeIcone } from "./Icone";
 
-export type Modulo = "foto" | "vetor" | "video" | "filmar" | "trabalho" | "biblioteca" | "marcas" | "definicoes";
+export type Modulo = "foto" | "vetor" | "pagina" | "video" | "filmar" | "trabalho" | "biblioteca" | "marcas" | "definicoes";
 /** Os itens da barra de um módulo com mais de um ecrã. */
 export interface ItemDaBarra {
   ecra: string;
@@ -15,7 +15,7 @@ export interface ItemDaBarra {
 export const MODULOS: { id: string; nome: Chave; icone: NomeIcone; abre?: string; cor: "marca" | "info" | "neutra" }[] = [
   { id: "foto", nome: "m.foto", icone: "foto", abre: "foto", cor: "marca" },
   { id: "vetor", nome: "m.vetor", icone: "vetor", abre: "vetor", cor: "marca" },
-  { id: "pagina", nome: "m.pagina", icone: "pagina", cor: "marca" },
+  { id: "pagina", nome: "m.pagina", icone: "pagina", abre: "pagina", cor: "marca" },
   { id: "video", nome: "m.video", icone: "video", abre: "pecas", cor: "marca" },
   { id: "filmar", nome: "m.filmar", icone: "filmar", abre: "filmar", cor: "marca" },
   { id: "trabalho", nome: "m.trabalho", icone: "hoje", abre: "hoje", cor: "info" },
@@ -33,6 +33,10 @@ export const BARRAS: Record<Modulo, ItemDaBarra[]> = {
   vetor: [
     { ecra: "vetor", nome: "vt.g.ficheiros", icone: "hoje" },
     { ecra: "vetorEditar", nome: "f.editar", icone: "vetor" },
+  ],
+  pagina: [
+    { ecra: "pagina", nome: "v.pecas", icone: "hoje" },
+    { ecra: "paginaEditar", nome: "f.editar", icone: "pagina" },
   ],
   video: [
     { ecra: "pecas", nome: "v.pecas", icone: "hoje" },
@@ -61,6 +65,8 @@ export const ONDE: Record<string, { modulo: Modulo | null; aEditar?: boolean }> 
   fotoEditar: { modulo: "foto", aEditar: true },
   vetor: { modulo: "vetor" },
   vetorEditar: { modulo: "vetor", aEditar: true },
+  pagina: { modulo: "pagina" },
+  paginaEditar: { modulo: "pagina", aEditar: true },
 };
 
 const POR_FAZER = ["por_fazer", "em_edicao", "alteracoes_pedidas"];

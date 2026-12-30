@@ -1,4 +1,5 @@
 // O ecrã de desenhar: menus e opções em cima, ferramentas à esquerda, a folha ao meio, e à direita o que se regula.
+import { COPIA, deOutroModulo } from "../base/copia";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +52,7 @@ export function Editor() {
 
 const SEPARADORES = ["aspecto", "camadas", "marca"] as const;
 /** O que se copia cá dentro fica no motor. Isto fica na área de transferência do sistema, para se saber qual foi a última. */
-const MARCA_DE_COPIA = "HN Estúdio Vetor";
+const MARCA_DE_COPIA = COPIA.vetor;
 
 function Aberto() {
   const { t } = useLingua();
@@ -127,6 +128,7 @@ function Aberto() {
 
   const colar = (texto: string, imagem: Blob | null | undefined) => {
     if (texto === MARCA_DE_COPIA) return void fazer("edit.paste");
+    if (deOutroModulo(texto, "vetor")) return setDica(t("pg.outro_modulo"));
     if (estaAEscrever()) return void (texto && escrever(texto));
     if (imagem) return void imagem.arrayBuffer().then((b) => colocarBytes(new Uint8Array(b), imagem.type.slice(6)));
     if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(texto)) return void colocarBytes(new TextEncoder().encode(texto), "svg");

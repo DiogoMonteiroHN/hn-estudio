@@ -704,6 +704,9 @@ pub struct GanchosDeTeste {
     /// `HN_TESTE_VETOR` e `HN_TESTE_VETOR_COLOCAR`: desenho a abrir, e a pôr dentro de outro, sem abrir a janela.
     pub vetor: Option<String>,
     pub vetor_colocar: Option<String>,
+    /// `HN_TESTE_PAGINA` e `HN_TESTE_PAGINA_COLOCAR`: o mesmo, no módulo Página.
+    pub pagina: Option<String>,
+    pub pagina_colocar: Option<String>,
     /// `HN_TESTE_ENVATO`: há uma Envato a fingir neste computador, e o cartão dela aparece (`hub::envato`).
     pub envato: bool,
 }
@@ -713,7 +716,7 @@ pub struct GanchosDeTeste {
 #[tauri::command]
 pub fn teste_ganchos() -> GanchosDeTeste {
     let ler = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
-    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), pasta: ler("HN_TESTE_PASTA"), foto: ler("HN_TESTE_FOTO"), vetor: ler("HN_TESTE_VETOR"), vetor_colocar: ler("HN_TESTE_VETOR_COLOCAR"), envato: crate::hub::envato::em_teste() }
+    GanchosDeTeste { importar: ler("HN_TESTE_IMPORTAR"), exportar: ler("HN_TESTE_EXPORTAR"), musica: ler("HN_TESTE_MUSICA"), pasta: ler("HN_TESTE_PASTA"), foto: ler("HN_TESTE_FOTO"), vetor: ler("HN_TESTE_VETOR"), vetor_colocar: ler("HN_TESTE_VETOR_COLOCAR"), pagina: ler("HN_TESTE_PAGINA"), pagina_colocar: ler("HN_TESTE_PAGINA_COLOCAR"), envato: crate::hub::envato::em_teste() }
 }
 
 #[derive(Serialize)]

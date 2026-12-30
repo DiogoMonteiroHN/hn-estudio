@@ -1,5 +1,6 @@
 // O ecrã de editar uma imagem: em cima o que se regula na ferramenta, à esquerda as ferramentas, ao meio a imagem, à direita
 // a camada escolhida e a lista das camadas.
+import { COPIA } from "../base/copia";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -197,7 +198,7 @@ function Aberto() {
     const copiar = (e: ClipboardEvent) => {
       if (noutroSitio() || getSelection()?.toString()) return;
       e.preventDefault();
-      e.clipboardData?.setData("text/plain", "HN Estúdio");
+      e.clipboardData?.setData("text/plain", COPIA.foto);
       const id = e.type === "cut" ? "edit.cut" : aCopiar.current;
       void (async () => {
         if (haPorAplicar()) await aplicar();

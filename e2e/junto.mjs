@@ -1,9 +1,9 @@
 // Os módulos na mesma sessão. Cada um tem as suas provas; aqui é o que só pode falhar por estarem juntos: a memória que o Windows
-// empresta à Foto e ao Vetor chega à página pelo mesmo aviso, e as folhas de estilos dos dois ficam carregadas ao mesmo tempo.
+// empresta à Foto, ao Vetor e à Página chega ao ecrã pelo mesmo aviso, e as folhas de estilos dos três ficam carregadas ao mesmo tempo.
 import path from "node:path";
 
 export async function testarJunto(browser, erros, { capturas, passar, falhar }) {
-  const nome = "juntos: Foto, Vetor, Foto e Vetor outra vez, sem recarregar";
+  const nome = "juntos: Foto, Vetor, Página, Foto, Vetor e Página outra vez, sem recarregar";
   const js = (f, ...a) => browser.execute(f, ...a);
   const esperar = (f, msg, ms = 20_000) => browser.waitUntil(f, { timeout: ms, interval: 150, timeoutMsg: msg });
   const ha = (s) => js((x) => Boolean(document.querySelector(x)), s);
@@ -39,15 +39,30 @@ export async function testarJunto(browser, erros, { capturas, passar, falhar }) 
     const sem = await js(() => window.__hnTeste.vetorSemMemoria ?? null);
     if (process.platform === "win32" && sem) throw new Error(`${vez}: o Vetor ficou sem a memória partilhada (${sem})`);
   };
+  const pagina = async (vez) => {
+    await js(() => window.__hnTeste.ir("pagina"));
+    await esperar(() => ha("[data-medida=folheto]:not(:disabled)"), `${vez}: a entrada da Página não abriu`);
+    await js(() => document.querySelector("[data-medida=folheto]").click());
+    await esperar(() => js(() => window.__hnTeste.ecra().includes("paginaEditar") && Boolean(window.__hnTeste.pagina?.()?.estado)), `${vez}: o documento da Página não abriu`);
+    await esperar(async () => (await cores(".vetor-tela canvas")) > 1, `${vez}: a Página não se desenhou`);
+    const sem = await js(() => window.__hnTeste.paginaSemMemoria ?? null);
+    if (process.platform === "win32" && sem) throw new Error(`${vez}: a Página ficou sem a memória partilhada (${sem})`);
+  };
   try {
     await js(() => window.__hnTeste.tema("claro"));
     const antes = await foto("1.ª vez");
     await vetor("1.ª vez");
     await browser.saveScreenshot(path.join(capturas, "claro-81-vetor-depois-da-foto.png"));
+    const doVetor = await estilos();
+    await pagina("1.ª vez");
+    await browser.saveScreenshot(path.join(capturas, "claro-83-pagina-depois-do-vetor.png"));
     const depois = await foto("2.ª vez");
     await browser.saveScreenshot(path.join(capturas, "claro-82-foto-depois-do-vetor.png"));
-    if (antes !== depois) throw new Error(`a Foto mudou de aspecto depois de se abrir o Vetor:\n${antes}\n→\n${depois}`);
+    if (antes !== depois) throw new Error(`a Foto mudou de aspecto depois de se abrirem o Vetor e a Página:\n${antes}\n→\n${depois}`);
     await vetor("2.ª vez");
+    const outraVez = await estilos();
+    if (doVetor !== outraVez) throw new Error(`o Vetor mudou de aspecto depois de se abrir a Página:\n${doVetor}\n→\n${outraVez}`);
+    await pagina("2.ª vez");
     const novos = await erros();
     if (novos.length) throw new Error(`erros na consola: ${novos.join(" | ")}`);
     passar(nome);

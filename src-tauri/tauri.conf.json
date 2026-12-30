@@ -25,7 +25,8 @@
     "resources": {
       "recursos/legendas/Montserrat_700Bold.ttf": "legendas/Montserrat_700Bold.ttf",
       "recursos/legendas/Montserrat_800ExtraBold.ttf": "legendas/Montserrat_800ExtraBold.ttf",
-      "recursos/legendas/OFL.txt": "legendas/OFL.txt"
+      "recursos/legendas/OFL.txt": "legendas/OFL.txt",
+      "recursos/letras/*": "letras/"
     }
   }
 }

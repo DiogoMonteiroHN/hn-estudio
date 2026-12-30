@@ -4,11 +4,13 @@
       "binaries/ffmpeg",
       "binaries/ffprobe",
       "binaries/hn-foto",
-      "binaries/hn-vetor"
+      "binaries/hn-vetor",
+      "binaries/hn-pagina"
     ],
     "resources": {
       "../motor-foto/LICENCAS.txt": "licencas/foto-LICENCAS.txt",
       "../motor-vetor/LICENCAS.txt": "licencas/vetor-LICENCAS.txt",
+      "../motor-pagina/LICENCAS.txt": "licencas/pagina-LICENCAS.txt",
       "binaries/ffmpeg-LICENSE.txt": "licencas/ffmpeg-LICENSE.txt",
       "binaries/ffmpeg-VERSAO.txt": "licencas/ffmpeg-VERSAO.txt",
       "binaries/whisper/*": "whisper/",
