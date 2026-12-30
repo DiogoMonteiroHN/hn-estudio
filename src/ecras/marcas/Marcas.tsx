@@ -1,5 +1,5 @@
 // O módulo Marcas: as marcas do Hub que a pessoa pode ver, e a ficha de cada uma. Só lê; as marcas gerem-se no Hub.
-import { createContext, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { createContext, Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLingua } from "../../lingua/lingua";
 import { PT, type Chave } from "../../lingua/textos";
 import { Botao, Cabecalho } from "../base/componentes";
@@ -12,11 +12,11 @@ import { FichaDaMarca } from "./FichaDaMarca";
 import { condiz, paraPintar, SECCOES, type Ficha } from "./dados";
 import "./marcas.css";
 
-type Leitura<T> = { dados: T | null; aLer: boolean; erro: Erro | null; lidoEm: Date | null };
+export type Leitura<T> = { dados: T | null; aLer: boolean; erro: Erro | null; lidoEm: Date | null };
 const POR_LER = { dados: null, aLer: true, erro: null, lidoEm: null };
 
 /** Lê e deixa ler outra vez. Uma leitura que falha não apaga o que já se via: diz-se que é de antes. */
-function useLeitura<T>(ler: (() => Promise<T>) | null): Leitura<T> & { recarregar: () => void } {
+export function useLeitura<T>(ler: (() => Promise<T>) | null): Leitura<T> & { recarregar: () => void } {
   const [estado, mudar] = useState<Leitura<T>>(POR_LER);
   const vez = useRef(0);
   const recarregar = useCallback(() => {
@@ -48,12 +48,12 @@ export function useTextos() {
 }
 
 /** O que falhou, sempre como falha: nunca como «não há». */
-export function Falha({ erro, tentar, deAntes }: { erro: Erro; tentar: () => void; deAntes?: boolean }) {
+export function Falha({ erro, tentar, deAntes, frase }: { erro: Erro; tentar: () => void; deAntes?: boolean; /** Outro módulo diz o mesmo erro à sua maneira. */ frase?: string }) {
   const { t, erro: dizer } = useTextos();
   return (
     <div className="aviso-erro mc-falha" role="alert">
       <p>
-        <b>{t("mc.e.nao_li")}</b> {dizer(erro)} {deAntes && t("mc.e.de_antes")}
+        <b>{t("mc.e.nao_li")}</b> {frase ?? dizer(erro)} {deAntes && t("mc.e.de_antes")}
         {erro.codigo === "hub" && erro.detalhe && <span className="mc-detalhe">{erro.detalhe}</span>}
       </p>
       {/* Uma marca que já não existe não volta por se tentar. */}
@@ -73,8 +73,14 @@ export function Emblema({ marca, grande }: { marca: { nome: string; sigla: strin
 export const Rodape = createContext<HTMLElement | null>(null);
 
 export function Marcas() {
-  const [rodape, setRodape] = useState<HTMLElement | null>(null);
+  const { t } = useLingua();
   useEffect(() => esquecerAmostras, []);
+  return <ComHub titulo={t("m.marcas")} descargas={<Descargas />}>{(p) => <ComSessao {...p} />}</ComHub>;
+}
+
+/** Um módulo que precisa da conta do Hub: pede para entrar, ou mostra o que é dele. Serve também à Biblioteca. */
+export function ComHub({ titulo, descargas, children }: { titulo: string; descargas: ReactNode; children: (p: PropsDeEntrar) => ReactNode }) {
+  const [rodape, setRodape] = useState<HTMLElement | null>(null);
   const { t } = useLingua();
   const sessao = useSessaoDoHub();
   const quem = sessao.quem?.utilizador_id;
@@ -88,10 +94,10 @@ export function Marcas() {
   return (
     <Rodape.Provider value={rodape}>
       {quem ? (
-        <ComSessao key={`${quem}-${entradas}`} entrar={entrar} erroAoEntrar={sessao.erro} />
+        <Fragment key={`${quem}-${entradas}`}>{children({ entrar, erroAoEntrar: sessao.erro, quem })}</Fragment>
       ) : (
         <div className="ecra">
-          <Cabecalho titulo={t("m.marcas")} />
+          <Cabecalho titulo={titulo} />
           {sessao.aVerificar ? (
             <p className="mut">{t("hub.a_ligar")}</p>
           ) : sessao.semRede ? (
@@ -101,12 +107,12 @@ export function Marcas() {
           )}
         </div>
       )}
-      <div className="mc-rodape" ref={setRodape}><Descargas /></div>
+      <div className="mc-rodape" ref={setRodape}>{descargas}</div>
     </Rodape.Provider>
   );
 }
 
-type PropsDeEntrar = { entrar: (e: string, p: string) => Promise<boolean>; erroAoEntrar: string | null };
+export type PropsDeEntrar = { entrar: (e: string, p: string) => Promise<boolean>; erroAoEntrar: string | null; quem: string };
 
 function ComSessao({ entrar, erroAoEntrar }: PropsDeEntrar) {
   const [codigo, setCodigo] = useState<string | null>(null);
@@ -118,7 +124,7 @@ function ComSessao({ entrar, erroAoEntrar }: PropsDeEntrar) {
 }
 
 /** A sessão acabou enquanto o ecrã estava aberto. */
-function Reentrar({ entrar, erroAoEntrar }: PropsDeEntrar) {
+export function Reentrar({ entrar, erroAoEntrar }: Omit<PropsDeEntrar, "quem">) {
   const { t } = useLingua();
   return (
     <>
@@ -128,7 +134,7 @@ function Reentrar({ entrar, erroAoEntrar }: PropsDeEntrar) {
   );
 }
 
-function LidoDoHub({ leitura, caminho }: { leitura: Leitura<unknown> & { recarregar: () => void }; caminho: string }) {
+export function LidoDoHub({ leitura, caminho }: { leitura: Leitura<unknown> & { recarregar: () => void }; caminho: string }) {
   const { t, lingua } = useLingua();
   return (
     <>

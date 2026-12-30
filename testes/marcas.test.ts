@@ -71,7 +71,7 @@ test("só se abre no navegador o que as permissões da janela deixam", () => {
 });
 
 test("cada erro da parte Rust e cada secção têm frase", () => {
-  const rust = ler("../src-tauri/src/hub/marcas.rs");
+  const rust = ler("../src-tauri/src/hub/marcas.rs") + ler("../src-tauri/src/hub/descargas.rs");
   const codigos = new Set([...rust.matchAll(/(?:erro|falhou)\((?:[^"()]*,\s*)?"([a-z_]+)"/g)].map((m) => m[1]).concat([...rust.matchAll(/^\s+"([a-z_]+)"$/gm)].map((m) => m[1])));
   assert.ok(codigos.size >= 14, [...codigos].join());
   for (const c of codigos) assert.ok(c === "sem_miniatura" || c === "so_ligacao" || `mc.e.${c}` in PT, c);

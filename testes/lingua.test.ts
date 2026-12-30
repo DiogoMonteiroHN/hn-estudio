@@ -43,7 +43,7 @@ test("os valores entram na frase", () => {
 
 test("cada módulo que abre leva a um ecrã com sítio na moldura; os outros não abrem nada", () => {
   for (const m of MODULOS) if (m.abre) assert.equal(ONDE[m.abre]?.modulo, m.id);
-  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["pagina", "modelos", "biblioteca"]);
+  assert.deepEqual(MODULOS.filter((m) => !m.abre).map((m) => m.id), ["pagina", "modelos"]);
   for (const [modulo, itens] of Object.entries(BARRAS)) for (const i of itens) assert.equal(ONDE[i.ecra]?.modulo, modulo);
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   for (const ecra of Object.keys(ONDE)) assert.match(app, new RegExp(`^  ${ecra}: \\w+,`, "m"), `${ecra} não está em App.tsx`);

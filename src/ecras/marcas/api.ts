@@ -30,7 +30,7 @@ export const abrirPasta = (pasta: string) => invoke<void>("capa_abrir_pasta", { 
 
 // ── A descarga ──
 
-type SeExistir = "substituir" | "outro_nome" | "saltar";
+export type SeExistir = "substituir" | "outro_nome" | "saltar";
 export interface Resultado { id: string; nome: string; como: "descarregado" | "saltado" | "falhou" | "parado"; erro: Erro | null }
 type Fim = { tipo: "ja_existem"; nomes: string[] } | { tipo: "acabou"; pasta: string; ficheiros: Resultado[] };
 
@@ -126,35 +126,40 @@ export function osQueFaltam(d: Descarga): Ficheiro[] {
 
 // ── Miniaturas ──
 
-/** No máximo quatro pedidos ao Drive de cada vez; os outros esperam. */
-const fila: (() => void)[] = [];
-let aPedir = 0;
-/** O que já se leu, para voltar a mostrar ao mudar de filtro. Acima deste tamanho largam-se as mais antigas. */
-const lidas = new Map<string, Promise<Uint8Array>>();
 const MEMORIA = 60 * 2 ** 20;
-const tamanhos = new Map<string, number>();
-export function amostra(id: string): Promise<Uint8Array> {
-  const ja = lidas.get(id);
-  if (ja) return ja;
-  const p = new Promise<void>((vez) => (aPedir < 4 ? (aPedir++, vez()) : fila.push(vez)))
-    .then(() => lerAmostra(id))
-    .finally(() => { const proximo = fila.shift(); if (proximo) proximo(); else aPedir--; });
-  lidas.set(id, p);
-  p.then((b) => {
-    if (lidas.get(id) !== p) return; // já se esqueceu
-    tamanhos.set(id, b.length);
-    let total = [...tamanhos.values()].reduce((x, y) => x + y, 0);
-    for (const [velha, t] of tamanhos) {
-      if (total <= MEMORIA) break;
-      total -= t;
-      tamanhos.delete(velha);
-      lidas.delete(velha);
-    }
-  }, () => lidas.get(id) === p && lidas.delete(id)); // uma falha pode repetir-se
-  return p;
+/** As imagens lidas do Drive, para voltar a mostrar sem as pedir outra vez. Serve também à Biblioteca. */
+export function criarAmostras(ler: (id: string) => Promise<Uint8Array>) {
+  /** No máximo quatro pedidos ao Drive de cada vez; os outros esperam. */
+  const fila: (() => void)[] = [];
+  let aPedir = 0;
+  /** O que já se leu, para voltar a mostrar ao mudar de filtro. Acima deste tamanho largam-se as mais antigas. */
+  const lidas = new Map<string, Promise<Uint8Array>>();
+  const tamanhos = new Map<string, number>();
+  function amostra(id: string): Promise<Uint8Array> {
+    const ja = lidas.get(id);
+    if (ja) return ja;
+    const p = new Promise<void>((vez) => (aPedir < 4 ? (aPedir++, vez()) : fila.push(vez)))
+      .then(() => ler(id))
+      .finally(() => { const proximo = fila.shift(); if (proximo) proximo(); else aPedir--; });
+    lidas.set(id, p);
+    p.then((b) => {
+      if (lidas.get(id) !== p) return; // já se esqueceu
+      tamanhos.set(id, b.length);
+      let total = [...tamanhos.values()].reduce((x, y) => x + y, 0);
+      for (const [velha, t] of tamanhos) {
+        if (total <= MEMORIA) break;
+        total -= t;
+        tamanhos.delete(velha);
+        lidas.delete(velha);
+      }
+    }, () => lidas.get(id) === p && lidas.delete(id)); // uma falha pode repetir-se
+    return p;
+  }
+  /** Outra marca, lida outra vez, ou fora do módulo: o que estava em memória larga-se. */
+  function esquecer() {
+    lidas.clear();
+    tamanhos.clear();
+  }
+  return { amostra, esquecer };
 }
-/** Outra marca, lida outra vez, ou fora do módulo: o que estava em memória larga-se. */
-export function esquecerAmostras() {
-  lidas.clear();
-  tamanhos.clear();
-}
+export const { amostra, esquecer: esquecerAmostras } = criarAmostras(lerAmostra);

@@ -11,9 +11,11 @@
 //! `hub_abrir_versao`, `hub_guardar_exportacao`, `hub_bruto_subir`, `hub_bruto_descarregar`, `hub_envato_*` (ver `envato.rs`).
 //! Evento: `hub://subida` (progresso de uma subida).
 
+pub mod biblioteca;
 pub mod brutos;
 pub mod cliente;
 pub mod config;
+pub mod descargas;
 pub mod drive;
 pub mod envato;
 pub mod estado;

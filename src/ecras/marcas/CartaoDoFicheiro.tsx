@@ -4,7 +4,7 @@ import { Botao } from "../base/componentes";
 import { amostra, lerErro, type Erro } from "./api";
 import type { Copiar } from "./FichaDaMarca";
 import { useTextos } from "./Marcas";
-import { abreNoNavegador, data, licenca, tamanho, vistaDe, type EstadoDaLicenca, type Ficheiro } from "./dados";
+import { abreNoNavegador, data, licenca, tamanho, vistaDe, type EstadoDaLicenca, type Ficheiro, type Vista as Mostrar } from "./dados";
 
 const COR_DA_LICENCA: Record<EstadoDaLicenca, string> = { passou: "mc-aviso-mau", falta: "mc-aviso-mau", a_acabar: "mc-aviso", sem_data: "mc-aviso", valida: "chip-ok" };
 
@@ -17,7 +17,7 @@ export function CartaoDoFicheiro({ ficheiro: f, frase, marcado, marcar, descarre
   const lic = licenca(f);
   return (
     <li className={`mc-ficheiro ${marcado ? "marcado" : ""} ${vistaDe(f) === "letra" ? "letra" : ""}`}>
-      <Vista ficheiro={f} nome={nome} frase={frase} />
+      <Vista id={f.id} formato={f.formato} vista={vistaDe(f)} nome={nome} frase={frase} />
       {f.no_drive && <input type="checkbox" className="mc-marcar" checked={marcado} aria-label={t("mc.seleccionar", { nome: comFormato })} onChange={(e) => marcar(e.target.checked)} />}
       <div className="mc-dados">
         <b title={nome}>{nome}</b>
@@ -47,12 +47,16 @@ type Mostra = { tipo: "espera" } | { tipo: "imagem"; url: string } | { tipo: "le
 const PASSAGEIRAS = ["sem_rede", "drive", "limite_do_drive"];
 
 /** Só pede o ficheiro ao Drive quando o cartão está quase à vista. */
-function Vista({ ficheiro: f, nome, frase }: { ficheiro: Ficheiro; nome: string; frase: string }) {
-  const { t, erro: dizer } = useTextos();
+export function Vista({ id, formato, vista, nome, frase = "", ler = amostra, dizer: outra }: {
+  id: string; formato: string; vista: Mostrar; nome: string; frase?: string;
+  /** A Biblioteca lê as imagens dela, e diz alguns erros de outra maneira. */
+  ler?: (id: string) => Promise<Uint8Array>; dizer?: (e: Erro) => string;
+}) {
+  const { t, erro } = useTextos();
+  const dizer = outra ?? erro;
   const sitio = useRef<HTMLDivElement>(null);
   const [mostra, mudar] = useState<Mostra>({ tipo: "espera" });
   const [vez, setVez] = useState(0);
-  const vista = vistaDe(f);
 
   useEffect(() => {
     if (vista === "nada" || !sitio.current) return;
@@ -62,16 +66,16 @@ function Vista({ ficheiro: f, nome, frase }: { ficheiro: Ficheiro; nome: string;
     const ver = new IntersectionObserver((e) => {
       if (!e.some((x) => x.isIntersecting)) return;
       ver.disconnect();
-      amostra(f.id).then(async (bytes) => {
+      ler(id).then(async (bytes) => {
         if (!vivo) return;
         if (vista === "imagem") {
           // O navegador reconhece os outros formatos pelos bytes; o SVG tem de se dizer. De um muito grande vem a miniatura, que é PNG ou JPG.
-          const url = URL.createObjectURL(new Blob([bytes as BlobPart], f.formato === "SVG" && bytes[0] !== 0x89 && !(bytes[0] === 0xff && bytes[1] === 0xd8) ? { type: "image/svg+xml" } : {}));
+          const url = URL.createObjectURL(new Blob([bytes as BlobPart], formato === "SVG" && bytes[0] !== 0x89 && !(bytes[0] === 0xff && bytes[1] === 0xd8) ? { type: "image/svg+xml" } : {}));
           largar = () => URL.revokeObjectURL(url);
           mudar({ tipo: "imagem", url });
           return;
         }
-        const familia = `mc-${f.id}`;
+        const familia = `mc-${id}`;
         const letra = await new FontFace(familia, bytes.buffer as ArrayBuffer).load().catch(() => { throw { codigo: "letra_estragada", detalhe: "" }; });
         if (!vivo) return;
         document.fonts.add(letra);
@@ -85,13 +89,13 @@ function Vista({ ficheiro: f, nome, frase }: { ficheiro: Ficheiro; nome: string;
       ver.disconnect();
       largar();
     };
-  }, [f.id, f.formato, vista, vez]);
+  }, [id, formato, vista, vez, ler]);
 
   const estragado = (c: string) => (c === "letra_estragada" ? t("mc.letra_estragada") : c === "imagem_estragada" ? t("mc.imagem_estragada") : c === "sem_miniatura" ? t("mc.sem_miniatura") : null);
   return (
     <div ref={sitio} className={`mc-vista ${mostra.tipo}`} aria-busy={vista !== "nada" && mostra.tipo === "espera"}>
       {vista === "nada" ? (
-        <span className="mc-sem-vista">{f.formato === "?" ? t("mc.sem_miniatura") : f.formato}</span>
+        <span className="mc-sem-vista">{formato === "?" ? t("mc.sem_miniatura") : formato}</span>
       ) : mostra.tipo === "espera" ? (
         <span className="mut pequeno">{t("mc.a_mostrar")}</span>
       ) : mostra.tipo === "imagem" ? (

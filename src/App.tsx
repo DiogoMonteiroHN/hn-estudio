@@ -15,6 +15,7 @@ import { Editor as VetorEditor } from "./ecras/vetor/Editor";
 import { Pagina as VetorPagina } from "./ecras/vetor/Pagina";
 import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
+import { Biblioteca } from "./ecras/biblioteca/Biblioteca";
 import { Marcas } from "./ecras/marcas/Marcas";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
 import { retomarEnvios } from "./ecras/inicio/guardado"; // F3
@@ -36,6 +37,7 @@ const ECRAS: Record<string, ComponentType> = {
   vetor: VetorPagina,
   vetorEditar: VetorEditor,
   definicoes: Definicoes,
+  biblioteca: Biblioteca,
   marcas: Marcas,
 };
 
