@@ -577,6 +577,44 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);
 }, { antes: trabalhoDificil });
 
+/** Um rodapé num grupo, ao fundo de uma folha transparente. */
+async function umRodape(pc) {
+  const m = new Motor(process.env.HN_FOTO);
+  const f = async (...passos) => (await m.pedir({ pedido: "fazer", passos: passos.map(([id, params]) => ({ id, params })) })).v.estado;
+  await m.pedir({ pedido: "novo", largura: 1080, altura: 1920, cor: "#ffffff", nome: "R", nomeDoFundo: "Folha" });
+  const folha = (await m.pedir({ pedido: "estado" })).v.estado?.camadas[0].id;
+  const faixa = (await f(["shape.create", { kind: "rect", rect: [100, 1700, 400, 100], fill: "#1f55e0" }], ["layer.setProps", { name: "Faixa" }])).activa;
+  const linha = (await f(["type.create", { text: "Rodapé", box: [110, 1710, 380, 80], size: 40, color: "#ffffff" }], ["layer.setProps", { name: "Linha" }])).activa;
+  await f(["layer.select", { layer: faixa }], ["layer.select", { layer: linha, mode: "add" }], ["layer.groupLayers", {}], ["layer.setProps", { name: "Rodapé" }]);
+  if (folha) await f(["layer.delete", { layer: folha }]);
+  const c = path.join(pc.pasta, "Foto", "Agrupado.hnfoto");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Agrupado", largura: 1080, altura: 1920, miniatura: null, origem: null, peca: null });
+}
+funcao("um grupo anda com a medida, o transparente não sai preto, e o que se marcou fica marcado", async (p, pc) => {
+  await guardarModelo(p, "Agrupado", { nome: "Agrupado" });
+  const parte = (n) => p.locator(".modelos-forma .modelos-partes").getByLabel(n, { exact: true });
+  assert.equal(await parte("Faixa").inputValue(), "preso");
+  await parte("Faixa").selectOption("muda");
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Agrupado", TODAS, "Rodapés");
+  await guardado(p);
+  await p.locator(".modelos-folha img").nth(3).waitFor();
+  for (const t of noConjunto(pc)) {
+    const e = await camadas(t.caminho);
+    const [x, y, l, a] = e.camadas.find((c) => c.nome === "Rodapé").filhas.find((c) => c.nome === "Faixa").limites;
+    assert.ok(y + a <= e.altura && y > e.altura / 2 && x + l <= e.largura, `${t.dados.conjunto.medida}: o rodapé ficou em ${[x, y, l, a]}, numa folha de ${e.largura} × ${e.altura}`);
+    assert.ok(Math.abs(l / a - 4) < 0.1, `${t.dados.conjunto.medida}: esticou`);
+  }
+  const canto = await p.locator(".modelos-folha img").first().evaluate((i) => { const c = document.createElement("canvas"); c.width = c.height = 4; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 4, 4, 0, 0, 4, 4); return [...x.getImageData(0, 0, 1, 1).data]; });
+  assert.ok(canto.slice(0, 3).every((v) => v > 240), `o transparente saiu ${canto}`);
+  await botao(p, "Outras peças").click();
+  await botao(p, "Começar de um modelo").click();
+  await guardarModelo(p, "Rodapés");
+  assert.equal(await parte("Faixa").inputValue(), "muda", "o que se marcou voltou atrás");
+}, { antes: umRodape });
+
 /** Uma fotografia de fundo e uma pequena, com máscaras que não escondem nada; e outra toda fora da folha, sem máscara. */
 async function trabalhoDeMolduras(pc) {
   const m = new Motor(process.env.HN_FOTO);

@@ -5,7 +5,7 @@ import { paraErro } from "../../motores/erro";
 import type { Camada, Documento, Passo, Resposta } from "../foto/tipos";
 import { passarParaMedida, type Folha, type Parte } from "./medir";
 import type { Mesa } from "./mesa";
-import { baseDe, encheAFolha, paraMedir, partesDaFoto, vistoDe } from "./partes";
+import { baseDe, encheAFolha, paraMedir, partesDaFoto, sitioDe, vistoDe } from "./partes";
 import type { Aberto, ParteDoModelo } from "./tipos";
 
 const pedir = <T,>(pedido: Record<string, unknown>) => invoke<T>("modelos_pedir", { ferramenta: "foto", pedido }).catch((e) => { throw paraErro(e); });
@@ -113,7 +113,7 @@ export const mesaDaFoto: Mesa = {
     // O que não é parte também anda: uma camada escondida, ou um ajuste só num bocado da folha. Não conta para o sítio das outras.
     const ha = new Set(vistas.map((v) => v.id));
     const resto = d.camadas.flatMap((c, i): Parte[] => {
-      const limites = c.visto ?? c.limites;
+      const limites = sitioDe(c);
       if (ha.has(c.id) || !limites || baseDe(d.camadas, i)) return [];
       return [{ id: c.id, limites, papel: encheAFolha(limites, de) ? "fundo" : c.tipo === "texto" ? "texto" : "preso" }];
     });
@@ -121,8 +121,8 @@ export const mesaDaFoto: Mesa = {
     const passos = d.camadas.flatMap((c, i): Passo[] => {
       // O que está recortado anda com a forma que o recorta, com a mesma conta.
       const guia = baseDe(d.camadas, i) ?? c;
-      const [l, limites] = [lugares.get(guia.id), guia.visto ?? guia.limites];
-      if (!l || !limites || !(c.visto ?? c.limites)) return [];
+      const [l, limites] = [lugares.get(guia.id), sitioDe(guia)];
+      if (!l || !limites || !sitioDe(c)) return [];
       return [{ id: "edit.transform", params: { layers: [c.id], matrix: [l.escala, 0, 0, l.escala, l.limites[0] - limites[0] * l.escala, l.limites[1] - limites[1] * l.escala] } }];
     });
     return visto(await fazer([{ id: "image.canvasSize", params: { width: para.largura, height: para.altura, anchor: "topLeft" } }, ...comTudoSolto(d, passos)]));

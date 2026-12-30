@@ -12,7 +12,7 @@ import { DA_FERRAMENTA, EscolherMedidas, gravarSeAberto, Miniatura, useTextos } 
 import { naMesa, paraDataUrl } from "./mesa";
 import { lerParaGuardar } from "./conjunto";
 import { api, useModelos } from "./fontes";
-import { marcar, medidaDaFolha, partesDoModelo } from "./partes";
+import { comoEstava, marcar, medidaDaFolha, partesDoModelo } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, Ficha, IdDaMedida, ParteDoModelo } from "./tipos";
 import "./modelos.css";
 
@@ -86,8 +86,7 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
       if (!vivo) return;
       setAberto(a);
       setImagem(i);
-      const eram = new Map((conjunto?.partes ?? []).map((p) => [p.id, p.lugar]));
-      setPartes(partesDoModelo(a.partes, a).map((p) => ({ ...p, lugar: eram.get(p.id) })));
+      setPartes(comoEstava(partesDoModelo(a.partes, a), conjunto?.partes ?? []));
       setMedidas([medidaDaFolha(a) ?? "post"]);
     })().catch((e) => vivo && setErro(paraErro(e)));
     return () => { vivo = false; };
@@ -97,7 +96,7 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
   const escolherVersao = (chave: string) => {
     setDe(chave);
     const m = irmaos.find((x) => x.chave === chave);
-    if (m?.ficha) { setNome(m.nome); setMarca(m.marca ?? ""); setMedidas(m.ficha.medidas); }
+    if (m?.ficha) { const { partes: eram } = m.ficha; setPartes((v) => comoEstava(v, eram)); setNome(m.nome); setMarca(m.marca ?? ""); setMedidas(m.ficha.medidas); }
   };
   async function guardar() {
     if (!aberto) return;

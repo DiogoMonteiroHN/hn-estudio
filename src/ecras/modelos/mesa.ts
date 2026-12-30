@@ -41,7 +41,8 @@ export function naMesa<T>(ferramenta: Ferramenta, f: (m: Mesa) => Promise<T>): P
     } catch (e) {
       throw paraErro(e);
     } finally {
-      relogio = setTimeout(() => void invoke("modelos_largar").catch(() => undefined), PARADO);
+      // Na mesma fila: quem voltar nesse instante espera que ele se feche, em vez de o apanhar a meio.
+      relogio = setTimeout(() => { vez = vez.then(() => invoke("modelos_largar")).catch(() => undefined); }, PARADO);
     }
   });
   vez = r.catch(() => undefined);
@@ -60,6 +61,11 @@ export const trocar = (ferramenta: Ferramenta, vez: string, trabalhos: TrabalhoD
 
 export function paraDataUrl(i: Imagem, tipo = "image/jpeg"): string {
   const c = Object.assign(document.createElement("canvas"), { width: i.largura, height: i.altura });
-  c.getContext("2d")!.putImageData(new ImageData(i.pixeis, i.largura, i.altura), 0, 0);
+  const x = c.getContext("2d")!;
+  x.putImageData(new ImageData(i.pixeis, i.largura, i.altura), 0, 0);
+  // O JPEG não tem transparência: sem isto, o que é transparente saía preto.
+  x.globalCompositeOperation = "destination-over";
+  x.fillStyle = "#ffffff";
+  x.fillRect(0, 0, i.largura, i.altura);
   return c.toDataURL(tipo, 0.85);
 }

@@ -356,9 +356,17 @@ pub async fn modelos_pixeis(motores: tauri::State<'_, MotoresDosModelos>, app: t
 
 /// Saiu-se do módulo: os motores dele não ficam a ocupar memória.
 #[tauri::command]
-pub fn modelos_largar(motores: tauri::State<'_, MotoresDosModelos>) {
-    motores.foto.parar();
-    motores.vetor.parar();
+pub async fn modelos_largar(motores: tauri::State<'_, MotoresDosModelos>, app: tauri::AppHandle) -> Resultado<()> {
+    let motores = [motores.foto.clone(), motores.vetor.clone()];
+    a_parte(move || {
+        for m in motores {
+            m.parar();
+            // A ligação ao que parou só se larga ao dar por isso: sem este pedido, falhava o primeiro de quem voltasse. Não lança outro.
+            let _ = m.pedir(&app, json!({"pedido": "estado"}));
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Grava o que está aberto no motor deste módulo num trabalho novo da Foto ou do Vetor.

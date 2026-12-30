@@ -132,6 +132,12 @@ async function percorrer(ferramenta, imagem, ext, medida, titulo) {
     await guardado();
     assert.equal(await exportarParado(), false, "continua sem deixar exportar depois de caber");
   });
+  await passo(`${ferramenta}: depois de um minuto parado, a primeira mudança também entra`, async () => {
+    await pedir("modelos_largar"); // o que o relógio faz
+    await escrever("Título", "Curso de Agosto");
+    await guardado();
+    assert.equal(await js(() => /Não consegui|não se conseguiu|não abre/.test(document.body.innerText)), false, "a primeira mudança falhou");
+  });
   await passo(`${ferramenta}: trocar a imagem em todas as medidas`, async () => {
     await carregar(`Trocar: ${imagem}`);
     await guardado();

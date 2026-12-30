@@ -16,11 +16,23 @@ const cruzar = (a: Limites | null, b: Limites | null): Limites | null => {
   const [x, y] = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   return [x, y, Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - x), Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - y)];
 };
+const juntar = (v: Limites[]): Limites | null => {
+  if (!v.length) return null;
+  const [x, y] = [Math.min(...v.map((l) => l[0])), Math.min(...v.map((l) => l[1]))];
+  return [x, y, Math.max(...v.map((l) => l[0] + l[2])) - x, Math.max(...v.map((l) => l[1] + l[3])) - y];
+};
+/** Onde está uma camada. De um grupo o motor não diz: é o que se vê dentro dele, e o que o enche todo (uma cor) não conta. */
+export function sitioDe(c: Camada): Limites | null {
+  if (!c.filhas) return c.visto ?? c.limites;
+  const f = c.filhas;
+  const dentro = f.map((x, i) => (x.visivel ? vistoDe(f, i) : null)).filter((l) => l !== null);
+  return cruzar(juntar(dentro), c.visto ?? null);
+}
 /** O que se vê de uma camada: a máscara e a forma que a recorta tapam o resto. */
 export function vistoDe(camadas: Camada[], i: number): Limites | null {
   const c = camadas[i];
   const base = baseDe(camadas, i);
-  return cruzar(c.visto ?? c.limites, base && (base.visto ?? base.limites));
+  return cruzar(sitioDe(c), base && sitioDe(base));
 }
 
 /** As camadas da Foto que se vêem, de cima para baixo. De um grupo vão ele e o que tem dentro; o recortado anda com a forma que o recorta. */
@@ -54,6 +66,13 @@ export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModel
   vistas.filter((p) => p.tipo !== "outra" || p.dentroDe === null).map((p) => {
     const papel = papelDe(p, folha);
     return { id: p.id, nome: p.nome, tipo: p.tipo, papel, muda: !p.preso && p.tipo !== "outra" && papel !== "preso" };
+  });
+
+/** O que já se tinha marcado neste trabalho, ou no modelo de que se faz outra versão, não se volta a propor. */
+export const comoEstava = (partes: ParteDoModelo[], antes: ParteDoModelo[]): ParteDoModelo[] =>
+  partes.map((p) => {
+    const era = antes.find((q) => q.id === p.id && q.tipo === p.tipo);
+    return era ? { ...p, papel: era.papel, muda: era.muda, lugar: p.lugar ?? era.lugar } : p;
   });
 
 /** Uma imagem que se prende passa a tratar-se como o logótipo; solta, volta a ser fotografia. O fundo é sempre fundo. */
