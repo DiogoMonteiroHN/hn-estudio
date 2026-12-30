@@ -15,7 +15,7 @@ import { marcar, medidaDaFolha, partesDoModelo } from "./partes";
 import type { Aberto, Conjunto, Ferramenta, Ficha, IdDaMedida, ParteDoModelo } from "./tipos";
 import "./modelos.css";
 
-interface Recente { ferramenta: Ferramenta; caminho: string; mexido_ms: number; titulo: string; miniatura: string | null; marca: string | null }
+interface Recente { ferramenta: Ferramenta; caminho: string; mexido_ms: number; titulo: string; miniatura: string | null; marca: string | null; conjunto: Conjunto | null }
 
 export function Guardar() {
   const [escolhido, setEscolhido] = useState<Recente | null>(null);
@@ -32,7 +32,7 @@ function EscolherTrabalho({ onEscolher }: { onEscolher: (r: Recente) => void }) 
     let vivo = true;
     const ler = async (ferramenta: Ferramenta) => (await (ferramenta === "foto" ? motorDaFoto : motorDoVetor).trabalhos()).map((x): Recente => {
       const d = x.dados as { titulo?: string; miniatura?: string | null; peca?: { marca?: string | null } | null; conjunto?: Conjunto } | null;
-      return { ferramenta, caminho: x.caminho, mexido_ms: x.mexido_ms, titulo: d?.titulo ?? x.caminho.split(/[\\/]/).pop() ?? "", miniatura: d?.miniatura ?? null, marca: d?.peca?.marca ?? d?.conjunto?.marca ?? null };
+      return { ferramenta, caminho: x.caminho, mexido_ms: x.mexido_ms, titulo: d?.titulo ?? x.caminho.split(/[\\/]/).pop() ?? "", miniatura: d?.miniatura ?? null, marca: d?.peca?.marca ?? d?.conjunto?.marca ?? null, conjunto: d?.conjunto ?? null };
     });
     void Promise.allSettled([ler("foto"), ler("vetor")]).then((r) => {
       if (!vivo) return;
@@ -85,11 +85,12 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
       if (!vivo) return;
       setAberto(a);
       setImagem(i);
-      setPartes(partesDoModelo(a.partes, a));
+      const eram = new Map((trabalho.conjunto?.partes ?? []).map((p) => [p.id, p.lugar]));
+      setPartes(partesDoModelo(a.partes, a).map((p) => ({ ...p, lugar: eram.get(p.id) })));
       setMedidas([medidaDaFolha(a) ?? "post"]);
     })().catch((e) => vivo && setErro(paraErro(e)));
     return () => { vivo = false; };
-  }, [f, trabalho.caminho]);
+  }, [f, trabalho.caminho, trabalho.conjunto]);
 
   const irmaos = todos.filter((m) => m.de !== "programa" && m.ficha?.ferramenta === f && m.caminho);
   const escolherVersao = (chave: string) => {

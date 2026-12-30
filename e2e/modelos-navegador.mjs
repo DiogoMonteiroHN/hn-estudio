@@ -577,6 +577,69 @@ funcao("um trabalho com grupos, recortes, máscaras, trancas e camadas ligadas p
   for (const t of noConjunto(pc)) assert.equal(de(await camadas(t.caminho), "Título").texto.texto, "Julho", t.dados.conjunto.medida);
 }, { antes: trabalhoDificil });
 
+/** Uma fotografia de fundo e uma pequena, com máscaras que não escondem nada; e outra toda fora da folha, sem máscara. */
+async function trabalhoDeMolduras(pc) {
+  const m = new Motor(process.env.HN_FOTO);
+  const f = async (...passos) => (await m.pedir({ pedido: "fazer", passos: passos.map(([id, params]) => ({ id, params })) })).v.estado;
+  await m.pedir({ pedido: "novo", largura: 1080, altura: 1920, cor: "#fbe3ec", nome: "M", nomeDoFundo: "Fundo" });
+  for (const [nome, [l, a], [x, y], mascara] of [["Paisagem", [1080, 1920], [0, 0], true], ["Pequena", [200, 200], [400, 800], true], ["Ao lado", [100, 100], [-110, 300], false]]) {
+    const ficheiro = path.join(pc.pasta, `${nome}.png`);
+    writeFileSync(ficheiro, png(l, a, [60, 120, 200]));
+    const e = (await m.pedir({ pedido: "colocar", caminho: ficheiro, nome })).v.estado;
+    const c = e.camadas.find((q) => q.id === e.activa);
+    await f(["edit.transform", { layers: [c.id], matrix: [1, 0, 0, 1, x - c.limites[0], y - c.limites[1]] }], ...(mascara ? [["layer.layerMask.revealAll", { layer: c.id }]] : []));
+  }
+  const c = path.join(pc.pasta, "Foto", "Molduras.hnfoto");
+  await m.pedir({ pedido: "guardar", caminho: c });
+  m.parar();
+  pc.escrever(c, { titulo: "Molduras", largura: 1080, altura: 1920, miniatura: null, origem: null, peca: null });
+}
+funcao("a moldura de uma imagem trocada segue para a medida que se junta e para o modelo que se guarda", async (p, pc) => {
+  const por = async (n, l, a) => {
+    writeFileSync(pc.falso.foto, png(l, a, [230, 15, 125]));
+    await p.getByRole("button", { name: `Trocar: ${n}` }).click();
+    await guardado(p);
+    assert.deepEqual(await p.getByRole("alert").allTextContents(), [], n);
+  };
+  const pequena = async (medida, titulo) => (await camadas(noConjunto(pc).find((t) => t.dados.conjunto.medida === medida && t.dados.conjunto.titulo === titulo).caminho)).camadas.find((c) => c.nome === "Pequena").limites;
+  /** A tira enche a largura da moldura, que é quadrada: uma imagem quadrada tem de ficar com esse lado. */
+  const quadradaNoLugarDaTira = async (medidas, titulo) => {
+    const tiras = await Promise.all(medidas.map((m) => pequena(m, titulo)));
+    await por("Pequena", 300, 300);
+    for (const [i, m] of medidas.entries()) {
+      const agora = await pequena(m, titulo);
+      assert.ok(Math.abs(tiras[i][2] / 4 - tiras[i][3]) <= 2, `${m}, ${titulo}: a tira esticou: ${tiras[i]}`);
+      assert.ok(Math.abs(agora[2] - tiras[i][2]) <= 2 && Math.abs(agora[3] - tiras[i][2]) <= 2, `${m}, ${titulo}: a moldura encolheu: ${agora}, e a tira era ${tiras[i]}`);
+    }
+  };
+  await guardarModelo(p, "Molduras", { nome: "Molduras" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Molduras", ["Story", "Quadrado"], "Segunda");
+  await guardado(p);
+  await por("Paisagem", 400, 300);
+  await por("Ao lado", 400, 100);
+  const s = await camadas(noConjunto(pc).find((t) => t.dados.conjunto.titulo === "Segunda" && t.dados.conjunto.medida === "story").caminho);
+  const [fundo, lado] = ["Paisagem", "Ao lado"].map((n) => s.camadas.find((c) => c.nome === n).limites);
+  assert.ok(fundo[0] <= 0 && fundo[1] <= 0 && fundo[0] + fundo[2] >= 1080 && fundo[1] + fundo[3] >= 1920, `o fundo deixou de encher a folha: ${fundo}`);
+  assert.ok(lado[0] + lado[2] <= 0, `a que estava fora da folha entrou nela: ${lado}`);
+  await por("Pequena", 400, 100);
+  await p.getByRole("button", { name: "Post", exact: true }).click();
+  await p.locator(".modelos-folha img").nth(2).waitFor();
+  await guardado(p);
+  await quadradaNoLugarDaTira(["story", "post", "quadrado"], "Segunda");
+  // Guardado como modelo com a tira lá dentro: a peça que se começa dele tem a moldura inteira.
+  await por("Pequena", 400, 100);
+  const segunda = noConjunto(pc).filter((t) => t.dados.conjunto.titulo === "Segunda");
+  assert.equal(segunda.length, 3);
+  await botao(p, "Outras peças").click();
+  await botao(p, "Começar de um modelo").click();
+  await guardarModelo(p, "Segunda", { nome: "Com a tira" });
+  await botao(p, "Guardar modelo").click();
+  await comecar(p, "Com a tira", ["Story", "Post"], "Terceira");
+  await guardado(p);
+  await quadradaNoLugarDaTira(["story", "post"], "Terceira");
+}, { antes: trabalhoDeMolduras });
+
 funcao("a cor escolhida mesmo antes de sair fica em todas as medidas", async (p, pc) => {
   await comecar(p, "Só texto", TODAS, "Cores");
   await guardado(p);

@@ -60,6 +60,16 @@ export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModel
 export const marcar = (p: ParteDoModelo, muda: boolean): ParteDoModelo =>
   ({ ...p, muda, papel: p.papel === "fundo" || p.papel === "texto" ? p.papel : muda && p.tipo === "imagem" ? "imagem" : "preso" });
 
+/** Passar para outra medida leva também a moldura guardada de cada imagem, com a mesma escala. Se já não valia, cai. */
+export const levarLugares = (partes: ParteDoModelo[], antes: ParteVista[], depois: ParteVista[]): ParteDoModelo[] =>
+  partes.map(({ lugar, ...p }) => {
+    const [de, para] = [antes, depois].map((v) => v.find((q) => q.id === p.id)?.limites);
+    if (!lugar || !de || !para || lugar.ficou.some((v, i) => Math.abs(v - de[i]) > 1)) return p;
+    const s = Math.max(para[2], para[3]) / Math.max(de[2], de[3]);
+    const [x, y, l, a] = lugar.moldura;
+    return { ...p, lugar: { moldura: [para[0] + (x - de[0]) * s, para[1] + (y - de[1]) * s, l * s, a * s], ficou: para } };
+  });
+
 /** O que anda e estica: as camadas de cima. Um grupo leva o que tem dentro, para um logótipo em bocados não se desmanchar. */
 export function paraMedir(vistas: ParteVista[], partes: ParteDoModelo[], folha: Folha): Parte[] {
   const papeis = new Map(partes.map((p) => [p.id, p.papel]));

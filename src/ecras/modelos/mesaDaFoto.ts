@@ -82,10 +82,11 @@ export const mesaDaFoto: Mesa = {
     if (!nova?.limites) throw paraErro({ codigo: "outro", detalhe: "colocar" });
     const [nx, ny, nl, na] = nova.limites;
     const temMascara = velha.mascara !== null;
-    const aberta = temMascara && !velha.visto && !velha.mascaraVectorial && !velha.recortada;
-    const s = (aberta ? Math.min : Math.max)(l / nl, a / na);
-    const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
     const naFolha = x < d.largura && y < d.altura && x + l > 0 && y + a > 0; // fora dela não há o que seleccionar
+    // Sem nada que esconda o que sobra, a imagem cabe. Um fundo enche sempre: o que sobra dele fica fora da folha.
+    const aSolta = !velha.mascaraVectorial && !velha.recortada && (temMascara ? !velha.visto : !naFolha) && !encheAFolha(moldura, d);
+    const s = (aSolta ? Math.min : Math.max)(l / nl, a / na);
+    const matrix = [s, 0, 0, s, x + l / 2 - (nx + nl / 2) * s, y + a / 2 - (ny + na / 2) * s];
     const de = { layer: id, to: nova.id };
     const fim = await fazer([
       { id: "edit.transform", params: { layers: [nova.id], matrix } },
