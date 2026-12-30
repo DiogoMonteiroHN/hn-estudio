@@ -1,10 +1,10 @@
 // Escreve o LICENCAS.txt de um motor: os avisos de tudo o que vai compilado dentro do programa.
 //
-//   cd motor-foto   (ou motor-vetor)
+//   cd motor-foto   (ou motor-vetor, motor-pagina)
 //   cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc > /tmp/meta.json
-//   node ../scripts/licencas-motor.mjs foto /tmp/meta.json   (ou vetor)
+//   node ../scripts/licencas-motor.mjs foto /tmp/meta.json   (ou vetor, pagina)
 //
-// Corre-se quando o Cargo.lock do motor muda; testes/foto.test.ts e testes/vetor.test.ts reclamam se ficar para trás.
+// Corre-se quando o Cargo.lock do motor muda; testes/foto.test.ts, testes/vetor.test.ts e testes/pagina.test.ts reclamam se ficar para trás.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,9 +37,20 @@ const MOTORES = {
     // Os ícones da barra que não são do Lucide (scripts/vetor-ferramentas.py).
     icones: [["Carbon (ícones da barra de ferramentas)", "carbon/LICENSE"], ["Phosphor (ícones da barra de ferramentas)", "phosphor/LICENSE"]],
   },
+  pagina: {
+    raiz: "designcraft-engine", en: "the page-layout engine of HN Estúdio's Page module", pt: "o motor de paginação do módulo Página do HN Estúdio",
+    leva: [
+      ["Avisos do motor, com os padrões de partir palavras", "NOTICE"],
+      ["Origem das letras, dos padrões, do perfil de cor e dos ícones", "ASSETS.md"],
+      ["Inter (letra)", "assets/fonts/OFL-Inter.txt"],
+      ["JetBrains Mono (letra)", "assets/fonts/OFL-JetBrainsMono.txt"],
+      ["Source Sans 3 (letra)", "assets/fonts/OFL-SourceSans3.txt"],
+      ["Source Serif 4 (letra)", "assets/fonts/OFL-SourceSerif4.txt"],
+    ],
+  },
 };
 const este = MOTORES[qual];
-if (!este) throw new Error("diz qual é o motor: foto ou vetor");
+if (!este) throw new Error("diz qual é o motor: foto, vetor ou pagina");
 const aqui = join(dirname(fileURLToPath(import.meta.url)), `../motor-${qual}`);
 const m = JSON.parse(readFileSync(process.argv[3], "utf8"));
 const pacotes = new Map(m.packages.map((p) => [p.id, p]));

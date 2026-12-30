@@ -20,7 +20,7 @@ env:
   IDENTIFICADOR: ${{ github.ref != 'refs/heads/main' && 'com.hnhitnails.estudio.ensaio' || 'com.hnhitnails.estudio' }}
 
 jobs:
-  # Os motores da Foto e do Vetor são código de terceiros: compilam-se à parte, sem segredos nem a credencial do repositório,
+  # Os motores da Foto, do Vetor e da Página são código de terceiros: compilam-se à parte, sem segredos nem a credencial do repositório,
   # na revisão e com as dependências fixas. Demoram perto de meia hora cada um, por isso guarda-se o programa já compilado e
   # testado enquanto a pasta do motor e a motor-comum/ não mudarem. As peças da compilação não se guardam: empurravam para
   # fora a cache do editor.
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        motor: [foto, vetor]
+        motor: [foto, vetor, pagina]
     runs-on: windows-latest
     timeout-minutes: 120
     permissions:
@@ -94,13 +94,13 @@ jobs:
       - name: ONNX Runtime e DirectML para o instalador (camadas)
         shell: pwsh
         run: ./scripts/camadas-windows.ps1
-      - name: Os motores da Foto e do Vetor
+      - name: Os motores da Foto, do Vetor e da Página
         uses: actions/download-artifact@v4
         with:
           pattern: motor-*
           merge-multiple: true
           path: src-tauri/binaries
-      - run: for m in foto vetor; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
+      - run: for m in foto vetor pagina; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
         shell: bash
       # A Envato vem em todos os instaladores; quem a vê decide-o o Hub (docs/hub.md, «Envato no editor»).
       - run: npx tauri build ${{ env.CONFIG }}
@@ -188,6 +188,21 @@ jobs:
           HN_APP: ${{ github.workspace }}\src-tauri\target\release\${{ env.EXECUTAVEL }}.exe
           HN_IDENTIFICADOR: ${{ env.IDENTIFICADOR }}
         run: node modelos.mjs
+      - name: Testes · a Página, no editor instalado, com o rato
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        shell: pwsh
+        working-directory: e2e
+        env:
+          HN_IDENTIFICADOR: ${{ env.IDENTIFICADOR }}
+        run: |
+          $instalador = Get-ChildItem ../src-tauri/target/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          $p = Start-Process $instalador.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "o instalador saiu com $($p.ExitCode)" }
+          $app = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 2 -Filter "$env:EXECUTAVEL.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "não encontrei o $env:EXECUTAVEL.exe depois de instalar" }
+          $env:HN_APP = $app.FullName
+          node pagina.mjs
       - name: Testes · subir as capturas
         if: always()
         uses: actions/upload-artifact@v4
@@ -288,18 +303,19 @@ jobs:
           ./scripts/ffmpeg-windows.ps1
           ./scripts/whisper-windows.ps1
           ./scripts/camadas-windows.ps1
-      - name: Os motores da Foto e do Vetor
+      - name: Os motores da Foto, do Vetor e da Página
         uses: actions/download-artifact@v4
         with:
           pattern: motor-*
           merge-multiple: true
           path: src-tauri/binaries
-      - run: for m in foto vetor; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
+      - run: for m in foto vetor pagina; do mv src-tauri/binaries/hn-$m.exe src-tauri/binaries/hn-$m-x86_64-pc-windows-msvc.exe; done
         shell: bash
       - name: Testes do Rust
         shell: pwsh
         env:
           HN_HN_FOTO: ${{ github.workspace }}\src-tauri\binaries\hn-foto-x86_64-pc-windows-msvc.exe
           HN_HN_VETOR: ${{ github.workspace }}\src-tauri\binaries\hn-vetor-x86_64-pc-windows-msvc.exe
+          HN_HN_PAGINA: ${{ github.workspace }}\src-tauri\binaries\hn-pagina-x86_64-pc-windows-msvc.exe
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/testes-rust-windows.ps1

@@ -6,6 +6,7 @@ import { daFoto } from "./textos-foto.ts";
 import { daBiblioteca } from "./textos-biblioteca.ts"; // Biblioteca
 import { dasMarcas } from "./textos-marcas.ts"; // Marcas
 import { dosModelos } from "./textos-modelos.ts";
+import { daPagina } from "./textos-pagina.ts";
 import { VETOR } from "./vetor.gerado.ts";
 
 /** Uma coluna da tabela dos textos do Vetor, que vêm com as cinco línguas lado a lado. */
@@ -13,6 +14,7 @@ const doVetor = (i: 0 | 1 | 2 | 3 | 4) => Object.fromEntries(Object.entries(VETO
 
 export const PT = {
   ...doVetor(0),
+  ...daPagina(0),
   ...dasMarcas(0),
   ...daBiblioteca(0),
   ...dosModelos(0),
@@ -333,6 +335,7 @@ export type Textos = Record<Chave, string>;
 
 const EN: Textos = {
   ...doVetor(1),
+  ...daPagina(1),
   ...dasMarcas(1),
   ...daBiblioteca(1),
   ...dosModelos(1),
@@ -644,6 +647,7 @@ const EN: Textos = {
 
 const FR: Textos = {
   ...doVetor(2),
+  ...daPagina(2),
   ...dasMarcas(2),
   ...daBiblioteca(2),
   ...dosModelos(2),
@@ -955,6 +959,7 @@ const FR: Textos = {
 
 const IT: Textos = {
   ...doVetor(3),
+  ...daPagina(3),
   ...dasMarcas(3),
   ...daBiblioteca(3),
   ...dosModelos(3),
@@ -1266,6 +1271,7 @@ const IT: Textos = {
 
 const ES: Textos = {
   ...doVetor(4),
+  ...daPagina(4),
   ...dasMarcas(4),
   ...daBiblioteca(4),
   ...dosModelos(4),
