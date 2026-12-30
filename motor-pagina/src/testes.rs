@@ -564,6 +564,16 @@ fn uma_cor_em_uso_nao_se_apaga() {
     assert_eq!(apagar("Azul"), Err("cor_em_uso".into()));
     assert_eq!(apagar("Verde"), Err("cor_em_uso".into()));
     assert_eq!(apagar("Livre"), Ok(()));
+    // Dizendo por qual se troca, apaga-se, e desfaz-se num passo só.
+    fazer(&mut m, "swatch.delete", json!({"name": "Azul", "por": "Verde"}));
+    let cor = |m: &Motor| doc(m).spread(SpreadRef::Doc(0)).unwrap().items[0].fill.swatch.clone();
+    assert_eq!((cor(&m), doc(&m).swatch("Azul").is_some()), ("Verde".into(), false));
+    fazer(&mut m, "edit.undo", json!({}));
+    assert_eq!((cor(&m), doc(&m).swatch("Azul").is_some()), ("Azul".into(), true));
+    // Um degradê guarda a cor que mostra: não prende a amostra.
+    fazer(&mut m, "swatch.create", json!({"name": "Rosa", "color": "#e8604c"}));
+    fazer(&mut m, "swatch.create", json!({"name": "D", "gradient": {"stops": [{"location": 0, "swatch": "Rosa"}, {"location": 100, "swatch": "[Black]"}]}}));
+    fazer(&mut m, "swatch.delete", json!({"name": "Rosa"}));
 }
 
 #[test]
@@ -586,6 +596,9 @@ fn mudar_varios_de_uma_vez_deixa_a_cada_um_o_que_e_dele() {
     assert_eq!(v, [(json!({"shape": "rounded", "size": 3.0}), "Azul".into()), (json!({"shape": "bevel", "size": 3.0}), "[Black]".into())]);
     fazer(&mut m, "edit.undo", json!({}));
     assert_eq!(ver(&m), antes, "os cantos dos dois desfazem-se num passo só");
+    fazer(&mut m, "edit.redo", json!({}));
+    assert_eq!(ver(&m), v);
+    fazer(&mut m, "edit.undo", json!({}));
     fazer(&mut m, "object.cornerOptions", json!({"shape": "inset"}));
     assert_eq!(ver(&m)[1].0, json!({"shape": "inset", "size": 9.0}));
 }
@@ -602,4 +615,11 @@ fn a_letra_muda_em_todas_as_celulas_escolhidas() {
     let texto = serde_json::to_string(doc(&m)).unwrap();
     assert_eq!(texto.matches("\"size\":31.0").count(), 3, "as três células da linha, e mais nenhuma");
     assert!(m.sessao.active().unwrap().selection.cells.is_some());
+    // Ainda sem nada escrito, o negrito fica para quando se escrever; e volta atrás. A letra de partida já é negrita.
+    let estilo = |m: &mut Motor| pedir(m, json!({"pedido": "estado"}))["texto"]["letra"]["fontStyle"].clone();
+    assert_eq!(estilo(&mut m), "Bold");
+    fazer(&mut m, "type.bold", json!({}));
+    assert_eq!(estilo(&mut m), "Regular");
+    fazer(&mut m, "type.bold", json!({}));
+    assert_eq!(estilo(&mut m), "Bold");
 }

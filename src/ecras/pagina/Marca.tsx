@@ -6,7 +6,7 @@ import { BotaoIc } from "../foto/campos";
 import type { Marcas } from "../vetor/doHub";
 import { ABRE } from "../vetor/Marca";
 import { Escolha, Seccao } from "../vetor/Painel";
-import { CorNova } from "./Cor";
+import { CorNova, EscolherAmostra } from "./Cor";
 import { nomeDe } from "./mensagens";
 import { estaAEscrever, fazer, tentar } from "./trabalho";
 import type { Estado } from "./tipos";
@@ -18,6 +18,14 @@ export function Marca({ estado, marcas, porLogotipo }: { estado: Estado; marcas:
   const { t } = useLingua();
   const [traco, setTraco] = useState(false);
   const [nova, setNova] = useState(false);
+  /** A cor que se quis apagar e está em uso, e a que fica no lugar dela. */
+  const [aTrocar, setATrocar] = useState<{ nome: string; por: string } | null>(null);
+  const apagar = async (name: string) => {
+    const r = await tentar("swatch.delete", { name });
+    if ("feito" in r) return setATrocar(null);
+    if (r.erro.codigo === "cor_em_uso") return setATrocar({ nome: name, por: "[Black]" });
+    void fazer("swatch.delete", { name }); // outro erro: diz-se como os outros
+  };
   const { marca } = marcas;
   const lida = marca.tipo === "lida" ? marca.marca : null;
   const cores = lida ? coresDeDestaque(lida) : [];
@@ -45,10 +53,20 @@ export function Marca({ estado, marcas, porLogotipo }: { estado: Estado; marcas:
       </Seccao>
       <Seccao id="pg.amostras" nome={t("vt.p.amostras")} accao={<BotaoIc n="mais" nome={t("pg.cor_nova")} aria-expanded={nova} onClick={() => setNova(!nova)} />}>
         {nova && <CorNova estado={estado} feita={() => setNova(false)} />}
+        {aTrocar && estado.amostras.some((a) => a.nome === aTrocar.nome) && (
+          <div role="alert" data-trocar-cor>
+            <p className="sem-espaco">{t("pg.erro.cor_em_uso", { detalhe: aTrocar.nome })}</p>
+            <EscolherAmostra nome={t("pg.trocar_por")} valor={aTrocar.por} estado={{ ...estado, amostras: estado.amostras.filter((a) => a.nome !== aTrocar.nome && a.nome !== "[None]") }} onMudar={(por) => setATrocar({ ...aTrocar, por })} />
+            <div className="pagina-botoes">
+              <button type="button" className="botao botao-secundario" onClick={() => { void fazer("swatch.delete", { name: aTrocar.nome, por: aTrocar.por }); setATrocar(null); }}>{t("pg.trocar_e_apagar")}</button>
+              <button type="button" className="botao botao-secundario" onClick={() => setATrocar(null)}>{t("f.cancelar")}</button>
+            </div>
+          </div>
+        )}
         <ul className="vetor-lista pagina-estilos">{estado.amostras.map((a) => (
           <li key={a.nome}>
             <button type="button" disabled={!serve} onClick={() => pintar(a.nome, traco)}><span className={`vetor-quadrado ${a.nome !== "[None]" && a.hex ? "" : "vetor-sem-cor"}`} style={{ background: a.hex ?? undefined }} /><span className="cresce">{nomeDe(t, a.nome)}</span></button>
-            {!a.nome.startsWith("[") && <BotaoIc n="lixo" nome={`${t("vt.x.apagar")}: ${a.nome}`} onClick={() => void fazer("swatch.delete", { name: a.nome })} />}
+            {!a.nome.startsWith("[") && <BotaoIc n="lixo" nome={`${t("vt.x.apagar")}: ${a.nome}`} onClick={() => void apagar(a.nome)} />}
           </li>
         ))}</ul>
       </Seccao>

@@ -513,11 +513,16 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       "Escolher a linha e juntar as células": async () => { await menu("Tabela", "Seleccionar", "Linha"); await botao("Juntar células"); assert.equal((await estado()).erro, null); await botao("Separar células"); assert.equal((await estado()).erro, null); },
     },
     marca: {
-      "Uma cor em uso não se apaga; sem uso, apaga-se": async () => {
-        await c.js(() => window.__hnTeste.paginaFazer("swatch.create", { name: "Coral", color: "#e8604c" })); await caixaDeForma(); await c.js(() => window.__hnTeste.paginaFazer("object.fill", { swatch: "Coral" }));
-        await separador("marca"); const ha = async () => (await estado()).amostras.some((a) => a.nome === "Coral");
-        await clicar("button", "Apagar: Coral"); await ate(async () => (await estado()).erro?.codigo === "cor_em_uso", "deixou apagar uma cor em uso"); await c.tirar("pagina-cor-em-uso.png"); assert.equal(await ha(), true);
-        await c.js(() => window.__hnTeste.paginaFazer("object.fill", { swatch: "[Black]" })); await clicar("button", "Apagar: Coral"); await ate(async () => !(await ha()), "não apagou a cor sem uso");
+      "Apagar uma cor: sem uso vai-se logo, em uso pergunta por qual se troca": async () => {
+        const criar = async (nome, cor) => { await c.js((nome, cor) => window.__hnTeste.paginaFazer("swatch.create", { name: nome, color: cor }), nome, cor); await feito(); };
+        const ha = async (n) => (await estado()).amostras.some((a) => a.nome === n);
+        await criar("Coral", "#e8604c"); await criar("Areia", "#d8c8a0"); await caixaDeForma(); await c.js(() => window.__hnTeste.paginaFazer("object.fill", { swatch: "Coral" })); await feito();
+        await separador("marca"); await clicar("button", "Apagar: Coral"); await ate(() => onde("[data-trocar-cor]"), "não perguntou por qual se troca");
+        await c.tirar("pagina-cor-em-uso.png"); assert.equal(await ha("Coral"), true); assert.equal((await estado()).objecto.cheio.swatch, "Coral");
+        await escolher("Trocar por", "Areia", "[data-trocar-cor]"); await botao("Trocar e apagar"); await feito();
+        assert.equal(await ha("Coral"), false); assert.equal((await estado()).objecto.cheio.swatch, "Areia");
+        await botao("Desfazer"); assert.equal((await estado()).objecto.cheio.swatch, "Coral");
+        await criar("Livre", "#112233"); await clicar("button", "Apagar: Livre"); await ate(async () => !(await ha("Livre")), "não apagou a cor sem uso");
         await c.tecla("Delete"); await feito();
       },
       ...(c.hub && {
@@ -541,9 +546,13 @@ export async function testar(c, { so = [], aoAcabar = () => {} } = {}) {
       },
       "O que se copiou noutro módulo avisa, e não escreve o nome dele": async () => {
         await ferramenta("selection"); await c.tecla("Control+Shift+A"); await feito(); const antes = await quantos();
-        await c.tecla("Control+Shift+A"); await c.porNaArea("HN Estúdio Vetor"); await c.tecla("Control+V");
+        await c.tecla("Control+Shift+A"); await c.porNaArea("\u2063HN Estúdio Vetor"); await c.tecla("Control+V");
         await ate(() => c.js(() => document.body.innerText.includes("O que se copiou noutro módulo não se cola aqui")), "não avisou");
         assert.equal(await quantos(), antes);
+      },
+      "O nome da casa, copiado de um texto, cola-se como texto": async () => {
+        await caixaDeTexto("Da "); await c.porNaArea("HN Estúdio"); await c.tecla("Control+V");
+        await ate(async () => (await estado()) && (await achar("Da HN Estúdio")).length === 1, "não se colou");
       },
       "Texto para outro programa": async () => {
         await caixaDeTexto("Acção de formação à tarde"); await c.tecla("Control+A"); await feito(); await c.tecla("Control+C"); await feito();

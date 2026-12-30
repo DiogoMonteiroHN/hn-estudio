@@ -259,25 +259,54 @@ impl Motor {
         if self.para_o_que_vier(id, parametros) {
             return self.quadro(Value::Null);
         }
-        if id == "swatch.delete" {
-            self.cor_livre(parametros)?;
-        }
-        let r = if id == "object.cornerOptions" { self.cantos(parametros)? } else { self.executar(id, parametros)? };
+        let r = match id {
+            "swatch.delete" => self.apagar_cor(parametros)?,
+            "object.cornerOptions" => self.cantos(parametros)?,
+            _ if self.sessao.active().is_some_and(|s| s.selection.cells.is_some()) => self.nas_celulas(id, parametros)?,
+            _ => self.executar(id, parametros)?,
+        };
         if id == "edit.selectAll" {
             self.so_da_folha(parametros);
         }
         self.quadro(r)
     }
 
-    /// Uma cor em uso não se apaga: o motor tirava-a da lista e o que a usava deixava de se ver, sem ninguém dar por isso.
-    fn cor_livre(&self, p: &Value) -> Result<(), Erro> {
+    /// Várias alterações que se desfazem num passo só. Se uma falhar, fica tudo como estava.
+    fn num_passo<T>(&mut self, nome: &str, f: impl FnOnce(&mut Self) -> Result<T, Erro>) -> Result<T, Erro> {
+        self.sessao.begin_interaction(nome)?;
+        let r = f(self);
+        match r {
+            Ok(_) => self.sessao.commit_interaction()?,
+            Err(_) => self.sessao.cancel_interaction(),
+        }
+        r
+    }
+
+    /// Uma cor em uso não se apaga sem dizer por qual se troca (`por`), como no InDesign: o motor tirava-a da lista e o que
+    /// a usava deixava de se ver, sem ninguém dar por isso.
+    fn apagar_cor(&mut self, p: &Value) -> Result<Value, Erro> {
         const NOVO: &str = "hn-estudio:cor-que-se-quer-apagar";
-        let Some(doc) = self.sessao.active().map(|s| &s.doc) else { return Ok(()) };
-        let nomes = p["names"].as_array().into_iter().flatten().chain([&p["name"]]).filter_map(Value::as_str);
-        for nome in nomes {
-            // O motor sabe seguir uma cor por todo o documento quando ela muda de nome: se o nome novo não aparece, ninguém a usa.
+        let nome = texto(p, "name")?.to_string();
+        let so_a_cor = json!({"name": nome});
+        if let Some(por) = p["por"].as_str() {
+            if por == nome || self.sessao.active().is_none_or(|s| s.doc.swatch(por).is_none()) {
+                return Err(Erro::novo("pedido_invalido", por));
+            }
+            return self.num_passo("Delete Swatch", |m| {
+                m.sessao.edit(|d, _| {
+                    d.forget_gradient_stop_swatch(&nome);
+                    d.rename_swatch_refs(&nome, por);
+                    Ok(())
+                })?;
+                m.executar("swatch.delete", &so_a_cor)
+            });
+        }
+        if let Some(doc) = self.sessao.active().map(|s| &s.doc) {
+            // O motor sabe seguir uma cor por todo o documento quando ela muda de nome: se o novo não aparece, ninguém a usa.
             let mut outro = Document::clone(doc);
-            outro.rename_swatch_refs(nome, NOVO);
+            // As paragens dos degradês guardam a cor que mostram quando a amostra se apaga.
+            outro.forget_gradient_stop_swatch(&nome);
+            outro.rename_swatch_refs(&nome, NOVO);
             // A cor com que nasce o próximo objecto, os grupos e as tintas não são coisas que se vejam.
             outro.settings.new_object = doc.settings.new_object.clone();
             outro.color_groups = doc.color_groups.clone();
@@ -286,31 +315,54 @@ impl Motor {
                 return Err(Erro::novo("cor_em_uso", nome));
             }
         }
-        Ok(())
+        self.executar("swatch.delete", &so_a_cor)
+    }
+
+    /// Um comando com células escolhidas. O negrito e o itálico do motor só pegam em letras que já lá estão: numa linha de
+    /// títulos ainda vazia muda-se a letra das células, para quando se escrever. O que nem assim pega, diz-se.
+    fn nas_celulas(&mut self, id: &str, p: &Value) -> Result<Value, Erro> {
+        let antes = self.sessao.active().map(|s| s.doc.clone());
+        let r = self.executar(id, p);
+        let mudou = self.sessao.active().map(|s| &s.doc) != antes.as_ref();
+        if mudou || !matches!(id, "type.bold" | "type.italic" | "style.character.apply") {
+            return r;
+        }
+        if id != "style.character.apply" {
+            let letra = self.estado()?["texto"]["letra"].clone();
+            let (familia, estilo) = (letra["fontFamily"].as_str().unwrap_or_default(), letra["fontStyle"].as_str().unwrap_or_default());
+            let db = designcraft_fonts::FontDb::global();
+            let (peso, inclinada) = db.traits_of(familia, estilo);
+            let negrito = id == "type.bold";
+            let ligar = p["on"].as_bool().unwrap_or(if negrito { peso < 650.0 } else { !inclinada });
+            let (b, i) = if negrito { (Some(ligar), None) } else { (None, Some(ligar)) };
+            if let Some(novo) = db.linked_style(familia, estilo, b, i).filter(|n| n != estilo) {
+                return self.executar("type.char", &json!({"attrs": {"fontStyle": novo}}));
+            }
+        }
+        Err(Erro::novo("celulas_vazias", ""))
     }
 
     /// Muda a forma ou o tamanho dos cantos sem mexer no resto: cada canto de cada objecto fica com o que já tinha.
     fn cantos(&mut self, p: &Value) -> Result<Value, Erro> {
         const TAMANHO: f64 = 11.34; // 4 mm, para uma forma nova num canto sem tamanho
-        let Some((passos, ids)) = self.sessao.active().map(|s| (s.history.undo.len(), s.selection.items.clone())) else { return self.executar("object.cornerOptions", p) };
+        let ids = self.sessao.active().map(|s| s.selection.items.clone()).unwrap_or_default();
         if !p["ids"].is_null() || !p["corners"].is_null() || ids.is_empty() {
             return self.executar("object.cornerOptions", p);
         }
-        let mut r = Value::Null;
-        for id in ids {
-            let Some(it) = self.sessao.active().and_then(|s| s.doc.item(id)) else { continue };
-            let cantos: Vec<Value> = json!(it.corners)["corners"].as_array().into_iter().flatten().map(|c| {
-                let forma = if p["shape"].is_null() { &c["shape"] } else { &p["shape"] };
-                let tamanho = p["size"].as_f64().or(c["size"].as_f64().filter(|t| *t > 0.0)).unwrap_or(TAMANHO);
-                // Um canto direito num objecto que tem outros redondos continua direito quando só se muda o tamanho.
-                if forma == "none" { json!({"shape": "none", "size": c["size"]}) } else { json!({"shape": forma, "size": tamanho}) }
-            }).collect();
-            r = self.executar("object.cornerOptions", &json!({"ids": [id.0], "corners": cantos}))?;
-        }
-        if let Some(s) = self.sessao.active_mut() {
-            s.history.undo.truncate(passos + 1); // um passo só no «Desfazer»
-        }
-        Ok(r)
+        self.num_passo("Corner Options", |m| {
+            let mut r = Value::Null;
+            for id in ids {
+                let Some(it) = m.sessao.active().and_then(|s| s.doc.item(id)) else { continue };
+                let cantos: Vec<Value> = json!(it.corners)["corners"].as_array().into_iter().flatten().map(|c| {
+                    let forma = if p["shape"].is_null() { &c["shape"] } else { &p["shape"] };
+                    let tamanho = p["size"].as_f64().or(c["size"].as_f64().filter(|t| *t > 0.0)).unwrap_or(TAMANHO);
+                    // Um canto direito num objecto que tem outros redondos continua direito quando só se muda o tamanho.
+                    if forma == "none" { json!({"shape": "none", "size": c["size"]}) } else { json!({"shape": forma, "size": tamanho}) }
+                }).collect();
+                r = m.executar("object.cornerOptions", &json!({"ids": [id.0], "corners": cantos}))?;
+            }
+            Ok(r)
+        })
     }
 
     /// «Seleccionar tudo» é tudo o que está na folha que se vê: o motor escolhe o documento inteiro, e apagar a seguir
