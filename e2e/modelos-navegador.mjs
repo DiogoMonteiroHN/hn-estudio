@@ -644,10 +644,13 @@ funcao("o que a Foto escreveu na ficha fica lá, e quando não há maneira de gr
   const depois = pc.ler(t.caminho).dados;
   assert.equal(depois.entrega?.quando, "2026-01-05T10:00:00Z", "perdeu-se a nota da entrega");
   pc.COMANDOS.modelos_gravar = () => { throw { codigo: "outro", detalhe: "disco cheio" }; };
+  // Sem sair do campo: grava-se sozinho, falha, e o primeiro carregar no botão chega.
   await p.getByLabel("Título").fill("Não se grava");
-  await botao(p, "Outras peças").click();
   await ha(p, "Não consegui: disco cheio");
-  await botao(p, "Deixar como estava").click();
+  await botao(p, "Fechar").click();
+  await ha(p, "Por gravar");
+  await p.getByLabel("Título").focus();
+  await botao(p, "Largar a mudança").click();
   await p.waitForFunction(() => document.querySelector(".modelos-campos textarea")?.value === "Depois de entregar");
   await botao(p, "Outras peças").click();
   await p.locator(".modelos-campos").waitFor({ state: "detached" });

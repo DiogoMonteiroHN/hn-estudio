@@ -111,7 +111,7 @@ const MODELOS = {
   "md.v.em_todas": ["Em todas as medidas", "In every size", "Dans tous les formats", "In tutte le misure", "En todas las medidas"],
   "md.v.a_fazer": ["A gravar…", "Saving…", "Enregistrement…", "Salvataggio…", "Guardando…"],
   "md.v.por_gravar": ["Por gravar", "Not saved", "Non enregistré", "Non salvato", "Sin guardar"],
-  "md.v.deixar": ["Deixar como estava", "Leave it as it was", "Laisser comme c’était", "Lasciare com’era", "Dejarlo como estaba"],
+  "md.v.largar": ["Largar a mudança", "Discard the change", "Abandonner la modification", "Scarta la modifica", "Descartar el cambio"],
   "md.v.guardado": ["Guardado", "Saved", "Enregistré", "Salvato", "Guardado"],
   "md.v.outras": ["Outras peças", "Other designs", "Autres pièces", "Altri contenuti", "Otras piezas"],
   "md.v.diferente": ["Está diferente numa das medidas. Se mudares aqui, ficam iguais.", "It differs in one of the sizes. Changing it here makes them the same.", "C’est différent dans un des formats. Le changer ici les rend identiques.", "È diverso in una delle misure. Se lo cambi qui, diventano uguali.", "Está distinto en una de las medidas. Si lo cambias aquí, quedan iguales."],

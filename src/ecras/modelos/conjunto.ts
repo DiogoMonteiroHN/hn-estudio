@@ -130,6 +130,7 @@ async function comEspera<T>(f: () => Promise<T>): Promise<T | null> {
 /** Uma medida que não abre diz porquê no sítio dela, e as outras vêem-se na mesma. */
 export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMotor | null = null): Promise<unknown> {
   const c = conjuntoDe(trabalhos[0]);
+  porDizer = null;
   mudar({ id: c.id, titulo: c.titulo, ferramenta: c.ferramenta, medidas: porOrdem(trabalhos).map((trabalho) => ({ trabalho, aberto: null, imagem: null, avisos: [], erro: null })), erro: null });
   return comEspera(async () => {
     mudar({ erro: falhou });
@@ -146,7 +147,7 @@ export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMot
 }
 /** Volta a ler do disco: depois de se acertar uma medida na Foto ou no Vetor. */
 export async function relerConjunto(id: string): Promise<boolean> {
-  const { erro } = e; // o que não se gravou ao sair daqui ainda está por dizer
+  const erro = porDizer;
   const v = await comEspera(conjuntos);
   const este = v?.find((c) => conjuntoDe(c[0]).id === id);
   if (este) await abrirConjunto(este, erro);
@@ -246,8 +247,11 @@ export const porMandar = new Set<() => void>();
 const falhados = new Map<() => void, () => void>();
 export const naoGravou = (mandar: () => void, repor: () => void) => { falhados.set(mandar, repor); mudar({ porGravar: falhados.size }); };
 export const gravou = (mandar: () => void) => { if (falhados.delete(mandar)) mudar({ porGravar: falhados.size }); };
-/** A saída quando não há maneira de gravar: fica o que está nos ficheiros. */
-export const deixarComoEstava = () => { [...falhados.values()].forEach((f) => f()); falhados.clear(); mudar({ porGravar: 0, erro: null }); };
+/** Falhou depois de se sair do ecrã: diz-se quando se voltar. */
+let porDizer: ErroDoMotor | null = null;
+export const falhouAoSair = () => { porDizer = e.erro; };
+/** A saída quando não há maneira de gravar: os campos voltam ao que está nos ficheiros. */
+export const largarMudancas = () => { [...falhados.values()].forEach((f) => f()); falhados.clear(); mudar({ porGravar: 0, erro: null }); };
 let falhas = 0;
 /**
  * Manda o que falta, o que falhou incluído, e espera que acabe de se gravar: antes de sair, de exportar, de juntar uma medida ou

@@ -243,7 +243,8 @@ async fn alterar(hub: &ClienteDoHub, id: &str, ficheiro: &str, corpo: Value) -> 
     Err(match agora.first() {
         None => Erro::novo("ja_retirado", ""),
         // O Hub gravou e foi só a resposta que se perdeu: está lá tudo o que se pediu, e não só o mesmo ficheiro.
-        Some(l) if ["drive_file_id", "nome", "uso"].iter().all(|c| pedido.get(*c).is_none_or(|v| &l[*c] == v)) => return Ok(()),
+        // Retirar não entra aqui: se a linha ainda se encontra, não foi retirada.
+        Some(l) if pedido.contains_key("nome") && ["drive_file_id", "nome", "uso"].iter().all(|c| pedido.get(*c).is_none_or(|v| &l[*c] == v)) => return Ok(()),
         Some(l) if l["drive_file_id"] != ficheiro => Erro::novo("mudou_no_hub", ""),
         _ => do_hub(frase),
     })
@@ -300,8 +301,9 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         // Uma versão nova de um que a equipa já tem, ou este mesmo, que o Hub já tem e só faltou arrumar aqui: a mesma linha.
         (Some(id), Some(ficheiro)) => {
             let r = alterar(hub, &id, &ficheiro, corpo).await;
-            // Este já lá tinha chegado, e entretanto alguém pôs outro por cima ou o retirou: aqui só falta arrumar.
-            let ja_la_esteve = ficheiro == no_drive.file_id && r.as_ref().is_err_and(|e| ["mudou_no_hub", "ja_retirado"].contains(&e.codigo.as_str()));
+            // Este já lá tinha chegado, e entretanto alguém pôs outro por cima: aqui só falta arrumar. Se o retiraram, fica onde
+            // está: na pasta da equipa ninguém o via.
+            let ja_la_esteve = ficheiro == no_drive.file_id && r.as_ref().is_err_and(|e| e.codigo == "mudou_no_hub");
             if !ja_la_esteve {
                 r?;
             }

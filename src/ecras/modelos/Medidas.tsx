@@ -11,7 +11,7 @@ import { EscolherCor } from "../foto/campos";
 import { IMAGENS } from "../foto/Editor";
 import { MEDIDAS } from "../foto/medidas";
 import { fraseDoAviso, Miniatura, useAbrirNoEditor, useCoresDaMarca, useTextos } from "./comum";
-import { deixarComoEstava, gravou, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
+import { falhouAoSair, gravou, largarMudancas, naoGravou, abrirConjunto, calarErro, conjuntoAgora, conjuntos, exportarTodas, fecharConjunto, juntarMedida, mudarEmTodas, porMandar, relerConjunto, tudoGravado, useConjunto, type MedidaAberta } from "./conjunto";
 import type { Conjunto, IdDaMedida, ParteVista, TrabalhoDoConjunto } from "./tipos";
 import "./modelos.css";
 
@@ -64,9 +64,11 @@ function UmConjunto() {
     <div className="ecra modelos">
       <Cabecalho titulo={e.titulo} sobre={t("md.v.nota")}>
         <span className="mut" role="status">{t(e.aFazer ? "md.v.a_fazer" : e.porGravar ? "md.v.por_gravar" : "md.v.guardado")}</span>
+        {/* Sem tirar o cursor do campo: sair dele mandava gravar outra vez, e o carregar perdia-se. */}
+        {e.porGravar > 0 && <Botao disabled={e.aFazer} onMouseDown={(x) => x.preventDefault()} onClick={() => { setErro(null); largarMudancas(); }}>{t("md.v.largar")}</Botao>}
         <Botao onClick={() => void fecharConjunto()}>{t("md.v.outras")}</Botao>
       </Cabecalho>
-      {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} {e.porGravar > 0 && <Botao disabled={e.aFazer} onClick={() => { setErro(null); deixarComoEstava(); }}>{t("md.v.deixar")}</Botao>} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
+      {falhou && <p className="aviso-erro sem-espaco" role="alert">{dizer(falhou)} <Botao onClick={() => { setErro(null); calarErro(); }}>{t("f.fechar")}</Botao></p>}
       <div className="modelos-corpo ao-contrario">
         <Cartao className="modelos-campos" rotulo={t("md.v.em_todas")}>
           {partes.map((p, n) => {
@@ -129,7 +131,7 @@ function useAoParar<T>(valor: T, onMudar: (v: T) => Promise<boolean>) {
     void mandar.current(p.v).then((certo) => {
       if (porIr.current || ultimo.current !== p) return;
       if (certo) { setVivo(null); gravou(ja); return; }
-      if (saiu.current) return;
+      if (saiu.current) return falhouAoSair();
       porIr.current = p;
       naoGravou(ja, () => { porIr.current = null; setVivo(null); });
     });

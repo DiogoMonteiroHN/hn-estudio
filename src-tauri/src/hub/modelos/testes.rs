@@ -207,6 +207,15 @@ async fn um_que_ja_la_esteve_acaba_de_se_arrumar_mas_uma_falha_do_hub_nunca_pass
     partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap();
     assert!(!m.exists());
     assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "drive7");
+    // Retirado por alguém: não se diz que está partilhado, e o ficheiro fica nos da pessoa.
+    let m = p.modelo("Retirado", "documento", a_meio("drive1"));
+    f.linhas.lock().unwrap()[0]["retirado_em"] = json!("2026-01-01");
+    assert_eq!(partilhar(&hub, None, "s", m.clone(), Some("Curso"), p.equipa()).await.unwrap_err().codigo, "ja_retirado");
+    assert!(m.exists());
+    f.linhas.lock().unwrap()[0]["retirado_em"] = Value::Null;
+    // Retirar com o Hub a falhar não passa por retirado.
+    *f.falha_a_gravar.lock().unwrap() = 1;
+    assert_eq!(alterar(&hub, LINHA, "drive7", json!({ "retirado_em": "2026-01-01" })).await.unwrap_err().codigo, "hub");
     // Uma que nunca lá esteve não passa por cima da de outra pessoa.
     let m = p.modelo("Outro", "documento", a_meio("drive5"));
     assert_eq!(partilhar(&hub, None, "s", m, Some("Curso"), p.equipa()).await.unwrap_err().codigo, "mudou_no_hub");
