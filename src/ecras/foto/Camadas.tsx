@@ -6,24 +6,16 @@ import type { Chave } from "../../lingua/textos";
 import { logosDesenhaveis, type MarcaDoHub } from "../capa/marca";
 import { BotaoIc } from "./campos";
 import { DE_AJUSTE, DE_FILTRO, DE_PREENCHIMENTO, EFEITOS_DA_CAMADA, passosDa, type Accao } from "./accoes";
-import { filtroDe } from "./ajustes";
+import { filtroDe, nomeDoFiltro } from "./ajustes";
 import { efeitoDoTipo } from "./efeitos";
-import { abrirAccao, abrirFiltro, situacao } from "./janelas";
+import { abrirAccao, abrirFiltro, regulavel, situacao } from "./janelas";
 import { Miniatura } from "./Miniatura";
-import { encontrar } from "./geometria";
+import { encontrar, vizinha } from "./geometria";
 import { Ic } from "./icones";
 import type { Camada, Documento, Passo } from "./tipos";
 import { fazer } from "./trabalho";
 
 type Sitio = { id: number; onde: "above" | "below" | "into" };
-
-/** A camada ao lado, no mesmo grupo. `sentido` −1 é para cima. */
-export function vizinha(camadas: Camada[], id: number, sentido: -1 | 1): Camada | null {
-  const i = camadas.findIndex((c) => c.id === id);
-  if (i >= 0) return camadas[i + sentido] ?? null;
-  for (const c of camadas) if (c.filhas && encontrar(c.filhas, id)) return vizinha(c.filhas, id, sentido);
-  return null;
-}
 
 export function Camadas({ doc, marca, porImagem, porLogotipo }: {
   doc: Documento; marca: MarcaDoHub | null; porImagem: () => void; porLogotipo: (id: string, formato: string, nome: string) => void;
@@ -31,7 +23,8 @@ export function Camadas({ doc, marca, porImagem, porLogotipo }: {
   const { t } = useLingua();
   const [menu, setMenu] = useState(false);
   const [alvo, setAlvo] = useState<Sitio | null>(null);
-  const pega = useRef<{ id: number; y: number; mexeu: boolean } | null>(null);
+  /** `parte`: carregou-se na miniatura da imagem ou na da máscara, e é aí que se passa a pintar. */
+  const pega = useRef<{ id: number; y: number; mexeu: boolean; parte: "mask" | "composite" | null } | null>(null);
   const alvoAgora = useRef<Sitio | null>(null);
   const activa = encontrar(doc.camadas, doc.activa);
   const logos = marca ? logosDesenhaveis(marca) : [];
@@ -87,31 +80,33 @@ export function Camadas({ doc, marca, porImagem, porLogotipo }: {
         style={{ paddingLeft: 6 + nivel * 16 + (c.recortada ? 14 : 0) }}
         onPointerDown={(e) => {
           if (e.button !== 0 || (e.target as Element).closest("button")) return;
-          pega.current = { id: c.id, y: e.clientY, mexeu: false };
+          const em = e.target as Element;
+          pega.current = { id: c.id, y: e.clientY, mexeu: false, parte: c.mascara === null || doc.mascaraRapida ? null : em.closest(".foto-camada-mascara") ? "mask" : em.closest(".foto-camada-tipo") ? "composite" : null };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={porCima}
         onPointerUp={(e) => {
           const clique = pega.current && !pega.current.mexeu;
+          const parte = pega.current?.parte;
           largar();
-          if (clique) void fazer({ id: "layer.select", params: { layer: c.id, mode: e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : "replace" } });
+          if (clique) void fazer({ id: "layer.select", params: { layer: c.id, mode: e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : "replace" } }, ...(parte && !e.ctrlKey && !e.metaKey && !e.shiftKey ? [{ id: "channel.target", params: { channel: parte } }] : []));
         }}
         onPointerCancel={() => { pega.current = alvoAgora.current = null; setAlvo(null); }}
         onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && void fazer({ id: "layer.select", params: { layer: c.id } })}
       >
-        <BotaoIc n={c.visivel ? "olho" : "olho_fechado"} nome={t(c.visivel ? "f.esconder" : "f.mostrar", { nome: c.nome })} onClick={() => void fazer({ id: "layer.setProps", params: { layer: c.id, visible: !c.visivel } })} />
+        <BotaoIc n={c.visivel ? "olho" : "olho_fechado"} nome={t(c.visivel ? "f.esconder" : "f.mostrar", { nome: c.nome || t("f.tipo.texto") })} onClick={() => void fazer({ id: "layer.setProps", params: { layer: c.id, visible: !c.visivel } })} />
         <span className="foto-camada-tipo" style={c.tipo === "cor" && c.cor ? { background: c.cor } : undefined} title={t(`f.tipo.${c.tipo}`)}>
           {["pixeis", "objecto", "forma"].includes(c.tipo) || c.preenchimento ? <Miniatura camada={c.id} versao={versao(c)} /> : !(c.tipo === "cor" && c.cor) && <Ic n={c.tipo} tamanho={16} />}
         </span>
-        <span className="foto-camada-nome">{c.nome}</span>
+        <span className="foto-camada-nome">{c.nome || t("f.tipo.texto")}</span>
         {c.mascara !== null && <span className={`foto-camada-mascara ${doc.alvoMascara && c.id === doc.activa ? "alvo" : ""}`} title={t("f.mascara")}><Miniatura camada={c.id} mascara versao={`${versao(c)}|${c.mascara}`} apagada={!c.mascara} /></span>}
         {c.trancada && <Ic n="cadeado" tamanho={14} />}
       </div>
       {(c.efeitos || !!c.filtros?.length) && (
         <ul className="foto-extras" style={{ paddingLeft: 30 + nivel * 16 }}>
           {c.filtros?.map((f, i) => {
-            const nome = t(filtroDe(f.command)?.nome ?? "f.tipo.filtro");
-            return extra(`f${i}`, nome, f.visible, [{ id: "layer.smartFilter.setVisible", params: { layer: c.id, index: i, visible: !f.visible } }], filtroDe(f.command)?.campos.length ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirFiltro(c.id, i, f.command, f.params)) : null, { id: "layer.smartFilter.delete", params: { layer: c.id, index: i } });
+            const nome = t(nomeDoFiltro(f.command));
+            return extra(`f${i}`, nome, f.visible, [{ id: "layer.smartFilter.setVisible", params: { layer: c.id, index: i, visible: !f.visible } }], (filtroDe(f.command)?.campos.length || regulavel(f.command)) ? () => void fazer({ id: "layer.select", params: { layer: c.id } }).then(() => abrirFiltro(c.id, i, f.command, f.params)) : null, { id: "layer.smartFilter.delete", params: { layer: c.id, index: i } });
           }).reverse()}
           {c.efeitos?.lista.map((e, i) => {
             const [tipo, dados] = Object.entries(e)[0];
@@ -170,4 +165,4 @@ function abrirEfeitos(qual: string) {
   abrirAccao(EFEITOS_DA_CAMADA, { ...EFEITOS_DA_CAMADA.parte!(st), abrir: qual });
 }
 
-export const duplicar = (c: Camada, t: (chave: Chave, v?: Record<string, string>) => string) => fazer({ id: "layer.duplicate", params: { layer: c.id, name: t("f.copia_de", { nome: c.nome }) } });
+export const duplicar = (c: Camada, t: (chave: Chave, v?: Record<string, string>) => string) => fazer({ id: "layer.duplicate", params: { layer: c.id, name: t("f.copia_de", { nome: c.nome || t("f.tipo.texto") }) } });

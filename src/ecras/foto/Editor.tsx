@@ -10,7 +10,7 @@ import { Botao } from "../base/componentes";
 import { useNavegacao } from "../base/navegacao";
 import { coresDeDestaque, useMarcaDaPeca } from "../capa/marca";
 import { useSessaoDoHub } from "../inicio/hub";
-import { accaoDaTecla, escreverTecla, type Accao } from "./accoes";
+import { seFosseImagem, accaoDaTecla, escreverTecla, type Accao } from "./accoes";
 import { BotaoIc } from "./campos";
 import { Camadas, duplicar } from "./Camadas";
 import { Avisos, EntregaFalhada, Entregar, Exportar } from "./Dialogos";
@@ -31,6 +31,7 @@ import { Amostras, Caminhos, Canais, Historico } from "./Paineis";
 import { Painel } from "./Painel";
 import { Histograma } from "./Quadros";
 import { Tela, type ComandosDaTela } from "./Tela";
+import { sairDaMascara } from "./passos";
 import { calarAvisos, calarErro, colocar, colocarBytes, desfazer, emCurso, fazer, fotoAgora, guardarJa, novoGesto, previa, reabrir, refazer, sair, useFoto } from "./trabalho";
 import "./foto.css";
 
@@ -117,14 +118,15 @@ function Aberto() {
     return () => void sair(); // sair do ecrã grava já
   }, []);
   useEffect(() => {
-    if (!dica) return;
-    const r = setTimeout(() => setDica(null), 5000);
+    if (!dica) return void (aSeguir.current = null);
+    // As que trazem um botão ficam mais tempo: há que ler e decidir.
+    const r = setTimeout(() => setDica(null), dica.startsWith("f.so_pixeis") || dica === "f.fora_da_mascara" ? 12000 : 5000);
     return () => clearTimeout(r);
   }, [dica]);
 
   // Outro trabalho, ou a medida que mudou com um desfazer: o que estava a meio já não é desta imagem.
   useEffect(() => { arrumarMesa(); setNota(null); }, [doc.abertura, doc.largura, doc.altura]);
-  useEffect(() => setDica(null), [ferramenta]);
+  useEffect(() => setDica(null), [ferramenta, doc.activa]);
 
   const porImagem = async () => {
     const c = await open({ multiple: true, filters: [{ name: t("f.imagens"), extensions: IMAGENS }] });
@@ -140,7 +142,11 @@ function Aberto() {
 
   /** O que os menus e as teclas mandam: o que é do ecrã faz-se aqui, o resto vai para o motor ou abre a janela dele. */
   const executar = (x: Accao) => {
-    if (mesaAgora().accao || (x.pode && !x.pode(situacao()))) return;
+    if (mesaAgora().accao) return;
+    setDica(null); // o recado era da acção anterior
+    // Numa imagem importada, num texto ou numa forma: diz o que falta, e o botão do recado passa-a e continua.
+    if (seFosseImagem(x, situacao())) { aSeguir.current = x; return setDica(activa?.tipo === "objecto" ? "f.so_pixeis.imagem" : "f.so_pixeis"); }
+    if (x.pode && !x.pode(situacao())) return;
     // O recorte ou a transformação a meio fecham-se primeiro; recusados, fica tudo como está. Só depois se olha para a imagem.
     if (haPorAplicar() && !SO_DE_VER.includes(x.id)) return void aplicar().then(() => setTimeout(() => !haPorAplicar() && executarAgora.current(x)));
     const m = mesaAgora();
@@ -152,7 +158,17 @@ function Aberto() {
     };
     if (x.doEcra) return void doEcra[x.id]();
     if (["edit.copy", "edit.copyMerged", "edit.cut"].includes(x.id)) return copiarCom(x.id);
-    abrirAccao(x);
+    abrirAccao(x, undefined, setDica);
+  };
+  /** O que se mandou fazer e espera que a camada passe a imagem. */
+  const aSeguir = useRef<Accao | null>(null);
+  /** O recado veio de um gesto na imagem: o que se pediu antes num menu já não conta. */
+  const avisarDaTela = (d: Chave) => { aSeguir.current = null; setDica(d); };
+  const passarAImagem = async (layer: number) => {
+    const x = aSeguir.current;
+    setDica(null);
+    calarErro();
+    if ((await fazer({ id: "layer.rasterize.layer", params: { layer } })) && x) setTimeout(() => executarAgora.current(x));
   };
   const executarAgora = useRef(executar);
   executarAgora.current = executar;
@@ -336,12 +352,14 @@ function Aberto() {
       <div className="foto-meio-ecra">
         <Tela
           doc={doc} zona={zona && story && !mesa.recorte} degrade={degradeDe(valoresDe("gradiente").degrade)} nota={nota} mudarNota={setNota}
-          aoEscolherTexto={() => { setEmCima("propriedades"); setFoco((n) => n + 1); }} comandos={comandos} aoMudarZoom={setZoom} avisar={setDica}
+          aoEscolherTexto={() => { setEmCima("propriedades"); setFoco((n) => n + 1); }} comandos={comandos} aoMudarZoom={setZoom} avisar={avisarDaTela}
         />
         <div className="foto-recados">
           {janela !== "entregar" && <EntregaFalhada />}
-          {foto.erro && <div className="aviso-erro foto-recado" role="alert"><span className="cresce">{fraseDoErro(t, foto.erro)}</span><BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarErro} /></div>}
-          {dica && <div className="foto-recado" role="status"><span className="cresce">{t(dica)}</span>{dica === "f.so_pixeis" && activa && <Botao onClick={() => { setDica(null); void fazer({ id: "layer.rasterize.layer", params: { layer: activa.id } }); }}>{t("f.passar_a_imagem")}</Botao>}</div>}
+          {foto.erro && <div className="aviso-erro foto-recado" role="alert"><span className="cresce">{fraseDoErro(t, foto.erro)}</span>{foto.erro.codigo === "precisa_de_pixeis" && activa && ["objecto", "texto", "forma", "cor"].includes(activa.tipo) && !comJanela && <Botao onClick={() => void passarAImagem(activa.id)}>{t(activa.tipo === "objecto" ? "f.retocar_imagem" : "f.passar_a_imagem")}</Botao>}
+            {foto.erro.codigo === "na_mascara" && (doc.mascaraRapida || doc.alvoMascara) && <Botao onClick={() => { calarErro(); void fazer(sairDaMascara(doc)); }}>{t("f.sair_da_mascara")}</Botao>}<BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarErro} /></div>}
+          {dica && <div className="foto-recado" role="status"><span className="cresce">{t(dica)}</span>{dica.startsWith("f.so_pixeis") && activa && <Botao onClick={() => void passarAImagem(activa.id)}>{t(activa.tipo === "objecto" ? "f.retocar_imagem" : "f.passar_a_imagem")}</Botao>}
+            {dica === "f.fora_da_mascara" && <Botao onClick={() => { setDica(null); void fazer(sairDaMascara(doc)); }}>{t("f.sair_da_mascara")}</Botao>}</div>}
           {avisos.length > 0 && <div className="foto-recado foto-recado-avisos"><Avisos titulo={t("f.avisos.abrir")} frases={avisos} /><BotaoIc n="fechar" nome={t("f.fechar")} onClick={calarAvisos} /></div>}
         </div>
         {foto.aTrabalhar && <Demora />}

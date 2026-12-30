@@ -96,6 +96,8 @@ export const motor = {
   miniatura: (camada: number, lado: number, mascara = false) => pixeis({ pedido: "miniatura", camada, lado, mascara }),
   /** Quatro vezes 256 contagens: vermelho, verde, azul e luminosidade. */
   histograma: () => pedir<number[][]>({ pedido: "histograma" }),
+  /** Dos comandos dados, os que agora não correm. */
+  apagados: (ids: string[]) => pedir<string[]>({ pedido: "apagados", ids }),
   consultar: <T>(id: string, params: Record<string, unknown> = {}) => pedir<T>({ pedido: "consultar", id, params }),
   /** Salta para um passo do histórico: 0 é o documento como se abriu. */
   irPara: (passo: number) => pedir<Resposta>({ pedido: "ir_para", passo }),

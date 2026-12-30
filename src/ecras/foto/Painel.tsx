@@ -1,6 +1,8 @@
 // O que se regula na camada escolhida: opacidade, mistura e máscara em todas; e o que é próprio de cada tipo.
 import { useEffect, useRef, useState } from "react";
 import { useLingua } from "../../lingua/lingua";
+import { encontrar } from "./geometria";
+import { PINTAR_NA_MASCARA } from "./passos";
 import { Botao } from "../base/componentes";
 import type { CorDaMarca } from "../capa/marca";
 import { Barra, BotaoIc, EscolherCor } from "./campos";
@@ -11,7 +13,7 @@ import { Campos, valoresDosCampos, type Campo, type Valores } from "./campos-das
 import { Quadros } from "./Quadros";
 import type { Camada, Documento, TextoDaCamada } from "./tipos";
 import { motor } from "./motor";
-import { emCurso, esperarPrevia, fazer, previa } from "./trabalho";
+import { emCurso, esperarPrevia, fazer, fotoAgora, novoGesto, previa } from "./trabalho";
 
 const TRANCAS = [["transparency", "transparencia", "f.tk.transparencia"], ["pixels", "pixeis", "f.tk.pixeis"], ["position", "posicao", "f.tk.posicao"], ["all", "tudo", "f.tk.tudo"]] as const;
 const ESTILOS_DO_DEGRADE: [string, Chave][] = [["linear", "f.op.deg.linear"], ["radial", "f.op.deg.radial"], ["angle", "f.op.deg.angular"], ["reflected", "f.op.deg.reflectido"], ["diamond", "f.op.deg.losango"]];
@@ -85,7 +87,7 @@ export function Painel({ camada: c, doc, fontes, daMarca, focoNoTexto, aoFocar }
         <div className="foto-linha foto-mascara">
           <span className="cresce">{t("f.mascara")}</span>
           {c.mascara === null ? (
-            <Botao onClick={() => void fazer({ id: doc.seleccao ? "layer.layerMask.revealSelection" : "layer.layerMask.revealAll", params: { layer } })}>{t(doc.seleccao ? "f.mascara.da_seleccao" : "f.mascara.criar")}</Botao>
+            <Botao onClick={() => void fazer({ id: doc.seleccao ? "layer.layerMask.revealSelection" : "layer.layerMask.revealAll", params: { layer } }, PINTAR_NA_MASCARA)}>{t(doc.seleccao ? "f.mascara.da_seleccao" : "f.mascara.criar")}</Botao>
           ) : (
             <>
               <Botao aria-pressed={doc.alvoMascara} title={t("f.mascara.pintar.sobre")} onClick={() => void fazer({ id: "channel.target", params: { channel: doc.alvoMascara ? "composite" : "mask" } })}>{t("f.mascara.pintar")}</Botao>
@@ -150,6 +152,18 @@ function Nome({ camada, mudar }: { camada: Camada; mudar: (nome: string) => void
   return <input className="foto-nome" aria-label={t("f.nome")} value={v} maxLength={120} onChange={(e) => setV(e.target.value)} onBlur={gravar} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
 }
 
+/** Aumenta a caixa para baixo até caber tudo, num passo só do histórico. */
+async function crescerCaixa(layer: number) {
+  const chave = novoGesto("caixa");
+  for (let i = 0; i < 12; i++) {
+    const x = encontrar(fotoAgora().doc?.camadas ?? [], layer)?.texto;
+    const caixa = (x?.caixa as { Box?: { x: number; y: number; width: number; height: number } } | undefined)?.Box;
+    if (!x || x.cabe || !caixa) return;
+    await previa(chave, [{ id: "type.edit", params: { layer, box: [caixa.x, caixa.y, caixa.width, caixa.height + Math.max(caixa.height * 0.25, x.tamanho * 1.2)], transform: x.matriz } }]);
+    await esperarPrevia();
+  }
+}
+
 const PESOS = [400, 500, 600, 700, 800, 900];
 function Texto({ layer, texto: x, fontes, daMarca, foco, aoFocar }: { layer: number; texto: TextoDaCamada; fontes: string[]; daMarca: CorDaMarca[]; foco: number; aoFocar: () => void }) {
   const { t } = useLingua();
@@ -185,6 +199,7 @@ function Texto({ layer, texto: x, fontes, daMarca, foco, aoFocar }: { layer: num
           void previa(chave.current, [{ id: "type.edit", params: { layer, text: e.target.value } }]);
         }}
       />
+      {!x.cabe && <div className="foto-nao-cabe" role="status"><span>{t("f.texto.nao_cabe")}</span><Botao onClick={() => void crescerCaixa(layer)}>{t("f.texto.crescer")}</Botao></div>}
       <label className="foto-campo"><span>{t("f.letra")}</span>
         <select value={x.familia} onChange={(e) => estilo({ font: e.target.value })}>{familias.map((f) => <option key={f}>{f}</option>)}</select>
       </label>

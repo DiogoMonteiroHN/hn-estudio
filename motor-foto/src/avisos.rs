@@ -24,6 +24,7 @@ const ERROS: &[(&[&str], &str)] = &[
     (&["is left around", "nothing around"], "sem_de_onde_copiar"),
     (&["content-aware crop fill needs"], "recorte_sem_imagem"),
     (&["no active layer"], "sem_camada"),
+    (&["does not work with alpha channels", "not a pixel-based layer", "no matching channel for", "lacks a corresponding channel", "not on a channel or quick mask"], "na_mascara"),
     (&["no document", "no active document"], "sem_documento"),
     (&["is hidden", "hidden layer", "not visible"], "camada_escondida"),
     (&["locked", "background layer", "the background"], "camada_bloqueada"),
@@ -35,6 +36,7 @@ const ERROS: &[(&[&str], &str)] = &[
     (&["not found", "cannot find"], "ficheiro_nao_encontrado"),
     (&["memory", "too large", "budget", "limit"], "grande_de_mais"),
     (&["unsupported", "unrecognised", "unrecognized", "unknown format", "cannot tell the format"], "formato_desconhecido"),
+    (&["is not available right now", "can't move further", "not enough visible layers", "no transform to repeat"], "agora_nao"),
     (&["corrupt", "truncated", "unexpected end", "invalid signature", "decode"], "ficheiro_estragado"),
 ];
 

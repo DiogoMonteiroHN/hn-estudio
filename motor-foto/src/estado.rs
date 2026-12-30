@@ -43,6 +43,13 @@ fn alvo_na_mascara(v: &Value) -> bool {
     v["channels"]["target"]["kind"].as_str() == Some("layerMask")
 }
 
+/// Numa caixa, as linhas que passam do fundo não se desenham: diz-se, para o texto não desaparecer sem ninguém saber.
+fn cabe(t: &photocraft_doc::TextLayer, ppp: f32) -> bool {
+    !matches!(t.shape, photocraft_doc::text::TextShape::Box { .. })
+        || t.orientation == photocraft_doc::text::Orientation::Vertical
+        || !photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp).overflows(&t.text)
+}
+
 /// De cima para baixo, como se lêem no painel.
 fn camadas(doc: &Document, lista: &[Layer], vistas: &Value) -> Vec<Value> {
     lista.iter().rev().enumerate().map(|(i, l)| camada(doc, l, &vistas[i])).collect()
@@ -64,7 +71,8 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
     let trancas = doc.effective_locks(l.id);
     let mut v = json!({
         "id": l.id.0,
-        "nome": l.name,
+        // Um texto que se esvaziou fica com o nome inglês do motor: segue vazio, e o ecrã diz «Texto» na língua dele.
+        "nome": if tipo == "texto" && l.name == "Type Layer" { "" } else { l.name.as_str() },
         "tipo": tipo,
         "visivel": l.visible,
         "opacidade": l.opacity,
@@ -132,6 +140,7 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 "vertical": t.orientation == photocraft_doc::text::Orientation::Vertical,
                 "suavizar": t.antialias,
                 "caixa": t.shape,
+                "cabe": cabe(t, doc.resolution_dpi),
                 "matriz": t.transform.m,
                 "deformado": t.warp,
                 "italico": letra.as_ref().map(|s| s.italic),

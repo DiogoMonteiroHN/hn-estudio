@@ -167,6 +167,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { CASOS, ensaiarFerramentas, gerarAmostra } = await import("./foto-ferramentas.mjs");
   const { DOS_MENUS } = await import("./foto-menus.mjs");
   const { DOS_PAINEIS } = await import("./foto-paineis.mjs");
+  const { DO_USO } = await import("./foto-uso.mjs");
   const valor = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
   const pasta = process.env.HN_PASTA;
   const capturas = valor("--capturas") ?? pasta;
@@ -179,7 +180,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   b.pagina.on("pageerror", (e) => daConsola.push(String(e.stack ?? e).split("\n").slice(0, 4).join(" ")));
   await b.pagina.waitForTimeout(500);
   const linhas = await ensaiarFerramentas(b.mao, {
-    casos: { ...CASOS, ...DOS_MENUS, ...DOS_PAINEIS },
+    casos: { ...CASOS, ...DOS_MENUS, ...DOS_PAINEIS, ...DO_USO },
     capturas, so: valor("--so")?.split(",") ?? null, erros: async () => daConsola.splice(0),
     dizer: (l) => console.log(`${l.falhas.length ? "FALHOU" : "passou"} ${l.ferramenta} (${l.ms} ms)${l.nota ? ` ${l.nota}` : ""}${l.falhas.map((x) => `\n    ${x}`).join("")}`),
   });

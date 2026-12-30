@@ -23,7 +23,7 @@ impl Default for MotorDaFoto {
 }
 
 /// O que o ecrã pode mandar fazer ao motor directamente. Gravar o trabalho passa por `foto_guardar`, que sabe onde.
-const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "fazer", "colocar", "desfazer", "refazer", "largar", "aceitar", "ir_para", "consultar", "histograma", "exportar", "fontes", "fechar"];
+const PEDIDOS: &[&str] = &["novo", "abrir", "estado", "fazer", "colocar", "desfazer", "refazer", "largar", "aceitar", "ir_para", "consultar", "apagados", "histograma", "exportar", "fontes", "fechar"];
 const COM_PIXEIS: &[&str] = &["tela", "miniatura", "seleccao"];
 
 #[tauri::command]

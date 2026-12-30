@@ -83,6 +83,8 @@ export const FILTROS_DE_CAMADA = DE_FILTRO.map((c) => TODOS_OS_FILTROS.find((f) 
 const PARTIDA: Record<string, Valores> = { "filter.blur.gaussianBlur": { radius: 8 }, "filter.sharpen.unsharpMask": { amount: 80, radius: 1.5 } };
 
 export const filtroDe = (comando: string | undefined) => TODOS_OS_FILTROS.find((f) => comando?.endsWith(f.comando.slice(7)));
+/** O nome do que está posto numa imagem importada: um filtro, ou um ajuste dos do menu Imagem. */
+export const nomeDoFiltro = (comando: string | undefined): Chave => filtroDe(comando)?.nome ?? DIRECTOS.find((x) => comando === `image.adjustments.${x.tipo}`)?.nome ?? "f.tipo.filtro";
 export const passosDoAjuste = (tipo: string): Passo[] => {
   const a = ajusteDe(tipo);
   return a ? [{ id: `layer.newAdjustmentLayer.${tipo}`, params: tipo === "colorLookup" ? { lut: "warm", name: nome("f.lut.warm") } : { name: nome(a.nome), ...(tipo === "grain" ? { amount: 20 } : {}) } }] : [];

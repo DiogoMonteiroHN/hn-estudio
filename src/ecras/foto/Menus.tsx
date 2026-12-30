@@ -1,7 +1,8 @@
 // A barra de menus da Foto. Abre com o rato ou com o teclado (setas, Enter, Esc); passar para o lado com um aberto muda de menu.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Tecla } from "react";
 import { useLingua } from "../../lingua/lingua";
-import { MENUS, type Accao, type Entrada } from "./accoes";
+import { acesa, MENUS, type Accao, type Entrada } from "./accoes";
+import { motor } from "./motor";
 import { Ic } from "./icones";
 import { situacao } from "./janelas";
 
@@ -21,6 +22,14 @@ export function Menus({ fazer }: { fazer: (x: Accao) => void }) {
   };
   const fechar = () => { const b = aberto && deOnde(aberto); setAberto(null); if (b) b.blur(); };
   const m = MENUS.find((x) => x.id === aberto);
+  const [recusados, setRecusados] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    setRecusados(new Set());
+    if (!m) return;
+    let vivo = true;
+    motor.apagados(comandosDe(m.itens)).then((r) => vivo && setRecusados(new Set(r)), () => undefined);
+    return () => { vivo = false; };
+  }, [m]);
   const r = aberto ? deOnde(aberto)?.getBoundingClientRect() : null;
   return (
     <div className="foto-menus" role="menubar" aria-label={t("f.pn.menus")} ref={barra}>
@@ -34,15 +43,17 @@ export function Menus({ fazer }: { fazer: (x: Accao) => void }) {
       {m && r && (
         <>
           <div className="foto-fora foto-fora-menus" onPointerDown={fechar} />
-          <Lista key={m.id} itens={m.itens} x={r.left} y={r.bottom + 4} fechar={fechar} lado={ao} escolher={(a) => { fechar(); fazer(a); }} />
+          <Lista key={m.id} recusados={recusados} itens={m.itens} x={r.left} y={r.bottom + 4} fechar={fechar} lado={ao} escolher={(a) => { fechar(); fazer(a); }} />
         </>
       )}
     </div>
   );
 }
 
-function Lista({ itens, x, y, borda, fechar, voltar, lado, escolher }: {
-  itens: Entrada[]; x: number; y: number; /** O lado esquerdo do menu de onde este sai, para abrir do outro lado se não couber. */ borda?: number;
+const comandosDe = (itens: Entrada[]): string[] => itens.flatMap((e) => (e === null ? [] : "itens" in e ? comandosDe(e.itens) : [e.como ?? e.id]));
+
+function Lista({ recusados, itens, x, y, borda, fechar, voltar, lado, escolher }: {
+  recusados: ReadonlySet<string>; itens: Entrada[]; x: number; y: number; /** O lado esquerdo do menu de onde este sai, para abrir do outro lado se não couber. */ borda?: number;
   fechar: () => void; voltar?: () => void; lado: (s: 1 | -1) => void; escolher: (a: Accao) => void;
 }) {
   const { t } = useLingua();
@@ -83,13 +94,13 @@ function Lista({ itens, x, y, borda, fechar, voltar, lado, escolher }: {
           if ("itens" in e) return <button key={i} type="button" role="menuitem" data-i={i} data-sub={e.nome} aria-haspopup="menu" aria-expanded={sub?.i === i} onPointerEnter={() => abrir(i)} onClick={() => abrir(i)}><i /><span>{t(e.nome)}</span><kbd>›</kbd></button>;
           const visto = e.ligada?.(st);
           return (
-            <button key={i} type="button" role={e.ligada ? "menuitemcheckbox" : "menuitem"} aria-checked={e.ligada ? !!visto : undefined} data-accao={e.id} disabled={!!e.pode && !e.pode(st)} onPointerEnter={() => setSub(null)} onClick={() => escolher(e)}>
+            <button key={i} type="button" role={e.ligada ? "menuitemcheckbox" : "menuitem"} aria-checked={e.ligada ? !!visto : undefined} data-accao={e.id} disabled={!acesa(e, st, recusados)} onPointerEnter={() => setSub(null)} onClick={() => escolher(e)}>
               <i>{visto && <Ic n="certo" tamanho={14} />}</i><span>{t(e.nome)}</span>{e.tecla && <kbd>{tecla(e.tecla)}</kbd>}
             </button>
           );
         })}
       </div>
-      {aberto && <Lista key={sub.i} itens={aberto.itens} x={sub.x} y={sub.y} borda={sub.borda} fechar={fechar} voltar={() => { const b = el.current?.querySelector<HTMLElement>(`[data-i="${sub.i}"]`); setSub(null); b?.focus(); }} lado={lado} escolher={escolher} />}
+      {aberto && <Lista key={sub.i} recusados={recusados} itens={aberto.itens} x={sub.x} y={sub.y} borda={sub.borda} fechar={fechar} voltar={() => { const b = el.current?.querySelector<HTMLElement>(`[data-i="${sub.i}"]`); setSub(null); b?.focus(); }} lado={lado} escolher={escolher} />}
     </>
   );
 }

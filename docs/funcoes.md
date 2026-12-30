@@ -137,7 +137,8 @@ no Chromium em Linux, sem placa gráfica, uma camada por cima de uma fotografia,
 
 **Onde está:** o ecrã em `src/ecras/foto/`, a ponte em `src-tauri/src/foto/`, o motor em `motor-foto/` (compila-se à parte:
 `cargo build --release --locked`, e aponta-se com `HN_HN_FOTO`). Os trabalhos ficam em `Documentos/HN Estúdio/Foto`. Os ensaios em
-`e2e/foto-ferramentas.mjs`, `e2e/foto-menus.mjs` e `e2e/foto-paineis.mjs`.
+`e2e/foto-ferramentas.mjs`, `e2e/foto-menus.mjs`, `e2e/foto-paineis.mjs` e `e2e/foto-uso.mjs`. Este último (30/12/2026) usa a Foto como uma
+pessoa: com a máscara rápida ligada, uma imagem importada escolhida, textos a meio e recados antigos no ecrã.
 
 ### Ferramenta a ferramenta
 

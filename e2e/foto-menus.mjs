@@ -123,6 +123,7 @@ export const PREPARAR = {
   caixa: async (k) => { await k.escolher("texto"); await k.arrastar([[200, 40], [500, 200]]); await escreverNoPainel(k, "um texto que dobra dentro da caixa dele"); },
   caminho: async (k) => { await k.escolher("f_rect"); await k.opcao("fazer", "caminho"); await k.arrastar([[220, 60], [340, 200]]); },
   mover: (k) => k.escolher("mover"),
+  grupo: async (k) => { await k.forma(200, 60, 120, 100); await menu(k, "layer.groupLayers"); },
   baixo: (k) => camadas(k, 1),
   objecto: (k) => menu(k, "layer.smartObjects.convertToSmartObject"),
   filtrado: async (k) => { await menu(k, "filter.pixelate.mosaic"); await aplicar(k); },
@@ -253,6 +254,7 @@ const TABELA = {
   "image.imageRotation.flipCanvasHorizontal": { ver: async (k) => igualA(k, 480, 120, await era(k, 120, 120)) }, "image.imageRotation.flipCanvasVertical": { ver: async (k) => igualA(k, 120, 330, await era(k, 120, 120)) },
   // ── Camada ──
   "layer.new.layer": { so: "estado", ver: quantas(2) }, "layer.new.group": { so: "estado", ver: primeira("grupo") },
+  "layer.groupLayers": { prep: ["forma"], so: "estado", ver: primeira("grupo") }, recortar_na_de_baixo: { prep: ["forma", "forma2"], ver: async (k) => k.certo((await k.doc()).camadas[0].recortada, "não ficou recortada") }, "layer.ungroupLayers": { prep: ["grupo"], so: "estado", ver: async (k) => k.certo((await k.doc()).camadas.every((c) => c.tipo !== "grupo"), "o grupo ficou") },
   duplicar: { so: "estado", ver: quantas(2) }, "layer.new.layerViaCut": { prep: ["seleccao"], so: "estado", ver: quantas(2) },
   efeitos: { prep: ["forma"], janela: true, valores: async (k) => { for (const e of ["stroke", "dropShadow"]) { await k.carregarEm(`${NA_JANELA} [data-efeito="${e}"]`); await k.sossego(); } }, ver: async (k) => { const c = (await k.doc()).camadas[0]; k.certo(c.efeitos?.lista.length === 2, "não ficaram dois efeitos"); } },
   "layer.layerStyle.copyLayerStyle": { prep: ["forma3", "forma", "efeito"], depois: async (k) => { await camadas(k, 1); await menu(k, "layer.layerStyle.pasteLayerStyle"); }, so: "estado", ver: async (k) => { const c = (await k.doc()).camadas; k.certo(c[0].efeitos && c[1].efeitos, "o efeito não passou"); } },

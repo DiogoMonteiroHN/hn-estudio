@@ -228,6 +228,9 @@
 .foto-camada-tipo { display: grid; place-items: center; flex: none; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid var(--border-campo); border-radius: 6px; }
 .foto-camada-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foto-camada-mascara { display: grid; padding: 3px; border-radius: 6px; }
+.foto-camada-mascara canvas { max-width: 24px; max-height: 24px; }
+.foto-camada-mascara, .foto-camada-tipo { cursor: pointer; }
+.foto-nao-cabe { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-campo); border-radius: var(--raio-p); font-size: 12px; }
 .foto-camada-mascara.alvo { outline: 2px solid currentColor; }
 .foto-camada.largar-above { box-shadow: inset 0 2px var(--brand); }
 .foto-camada.largar-below { box-shadow: inset 0 -2px var(--brand); }

@@ -241,3 +241,11 @@ export function anguloDaLinha(de: Ponto, ate: Ponto): number {
   const g = anguloDe(de, ate);
   return Math.round((g - Math.round(g / 90) * 90) * 10) / 10;
 }
+
+/** A camada ao lado, no mesmo grupo. `sentido` −1 é para cima. */
+export function vizinha(camadas: Camada[], id: number, sentido: -1 | 1): Camada | null {
+  const i = camadas.findIndex((c) => c.id === id);
+  if (i >= 0) return camadas[i + sentido] ?? null;
+  for (const c of camadas) if (c.filhas && encontrar(c.filhas, id)) return vizinha(c.filhas, id, sentido);
+  return null;
+}

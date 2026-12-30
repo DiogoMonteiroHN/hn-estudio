@@ -42,6 +42,13 @@ export const naMascara = (c: Pick<Contexto, "doc" | "activa">) => c.doc.alvoMasc
 const naMascaraPinta = (alvoAgora: string, apagar: boolean) => ((alvoAgora === "quickMask") !== apagar ? "#000000" : "#ffffff");
 const alvo = (c: Contexto) => (c.doc.mascaraRapida ? "quickMask" : naMascara(c) ? "mask" : "pixels");
 
+/** O motor recusa-as em qualquer máscara: só mexem nas cores de uma imagem. */
+export const SO_NA_IMAGEM: ReadonlySet<Ferramenta> = new Set(["borracha_fundo", "borracha_magica", "olhos_vermelhos", "substituir_cor", "pincel_historico", "pincel_artistico"]);
+/** Deixa a máscara e volta à imagem. A rápida, ao sair, faz-se selecção. */
+export const sairDaMascara = (doc: Documento): Passo => (doc.mascaraRapida ? { id: "select.editInQuickMaskMode", params: { on: false } } : { id: "channel.target", params: { channel: "composite" } });
+/** Criada a máscara, é nela que se pinta: senão o traço seguinte ia para uma camada nova. */
+export const PINTAR_NA_MASCARA: Passo = { id: "channel.target", params: { channel: "mask" } };
+
 /** Os passos de um traço. `pontos`: x, y e, com caneta, pressão e inclinação. */
 export function passosDoTraco(f: Ferramenta, pontos: number[][], c: Contexto): Passo[] {
   const { v } = c;
@@ -73,7 +80,7 @@ export function passosDoTraco(f: Ferramenta, pontos: number[][], c: Contexto): P
     case "substituir_cor":
       return [{ id: "paint.colorReplacement", params: { ...base, brush: { hardness: pct(v.dureza) }, mode: v.modo, sampling: v.recolher, limits: v.limites, tolerance: Math.max(1, n(v.tolerancia)), color: c.frente, seed: 1 } }];
     case "misturador":
-      return [...camadaParaPintar(c, "f.camada.pincel"), { id: "paint.mixerBrush", params: { ...base, ...preset, brush: c.dinamica, wet: v.molhado, load: v.carga, mix: v.mistura, flow: v.fluxo, color: c.frente, sampleAllLayers: todas, seed: 1 } }];
+      return [...pintar("f.camada.pincel"), { id: "paint.mixerBrush", params: { ...base, ...preset, brush: c.dinamica, wet: v.molhado, load: v.carga, mix: v.mistura, flow: v.fluxo, color: fora ? naMascaraPinta(target, false) : c.frente, sampleAllLayers: todas, seed: 1 } }];
     case "borracha_fundo":
       return [{ id: "paint.backgroundEraser", params: { ...base, hardness: pct(v.dureza), sampling: v.recolher, limits: v.limites, tolerance: Math.max(1, n(v.tolerancia)), protectForegroundColor: v.proteger, seed: 1 } }];
     case "corrigir":
@@ -212,7 +219,9 @@ export interface Degrade { name: string; stops: [number, string][]; transparency
 const pontosDaLetra = (pixeis: number, doc: Documento) => (pixeis * 72) / (doc.ppp || 72);
 export function passosDoTexto(f: Ferramenta, g: { ponto: Ponto; caixa?: Limites }, c: Contexto, caminho?: { at: Ponto } | null): Passo[] {
   const { doc, v } = c;
-  const letra = { font: v.letra, weight: n(v.peso), size: pontosDaLetra(n(v.tamanhoLetra) || letraAutomatica(doc), doc), align: v.alinhar };
+  // Numa caixa pequena, a letra que ninguém escolheu encolhe até o texto caber: o que passa do fundo não se vê.
+  const naCaixa = g.caixa && g.caixa[2] > 8 && g.caixa[3] > 8 ? Math.max(6, Math.floor(Math.min(letraAutomatica(doc), g.caixa[2] / 3.6, g.caixa[3] / 2.6))) : letraAutomatica(doc);
+  const letra = { font: v.letra, weight: n(v.peso), size: pontosDaLetra(n(v.tamanhoLetra) || naCaixa, doc), align: v.alinhar };
   const vertical = f === "texto_vertical" || f === "texto_mascara_vertical";
   const onde = g.caixa && g.caixa[2] > 8 && g.caixa[3] > 8 ? { box: g.caixa } : { x: Math.round(g.ponto[0]), y: Math.round(g.ponto[1]) };
   const criar = { id: "type.create", params: { ...onde, ...letra, text: nome("f.texto.novo"), color: c.frente, orientation: vertical ? "vertical" : "horizontal" } };

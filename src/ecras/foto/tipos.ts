@@ -33,6 +33,8 @@ export interface TextoDaCamada {
   paragrafo: { alinhar: string; primeira: number; esquerda: number; direita: number; antes: number; depois: number; hifenizar: boolean };
   /** "Point", {Paragraph…} ou {Path…}. */
   caixa: unknown;
+  /** Falso: há linhas que passam do fundo da caixa e não se vêem. */
+  cabe: boolean;
   /** Onde o texto está e como foi esticado ou rodado: a, b, c, d, x, y. */
   matriz: number[];
   deformado: unknown;

@@ -11,7 +11,7 @@ import { encontrar, malhaDe, quadroDe, type ModoDeTransformar } from "./geometri
 import { Ic } from "./icones";
 import { aplicar, cancelar, haPorAplicar, mudarMesa, mudarTransformacao, mudarValor, proporcaoDe, useMesa, valoresDe } from "./mesa";
 import { molduraDoRecorte } from "./medidas";
-import { letraAutomatica } from "./passos";
+import { letraAutomatica, sairDaMascara } from "./passos";
 import type { Documento, Passo } from "./tipos";
 import { fazer } from "./trabalho";
 import type { ComandosDaTela } from "./Tela";
@@ -107,7 +107,12 @@ export function Opcoes({ doc, fontes, daMarca, comandos }: { doc: Documento; fon
         </div>
       )}
       {def.cor && !doc.alvoMascara && !doc.mascaraRapida && <EscolherCor nome={t("f.cor")} cor={mesa.frente} daMarca={daMarca} onMudar={(c) => mudarMesa({ frente: c.toUpperCase() })} />}
-      {doc.mascaraRapida ? <span className="chip foto-na-mascara">{t("f.na_mascara_rapida")}</span> : doc.alvoMascara && def.gesto === "traco" && <span className="chip foto-na-mascara">{t("f.na_mascara")}</span>}
+      {(doc.mascaraRapida || doc.alvoMascara) && (
+        <>
+          <span className="chip foto-na-mascara">{t(doc.mascaraRapida ? "f.na_mascara_rapida" : "f.na_mascara")}</span>
+          <button type="button" className="botao botao-secundario" data-sair-da-mascara onClick={() => void fazer(sairDaMascara(doc))}>{t("f.sair_da_mascara")}</button>
+        </>
+      )}
 
       {f === "mover" && <><Botao disabled={!activa} onClick={() => void fazer({ id: "edit.transform.flipHorizontal" })}>{t("f.espelhar")}</Botao><Botao disabled={!activa} onClick={() => void fazer({ id: "edit.transform.rotate90Cw" })}>{t("f.rodar90")}</Botao></>}
       {f === "mover" && doc.seleccionadas.length > 1 && (

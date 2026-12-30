@@ -707,3 +707,44 @@ fn a_reducao_rapida_tem_a_mesma_medida_e_a_certa_nao_muda() {
     assert_eq!(rapida.dados.len(), certa.dados.len());
     assert!(b.tentar(pedido(false)).ok().unwrap().dados == certa.dados);
 }
+
+/// O pincel da máscara rápida põe vermelho: tem de se ver, sair ao desligá-la, e nunca ir para o ficheiro que se exporta.
+#[test]
+fn a_mascara_rapida_ve_se_a_vermelho() {
+    let mut b = Banco::com(64, 64, "#ffffff");
+    b.fazer("select.editInQuickMaskMode", json!({"on": true}));
+    let r = b.fazer("paint.stroke", json!({"points": [[10, 10], [11, 10]], "size": 16, "hardness": 1, "color": "#000000", "target": "quickMask"}));
+    assert!(!r["dano"].as_array().is_some_and(|d| d[2].as_u64() == Some(0)), "o ecrã tem de saber que mudou: {}", r["dano"]);
+    assert!(perto(b.pixel(10, 10), [255, 128, 128, 255], 2), "{:?}", b.pixel(10, 10));
+    assert_eq!(b.pixel(50, 50), [255; 4]);
+    let r = b.fazer("select.editInQuickMaskMode", json!({"on": false}));
+    assert!(r["dano"].is_null(), "ao sair, a imagem toda tem de se desenhar outra vez: {}", r["dano"]);
+    assert_eq!(b.pixel(10, 10), [255; 4]);
+    assert!(b.estado()["seleccao"].is_array());
+}
+
+#[test]
+fn o_que_nao_serve_numa_mascara_di_lo_em_portugues() {
+    let mut b = Banco::com(64, 64, "#ffffff");
+    b.fazer("layer.new.layer", json!({}));
+    b.fazer("select.editInQuickMaskMode", json!({"on": true}));
+    for (id, params) in [
+        ("paint.redEye", json!({"x": 5, "y": 5})),
+        ("paint.colorReplacement", json!({"points": [[5, 5], [9, 9]], "size": 8, "color": "#ff0000"})),
+        ("paint.historyBrush", json!({"points": [[5, 5], [9, 9]], "size": 8})),
+        ("paint.artHistoryBrush", json!({"points": [[5, 5], [9, 9]], "size": 8})),
+    ] {
+        assert_eq!(b.erro(json!({"pedido": "fazer", "passos": [{"id": id, "params": params}]})), "na_mascara", "{id}");
+    }
+}
+
+#[test]
+fn o_texto_que_nao_cabe_na_caixa_diz_se() {
+    let mut b = Banco::com(400, 300, "#ffffff");
+    b.fazer("type.create", json!({"box": [10, 10, 120, 40], "text": "O teu texto", "size": 30, "color": "#000000"}));
+    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(false));
+    b.fazer("type.edit", json!({"text": "O"}));
+    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(true));
+    b.fazer("type.create", json!({"x": 10, "y": 100, "text": "O teu texto", "size": 30, "color": "#000000"}));
+    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(true));
+}

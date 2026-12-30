@@ -2,6 +2,7 @@
 // mostra o resultado enquanto se mexe e só o deixa ficar com «Aplicar».
 import { linguaAgora, traduzir } from "../../lingua/lingua";
 import type { Chave } from "../../lingua/textos";
+import { valoresDoAjuste } from "./ajustes";
 import { accaoDe, passosDa, temJanela, valoresDaAccao, type Accao, type Situacao } from "./accoes";
 import { encontrar } from "./geometria";
 import { mesaAgora, mudarMesa } from "./mesa";
@@ -30,20 +31,23 @@ function mostrar() {
   const p = j.passos();
   void (p.length ? previa(j.chave, p) : largarPrevia(j.chave));
 }
-export function abrirAccao(x: Accao, valores?: Record<string, unknown>) {
+/** `avisar`: o que dizer quando o gesto correu e não encontrou nada. */
+export function abrirAccao(x: Accao, valores?: Record<string, unknown>, avisar?: (chave: Chave) => void) {
   const st = situacao();
   if (x.pode && !x.pode(st)) return;
-  if (!temJanela(x)) return void fazer(...passosDa(x, {}, st));
+  if (!temJanela(x)) return void fazer(...passosDa(x, {}, st)).then((r) => r && !r.estado.seleccao && (x.id === "select.sky" ? avisar?.("f.sem_ceu") : x.id === "select.subject" && avisar?.("f.sem_objecto")));
   mudarMesa({ accao: { id: x.id, valores: valores ?? valoresDaAccao(x, st), antes: st.doc, chave: novoGesto("janela"), previa: !x.semPrevia } });
   ficaPorDecidir(cancelarAccao);
   mostrar();
 }
+/** Tem janela para se voltar a regular. */
+export const regulavel = (comando: string) => { const x = accaoDe(comando); return !!x && temJanela(x); };
 /** Regular outra vez um filtro que a camada já tem. */
 export function abrirFiltro(layer: number, index: number, comando: string, params: Record<string, unknown>) {
   const x = accaoDe(comando);
   if (!x || !temJanela(x)) return;
   const st = situacao();
-  mudarMesa({ accao: { id: x.id, valores: { ...valoresDaAccao(x, st), ...params }, antes: st.doc, chave: novoGesto("filtro"), previa: true, filtro: { layer, index } } });
+  mudarMesa({ accao: { id: x.id, valores: { ...valoresDaAccao(x, st), ...valoresDoAjuste(params) }, antes: st.doc, chave: novoGesto("filtro"), previa: true, filtro: { layer, index } } });
   ficaPorDecidir(cancelarAccao);
 }
 export function mudarAccao(v: Record<string, unknown>) {

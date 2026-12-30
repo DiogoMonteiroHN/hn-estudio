@@ -40,7 +40,7 @@ pub struct Motor {
     refazer: Vec<Gesto>,
     revisao_dita: u64,
     /// Que canais estavam à vista da última vez: ligar ou desligar um muda a imagem toda sem mudar o documento.
-    canais_ditos: (Vec<bool>, Vec<bool>),
+    canais_ditos: (Vec<bool>, Vec<bool>, bool),
     /// Que documento está aberto. A revisão recomeça em cada um, por isso sozinha não diz que imagem é.
     abertura: String,
     aberturas: u64,
@@ -49,11 +49,13 @@ pub struct Motor {
 }
 
 /// O painel dos canais: um só canal de cor vê-se em cinzentos, dois ficam sem o terceiro. Um canal guardado sozinho vê-se em
-/// cinzentos; com a imagem à vista, fica por cima dela, na cor que ele tem.
+/// cinzentos; com a imagem à vista, fica por cima dela, na cor que ele tem. A máscara rápida também: o vermelho do que fica
+/// de fora da selecção é o que se está a pintar, e sem ele pintava-se às cegas.
 fn so_os_canais_a_vista(doc: &Document, vista: &photocraft_engine::channel_cmds::ChannelView, canto: (i32, i32), f: i32, largura: usize, pixeis: &mut [u8]) {
     let cores: [bool; 3] = std::array::from_fn(|i| !vista.color_hidden.get(i).copied().unwrap_or(false));
     let quantas = cores.iter().filter(|c| **c).count();
-    let alfas: Vec<_> = doc.channels.iter().enumerate().filter(|(i, _)| vista.alpha_visible.get(*i).copied().unwrap_or(false)).map(|(_, c)| c).collect();
+    let mut alfas: Vec<_> = doc.channels.iter().enumerate().filter(|(i, _)| vista.alpha_visible.get(*i).copied().unwrap_or(false)).map(|(_, c)| c).collect();
+    alfas.extend(doc.quick_mask.as_ref().filter(|_| !vista.quick_mask_hidden));
     if (quantas == 3 && alfas.is_empty()) || (quantas == 0 && alfas.is_empty()) || largura == 0 {
         return;
     }
@@ -156,6 +158,7 @@ impl Atende for Motor {
             "aceitar" => self.aceitar_previa(p),
             "ir_para" => self.ir_para(p),
             "consultar" => self.consultar(p),
+            "apagados" => self.apagados(p),
             "histograma" => self.histograma(),
             "tela" => self.tela(p),
             "miniatura" => self.miniatura(p),
@@ -213,7 +216,7 @@ impl Motor {
         let d = self.doc()?;
         let revisao = d.revision;
         let limites = d.doc().bounds();
-        let canais = (d.channel_view.color_hidden.clone(), d.channel_view.alpha_visible.clone());
+        let canais = (d.channel_view.color_hidden.clone(), d.channel_view.alpha_visible.clone(), d.doc().quick_mask.is_some() && !d.channel_view.quick_mask_hidden);
         let dano = if canais == self.canais_ditos { d.damage_since(self.revisao_dita).map(|r| r.intersect(&limites)) } else { None };
         let mut v = estado::documento(d);
         v["revisao"] = json!(revisao);
@@ -440,6 +443,12 @@ impl Motor {
         }
         let params = if p["params"].is_null() { json!({}) } else { p["params"].clone() };
         so(self.sessao.execute(id, params)?)
+    }
+
+    /// Dos comandos de um menu, os que agora não correm: quem sabe é o motor, e o menu apaga o que ele recusaria.
+    fn apagados(&mut self, p: &Value) -> Feito {
+        let ids = p["ids"].as_array().ok_or_else(|| Erro::novo("pedido_invalido", "ids"))?;
+        so(json!(ids.iter().filter_map(Value::as_str).filter(|id| PERMITIDOS.contains(id) && self.sessao.disabled_reason(id).is_some()).collect::<Vec<_>>()))
     }
 
     /// Quantos píxeis há de cada tom, do que se vê: 256 números por canal (vermelho, verde, azul, luminosidade).

@@ -8,12 +8,12 @@ import { CATALOGO, type Ferramenta } from "./catalogo";
 import { curvar, bicos, dentroDoTroco, desenho, ladoPerto, manipuloPerto, no, noPerto, simplificar, type Caminho, type No } from "./caminhos";
 import { alvosDe, anguloDaLinha, anguloDe, cantos, encaixarPonto, encontrar, esticar, girar, limitesDe, juntar, maisUmPonto, meioDe, mexerNaMalha, mexerNoQuadro, mover, novoRecorte, quadroDe, raizes, rectangulo, rodar, rodarQuadro, todas, type Alvos, type Pega, type Ponto, type Quadro, type Recorte } from "./geometria";
 import { QUADRADO, quadrados, reducao } from "./medidas";
-import { aplicar, contexto, mesaAgora, mudarMesa, mudarTransformacao, proporcaoDe, useMesa, valoresDe, type AccaoAberta, type Transformacao } from "./mesa";
+import { aplicar, contexto, escolherFerramenta, mesaAgora, mudarMesa, mudarTransformacao, proporcaoDe, useMesa, valoresDe, type AccaoAberta, type Transformacao } from "./mesa";
 import { accaoDe } from "./accoes";
 import { apanharCor, mudarAccao, origemDoPino, type Pino } from "./janelas";
 import { motor } from "./motor";
 import { Notas } from "./Notas";
-import { contornoDoGesto, passoDaSeleccao, passoDoCaminho, passoDoRemendo, passosDaArea, passosDaForma, passosDoCaminhoAcabado, passosDoClique, passosDoDegrade, passosDoTexto, passosDoTraco, naMascara, type Clonagem, type Contexto, type Degrade, type Modo } from "./passos";
+import { contornoDoGesto, passoDaSeleccao, passoDoCaminho, passoDoRemendo, passosDaArea, passosDaForma, passosDoCaminhoAcabado, passosDoClique, passosDoDegrade, passosDoTexto, passosDoTraco, naMascara, SO_NA_IMAGEM, type Clonagem, type Contexto, type Degrade, type Modo } from "./passos";
 import { PorCima, type Vivo } from "./PorCima";
 import { Reguas } from "./Reguas";
 import type { Camada, Documento, Limites, Passo } from "./tipos";
@@ -312,10 +312,13 @@ export function Tela({
   const temSeleccao = doc.seleccao !== null;
   const { revisao } = doc;
   /** A selecção, reduzida `f` vezes: serve para saber se um clique caiu dentro dela. */
-  const mapa = useRef<{ f: number; l: number; a: number; m: Uint8ClampedArray } | null>(null);
+  const mapa = useRef<{ f: number; l: number; a: number; m: Uint8ClampedArray; de: string } | null>(null);
+  const qualSeleccao = JSON.stringify(doc.seleccao);
   const dentroDaSeleccao = ([x, y]: Ponto) => {
     const s = mapa.current;
-    if (!doc.seleccao || !s) return false;
+    if (!doc.seleccao) return false;
+    // O mapa desta selecção ainda vem a caminho: até lá vale o rectângulo dela, senão arrastar logo a seguir fazia outra.
+    if (!s || s.de !== qualSeleccao) return x >= doc.seleccao[0] && y >= doc.seleccao[1] && x < doc.seleccao[0] + doc.seleccao[2] && y < doc.seleccao[1] + doc.seleccao[3];
     const [i, j] = [Math.floor(x / s.f), Math.floor(y / s.f)];
     return i >= 0 && j >= 0 && i < s.l && j < s.a && s.m[j * s.l + i] > 127;
   };
@@ -332,7 +335,7 @@ export function Tela({
       const f = reducao(zoomRef.current || 1, 1, Math.max(largura, altura));
       motor.seleccao(f).then((m) => {
         if (!vivo || !m.largura) return;
-        mapa.current = { f, l: m.largura, a: m.altura, m: m.pixeis };
+        mapa.current = { f, l: m.largura, a: m.altura, m: m.pixeis, de: qualSeleccao };
         c.width = m.largura;
         c.height = m.altura;
         const img = new ImageData(m.largura, m.altura);
@@ -457,12 +460,16 @@ export function Tela({
     gestoAnterior.current = r.catch(() => undefined);
     return r;
   };
+  /** O gesto começou com um texto a ser escrito no painel. */
+  const aEscrever = useRef(false);
   const contextoAgora = (alt = false): Contexto => contexto(fotoAgora().doc ?? doc, { alt, zoom: zoomRef.current, clonagem: clonagem.current });
   const soEmPixeis = () => {
     const d = fotoAgora().doc ?? doc;
     const a = encontrar(d.camadas, d.activa);
-    if (!def.sobrePixeis || a?.tipo === "pixeis" || d.mascaraRapida || naMascara({ doc: d, activa: a })) return true;
-    avisar(a ? "f.so_pixeis" : "f.sem_camada");
+    const mascara = d.mascaraRapida || naMascara({ doc: d, activa: a });
+    if (mascara && SO_NA_IMAGEM.has(ferramenta)) return avisar("f.fora_da_mascara"), false;
+    if (!def.sobrePixeis || a?.tipo === "pixeis" || mascara) return true;
+    avisar(!a ? "f.sem_camada" : a.tipo === "objecto" ? "f.so_pixeis.imagem" : "f.so_pixeis");
     return false;
   };
   async function colher(p: Ponto, paraOFundo: boolean) {
@@ -618,7 +625,11 @@ export function Tela({
     const j = janela.current;
     if (!j || gesto.current) return;
     if (e.target === j && (e.nativeEvent.offsetX > j.clientWidth || e.nativeEvent.offsetY > j.clientHeight)) return; // a barra de rolar
-    (document.activeElement as HTMLElement | null)?.blur?.(); // um texto a meio fica escrito antes do gesto seguinte
+    const campo = document.activeElement;
+    aEscrever.current = campo instanceof HTMLTextAreaElement && campo.matches(".foto-texto");
+    (campo as HTMLElement | null)?.blur?.(); // um texto a meio fica escrito antes do gesto seguinte
+    // Apagou-se tudo o que lá estava escrito: a camada vazia não se via nem se apanhava, e por isso sai.
+    if (aEscrever.current && e.button === 0 && !espaco && def.gesto !== "mao" && activa?.texto && !(campo as HTMLTextAreaElement).value.trim()) void emFila(() => fazer({ id: "layer.delete", params: { layer: activa.id } }));
     j.setPointerCapture(e.pointerId);
     if (espaco || e.button === 1 || (def.gesto === "mao" && e.button === 0)) {
       gesto.current = { tipo: "arrastar_vista", x: e.clientX, y: e.clientY, sl: j.scrollLeft, st: j.scrollTop };
@@ -932,8 +943,10 @@ export function Tela({
     medirArea(g, p, e);
     if (def.selecciona) {
       const passo = foiClique ? (ferramenta === "sel_objecto" ? passoDaSeleccao(ferramenta, { ponto: g.de }, contextoAgora(), g.modo) : null) : passoDaSeleccao(ferramenta, { caixa: g.caixa }, contextoAgora(), g.modo);
-      if (passo) await emFila(() => fazer(passo));
-      else if (g.modo === "replace" && doc.seleccao) await emFila(() => fazer({ id: "select.deselect" })); // carregar fora tira a selecção
+      if (passo) {
+        const r = await emFila(() => fazer(passo));
+        if (r && ferramenta === "sel_objecto" && !r.estado.seleccao) avisar("f.sem_objecto");
+      } else if (g.modo === "replace" && doc.seleccao) await emFila(() => fazer({ id: "select.deselect" })); // carregar fora tira a selecção
       return;
     }
     if (ferramenta === "texto" || ferramenta === "texto_vertical") {
@@ -942,6 +955,7 @@ export function Tela({
         const dentro = (l: Limites) => p[0] >= l[0] && p[0] <= l[0] + l[2] && p[1] >= l[1] && p[1] <= l[1] + l[3];
         const la = foiClique && [...todas(c.doc.camadas)].find((x) => x.texto && x.visivel && x.limites && dentro(x.limites));
         if (la) return fazer({ id: "layer.select", params: { layer: la.id } });
+        if (foiClique && aEscrever.current) return Promise.resolve(null); // carregar fora acaba de escrever, não começa outro texto
         const noCaminho = foiClique && caminhoRef.current?.nome === "work" && ladoPerto(caminhoRef.current.caminho, p, perto() * 1.5);
         return fazer(...passosDoTexto(ferramenta, { ponto: g.de, caixa: foiClique ? undefined : g.caixa }, c, noCaminho ? { at: p } : null));
       });
@@ -1115,7 +1129,11 @@ export function Tela({
         onPointerUp={(e) => void largar(e)}
         onPointerCancel={(e) => void largar(e)}
         onPointerLeave={() => setCursor(null)}
-        onDoubleClick={() => def.gesto === "poligonal" && rascunhoRef.current.pontos.length > 2 && fecharRascunho()}
+        onDoubleClick={() => {
+          if (def.gesto === "poligonal") return void (rascunhoRef.current.pontos.length > 2 && fecharRascunho());
+          // Dois cliques num texto, com o Mover: escreve-se nele.
+          if (ferramenta === "mover" && activa?.texto && !mesa.accao && !mesa.transformar) { escolherFerramenta(activa.texto.vertical ? "texto_vertical" : "texto"); aoEscolherTexto(); }
+        }}
         onAuxClick={(e) => e.preventDefault()}
       >
         <div className="foto-espaco" style={{ width: porFora, height: porForaA }}>

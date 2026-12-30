@@ -5,6 +5,8 @@ import { AJUSTES, DE_CAMADA, DIRECTOS, FILTROS_DE_CAMADA, passosDoAjuste, passos
 import type { Campo, Valores } from "./campos-das-janelas";
 import { valoresDosCampos } from "./campos-das-janelas";
 import { MISTURAS } from "./catalogo";
+import { PINTAR_NA_MASCARA } from "./passos";
+import { vizinha } from "./geometria";
 import { efeitosDaCamada, passosDosEfeitos, type EfeitoNaJanela } from "./efeitos";
 import { GRUPOS_DE_FILTROS } from "./filtros";
 import type { Camada, Documento, Passo } from "./tipos";
@@ -32,6 +34,10 @@ export interface Accao {
   doEcra?: boolean;
   /** Muda a medida da imagem, ou não se vê nela: só se faz ao aplicar. */
   semPrevia?: boolean;
+  /** Quem manda no menu é o `pode`: os passos não são o comando do `id` tal e qual. */
+  livre?: boolean;
+  /** Só se pode quando este outro comando também se pode. */
+  como?: string;
   /** Um visto ao lado do nome. */
   ligada?: (s: Situacao) => boolean;
 }
@@ -52,6 +58,8 @@ const seleccao = (x: Situacao) => !!x.doc.seleccao;
 const pixeis = (x: Situacao) => x.a?.tipo === "pixeis" || (x.doc.alvoMascara && !!x.a) || x.doc.mascaraRapida;
 /** Os filtros também servem a imagem colocada: aí ficam reguláveis. */
 const filtravel = (x: Situacao) => pixeis(x) || x.a?.tipo === "objecto";
+/** Só com as cores de uma imagem: nem numa máscara servem. */
+const imagem = (x: Situacao) => x.a?.tipo === "pixeis" && !x.doc.mascaraRapida;
 const varias = (q: number) => (x: Situacao) => x.doc.seleccionadas.length >= q;
 const texto = (x: Situacao) => x.a?.tipo === "texto";
 const objecto = (x: Situacao) => x.a?.tipo === "objecto";
@@ -83,7 +91,7 @@ const EDITAR: Entrada[] = [
     campos: [l("contents", "f.op.com", "color", [["color", "f.cor"], ["contentAware", "f.op.pelo_conteudo"], ["pattern", "f.op.padrao"], ["history", "f.op.para_historico"]]), { ...cor("color", "#000000"), quando: (v) => v.contents === "color" }, { t: "padrao", k: "pattern", nome: "f.op.padrao", base: "Dots", quando: (v) => v.contents === "pattern" }, MISTURA, OPA, s("preserveTransparency", "f.ac.so_no_que_ha", false)],
     parte: (x) => ({ color: x.frente }),
   }),
-  a("edit.stroke", "f.ac.tracar", { pode: pixeis, campos: [n("width", "f.op.espessura", 1, 250, 3, "px"), cor("color", "#000000"), l("location", "f.ef.posicao", "center", [["inside", "f.op.dentro"], ["center", "f.op.ao_centro"], ["outside", "f.op.fora"]]), MISTURA, OPA], parte: (x) => ({ color: x.frente }) }),
+  a("edit.stroke", "f.ac.tracar", { pode: (x) => pixeis(x) && !(x.doc.mascaraRapida && x.a?.tipo !== "pixeis"), campos: [n("width", "f.op.espessura", 1, 250, 3, "px"), cor("color", "#000000"), l("location", "f.ef.posicao", "center", [["inside", "f.op.dentro"], ["center", "f.op.ao_centro"], ["outside", "f.op.fora"]]), MISTURA, OPA], parte: (x) => ({ color: x.frente }) }),
   a("edit.contentAwareFill", "f.ac.preencher_conteudo", { pode: (x) => seleccao(x) && pixeis(x), passos: () => [{ id: "edit.contentAwareFill", params: { sampling: "auto" } }] }),
   null,
   a("transformar", "f.ac.transformar_livre", { tecla: "Ctrl+T", pode: camada, doEcra: true }),
@@ -93,9 +101,9 @@ const EDITAR: Entrada[] = [
     campos: [l("mode", "f.pi.modo", "normal", [["rigid", "f.pi.rigido"], ["normal", "f.pi.normal"], ["distort", "f.pi.solto"]]), l("density", "f.pi.densidade", "normal", [["fewer", "f.pi.poucos"], ["normal", "f.pi.normal"], ["more", "f.pi.muitos"]])],
     parte: () => ({ pins: [] }), passos: (v) => ((v.pins as unknown[]).length ? [{ id: "edit.puppetWarp", params: v }] : []),
   }),
-  a("edit.contentAwareScale", "f.ac.escala_conteudo", { pode: pixeis, campos: [n("scaleX", "f.op.largura", 10, 300, 100, "%"), n("scaleY", "f.op.altura", 10, 300, 100, "%"), n("amount", "f.ac.proteger", 0, 100, 100, "%"), s("protectSkinTones", "f.ac.proteger_pele", false)] }),
+  a("edit.contentAwareScale", "f.ac.escala_conteudo", { pode: imagem, campos: [n("scaleX", "f.op.largura", 10, 300, 100, "%"), n("scaleY", "f.op.altura", 10, 300, 100, "%"), n("amount", "f.ac.proteger", 0, 100, 100, "%"), s("protectSkinTones", "f.ac.proteger_pele", false)] }),
   a("edit.transform.again", "f.ac.repetir", { tecla: "Ctrl+Shift+T", pode: camada }),
-  a("edit.transform.againCopy", "f.ac.repetir_copia", { tecla: "Ctrl+Alt+Shift+T", pode: camada }),
+  a("edit.transform.againCopy", "f.ac.repetir_copia", { tecla: "Ctrl+Alt+Shift+T", pode: camada, como: "edit.transform.again" }),
   { nome: "f.ac.rodar_camada", itens: [
     a("edit.transform.rotate180", "f.ac.rodar180", { pode: camada }), a("edit.transform.rotate90Cw", "f.ac.rodar90", { pode: camada }), a("edit.transform.rotate90Ccw", "f.ac.rodar90_esq", { pode: camada }),
     a("edit.transform.flipHorizontal", "f.ac.espelhar_h", { pode: camada }), a("edit.transform.flipVertical", "f.ac.espelhar_v", { pode: camada }),
@@ -108,10 +116,10 @@ const TAMANHO = (x: Situacao): Campo[] => [
 ];
 const IMAGEM: Entrada[] = [
   { nome: "f.ac.ajustes", itens: DIRECTOS.map((x) => a(`image.adjustments.${x.tipo}`, x.nome, {
-    pode: pixeis, tecla: { levels: "Ctrl+L", curves: "Ctrl+M", hueSaturation: "Ctrl+U", colorBalance: "Ctrl+B", invert: "Ctrl+I", desaturate: "Ctrl+Shift+U" }[x.tipo],
+    pode: filtravel, tecla: { levels: "Ctrl+L", curves: "Ctrl+M", hueSaturation: "Ctrl+U", colorBalance: "Ctrl+B", invert: "Ctrl+I", desaturate: "Ctrl+Shift+U" }[x.tipo],
     ...(x.quadros.length || x.especial ? { janela: "ajuste" as const, ajuste: x.tipo, semPrevia: x.tipo === "hdrToning", pontos: x.tipo === "replaceColor", parte: () => ({ ...valoresDosCampos(x.quadros.flatMap((q) => q.campos)), ...(x.tipo === "colorLookup" ? { lut: "warm" } : {}) }) } : {}),
   })) },
-  a("image.autoTone", "f.ac.tom_auto", { tecla: "Ctrl+Shift+L", pode: pixeis }), a("image.autoContrast", "f.ac.contraste_auto", { tecla: "Ctrl+Alt+Shift+L", pode: pixeis }), a("image.autoColor", "f.ac.cor_auto", { tecla: "Ctrl+Shift+B", pode: pixeis }),
+  a("image.autoTone", "f.ac.tom_auto", { tecla: "Ctrl+Shift+L", pode: filtravel }), a("image.autoContrast", "f.ac.contraste_auto", { tecla: "Ctrl+Alt+Shift+L", pode: filtravel }), a("image.autoColor", "f.ac.cor_auto", { tecla: "Ctrl+Shift+B", pode: filtravel }),
   null,
   a("image.imageSize", "f.ac.tamanho_imagem", { semPrevia: true, tecla: "Ctrl+Alt+I", campos: TAMANHO, passos: (v) => [{ id: "image.imageSize", params: { width: v.width, height: v.height, resample: v.resample } }] }),
   a("image.canvasSize", "f.ac.tamanho_tela", { semPrevia: true, tecla: "Ctrl+Alt+C", campos: (x) => [n("width", "f.op.largura", 1, 20000, x.doc.largura, "px"), n("height", "f.op.altura", 1, 20000, x.doc.altura, "px"), { t: "ancora", k: "anchor", nome: "f.ac.ancora", base: "center" }, { t: "cor", k: "extensionColor", nome: "f.ac.cor_a_mais", base: "#FFFFFF" }], parte: (x) => ({ extensionColor: x.fundo }) }),
@@ -124,7 +132,11 @@ const IMAGEM: Entrada[] = [
   ] },
 ];
 
-const alinhar = (id: string, nome: Chave) => a(`layer.align.${id}`, nome, { pode: camada });
+/** Uma camada sozinha, sem selecção, alinha-se com a imagem toda. */
+const sozinha = (x: Situacao) => x.doc.seleccionadas.length < 2 && !x.doc.seleccao;
+const alinhar = (id: string, nome: Chave) => a(`layer.align.${id}`, nome, { livre: true, pode: (x) => camada(x) && !x.a?.fundo, passos: (_v, x) => (sozinha(x) ? [{ id: "select.all" }, { id: `layer.align.${id}` }, { id: "select.deselect" }] : [{ id: `layer.align.${id}` }]) });
+/** Há outra camada para cima (−1) ou para baixo (1), no mesmo grupo. */
+const ha = (s: -1 | 1) => (x: Situacao) => !!x.a && !x.a.fundo && (() => { const v = vizinha(x.doc.camadas, x.a.id, s); return !!v && !v.fundo; })();
 const distribuir = (id: string, nome: Chave) => a(`layer.distribute.${id}`, nome, { pode: varias(3) });
 export const ALINHAR = [alinhar("leftEdges", "f.ac.al.esquerda"), alinhar("horizontalCenters", "f.ac.al.centro_h"), alinhar("rightEdges", "f.ac.al.direita"), alinhar("topEdges", "f.ac.al.cima"), alinhar("verticalCenters", "f.ac.al.centro_v"), alinhar("bottomEdges", "f.ac.al.baixo")];
 export const DISTRIBUIR = [distribuir("horizontally", "f.ac.di.horizontal"), distribuir("vertically", "f.ac.di.vertical")];
@@ -143,10 +155,15 @@ export const EFEITOS_DA_CAMADA = a("efeitos", "f.ac.efeitos", {
 const NOVA = a("layer.new.layer", "f.mais.camada", { tecla: "Ctrl+Shift+N", passos: (_v, x) => [{ id: "layer.new.layer", params: { name: x.nome("f.tipo.pixeis") } }] });
 const DEFORMAR_TEXTO = l("style", "f.op.estilo", "arc", ["arc", "arcLower", "arcUpper", "arch", "bulge", "shellLower", "shellUpper", "flag", "wave", "fish", "rise", "fisheye", "inflate", "squeeze", "twist", "none"].map((x) => [x, `f.dt.${x}` as Chave]));
 
+const mascarar = (como: string, nome: Chave, pode: Accao["pode"]) => a(`layer.layerMask.${como}`, nome, { pode, passos: () => [{ id: `layer.layerMask.${como}` }, PINTAR_NA_MASCARA] });
+
 const CAMADA: Entrada[] = [
   NOVA,
   a("layer.new.group", "f.mais.grupo", { passos: (_v, x) => [{ id: "layer.new.group", params: { name: x.nome("f.tipo.grupo") } }] }),
   a("duplicar", "f.duplicar", { tecla: "Ctrl+J", pode: camada, doEcra: true }),
+  a("layer.groupLayers", "f.agrupar", { tecla: "Ctrl+G", pode: camada, passos: (_v, x) => [{ id: "layer.groupLayers", params: { name: x.nome("f.tipo.grupo") } }] }),
+  a("layer.ungroupLayers", "f.desagrupar", { tecla: "Ctrl+Shift+G", pode: (x) => x.a?.tipo === "grupo", passos: (_v, x) => [{ id: "layer.ungroupLayers", params: { layer: x.a?.id } }] }),
+  a("recortar_na_de_baixo", "f.recortada", { tecla: "Ctrl+Alt+G", pode: (x) => !!x.a && !x.a.fundo && !!vizinha(x.doc.camadas, x.a.id, 1), ligada: (x) => !!x.a?.recortada, passos: (_v, x) => [{ id: x.a?.recortada ? "layer.releaseClippingMask" : "layer.createClippingMask", params: { layer: x.a?.id } }] }),
   a("layer.new.layerViaCut", "f.ac.cortar_para_camada", { tecla: "Ctrl+Shift+J", pode: (x) => seleccao(x) && pixeis(x) }),
   a("layer.new.layerFromBackground", "f.ac.soltar_fundo", { pode: (x) => !!x.a?.fundo, passos: (_v, x) => [{ id: "layer.new.layerFromBackground", params: { name: x.a?.nome } }] }),
   null,
@@ -164,7 +181,7 @@ const CAMADA: Entrada[] = [
     a("layer.smartObjects.convertToLayers", "f.ac.ob.camadas", { pode: objecto }), a("layer.smartObjects.rasterize", "f.passar_a_imagem", { pode: objecto }), a("layer.smartFilter.clearSmartFilters", "f.ac.ob.tirar_filtros", { pode: (x) => !!x.a?.filtros?.length }),
   ] },
   { nome: "f.mascara", itens: [
-    a("layer.layerMask.revealAll", "f.ac.ms.mostrar", { pode: semMascara }), a("layer.layerMask.hideAll", "f.ac.ms.esconder", { pode: semMascara }), a("layer.layerMask.revealSelection", "f.mascara.da_seleccao", { pode: (x) => semMascara(x) && seleccao(x) }),
+    mascarar("revealAll", "f.ac.ms.mostrar", semMascara), mascarar("hideAll", "f.ac.ms.esconder", semMascara), mascarar("revealSelection", "f.mascara.da_seleccao", (x) => semMascara(x) && seleccao(x)),
     a("layer.layerMask.apply", "f.ac.ms.aplicar", { pode: (x) => comMascara(x) && x.a?.tipo === "pixeis" }), a("layer.layerMask.delete", "f.ac.ms.apagar", { pode: comMascara }),
     null,
     a("layer.vectorMask.revealAll", "f.ac.mv.mostrar", { pode: (x) => camada(x) && !x.a?.fundo && !comVectorial(x) && x.a?.tipo !== "forma" }), a("layer.vectorMask.currentPath", "f.ac.mv.caminho", { pode: (x) => camada(x) && !x.a?.fundo && x.doc.caminhoDeTrabalho && x.a?.tipo !== "forma", passos: () => [{ id: "layer.vectorMask.currentPath", params: { name: "work" } }] }),
@@ -172,7 +189,7 @@ const CAMADA: Entrada[] = [
   ] },
   a("layer.removeBackground", "f.ac.tirar_fundo", { pode: (x) => x.a?.tipo === "pixeis" }),
   null,
-  { nome: "f.ac.arrumar", itens: [a("layer.arrange.bringToFront", "f.ac.ar.frente", { tecla: "Ctrl+Shift+]", pode: camada }), a("layer.arrange.bringForward", "f.ac.ar.avancar", { tecla: "Ctrl+]", pode: camada }), a("layer.arrange.sendBackward", "f.ac.ar.recuar", { tecla: "Ctrl+[", pode: camada }), a("layer.arrange.sendToBack", "f.ac.ar.tras", { tecla: "Ctrl+Shift+[", pode: camada }), a("layer.arrange.reverse", "f.ac.ar.inverter", { pode: varias(2) })] },
+  { nome: "f.ac.arrumar", itens: [a("layer.arrange.bringToFront", "f.ac.ar.frente", { tecla: "Ctrl+Shift+]", pode: ha(-1) }), a("layer.arrange.bringForward", "f.ac.ar.avancar", { tecla: "Ctrl+]", pode: ha(-1) }), a("layer.arrange.sendBackward", "f.ac.ar.recuar", { tecla: "Ctrl+[", pode: ha(1) }), a("layer.arrange.sendToBack", "f.ac.ar.tras", { tecla: "Ctrl+Shift+[", pode: ha(1) }), a("layer.arrange.reverse", "f.ac.ar.inverter", { pode: varias(2) })] },
   { nome: "f.ac.alinhar", itens: ALINHAR },
   { nome: "f.ac.distribuir", itens: [...DISTRIBUIR, distribuir("leftEdges", "f.ac.al.esquerda"), distribuir("horizontalCenters", "f.ac.al.centro_h"), distribuir("rightEdges", "f.ac.al.direita"), distribuir("topEdges", "f.ac.al.cima"), distribuir("verticalCenters", "f.ac.al.centro_v"), distribuir("bottomEdges", "f.ac.al.baixo")] },
   { nome: "f.ac.combinar", itens: [a("layer.combineShapes.unite", "f.op.unir", { pode: varias(2) }), a("layer.combineShapes.subtractFrontShape", "f.ac.co.tirar", { pode: varias(2) }), a("layer.combineShapes.intersectShapeAreas", "f.ac.co.cruzar", { pode: varias(2) }), a("layer.combineShapes.excludeOverlappingShapes", "f.op.excluir", { pode: varias(2) })] },
@@ -184,9 +201,9 @@ const CAMADA: Entrada[] = [
     a("type.orientation.vertical", "f.ac.texto_vertical", { pode: (x) => texto(x) && !x.a?.texto?.vertical }), a("type.orientation.horizontal", "f.ac.texto_horizontal", { pode: (x) => texto(x) && !!x.a?.texto?.vertical }),
   ] },
   a("layer.rasterize.layer", "f.passar_a_imagem", { pode: (x) => !!x.a && ["texto", "forma", "cor", "objecto"].includes(x.a.tipo) }),
-  { nome: "f.ac.franjas", itens: [a("layer.matting.defringe", "f.ac.fr.tirar", { pode: pixeis, campos: [n("width", "f.op.largura", 1, 50, 1, "px")] }), a("layer.matting.colorDecontaminate", "f.ac.fr.cor", { pode: (x) => x.a?.tipo === "pixeis" && !!x.a.mascara, campos: [n("amount", "f.fil.quantidade", 0, 100, 100, "%"), n("radius", "f.fil.raio", 1, 100, 4, "px")] }), a("layer.matting.removeBlackMatte", "f.ac.fr.preto", { pode: pixeis }), a("layer.matting.removeWhiteMatte", "f.ac.fr.branco", { pode: pixeis })] },
+  { nome: "f.ac.franjas", itens: [a("layer.matting.defringe", "f.ac.fr.tirar", { pode: imagem, campos: [n("width", "f.op.largura", 1, 50, 1, "px")] }), a("layer.matting.colorDecontaminate", "f.ac.fr.cor", { pode: (x) => x.a?.tipo === "pixeis" && !!x.a.mascara, campos: [n("amount", "f.fil.quantidade", 0, 100, 100, "%"), n("radius", "f.fil.raio", 1, 100, 4, "px")] }), a("layer.matting.removeBlackMatte", "f.ac.fr.preto", { pode: imagem }), a("layer.matting.removeWhiteMatte", "f.ac.fr.branco", { pode: imagem })] },
   null,
-  a("layer.mergeLayers", "f.ac.fundir", { tecla: "Ctrl+E", pode: camada }), a("layer.mergeVisible", "f.ac.fundir_visiveis", { tecla: "Ctrl+Shift+E" }), a("layer.stampVisible", "f.ac.carimbar", { tecla: "Ctrl+Alt+Shift+E" }), a("layer.flattenImage", "f.ac.achatar"),
+  a("layer.mergeLayers", "f.ac.fundir", { tecla: "Ctrl+E", pode: camada }), a("layer.mergeVisible", "f.ac.fundir_visiveis", { tecla: "Ctrl+Shift+E", pode: (x) => { const v = x.doc.camadas.filter((c) => c.visivel); return v.length > 1 || v[0]?.tipo === "grupo"; } }), a("layer.stampVisible", "f.ac.carimbar", { tecla: "Ctrl+Alt+Shift+E" }), a("layer.flattenImage", "f.ac.achatar"),
 ];
 
 /** O motor deita fora as linhas que não cabem na caixa: ela cresce primeiro, para não se perder nada do que está escrito. */
@@ -270,6 +287,12 @@ export const MENUS: Menu[] = [
 const espalmar = (e: Entrada[]): Accao[] => e.flatMap((x) => (x === null ? [] : "itens" in x ? espalmar(x.itens) : [x]));
 export const ACCOES: Accao[] = espalmar(MENUS.flatMap((m) => m.itens));
 export const accaoDe = (id: string) => ACCOES.find((x) => x.id === id);
+
+/** Só não se pode por a camada não ser uma imagem retocável: a linha fica acesa, e carregar nela oferece-se para a passar. */
+export const seFosseImagem = (x: Accao, st: Situacao) =>
+  !!x.pode && x.id !== "layer.smartObjects.convertToSmartObject" && !!st.a && ["objecto", "texto", "forma", "cor"].includes(st.a.tipo) && !x.pode(st) && x.pode({ ...st, a: { ...st.a, tipo: "pixeis" } });
+/** Se a linha do menu está acesa. `recusados`: os que o motor disse que agora não correm. */
+export const acesa = (x: Accao, st: Situacao, recusados: ReadonlySet<string>) => (!x.pode || x.pode(st) ? x.livre || !recusados.has(x.como ?? x.id) : seFosseImagem(x, st));
 
 export const camposDa = (x: Accao, st: Situacao): Campo[] => (typeof x.campos === "function" ? x.campos(st) : x.campos ?? (x.ajuste ? AJUSTES.find((y) => y.tipo === x.ajuste)?.quadros.flatMap((q) => q.campos) ?? [] : []));
 export const temJanela = (x: Accao) => !!x.campos || !!x.janela;
