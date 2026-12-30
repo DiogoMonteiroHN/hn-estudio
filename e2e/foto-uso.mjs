@@ -73,7 +73,7 @@ export const DO_USO = Object.fromEntries(Object.entries({
 /** Carrega em todas as linhas acesas de um menu e desfaz. Devolve as que o motor recusou. */
 async function percorrer(k, m) {
   const maus = [];
-  const abrir = async (sub) => { await k.carregarEm(`[data-menu="${m}"]`); if (sub) await k.carregarEm(`[data-sub="${sub}"]`); await k.sossego(); };
+  const abrir = async (sub) => { await k.carregarEm(`[data-menu="${m}"]`); if (sub) await k.carregarEm(`[data-sub="${sub}"]`); await k.espera(() => k.ha(".foto-menus[aria-busy=false]"), "o motor não disse o que apagar no menu"); await k.sossego(); };
   const fechar = async () => { for (let i = 0; i < 3 && (await k.ha(".foto-fora-menus")); i++) await k.tecla("Escape"); };
   const linhas = (sub) => k.js((sub) => [...document.querySelectorAll(".foto-menu [data-accao]")].filter((x) => !x.disabled).map((x) => ({ id: x.dataset.accao, sub })), sub);
   await abrir(); const lista = await linhas(null); const subs = await k.js(() => [...document.querySelectorAll(".foto-menu [data-sub]")].map((x) => x.dataset.sub)); await fechar();

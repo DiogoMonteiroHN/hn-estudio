@@ -23,16 +23,18 @@ export function Menus({ fazer }: { fazer: (x: Accao) => void }) {
   const fechar = () => { const b = aberto && deOnde(aberto); setAberto(null); if (b) b.blur(); };
   const m = MENUS.find((x) => x.id === aberto);
   const [recusados, setRecusados] = useState<ReadonlySet<string>>(new Set());
+  const [aPerguntar, setAPerguntar] = useState(false);
   useEffect(() => {
     setRecusados(new Set());
+    setAPerguntar(!!m);
     if (!m) return;
     let vivo = true;
-    motor.apagados(comandosDe(m.itens)).then((r) => vivo && setRecusados(new Set(r)), () => undefined);
+    motor.apagados(comandosDe(m.itens)).then((r) => vivo && setRecusados(new Set(r)), () => undefined).finally(() => vivo && setAPerguntar(false));
     return () => { vivo = false; };
   }, [m]);
   const r = aberto ? deOnde(aberto)?.getBoundingClientRect() : null;
   return (
-    <div className="foto-menus" role="menubar" aria-label={t("f.pn.menus")} ref={barra}>
+    <div className="foto-menus" role="menubar" aria-label={t("f.pn.menus")} aria-busy={aPerguntar} ref={barra}>
       {MENUS.map((x) => (
         <button
           key={x.id} type="button" role="menuitem" data-menu={x.id} aria-haspopup="menu" aria-expanded={aberto === x.id}
