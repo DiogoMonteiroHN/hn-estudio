@@ -991,6 +991,29 @@ funcao("acertar uma medida na Foto, voltar, e juntar outra medida", async (p, pc
   assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida).sort(), ["post", "quadrado", "story"]);
 });
 
+funcao("abrir uma medida na Foto com a gravação de todas a correr não traz de volta o texto antigo", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Cruzados");
+  await guardado(p);
+  const preparar = pc.COMANDOS.modelos_preparar;
+  let soltar, chegou;
+  const espera = new Promise((ok) => { soltar = ok; });
+  const aMeio = new Promise((ok) => { chegou = ok; });
+  pc.COMANDOS.modelos_preparar = async (a) => { chegou(); await espera; return preparar(a); };
+  await p.getByRole("textbox", { name: "Título", exact: true }).fill("Agosto");
+  await p.getByRole("textbox", { name: "Título", exact: true }).blur();
+  await aMeio;
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  await p.getByRole("button", { name: "Foto", exact: true }).or(p.getByRole("button", { name: /^Foto/ })).first().click();
+  await p.getByRole("button", { name: /Cruzados/ }).first().click();
+  await p.locator(".foto-editor, .foto").first().waitFor();
+  await p.getByText("Camadas", { exact: true }).first().waitFor();
+  soltar();
+  await p.waitForTimeout(4000);
+  for (const t of noConjunto(pc)) assert.equal((await camadas(t.caminho)).camadas.find((c) => c.nome === "Título").texto.texto, "Agosto", t.dados.conjunto.medida);
+  // O que ficou aberto era o de antes: larga-se, para a Foto não o gravar por cima.
+  assert.equal(await p.getByText("Camadas", { exact: true }).count(), 0, "a Foto continua com a versão antiga aberta");
+});
+
 funcao("na Foto, um texto que não cabe avisa antes de exportar e antes de entregar", async (p, pc) => {
   await cartao(p, "Só texto").click();
   await botao(p, "Começar com uma peça do meu trabalho").click();

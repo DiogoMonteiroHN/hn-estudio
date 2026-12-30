@@ -71,8 +71,9 @@ export const partesDoModelo = (vistas: ParteVista[], folha: Folha): ParteDoModel
 /** O que já se tinha marcado neste trabalho, ou no modelo de que se faz outra versão, não se volta a propor. */
 export const comoEstava = (partes: ParteDoModelo[], antes: ParteDoModelo[]): ParteDoModelo[] =>
   partes.map((p) => {
+    // Os números das camadas repetem-se de um trabalho para outro: o nome diz se é mesmo a mesma.
     // Uma fotografia por preencher é, para o motor, uma forma de cor: na ficha é que se sabe que é o lugar de uma imagem.
-    const era = antes.find((q) => q.id === p.id && (q.tipo === p.tipo || (q.tipo === "imagem" && p.tipo === "cor")));
+    const era = antes.find((q) => q.id === p.id && q.nome === p.nome && (q.tipo === p.tipo || (q.tipo === "imagem" && p.tipo === "cor")));
     return era ? { ...p, tipo: era.tipo, papel: era.papel, muda: era.muda, lugar: p.lugar ?? era.lugar } : p;
   });
 

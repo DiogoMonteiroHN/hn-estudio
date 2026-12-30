@@ -7,7 +7,7 @@ import { entregaAcabada } from "../foto/entregar";
 import type { PecaDaFoto } from "../foto/tipos";
 import { fotoAgora, largarSe as largarDaFoto } from "../foto/trabalho";
 import { motor as motorDoVetor } from "../vetor/motor";
-import { largarSe as largarDoVetor } from "../vetor/trabalho";
+import { largarSe as largarDoVetor, vetorAgora } from "../vetor/trabalho";
 import { DE_FABRICA } from "./deFabrica";
 import type { AvisoDaMedida } from "./medir";
 import { gravar, naMesa, paraDataUrl, preparar, trocar, type Mesa, jaExistem } from "./mesa";
@@ -37,6 +37,8 @@ export const calarErro = () => { if (e.id) porDizer.delete(e.id); mudar({ erro: 
 
 const conjuntoDe = (t: TrabalhoDoConjunto) => t.dados?.conjunto as Conjunto;
 async function largar(f: Ferramenta, caminhos: string[]) {
+  // O que está a abrir ainda não diz o que é: podia ser um destes, com a versão que se vai mudar.
+  while ((f === "foto" ? fotoAgora() : vetorAgora()).fase === "a_abrir") await new Promise((r) => setTimeout(r, 50));
   if (f === "vetor") return largarDoVetor(caminhos);
   if (caminhos.includes(fotoAgora().caminho ?? "")) await entregaAcabada();
   return largarDaFoto(caminhos);
@@ -210,13 +212,15 @@ export function mudarEmTodas(n: number, f: Mudanca): Promise<boolean> {
         await trocar(ferramenta, vez, []).catch(() => undefined);
         throw x;
       }
-      // Até aqui nenhum ficheiro mudou.
+      // Até aqui nenhum ficheiro mudou. Se entretanto se abriu um deles no editor, larga-se: se lá se mexeu, a troca recusa-se.
+      await largar(ferramenta, caminhos).catch(async (x) => { await trocar(ferramenta, vez, []).catch(() => undefined); throw x; });
       const trocados = await trocar(ferramenta, vez, aTrocar).catch(async (x) => {
         // Se nem voltar atrás se conseguiu, o ecrã mostra o que ficou nos ficheiros, e o campo diz que estão diferentes.
         for (const t of medidas) por(id, t.caminho, await lerMedida(ferramenta, t));
         throw x;
       });
       for (const m of feitas) por(id, m.trabalho.caminho, { ...m, trabalho: trocados.find((t) => t.caminho === m.trabalho.caminho) ?? m.trabalho });
+      await largar(ferramenta, caminhos); // quem o abriu durante a troca pode ter lido o de antes
     } catch (x) {
       ultimaFalha = { id, erro: paraErro(x) };
       throw x;

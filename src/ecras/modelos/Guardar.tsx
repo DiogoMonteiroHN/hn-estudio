@@ -151,7 +151,7 @@ function Preencher({ trabalho, voltar }: { trabalho: Recente; voltar: () => void
             {de && <p className="mut sem-espaco">{t(irmaos.find((m) => m.chave === de)?.equipa ? "md.g.versao_equipa" : "md.g.versao_minha")}</p>}
             <label className="modelos-linha">{t("md.nome")}<input className="campo" value={nome} maxLength={120} disabled={!!de} onChange={(e) => setNome(e.target.value)} /></label>
             <label className="modelos-linha">{t("md.marca")}
-              <select className="campo" value={marca} disabled={!!de && !!marca} onChange={(e) => setMarca(e.target.value)}>
+              <select className="campo" value={marca} disabled={!!irmaos.find((m) => m.chave === de)?.marca} onChange={(e) => setMarca(e.target.value)}>
                 <option value="">{t("md.sem_marca")}</option>
                 {marca && !marcas.some((m) => m.codigo === marca) && <option value={marca}>{marca}</option>}
                 {marcas.map((m) => <option key={m.codigo} value={m.codigo}>{m.nome}</option>)}
