@@ -154,7 +154,8 @@ export function abrirConjunto(trabalhos: TrabalhoDoConjunto[], falhou: ErroDoMot
   return comEspera(() => naFila(async () => {
     // Só agora: o que estava na fila antes disto também pode ter falhado.
     if (e.id === c.id) { mudar({ erro: falhou ?? porDizer.get(c.id) ?? e.erro }); porDizer.delete(c.id); }
-    await largar(c.ferramenta, trabalhos.map((t) => t.caminho));
+    // Se a que está aberta no editor não se conseguir gravar, diz-se, e vêem-se todas na mesma: é por aqui que se volta a ela.
+    await largar(c.ferramenta, trabalhos.map((t) => t.caminho)).catch((x) => { if (e.id === c.id) mudar({ erro: paraErro(x) }); });
     for (const { trabalho } of e.medidas) {
       if (e.id !== c.id) return;
       por(c.id, trabalho.caminho, await lerMedida(c.ferramenta, trabalho));

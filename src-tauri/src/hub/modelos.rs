@@ -174,7 +174,7 @@ fn guardados(pasta: &Path) -> Vec<Value> {
 fn para_fora(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["equipa", "por", "subido", "subidoAntes", "linha", "origem"] {
+        for k in ["equipa", "por", "subido", "pedido", "origem"] {
             o.remove(k);
         }
     }
@@ -328,23 +328,23 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
     let marcas: Vec<Marca> = descargas::ler(hub, &format!("marketing_marcas?select=nome&activa=is.true&codigo=eq.{marca}")).await?;
     let Some(pasta_da_marca) = marcas.into_iter().next() else { return Err(Erro::novo("sem_marca", marca)) };
 
-    // Já se pediu esta linha ao Hub e não se soube a resposta. Se afinal lá está, é a dela, mesmo que alguém a tenha mudado ou
-    // retirado entretanto: por isso o número é dado aqui, e procura-se também entre as retiradas.
-    if let (None, Some(linha)) = (dados["equipa"]["id"].as_str(), dados["linha"].as_str().map(str::to_owned)) {
-        validar_id(&linha).map_err(|e| Erro::novo("pedido_invalido", e))?;
-        let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=nome,retirado_em&id=eq.{linha}&seccao=eq.modelos")).await?;
-        if let Some(l) = la.first() {
-            if !l["retirado_em"].is_null() {
-                return Err(Erro::novo("ja_retirado", ""));
+    // O último pedido que se fez ao Hub e a que não se soube a resposta: em que linha, com que ficheiro e com que nome. O número da
+    // linha é dado aqui, por isso sabe-se se é a nossa mesmo que alguém a tenha mudado ou retirado entretanto.
+    if let Some(id) = dados["pedido"]["id"].as_str().map(str::to_owned) {
+        validar_id(&id).map_err(|e| Erro::novo("pedido_invalido", e))?;
+        let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=drive_file_id,retirado_em&id=eq.{id}&seccao=eq.modelos")).await?;
+        match la.first() {
+            Some(l) if !l["retirado_em"].is_null() => return Err(Erro::novo("ja_retirado", "")),
+            // Chegou: a equipa tem o que se mandou.
+            Some(l) if l["drive_file_id"] == dados["pedido"]["ficheiro"] => {
+                dados["equipa"] = dados["pedido"].clone();
+                trabalhos::escrever_dados(&modelo, &dados)?;
             }
-            // O ficheiro que lá se pôs: se já for outro, foi outra pessoa, e não se passa por cima.
-            let nosso = [&dados["subidoAntes"], &dados["subido"]["fileId"]].into_iter().find(|v| v.is_string()).cloned().unwrap_or_default();
-            dados["equipa"] = json!({ "id": linha, "ficheiro": nosso, "nome": l["nome"] });
+            // A linha é nossa e já tem outro ficheiro: foi outra pessoa, e não se passa por cima.
+            Some(_) if !dados["equipa"].is_object() => return Err(Erro::novo("mudou_no_hub", "")),
+            // Não chegou. O que a equipa tem compara-se a seguir, como sempre.
+            _ => {}
         }
-        if let Some(o) = dados.as_object_mut() {
-            o.remove("subidoAntes");
-        }
-        trabalhos::escrever_dados(&modelo, &dados)?;
     }
 
     let ficheiro_original = format!("{}.{EXTENSAO}", modelo.file_stem().unwrap_or_default().to_string_lossy());
@@ -388,48 +388,45 @@ async fn partilhar(hub: &ClienteDoHub, app: Option<&tauri::AppHandle>, subida_id
         corpo["uso"] = json!(uso);
     }
     let frase = uso.map(str::to_owned);
-    let da_equipa = (dados["equipa"]["id"].as_str().map(str::to_owned), dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
+    let da_equipa = dados["equipa"]["id"].as_str().map(str::to_owned).zip(dados["equipa"]["ficheiro"].as_str().map(str::to_owned));
     // Primeiro vê-se o que lá está: este ficheiro pode já ter chegado da outra vez, e só a resposta se ter perdido.
-    let qual = match &da_equipa {
-        (Some(id), Some(_)) => {
+    let la: Vec<Value> = match &da_equipa {
+        Some((id, _)) => {
             validar_id(id).map_err(|e| Erro::novo("pedido_invalido", e))?;
-            format!("id=eq.{id}")
+            descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&id=eq.{id}&seccao=eq.modelos&retirado_em=is.null")).await?
         }
-        _ => format!("drive_file_id=eq.{}", no_drive.file_id),
+        None => vec![],
     };
-    let la: Vec<Value> = descargas::ler(hub, &format!("marketing_marca_ficheiros?select=id,drive_file_id,nome,uso&{qual}&seccao=eq.modelos&retirado_em=is.null")).await?;
     // Se o nome não se mudou aqui, vale o que lá está: alguém pode tê-lo mudado depois de se fazer esta versão.
     if let Some(agora) = la.first().and_then(|l| l["nome"].as_str()).filter(|_| dados["equipa"]["nome"] == nome) {
         corpo["nome"] = json!(agora);
         dados["nome"] = json!(agora);
     }
     let ja_chegou = la.into_iter().next().filter(|l| l["drive_file_id"] == no_drive.file_id);
-    let id = match (ja_chegou, da_equipa) {
+    // Escreve-se antes de pedir: a resposta pode perder-se. Repetir uma partilha pede sempre a mesma linha.
+    let id = da_equipa.as_ref().map(|(id, _)| id.as_str()).or(dados["pedido"]["id"].as_str()).map_or_else(crate::projecto::novo_id, str::to_owned);
+    // Só com um ficheiro novo: é por ele que depois se sabe se chegou. Se só muda o nome, `alterar` confirma-o.
+    if ja_chegou.is_none() {
+        dados["pedido"] = json!({ "id": id, "ficheiro": no_drive.file_id, "nome": corpo["nome"] });
+        trabalhos::escrever_dados(&modelo, &dados)?;
+    }
+    match (ja_chegou, da_equipa) {
         // Fica no Hub o nome e a frase que a pessoa acabou de mandar, como quando se muda o nome.
         (Some(l), _) => {
-            let id = l["id"].as_str().unwrap_or_default().to_owned();
             if ["nome", "uso"].iter().any(|c| corpo.get(*c).is_some_and(|v| *v != l[*c])) {
                 alterar(hub, &id, &no_drive.file_id, corpo).await?;
             }
-            json!(id)
         }
         // Uma versão nova de um que a equipa já tem: a mesma linha, com o ficheiro novo.
-        (None, (Some(id), Some(ficheiro))) => {
-            alterar(hub, &id, &ficheiro, corpo).await?;
-            json!(id)
-        }
+        (None, Some((_, ficheiro))) => alterar(hub, &id, &ficheiro, corpo).await?,
         _ => {
-            if !dados["linha"].is_string() {
-                dados["linha"] = json!(crate::projecto::novo_id());
-                trabalhos::escrever_dados(&modelo, &dados)?; // antes de pedir: a resposta pode perder-se
-            }
             let mut linha = corpo;
-            linha["id"] = dados["linha"].clone();
+            linha["id"] = json!(id);
             linha["marca_codigo"] = json!(marca);
             linha["seccao"] = json!("modelos");
-            hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?.first().map_or(Value::Null, |l| l["id"].clone())
+            hub.escrever::<Value>(reqwest::Method::POST, "marketing_marca_ficheiros?select=id", linha).await.map_err(do_hub)?;
         }
-    };
+    }
     dados["equipa"] = json!({ "id": id, "ficheiro": no_drive.file_id, "nome": dados["nome"] });
     trabalhos::escrever_dados(&modelo, &dados)?;
     a_parte(move || {

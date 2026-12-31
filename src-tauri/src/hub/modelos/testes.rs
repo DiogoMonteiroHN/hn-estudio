@@ -182,9 +182,9 @@ async fn uma_versao_nova_depois_de_se_perder_a_resposta_fica_na_mesma_linha() {
     let m = p.modelo("Story", "um", json!({}));
     let ficha = m.with_extension("json");
     assert!(partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.is_err());
-    let linha = serde_json::from_slice::<Value>(&std::fs::read(ficha).unwrap()).unwrap()["linha"].clone();
+    let pedido = serde_json::from_slice::<Value>(&std::fs::read(ficha).unwrap()).unwrap()["pedido"].clone();
     // Em vez de repetir, guardou-se a versão 2: o ficheiro que subiu fica por confirmar.
-    let m = p.modelo("Story", "dois", json!({ "versao": 2, "subidoAntes": "drive1", "linha": linha }));
+    let m = p.modelo("Story", "dois", json!({ "versao": 2, "pedido": pedido }));
     partilhar(&hub, None, "s", m, Some(""), p.equipa()).await.unwrap();
     let linhas = f.linhas.lock().unwrap().clone();
     assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
@@ -205,6 +205,35 @@ async fn repetir_uma_partilha_que_outra_pessoa_ja_mudou_ou_retirou_nao_cria_outr
         }
         assert_eq!(f.linhas.lock().unwrap().len(), 1);
     }
+}
+
+#[tokio::test]
+async fn com_a_resposta_perdida_o_nome_que_outra_pessoa_deu_fica_e_uma_versao_a_seguir_partilha_se() {
+    let (hub, f) = hub_a_fingir(AFingir { perde_a_resposta: Mutex::new(1), ..Default::default() }).await;
+    let p = Pasta::nova();
+    let m = p.modelo("Promo", "um", json!({}));
+    assert!(partilhar(&hub, None, "s", m.clone(), None, p.equipa()).await.is_err());
+    f.linhas.lock().unwrap()[0]["nome"] = json!("Promo Verão");
+    let la = partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap();
+    assert_eq!((&f.linhas.lock().unwrap()[0]["nome"], &la.dados["nome"]), (&json!("Promo Verão"), &json!("Promo Verão")));
+    assert!(la.dados.get("pedido").is_none());
+    // A equipa tinha o drive1. A v2 chegou lá como drive9 sem se saber, e fez-se a v3: o drive9 é nosso, não é de outra pessoa.
+    let id = f.linhas.lock().unwrap()[0]["id"].clone();
+    f.linhas.lock().unwrap()[0]["drive_file_id"] = json!("drive9");
+    let equipa = json!({ "id": id, "ficheiro": "drive1", "nome": "Promo Verão" });
+    let m = p.modelo("Promo Verão", "três", json!({ "versao": 3, "equipa": equipa, "pedido": { "id": id, "ficheiro": "drive9", "nome": "Promo Verão" } }));
+    partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap();
+    let linhas = f.linhas.lock().unwrap().clone();
+    assert_eq!((linhas.len(), &linhas[0]["drive_file_id"]), (1, &json!("drive2")));
+    // Se o pedido não chegou, a versão a seguir compara-se com o que a equipa tem, e passa.
+    *f.falha_a_gravar.lock().unwrap() = 1;
+    let m = p.modelo("Promo Verão", "quatro", json!({ "versao": 4, "equipa": { "id": id, "ficheiro": "drive2", "nome": "Promo Verão" } }));
+    assert!(partilhar(&hub, None, "s", m.clone(), None, p.equipa()).await.is_err());
+    let pedido = trabalhos::ler(&m).unwrap().dados["pedido"].clone();
+    assert_eq!(pedido["ficheiro"], "drive3");
+    let m = p.modelo("Promo Verão", "cinco", json!({ "versao": 5, "equipa": { "id": id, "ficheiro": "drive2", "nome": "Promo Verão" }, "pedido": pedido }));
+    partilhar(&hub, None, "s", m, None, p.equipa()).await.unwrap();
+    assert_eq!(f.linhas.lock().unwrap()[0]["drive_file_id"], "drive4");
 }
 
 #[tokio::test]

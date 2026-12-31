@@ -1013,6 +1013,31 @@ funcao("acertar uma medida na Foto, voltar, e juntar outra medida", async (p, pc
   assert.deepEqual(noConjunto(pc).map((t) => t.dados.conjunto.medida).sort(), ["post", "quadrado", "story"]);
 });
 
+funcao("com a medida aberta na Foto por gravar, a peça abre na mesma e volta-se a ela", async (p, pc) => {
+  await comecar(p, "Só texto", ["Story", "Post"], "Disco cheio");
+  await guardado(p);
+  await p.getByRole("button", { name: /^Acertar só esta: Story/ }).click();
+  await p.locator(".foto-editor, .foto").first().waitFor();
+  const guardar = pc.COMANDOS.foto_guardar;
+  let falhou = 0;
+  pc.COMANDOS.foto_guardar = () => { falhou++; throw { codigo: "outro", detalhe: "disco cheio" }; };
+  await p.locator("button.foto-mais").click();
+  await p.getByRole("menuitem", { name: "Camada vazia" }).click();
+  await p.waitForTimeout(1500);
+  await p.getByRole("button", { name: "Voltar ao Estúdio" }).click();
+  if (await p.getByRole("button", { name: "Modelos" }).count() === 0) await p.getByRole("button", { name: /Sair|mesmo assim/i }).first().click();
+  await p.getByRole("button", { name: "Modelos" }).first().click();
+  await botao(p, "Várias medidas").click();
+  await p.getByRole("heading", { level: 1, name: "Disco cheio" }).or(cartao(p, "Disco cheio")).first().waitFor();
+  if (await cartao(p, "Disco cheio").count()) await cartao(p, "Disco cheio").click();
+  await p.locator(".modelos-folha img").nth(1).waitFor();
+  assert.ok(falhou > 0, "a gravação não chegou a falhar");
+  assert.ok((await p.getByRole("alert").allTextContents()).length, "não se disse que ficou por gravar");
+  pc.COMANDOS.foto_guardar = guardar;
+  await p.getByRole("button", { name: /^Acertar só esta: Story/ }).click();
+  await p.locator(".foto-editor, .foto").first().waitFor();
+});
+
 funcao("abrir uma medida na Foto com a gravação de todas a correr não traz de volta o texto antigo", async (p, pc) => {
   await comecar(p, "Só texto", ["Story", "Post"], "Cruzados");
   await guardado(p);

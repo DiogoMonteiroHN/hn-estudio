@@ -993,6 +993,8 @@ parte (`npm test`).
 | Fotografia cortada por um contorno: conta pelo que se vê | navegador e motor da Foto |
 | Vetor: as medidas exportadas têm a folha branca, como no ecrã | navegador |
 | Repetir uma partilha que outra pessoa já mudou ou retirou: diz-se, e não se repete o modelo | testes (Hub inventado) |
+| Resposta do Hub perdida: fica o nome que outra pessoa deu, e a versão a seguir partilha-se | testes (Hub inventado) |
+| Medida aberta na Foto que não se conseguiu gravar: a peça abre na mesma e volta-se a ela | navegador |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

@@ -327,8 +327,7 @@ fn sem_partilha_a_meio(dados: &Value) -> Value {
     let mut d = dados.clone();
     if let Some(o) = d.as_object_mut() {
         o.remove("subido");
-        o.remove("subidoAntes");
-        o.remove("linha");
+        o.remove("pedido");
     }
     d
 }
@@ -367,11 +366,9 @@ fn nova_versao(pasta: &Path, modelo: &Path, trabalho: &Path, dados: &Value) -> R
     if velha.dados["equipa"].is_object() {
         dados["equipa"] = velha.dados["equipa"].clone();
     }
-    // O que subiu e não se soube se ficou registado: ao partilhar esta, pergunta-se primeiro ao Hub por esse ficheiro.
-    let por_saber = [&velha.dados["subido"]["fileId"], &velha.dados["subidoAntes"]].into_iter().find(|v| v.is_string());
-    if let Some(f) = por_saber {
-        dados["subidoAntes"] = f.clone();
-        dados["linha"] = velha.dados["linha"].clone();
+    // Um pedido a que não se soube a resposta: ao partilhar esta, pergunta-se primeiro ao Hub por ele.
+    if velha.dados["pedido"].is_object() {
+        dados["pedido"] = velha.dados["pedido"].clone();
     }
     os_dois(modelo, &dados, |novo| copiar(trabalho, novo))
 }
@@ -726,7 +723,7 @@ mod testes {
         std::fs::create_dir_all(r.modelos()).unwrap();
         let c = r.modelos().join("A.hnfoto");
         std::fs::write(&c, "um").unwrap();
-        let a_meio = json!({"nome": "A", "versao": 1, "subido": {"fileId": "d1"}, "linha": "l1", "equipa": {"id": "x", "ficheiro": "d1"}});
+        let a_meio = json!({"nome": "A", "versao": 1, "subido": {"fileId": "d1"}, "pedido": {"id": "x", "ficheiro": "d1"}, "equipa": {"id": "x", "ficheiro": "d1"}});
         trabalhos::escrever_dados(&c, &a_meio).unwrap();
         let copia = duplicar(&r.modelos(), &c, "A (cópia)", &a_meio).unwrap();
         assert!(copia.dados.get("subido").is_none() && copia.dados.get("equipa").is_none());
@@ -734,10 +731,9 @@ mod testes {
         let nova = nova_versao(&r.modelos(), &c, Path::new(&copia.caminho), &json!({"nome": "A", "versao": 2, "subido": {"fileId": "d1"}})).unwrap();
         assert!(nova.dados.get("subido").is_none());
         assert_eq!(nova.dados["equipa"]["id"], "x");
-        assert_eq!(nova.dados["subidoAntes"], "d1", "não se sabe se este chegou ao Hub: tem de se perguntar");
-        assert_eq!(nova.dados["linha"], "l1");
+        assert_eq!(nova.dados["pedido"]["ficheiro"], "d1", "não se sabe se este chegou ao Hub: tem de se perguntar");
         let copia = duplicar(&r.modelos(), &c, "Outra", &nova.dados).unwrap();
-        assert!(copia.dados.get("subidoAntes").is_none() && copia.dados.get("linha").is_none());
+        assert!(copia.dados.get("pedido").is_none());
     }
 
     #[test]
