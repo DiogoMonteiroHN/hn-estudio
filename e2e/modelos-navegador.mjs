@@ -1032,7 +1032,10 @@ funcao("com a medida aberta na Foto por gravar, a peça abre na mesma e volta-se
   if (await cartao(p, "Disco cheio").count()) await cartao(p, "Disco cheio").click();
   await p.locator(".modelos-folha img").nth(1).waitFor();
   assert.ok(falhou > 0, "a gravação não chegou a falhar");
-  assert.ok((await p.getByRole("alert").allTextContents()).length, "não se disse que ficou por gravar");
+  // Ao voltar lê-se outra vez, e o aviso só se diz depois de se tentar gravar: espera-se por ele, e tem de ficar.
+  await p.getByRole("alert").first().waitFor();
+  await p.waitForTimeout(1500);
+  assert.ok((await p.getByRole("alert").allTextContents()).some((x) => x.includes("não se conseguiu guardar")), `não se disse que ficou por gravar: ${await p.getByRole("alert").allTextContents()}`);
   pc.COMANDOS.foto_guardar = guardar;
   await p.getByRole("button", { name: /^Acertar só esta: Story/ }).click();
   await p.locator(".foto-editor, .foto").first().waitFor();
