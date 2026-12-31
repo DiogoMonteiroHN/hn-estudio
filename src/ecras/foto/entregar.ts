@@ -6,6 +6,7 @@ import { entregarParaAprovar, nomeDeFicheiro, recusarEmTeste } from "../entregar
 import { hub, ouvirSubidas, type EstadoNoEditor, type ResultadoDaSubida } from "../inicio/hub";
 import { eStory, medidaDaPeca, mesmaForma, semForma } from "./medidas";
 import { motor, paraErro } from "./motor";
+import { textosAMais } from "./textoAMais";
 import { anotar, emDia, fotoAgora, versaoDe } from "./trabalho";
 
 export interface EstadoDaEntrega {
@@ -55,10 +56,14 @@ class Recusa extends Error {
   }
 }
 
+/** Espera que a entrega em curso acabe: só com o trabalho ainda aberto é que fica escrito nele que se entregou. */
+export const entregaAcabada = async () => { while (aEntregar(e)) await new Promise((r) => setTimeout(r, 200)); };
+
 /** O que já subiu e ficou por gravar na peça, para não subir outra vez. Só enquanto o editor está aberto. */
 let porGravar: { pecaId: string; versao: string; extensao: string; ficheiro: ResultadoDaSubida["ficheiro"] } | null = null;
 
-export async function entregarFoto(extensao: "jpg" | "png"): Promise<void> {
+/** `comTextoAMais`: quem entrega já viu que há texto que não cabe, e quer assim. */
+export async function entregarFoto(extensao: "jpg" | "png", comTextoAMais = false): Promise<void> {
   if (aEntregar(e)) return;
   const aberta = fotoAgora().dados?.peca;
   mudar({ ...PARADO, peca: aberta ? { id: aberta.id, titulo: aberta.titulo } : null, passo: "exportar" });
@@ -70,6 +75,7 @@ export async function entregarFoto(extensao: "jpg" | "png"): Promise<void> {
     const { peca, titulo } = dados;
     const medida = medidaDaEntrega(doc.largura, doc.altura, peca.destinos);
     if (!medida) throw new Recusa("f.ent.forma");
+    if (!comTextoAMais && textosAMais(doc.camadas).length) throw new Recusa("tam.recusa");
     // O estado de agora: o do ecrã pode ter minutos.
     const { estado } = await hub.estadoDaPeca(peca.id);
     const fechada = porqueFechada(estado);

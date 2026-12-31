@@ -5,6 +5,7 @@ import { useLingua } from "../../lingua/lingua";
 import type { Chave } from "../../lingua/textos";
 import { paraErro, type ErroDoMotor } from "../../motores/erro";
 import { Botao } from "../base/componentes";
+import { TextoAMais } from "../base/TextoAMais";
 import { testeGanchos } from "../corte/api";
 import { nomeDeFicheiro } from "../entregar/entrega";
 import { Janela } from "../foto/campos";
@@ -127,6 +128,16 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
   const [feito, setFeito] = useState<Exportado | null>(null);
   /** O que ficou à espera de um sim: para onde, os ficheiros que se perdiam, e se um deles é o que se abriu. */
   const [porCima, setPorCima] = useState<{ caminho: string; ficheiros: string[]; original: boolean; ditos: string[] } | null>(null);
+  /** O que está escrito em cada caixa onde não cabe. `null`: ainda não se sabe. Se não se conseguiu ler, pode tentar-se: `gravar` lê outra vez, e sem saber não exporta. */
+  const [aMais, setAMais] = useState<string[] | null>(null);
+  const [aceite, setAceite] = useState(false);
+  const lerAMais = async () => {
+    await emDia();
+    const v = (await motor.partes()).partes.filter((p) => p.naoCabe).map((p) => p.texto ?? "");
+    setAMais(v);
+    return v;
+  };
+  useEffect(() => void lerAMais().catch((x) => setErro(paraErro(x))), [estado.revisao]);
   const pranchetas = (estado.documento.artboards as unknown[]).length;
 
   const opcoes = (): Record<string, unknown> => {
@@ -151,7 +162,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
     setPorCima(null);
     setAGravar(true);
     try {
-      await emDia();
+      if ((await lerAMais()).length && !aceite) return; // o aviso aparece, e decide-se
       setFeito(await exportar({ caminho, opcoes: opcoes(), sobrepor: ditos }));
     } catch (e) {
       const x = paraErro(e);
@@ -188,6 +199,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
         </div>
       )}
       {formato === "png" && <div className="vetor-valores"><Numero nome={t("vt.x.resolucao")} unidade="ppi" valor={ppi} min={36} max={1200} onMudar={setPpi} />{visto("vt.g.fundo_transparente", transparente, setTransparente)}</div>}
+      {!feito && <TextoAMais textos={aMais ?? []} aceite={aceite} onAceitar={setAceite} />}
       {porCima && (
         <div className="foto-pergunta" role="alert">
           <p className="sem-espaco">{t(porCima.original ? "f.original.sobre" : "vt.g.ja_existem")}</p>
@@ -204,7 +216,7 @@ export function Exportar({ estado, dados, fechar }: { estado: Estado; dados: Dad
         </div>
       )}
       {aGravar && <Demora />}
-      {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
+      {!porCima && <div className="foto-linha foto-fim"><Botao onClick={fechar}>{t("f.fechar")}</Botao><Botao variante={feito ? "secundario" : "principal"} disabled={aGravar || (!aMais && !erro) || (!!aMais?.length && !aceite)} onClick={() => void escolher()}>{t(aGravar ? "f.a_gravar" : "f.escolher_onde")}</Botao></div>}
     </Janela>
   );
 }

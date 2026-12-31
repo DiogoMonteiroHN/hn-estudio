@@ -24,7 +24,7 @@ impl Default for MotorDoVetor {
 
 /// O que o ecrã pode mandar ao motor. Gravar o trabalho passa por `vetor_guardar`, que sabe onde.
 const PEDIDOS: &[&str] = &[
-    "novo", "abrir", "fechar", "estado", "ler", "quadro", "ponteiro", "tecla", "texto", "letras", "tique", "ferramenta", "opcao", "fazer", "colocar", "exportar",
+    "novo", "abrir", "fechar", "estado", "partes", "ler", "quadro", "ponteiro", "tecla", "texto", "letras", "tique", "ferramenta", "opcao", "fazer", "colocar", "exportar",
     "miniatura",
 ];
 

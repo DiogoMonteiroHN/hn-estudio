@@ -158,7 +158,7 @@ async function crescerCaixa(layer: number) {
   for (let i = 0; i < 12; i++) {
     const x = encontrar(fotoAgora().doc?.camadas ?? [], layer)?.texto;
     const caixa = (x?.caixa as { Box?: { x: number; y: number; width: number; height: number } } | undefined)?.Box;
-    if (!x || x.cabe || !caixa) return;
+    if (!x?.naoCabe || !caixa) return;
     await previa(chave, [{ id: "type.edit", params: { layer, box: [caixa.x, caixa.y, caixa.width, caixa.height + Math.max(caixa.height * 0.25, x.tamanho * 1.2)], transform: x.matriz } }]);
     await esperarPrevia();
   }
@@ -199,7 +199,7 @@ function Texto({ layer, texto: x, fontes, daMarca, foco, aoFocar }: { layer: num
           void previa(chave.current, [{ id: "type.edit", params: { layer, text: e.target.value } }]);
         }}
       />
-      {!x.cabe && <div className="foto-nao-cabe" role="status"><span>{t("f.texto.nao_cabe")}</span><Botao onClick={() => void crescerCaixa(layer)}>{t("f.texto.crescer")}</Botao></div>}
+      {x.naoCabe && <div className="foto-nao-cabe" role="status"><span>{t("f.texto.nao_cabe")}</span>{typeof x.caixa === "object" && x.caixa !== null && "Box" in x.caixa && !x.vertical && <Botao onClick={() => void crescerCaixa(layer)}>{t("f.texto.crescer")}</Botao>}</div>}
       <label className="foto-campo"><span>{t("f.letra")}</span>
         <select value={x.familia} onChange={(e) => estilo({ font: e.target.value })}>{familias.map((f) => <option key={f}>{f}</option>)}</select>
       </label>

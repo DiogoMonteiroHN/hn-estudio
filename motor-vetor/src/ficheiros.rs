@@ -92,7 +92,8 @@ impl Motor {
         self.em_milimetros();
         // Um trabalho nosso lembra-se do ficheiro de onde veio: também não se grava por cima dele sem perguntar.
         self.origem = if nosso { p["origem"].as_str().map(PathBuf::from) } else { Some(caminho.clone()) };
-        self.guardado = nosso.then(|| Guardado { caminho, revisao: self.sessao.active().map_or(0, |d| d.revision) });
+        // `soLer`: quem pediu só grava quando manda gravar, e nunca neste ficheiro sem o dizer (é assim com os modelos).
+        self.guardado = (nosso && p["soLer"] != true).then(|| Guardado { caminho, revisao: self.sessao.active().map_or(0, |d| d.revision) });
         self.quadro(Vec::new(), json!({"avisos": avisos(&os_avisos(&r))}))
     }
 
@@ -119,7 +120,7 @@ impl Motor {
             return Err(Erro::novo("pedido_invalido", "extensão"));
         }
         let revisao = self.gravar_em(&caminho)?;
-        self.guardado = Some(Guardado { caminho, revisao });
+        self.guardado = (p["soLer"] != true).then_some(Guardado { caminho, revisao });
         so(json!({"revisao": revisao}))
     }
 

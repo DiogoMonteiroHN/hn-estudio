@@ -409,3 +409,112 @@ fn voltar_ao_ecra_traz_a_tela() {
     assert_eq!(tela(&mut m, false), 0);
     assert!(tela(&mut m, true) > 0);
 }
+
+/// O que o módulo Modelos lê: as partes, o que é cada uma, e o texto que não cabe na caixa.
+#[test]
+fn as_partes_e_o_texto_que_nao_cabe() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    // A prancheta fora da origem: as medidas contam-se do canto dela.
+    fazer(&mut m, "artboard.setProps", json!({"index": 0, "x": 100, "y": 50, "width": 300, "height": 400}));
+    let fundo = fazer(&mut m, "shape.rectangle", json!({"x": 100, "y": 50, "width": 300, "height": 400}))["id"].as_u64().unwrap();
+    fazer(&mut m, "paint.setFill", json!({"ids": [fundo], "color": "#e6007e"}));
+    let texto = fazer(&mut m, "text.create", json!({"x": 120, "y": 80, "text": "Uma linha", "size": 20, "area": {"width": 200, "height": 40}}))["id"].as_u64().unwrap();
+
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert_eq!((&v["largura"], &v["altura"], &v["pranchetas"]), (&json!(300.0), &json!(400.0), &json!(1)));
+    let p = v["partes"].as_array().unwrap();
+    assert_eq!(p.iter().map(|p| (p["id"].as_u64().unwrap(), p["tipo"].as_str().unwrap())).collect::<Vec<_>>(), [(texto, "texto"), (fundo, "cor")]);
+    assert_eq!(p[1]["cor"], "#e6007e");
+    let l: Vec<f64> = p[1]["limites"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect();
+    assert!(l.iter().zip([0.0, 0.0, 300.0, 400.0]).all(|(a, b)| (a - b).abs() < 1.0), "{l:?}");
+    assert_eq!((&p[0]["texto"], &p[0]["naoCabe"]), (&json!("Uma linha"), &json!(false)));
+
+    fazer(&mut m, "text.setText", json!({"id": texto, "text": "Uma frase muito maior do que a caixa, que perdia as últimas palavras sem ninguém dar por isso, semanas"}));
+    assert_eq!(pedir(&mut m, json!({"pedido": "partes"}))["partes"][0]["naoCabe"], true);
+
+    // Num grupo, vai o grupo e o que tem dentro; e o que está trancado diz-se.
+    fazer(&mut m, "select.set", json!({"ids": [texto, fundo]}));
+    fazer(&mut m, "object.group", json!({}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap();
+    assert_eq!((&p[0]["tipo"], &p[0]["dentroDe"]), (&json!("outra"), &Value::Null));
+    assert_eq!((&p[1]["dentroDe"], &p[1]["naoCabe"]), (&p[0]["id"], &json!(true)));
+    fazer(&mut m, "object.setProps", json!({"ids": [p[0]["id"]], "locked": true}));
+    assert!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().iter().all(|p| p["preso"] == true));
+}
+
+/// Com dois preenchimentos, a cor que se diz é a de cima, que é a que se vê e a que se muda.
+#[test]
+fn a_cor_de_uma_forma_e_a_de_cima() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let a = fazer(&mut m, "shape.rectangle", json!({"x": 10, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    fazer(&mut m, "paint.setFill", json!({"ids": [a], "color": "#ffffff"}));
+    fazer(&mut m, "appearance.addFill", json!({"ids": [a]}));
+    fazer(&mut m, "paint.setFill", json!({"ids": [a], "color": "#1f55e0"}));
+    assert_eq!(m.sessao.active().unwrap().doc.node(vectorcraft_doc::NodeId(a)).unwrap().appearance.items.iter().filter(|i| matches!(i, vectorcraft_doc::AppearanceItem::Fill(_))).count(), 2);
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap().iter().find(|p| p["id"] == a).unwrap();
+    assert_eq!(p["cor"].as_str().map(str::to_lowercase).as_deref(), Some("#1f55e0"));
+}
+
+/// Um grupo que se vê, com tudo escondido lá dentro, tem sítio na mesma: sem ele não andava com a medida.
+#[test]
+fn um_grupo_com_tudo_escondido_tem_sitio() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let [a, b] = [10.0, 60.0].map(|x| fazer(&mut m, "shape.rectangle", json!({"x": x, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap());
+    let g = fazer(&mut m, "object.group", json!({"ids": [a, b]}))["id"].clone();
+    fazer(&mut m, "object.setProps", json!({"ids": [a, b], "visible": false}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    let p = v["partes"].as_array().unwrap().iter().find(|p| p["id"] == g).expect("o grupo vê-se");
+    assert!(p["limites"][2].as_f64().is_some_and(|l| l > 0.0), "{p}");
+}
+
+/// Trocar uma imagem no módulo Modelos: a nova fica com a opacidade, a mistura e a máscara da antiga.
+#[test]
+fn o_que_a_antiga_tinha_passa_para_a_nova() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let forma = |m: &mut Motor, x: f64| fazer(m, "shape.rectangle", json!({"x": x, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    for quantas in [1, 2] {
+        let (de, para) = (forma(&mut m, 10.0), forma(&mut m, 60.0));
+        fazer(&mut m, "object.setProps", json!({"ids": [de], "opacity": 40, "blend": "Multiply"}));
+        let mut tapa = forma(&mut m, 15.0);
+        if quantas == 2 {
+            let outra = forma(&mut m, 20.0);
+            tapa = fazer(&mut m, "object.group", json!({"ids": [tapa, outra]}))["id"].as_u64().unwrap();
+        }
+        fazer(&mut m, "transparency.makeOpacityMask", json!({"ids": [de, tapa], "clip": false, "invert": true}));
+        fazer(&mut m, "transparency.setOpacityMask", json!({"ids": [de], "linked": false}));
+        let antes = pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().len();
+        pedir(&mut m, json!({"pedido": "herdar", "de": de, "para": para}));
+        let doc = &m.sessao.active().unwrap().doc;
+        let n = doc.node(vectorcraft_doc::NodeId(para)).unwrap();
+        let mascara = n.extras().mask.as_deref().expect("perdeu a máscara");
+        assert_eq!((mascara.clip, mascara.invert, mascara.disabled, mascara.linked), (false, true, false, false));
+        assert!((n.opacity - 0.4).abs() < 1e-6, "{}", n.opacity);
+        assert!(doc.node(vectorcraft_doc::NodeId(de)).is_none());
+        assert_eq!(pedir(&mut m, json!({"pedido": "partes"}))["partes"].as_array().unwrap().len(), antes - 1, "ficou alguma coisa a mais na folha");
+    }
+}
+
+#[test]
+fn o_escondido_vai_a_parte_e_o_texto_de_um_recorte_continua_a_avisar() {
+    let mut m = aberto();
+    let fazer = |m: &mut Motor, id: &str, p: Value| pedir(m, json!({"pedido": "fazer", "id": id, "p": p}))["resultado"].clone();
+    let e = fazer(&mut m, "shape.rectangle", json!({"x": 10, "y": 10, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    fazer(&mut m, "object.setProps", json!({"ids": [e], "visible": false, "locked": true}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert!(v["partes"].as_array().unwrap().iter().all(|p| p["id"] != json!(e)));
+    assert!(v["escondidos"][0]["tipo"].is_string() && v["escondidos"][0]["nome"].is_string());
+    assert_eq!((v["escondidos"][0]["id"].as_u64(), &v["escondidos"][0]["trancado"]), (Some(e), &json!(true)));
+
+    let t = fazer(&mut m, "text.create", json!({"x": 60, "y": 60, "text": "Uma frase muito maior do que a caixa, semanas", "size": 30, "area": {"width": 60, "height": 30}}))["id"].as_u64().unwrap();
+    let forma = fazer(&mut m, "shape.rectangle", json!({"x": 50, "y": 50, "width": 100, "height": 100}))["id"].as_u64().unwrap();
+    fazer(&mut m, "select.set", json!({"ids": [t, forma]}));
+    fazer(&mut m, "object.clippingMask.make", json!({}));
+    let v = pedir(&mut m, json!({"pedido": "partes"}));
+    assert!(v["partes"].as_array().unwrap().iter().any(|p| p["id"] == json!(t) && p["naoCabe"] == true));
+}

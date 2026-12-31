@@ -19,6 +19,9 @@ import Entregar from "./ecras/entregar/Entregar";
 import Montar from "./ecras/montar/Montar";
 import { Biblioteca } from "./ecras/biblioteca/Biblioteca";
 import { Marcas } from "./ecras/marcas/Marcas";
+import { Guardar as ModelosGuardar } from "./ecras/modelos/Guardar";
+import { Medidas as ModelosMedidas } from "./ecras/modelos/Medidas";
+import { Modelos } from "./ecras/modelos/Modelos";
 import { useEstadoDaLigacao } from "./ecras/inicio/hub"; // F3
 import { retomarEnvios } from "./ecras/inicio/guardado"; // F3
 import { exporNavegacao, recolherErros } from "./ecras/base/teste";
@@ -43,6 +46,9 @@ const ECRAS: Record<string, ComponentType> = {
   definicoes: Definicoes,
   biblioteca: Biblioteca,
   marcas: Marcas,
+  modelos: Modelos,
+  modelosGuardar: ModelosGuardar,
+  modelosMedidas: ModelosMedidas,
 };
 
 export default function App() {

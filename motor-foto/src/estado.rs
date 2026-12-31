@@ -1,6 +1,6 @@
 //! O que o ecrã precisa de saber do documento, com os nossos nomes.
 
-use photocraft_doc::{Document, Layer, LayerContent, text::TextAlign};
+use photocraft_doc::{Document, Layer, LayerContent, LayerMask, TextLayer, VectorMask, text::{TextAlign, TextShape}};
 use photocraft_engine::DocState;
 use serde_json::{Value, json};
 
@@ -43,11 +43,61 @@ fn alvo_na_mascara(v: &Value) -> bool {
     v["channels"]["target"]["kind"].as_str() == Some("layerMask")
 }
 
-/// Numa caixa, as linhas que passam do fundo não se desenham: diz-se, para o texto não desaparecer sem ninguém saber.
-fn cabe(t: &photocraft_doc::TextLayer, ppp: f32) -> bool {
-    !matches!(t.shape, photocraft_doc::text::TextShape::Box { .. })
-        || t.orientation == photocraft_doc::text::Orientation::Vertical
-        || !photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp).overflows(&t.text)
+/// O texto passa da caixa, ou do fim da linha que segue. O que não cabe não se desenha, e nada no desenho o diz.
+fn nao_cabe(t: &TextLayer, ppp: f32) -> bool {
+    let compor = || photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp);
+    match t.shape {
+        TextShape::Point => false,
+        TextShape::Box { .. } | TextShape::Area { .. } => compor().overflows(&t.text),
+        TextShape::Path { .. } => photocraft_text::render::path_overflows(&compor(), &t.shape),
+    }
+}
+
+/// Um texto em branco não tem tinta, e os limites dele são zero no canto da folha: o sítio dele é o da caixa.
+fn sem_letras(t: &TextLayer, limites: &Value) -> Option<Value> {
+    if limites[2].as_i64().unwrap_or(0) > 0 {
+        return None;
+    }
+    let [a, b, c, d, e, f] = t.transform.m;
+    let (x, y, l, h) = match t.shape {
+        TextShape::Box { x, y, width, height } => (f64::from(x), f64::from(y), f64::from(width), f64::from(height)),
+        _ => (0.0, 0.0, 0.0, 0.0),
+    };
+    let cantos = [(x, y), (x + l, y), (x, y + h), (x + l, y + h)].map(|(x, y)| (a * x + c * y + e, b * x + d * y + f));
+    let (x0, y0) = cantos.iter().fold((f64::MAX, f64::MAX), |m, k| (m.0.min(k.0), m.1.min(k.1)));
+    let (x1, y1) = cantos.iter().fold((f64::MIN, f64::MIN), |m, k| (m.0.max(k.0), m.1.max(k.1)));
+    Some(json!([x0.round() as i64, y0.round() as i64, (x1 - x0).round() as i64, (y1 - y0).round() as i64]))
+}
+
+/// O rectângulo que a máscara deixa ver, dentro dos limites da camada: numa fotografia cortada pela moldura, é a moldura.
+/// `None` se a máscara não esconde o que está à volta.
+fn pela_mascara(m: &LayerMask, limites: &Value) -> Option<Value> {
+    if !m.enabled || m.density < 1.0 || m.surface.default_pixel().first().is_none_or(|p| *p > 0.0) {
+        return None;
+    }
+    let r = m.surface.content_bounds();
+    // Uma camada de cor ou um ajuste não têm limites seus: vê-se deles o que a máscara deixar.
+    if limites.is_null() {
+        return Some(json!([r.x0, r.y0, r.width(), r.height()]));
+    }
+    let [x, y, w, h] = std::array::from_fn(|i| limites[i].as_i64().unwrap_or(0));
+    let (x0, y0) = (x.max(r.x0.into()), y.max(r.y0.into()));
+    let (x1, y1) = ((x + w).min((r.x0 + r.width() as i32).into()), (y + h).min((r.y0 + r.height() as i32).into()));
+    Some(json!([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]))
+}
+
+/// O mesmo para a máscara vectorial: o contorno dela, cortado ao que já se via.
+fn pelo_contorno(m: &VectorMask, visto: &Value) -> Option<Value> {
+    if !m.enabled || m.density < 1.0 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = m.path.curve_bounds()?;
+    let (mut x0, mut y0, mut x1, mut y1) = (x0.floor() as i64, y0.floor() as i64, x1.ceil() as i64, y1.ceil() as i64);
+    if !visto.is_null() {
+        let [x, y, w, h] = std::array::from_fn(|i| visto[i].as_i64().unwrap_or(0));
+        (x0, y0, x1, y1) = (x0.max(x), y0.max(y), x1.min(x + w), y1.min(y + h));
+    }
+    Some(json!([x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)]))
 }
 
 /// De cima para baixo, como se lêem no painel.
@@ -91,9 +141,21 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
         v["mascaraPresa"] = json!(m.linked);
         v["mascaraDensidade"] = json!(m.density);
         v["mascaraEsbater"] = json!(m.feather);
+        if let Some(r) = pela_mascara(m, &vista["bounds"]) {
+            v["visto"] = r;
+        }
+    }
+    if let LayerContent::Text(t) = &l.content
+        && let Some(r) = sem_letras(t, &vista["bounds"])
+    {
+        v["visto"] = r;
     }
     if let Some(m) = &l.vector_mask {
         v["mascaraVectorial"] = json!({"ligada": m.enabled, "presa": m.linked});
+        let ate_aqui = v.get("visto").unwrap_or(&vista["bounds"]).clone();
+        if let Some(r) = pelo_contorno(m, &ate_aqui) {
+            v["visto"] = r;
+        }
     }
     if let Some(g) = l.link_group {
         v["ligada"] = json!(g);
@@ -140,7 +202,7 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 "vertical": t.orientation == photocraft_doc::text::Orientation::Vertical,
                 "suavizar": t.antialias,
                 "caixa": t.shape,
-                "cabe": cabe(t, doc.resolution_dpi),
+                "naoCabe": nao_cabe(t, doc.resolution_dpi),
                 "matriz": t.transform.m,
                 "deformado": t.warp,
                 "italico": letra.as_ref().map(|s| s.italic),
@@ -184,11 +246,33 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
                 })),
             });
         }
-        LayerContent::Smart(_) => {
+        LayerContent::Smart(o) => {
+            // Trocar por outra imagem punha-a direita: o módulo Modelos tem de o saber antes.
+            let [a, b, c, d, ..] = o.transform.m.map(f64::abs);
+            let folga = (a + b + c + d) * 1e-6;
+            v["inclinada"] = json!(a.max(d) > folga && b.max(c) > folga || o.perspective.is_some() || o.warp.as_ref().is_some_and(|w| !w.is_identity()));
             v["filtros"] = vista["smartFilters"].clone();
             v["filtrosLigados"] = vista["smartFiltersEnabled"].clone();
         }
         _ => {}
     }
     v
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use photocraft_doc::{Path, Subpath};
+
+    /// Só vem de um PSD: a Foto não a cria.
+    #[test]
+    fn o_texto_dentro_de_uma_forma_tambem_diz_que_nao_cabe() {
+        let t = |text: &str| TextLayer {
+            text: text.into(),
+            shape: TextShape::Area { path: Path::new(vec![Subpath::polygon(&[(0.0, 0.0), (200.0, 0.0), (200.0, 40.0), (0.0, 40.0)])]) },
+            ..Default::default()
+        };
+        assert!(!nao_cabe(&t("Gel"), 72.0));
+        assert!(nao_cabe(&t(&"Gel que dura três semanas ".repeat(20)), 72.0));
+    }
 }

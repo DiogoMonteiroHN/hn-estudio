@@ -937,3 +937,77 @@ ainda com uma conta no Hub verdadeiro, e com ficheiros o ecrã só se viu em Lin
 - Cada lista traz no máximo 100 ficheiros e 100 pastas, e não diz se há mais.
 - O que foi posto directamente no Drive, sem passar pelo Hub, não aparece.
 - Um ficheiro sem partilha por ligação não se descarrega nem se abre.
+
+## Módulo Modelos (30/12/2026)
+
+Uma linha por função. **Resultado:** `navegador` = usada no ecrã, no Chromium, com os motores verdadeiros da Foto e do Vetor e um Hub
+inventado, e o ficheiro conferido depois (`node e2e/modelos-navegador.mjs`); `programa` = na app verdadeira, sem Hub
+(`node e2e/modelos.mjs`); `testes` = a parte do computador contra um Hub e um Drive a fingir (`cargo test --lib modelos`) ou a conta à
+parte (`npm test`).
+
+| Função | Resultado |
+|---|---|
+| Lista com miniatura; procurar; filtrar por marca, destino e ferramenta; limpar | navegador |
+| Três modelos neutros que vêm com o programa, nas quatro medidas, e exportados | navegador, programa (um deles) |
+| Guardar um trabalho da Foto ou do Vetor como modelo, a dizer o que se muda e o que fica preso | navegador, programa |
+| O que está trancado, o logótipo e as formas propõem-se como presos | navegador, testes |
+| Começar um trabalho sem tocar no modelo (o ficheiro do modelo fica igual, byte a byte) | navegador |
+| Começar com uma peça de «O meu trabalho», já na medida do destino; só esse trabalho leva a peça | navegador |
+| Story, post, quadrado e deitada a partir da mesma peça; juntar outra medida depois | navegador, programa |
+| Escrever, mudar a cor e trocar a imagem em todas as medidas; sair logo a seguir não perde nada | navegador, programa |
+| O que está escondido numa medida também muda, e continua escondido | navegador |
+| No Vetor: o texto guarda as cores e os pesos do que não se mudou; a imagem trocada guarda opacidade, mistura, efeitos e máscara | navegador, testes (do motor) |
+| Letra que não está no computador: aviso em cada medida | navegador (Vetor); na Foto, o aviso do motor não foi ensaiado aqui |
+| Acertar só uma medida na Foto e voltar | navegador |
+| Logótipo nunca esticado; grupos, recortes, máscaras presas e soltas, trancas, camadas ligadas e escondidas | navegador |
+| Texto que não cabe: aviso em cada medida, e não se exporta sem dizer que se aceita | navegador, programa |
+| O mesmo aviso dentro da Foto (exportar e entregar) e do Vetor (exportar): não deixa seguir sem se dizer que sim | navegador (Foto), programa (exportar nos dois) |
+| Aviso de imagem cortada e de coisas umas por cima das outras | navegador, testes |
+| Exportar todas, com os píxeis certos; no Vetor também a partir de um desenho em milímetros | navegador, programa |
+| Versão nova (guarda a anterior), duplicar, mudar o nome, apagar com confirmação | navegador, programa, testes |
+| Partilhar com a equipa: diz antes que quem tiver o link abre o ficheiro; versão nova; retirar | navegador, testes |
+| Partilha que falha a meio: repetir não sobe nem regista duas vezes | testes |
+| Versão da equipa mudada por outra pessoa entretanto: não se escreve por cima | testes |
+| Nome ou frase mudados pela equipa entretanto: a versão nova não os repõe, a não ser que se mudem aqui | navegador (a frase), testes (o nome) |
+| Escrever a meio de exportar ou de sair: as imagens saem todas com o mesmo texto, e o que se escreveu grava-se | navegador |
+| Sem sessão, sem permissão, disco ou Hub que não respondem: cada um com a sua frase | navegador, testes |
+| O programa fecha a meio de começar um trabalho: o modelo fica igual, byte a byte | navegador (motor da Foto), testes (Foto) |
+| Se uma medida não se grava, nenhuma muda: os ficheiros ficam iguais, byte a byte. O que não se consegue gravar diz «Por gravar» e não deixa exportar; «Largar a mudança» devolve o campo ao que está nos ficheiros | navegador |
+| A medida que se junta depois fica igual à que nasce com as outras, e avisa do mesmo | navegador |
+| O computador desliga-se a meio de trocar as medidas: voltam todas ao que eram | testes |
+| O computador desliga-se a meio de guardar a versão nova de um modelo: volta a anterior, documento e ficha | testes |
+| O que falhou com o ecrã já fechado diz-se ao voltar | navegador |
+| A fotografia trocada guarda os filtros que tinha (desfoque, por exemplo) | navegador |
+| Abrir uma medida na Foto ou no Vetor enquanto os ficheiros se trocam: espera e abre já a nova | navegador (Foto) |
+| Uma arte muito comprida passa para as medidas sem trocar a ordem das partes | testes |
+| Forma do Vetor com vários preenchimentos: mostra-se e muda-se a cor de cima | testes |
+| Fundo trocado: enche a folha, sem ampliar pelo que o antigo tinha para fora dela | navegador (Foto e Vetor) |
+| Programa aberto duas vezes: o segundo espera que a troca do primeiro acabe | testes |
+| Versão nova depois de se perder a resposta do Hub: fica na mesma linha, sem repetir o modelo | testes (Hub inventado) |
+| A imagem trocada continua trancada e com a máscara solta, se a antiga estava | navegador |
+| Sem internet ou sem sessão: vêem-se os modelos da equipa que já estão no computador, e diz-se que podem não ser os mais recentes | navegador e testes (Hub inventado) |
+| Texto pousado num selo que sai um pouco do cartão: fica no selo em todas as medidas | testes |
+| Versão nova no Vetor: um texto sem nome próprio guarda «muda» ou «preso», mesmo com outras letras | testes |
+| Uma fotografia escondida cabe na folha nova, como se estivesse à vista | navegador (Foto e Vetor) |
+| Retirar um da equipa com a resposta do Hub perdida: fica retirado, sem erro | testes (Hub inventado) |
+| Uma medida que não abre deixa-se abrir no editor, para a corrigir | navegador |
+| Fotografia cortada por um contorno: conta pelo que se vê | navegador e motor da Foto |
+| Vetor: as medidas exportadas têm a folha branca, como no ecrã | navegador |
+| Repetir uma partilha que outra pessoa já mudou ou retirou: diz-se, e não se repete o modelo | testes (Hub inventado) |
+| Resposta do Hub perdida: fica o nome que outra pessoa deu, e a versão a seguir partilha-se | testes (Hub inventado) |
+| Medida aberta na Foto que não se conseguiu gravar: a peça abre na mesma e volta-se a ela | navegador |
+| Texto ao longo de uma linha que passa do fim dela: avisa-se antes de exportar | motor da Foto |
+| Mudar a peça depois de exportar tira o «Exportado» do ecrã | navegador |
+| Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
+| Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
+| Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |
+| Teclado, cinco línguas, claro e escuro, 1024 × 700 | navegador |
+
+**Não testado:** partilhar com o Hub e o Drive verdadeiros (a primeira partilha é do Diogo, com um modelo de teste); leitor de ecrã; as
+traduções lidas por quem fala cada língua.
+
+**Limites:** fechar o programa enquanto o ecrã diz «Por gravar» ou que está a gravar perde o que se acabou de escrever. Se o computador se desligar no instante em que as medidas se trocam, ao abrir o
+programa voltam todas ao que eram antes; se entretanto se mexeu numa delas, não se toca em nada e os originais ficam na pasta
+`.a-mudar-…`, ao lado dos trabalhos. Uma faixa de cor de lado a lado
+mantém a largura na medida deitada, não se estica até às pontas. Uma imagem com máscara aberta (que não
+esconde o que está à volta) troca-se por outra que cabe na moldura em vez de a encher: podem ficar margens. Um desenho do Vetor com mais do que uma prancheta não serve de modelo, e o ecrã diz porquê.

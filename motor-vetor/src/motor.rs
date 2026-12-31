@@ -103,6 +103,8 @@ impl Atende for Motor {
             "colocar" => self.colocar(p),
             "miniatura" => self.miniatura(p),
             "estado" => so(self.estado()?),
+            "partes" => so(self.partes()?),
+            "herdar" => self.herdar(p),
             "ler" => self.ler(p),
             "quadro" => {
                 // Quem volta ao ecrã precisa da tela, mesmo que nada tenha mudado.

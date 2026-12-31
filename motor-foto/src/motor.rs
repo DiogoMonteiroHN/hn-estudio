@@ -308,7 +308,8 @@ impl Motor {
             }
         }
         // Um trabalho nosso já tem sítio: se o editor fechar de repente, é lá que se grava o que se mudou.
-        self.guardado = if nosso { Some((caminho, self.doc()?.revision)) } else { None };
+        // `soLer`: quem pediu só grava quando manda gravar, e nunca neste ficheiro sem o dizer (é assim com os modelos).
+        self.guardado = if nosso && p["soLer"] != true { Some((caminho, self.doc()?.revision)) } else { None };
         self.dizer(json!({"avisos": avisos(&textos)}))
     }
 
@@ -618,7 +619,7 @@ impl Motor {
             return Err(Erro::novo("pedido_invalido", "extensão"));
         }
         let revisao = self.gravar_em(&caminho)?;
-        self.guardado = Some((caminho, revisao));
+        self.guardado = (p["soLer"] != true).then_some((caminho, revisao));
         so(json!({"revisao": revisao}))
     }
 

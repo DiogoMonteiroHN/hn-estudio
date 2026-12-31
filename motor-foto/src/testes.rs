@@ -305,6 +305,31 @@ fn o_editor_fechou_de_repente_e_nada_se_perde() {
 }
 
 #[test]
+fn o_que_se_abre_so_para_ler_nunca_se_grava_sozinho() {
+    let mut b = Banco::com(32, 32, "#ffffff");
+    let (c, outro) = (b.em("modelo.hnfoto"), b.em("trabalho.hnfoto"));
+    b.pedir(json!({"pedido": "guardar", "caminho": c}));
+    let antes = std::fs::read(&c).unwrap();
+    b.pedir(json!({"pedido": "abrir", "caminho": c, "soLer": true}));
+    b.fazer("layer.new.layer", json!({"name": "Só no trabalho"}));
+    b.m.ultima_vontade();
+    assert!(std::fs::read(&c).unwrap() == antes);
+    b.pedir(json!({"pedido": "guardar", "caminho": outro, "soLer": true}));
+    let gravado = std::fs::read(&outro).unwrap();
+    b.fazer("layer.new.layer", json!({"name": "A meio"}));
+    b.m.ultima_vontade();
+    assert!(std::fs::read(&outro).unwrap() == gravado);
+}
+
+#[test]
+fn um_texto_em_branco_esta_no_sitio_da_caixa() {
+    let mut b = Banco::com(600, 600, "#ffffff");
+    b.fazer("type.create", json!({"box": [100, 400, 300, 80], "text": "x", "size": 40, "color": "#101010"}));
+    let v = b.fazer("type.edit", json!({"text": ""}));
+    assert_eq!(v["estado"]["camadas"][0]["visto"], json!([100, 400, 300, 80]));
+}
+
+#[test]
 fn o_psd_vai_e_volta_e_avisa_do_que_nao_leva() {
     let mut b = Banco::com(200, 100, "#ffffff");
     b.fazer("type.create", json!({"x": 10, "y": 50, "text": "Título", "size": 30, "color": "#101010"}));
@@ -374,6 +399,19 @@ fn um_ficheiro_mau_nao_leva_o_que_estava_aberto() {
     assert!(["ficheiro_estragado", "formato_desconhecido"].contains(&codigo), "{codigo}");
     assert_eq!(b.erro(json!({"pedido": "abrir", "caminho": b.em("nao-ha.psd")})), "ficheiro_nao_encontrado");
     assert_eq!(b.estado()["largura"].as_u64(), Some(20));
+}
+
+#[test]
+fn diz_se_uma_imagem_colocada_esta_inclinada() {
+    let mut b = Banco::com(200, 200, "#ffffff");
+    let c = b.em("logo.png");
+    b.pedir(json!({"pedido": "exportar", "caminho": c}));
+    b.pedir(json!({"pedido": "colocar", "caminho": c, "nome": "Logótipo"}));
+    let id = b.estado()["activa"].clone();
+    for (rodar, inclinada) in [(0, false), (90, false), (15, true), (-15, false)] {
+        b.fazer("edit.transform", json!({"layer": id, "rotate": rodar}));
+        assert_eq!(b.estado()["camadas"][0]["inclinada"], json!(inclinada), "{rodar}");
+    }
 }
 
 #[test]
@@ -740,11 +778,51 @@ fn o_que_nao_serve_numa_mascara_di_lo_em_portugues() {
 
 #[test]
 fn o_texto_que_nao_cabe_na_caixa_diz_se() {
-    let mut b = Banco::com(400, 300, "#ffffff");
-    b.fazer("type.create", json!({"box": [10, 10, 120, 40], "text": "O teu texto", "size": 30, "color": "#000000"}));
-    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(false));
-    b.fazer("type.edit", json!({"text": "O"}));
-    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(true));
-    b.fazer("type.create", json!({"x": 10, "y": 100, "text": "O teu texto", "size": 30, "color": "#000000"}));
-    assert_eq!(b.estado()["camadas"][0]["texto"]["cabe"], json!(true));
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("type.create", json!({"text": "Gel que dura três semanas", "size": 60, "box": [20, 20, 300, 80]}));
+    let texto = |b: &mut Banco| b.estado()["camadas"][0].clone();
+    let t = texto(&mut b);
+    assert_eq!(t["texto"]["naoCabe"], true, "{t}");
+    b.fazer("type.edit", json!({"layer": t["id"], "text": "Gel"}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);
+    // Ao longo de uma linha, perde-se o que passa do fim dela.
+    b.fazer("path.set", json!({"path": {"subpaths": [{"knots": [[50, 200], [250, 200]], "closed": false}]}}));
+    b.fazer("type.create", json!({"text": "Gel", "size": 40, "x": 50, "y": 200}));
+    b.fazer("type.attachToPath", json!({"at": [50, 200]}));
+    let t = texto(&mut b);
+    assert_eq!(t["texto"]["naoCabe"], false, "{t}");
+    b.fazer("type.edit", json!({"layer": t["id"], "text": "Gel que dura três semanas"}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], true);
+    // Um texto sem caixa nunca se corta.
+    b.fazer("type.create", json!({"text": "Gel que dura três semanas", "size": 200, "x": 10, "y": 300}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);
+}
+
+#[test]
+fn uma_fotografia_com_mascara_diz_o_que_se_ve() {
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("shape.create", json!({"kind": "rect", "rect": [100, 50, 400, 300], "fill": "#2040a0"}));
+    let c = b.estado()["camadas"][0].clone();
+    assert!(c.get("visto").is_none());
+    b.pedir(json!({"pedido": "fazer", "passos": [{"id": "select.rect", "params": {"x": 200, "y": 100, "width": 500, "height": 100}}, {"id": "layer.layerMask.revealSelection", "params": {"layer": c["id"]}}]}));
+    let c = b.estado()["camadas"][0].clone();
+    assert_eq!((&c["limites"], &c["visto"]), (&json!([100, 50, 400, 300]), &json!([200, 100, 300, 100])));
+    b.fazer("edit.transform", json!({"layer": c["id"], "matrix": [0.5, 0, 0, 0.5, 0, 0]}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([100, 50, 150, 50]));
+}
+
+#[test]
+fn uma_fotografia_com_mascara_vectorial_diz_o_que_se_ve() {
+    let mut b = Banco::com(600, 400, "#ffffff");
+    b.fazer("layer.new.layer", json!({"name": "Fotografia"}));
+    b.fazer("edit.fill", json!({"contents": "color", "color": "#2040a0"}));
+    let id = b.estado()["camadas"][0]["id"].clone();
+    b.fazer("path.set", json!({"path": {"subpaths": [{"knots": [[200, 100], [300, 100], [300, 250], [200, 250]]}]}}));
+    b.fazer("layer.vectorMask.currentPath", json!({"layer": id}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([200, 100, 100, 150]));
+    // Com as duas máscaras, vê-se o que as duas deixam; desligada, a vectorial não conta.
+    b.pedir(json!({"pedido": "fazer", "passos": [{"id": "select.rect", "params": {"x": 0, "y": 0, "width": 250, "height": 400}}, {"id": "layer.layerMask.revealSelection", "params": {"layer": id}}]}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([200, 100, 50, 150]));
+    b.fazer("layer.vectorMask.enabled", json!({"layer": id, "enabled": false}));
+    assert_eq!(b.estado()["camadas"][0]["visto"], json!([0, 0, 250, 400]));
 }

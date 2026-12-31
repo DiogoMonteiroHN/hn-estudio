@@ -27,7 +27,7 @@ const PORTA = 4444;
  * do Montar percorrem-se depois, com um projecto aberto (`percorrerSeparadores`).
  */
 const ECRAS = [
-  { id: "inicio", titulo: "HN Estúdio", tambem: "Em breve" },
+  { id: "inicio", titulo: "HN Estúdio", tambem: "Modelos" },
   { id: "hoje", cliques: ["O meu trabalho"], titulo: "O meu trabalho", tambem: "Entrar com a conta do Hub" },
   { id: "filmar", cliques: ["Voltar ao Estúdio", "Filmar"], titulo: "Filmar", tambem: "Telemóvel do Davi" },
   { id: "definicoes", cliques: ["Voltar ao Estúdio", "Definições"], titulo: "Definições", tambem: "Ligação ao Hub" },
@@ -39,6 +39,7 @@ const ECRAS = [
   { id: "montar/capa", titulo: "Capa", tambem: "Escolher o fotograma" },
   { id: "destino", titulo: "Para onde vai este vídeo" },
   { id: "foto", titulo: "Foto", tambem: "Começar de novo" },
+  { id: "modelos", cliques: ["Voltar ao Estúdio", "Modelos"], titulo: "Modelos", tambem: "Sem sessão no Hub" },
 ];
 
 /** Os separadores do Montar e um texto que cada um tem de mostrar em Simples, com um projecto já analisado. */

@@ -419,7 +419,8 @@ test("o motor só aceita o que o ecrã usa, e o ecrã só pede o que ele aceita"
   const da = (nome: string) => [...lista.split(`pub const ${nome}: &[&str] = &[`)[1].split("];")[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const aceites = [...da("PERMITIDOS"), ...da("CONSULTAS")];
   const pasta = join(raiz, "src/ecras/foto");
-  const codigo = readdirSync(pasta).filter((x) => /\.tsx?$/.test(x)).map((x) => readFileSync(join(pasta, x), "utf8")).join("\n");
+  // Os Modelos também mandam no motor da Foto, e só por este ficheiro.
+  const codigo = readdirSync(pasta).filter((x) => /\.tsx?$/.test(x)).map((x) => readFileSync(join(pasta, x), "utf8")).join("\n") + readFileSync(join(raiz, "src/ecras/modelos/mesaDaFoto.ts"), "utf8");
   const menus = [...JSON.stringify(f.MENUS).matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
   // O que o código monta aos bocados: cada efeito tem o comando com o nome dele.
   const efeitos = f.EFEITOS.map((e: { id: string }) => `layer.layerStyle.${e.id}`);

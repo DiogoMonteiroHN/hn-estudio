@@ -59,6 +59,8 @@ export const motor = {
   novo: (p: { largura: number; altura: number; vista: Vista }) => pedir<Quadro>("novo", p),
   abrir: (caminho: string, vista: Vista, p: { senha?: string; paginas?: string; origem?: string | null } = {}) => pedir<Aberto>("abrir", { caminho, vista, ...p }),
   estado: <T>() => pedir<T>("estado"),
+  /** As partes que se vêem, e em cada texto se ficaram linhas fora da caixa. */
+  partes: () => pedir<{ partes: { texto?: string; naoCabe?: boolean }[] }>("partes"),
   ler: <T>(id: string, p?: unknown) => pedir<T>("ler", { id, p }),
   quadro: (vista: Vista, tudo = false) => pedir<Quadro>("quadro", { vista, tudo }),
   ponteiro: (eventos: Evento[], vista: Vista) => pedir<Quadro>("ponteiro", { eventos, vista }),

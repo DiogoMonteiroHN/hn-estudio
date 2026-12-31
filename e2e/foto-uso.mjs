@@ -53,6 +53,13 @@ export const DO_USO = Object.fromEntries(Object.entries({
   /** Só com um grupo à vista, «Fundir visíveis» funde o que ele tem. */
   fundir_um_grupo: caso(async (k) => { await k.forma(60, 60, 200, 100); await k.tecla("g", ["Control"]); await k.sossego(); await k.carregarEm('.foto-camadas button[aria-label^="Esconder Fotografia"]'); await k.sossego(); },
     (k) => menu(k, "layer.mergeVisible"), async (k) => k.certo((await k.doc()).camadas.every((c) => c.tipo !== "grupo"), "não fundiu")),
+  /** O texto que não cabe avisa, e «Aumentar a caixa» mostra-o todo. */
+  aumentar_a_caixa: caso((k) => k.escolher("texto"), async (k) => {
+    await k.arrastar([[100, 100], [260, 140]]);
+    await k.js(() => { const a = document.querySelector("textarea.foto-texto"); a.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(a, "um texto comprido que tem de dar várias linhas e não cabe nesta caixa"); a.dispatchEvent(new Event("input", { bubbles: true })); });
+    await k.sossego(); await k.espera(() => k.ha(".foto-nao-cabe button"), "não avisou de que o texto não cabe");
+    k.antes = (await k.doc()).camadas[0].texto.caixa.Box.height; await k.carregarEm(".foto-nao-cabe button"); await k.sossego();
+  }, async (k) => { const x = (await k.doc()).camadas[0].texto; k.certo(!x.naoCabe && x.caixa.Box.height > k.antes, `ficou com ${x.caixa.Box.height} de altura e naoCabe ${x.naoCabe}`); k.certo(!(await k.ha(".foto-nao-cabe")), "o aviso ficou"); }),
   /** Mover a vista com a caixa do texto vazia não leva a camada. */
   vista_com_texto_vazio: caso((k) => k.escolher("texto"), async (k) => {
     await k.clicar(150, 200); k.n = (await k.doc()).camadas.length;
