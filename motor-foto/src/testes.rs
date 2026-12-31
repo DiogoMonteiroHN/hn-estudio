@@ -755,6 +755,14 @@ fn o_texto_que_nao_cabe_na_caixa_diz_se() {
     assert_eq!(t["texto"]["naoCabe"], true, "{t}");
     b.fazer("type.edit", json!({"layer": t["id"], "text": "Gel"}));
     assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);
+    // Ao longo de uma linha, perde-se o que passa do fim dela.
+    b.fazer("path.set", json!({"path": {"subpaths": [{"knots": [[50, 200], [250, 200]], "closed": false}]}}));
+    b.fazer("type.create", json!({"text": "Gel", "size": 40, "x": 50, "y": 200}));
+    b.fazer("type.attachToPath", json!({"at": [50, 200]}));
+    let t = texto(&mut b);
+    assert_eq!(t["texto"]["naoCabe"], false, "{t}");
+    b.fazer("type.edit", json!({"layer": t["id"], "text": "Gel que dura três semanas"}));
+    assert_eq!(texto(&mut b)["texto"]["naoCabe"], true);
     // Um texto sem caixa nunca se corta.
     b.fazer("type.create", json!({"text": "Gel que dura três semanas", "size": 200, "x": 10, "y": 300}));
     assert_eq!(texto(&mut b)["texto"]["naoCabe"], false);

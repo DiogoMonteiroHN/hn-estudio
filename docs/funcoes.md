@@ -995,6 +995,8 @@ parte (`npm test`).
 | Repetir uma partilha que outra pessoa já mudou ou retirou: diz-se, e não se repete o modelo | testes (Hub inventado) |
 | Resposta do Hub perdida: fica o nome que outra pessoa deu, e a versão a seguir partilha-se | testes (Hub inventado) |
 | Medida aberta na Foto que não se conseguiu gravar: a peça abre na mesma e volta-se a ela | navegador |
+| Texto ao longo de uma linha que passa do fim dela: avisa-se antes de exportar | motor da Foto |
+| Mudar a peça depois de exportar tira o «Exportado» do ecrã | navegador |
 | Uma imagem inclinada ou deformada não se troca em todas: não muda nenhuma medida e diz-se | navegador e testes |
 | Escrever e carregar logo em exportar ou juntar medida: vai com o que se escreveu | navegador |
 | Uma medida que falha ao começar: ficam as outras, e a que falta junta-se depois | navegador |

@@ -43,9 +43,14 @@ fn alvo_na_mascara(v: &Value) -> bool {
     v["channels"]["target"]["kind"].as_str() == Some("layerMask")
 }
 
-/// O texto passa da caixa. As linhas que não cabem não se desenham, e nada no desenho o diz.
+/// O texto passa da caixa, ou do fim da linha que segue. O que não cabe não se desenha, e nada no desenho o diz.
 fn nao_cabe(t: &TextLayer, ppp: f32) -> bool {
-    matches!(t.shape, TextShape::Box { .. }) && photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp).overflows(&t.text)
+    let compor = || photocraft_text::shared().lock().unwrap_or_else(|e| e.into_inner()).layout(t, ppp);
+    match t.shape {
+        TextShape::Point => false,
+        TextShape::Box { .. } | TextShape::Area { .. } => compor().overflows(&t.text),
+        TextShape::Path { .. } => photocraft_text::render::path_overflows(&compor(), &t.shape),
+    }
 }
 
 /// Um texto em branco não tem tinta, e os limites dele são zero no canto da folha: o sítio dele é o da caixa.
@@ -251,4 +256,22 @@ fn camada(doc: &Document, l: &Layer, vista: &Value) -> Value {
         _ => {}
     }
     v
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use photocraft_doc::{Path, Subpath};
+
+    /// Só vem de um PSD: a Foto não a cria.
+    #[test]
+    fn o_texto_dentro_de_uma_forma_tambem_diz_que_nao_cabe() {
+        let t = |text: &str| TextLayer {
+            text: text.into(),
+            shape: TextShape::Area { path: Path::new(vec![Subpath::polygon(&[(0.0, 0.0), (200.0, 0.0), (200.0, 40.0), (0.0, 40.0)])]) },
+            ..Default::default()
+        };
+        assert!(!nao_cabe(&t("Gel"), 72.0));
+        assert!(nao_cabe(&t(&"Gel que dura três semanas ".repeat(20)), 72.0));
+    }
 }

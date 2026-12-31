@@ -1501,6 +1501,11 @@ funcao("Vetor: guardar como modelo, quatro medidas, texto, cor e imagem, e expor
   await ha(p, "Saida");
   assert.deepEqual(readdirSync(pc.falso.exportar).map((f) => pngDe(path.join(pc.falso.exportar, f)).join("x")).sort(), ["1080x1080", "1080x1350", "1080x1920", "1920x1080"]);
   for (const f of readdirSync(pc.falso.exportar)) copyFileSync(path.join(pc.falso.exportar, f), path.join(CAPTURAS, `vetor-${f}`));
+  await p.getByText("Exportado", { exact: true }).waitFor();
+  await titulo.fill("Curso de Agosto");
+  await titulo.blur();
+  await guardado(p);
+  assert.equal(await p.getByText("Exportado", { exact: true }).count(), 0, "o que está na pasta ainda diz Julho");
   assert.ok(original.equals(readFileSync(m.caminho)), "o modelo mudou");
 }, { antes: (pc) => trabalhoDoVetor(pc), vetor: true });
 funcao("Vetor: em milímetros sai com os píxeis que o ecrã diz, e um grupo trancado deixa-se mudar", async (p, pc) => {

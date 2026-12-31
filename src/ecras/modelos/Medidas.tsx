@@ -177,7 +177,10 @@ function Exportar() {
   const aMais = [...new Set(e.medidas.flatMap((m) => m.avisos.filter((a) => a.tipo === "texto_nao_cabe").map((a) => m.aberto?.partes.find((p) => p.id === a.id)?.texto ?? "")))];
   const textos = aMais.join("\n");
   // Um sim vale para os textos que se viram; mudou algum, volta a perguntar-se.
-  useEffect(() => { setAceite(false); setFeito(null); }, [textos]);
+  useEffect(() => setAceite(false), [textos]);
+  // O que se exportou é da peça como estava: mudou alguma coisa, já não é este.
+  const aEscrever = e.aEscrever > 0;
+  useEffect(() => setFeito(null), [e.medidas, aEscrever]);
   const prontas = e.medidas.length > 0 && e.medidas.every((m) => m.aberto);
   const jaExiste = e.erro?.codigo === "ja_existe" && pasta;
   async function gravar(onde: string, sobrepor: boolean) {
